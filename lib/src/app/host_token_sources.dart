@@ -119,8 +119,14 @@ class HostTokenSources {
   /// The secrets file or variable, or null where none was chosen.
   final CentralToken? Function() secrets;
 
-  /// Asks every source, and answers each one's answer in the order they are offered.
-  Future<List<TokenSourceAnswer>> ask() async => [await _declared(), await _kept(), _secrets()];
+  /// Asks each source in order, stopping between reads where [stillHere] says the caller left.
+  Future<List<TokenSourceAnswer>> ask({bool Function()? stillHere}) async {
+    final declared = await _declared();
+    if (stillHere != null && !stillHere()) return [declared];
+    final kept = await _kept();
+    if (stillHere != null && !stillHere()) return [declared, kept];
+    return [declared, kept, _secrets()];
+  }
 
   /// Asks only this computer's Porelo-Vault for the entry it declares, the one source handed on without a choice.
   Future<TokenSourceAnswer> askDeclared() => _declared();
@@ -267,15 +273,16 @@ class HostTokenStep extends ChangeNotifier with QuietAfterDispose {
       ? 'The SSH files of an earlier setup of $host are in the way: ${error.words}'
       : '$host could not be reached, so no source was asked: $error';
 
-  /// Connects to the host and asks every source again.
-  Future<void> ask() async {
+  /// Connects to the host and asks every source again, while [stillHere] says the caller remains.
+  Future<void> ask({bool Function()? stillHere}) async {
     if (_asking || _giving) return;
     _asking = true;
     _problem = null;
     notifyListeners();
     try {
       await connect();
-      _answers = await sources.ask();
+      if (stillHere != null && !stillHere()) return;
+      _answers = await sources.ask(stillHere: stillHere);
     } on Exception catch (error) {
       _problem = _notAsked(error);
     } finally {
@@ -284,13 +291,14 @@ class HostTokenStep extends ChangeNotifier with QuietAfterDispose {
     }
   }
 
-  /// Asks every source, and gives the entry this computer's Porelo-Vault declares straight away where it is found:
+  /// Asks every source while [stillHere] allows it, and gives the entry this computer's Porelo-Vault declares:
   /// answers true then, the step given or its problem said; false where it is not found, for the token's page.
   ///
   /// Only the declared entry: Porelo hands it on and nothing here reads it; the other sources are chosen on the page,
   /// where each is named.
-  Future<bool> giveAtOnce() async {
-    await ask();
+  Future<bool> giveAtOnce({bool Function()? stillHere}) async {
+    await ask(stillHere: stillHere);
+    if (stillHere != null && !stillHere()) return false;
     final declared = _answers
         ?.where((each) => each.source == TokenSource.declared && each.state == TokenSourceState.found)
         .firstOrNull;

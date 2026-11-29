@@ -54,9 +54,10 @@ import 'package:porelo_frontend/src/app/host_access.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/identity.dart' show IdentityModel;
-import 'package:porelo_frontend/src/app/porelo_app.dart';
-import 'package:porelo_frontend/src/ui/planning_embedding.dart' show EmbeddedPlanning, WindowTaskStarts;
-import 'package:porelo_frontend/src/ui/planning_reports.dart';
+import 'package:porelo_frontend/src/ui/porelo_app.dart';
+import 'package:porelo_frontend/src/app/embedded_planning.dart';
+import 'package:porelo_frontend/src/app/window_task_starts.dart';
+import 'package:porelo_frontend/src/app/window_task_reports.dart';
 
 import 'planning.dart' show WindowPlanningSource, planningFixture;
 

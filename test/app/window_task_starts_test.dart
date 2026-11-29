@@ -6,7 +6,7 @@ import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/operations.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
-import 'package:porelo_frontend/src/ui/planning_embedding.dart';
+import 'package:porelo_frontend/src/app/window_task_starts.dart';
 import 'package:porelo_planning/planning_fake.dart' show MockPlanningSource;
 import 'package:porelo_planning/porelo_planning.dart';
 

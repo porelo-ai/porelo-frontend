@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_host/porelo_host.dart' show forgeAddress;
 
 import '../app/host_token_sources.dart' show DeclarationsUnread;
 import '../app/core_credentials.dart';
@@ -8,17 +7,19 @@ import '../app/desk.dart';
 import '../app/device_key.dart';
 import '../app/fleet_backend.dart';
 import '../app/forge_connection.dart';
-import '../app/keystore.dart';
-import '../app/machines.dart';
-import '../app/organization_source.dart';
 import '../app/run_here.dart';
+import '../app/machines.dart';
 import '../app/session.dart';
 import '../app/vault.dart';
+import '../app/token_hand_on.dart';
+
 import '../app/vault_unlock.dart';
 import 'forges_view.dart';
 import 'tokens.dart';
 import 'unlock_terminal.dart';
 import 'vault_actions.dart';
+
+export '../app/token_hand_on.dart' show planningForgeHost;
 
 /// The independent comparison required before trusting any fetched host key.
 const hostKeyComparisonWords = "Compare this with what your provider or the forge's own page publishes";
@@ -167,73 +168,20 @@ Future<void> prepareOrganizationForge(
   DeviceKeyStore? deviceKeys,
   CoreCredentials? core,
 }) async {
-  final String address;
-  final String destination;
-  final int? namedPort;
-  final bool bySsh;
-  try {
-    final scp = RegExp(r'^git@([^:]+):[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$').firstMatch(repository);
-    final uri = scp == null ? Uri.tryParse(repository) : null;
-    if (scp == null &&
-        (uri == null ||
-            !const ['https', 'ssh'].contains(uri.scheme) ||
-            (uri.hasPort && (uri.port < 1 || uri.port > 65535)) ||
-            !RegExp(r'^/[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}/?$').hasMatch(uri.path) ||
-            uri.hasQuery ||
-            uri.hasFragment ||
-            (uri.scheme == 'https' ? uri.userInfo.isNotEmpty : uri.userInfo != 'git'))) {
-      throw const FormatException();
-    }
-    address = forgeAddress(scp?.group(1) ?? uri!.host);
-    namedPort = uri != null && uri.hasPort ? uri.port : null;
-    bySsh = uri?.scheme == 'ssh';
-    final api = '$address${uri?.scheme == 'https' && namedPort != null ? ':$namedPort' : ''}';
-    final path = scp == null ? uri!.path.substring(1).replaceAll(RegExp(r'/+$'), '') : repository.split(':').last;
-    destination = 'https://$api/$path';
-  } on FormatException {
-    throw const OrganizationRefused(
-      'Porelo cannot tell which forge this address is on, so no token was handed over. '
-      'Write it as https://forge.example.org/owner/repository or git@forge.example.org:owner/repository.',
-    );
-  }
-  await _handForgeTokenOn(
-    context,
+  await TokenHandOns(localBackend: localBackend, deviceKeys: deviceKeys, core: core).prepareOrganizationForge(
+    repository,
     forges,
-    address: address,
-    destination: destination,
-    namedPort: namedPort,
-    bySsh: bySsh,
-    mayDeclare: true,
-    open: open,
-    localBackend: localBackend,
-    deviceKeys: deviceKeys,
-    core: core,
+    stillHere: () => context.mounted,
+    openVault: (vault, backend, machine) => showDialog<bool>(
+      context: context,
+      builder: (_) => _OrganizationVaultDialog(vault: vault, backend: backend, machine: machine, open: open),
+    ),
+    confirmDeclaration: (words, name) => _confirmVaultDeclaration(context, words, name),
+    askForToken: (address) => askForForgeToken(context, address, open: open),
   );
 }
 
-/// The host of [origin], a forge's https origin as the planner names it: `https://<host>` and nothing else, with at
-/// most a lone `/` for its path. Throws [OrganizationRefused] for anything more, before a vault or a token is touched.
-String planningForgeHost(String origin) {
-  // Read from the text itself: a parsed address drops a default port such as `:443` and an empty one.
-  final host = RegExp(r'^https://([^/:@?#\\\s]+)/?$').firstMatch(origin)?.group(1);
-  if (host == null) {
-    throw const OrganizationRefused(
-      'The planner named a forge that is not an https address alone, so no token was handed over.',
-    );
-  }
-  try {
-    return forgeAddress(host);
-  } on FormatException {
-    throw const OrganizationRefused(
-      'The planner named a forge that is not an https address alone, so no token was handed over.',
-    );
-  }
-}
-
-/// Puts the person's token for the forge at [origin] into this computer's Porelo vault for its planner, as
-/// [prepareOrganizationForge] does for an organization: the vault opened first, the token asked for where the system
-/// secret store keeps none, and confirmed in the vault after. A declaration this computer's vault holds for the forge
-/// is followed, never changed: one that names another source is refused in words.
+/// Puts the planner's forge token into this computer's vault, following its existing declaration.
 Future<void> prepareForgeForPlanning(
   BuildContext context,
   String origin,
@@ -243,138 +191,33 @@ Future<void> prepareForgeForPlanning(
   DeviceKeyStore? deviceKeys,
   CoreCredentials? core,
 }) async {
-  final host = planningForgeHost(origin);
-  await _handForgeTokenOn(
-    context,
+  await TokenHandOns(localBackend: localBackend, deviceKeys: deviceKeys, core: core).prepareForgeForPlanning(
+    origin,
     forges,
-    address: host,
-    destination: 'https://$host/',
-    namedPort: null,
-    bySsh: false,
-    mayDeclare: false,
-    open: open,
-    localBackend: localBackend,
-    deviceKeys: deviceKeys,
-    core: core,
+    stillHere: () => context.mounted,
+    openVault: (vault, backend, machine) => showDialog<bool>(
+      context: context,
+      builder: (_) => _OrganizationVaultDialog(vault: vault, backend: backend, machine: machine, open: open),
+    ),
+    confirmDeclaration: (words, name) => _confirmVaultDeclaration(context, words, name),
+    askForToken: (address) => askForForgeToken(context, address, open: open),
   );
 }
 
-/// Hands the token for [address] into this computer's vault for [destination]; [mayDeclare] is whether a declaration
-/// naming another source may be turned to the vault, with the person's yes.
-Future<void> _handForgeTokenOn(
-  BuildContext context,
-  ForgeConnection forges, {
-  required String address,
-  required String destination,
-  required int? namedPort,
-  required bool bySsh,
-  required bool mayDeclare,
-  OpenTerminal? open,
-  FleetBackend? localBackend,
-  DeviceKeyStore? deviceKeys,
-  CoreCredentials? core,
-}) async {
-  // Organization commands run here, regardless of which machine happens to be selected in the window.
-  // On Windows this computer is the WSL distribution, which Porelo's command line also runs in.
-  final machine = desk.isWindows
-      ? Machine.local()
-      : Machine(name: 'this machine', socketPath: Backend.local().socketPath);
-  final backend = localBackend ?? PoreloBackend(Machines.backendFor(machine), machine: machine.name);
-  final vault = Vault(keys: deviceKeys ?? PlatformDeviceKeyStore());
-  try {
-    await backend.open();
-    await vault.lookAt(backend, machine.name);
-    if (!context.mounted) throw const OrganizationRefused('The forge token handoff was canceled.');
-    if (vault.problem != null || vault.state == null) {
-      throw const OrganizationRefused('Porelo cannot say what the local vault holds. Nothing was handed over.');
-    }
-    if (!vault.readable || vault.missing) {
-      final opened = await showDialog<bool>(
-        context: context,
-        builder: (_) => _OrganizationVaultDialog(vault: vault, backend: backend, machine: machine, open: open),
-      );
-      if (opened != true || !context.mounted) {
-        throw const OrganizationRefused('The vault must be open before the forge token can be handed over.');
-      }
-    }
-    final name = 'git.token.$address';
-    Connection? declared;
-    for (final entry in vault.state!.connections) {
-      final match = entry.match;
-      if (match.isEmpty || (entry.purpose != 'git' && entry.purpose != 'any') || !destination.startsWith(match)) {
-        continue;
-      }
-      final boundary =
-          destination.length == match.length ||
-          match.endsWith('/') ||
-          match.endsWith(':') ||
-          '/:?#'.contains(destination[match.length]);
-      if (boundary && (declared == null || match.length > declared.match.length)) declared = entry;
-    }
-    if (declared != null && declared.kind == 'TOKEN') {
-      final authority = Uri.tryParse(declared.match)?.authority.toLowerCase();
-      if (namedPort != null && authority != '$address:$namedPort') {
-        throw OrganizationRefused(_noEntryForThePortWords(address, namedPort, ssh: bySsh));
-      }
-      if (declared.present) return;
-      if (declared.source != 'VAULT' || declared.id != name || namedPort != null) {
-        final words = _noTokenThereWords(declared);
-        // A token in the vault is lent by the host's name, so a forge on its own port cannot take that way; and the
-        // planner's ask names only the forge, too little to turn a declaration of the person's to the vault.
-        if (namedPort != null || !mayDeclare) throw OrganizationRefused(words);
-        final instead = await showDialog<bool>(
-          context: context,
-          builder: (dialog) => AlertDialog(
-            title: const Text('The forge token is not there'),
-            content: Text(
-              '$words\n\nOr take it from the vault: the entry then says the vault entry $name, and Porelo asks '
-              'for the token if the vault does not hold it yet.',
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
-              FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Take it from the vault')),
-            ],
-          ),
-        );
-        if (instead != true) throw OrganizationRefused(words);
-        await backend.credentialDeclare(
-          kind: declared.kind,
-          match: declared.match,
-          id: name,
-          user: declared.user.isEmpty ? null : declared.user,
-          purpose: declared.purpose,
-          source: 'VAULT',
-        );
-        if (!context.mounted) throw const OrganizationRefused('The forge token handoff was canceled.');
-      }
-    }
-    if (namedPort != null) {
-      throw OrganizationRefused(_noEntryForThePortWords(address, namedPort, ssh: bySsh));
-    }
-    if (vault.credentials.any((entry) => entry.name == name && entry.characters > 0)) return;
-    if (!await forges.hasToken(address)) {
-      if (!context.mounted || !await askForForgeToken(context, address, open: open)) {
-        throw const OrganizationRefused('No forge token was handed over.');
-      }
-    }
-    if (!context.mounted) throw const OrganizationRefused('The forge token handoff was canceled.');
-    await forges.handTokenToVault(address, core: core);
-    await vault.look(backend);
-    if (vault.problem != null ||
-        !vault.readable ||
-        !vault.credentials.any((entry) => entry.name == name && entry.characters > 0)) {
-      throw const OrganizationRefused('Porelo did not confirm the forge token in the local vault.', answered: false);
-    }
-  } on WorkspaceRefused catch (refused) {
-    throw OrganizationRefused(refused.words, answered: false);
-  } on OrganizationRefused {
-    rethrow;
-  } on Exception {
-    throw const OrganizationRefused('The forge token handoff could not be confirmed.', answered: false);
-  } finally {
-    vault.dispose();
-  }
-}
+Future<bool?> _confirmVaultDeclaration(BuildContext context, String words, String name) => showDialog<bool>(
+  context: context,
+  builder: (dialog) => AlertDialog(
+    title: const Text('The forge token is not there'),
+    content: Text(
+      '$words\n\nOr take it from the vault: the entry then says the vault entry $name, and Porelo asks '
+      'for the token if the vault does not hold it yet.',
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
+      FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Take it from the vault')),
+    ],
+  ),
+);
 
 /// Reads what this computer's Porelo-Vault declares, asked by `Credentials` alone; throws [DeclarationsUnread] with why
 /// where it cannot be asked, so that a daemon not answering is never read as a vault without a token.
@@ -418,35 +261,6 @@ Future<bool?> isThisComputersVaultShut({FleetBackend? localBackend}) async {
     return null;
   }
 }
-
-/// Says which entry names a token that is not there, where it should come from, and what can be done.
-String _noTokenThereWords(Connection entry) {
-  final (from, missing, fix) = switch (entry.source) {
-    'ENVIRONMENT' => (
-      'the variable ${entry.id}',
-      'the porelod service, which looks for it, does not have that variable',
-      'Set ${entry.id} for the porelod service and for this window, which runs the command, and start both again',
-    ),
-    'FILE' => ('the file ${entry.id}', 'nothing is there', 'Put the token in ${entry.id}'),
-    'VAULT' => (
-      'the vault entry ${entry.id}',
-      'the vault does not hold it',
-      'Store the token in the vault as ${entry.id}',
-    ),
-    _ => (entry.sourceWords, 'nothing is there', 'Put the token there'),
-  };
-  return '$_theFile says the token for ${entry.match} comes from $from, and $missing. No token was handed over.\n\n'
-      '$fix, or change or forget that entry in the file or under Connections, on this machine\'s menu.';
-}
-
-/// Says which address on its own port has no token of its own, and where to give it one.
-String _noEntryForThePortWords(String address, int port, {required bool ssh}) => ssh
-    ? 'Porelo lends no token to a forge reached by ssh on its own port, here $address:$port. '
-          'No token was handed over. Use its https address for the Porelo organization instead.'
-    : 'A token is lent to one port only, and https://$address:$port has no entry of its own in $_theFile. '
-          'No token was handed over. Add a token for that address under Connections, on this machine\'s menu.';
-
-const _theFile = "credentials.yml in Porelo's configuration folder";
 
 class _OrganizationVaultDialog extends StatefulWidget {
   const _OrganizationVaultDialog({required this.vault, required this.backend, required this.machine, this.open});

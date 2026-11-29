@@ -3,7 +3,7 @@ import 'package:porelo_planning/porelo_planning.dart' show PlanningTaskOrder;
 
 import '../client/porelo_client.dart' show AgentsOnTheMachine;
 import 'dialog_scroll.dart' show DialogScroll;
-import 'planning_embedding.dart' show DiscussionChoice;
+import '../app/window_task_starts.dart' show DiscussionChoice;
 import 'start_work_view.dart' show StartAgentChoice;
 import 'tokens.dart' show Sizes, Space;
 

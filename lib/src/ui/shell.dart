@@ -42,6 +42,7 @@ import '../app/run_here.dart';
 import '../app/task_certifying.dart';
 import '../app/organization_source.dart';
 import '../app/token_giving.dart';
+import '../app/token_hand_on.dart';
 import '../app/porelo_organization_source.dart';
 import '../app/egress.dart';
 import '../app/agent_inventory.dart';
@@ -7140,14 +7141,12 @@ class _ShellState extends State<Shell> {
   /// The row's *Give it your token…*: the token's own page, every source with what it answered. [atOnce] gives the
   /// entry this computer's Porelo-Vault declares without the page, where it declares one.
   Future<String?> _giveHostTokenNow(String host, {bool atOnce = false}) async {
-    final step = _hostTokenStep(host);
     final forge = organizationForgeName(_organization?.view);
-    try {
-      // Where it is not declared, the page opens on the answers already read.
-      if (atOnce && await step.giveAtOnce()) return step.given ? null : step.problem;
-      if (!atOnce) unawaited(step.ask());
-      if (!mounted) return null;
-      await showDialog<void>(
+    return TokenHandOns().giveHostToken(
+      _hostTokenStep(host),
+      atOnce: atOnce,
+      stillHere: () => mounted,
+      show: (step) => showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
           key: const Key('organization.tokenPage'),
@@ -7170,7 +7169,8 @@ class _ShellState extends State<Shell> {
                       },
                       onUnlock: () async {
                         await _unlockMachine(Machine.local());
-                        await step.ask();
+                        if (!mounted || !context.mounted) return;
+                        await step.ask(stillHere: () => mounted && context.mounted);
                       },
                     ),
                     if (step.giving || step.hearing)
@@ -7186,15 +7186,8 @@ class _ShellState extends State<Shell> {
           ),
           actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Close'))],
         ),
-      );
-      // Closed while it runs, the hand-over goes on: the machine stays busy and the answer is its end's, not the close's.
-      await step.handOverEnded();
-      if (step.given) return null;
-      // The placing dialog follows a token as given on null: a page closed without one says so.
-      return step.problem ?? (atOnce ? 'No token was given. Give it when you are ready.' : null);
-    } finally {
-      step.dispose();
-    }
+      ),
+    );
   }
 
   /// Gives [host] the token [answer] found: the declared one handed on by Porelo, the kept one fed over ssh, or the

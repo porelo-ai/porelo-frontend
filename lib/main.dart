@@ -43,7 +43,7 @@ import 'src/app/settings.dart';
 import 'src/app/shell_model.dart';
 import 'src/app/organization_connections.dart';
 import 'src/app/organization_source.dart';
-import 'src/app/porelo_app.dart';
+import 'src/ui/porelo_app.dart';
 import 'src/app/porelo_organization_source.dart';
 import 'src/app/planner.dart';
 import 'src/ui/choice_field.dart';

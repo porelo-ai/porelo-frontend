@@ -12,8 +12,9 @@ import 'package:porelo_frontend/src/app/planner.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/where_you_were.dart';
-import 'package:porelo_frontend/src/ui/planning_embedding.dart';
-import 'package:porelo_frontend/src/ui/planning_reports.dart';
+import 'package:porelo_frontend/src/app/window_task_starts.dart';
+import 'package:porelo_frontend/src/ui/planning_embedding.dart' show planningMachineOf;
+import 'package:porelo_frontend/src/app/window_task_reports.dart';
 import 'package:porelo_planning/porelo_planning.dart';
 
 import '../features/support/world.dart';

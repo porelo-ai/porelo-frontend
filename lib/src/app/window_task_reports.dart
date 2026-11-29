@@ -3,14 +3,14 @@ import 'dart:convert';
 
 import 'package:porelo_planning/porelo_planning.dart';
 
-import '../app/machines.dart';
-import '../app/planner.dart' show plannerProjectOf;
-import '../app/planner_stage_results.dart';
-import '../app/report_at_planner.dart';
-import '../app/settings.dart';
-import '../app/window_log.dart';
+import 'machines.dart';
+import 'planner.dart' show plannerProjectOf;
+import 'planner_stage_results.dart';
+import 'report_at_planner.dart';
+import 'settings.dart';
+import 'window_log.dart';
 import '../client/models.dart' show AgentEnded, ResultState, Task, TaskEnd, TaskResult;
-import 'planning_embedding.dart';
+import 'window_task_starts.dart';
 import '../wire/limit_factors.dart';
 
 /// Why the planner must refuse [machine] as a task's machine, or null where it takes it: the planner keeps the name as

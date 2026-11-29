@@ -11,7 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:porelo_frontend/main.dart' as app;
 import 'package:porelo_frontend/src/app/machines.dart';
-import 'package:porelo_frontend/src/app/porelo_app.dart';
+import 'package:porelo_frontend/src/ui/porelo_app.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/mock/machine.dart';
 import 'package:porelo_frontend/src/mock/mock_daemon.dart';
