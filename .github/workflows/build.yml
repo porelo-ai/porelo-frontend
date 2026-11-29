@@ -10,6 +10,10 @@ name: Build
 # leased. **Nor does one that changes only `.github/`**, such as a merged action pin: the next push
 # with content builds with it. A push that changes code and docs together runs in full.
 # `workflow_dispatch` ignores the path filter, so a run can always be forced.
+#
+# **A dispatch on main with `publish_only` publishes a snapshot without any test**: the Linux and Windows jobs
+# still build and package what Publish uploads, skipping their tests and checks, Maven with `-DskipTests`; the
+# install proofs and the leased leg do not run. On another branch, or without the input, the Build runs in full.
 on:
     push:
         branches: [main]
@@ -33,6 +37,11 @@ on:
             - '.github/**'
             - 'porelo.yml'
     workflow_dispatch:
+        inputs:
+            publish_only:
+                description: Publish a snapshot from main without any tests
+                type: boolean
+                default: false
 
 permissions:
     contents: read
@@ -59,6 +68,8 @@ jobs:
         # and never again. Limits are about three times what the last four
         # green runs took: this job 9-15 minutes, its build step 7-12.
         timeout-minutes: 60
+        env:
+            PUBLISH_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main' }}
         outputs:
             channel: ${{ steps.channel.outputs.channel }}
         steps:
@@ -109,15 +120,18 @@ jobs:
             # What this build runs is pinned and moved only by review, and Porelo's own tool says so for
             # every repository alike; the action above already resolved it beside porelo-machines.
             - name: Check that every action is pinned
+              if: env.PUBLISH_ONLY != 'true'
               run: java -cp "$(cat build/jdk-cp.txt)" org.fuin.porelo.release.Main check-actions
 
             # A shared rules block whose hash no longer fits its text is a copy someone edited here.
             - name: Check that the shared rules are unchanged copies
+              if: env.PUBLISH_ONLY != 'true'
               run: java -cp "$(cat build/jdk-cp.txt)" org.fuin.porelo.release.Main check-shared AGENTS.md .editorconfig
 
             # No page or source cites an issue, whose file is deleted once it is done, and every page under
             # doc/ is in the site's navigation once, with no link out of doc/.
             - name: Check the citations, the documentation site and the READMEs
+              if: env.PUBLISH_ONLY != 'true'
               run: |
                   java -cp "$(cat build/jdk-cp.txt)" org.fuin.porelo.release.Main check-citations .
                   java -cp "$(cat build/jdk-cp.txt)" org.fuin.porelo.release.Main check-readmes .
@@ -125,11 +139,13 @@ jobs:
 
             # A machine is asked for by kind; which provider answers is the setup's.
             - name: Check that nothing names a machine provider
+              if: env.PUBLISH_ONLY != 'true'
               run: java -cp "$(cat build/jdk-cp.txt)" org.fuin.porelo.release.Main check-providers .
 
             # The planning screen is a git pin with no channel to follow: a pin behind porelo-planner's main is said on
             # every build, and fails nothing.
             - name: Say whether the planning screen's pin is porelo-planner's main
+              if: env.PUBLISH_ONLY != 'true'
               run: tool/planner_pin.sh
 
             # A direct push to main never meets the pull request's check, so the push's own range is read here, by the
@@ -187,6 +203,7 @@ jobs:
             # Generated tests are committed, so CI proves they are current rather than trusting that
             # somebody ran the generator. A diff here means a .feature was edited and not regenerated.
             - name: Prove the generated tests are current
+              if: env.PUBLISH_ONLY != 'true'
               run: |
                   dart run build_runner build
                   dart format test/features integration_test
@@ -196,13 +213,17 @@ jobs:
                   }
 
             # Maven runs pub get, analyze, the tests and the release build. `set +e` so a red run still
-            # reports; the report's exit code and Maven's both fail the job.
+            # reports; the report's exit code and Maven's both fail the job. Publishing alone, Maven skips the tests and
+            # there is no report.
             - name: Build and test
               timeout-minutes: 35
               # Online here, so the fingerprint this build carries is held to the key the repository serves.
               env:
                   PORELO_PUBLISHED_KEY: '1'
               run: |
+                  if [ "$PUBLISH_ONLY" = true ]; then
+                    exec ./mvnw -B -s settings.xml verify -DskipTests
+                  fi
                   set +e
                   ./mvnw -B -s settings.xml verify
                   built=$?
@@ -315,7 +336,7 @@ jobs:
                   if-no-files-found: error
 
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-              if: always() && vars.PORELO_PUBLISH == 'true'
+              if: always() && vars.PORELO_PUBLISH == 'true' && env.PUBLISH_ONLY != 'true'
               with:
                   name: test-reports
                   path: |
@@ -340,6 +361,8 @@ jobs:
         runs-on: windows-2025
         # Its steps' own limits add up to more than 75 minutes once Test may take 60.
         timeout-minutes: 90
+        env:
+            PUBLISH_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main' }}
         # The attestation's two, for this job only, as `check-actions`' list names them.
         permissions:
             contents: read
@@ -375,18 +398,21 @@ jobs:
                   dart pub get --directory=packages/porelo_host
 
             - name: Analyze
+              if: env.PUBLISH_ONLY != 'true'
               run: dart analyze --fatal-infos
 
             # A test marked `linux` needs what only Linux has, and says why; the documents are the Linux
             # job's. Each test has a minute, so one that would wait for ever ends the run and names itself.
             # A slow runner has taken over 40 minutes for the suite, run one test at a time.
             - name: Test
+              if: env.PUBLISH_ONLY != 'true'
               timeout-minutes: 60
               run: flutter test --exclude-tags "linux || documents" --timeout 60s --reporter expanded --concurrency 1
 
             # The host package's own tests: the command `porelo-host` is built from it for Windows too; those
             # marked linux need what only Linux has, and the Linux job runs them.
             - name: Test the host package
+              if: env.PUBLISH_ONLY != 'true'
               timeout-minutes: 5
               working-directory: packages/porelo_host
               run: dart test --exclude-tags linux --reporter expanded
@@ -467,6 +493,7 @@ jobs:
                     -Version $env:PORELO_WINDOWS_VERSION -Run $env:PORELO_WINDOWS_RUN
 
             - name: Install and start the MSIX
+              if: env.PUBLISH_ONLY != 'true'
               shell: pwsh
               timeout-minutes: 12
               run: |
@@ -562,8 +589,10 @@ jobs:
         timeout-minutes: 65
         # A fork's pull request gets no secrets, and would rent nothing. A question that was not asked,
         # failed or could not be answered counts as not proven. A host lends no machine by kind to a job yet.
+        # Publishing alone rents nothing.
         if: >-
             !cancelled() && vars.PORELO_PUBLISH == 'true' && github.event_name != 'pull_request'
+            && !(github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main')
             && (github.ref_type == 'tag' || needs.legs.result != 'success' || needs.legs.outputs.proven != 'yes')
         env:
             # With GITHUB_RUN_ID this names the run, so the last step sweeps what this run leased.
@@ -631,7 +660,10 @@ jobs:
         name: Prove the packages install
         needs: build
         # Containers need a socket, which a host's runner does not give a job; what it builds is not published.
-        if: vars.PORELO_PUBLISH == 'true' && github.event_name != 'pull_request'
+        # Publishing alone proves no install.
+        if: >-
+            vars.PORELO_PUBLISH == 'true' && github.event_name != 'pull_request'
+            && !(github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main')
         runs-on: ubuntu-26.04
         # A miss may wait out a registry or a mirror by pinned.sh's rule, up to 15 minutes of pauses; a hit
         # takes a minute.
@@ -803,13 +835,16 @@ jobs:
         # A pull request from a fork has no access to the token, and a run that publishes nothing is
         # better than one that fails at the last step. A snapshot waits for every test job as a release
         # does, the leg on a rented machine included: it passed in this run, or it was not run because
-        # a run before proved this very tree. A red, cancelled or unasked leg publishes nothing.
+        # a run before proved this very tree. A red, cancelled or unasked leg publishes nothing. A dispatch on main
+        # with publish_only waits for the Linux job alone, which then ran no test.
         if: >-
             !cancelled() && vars.PORELO_PUBLISH == 'true' && github.event_name != 'pull_request'
-            && needs.build.result == 'success' && needs.installs.result == 'success'
+            && ((github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main'
+                && needs.build.result == 'success')
+            || (needs.build.result == 'success' && needs.installs.result == 'success'
             && (needs.integration.result == 'success'
                 || (needs.integration.result == 'skipped' && needs.legs.outputs.proven == 'yes'
-                    && !startsWith(github.ref, 'refs/tags/')))
+                    && !startsWith(github.ref, 'refs/tags/')))))
         env:
             CHANNEL: ${{ needs.build.outputs.channel }}
         steps:
