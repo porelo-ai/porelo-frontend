@@ -25,6 +25,8 @@ of truth that nothing keeps honest.
 
 ## A project's source, address and removal
 
+### Source and address reads
+
 No method says where a project comes from: `porelo project list --json` answers each project's `source`
 (`organization`, `local` or `built-in`), `role`, `locked`, `host` and `opened`, and `porelo project show
 PROJECT --json` its `address`. *Refresh* reads again; a host's effect is
@@ -32,17 +34,25 @@ PROJECT --json` its `address`. *Refresh* reads again; a host's effect is
 view needs one, one at a time, and for five minutes or until *Refresh*. A project with no readable
 address matches no forge, and says so.
 
-`porelo org` and `porelo project show` answer the state Porelo kept at once, `stale` with its `checked_at` and
-`stale_why`, and check the organization afterwards. The window shows a stale answer at once as the last read, saying
-when it was checked and why and offering no change from it, then asks again with `--refresh`, which waits for the
-check, at most 60 seconds. A check refused or not ended leaves the kept state, said with what stopped it; only a host
-key the person declined to trust stops the read. A kept state never replaces a checked one, and a stale project's
-`cannot-say` repositories are said as an organization not reached, with when and why, never as none.
+### Kept and checked organization state
+
+- `porelo org` and `porelo project show` answer the state Porelo kept at once, `stale` with its `checked_at` and
+  `stale_why`, and check the organization afterwards.
+- The window shows a stale answer at once as the last read, saying when it was checked and why and offering no change
+  from it, then asks again with `--refresh`, which waits for the check, at most 60 seconds.
+- A check refused or not ended leaves the kept state, said with what stopped it; only a host key the person declined to
+  trust stops the read.
+- A kept state never replaces a checked one, and a stale project's `cannot-say` repositories are said as an organization
+  not reached, with when and why, never as none.
+
+### Repository addresses
 
 `porelo project show` names each repository's `upstream` and `central`. *Add a repository* always names the address
 typed as `central`, and as `upstream` too unless a machine's local address is known. A `central` said empty means a
 machine takes nothing from that row, and the project's page offers to name the row's own address by `porelo project
 repository change --central`; a `central` not said at all, from an older Porelo, is not warned about.
+
+### Project removal
 
 `RemoveProject(name, dryRun?, force?)` answers a `Deletion`. It is offered only for a project whose `source`
 is `local`, and not while the source cannot be read or the answer is `stale`; the daemon refuses a project
@@ -124,168 +134,434 @@ gates no feature on it.
 
 The IDL carries the detail, a comment per method and per field. The shape of it:
 
-| | |
+### What exists
+
+- `List`, `Watch` (streams), `Projects`, `WatchProjects` (streams), `Agents`, `Credentials`
+
+### How long the window waits
+
+- `Limits()`, read once per connection: the four factors (`services`, `machines`, `polling`, `retries`) the window's
+  time limits for that machine follow, and the limits line, which the window passes on unchanged as `--limits` to a
+  Porelo program it starts.
+- A daemon that does not answer it is said in the machine's details, and its waits stay at what it last gave, 1.0 before
+  the first read; what must run before the first read runs with what the machine last gave.
+- `AccountSettings()`, read right after: the person's settings in whole days; a host's certificate is signed for at most
+  `certificateDays` days and five minutes, and none is signed while this computer's Porelo has not given them
+
+### A start a host certifies
+
+- `Start` with `certify: true`, where declared, gives one `certify: {start, key, principal, key_id, valid_before,
+  certifiers}` in its stream; the window checks it, has the local agent sign and answers `Certify(start, certificate?,
+  refused?)`.
+- A wait ends at five minutes or when the stream closes
+
+### A carried project
+
+- A row of `Projects` with `carried: true` and an empty `file`: the host carries it and this person has not taken it
+  here.
+- `TakeProject` takes it, once, at a person's act, and answers `{file}` or `{reason, words}`; a list never takes
+
+### A repository on its machine
+
+- A `Repository` of `Projects` says `carriedHere` (whether this machine, a host of the project, carries it; absent on a
+  machine that is no host of it), `tasks` and `running` (its work, and how much is up), `central` with `centralWhy` (how
+  the host forge's copy stands against central, as the host last said; new values may appear), and `ahead` with
+  `aheadMeasured` (the commits for central, as last answered).
+- The window takes each where it is said, on the project's page opened from a machine, its rows' start and the
+  repositories *New work* offers; where one is absent it says what it said before or *not reported*, never 0 and never
+  up to date
+
+### Running tasks
+
+- `Start` creates or brings back and streams the build; `Stop` keeps it; `Remove`.
+- `Tail` follows a log. Every reply's `offset` is the byte position of its first line in the log named by its opaque
+  `of`.
+- The first reply fits one encoded message and may hold fewer lines than `last`, which does not mean no earlier lines
+  exist.
+- `LogBefore(task, log, of, before, lines, formatted)` answers a page of the lines before a position `Tail` or
+  `LogBefore` gave, with the `of` that `Tail` gave for that log, as `{lines, offset, atStart}`, read when a log is
+  scrolled to its top.
+- Any refusal, a missing method included, is said with *Try again*, and `NoSuchLog` keeps the lines held and reads again
+  from `Tail` where it still serves the log.
+- A new `of` on a later `Tail` reply replaces the previous run and its positions.
+- A `Tail` reply without `offset` or `of` is malformed and said as a failure; only the position or `LogBefore.atStart`
+  determines whether earlier lines remain.
+
+### A task's terminal session read without attaching
+
+- `Screen(task, last?, escapes?)` answers `lines`, `live`, `of` and `end`, the byte position of the end of porelod's
+  recording of the session, absent where none is kept, with `of` the opaque name of that recording (`""` without one); a
+  reply without `of` is malformed.
+- `ScreenBefore(task, of, before, lines, escapes?)` answers `lines`, `offset` and `atStart` for the lines before a
+  position `Screen` gave as `end` or it gave as `offset` (any other is `InvalidParameter`), `lines` 1 to 1000.
+
+The terminal's *Earlier output*:
+
+1. Asks `Screen` for as many last lines as its buffer holds and its `end`, then `ScreenBefore` with that same `of`
+   from `end` in pages of 1000 until `atStart`.
+2. Matches `Screen`'s lines against the recording's from the newest line backward, across pages (trailing blanks
+   ignored), drops every line equal to its counterpart and stops at the first that differs, and says above the
+   terminal that the lines may overlap where fewer than all of them matched.
+3. Takes lines older than the match whole.
+
+- `atStart` says only that nothing older is kept, which is not the session's start.
+- Both paging calls require `of`: omitting it is `InvalidParameter`, and a name that no longer matches is `NoSuchLog`
+  even when the new output has grown past the old position.
+- On `NoSuchLog`, earlier output starts again from `Screen` and replaces the previous recording; repeated replacement is
+  said as a failure.
+- No `end` reads as *not kept*; a refusal, a call the daemon does not serve included, is said, never shown as the
+  session's start
+
+### A task the planner orders
+
+`Start` uses exactly the order's project, repository, agent, model, mode and prompt, and the parts the order names,
+unchanged:
+
+| Part | Condition |
 |---|---|
-| **What exists** | `List`, `Watch` (streams), `Projects`, `WatchProjects` (streams), `Agents`, `Credentials` |
-| **How long the window waits** | `Limits()`, read once per connection: the four factors (`services`, `machines`, `polling`, `retries`) the window's time limits for that machine follow, and the limits line, which the window passes on unchanged as `--limits` to a Porelo program it starts. A daemon that does not answer it is said in the machine's details, and its waits stay at what it last gave, 1.0 before the first read; what must run before the first read runs with what the machine last gave. `AccountSettings()`, read right after: the person's settings in whole days; a host's certificate is signed for at most `certificateDays` days and five minutes, and none is signed while this computer's Porelo has not given them |
-| **A start a host certifies** | `Start` with `certify: true`, where declared, gives one `certify: {start, key, principal, key_id, valid_before, certifiers}` in its stream; the window checks it, has the local agent sign and answers `Certify(start, certificate?, refused?)`. A wait ends at five minutes or when the stream closes |
-| **A carried project** | A row of `Projects` with `carried: true` and an empty `file`: the host carries it and this person has not taken it here. `TakeProject` takes it, once, at a person's act, and answers `{file}` or `{reason, words}`; a list never takes |
-| **A repository on its machine** | A `Repository` of `Projects` says `carriedHere` (whether this machine, a host of the project, carries it; absent on a machine that is no host of it), `tasks` and `running` (its work, and how much is up), `central` with `centralWhy` (how the host forge's copy stands against central, as the host last said; new values may appear), and `ahead` with `aheadMeasured` (the commits for central, as last answered). The window takes each where it is said, on the project's page opened from a machine, its rows' start and the repositories *New work* offers; where one is absent it says what it said before or *not reported*, never 0 and never up to date |
-| **Running tasks** | `Start` (creates or brings back; streams the build), `Stop` (keeps it), `Remove`, `Tail` (follows a log; every reply's `offset` is the byte position of its first line in the log named by its opaque `of`; the first reply fits one encoded message and may hold fewer lines than `last`, which does not mean no earlier lines exist), `LogBefore(task, log, of, before, lines, formatted)` (a page of the lines before a position `Tail` or `LogBefore` gave, with the `of` that `Tail` gave for that log, as `{lines, offset, atStart}`, read when a log is scrolled to its top; any refusal, a missing method included, is said with *Try again*, and `NoSuchLog` keeps the lines held and reads again from `Tail` where it still serves the log; a new `of` on a later `Tail` reply replaces the previous run and its positions; a `Tail` reply without `offset` or `of` is malformed and said as a failure; only the position or `LogBefore.atStart` determines whether earlier lines remain) |
-| **A task's terminal session read without attaching** | `Screen(task, last?, escapes?)` answers `lines`, `live`, `of` and `end`, the byte position of the end of porelod's recording of the session, absent where none is kept, with `of` the opaque name of that recording (`""` without one); a reply without `of` is malformed. `ScreenBefore(task, of, before, lines, escapes?)` answers `lines`, `offset` and `atStart` for the lines before a position `Screen` gave as `end` or it gave as `offset` (any other is `InvalidParameter`), `lines` 1 to 1000. The terminal's *Earlier output* asks `Screen` for as many last lines as its buffer holds and its `end`, then `ScreenBefore` with that same `of` from `end` in pages of 1000 until `atStart`; it matches `Screen`'s lines against the recording's from the newest line backward, across pages (trailing blanks ignored), drops every line equal to its counterpart and stops at the first that differs, and says above the terminal that the lines may overlap where fewer than all of them matched; lines older than the match are taken whole. `atStart` says only that nothing older is kept, which is not the session's start. Both paging calls require `of`: omitting it is `InvalidParameter`, and a name that no longer matches is `NoSuchLog` even when the new output has grown past the old position. On `NoSuchLog`, earlier output starts again from `Screen` and replaces the previous recording; repeated replacement is said as a failure. No `end` reads as *not kept*; a refusal, a call the daemon does not serve included, is said, never shown as the session's start |
-| **A task the planner orders** | `Start` with exactly the order's project, repository, agent, model, mode and prompt, `now: true` (the start counts as made once Start streams the step `AGENT` in state `STARTED`, its container named there or else the task `List` newly shows; Start's final reply comes only when the agent's run ends), the parts the order names, unchanged: `readOnly`, `allRepositories` or `noGate` only where named, `place`, `rights` always (an order naming no right as `[]`, never left out, since Porelo gives an absent list its default set), `readLanded`, `projectServices`, and `writeAs` at a pull request; never `credentials`, `clearance` or `upstream`, for which an order has no member. A machine whose `Start` declares none of `rights`, `place`, `readLanded`, `writeAs`, `projectServices` or `noGate` that the order names is not asked and said as needing a newer Porelo. A start Porelo refuses with `StartRuleBroken` or `RightsChanged` is said in words and reported to the planner with its parameters; no call answers a missing right, which a task meets in its own mailbox and at its gate. A task that reads another task's work, or builds an issue its run held back, is started under a task name of the window's own, an author sent back under the task the order names. Further a planned stage's issue and phase in a project kept in a tracker as `work` (refused where `Start` declares none), and the order's offer as `callerKey`, on the watched machine that carries the project, its host first; the task's name is read from `List` by the container, and the offer is kept beside the machine and container until the task is removed |
-| **A discussion of an idea** | `Start` with the parts its order names and no repository, the person choosing agent and model; an order that does not read every repository read only (`allRepositories`), or holds the right `push`, is refused before the form opens, since the form says the discussion changes and pushes nothing. A machine whose `Start` does not declare `allRepositories`, `rights` and `projectServices` says so on the form before anything is chosen, and the form offers no Start. Its idea comes back as a report its planner reads; the window keeps nothing of it |
-| **A task's reports** | `Task.reports`, the number of its last report, makes `Watch` send a row; a row whose number is past the one the person last read says how many are new. `Reports(task, after?)` is read only when the row is opened, after the last report shown, and answers `reports` (`seq`, `kind`, `text`, `at`), `last` and `more`; *Read more* reads on after the last one shown. Kind and text are shown with every control and direction character written out, kind as one line of at most 80 characters, text at most 65,536. A refusal, a missing method included, is said, never shown as no reports; an answer whose numbers are out of order, past `last` or at or before `after`, or `more` with no report, is the machine's fault |
-| **Builds of a push** | `Task.builds`, `buildReader`, `buildProblem`, `buildsCredential` (no method: `Watch` carries them) |
-| **Files handed in** | `HandIn` (in parts), `TakeBack`, `HandIns` (the record, also after the task is gone) |
-| **The gate** | `Pending`, `Review`, `Approve`, `Reject`; `CredentialTryPush` tries a forward with one ssh key alone; `PendingBundle` and `Landed` take a configuration change into the person's checkout and clear it once merged. `Approve`, `Reject` and `Landed` answer `endUnkept`, the machine's sentence when the push's end could not be kept in its task's record: said verbatim after the action's result, on one line, its unsafe characters written out and then cut at 300 shown characters; absent or blank says nothing more |
-| **A push's review** | `Review(project, upstream?, repository?, name, against?, ignoreLineEndings?)` answers `commit`, the commit `Approve.commit` then takes (the push is forwarded only once a review names one), `cut` where the diff was cut to fit one answer, and `paged` where a part holds its first page alone: each part's size, its next page's position and the `base` read against. A `paged` whose next does not match what the answer holds is malformed and said as the machine's fault. `ReviewTooLarge(name, bytes, limit, command)` is said with its numbers and command |
-| **The rest of a review** | `ReviewPage(project, upstream?, repository?, name, commit, against, ignoreLineEndings, part, from)` with `Review`'s `commit` and `paged.base` and only positions the machine gave; answers the part's `files`, `commits` or `text`, and `next`. Every page of `files` and `commits` is read before the review is shown, and a page that holds nothing, does not move on, or goes past the size `paged` named stops the reading and is said, the file list then not shown and the push not forwarded from the window; the diff's pages are read one at a time at the person's click and joined as one text; the log's are not read. `MovedSinceReview` reads the review again from the top once and says the push moved; any other refusal, a missing method included, is said and that part not asked again; a lost connection lets the same page be asked again |
-| **A waiting push's checks** | `ReviewSummary(project, repository?, name, commit)` answers `openFindings`, `openThreads` and `runs`, each `{name, completeness, findings}`. The push's page asks it at the commit its review is of, each waiting push's line in the gate's list at the commit it names, and a push without a commit asks nothing and shows no counts. Only `completeness: complete` is finished: `partial`, `failed`, `unknown` and any word this build does not know are shown as the daemon said them, and their zero findings read "0 findings so far", never clean. `NoSuchPush` and `MovedSinceReview` are said as the review says them; a missing method reads "Checks: not reported", and an answer without its counts is said as the machine's fault, never as zeros. The findings and threads themselves are read and answered in the IntelliJ plugin or with `porelo gate comments <name> --project <project> --repository <repository>`, which the page shows; the window never reads or writes them |
-| **Clearance** | `Prompts` (streams, and only streams), `Decide` |
-| **A host forge's pull requests** | `WatchPullRequests(project)` (streams), `PullRequests(project)`; a reply too large for one message carries `paged` and is read whole with `PullRequestsPage(project, reading, from)` before it is shown, one snapshot at a time, only the newest of those that came meanwhile next; refused with `MissingHostForgeToken(credential, storeCommand)`, `HostPullRequestsRefused(reason, message)`, or on a page `PullRequestsReadingGone(project, reading)` |
-| **The forges a machine knows** | `Forges()` answers each `ForgeInstance` (`host`, `adapter`, `comments` `EXTENDED` or `TRUSTED`, `unreadable`) and the installed `adapters`, whose names are the forge kinds they serve; `ForgeSet(host, adapter, comments?)` adds or changes one, `comments` absent setting `EXTENDED`, also on a host that was `TRUSTED`. Each forge set up under *My forges* is sent to every watched machine once its list of work is read, again when a forge is added or its reading chosen, never to a machine that knows it alike, and `TRUSTED` only on the person's choice or where the machine held it and the person chose nothing. A machine without the kind's adapter is told nothing and the forge's page says so; `AdapterNotInstalled(adapter)`, `ForgeFileUnreadable(reason)` and `InvalidParameter` are said there too; a missing method tells that machine nothing more |
-| **A host's main brought to central** | `PushToCentral(project, repositories)` (streams each repository's `stage`, then `pushed` and `upToDate`); `NothingToPush` names what central had already, and `CentralVaultShut`, `MissingCentralToken`, `CentralTokenRefused`, `HostPushTokenUnavailable`, `CentralPushRefused`, `CentralPushUncertain` and `HostPushRefused` each refuse with their parts, earlier pushes kept |
+| `now: true` | The start counts as made once Start streams the step `AGENT` in state `STARTED`, its container named there or else the task `List` newly shows. Start's final reply comes only when the agent's run ends. |
+| `readOnly`, `allRepositories`, `noGate` | Only where named. |
+| `place`, `readLanded`, `projectServices` | As the order names. |
+| `rights` | Always: an order naming no right as `[]`, never left out, since Porelo gives an absent list its default set. |
+| `writeAs` | At a pull request. |
+| `credentials`, `clearance`, `upstream` | Never: an order has no member for them. |
+
+- A machine whose `Start` declares none of `rights`, `place`, `readLanded`, `writeAs`, `projectServices` or `noGate`
+  that the order names is not asked and said as needing a newer Porelo.
+- A start Porelo refuses with `StartRuleBroken` or `RightsChanged` is said in words and reported to the planner with its
+  parameters; no call answers a missing right, which a task meets in its own mailbox and at its gate.
+- A task that reads another task's work, or builds an issue its run held back, is started under a task name of the
+  window's own, an author sent back under the task the order names.
+- Further a planned stage's issue and phase in a project kept in a tracker as `work` (refused where `Start` declares
+  none), and the order's offer as `callerKey`, on the watched machine that carries the project, its host first; the
+  task's name is read from `List` by the container, and the offer is kept beside the machine and container until the
+  task is removed
+
+### A discussion of an idea
+
+- `Start` with the parts its order names and no repository, the person choosing agent and model; an order that does not
+  read every repository read only (`allRepositories`), or holds the right `push`, is refused before the form opens,
+  since the form says the discussion changes and pushes nothing.
+- A machine whose `Start` does not declare `allRepositories`, `rights` and `projectServices` says so on the form before
+  anything is chosen, and the form offers no Start.
+- Its idea comes back as a report its planner reads; the window keeps nothing of it
+
+### A task's reports
+
+- `Task.reports`, the number of its last report, makes `Watch` send a row; a row whose number is past the one the person
+  last read says how many are new.
+- `Reports(task, after?)` is read only when the row is opened, after the last report shown, and answers `reports`
+  (`seq`, `kind`, `text`, `at`), `last` and `more`; *Read more* reads on after the last one shown.
+- Kind and text are shown with every control and direction character written out, kind as one line of at most 80
+  characters, text at most 65,536.
+- A refusal, a missing method included, is said, never shown as no reports; an answer whose numbers are out of order,
+  past `last` or at or before `after`, or `more` with no report, is the machine's fault
+
+### Builds of a push
+
+- `Task.builds`, `buildReader`, `buildProblem`, `buildsCredential` (no method: `Watch` carries them)
+
+### Files handed in
+
+- `HandIn` (in parts), `TakeBack`, `HandIns` (the record, also after the task is gone)
+
+### The gate
+
+- `Pending`, `Review`, `Approve`, `Reject`; `CredentialTryPush` tries a forward with one ssh key alone; `PendingBundle`
+  and `Landed` take a configuration change into the person's checkout and clear it once merged.
+- `Approve`, `Reject` and `Landed` answer `endUnkept`, the machine's sentence when the push's end could not be kept in
+  its task's record: said verbatim after the action's result, on one line, its unsafe characters written out and then
+  cut at 300 shown characters; absent or blank says nothing more
+
+### A push's review
+
+- `Review(project, upstream?, repository?, name, against?, ignoreLineEndings?)` answers `commit`, the commit
+  `Approve.commit` then takes (the push is forwarded only once a review names one), `cut` where the diff was cut to fit
+  one answer, and `paged` where a part holds its first page alone: each part's size, its next page's position and the
+  `base` read against.
+- A `paged` whose next does not match what the answer holds is malformed and said as the machine's fault.
+- `ReviewTooLarge(name, bytes, limit, command)` is said with its numbers and command
+
+### The rest of a review
+
+- `ReviewPage(project, upstream?, repository?, name, commit, against, ignoreLineEndings, part, from)` with `Review`'s
+  `commit` and `paged.base` and only positions the machine gave; answers the part's `files`, `commits` or `text`, and
+  `next`.
+- Every page of `files` and `commits` is read before the review is shown, and a page that holds nothing, does not move
+  on, or goes past the size `paged` named stops the reading and is said, the file list then not shown and the push not
+  forwarded from the window; the diff's pages are read one at a time at the person's click and joined as one text; the
+  log's are not read.
+- `MovedSinceReview` reads the review again from the top once and says the push moved; any other refusal, a missing
+  method included, is said and that part not asked again; a lost connection lets the same page be asked again
+
+### A waiting push's checks
+
+- `ReviewSummary(project, repository?, name, commit)` answers `openFindings`, `openThreads` and `runs`, each `{name,
+  completeness, findings}`.
+- The push's page asks it at the commit its review is of, each waiting push's line in the gate's list at the commit it
+  names, and a push without a commit asks nothing and shows no counts.
+- Only `completeness: complete` is finished: `partial`, `failed`, `unknown` and any word this build does not know are
+  shown as the daemon said them, and their zero findings read "0 findings so far", never clean.
+- `NoSuchPush` and `MovedSinceReview` are said as the review says them; a missing method reads "Checks: not reported",
+  and an answer without its counts is said as the machine's fault, never as zeros.
+- The findings and threads themselves are read and answered in the IntelliJ plugin or with `porelo gate comments <name>
+  --project <project> --repository <repository>`, which the page shows; the window never reads or writes them
+
+### Clearance
+
+- `Prompts` (streams, and only streams), `Decide`
+
+### A host forge's pull requests
+
+- `WatchPullRequests(project)` (streams), `PullRequests(project)`; a reply too large for one message carries `paged` and
+  is read whole with `PullRequestsPage(project, reading, from)` before it is shown, one snapshot at a time, only the
+  newest of those that came meanwhile next; refused with `MissingHostForgeToken(credential, storeCommand)`,
+  `HostPullRequestsRefused(reason, message)`, or on a page `PullRequestsReadingGone(project, reading)`
+
+### The forges a machine knows
+
+- `Forges()` answers each `ForgeInstance` (`host`, `adapter`, `comments` `EXTENDED` or `TRUSTED`, `unreadable`) and the
+  installed `adapters`, whose names are the forge kinds they serve; `ForgeSet(host, adapter, comments?)` adds or changes
+  one, `comments` absent setting `EXTENDED`, also on a host that was `TRUSTED`.
+- Each forge set up under *My forges* is sent to every watched machine once its list of work is read, again when a forge
+  is added or its reading chosen, never to a machine that knows it alike, and `TRUSTED` only on the person's choice or
+  where the machine held it and the person chose nothing.
+- A machine without the kind's adapter is told nothing and the forge's page says so; `AdapterNotInstalled(adapter)`,
+  `ForgeFileUnreadable(reason)` and `InvalidParameter` are said there too; a missing method tells that machine nothing
+  more
+
+### A host's main brought to central
+
+- `PushToCentral(project, repositories)` (streams each repository's `stage`, then `pushed` and `upToDate`);
+  `NothingToPush` names what central had already, and `CentralVaultShut`, `MissingCentralToken`, `CentralTokenRefused`,
+  `HostPushTokenUnavailable`, `CentralPushRefused`, `CentralPushUncertain` and `HostPushRefused` each refuse with their
+  parts, earlier pushes kept
 
 Worth knowing before designing around them:
 
-- **`Approve` refused for its key is `PushRefused`**, before the forge is reached where no single key is
-  declared for the address (`NO_CREDENTIAL`) or the declared one cannot be used (`KEY_UNAVAILABLE`), and
-  after it otherwise (`PUSH_REFUSED`). It carries the key used by fingerprint, `forge` `DEPLOY_KEY` only
-  where the forge said so, and the next command as arguments; never the forge's own line. The window
-  lists `SshKeys` (an agent's with `found: AGENT`), tries one with `CredentialTryPush`, which writes
-  nothing, and keeps one with `CredentialDeclare` (`SSH_KEY`, the refused address, `AGENT` by
-  fingerprint or `FILE` by path) before it calls `Approve` again.
-- **`Review` counts each file twice where the machine can**: `added` and `removed` as git counts
-  them, and `addedIgnoringLineEndings` and `removedIgnoringLineEndings` without what changed at line
-  ends (git's `--ignore-space-at-eol`, which also leaves out spaces there). Absent is not zero. Its
-  `ignoreLineEndings` answers the diff without them, and is sent only to a machine whose `Review`
-  names it, since an older one refuses a parameter it does not know.
-- **Who made a waiting push is shown as the machine reports it, and its trailer is checked here.**
-  `Review`'s `commits` lists each commit newest first with `author`, `committer` (`name <email>`) and
-  `trailers` and its whole `message`; where it is absent, `PendingPush`'s own `author`, `committer`,
-  `trailers` and `message` name the head commit. Exactly one `Assisted-by` and no `Co-Authored-By`
-  (keys read without regard to case, as git does) passes; a `Co-Authored-By` line anywhere in the
-  message counts too, since one outside git's trailer block is in no trailer line. Anything else says
-  what is wrong. An absent field, an empty message (one the machine could not match to its commit),
-  or a list holding anything but text, is not reported, and the check is then one that cannot be
-  made, never one that passed.
+### Push credentials and refusal
+
+- **`Approve` refused for its key is `PushRefused`**, before the forge is reached where no single key is declared for
+  the address (`NO_CREDENTIAL`) or the declared one cannot be used (`KEY_UNAVAILABLE`), and after it otherwise
+  (`PUSH_REFUSED`).
+- It carries the key used by fingerprint, `forge` `DEPLOY_KEY` only where the forge said so, and the next command as
+  arguments; never the forge's own line.
+- The window lists `SshKeys` (an agent's with `found: AGENT`), tries one with `CredentialTryPush`, which writes nothing,
+  and keeps one with `CredentialDeclare` (`SSH_KEY`, the refused address, `AGENT` by fingerprint or `FILE` by path)
+  before it calls `Approve` again.
+
+### Review line-ending counts
+
+- **`Review` counts each file twice where the machine can**: `added` and `removed` as git counts them, and
+  `addedIgnoringLineEndings` and `removedIgnoringLineEndings` without what changed at line ends (git's
+  `--ignore-space-at-eol`, which also leaves out spaces there).
+- Absent is not zero.
+- Its `ignoreLineEndings` answers the diff without them, and is sent only to a machine whose `Review` names it, since an
+  older one refuses a parameter it does not know.
+
+### Commit authors and trailers
+
+- **Who made a waiting push is shown as the machine reports it, and its trailer is checked here.** `Review`'s `commits`
+  lists each commit newest first with `author`, `committer` (`name <email>`) and `trailers` and its whole `message`;
+  where it is absent, `PendingPush`'s own `author`, `committer`, `trailers` and `message` name the head commit.
+- Exactly one `Assisted-by` and no `Co-Authored-By` (keys read without regard to case, as git does) passes; a
+  `Co-Authored-By` line anywhere in the message counts too, since one outside git's trailer block is in no trailer line.
+- Anything else says what is wrong.
+- An absent field, an empty message (one the machine could not match to its commit), or a list holding anything but
+  text, is not reported, and the check is then one that cannot be made, never one that passed.
+
+### Watching host pull requests
+
 - **A host forge's open pull requests are watched for each project the machine carries a repository of**
-  (`carriedHere`), and each is a row of *Needs you* asking for its approval and merge on that forge. A row
-  closes only when the watch lists it in `ended`; a watch that ends with an error closes none, its rows read as
-  possibly out of date, and it is asked again. Its makers are shown through the trailer check above; without
-  the whole message that check is one that cannot be made. The window never asks the forge itself: it opens
-  the host card's forge forward at the project's name, the last part of the repository's address (as the host
-  names its copy) and the positive number. A missing token is said with the store command to copy and run on
-  the machine; a refusal in words for its reason, with the machine's message.
-- **A task whose agent said its work is done** has activity `DONE` and state `done`, whether its container
-  is up or stopped. It is shown as done, never as running, and no count of running work here counts it; it
-  needs a person only for what else it holds, such as work at the gate.
-- **An attached agent at rest** has activity `AT_REST`: its screen shows it at its prompt by the agent's own
-  declaration of rest, on two looks apart, so it is shown as *At rest* and never as a guess. An attached agent that
-  declares its rest and is not at rest answers `WORKING`; one that declares none, a question to a person on its
-  screen, and an older machine answer `UNKNOWN`, shown as *Running*. A question for it wins over its rest.
-- **`Stop` refuses.** A task holding commits that never reached the gate comes back as
-  `HOLDS_WORK` and is left exactly as it was. That refusal is a feature and needs a real place in
-  the interface, not an error toast.
-- **`Stopped`'s `surviving` is read as a count or as a list of names**, and an absent or malformed
-  value reads as not reported, never as none.
-- **`HandIn` goes in parts, each a call of its own.** A request may be at most 4 MiB, the JSON
-  around the base64 included, and a single call has a deadline, so a file goes in parts of 1 MiB.
-  Every part repeats the name, size and SHA-256; a part at the wrong offset is refused as
-  `PartOutOfOrder`, which carries where the machine is, so a cut connection costs one part and the
-  hand-in goes on from there. The file reaches the task only once it is whole and its hash matches,
-  so nothing is shown as handed in before the answer carries `file`. The task's `handInLimit` is
-  read first, and a larger file is refused here before a byte of it is read. A machine without
-  hand-in leaves `files`, `handInLimit` and `run` absent, which is drawn as absent, never as empty;
+  (`carriedHere`), and each is a row of *Needs you* asking for its approval and merge on that forge.
+- A row closes only when the watch lists it in `ended`; a watch that ends with an error closes none, its rows read as
+  possibly out of date, and it is asked again.
+- Its makers are shown through the trailer check above; without the whole message that check is one that cannot be made.
+- The window never asks the forge itself: it opens the host card's forge forward at the project's name, the last part of
+  the repository's address (as the host names its copy) and the positive number.
+- A missing token is said with the store command to copy and run on the machine; a refusal in words for its reason, with
+  the machine's message.
+
+### Done tasks
+
+- **A task whose agent said its work is done** has activity `DONE` and state `done`, whether its container is up or
+  stopped.
+- It is shown as done, never as running, and no count of running work here counts it; it needs a person only for what
+  else it holds, such as work at the gate.
+
+### Agents at rest
+
+- **An attached agent at rest** has activity `AT_REST`: its screen shows it at its prompt by the agent's own declaration
+  of rest, on two looks apart, so it is shown as *At rest* and never as a guess.
+- An attached agent that declares its rest and is not at rest answers `WORKING`; one that declares none, a question to a
+  person on its screen, and an older machine answer `UNKNOWN`, shown as *Running*.
+- A question for it wins over its rest.
+
+### Stopping work
+
+- **`Stop` refuses.** A task holding commits that never reached the gate comes back as `HOLDS_WORK` and is left exactly
+  as it was.
+- That refusal is a feature and needs a real place in the interface, not an error toast.
+
+### Surviving work
+
+- **`Stopped`'s `surviving` is read as a count or as a list of names**, and an absent or malformed value reads as not
+  reported, never as none.
+
+### Hand-in parts and limits
+
+- **`HandIn` goes in parts, each a call of its own.** A request may be at most 4 MiB, the JSON around the base64
+  included, and a single call has a deadline, so a file goes in parts of 1 MiB.
+- Every part repeats the name, size and SHA-256; a part at the wrong offset is refused as `PartOutOfOrder`, which
+  carries where the machine is, so a cut connection costs one part and the hand-in goes on from there.
+- The file reaches the task only once it is whole and its hash matches, so nothing is shown as handed in before the
+  answer carries `file`.
+- The task's `handInLimit` is read first, and a larger file is refused here before a byte of it is read.
+- A machine without hand-in leaves `files`, `handInLimit` and `run` absent, which is drawn as absent, never as empty;
   `by` is `"porelo"` for what Porelo hands in itself.
-- **A task's output age and inbox count come with the task.** `Task.lastWrote` is the ISO-8601
-  instant its log was last written, or `""` without a write; changing it alone does not trigger
-  `Watch`. `Task.inboxWaiting` counts messages waiting in the task's inbox for every listed task,
-  including running, ended and stopped work. Both fields are optional: absent means not reported,
-  so no age or inbox count is guessed. The last output line comes from `Tail(last: 1)`. An
-  unattended run is never woken by a message; quiet is described as silence.
+
+### Output age and inbox count
+
+- **A task's output age and inbox count come with the task.** `Task.lastWrote` is the ISO-8601 instant its log was last
+  written, or `""` without a write; changing it alone does not trigger `Watch`.
+- `Task.inboxWaiting` counts messages waiting in the task's inbox for every listed task, including running, ended and
+  stopped work.
+- Both fields are optional: absent means not reported, so no age or inbox count is guessed.
+- The last output line comes from `Tail(last: 1)`.
+- An unattended run is never woken by a message; quiet is described as silence.
+
+### Task names and models
+
 - **A task's names and model come with the task.** A task is shown by its `label` where somebody set one, else by
-  `display` (what the machine says a client shows), else by `name`; `name`, the container, is what every call takes
-  and is shown only in its details. `model` is what its start settled, `""` for the agent's own default;
-  `modelLabel` is shown as it comes, else the id, with `modelFrom` beside it. All are optional: absent means not
-  reported. The start form asks `ProviderModels(project, repository?)` of its own machine and fills its model with
-  the entry whose provider is the one `CanStart` names (`""` from `agent` reads as the agent's own default); not
-  served or failed, the field stays empty. `Start`'s `model` is sent only when the field holds one; *Continue*,
-  *Restart* and *Recreate* send the task's own, and a start of an agent for each repository sends none.
+  `display` (what the machine says a client shows), else by `name`; `name`, the container, is what every call takes and
+  is shown only in its details.
+- `model` is what its start settled, `""` for the agent's own default; `modelLabel` is shown as it comes, else the id,
+  with `modelFrom` beside it.
+- All are optional: absent means not reported.
+- The start form asks `ProviderModels(project, repository?)` of its own machine and fills its model with the entry whose
+  provider is the one `CanStart` names (`""` from `agent` reads as the agent's own default); not served or failed, the
+  field stays empty.
+- `Start`'s `model` is sent only when the field holds one; *Continue*, *Restart* and *Recreate* send the task's own, and
+  a start of an agent for each repository sends none.
+
+### Agent sign-in
+
 - **An agent's sign-in is the machine's own login, which is no task.** Before a start, and once for every agent of a
-  start of several, the window asks `AgentSignIns()`; every state but `SIGNED_IN` holds the start (`VAULT_LOCKED`
-  and an unknown one too), and `CanStart` still has to clear. `CANNOT_SAY`, and a wait ended as `CANNOT_SAY` or
-  `NO_PROVIDER`, leaves it to `CanStart`: answered ready, the start goes and no sign-in is offered; not answered, or
-  holding, it holds. *Sign in* sends `AgentSignInStart(agent,
-  remote?)`, `remote: true` for a machine this window reaches from another one, which starts the login or answers
-  the one that runs (`started` false: never a second). Its `attach` is run on that machine in a terminal, as any
-  command the machine names (over ssh in the login shell); the person follows the link and pastes the code there.
-  `SignInRefused` is said with its `detail`; after `ALREADY_SIGNED_IN` the window offers `ImportCredential` first
-  and `force: true` only on a second press. `AgentSignInWait(agent)` answers once, when the sign-in ended: **its own
-  deadline is 31 minutes, past the machine's 30, not the 30 seconds of a single call, and it runs on a connection of
-  its own**, closed when the wait is left (the form closed or opened again, the machine forgotten), which does not
-  end the sign-in; a start or question still out when it is left opens no wait and no terminal on its late answer.
-  The terminal only watches the login (`podman attach --sig-proxy=false`), so closing it ends nothing either, and
-  while it is open *Sign in* opens no second one. Every `AgentSignInStart` answered is waited on by the container it
-  names. Only `stored: true` reads as signed in. Against a machine without these methods a start goes as
-  before.
-- **A task's builds come with the task.** `buildReader` `""` means no forge follows its pushes and
-  nothing is said; set, with `builds` empty and `buildProblem` `""`, it means nothing was pushed yet;
-  `buildProblem` says why a named reader does not work. A `Build` lists its jobs only once the verdict
-  is `failure` or final, and a job's `log` is the name of a file in the task, never its text. All
-  three are absent from a machine older than builds, which is drawn as saying nothing.
-- **What a host's vault lacks beside the agent is a `MissingCredential`**: `for` (`builds`, or one shown as it
-  comes), the vault key `credential`, the `forge` whose builds it reads (by the name the project's `builds.forge`
-  gives it; empty from an older daemon and on a task kept before it, and then the window names the vault key alone),
-  the host's `storeCommand`, which reads nothing on standard input, and
-  `afterStore` (`ask-again` or `restart`, or one shown as it comes). `CanStart`'s `missing` lists them; they hold no
-  start back, and are empty off a host and with a shut vault. A task's `buildsCredential` is the one its start found
-  missing, with `afterStore` `restart`, while `buildProblem` keeps the sentence. The command runs in a terminal on
-  that host over ssh, in the login shell, and never on this computer; one with a word that is not plain text is
-  neither shown nor run. After `ask-again` the window asks `CanStart` again; after `restart` it says that only the
-  task's next start follows its builds. A machine older than these fields sends neither, and the window adds nothing.
-- **A build's `runs` give the tile one line per workflow run**, each `name` with its `result` as the
-  forge spells it (`queued` and `in_progress` while it is not finished; one not known here is shown as
-  it comes and is no pass). The tile says passed only where the verdict is `success` and every run
-  succeeded; a failed run is named whatever the verdict says; a verdict other than `success` is said
-  as it is beside the runs listed so far; and `runs` empty beside `success` says no workflow ran.
-  Where `runs` is absent (an older machine), the jobs are grouped by their `"<workflow> / <job>"` name
-  instead.
+  start of several, the window asks `AgentSignIns()`; every state but `SIGNED_IN` holds the start (`VAULT_LOCKED` and an
+  unknown one too), and `CanStart` still has to clear.
+- `CANNOT_SAY`, and a wait ended as `CANNOT_SAY` or `NO_PROVIDER`, leaves it to `CanStart`: answered ready, the start
+  goes and no sign-in is offered; not answered, or holding, it holds.
+- *Sign in* sends `AgentSignInStart(agent, remote?)`, `remote: true` for a machine this window reaches from another one,
+  which starts the login or answers the one that runs (`started` false: never a second).
+- Its `attach` is run on that machine in a terminal, as any command the machine names (over ssh in the login shell); the
+  person follows the link and pastes the code there.
+- `SignInRefused` is said with its `detail`; after `ALREADY_SIGNED_IN` the window offers `ImportCredential` first and
+  `force: true` only on a second press.
+- `AgentSignInWait(agent)` answers once, when the sign-in ended: **its own deadline is 31 minutes, past the machine's
+  30, not the 30 seconds of a single call, and it runs on a connection of its own**, closed when the wait is left (the
+  form closed or opened again, the machine forgotten), which does not end the sign-in; a start or question still out
+  when it is left opens no wait and no terminal on its late answer.
+- The terminal only watches the login (`podman attach --sig-proxy=false`), so closing it ends nothing either, and while
+  it is open *Sign in* opens no second one.
+- Every `AgentSignInStart` answered is waited on by the container it names.
+- Only `stored: true` reads as signed in.
+- Against a machine without these methods a start goes as before.
+
+### Task build fields
+
+- **A task's builds come with the task.** `buildReader` `""` means no forge follows its pushes and nothing is said; set,
+  with `builds` empty and `buildProblem` `""`, it means nothing was pushed yet; `buildProblem` says why a named reader
+  does not work.
+- A `Build` lists its jobs only once the verdict is `failure` or final, and a job's `log` is the name of a file in the
+  task, never its text.
+- All three are absent from a machine older than builds, which is drawn as saying nothing.
+
+### Missing host credentials
+
+- **What a host's vault lacks beside the agent is a `MissingCredential`**: `for` (`builds`, or one shown as it comes),
+  the vault key `credential`, the `forge` whose builds it reads (by the name the project's `builds.forge` gives it;
+  empty from an older daemon and on a task kept before it, and then the window names the vault key alone), the host's
+  `storeCommand`, which reads nothing on standard input, and `afterStore` (`ask-again` or `restart`, or one shown as it
+  comes).
+- `CanStart`'s `missing` lists them; they hold no start back, and are empty off a host and with a shut vault.
+- A task's `buildsCredential` is the one its start found missing, with `afterStore` `restart`, while `buildProblem`
+  keeps the sentence.
+- The command runs in a terminal on that host over ssh, in the login shell, and never on this computer; one with a word
+  that is not plain text is neither shown nor run.
+- After `ask-again` the window asks `CanStart` again; after `restart` it says that only the task's next start follows
+  its builds.
+- A machine older than these fields sends neither, and the window adds nothing.
+
+### Workflow runs and verdicts
+
+- **A build's `runs` give the tile one line per workflow run**, each `name` with its `result` as the forge spells it
+  (`queued` and `in_progress` while it is not finished; one not known here is shown as it comes and is no pass).
+- The tile says passed only where the verdict is `success` and every run succeeded; a failed run is named whatever the
+  verdict says; a verdict other than `success` is said as it is beside the runs listed so far; and `runs` empty beside
+  `success` says no workflow ran.
+- Where `runs` is absent (an older machine), the jobs are grouped by their `"<workflow> / <job>"` name instead.
+
+### The none build verdict
+
 - **A build's verdict `none` is final:** the forge will not build that push, and the tile reads "No build for this
-  push", never running, passed or failed. `unknown` is not final, and is said as it comes.
-- **`Prompts` has a deadline.** A task is *blocked* while a clearance prompt is unanswered and
-  the watcher gives up after its own timeout. This is the one place where interface latency costs
-  something real, which is why it is a stream and not a poll.
-- **`ProjectMessages.waits` is the daemon's explanation of why messages wait.** `waitsOn`, after
-  `waits`, is a string identifying the dependency: `"vault"` while the vault is locked, otherwise
-  `""`. It is optional for older daemons. Unknown values are kept as text and show only `waits`,
-  without guessing a recovery action from its sentence.
-- **`ProjectMessages.vault` names the vault file the daemon checked.** It is a string set when
-  `waitsOn` is `"vault"`, otherwise `""`. An older daemon can omit it; the interface then keeps the
-  daemon's existing explanation without guessing a vault path.
-- **`Project.lastUsed` is the latest task start or message event for that project on that machine.**
-  It is an ISO-8601 string, or `""` when none exists. An omitted field from an older daemon means
-  not reported, rather than never used. The interface words the elapsed time using its clock.
-- **`WatchProjects` is slower than `Watch`, on purpose.** A project scan runs the container
-  runtime and reads the gate's refs for every project, and what it answers changes on human
-  timescales - a project created, a push arriving at the gate, an environment prepared. It sends
-  the whole list on change and nothing in between; measured quiet for twelve seconds with nothing
-  happening, and firing within the interval when a project appeared and again when it went. Unlike
-  `Watch` there is no age to exclude: `behindMeasured` moving *is* a change, because the age drawn
-  beside the number resets with it.
-- **`Prompt` says when it runs out.** `deadline` is ISO-8601 and `""` when there is none - and
-  `""` on a settled event too, because nothing is waiting on an answer that arrived. It is measured
-  from when the question was asked rather than from `at`: `at` is when the connection was blocked,
-  and a watcher that has fallen behind would otherwise send a deadline already past. An open
-  question carries `deadline`, `at` and `prefix`.
-  **The deadline belongs to the question, not to the packet:** a dropped connection is retried, so
-  the same destination arrives again while one question is open - `at` moves with each event, the
-  deadline does not. Measured against a real blocked connection: four events for one destination,
-  one deadline, and `""` on the verdict that ended it.
-- **A destination is announced as open at most once.** The watcher sees every retry of a dropped
-  connection but does not publish a key it has already answered, so a settled question is never put
-  back on screen.
-- **`Prompts` streams the answer too.** A settled prompt arrives again with `verdict` set, and
-  `"timeout"` is the only way a client learns one expired. Match it to the question by `task` and
-  `key`; the other fields deliberately differ between the two events.
+  push", never running, passed or failed.
+- `unknown` is not final, and is said as it comes.
+
+### Clearance timeout
+
+- **`Prompts` has a deadline.** A task is *blocked* while a clearance prompt is unanswered and the watcher gives up
+  after its own timeout.
+- This is the one place where interface latency costs something real, which is why it is a stream and not a poll.
+
+### Message dependencies
+
+- **`ProjectMessages.waits` is the daemon's explanation of why messages wait.** `waitsOn`, after `waits`, is a string
+  identifying the dependency: `"vault"` while the vault is locked, otherwise `""`.
+- It is optional for older daemons.
+- Unknown values are kept as text and show only `waits`, without guessing a recovery action from its sentence.
+
+### The checked vault file
+
+- **`ProjectMessages.vault` names the vault file the daemon checked.** It is a string set when `waitsOn` is `"vault"`,
+  otherwise `""`.
+- An older daemon can omit it; the interface then keeps the daemon's existing explanation without guessing a vault path.
+
+### Project last use
+
+- **`Project.lastUsed` is the latest task start or message event for that project on that machine.** It is an ISO-8601
+  string, or `""` when none exists.
+- An omitted field from an older daemon means not reported, rather than never used.
+- The interface words the elapsed time using its clock.
+
+### Project watch cadence
+
+- **`WatchProjects` is slower than `Watch`, on purpose.** A project scan runs the container runtime and reads the gate's
+  refs for every project, and what it answers changes on human timescales - a project created, a push arriving at the
+  gate, an environment prepared.
+- It sends the whole list on change and nothing in between; measured quiet for twelve seconds with nothing happening,
+  and firing within the interval when a project appeared and again when it went.
+- Unlike `Watch` there is no age to exclude: `behindMeasured` moving *is* a change, because the age drawn beside the
+  number resets with it.
+
+### Prompt deadlines
+
+- **`Prompt` says when it runs out.** `deadline` is ISO-8601 and `""` when there is none - and `""` on a settled event
+  too, because nothing is waiting on an answer that arrived.
+- It is measured from when the question was asked rather than from `at`: `at` is when the connection was blocked, and a
+  watcher that has fallen behind would otherwise send a deadline already past.
+- An open question carries `deadline`, `at` and `prefix`.
+- **The deadline belongs to the question, not to the packet:** a dropped connection is retried, so the same destination
+  arrives again while one question is open - `at` moves with each event, the deadline does not.
+- Measured against a real blocked connection: four events for one destination, one deadline, and `""` on the verdict
+  that ended it.
+
+### Announcing destinations
+
+- **A destination is announced as open at most once.** The watcher sees every retry of a dropped connection but does not
+  publish a key it has already answered, so a settled question is never put back on screen.
+
+### Settled prompt events
+
+- **`Prompts` streams the answer too.** A settled prompt arrives again with `verdict` set, and `"timeout"` is the only
+  way a client learns one expired.
+- Match it to the question by `task` and `key`; the other fields deliberately differ between the two events.

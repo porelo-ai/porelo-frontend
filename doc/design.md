@@ -50,8 +50,8 @@ are different.
 - **`xterm` from pub.dev draws it, and it was the first runtime dependency here.** The protocol code
   is hand-written against a contract — the varlink client included, because that protocol is a
   socket, JSON and a NUL. A VT emulator is where that argument stops holding: cursor motion, an
-  alternate screen, scroll regions, colour, wide characters and reflow are not a small protocol,
-  and getting one subtly wrong is the failure the requirement was about — colours work, and then
+  alternate screen, scroll regions, color, wide characters and reflow are not a small protocol,
+  and getting one subtly wrong is the failure the requirement was about — colors work, and then
   `Ctrl-C` ends the wrong thing. It is pure Dart, so it changes nothing about the package.
 - **The pty is ours, written with `dart:ffi`.** The usual companion, `flutter_pty`, is a native
   plugin, and a native plugin is another `.so` in the bundle. Every `.so` in the bundle goes
@@ -237,13 +237,19 @@ The packaging requirement is met and retired; this is what it is made of.
   `THIRD-PARTY-NOTICES`, installed to `/usr/share/doc/porelo-frontend/` and named in the deb's `copyright`, and as a
   second license file under `/usr/share/licenses/porelo-frontend/` for the rpm, since Fedora has no shared license
   directory; a `NOTICES.Z` that is not gzip, not UTF-8 or empty stops the packaging.
+
+### The packaged collection
+
 - **The collection a package carries** follows its channel: a release build carries porelo-host's pinned release
   collection and refuses a snapshot one; a snapshot build reads porelo-host's rolling `snapshot` pre-release's
-  `latest.json` once, checks its version, file and digest, fetches that file as strictly as a release, and compiles
-  the three into its `porelo-host`, whose `--collection-info` names them. `tool/host_collection.sh` makes the choice
-  for the Linux job, the Windows job and the Windows trial. The collection is installed 0644, so the window, running
-  as the person, reads the check it holds, and a collection missing, unreadable or not the pinned one is said as
-  which.
+  `latest.json` once, checks its version, file and digest, fetches that file as strictly as a release, and compiles the
+  three into its `porelo-host`, whose `--collection-info` names them.
+- `tool/host_collection.sh` makes the choice for the Linux job, the Windows job and the Windows trial.
+- The collection is installed 0644, so the window, running as the person, reads the check it holds, and a collection
+  missing, unreadable or not the pinned one is said as which.
+
+### Host installation channel
+
 - **The channel a host installs from** follows the `porelo-host` that prepares it: only a plain
   `<major>.<minor>.<patch>`, compiled in from a tag, installs from `releases`; a snapshot, a pre-release or a build
   with no version installs from `snapshots`, and `--distribution` wins. A window run from source passes
@@ -257,153 +263,240 @@ is; a second consumer of the client code is what would change that.
 
 ## Projects on prepared hosts
 
-Host and project actions consume Core's verified person, host and admission state. No wizard asks for host
-values, project signing keys, laptop keys or host secrets.
+### Verified state
 
-*What does creating it need?*, in the dialog of creating, shows Core's own check of founding at the typed address (`porelo
-org create <address> --check`), each need in Core's words with its next step. It is asked on a press, not while typing,
-as asking may reach the forge, and it never holds *Create it* back: Core's own creating refuses what it must.
+- Host and project actions consume Core's verified person, host and admission state.
+- No wizard asks for host values, project signing keys, laptop keys or host secrets.
 
-A read of the organization that meets an unknown SSH host key of its forge asks the person in the window: the keys
-Core offers (`porelo credentials trust-host <host>`) are shown, to be compared with what the forge publishes; only the
-one the person chooses is recorded, and the read is asked once more. A read nobody asked for, such as a timer's, never
-asks: it says the key was not trusted, and *Refresh* asks again.
+### Organization creation checks
 
-A project is on one host at a time, and a Machine Admin decides which projects a host carries, never which persons: every
-member of a project is on its host. *Connect* makes one connection per host, whatever number of projects it carries, from
-the address, port and host key in the organization. Other programs read what it writes, so that stays as it is:
-`frontend.json`'s `machines` with each machine's `host`, and `porelo/ssh/<host>.conf` and `<host>.known_hosts` beside it,
-`<host>` being one lower-case DNS label whatever the address.
+- *What does creating it need?*, in the dialog of creating, shows Core's own check of founding at the typed address
+  (`porelo org create <address> --check`), each need in Core's words with its next step.
+- It is asked on a press, not while typing, as asking may reach the forge, and it never holds *Create it* back: Core's
+  own creating refuses what it must.
 
-A card may name a host name, an IPv4 or an IPv6 address. Two limits stand: a server with no IPv4 default route cannot be
-prepared, as the host's own play stops, and on Linux the host vault is not opened from here for a card on another port or at an IPv6
-address, as `porelo host unlock` takes neither, which the interface says in words; on Windows the window opens it
-itself, over the card's port. A whole preparation given by name, and any
-run over a real IPv6 network, have not been tried.
+### Trusting the forge host key
 
-*Bring it to central…*, on a project's page on its host, is the one way the window releases a host's approved main
-to the central forge: through the machine's own `PushToCentral`, after the person agreed to the commits it names. The
-host refuses what a person's role does not allow, and the page says it in the machine's words.
+- A read of the organization that meets an unknown SSH host key of its forge asks the person in the window: the keys
+  Core offers (`porelo credentials trust-host <host>`) are shown, to be compared with what the forge publishes; only the
+  one the person chooses is recorded, and the read is asked once more.
+- A read nobody asked for, such as a timer's, never asks: it says the key was not trusted, and *Refresh* asks again.
 
-*Open its forge*, on a connected host's row and machine page, opens the host's forge through the window's forward at
-`http://<host>.localhost:<port>/`, or `http://127.0.0.1:<port>/` where this computer has no IPv6 loopback.
+### Host membership and connection files
 
-On Linux no ssh binds a TCP port of this computer: a card's forge web, Git and homeserver forwards, a joined
-homeserver and a sign-in's redirect each go to a Unix socket of the person's own, and the window holds the loopback
-port itself (`PersonOnlyRelay`). It relays a connection only when `/proc/net/tcp` or `tcp6` names this account's uid
-as the owner of its other end, and closes any other before reading from it; every byte passes as it came. On Windows a
-card's ports and a sign-in's forward are still reached by every local account of this computer.
+- A project is on one host at a time, and a Machine Admin decides which projects a host carries, never which persons:
+  every member of a project is on its host.
+- *Connect* makes one connection per host, whatever number of projects it carries, from the address, port and host key
+  in the organization.
+- Other programs read what it writes, so that stays as it is: `frontend.json`'s `machines` with each machine's `host`,
+  and `porelo/ssh/<host>.conf` and `<host>.known_hosts` beside it, `<host>` being one lowercase DNS label whatever the
+  address.
 
-A project's row says how its machine's approved commits stand with the central forge, as the person's own daemon on the
-host lists it in `Projects` (each carried repository's `central`, `ahead` and `aheadMeasured`), asked over the person's
-connection once it is up: so many waiting, up to date, the forge moved on, or that it cannot say, which never reads as
-up to date; ahead by a count nobody gave cannot say either. The answer can be five minutes old and says when it was
-read. The row only says it: the
-work is brought there from the project's page on its host.
+### Host addresses and limits
 
-*Set up a machine…* opens for a person the organization names as a Machine Admin of that very machine, judged on what
-`porelo org --json` answers, read again before anything happens; a `stale` answer prepares nothing. The wizard asks
-one question per page, and a page opens only once the one before it holds: an address answering SSH, a key fetched by
-hand and compared on the server, a root login that answers with the card key. It names the person's own key in the
-line that lets them in as root, run in a terminal on the server that trusts only the compared key; an address the
-person's `known_hosts` holds with another key is said so, and that key goes only once the new one is compared. A key
-that changed between comparing and *Prepare* starts nothing and returns to the key's page. Before `up` starts,
-the interface writes the machine file whose `organization` part the host reads: the organization's `settings`, the
-central forge's lines from the person's own `known_hosts` (first use is not trusted, so none stops here) and a
-`login key` pin from every row of `hosts[].admins`, backup keys included; a row with no key refuses the whole pin.
-*Run it for me* runs that line from here instead, only at the person's press: over ssh as the first login, trusting
-only the compared key, never waiting for input, each `sudo` as `sudo -n`; root's login is tried right after, and where
-`sudo` wants a password the terminal on the server is the way.
+- A card may name a host name, an IPv4 or an IPv6 address.
+- Two limits stand: a server with no IPv4 default route cannot be prepared, as the host's own play stops, and on Linux
+  the host vault is not opened from here for a card on another port or at an IPv6 address, as `porelo host unlock` takes
+  neither, which the interface says in words; on Windows the window opens it itself, over the card's port.
+- A whole preparation given by name, and any run over a real IPv6 network, have not been tried.
 
-The wizard opens at the click and does that read inside it, its first *Next* unavailable until the answer and a refusal
-shown there. A run belongs to the window, not to its dialog: the dialog says at once what runs and that it can take
-minutes, closes while the run goes on, and the machine's row opens the protocol again. No role is given at the interface's
-start: what a person is offered follows from the organization's answer alone, and *Set up a machine…* shows for an
-Organization Admin, a Machine Admin, or a person who reads no organization yet. Over ssh only the card's key is offered, so that more than
-six keys in the agent do not stop `up` at sshd's limit.
+### Releasing approved commits to central
 
-When `up` reports the host, its real address, ssh port, host key and service ports go on its card by `porelo org
-host change`, the machine is added and followed. The token is a step of its own, on the wizard's last page or behind *Give it your
-token…* on the machine's row: it names each source it asked, this computer's Porelo-Vault, the token kept under *My
-forges* and the secrets file, with what each answered, and a source that could not be asked is said as that, never as
-holding none. Should `up` stop, or the card be
-refused, nothing is given back, as `up` rents nothing: it takes only a server given to it, and renting returns as
-planned for 0.9, sprint 5. The server stays as it is, and that is said in words. On a given server *Take Porelo off this machine…*
-takes the setup off, and releasing it at the provider is the person's own step; a saved rental from before is
-released by the provider's confirmation, and a give-back that fails keeps the recovery record.
-Before Porelo is taken off or a rental returned, the dialog reads, by `org status` as root, who still holds machine
-administration or a project on the machine, and who is locked with a purge day. The host purges only a person locked,
-listed in no project, no Machine Admin and past their purge day, so only those are offered: the person confirms the
-removal of exactly those named accounts and all they hold, and every other account is named with why it is not offered.
+- *Bring it to central…*, on a project's page on its host, is the one way the window releases a host's approved main to
+  the central forge: through the machine's own `PushToCentral`, after the person agreed to the commits it names.
+- The host refuses what a person's role does not allow, and the page says it in the machine's words.
 
-Each confirmed one is purged as root before the down play (`porelo-host person purge`), and the first failure stops the
-rest, the play and the release. A
-status that cannot be read purges nothing and leaves the ordinary take-down, whose play still refuses while anyone holds a
-membership. A holder new after a refused play needs another confirmation, and a failed take-down then offers the one
-confirmed as a loss.
-Once Porelo is confirmed off, the window removes the machine from the organization's list; a refusal, or no answer within two minutes, is said in the dialog, and the row keeps *Remove the machine…*. SSH forwarding and unlock integration belong to the shared host transport. Provider sign-ins and the
-local vault keep their own terminal paths.
+### Forge forwarding
 
-**A host's wait for its first token is one word per host, true to the machine.** It comes from what the host said as
-root (`org status`, asked once per connection, on *Refresh* and after a token given here), from what the last
-*Connect* heard, and from a setup that just prepared the host; a failed read or a lost connection keeps it. The
-machine's own Porelo, whose `Projects` answer is read on every push of its work, on the quiet refresh and on
-*Refresh*, has the last word: its `hostState` replaces a kept word that says otherwise, though never by `cannot-say`.
-`HostConnections.heard` does that reconciling for every page that shows the wait, with the list of the one machine
-whose card is the organization's machine under this person's login. A wait is kept only for the machine the
-organization names now, by address, port and host key, and only for its Machine Admin; a token given logs in as root
-once, however many pages listen.
+- *Open its forge*, on a connected host's row and machine page, opens the host's forge through the window's forward at
+  `http://<host>.localhost:<port>/`, or `http://127.0.0.1:<port>/` where this computer has no IPv6 loopback.
 
-While a machine's setup runs, its row offers the protocol alone, as its button does; the removals, which would race
-the setup, come back once it ended or failed. A wizard step whose work goes on after the wizard leaves without
-asking, and offers no *Back* while its action runs. Until the run's first line comes, the protocol says *Waiting for
-the first line*. A start whose caller has just read the organization starts `up` without reading it again.
+- On Linux no ssh binds a TCP port of this computer: a card's forge web, Git and homeserver forwards, a joined
+  homeserver and a sign-in's redirect each go to a Unix socket of the person's own, and the window holds the loopback
+  port itself (`PersonOnlyRelay`).
+- It relays a connection only when `/proc/net/tcp` or `tcp6` names this account's uid as the owner of its other end, and
+  closes any other before reading from it; every byte passes as it came.
+- On Windows a card's ports and a sign-in's forward are still reached by every local account of this computer.
 
-**A machine's SSH Console** is a section of every machine reached over ssh: *Open the SSH console* runs
-`ssh <the machine's own options> -t <host>` on this computer's pseudoterminal, in the page, sized to it, ended by
-*Close the console* or by leaving the page. Its options are those every other command to the machine uses, never a
-key file or a password; a machine the window cannot reach as it should stands grey with why. A person the
-organization's card lists among the machine's admins also sees *My account* / *root*, and root logs in as
-`root@<host>` with the same options (on Linux over a connection of its own, not the card's shared master).
+### Central forge status
 
-**A host's forge token is stored by the host's own command.** Where the host's Porelo answers its pull requests with
-`MissingHostForgeToken`, the window runs the `storeCommand` it names on the machine over the card's login, once by
-itself and again on *Store my forge token on … now*; one run per machine, standard input closed, its output never
-read, logged or shown, only its exit code and the last line of its errors kept. The pull requests are then asked for
-again, and the machine's answer is the verdict. `vault-unreadable` opens the host's vault by Core's unlock over its
-connection. A forge that refuses the person token (`forge-token`) says to renew it on the host with
-`porelo host forge-token`; nothing is run, since the host names no command for it. Giving a machine its first token
-from the token page shows that the hand-over runs and asks the host after it; closing the page leaves it running, and
-the machine's row says whether it still waits.
+- A project's row says how its machine's approved commits stand with the central forge, as the person's own daemon on
+  the host lists it in `Projects` (each carried repository's `central`, `ahead` and `aheadMeasured`), asked over the
+  person's connection once it is up: so many waiting, up to date, the forge moved on, or that it cannot say, which never
+  reads as up to date; ahead by a count nobody gave cannot say either.
+- The answer can be five minutes old and says when it was read.
+- The row only says it: the work is brought there from the project's page on its host.
 
-**A repository whose pull requests are refused** (`refused` beside a host's `pullRequests`: `forge-access`, `forge`
-or `not-carried`, with the forge's status and the path asked) is a row of its own in *Needs you*, saying which
-repository, the reason in words, the status and path and the machine's own words; the others' pull requests read on,
-and the refused repository's rows stay, marked out of date, until it answers again, also on a watch's first answer.
-An agent `SIGNED_IN` whose `foundVia` is `vault` reads on the start dialog as signed in through the Porelo-Vault.
+### Machine setup authorization
 
-A saved rental made before one-click joining stays visible for give-back or setup again. Its provider
-project and original rental tag remain readable; retired trust and credential metadata is ignored. An old
-machine is never connected with its saved private-key path. Failed or unconfirmed give-back retains the
-rental. Explicitly confirmed legacy give-back does not run obsolete backup or teardown credentials and
-clears recovery only after the provider confirms removal. Setup again receives that existing rental,
-without discarding its recovery record while the replacement flow runs.
+- *Set up a machine…* opens for a person the organization names as a Machine Admin of that very machine, judged on what
+  `porelo org --json` answers, read again before anything happens; a `stale` answer prepares nothing.
+
+#### Setup prerequisites and host key
+
+The wizard asks one question per page, and a page opens only once the one before it holds:
+
+1. An address answering SSH.
+2. A key fetched by hand and compared on the server.
+3. A root login that answers with the card key.
+
+- It names the person's own key in the line that lets them in as root, run in a terminal on the server that trusts only
+  the compared key; an address the person's `known_hosts` holds with another key is said so, and that key goes only once
+  the new one is compared.
+- A key that changed between comparing and *Prepare* starts nothing and returns to the key's page.
+
+#### Machine file and root access
+
+- Before `up` starts, the interface writes the machine file whose `organization` part the host reads: the organization's
+  `settings`, the central forge's lines from the person's own `known_hosts` (first use is not trusted, so none stops
+  here) and a `login key` pin from every row of `hosts[].admins`, backup keys included; a row with no key refuses the
+  whole pin.
+- *Run it for me* runs that line from here instead, only at the person's press: over ssh as the first login, trusting
+  only the compared key, never waiting for input, each `sudo` as `sudo -n`; root's login is tried right after, and where
+  `sudo` wants a password the terminal on the server is the way.
+
+#### Wizard and run lifecycle
+
+- The wizard opens at the click and does that read inside it, its first *Next* unavailable until the answer and a
+  refusal shown there.
+- A run belongs to the window, not to its dialog: the dialog says at once what runs and that it can take minutes, closes
+  while the run goes on, and the machine's row opens the protocol again.
+- No role is given at the interface's start: what a person is offered follows from the organization's answer alone, and
+  *Set up a machine…* shows for an Organization Admin, a Machine Admin, or a person who reads no organization yet.
+- Over ssh only the card's key is offered, so that more than six keys in the agent do not stop `up` at sshd's limit.
+
+#### Setup result and token sources
+
+- When `up` reports the host, its real address, ssh port, host key and service ports go on its card by `porelo org host
+  change`, the machine is added and followed.
+- The token is a step of its own, on the wizard's last page or behind *Give it your token…* on the machine's row: it
+  names each source it asked, this computer's Porelo-Vault, the token kept under *My forges* and the secrets file, with
+  what each answered, and a source that could not be asked is said as that, never as holding none.
+
+### Taking Porelo off and returning rentals
+
+- Should `up` stop, or the card be refused, nothing is given back, as `up` rents nothing: it takes only a server given
+  to it, and renting returns as planned for 0.9, sprint 5.
+- The server stays as it is, and that is said in words.
+- On a given server *Take Porelo off this machine…* takes the setup off, and releasing it at the provider is the
+  person's own step; a saved rental from before is released by the provider's confirmation, and a give-back that fails
+  keeps the recovery record.
+
+#### Accounts eligible for purge
+
+- Before Porelo is taken off or a rental returned, the dialog reads, by `org status` as root, who still holds machine
+  administration or a project on the machine, and who is locked with a purge day.
+- The host purges only a person locked, listed in no project, no Machine Admin and past their purge day, so only those
+  are offered: the person confirms the removal of exactly those named accounts and all they hold, and every other
+  account is named with why it is not offered.
+
+#### Purge failures and removal confirmation
+
+- Each confirmed one is purged as root before the down play (`porelo-host person purge`), and the first failure stops
+  the rest, the play and the release.
+- A status that cannot be read purges nothing and leaves the ordinary take-down, whose play still refuses while anyone
+  holds a membership.
+- A holder new after a refused play needs another confirmation, and a failed take-down then offers the one confirmed as
+  a loss.
+- Once Porelo is confirmed off, the window removes the machine from the organization's list; a refusal, or no answer
+  within two minutes, is said in the dialog, and the row keeps *Remove the machine…*.
+
+#### Transport and terminal paths
+
+- SSH forwarding and unlock integration belong to the shared host transport.
+- Provider sign-ins and the local vault keep their own terminal paths.
+
+### First-token wait state
+
+- **A host's wait for its first token is one word per host, true to the machine.**
+- It comes from what the host said as root (`org status`, asked once per connection, on *Refresh* and after a token
+  given here), from what the last *Connect* heard, and from a setup that just prepared the host; a failed read or a lost
+  connection keeps it.
+- The machine's own Porelo, whose `Projects` answer is read on every push of its work, on the quiet refresh and on
+  *Refresh*, has the last word: its `hostState` replaces a kept word that says otherwise, though never by `cannot-say`.
+- `HostConnections.heard` does that reconciling for every page that shows the wait, with the list of the one machine
+  whose card is the organization's machine under this person's login.
+- A wait is kept only for the machine the organization names now, by address, port and host key, and only for its
+  Machine Admin; a token given logs in as root once, however many pages listen.
+
+### Actions while setup runs
+
+- While a machine's setup runs, its row offers the protocol alone, as its button does; the removals, which would race
+  the setup, come back once it ended or failed.
+- A wizard step whose work goes on after the wizard leaves without asking, and offers no *Back* while its action runs.
+- Until the run's first line comes, the protocol says *Waiting for the first line*.
+- A start whose caller has just read the organization starts `up` without reading it again.
+
+### SSH Console
+
+- **A machine's SSH Console** is a section of every machine reached over ssh: *Open the SSH console* runs `ssh <the
+  machine's own options> -t <host>` on this computer's pseudoterminal, in the page, sized to it, ended by *Close the
+  console* or by leaving the page.
+- Its options are those every other command to the machine uses, never a key file or a password; a machine the window
+  cannot reach as it should stands gray with why.
+- A person the organization's card lists among the machine's admins also sees *My account* / *root*, and root logs in as
+  `root@<host>` with the same options (on Linux over a connection of its own, not the card's shared master).
+
+### Storing a host forge token
+
+- **A host's forge token is stored by the host's own command.** Where the host's Porelo answers its pull requests with
+  `MissingHostForgeToken`, the window runs the `storeCommand` it names on the machine over the card's login, once by
+  itself and again on *Store my forge token on … now*; one run per machine, standard input closed, its output never
+  read, logged or shown, only its exit code and the last line of its errors kept.
+- The pull requests are then asked for again, and the machine's answer is the verdict.
+- `vault-unreadable` opens the host's vault by Core's unlock over its connection.
+- A forge that refuses the person token (`forge-token`) says to renew it on the host with `porelo host forge-token`;
+  nothing is run, since the host names no command for it.
+- Giving a machine its first token from the token page shows that the hand-over runs and asks the host after it; closing
+  the page leaves it running, and the machine's row says whether it still waits.
+
+### Refused pull requests and vault sign-in
+
+- **A repository whose pull requests are refused** (`refused` beside a host's `pullRequests`: `forge-access`, `forge` or
+  `not-carried`, with the forge's status and the path asked) is a row of its own in *Needs you*, saying which
+  repository, the reason in words, the status and path and the machine's own words; the others' pull requests read on,
+  and the refused repository's rows stay, marked out of date, until it answers again, also on a watch's first answer.
+- An agent `SIGNED_IN` whose `foundVia` is `vault` reads on the start dialog as signed in through the Porelo-Vault.
+
+### Saved rentals
+
+- A saved rental made before one-click joining stays visible for give-back or setup again.
+- Its provider project and original rental tag remain readable; retired trust and credential metadata is ignored.
+- An old machine is never connected with its saved private-key path.
+- Failed or unconfirmed give-back retains the rental.
+- Explicitly confirmed legacy give-back does not run obsolete backup or teardown credentials and clears recovery only
+  after the provider confirms removal.
+- Setup again receives that existing rental, without discarding its recovery record while the replacement flow runs.
+
+### Repeating setup and finding servers
 
 - **A ready server's *Run its setup again*** runs `up` once more in the interface's own run, with the arguments its
   setup was made with, so a stop in it is completed from *Needs you* and the server stays listed as ready.
 - **`porelo-host find`** asks the provider which server carries the project's tag and prints one JSON line, or exits
   69 when none does; it changes nothing. A guide asks it before it uses an address, since neither the window's list nor
   `known_hosts` tells a given-back server from a live one.
+
+### Collection integrity
+
 - **The collection is taken only by its digest:** `up` refuses a tarball whose SHA-256 differs from the one it was
   given before anything is copied, and the host checks the copy again with `sha256sum -c` right before
   `ansible-galaxy collection install`, so only Porelo's own tarball reaches an installer that resolves member paths
   without following links.
+
+### Server ownership for give-back
+
 - **A server is the package's to give back** when it carries `porelo-project=<project>` or, rented with no project,
   `porelo-host=<name>`; one with neither is refused.
+
+### Projects without a Git repository
+
 - **A project with no Git repository yet** is one whose `opened` is false in `porelo org --json`; an answer without the
   field, or a `stale` one, says nothing of a missing repository. Such a project is on no list of *My projects* or of a
   machine: it stands on the Organization page, where its named Project Admin creates the repository, also from a row of
   *Needs you* that only they get, and anyone else reads who it waits for.
+
+### Project page reads
+
 - **A project's page stands at once**, its head filled from what the organization's list holds, while `porelo project
   show` takes two to three seconds. Opened again, it shows the session's last read of the project at once, marked as
   read again, and offers no change while it shows it, since a change carries the revision of the read it was made on;
@@ -414,12 +507,18 @@ without discarding its recovery record while the replacement flow runs.
 - **The planning screen is porelo-planner's Flutter package `porelo_planning`**, taken by `git:` at a pinned commit
   with `path: screen`. The board, a story, an issue, their moves and *Start work* are the package's; the window embeds
   it (`lib/src/ui/planning_embedding.dart`) and answers its hooks, and its feature files run on the package's stand-in.
+
+### Refused starts
+
 - **A Start the machine refuses after the planning screen asked for it**, by a refusal, a throw or an answer with no
   container, is written to the window's log at WARN with the machine, the project, what was to start and the machine's
-  words, and said once where it was asked for: a start pressed on the board in the board's own line, a start the
-  planner ordered after a report where a refused report is said. The words lead with Porelo's last line, its reason,
-  and the table of what it checked follows. A Start turned away in the dialog, or refused by the window before it
-  asks, is neither logged nor said.
+  words, and said once where it was asked for: a start pressed on the board in the board's own line, a start the planner
+  ordered after a report where a refused report is said.
+- The words lead with Porelo's last line, its reason, and the table of what it checked follows.
+- A Start turned away in the dialog, or refused by the window before it asks, is neither logged nor said.
+
+### Planning moves and planner discovery
+
 - **A move whose save meets a changed planning** that already shows the story or issue in its target state counts as
   done, with the notice *Planning already shows <id> in <state>.*; a planning that shows it in a third state keeps the
   red refusal. This is the package's own branch, from porelo-planner 1868e5e on.
@@ -428,17 +527,24 @@ without discarding its recovery record while the replacement flow runs.
   `PATH` entry, once, and waits 20 s for its address. Every other refusal is said, and starts nothing.
 - **A project is told to the planner by its own repository's upstream** as a watched machine lists it, a remote clone
   URL before a local path; where no machine names one, the board says so in words.
-- **Each task the window starts for an offer is reported to the planner** through the provider's source, one report
-  at a time: `started` once, and `ended` once for each end of its agent, with Porelo's record unmapped. The offer is
-  kept in the settings by machine and container with what was told, so nothing is told twice across restarts, and the
-  newest 2000 offers handed to Start are kept, so a follow-up order of an answer starts once. An end is kept as told
-  only once its answer's follow-ups were handed to Start, so a window that ends in between tells it again, and the
-  planner answers an identical report with the same orders. An order an earlier window handed but whose task its
-  machine does not list, and whose start is not under way, is started again; while that machine's tasks are not known,
-  it waits, said once, and the end is told again. `TaskNotAnswered` stops
-  the task and forgets its offer; another refusal is said and not sent again before the window's next start; a planner
-  not reached is tried again on the next change. A story stopped on the board stops the tasks the package names, with
-  no report. A report a crash cut off before its mark was kept is sent once more after the restart.
+
+### Task reports and recovery
+
+- **Each task the window starts for an offer is reported to the planner** through the provider's source, one report at a
+  time: `started` once, and `ended` once for each end of its agent, with Porelo's record unmapped.
+- The offer is kept in the settings by machine and container with what was told, so nothing is told twice across
+  restarts, and the newest 2000 offers handed to Start are kept, so a follow-up order of an answer starts once.
+- An end is kept as told only once its answer's follow-ups were handed to Start, so a window that ends in between tells
+  it again, and the planner answers an identical report with the same orders.
+- An order an earlier window handed but whose task its machine does not list, and whose start is not under way, is
+  started again; while that machine's tasks are not known, it waits, said once, and the end is told again.
+- `TaskNotAnswered` stops the task and forgets its offer; another refusal is said and not sent again before the window's
+  next start; a planner not reached is tried again on the next change.
+- A story stopped on the board stops the tasks the package names, with no report.
+- A report a crash cut off before its mark was kept is sent once more after the restart.
+
+### Readers and task recovery
+
 - **A reader is started naming the tasks whose work it reads**, the order's `reads`, so Porelo's gate hands it those
   branches. Work that still waited at the gate when its task ended is reported once more, as `landed`, once the task's
   row names where it landed; an end that already names it counts as that report.
@@ -446,6 +552,9 @@ without discarding its recovery record while the replacement flow runs.
   window that ended before Start answered keeps, at its next start, the listed task of the offer's project whose key
   is the offer, and reports it. Against a Porelo without `callerKey` such a task is not found again, and its reports
   are lost.
+
+### Planner lifecycle
+
 - **The address file is read again every two seconds**, so the window follows a planner restarted on another port
   without a restart of its own; a file gone at two reads in a row counts as no planner, which is then looked for, and
   started, as at first.
@@ -506,25 +615,35 @@ distribution.
   socket's bytes over ssh instead. A socket entry carried over from Linux is said to name a path
   Windows cannot open.
 - **A host's vault is opened by the window itself:** Core's `porelo host unlock` does not run on Windows, so
-  `lib/src/app/windows_vault_unlock.dart` does its steps over the card's own `ssh -F <card config>`. `ssh-keyscan` of the
-  card's address and port must offer the pinned Ed25519 key; the Windows OpenSSH agent (`\\.\pipe\openssh-ssh-agent`,
-  where KeePassXC adds its keys) signs Core's SSHSIG; and the share derived from it by Core's written rule goes only on
-  the standard input of `porelo vault unlock`, `init` or `rekey --share-stdin` on the host. A vault another key opened is
-  kept.
+  `lib/src/app/windows_vault_unlock.dart` does its steps over the card's own `ssh -F <card config>`. `ssh-keyscan` of
+  the card's address and port must offer the pinned Ed25519 key; the Windows OpenSSH agent
+  (`\\.\pipe\openssh-ssh-agent`, where KeePassXC adds its keys) signs Core's SSHSIG; and the share derived from it by
+  Core's written rule goes only on the standard input of `porelo vault unlock`, `init` or `rekey --share-stdin` on the
+  host. A vault another key opened is kept.
 - **Notifications are not raised on Windows yet**, and that is said once: Windows' own need the
   application registered with the shell, which the MSIX's identity would give.
-- **The files:** `%APPDATA%\porelo\frontend.json`; the operations record under
-  `%LOCALAPPDATA%\porelo`, the window's log in `%LOCALAPPDATA%\porelo\logs`; a file kept to its owner with `icacls`; one window over a loopback port
-  named in `%LOCALAPPDATA%\porelo\frontend.port`.
-- **The packages,** readied by `tool/windows-prepare.ps1` and made by `tool/windows-package.ps1` in
-  the Build's job *Windows* on GitHub's Windows runner: a ZIP, not signed, and an MSIX signed by `CN=porelo.ai`, with one `SHA256SUMS` and
-  the build's provenance attestation, in Artifactory's `porelo-dist-windows`. The MSIX's writes to
-  AppData are not redirected (`unvirtualizedResources`), so it reads the same `frontend.json` as the
-  ZIP and the IntelliJ plugin. The MSIX version takes four numbers: `0.4.2~snapshot.141` becomes
-  `0.4.2.141`. The packer and `tool/windows-install-check.ps1` take the app as parameters, written in
-  their heads: another repository's Windows build calls them at a pinned commit, so a change to those
-  parameters is a change it pins against. Neither leaves a signing key's container or the started app's
-  files behind; the Windows trial packs and installs a second app to prove both.
+- **The files:** `%APPDATA%\porelo\frontend.json`; the operations record under `%LOCALAPPDATA%\porelo`, the window's log
+  in `%LOCALAPPDATA%\porelo\logs`; a file kept to its owner with `icacls`; one window over a loopback port named in
+  `%LOCALAPPDATA%\porelo\frontend.port`.
+
+### Windows packages
+
+The packages are readied by `tool/windows-prepare.ps1` and made by `tool/windows-package.ps1` in the Build's job
+*Windows* on GitHub's Windows runner:
+
+| Package | Signing |
+| --- | --- |
+| ZIP | Not signed |
+| MSIX | Signed by `CN=porelo.ai` |
+
+- The packages have one `SHA256SUMS` and the build's provenance attestation, in Artifactory's `porelo-dist-windows`.
+- The MSIX's writes to AppData are not redirected (`unvirtualizedResources`), so it reads the same `frontend.json` as
+  the ZIP and the IntelliJ plugin.
+- The MSIX version takes four numbers: `0.4.2~snapshot.141` becomes `0.4.2.141`.
+- The packer and `tool/windows-install-check.ps1` take the app as parameters, written in their heads: another
+  repository's Windows build calls them at a pinned commit, so a change to those parameters is a change it pins against.
+- Neither leaves a signing key's container or the started app's files behind; the Windows trial packs and installs a
+  second app to prove both.
 
 ### The machine file, which the IntelliJ plugin reads too
 
@@ -542,9 +661,9 @@ repositories, changed only after agreement in both.
   endpoint; on Windows the daemon uses an SSH relay. Every SSH to this machine uses only
   `porelo-host`'s pinned host key and that identity, including temporary trial tunnels. The
   interface never offers to trust a different key for it.
-- **`disconnected: true`:** the person disconnected this machine. The entry stays listed and nothing connects to it until
-  they connect it again, also after a restart. Absent or anything else means connected. This computer's own entry never
-  carries it, as the plugin would add its own beside it.
+- **`disconnected: true`:** the person disconnected this machine. The entry stays listed and nothing connects to it
+  until they connect it again, also after a restart. Absent or anything else means connected. This computer's own entry
+  never carries it, as the plugin would add its own beside it.
 - **An unknown `kind`** is kept in the file and shown as not reachable by this version, never dropped.
 - **`tresorFolders`:** a map from project name to the local Tresorit folder chosen in setups before the drive left
   the host's setup, checked on load and written in the same settings file, never in `project.yml`. It is read only

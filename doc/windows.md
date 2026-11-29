@@ -1,14 +1,20 @@
 # The interface on Windows
 
-How to install it on Windows is on the [first page](index.md#windows); this page holds what is checked
-there and what helps when something does not work.
+How to install it on Windows is on the [first page](index.md#windows).
 
-**What each build checks.** Each build runs on GitHub's Windows runner: its tests run there, the ZIP and
-the MSIX are built, and the MSIX is installed and started. A person's own Windows computer is not part of
-that check. There, *This computer* is the WSL distribution the window reaches through `wsl.exe`, and
-Porelo's command line, which the window asks for the organization, the identity and the vault, runs in
-that distribution.
+## What each build checks
 
-If typing or scrolling in a task's terminal does not work, `porelo_frontend.exe --diagnose-terminal`
-shows every key and wheel event the terminal receives, the bytes it would send, and what of them
-arrives in a WSL distribution, and writes it all to `porelo-terminal-diagnose.txt` in `%TEMP%`.
+- Each build runs on GitHub's Windows runner: its tests run there, the ZIP and the MSIX are built, and the MSIX
+  is installed and started.
+- A person's own Windows computer is not part of that check.
+- There, *This computer* is the WSL distribution the window reaches through `wsl.exe`. Porelo's command line,
+  which the window asks for the organization, the identity and the vault, runs in that distribution.
+
+## A terminal that takes no keys
+
+You type or scroll in a task's terminal, and nothing happens.
+
+1. Start the interface as `porelo_frontend.exe --diagnose-terminal`.
+2. Type and scroll in the terminal. You see every key and wheel event it receives, the bytes it would send, and
+   what of them arrives in the WSL distribution.
+3. Find all of it written to `porelo-terminal-diagnose.txt` in `%TEMP%`.

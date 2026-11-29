@@ -1,41 +1,42 @@
 # A project on a server
 
-`porelo-host`, installed beside the interface (`/usr/lib/porelo-frontend/porelo-host`, or
-`porelo-host.exe` in the Windows folder), prepares a server that exists already and takes its setup
-off again. The standalone `porelo-host` and `porelo-host.exe` binaries are also published in
-Artifactory under `porelo-dist-host/<channel>/<version>/` with `SHA256SUMS`. The playbook runs on
-the server itself, so this computer needs only ssh.
+In detail: [Preparing a server with porelo-host](porelo-host.md).
 
-**Renting is refused for now.** `up` with `--scaleway-project` answers *Verified SSH-only preparation
-requires the served Core and host setup contracts*; renting returns as planned for 0.9, sprint 5. Until
-then a server is rented by hand at the provider and given by its address and host key, and releasing it
-at the provider is the person's own step: on a given server `down` takes the setup off and gives nothing
-back.
+## Preparing a server
 
-**For each server**, once the organization names it with you among its admins:
+You want a server of your organization to run Porelo for your projects. You are a Machine Admin of that
+server, and the organization names it with you among its admins.
 
-```sh
-porelo-host up --host-name <name> --given <address> --host-key "<type> <base64>" \
-    --machine-file <file>
-```
+1. Under *Organization*, choose *Set up this machine…*. A wizard asks one question per page.
+2. Name the machine, then give the server's address once it answers SSH.
+3. Have its SSH host key fetched, and compare it with the one on the server.
+4. Read what it will run.
+5. Hand root's login over in the terminal the wizard opens on the server, until root answers with your
+   card key.
+6. Let it check the server.
 
-The machine file holds the organization's part the server reads, and `up` refuses without it. It runs as
-root through your ssh agent and receives no password, code or passphrase. `porelo-host down` with the
-same name and server takes the setup off. If a step of it fails, it keeps what it holds, says what would
-be lost, and names the ways out: `down` again, or `down --give-back-anyway`. Every step is one JSON line
-on standard output.
+The wizard then writes the machine file and files the real address and ports on the machine's card. Its last
+page gives the machine your forge token and says what each source answered.
 
-**In the interface,** *Set up this machine…* under *Organization* does this for a Machine Admin of that very machine, as
-a wizard of one question per page: the machine, the server's address once it answers SSH, its SSH host key fetched when
-you ask and compared on the server, what it will run, root's login handed over in a terminal on the server until root
-answers with your card key, and the check. It then writes the machine file, files the real address and ports on the
-machine's card when `up` reports them, and its last page gives the machine your forge token, saying what each source
-answered. Starting setup marks the machine as *In preparation*, showing the current step, start
-times, durations and estimated time remaining; closing the interface keeps it across restarts with *Go on*.
-*Take Porelo off this machine…*, or *Return this rental…* where a saved rental stands, confirms the consequences,
-naming who still holds an account on the machine and deleting only the accounts you confirm, before running `down`
-from the kept record.
+While it runs, the machine shows as *In preparation*, with the current step, start times, durations and the time
+still to go. If you close the interface, *Go on* picks it up after the next start.
 
-**Your card** lasts 30 days. From seven days before its end, the card's section and *Organization* say so and offer
-*Renew my card*, one click where your agent holds the key, also after it ended. An ended card shuts your key out of the
-machines and ends your project memberships. Every machine takes a renewed card at its next follow, within five minutes.
+## Taking Porelo off a server
+
+You want a server back without Porelo on it.
+
+1. Choose *Take Porelo off this machine…*, or *Return this rental…* where a saved rental stands.
+2. Read the consequences: who still holds an account on the machine.
+3. Confirm the accounts to delete. Only those you confirm go.
+
+It then takes the setup off, from the kept record.
+
+## Renewing your card
+
+You want your key to keep reaching the machines. Your card lasts 30 days.
+
+- From seven days before its end, the card's section and *Organization* say so and offer *Renew my card*.
+- Where your agent holds the key, renewing is one click, also after the card ended.
+- Every machine takes a renewed card at its next follow, within five minutes.
+
+An ended card shuts your key out of the machines and ends your project memberships.

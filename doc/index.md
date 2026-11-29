@@ -111,28 +111,49 @@ is only as trustworthy as the ZIP or the MSIX it came in, which is why the check
 
 ## First steps
 
-1. **Start it**: *Porelo Control Tower* among the desktop's applications. It shows this computer's Porelo, if one is
-   installed, and every machine added before.
-2. **Add a machine** with *Watch another machine…* in the title bar: one whose socket is forwarded
-   already, one reached over ssh, where the interface raises the forward itself, or **a new machine
-   just rented**, which a wizard prepares end to end, showing every command before it runs it and
-   using root only for setting up. Its optional step *Your own drive* installs Tresorit's client in the
-   work user's own account, from an installer whose own signature the machine checks first, and syncs
-   one tresor of yours into that user's home. The first time you go to it and it answers, the interface shows
-   what it says about itself, as `porelo doctor` does on a terminal: each check green, yellow or red, with what to do.
-   Nothing is repaired from here, and the machine is added either way.
-3. **Add your forge** under *My forges*, with a token, so a repository can be picked rather than typed.
-4. **Start work** with *New work* on *Work*: a machine and a repository. In the *Default* project it runs
-   with the machine's own settings. Pick no agent and the machine chooses one, and the form says which
-   and why. The first time, the agent asks you to sign in; the sign-in is kept in the machine's vault.
-5. **Review what the agent did**: what it changed, the most far-reaching first, and what it was
+You want an agent to work on one of your repositories, and to see what it did.
+
+1. **Start it**: open *Porelo Control Tower* among your applications. It shows this computer's Porelo, if
+   one is installed, and every machine you added before.
+2. **Add a machine** with *Watch another machine…* in the title bar, as the next section shows.
+3. **Add your forge** under *My forges*, with a token, so you pick a repository instead of typing it.
+4. **Start work** with *New work* on *Work*: pick a machine and a repository. Pick no agent, and the
+   machine chooses one; the form says which and why. The first time, the agent asks you to sign in, and
+   the machine keeps that sign-in in its vault.
+5. **Review what the agent did**: what it changed, the most far-reaching change first, and what it was
    asked. Forward it to the repository's origin, or drop it.
-6. **Work in a project of your organization** under *My projects* when work needs settings of its own: a
-   repository holding a `project.yml`, whose settings are changed in that repository.
 
-*Needs you* lists everything a person has to answer, on every machine, the most urgent first.
+### Adding a machine
 
-A server of your organization is prepared from here too, as [its own page](server.md) says.
+You want the interface to watch one more machine. *Watch another machine…* offers three kinds:
+
+- **One whose socket is forwarded already.**
+- **One reached over ssh**: the interface raises the forward itself.
+- **A new machine just rented**: a wizard prepares it end to end. It shows every command before it runs
+  it, and uses root only for setting up. Its optional step *Your own drive* installs Tresorit's client
+  in the work user's own account, after checking the installer's own signature, and syncs one tresor of
+  yours into that user's home.
+
+The first time a machine answers, you see what it says about itself, as `porelo doctor` does on a
+terminal: each check green, yellow or red, with what to do. Nothing is repaired from here, and the
+machine is added either way.
+
+### Working in a project
+
+You want work to run with settings of its own. Under *My projects*, start it in a project of your
+organization: a repository holding a `project.yml`. You change those settings in that repository.
+Without a project, work runs in the *Default* project, with the machine's own settings.
+
+### Seeing what needs you
+
+You want to know what waits for you. *Needs you* lists everything a person has to answer, on every
+machine, the most urgent first.
+
+### Preparing a server
+
+You want a server of your organization to run Porelo: [A project on a server](server.md) shows how.
+
+In detail: [Design](design.md).
 
 ## How it works
 
@@ -145,7 +166,7 @@ the interface.
 - [A project on a server](server.md): preparing a server with `porelo-host`, and your card.
 - [The interface on Windows](windows.md): how it is checked there, and diagnosing its terminal.
 - [Design](design.md): what the interface is made of, and why.
-- [Decisions](decisions.md): what holds, and what it costs.
+- [Decisions](https://github.com/porelo-ai/porelo-frontend/blob/main/doc/decisions.md): what holds, and what it costs.
 - [Backend API](Backend-API.md): how a client talks to Porelo's daemon.
 - [What the contract does not yet cover](Contract-Gaps.md): what the daemon has no method or field
   for yet.
