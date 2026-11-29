@@ -6,6 +6,7 @@ import 'package:porelo_host/porelo_host.dart' show checkedEd25519, isUsableHostA
 
 import '../app/commands.dart';
 import '../app/host_progress.dart';
+import '../app/host_page_token.dart';
 import '../app/host_runs.dart' show HostPreparation;
 import '../app/key_recovery.dart' show BackupScope;
 import '../app/organization_source.dart';
@@ -630,60 +631,34 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
   /// Gives the host the token, then reads it again; answers why it was not given, or why the reading failed. Asked
   /// from a project's row rather than [AskingButton], the answer stands at the page's head.
   Future<String?> _giveToken({bool byTheButton = true}) async {
-    final first = _waitsForItsToken(widget.host);
-    // Told by what the machine said itself: its Porelo's list, read anew meanwhile, is no answer of the machine's.
-    final before = widget.connections?.heardAsSaid(widget.host);
-    final takenBefore = widget.connections?.tokenTakenRead(widget.host).count;
-    final machine = _machineNow;
     // The page is busy while the token is given, as for any other ask of the machine.
     setState(() {
       _working++;
       _givingToken = true;
     });
-    final String? words;
-    try {
-      words = await widget.onGiveToken?.call(widget.host);
-    } finally {
-      _givingToken = false;
-      if (mounted) setState(() => _working--);
-    }
-    final connections = widget.connections;
-    if (!mounted || connections == null) return words;
-    // A press that gave no token asks the machine nothing of its own: the page reads it as it would have meanwhile, as
-    // one the token's step connected, before it says why. A given token has the machine asked once already, where it
-    // was given: its answer or its refusal is taken, not asked again, and the connection that may come up after reads
-    // nothing more; a refusal stands only for the same machine and its Machine Admin, and a machine moved meanwhile is
-    // asked anew. A machine not connected to is read once its connection comes up.
-    String? refusal;
-    final heard = connections.heard(widget.host);
-    final said = connections.heardAsSaid(widget.host);
-    final heardSince = heard != null && said != null && !identical(said, before);
-    if (words != null) {
-      if (_isAdminHere && connections.connected(widget.host)) {
-        if (heardSince) {
-          await _read(() async => heard, byAButton: true);
-        } else if (!_askedProgress) {
-          _askedProgress = true;
-          await _read(() => connections.ask(widget.host), byAButton: true);
+    final result = await const HostPageToken().giveToken(
+      host: widget.host,
+      connections: () => widget.connections,
+      give: () async {
+        try {
+          return await widget.onGiveToken?.call(widget.host);
+        } finally {
+          _givingToken = false;
+          if (mounted) setState(() => _working--);
         }
-      }
-    } else if (connections.connected(widget.host)) {
-      _askedProgress = true;
-      final taken = connections.tokenTakenRead(widget.host);
-      if (taken.count != takenBefore && machine == _machineNow) {
-        refusal = _isAdminHere ? taken.refused : null;
-        if (refusal == null && heardSince) await _read(() async => heard, byAButton: true);
-      } else if (heardSince) {
-        refusal = await _read(() async => heard, byAButton: true);
-      } else {
-        refusal = await _read(() => connections.ask(widget.host), byAButton: true);
-      }
-    }
-    // The host has made the account it could not make before: now the connection itself can come up. A read refused
-    // before it is still said, though the connection comes up.
-    final answer = mounted && first && !_waitsForItsToken(widget.host)
-        ? words ?? await _act(() => connections.connect(widget.host), byAButton: true) ?? refusal
-        : words ?? refusal;
+      },
+      stillThere: () => mounted,
+      waitsForToken: () => _waitsForItsToken(widget.host),
+      machine: () => _machineNow,
+      isAdmin: () => _isAdminHere,
+      askedProgress: () => _askedProgress,
+      markAsked: () => _askedProgress = true,
+      read: (ask) => _read(ask, byAButton: true),
+      act: (action) => _act(action, byAButton: true),
+    );
+    final answer = result.words;
+    final connections = widget.connections;
+    if (!mounted || connections == null) return answer;
     // The button goes once the machine wants no token, or the connection a project's token needs went: its answer
     // then stands at the page's head, not nowhere.
     final connected = connections.connected(widget.host);

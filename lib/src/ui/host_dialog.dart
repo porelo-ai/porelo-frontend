@@ -5,6 +5,7 @@ import 'package:porelo_host/porelo_host.dart' show HostMembership, rootStillClos
 
 import '../app/attention.dart' show identityNotKeptWords;
 import '../app/host_runs.dart';
+import '../app/host_give_up.dart';
 import '../app/host_access.dart';
 import '../app/host_session.dart';
 import '../app/machines.dart';
@@ -358,10 +359,7 @@ class _HostDialogState extends State<HostDialog> {
   static String _today() => DateTime.now().toUtc().toIso8601String().substring(0, 10);
 
   /// The holders the machine purges: the take-down offers only those.
-  static List<HostMembership> _purged(List<HostMembership> holders) => [
-    for (final holder in holders)
-      if (holder.whyNotPurged(_today()) == null) holder,
-  ];
+  static List<HostMembership> _purged(List<HostMembership> holders) => hostHoldersToPurge(holders, today: _today());
 
   /// What [holder] holds here, in words.
   static String _holds(HostMembership holder) => [
@@ -381,92 +379,35 @@ class _HostDialogState extends State<HostDialog> {
     if (!anyway && !_identityReady || _keepingIdentity) return;
     if (widget.hostRuns?.of(widget.project)?.running == true) return;
     final record = _record!;
-    final session = HostSession(
-      executable: poreloHost(),
-      arguments: record.giveBackArguments(widget.project),
+    await const HostGiveBack().giveBack(
+      project: widget.project,
+      record: record,
+      machines: widget.machines,
+      settings: _settings,
+      owner: widget.hostRuns,
+      access: widget.hostAccess,
       start: widget.start,
+      anyway: anyway,
+      holders: holders ?? const [],
+      removeFromOrganization: widget.removeFromOrganization,
+      stillThere: () => mounted,
+      showSession: (session) => setState(() {
+        _busy = true;
+        _problem = null;
+        _notesBefore = {..._notesBefore, ...?_down?.notes};
+        _down?.dispose();
+        _down = session;
+      }),
+      onConfirmed: () => _returnedRental = record.isRental,
+      answered: (answer) => setState(() {
+        _busy = false;
+        if (answer.givenBack) _givenBack = true;
+        _problem = answer.problem;
+      }),
+      readHolders: _readHolders,
+      readCentral: _readCentral,
     );
-    setState(() {
-      _busy = true;
-      _problem = null;
-      _notesBefore = {..._notesBefore, ...?_down?.notes};
-      _down?.dispose();
-      _down = session;
-    });
-    var readAgain = false;
-    var confirmed = false;
-    try {
-      await session.down(
-        giveBackAnyway: anyway,
-        purge: anyway ? const [] : [for (final holder in _purged(holders!)) holder.login],
-      );
-      if (!hostGivenBack(session)) {
-        throw StateError(
-          record.isRental ? 'The rental return was not confirmed.' : 'Taking Porelo off was not confirmed.',
-        );
-      }
-      confirmed = true;
-      _returnedRental = record.isRental;
-      final owner = widget.hostRuns;
-      if (owner != null) {
-        _problem = await owner.confirmDown(widget.project, session);
-      } else {
-        _problem = widget.hostAccess?.cardLeftBehind(widget.project);
-        await _settings.forgetHostUp(widget.project);
-      }
-      // The question promised it: a machine confirmed down leaves the organization's list too. A refusal is said, and
-      // the row keeps its own *Remove the machine…*.
-      if (widget.removeFromOrganization case final remove?) {
-        String? refused;
-        try {
-          // Close waits on this: a removal that does not answer in time is said, and goes on by itself.
-          refused = await remove(record.hostName).timeout(serviceWait(_removalPatience));
-        } on TimeoutException {
-          refused = 'it did not answer within two minutes, and may still go through: look at the list';
-        } on Exception catch (error) {
-          refused = '$error';
-        }
-        if (refused == null) {
-          // What was said of the organization still naming the machine no longer holds.
-          _problem = null;
-          widget.hostRuns?.forgetLeftBehind(widget.project);
-        } else {
-          _problem =
-              '${record.hostName} stays on the organization\'s list: $refused. Remove it there with *Remove the '
-              'machine…* on its row.';
-        }
-      }
-      for (final machine
-          in widget.machines.all.where((m) => m.kind == 'host' && m.hostProject == widget.project).toList()) {
-        await widget.machines.forget(machine);
-      }
-      _givenBack = true;
-    } catch (_) {
-      _problem = confirmed
-          ? '${_doneWords(rental: record.isRental)} This window could not forget it, and shows it until it can.'
-          : session.protocolText.contains('Permission denied')
-          ? notTheAdminsKey(record.hostName)
-          : record.isRental
-          ? 'The rental return was not confirmed. It stays billed, and its recovery data were kept.'
-          : 'Taking Porelo off was not confirmed. The machine and recovery data were kept.';
-      readAgain = !confirmed;
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-    // Reads must not hold Close while a host stalls; loss still needs its own decision.
-    if (readAgain && mounted) {
-      unawaited(_readHolders());
-      unawaited(_readCentral());
-    }
   }
-
-  /// How long a confirmed take-down waits on the organization's removal before Close is free; the removal goes on.
-  static const _removalPatience = Duration(minutes: 2);
-
-  /// What a confirmed take-down has done, whatever this window then manages to keep of it.
-  static String _doneWords({required bool rental}) => rental
-      ? 'The provider confirmed the rental return. Billing has ended.'
-      : 'Porelo was taken off. The machine itself stays yours.';
 
   @override
   void dispose() {
@@ -602,7 +543,7 @@ class _HostDialogState extends State<HostDialog> {
                 ),
               if (!widget.takeDownOnly)
                 if (record?.preparedHost != null) const PreparedHostPanel(),
-              if (_givenBack) Text(_doneWords(rental: rental)),
+              if (_givenBack) Text(hostGiveBackWords(rental: rental)),
               if (run != null)
                 ListenableBuilder(
                   listenable: widget.hostRuns ?? run.session,

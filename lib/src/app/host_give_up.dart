@@ -1,4 +1,15 @@
+import 'dart:async';
 import 'dart:convert';
+
+import 'package:porelo_host/porelo_host.dart' show HostMembership;
+
+import 'host_access.dart';
+import 'host_runs.dart';
+import 'host_progress.dart' show notTheAdminsKey;
+import 'host_session.dart';
+import 'machines.dart';
+import 'settings.dart';
+import '../wire/limit_factors.dart';
 
 import 'host_token.dart' show httpsAddressOf;
 
@@ -165,4 +176,137 @@ Uri? offeredLink(String? link, String? central) {
   if (at == null || forge == null || !at.isAbsolute || at.scheme != 'https' || at.userInfo.isNotEmpty) return null;
   if (forge.host.isEmpty || at.host.toLowerCase() != forge.host.toLowerCase()) return null;
   return at.port == (forge.scheme == 'https' ? forge.port : 443) ? at : null;
+}
+
+/// What a give-back confirmed and what this computer managed to forget.
+final class HostGiveBackAnswer {
+  /// Keeps confirmation separate from local cleanup, which can fail after billing ended.
+  const HostGiveBackAnswer({required this.confirmed, required this.givenBack, required this.rental, this.problem});
+
+  /// Whether the host confirmed it was taken down.
+  final bool confirmed;
+
+  /// Whether every matching machine was forgotten after confirmation.
+  final bool givenBack;
+
+  /// Whether the machine was rented.
+  final bool rental;
+
+  /// What remains unresolved, or null.
+  final String? problem;
+}
+
+/// What a confirmed take-down has done, whatever this computer then manages to forget.
+String hostGiveBackWords({required bool rental}) => rental
+    ? 'The provider confirmed the rental return. Billing has ended.'
+    : 'Porelo was taken off. The machine itself stays yours.';
+
+/// The holders whose state and purge day allow the confirmed deletion.
+List<HostMembership> hostHoldersToPurge(List<HostMembership> holders, {required String today}) => [
+  for (final holder in holders)
+    if (holder.whyNotPurged(today) == null) holder,
+];
+
+/// Gives a host back before removing its organization entry and local recovery records.
+final class HostGiveBack {
+  /// Uses the host's purge day against [clock], with no mutable state between calls.
+  const HostGiveBack({this.clock = DateTime.now});
+
+  /// The clock whose UTC calendar day judges the holders' purge days.
+  final DateTime Function() clock;
+
+  /// Brings the host of [project] down and, once the host confirms it, forgets its record, removes it from the
+  /// organization within [removalLimit] (two minutes, scaled by the service wait factor, where it is null) and forgets
+  /// each of its machines; answers what was confirmed, whether all of it was forgotten, and the problem left.
+  ///
+  /// The steps after a confirmed down go on when the window is gone, since the machine is gone either way: only
+  /// [onConfirmed], [answered] and the reads again are left out once [stillThere] says no. [showSession] is told of the
+  /// session before it starts. A down that is not confirmed keeps the record and the machines, and starts
+  /// [readHolders] and [readCentral] again only after [answered], so a stalled read cannot hold Close.
+  Future<HostGiveBackAnswer> giveBack({
+    required String project,
+    required HostUpRecord record,
+    required Machines machines,
+    required Settings settings,
+    required bool Function() stillThere,
+    required void Function(HostSession session) showSession,
+    required void Function(HostGiveBackAnswer answer) answered,
+    required Future<void> Function() readHolders,
+    required Future<void> Function() readCentral,
+    void Function()? onConfirmed,
+    HostRuns? owner,
+    HostAccess? access,
+    StartHostCommand? start,
+    bool anyway = false,
+    List<HostMembership> holders = const [],
+    Future<String?> Function(String host)? removeFromOrganization,
+    Duration? removalLimit,
+  }) async {
+    var confirmed = false;
+    var givenBack = false;
+    String? problem;
+    HostGiveBackAnswer answer() =>
+        HostGiveBackAnswer(confirmed: confirmed, givenBack: givenBack, rental: record.isRental, problem: problem);
+    final session = HostSession(executable: poreloHost(), arguments: record.giveBackArguments(project), start: start);
+    showSession(session);
+    try {
+      final today = clock().toUtc().toIso8601String().substring(0, 10);
+      await session.down(
+        giveBackAnyway: anyway,
+        purge: anyway ? const [] : [for (final holder in hostHoldersToPurge(holders, today: today)) holder.login],
+      );
+      if (!hostGivenBack(session)) throw StateError('The take-down was not confirmed.');
+      confirmed = true;
+      if (stillThere()) onConfirmed?.call();
+      if (owner != null) {
+        problem = await owner.confirmDown(project, session);
+      } else {
+        problem = access?.cardLeftBehind(project);
+        await settings.forgetHostUp(project);
+      }
+      // The question promised it: a machine confirmed down leaves the organization's list too. A refusal is said, and
+      // the row keeps its own *Remove the machine…*.
+      if (removeFromOrganization != null) {
+        String? refused;
+        try {
+          // Close waits on this: a removal that does not answer in time is said, and goes on by itself.
+          refused = await removeFromOrganization(record.hostName)
+              .timeout(removalLimit ?? serviceWait(const Duration(minutes: 2)));
+        } on TimeoutException {
+          refused = 'it did not answer within two minutes, and may still go through: look at the list';
+        } on Exception catch (error) {
+          refused = '$error';
+        }
+        if (refused == null) {
+          // What was said of the organization still naming the machine no longer holds.
+          problem = null;
+          owner?.forgetLeftBehind(project);
+        } else {
+          problem =
+              "${record.hostName} stays on the organization's list: $refused. Remove it there with *Remove the "
+              'machine…* on its row.';
+        }
+      }
+      for (final machine in machines.all.where((m) => m.kind == 'host' && m.hostProject == project).toList()) {
+        await machines.forget(machine);
+      }
+      givenBack = true;
+    } catch (_) {
+      problem = confirmed
+          ? '${hostGiveBackWords(rental: record.isRental)} This window could not forget it, and shows it until it can.'
+          : session.protocolText.contains('Permission denied')
+          ? notTheAdminsKey(record.hostName)
+          : record.isRental
+          ? 'The rental return was not confirmed. It stays billed, and its recovery data were kept.'
+          : 'Taking Porelo off was not confirmed. The machine and recovery data were kept.';
+    }
+    if (!stillThere()) return answer();
+    answered(answer());
+    // Reads must not hold Close while a host stalls; loss still needs its own decision.
+    if (!confirmed && stillThere()) {
+      unawaited(readHolders());
+      unawaited(readCentral());
+    }
+    return answer();
+  }
 }
