@@ -8,6 +8,7 @@ import '../app/host_session.dart';
 import '../app/machines.dart';
 import '../app/session.dart';
 import '../app/forge_connection.dart';
+import '../app/forge_saving.dart';
 import '../app/links.dart';
 import 'dialog_scroll.dart';
 import 'tokens.dart';
@@ -267,56 +268,17 @@ class _ForgeFormState extends State<ForgeForm> {
   }
 
   Future<void> _save() async {
-    final forges = widget.forges;
-    final editing = widget.editing;
-    final String address;
-    try {
-      address = forgeAddress(editing?.address ?? _address.text);
-    } on FormatException catch (error) {
-      setState(() => _problem = error.message);
-      return;
-    }
-    if (!widget.useToken) {
-      if (editing != null) {
-        await forges.rename(editing, _name.text);
-        if (forges.problem == null && mounted) widget.onDone('${_name.text.trim()} is kept.');
-        return;
-      }
-      try {
-        final entry = await forges.addIdentity(name: _name.text, address: address);
-        if (entry != null && mounted) {
-          widget.onDone(
-            forges.connected
-                ? '${entry.name} is reached using your SSH identity.'
-                : '${entry.name} is configured for SSH identity; access has not been confirmed.',
-          );
-        }
-      } on FormatException catch (error) {
-        if (mounted) setState(() => _problem = error.message);
-      }
-      return;
-    }
-    final kept = await askForForgeToken(context, address, open: forges.openTerminal);
-    if (!mounted || !kept) return;
-    try {
-      if (!await forges.hasToken(address)) {
-        if (mounted) setState(() => _problem = 'No token is kept for $address. Enter it in the terminal.');
-        return;
-      }
-      if (editing == null) {
-        final made = await forges.add(name: _name.text, address: address);
-        if (made != null && mounted) {
-          widget.onDone(
-            '${made.name} is set up: logged in as ${forges.account?.login ?? '?'}, it reaches ${forges.repositories?.length ?? 0} repositories.',
-          );
-        }
-      } else {
-        await forges.edit(editing, name: _name.text);
-        if (forges.problem == null && mounted) widget.onDone('${_name.text.trim()} has its token from the terminal.');
-      }
-    } on Exception {
-      if (mounted) setState(() => _problem = 'The system secret store could not be read.');
-    }
+    final saved = await ForgeSaving(widget.forges).save(
+      editing: widget.editing,
+      name: _name.text,
+      address: _address.text,
+      useToken: widget.useToken,
+      askForToken: (address) => askForForgeToken(context, address, open: widget.forges.openTerminal),
+      stillHere: () => mounted,
+    );
+    if (!mounted) return;
+    if (saved.problem case final problem?) setState(() => _problem = problem);
+    if (saved.done case final done?) widget.onDone(done);
   }
 
   String? _problem;

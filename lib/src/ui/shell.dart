@@ -26,6 +26,8 @@ import '../app/forge_connection.dart';
 import '../app/forge_records.dart';
 import '../app/forge_key_check.dart';
 import '../app/machine_binding.dart';
+import '../app/new_work.dart';
+import '../app/push_approval.dart';
 import '../app/machine_tools.dart';
 import '../app/machine_clearing.dart';
 import '../app/login_forward.dart';
@@ -3851,64 +3853,35 @@ class _ShellState extends State<Shell> {
     final owner = on ?? widget.machines.current;
     final fleet = widget.machines.watching(owner);
     if (fleet == null) return _notWatchedYet(owner);
-    final push = widget.gate.looking;
-    if (push == null) return;
-    final machine = owner.name;
-    final project = widget.gate.project?.name;
-    if (project == null) return;
-    final taskBranch =
-        fleet.tasks
-            .where(
-              (task) =>
-                  task.project == project &&
-                  (task.repository == push.repository || widget.gate.project?.repositoryOf(task) == push.repository) &&
-                  task.task == push.name &&
-                  task.forgeBranch.isNotEmpty,
-            )
-            .firstOrNull
-            ?.forgeBranch ??
-        '';
-    final lastBranch = widget.settings.lastForwardedBranch(machine, project, push.repository, push.name);
-    final initialBranch = taskBranch.isNotEmpty ? taskBranch : lastBranch ?? '';
-    // The forge may answer late; by then another push, project or machine may be shown.
-    bool stillJudging() =>
-        mounted &&
-        (_machinePlaceOwner ?? widget.machines.current) == owner &&
-        widget.machines.all.contains(owner) &&
-        identical(widget.gate.looking, push) &&
-        widget.gate.project?.name == project;
-    final offered = await _branchesFor(push);
-    if (!mounted || !stillJudging()) return;
-    final branch = await askWhichBranch(
-      context,
-      subject: push.subject,
-      toOrigin: widget.gate.project?.name == defaultProject,
-      branches: offered?.branches ?? const <String>[],
-      defaultBranch: offered?.defaultBranch,
-      upstream: _upstreamFor(push) ?? '',
-      initialBranch: initialBranch,
-      branchSource: taskBranch.isNotEmpty
-          ? "this task's branch"
-          : initialBranch.isNotEmpty
-          ? 'last used for this task'
-          : '',
-      partlyRead: widget.gate.diffReadWords,
+    final said = await _pushApproval.approve(
+      owner,
+      fleet: fleet,
+      stillOn: () => mounted && (_machinePlaceOwner ?? widget.machines.current) == owner,
+      branchesFor: _branchesFor,
+      askWhichBranch: (push, offered, first) => askWhichBranch(
+        context,
+        subject: push.subject,
+        toOrigin: widget.gate.project?.name == defaultProject,
+        branches: offered?.branches ?? const <String>[],
+        defaultBranch: offered?.defaultBranch,
+        upstream: _upstreamFor(push) ?? '',
+        initialBranch: first.branch,
+        branchSource: first.source,
+        partlyRead: widget.gate.diffReadWords,
+      ),
+      say: _say,
     );
-    if (branch == null || !stillJudging()) return;
-    final answer = await widget.gate.approve(fleet.backend, branch);
-    if (answer.forwarded) await _rememberForward(machine, project, push, branch);
-    if (!mounted) return;
-    _afterAForward(answer.said, on: owner);
+    if (said == null || !mounted) return;
+    _afterAForward(said, on: owner);
   }
 
+  /// The forward of the push judged at the gate, asking this window.
+  PushApproval get _pushApproval =>
+      PushApproval(gate: widget.gate, settings: widget.settings, machines: widget.machines);
+
   /// Keeps the branch a confirmed forward went to; a settings file that cannot be written loses only the prefill.
-  Future<void> _rememberForward(String machine, String project, PendingPush push, String branch) async {
-    try {
-      await widget.settings.rememberForwardedBranch(machine, project, push.repository, push.name, branch);
-    } on Exception catch (error) {
-      _say('The branch could not be kept for the next forward: $error');
-    }
-  }
+  Future<void> _rememberForward(String machine, String project, PendingPush push, String branch) =>
+      _pushApproval.rememberForward(machine, project, push, branch, say: _say);
 
   /// Says what came of a forward and goes back to the gate, unless it was refused: a refused key's way
   /// through stays in the review.
@@ -6496,14 +6469,10 @@ class _ShellState extends State<Shell> {
   }
 
   /// Starts new work: where first, when there is more than one machine that answers.
-  Future<void> _newWork({Machine? on, bool askTheProject = false}) async {
-    final answering = <Machine>[
-      for (final machine in widget.machines.all)
-        if (widget.machines.watching(machine)?.reachability == Reachability.connected) machine,
-    ];
-    if (answering.isEmpty) return;
-    var where = on ?? (answering.length == 1 ? answering.single : null);
-    where ??= await showDialog<Machine>(
+  Future<void> _newWork({Machine? on, bool askTheProject = false}) => NewWork(widget.machines).start(
+    on: on,
+    askTheProject: askTheProject,
+    askWhere: (answering) => showDialog<Machine>(
       context: context,
       builder: (context) => SimpleDialog(
         key: const Key('new-work-where'),
@@ -6520,60 +6489,39 @@ class _ShellState extends State<Shell> {
             ),
         ],
       ),
-    );
-    if (where == null || !mounted) return;
-    widget.machines.select(where);
-    final fleet = widget.machines.watching(where);
-    if (fleet == null) return _notWatchedYet(where);
-    final projects = <ProjectOnScreen>[
-      for (final project in fleet.projects)
-        // One its machine waits for the token for takes no work there, however it is listed.
-        if (project.name != defaultProject &&
-            (project.canBeActedOn || project.project.carried) &&
-            !_takesNoWork(where, project.name))
-          project,
-    ];
-    // Then in which project, or in none: work in the Default project is default, every machine's. Asked on a machine
-    // that carries one project besides Default, the window knows it: the form opens in it, with a way to another.
-    final known = on != null && !askTheProject && projects.length == 1;
-    final chosen = projects.isEmpty
-        ? defaultProject
-        : known
-        ? projects.single.name
-        : await showDialog<String>(
-            context: context,
-            builder: (context) => SimpleDialog(
-              key: const Key('new-work-project'),
-              title: Text('In which project, on ${where!.name}?'),
-              children: <Widget>[
-                for (final project in projects)
-                  SimpleDialogOption(
-                    key: ValueKey<String>('new-work-in ${project.name}'),
-                    onPressed: () => Navigator.of(context).pop(project.name),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: Space.tight),
-                      child: Text(project.label),
-                    ),
-                  ),
-                SimpleDialogOption(
-                  key: const ValueKey<String>('new-work-in $defaultProject'),
-                  onPressed: () => Navigator.of(context).pop(defaultProject),
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(vertical: Space.tight),
-                    child: Text('Default'),
-                  ),
-                ),
-              ],
+    ),
+    askWhichProject: (where, projects) => showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        key: const Key('new-work-project'),
+        title: Text('In which project, on ${where.name}?'),
+        children: <Widget>[
+          for (final project in projects)
+            SimpleDialogOption(
+              key: ValueKey<String>('new-work-in ${project.name}'),
+              onPressed: () => Navigator.of(context).pop(project.name),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: Space.tight),
+                child: Text(project.label),
+              ),
             ),
-          );
-    if (chosen == null || !mounted) return;
-    // Default is default, which a machine need not list among its projects.
-    if (chosen == defaultProject) return _startInDefault();
-    fleet.selectProject(chosen);
-    var another = false;
-    await _startWork(onChangeProject: known ? () => another = true : null);
-    if (another && mounted && widget.machines.all.contains(where)) await _newWork(on: where, askTheProject: true);
-  }
+          SimpleDialogOption(
+            key: const ValueKey<String>('new-work-in $defaultProject'),
+            onPressed: () => Navigator.of(context).pop(defaultProject),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(vertical: Space.tight),
+              child: Text('Default'),
+            ),
+          ),
+        ],
+      ),
+    ),
+    takesNoWork: _takesNoWork,
+    notWatchedYet: _notWatchedYet,
+    startInDefault: _startInDefault,
+    startWork: ({onChangeProject}) => _startWork(onChangeProject: onChangeProject),
+    stillThere: () => mounted,
+  );
 
   /// What needs a person. A tile leads to where its work lives.
   Widget _needsYou() {
