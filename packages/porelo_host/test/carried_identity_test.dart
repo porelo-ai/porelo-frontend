@@ -228,7 +228,12 @@ void main() {
     Future<ProcessResult> run(String input) async {
       final process = await Process.start('bash', ['-c', '$stubs$script']);
       process.stdin.write(input);
-      await process.stdin.close();
+      // A script that refuses before it reads ends first, and the input then meets a broken pipe.
+      try {
+        await process.stdin.close();
+      } on SocketException {
+        // Its exit code says what it did.
+      }
       final code = await process.exitCode;
       return ProcessResult(process.pid, code, '', '');
     }
