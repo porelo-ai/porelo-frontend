@@ -317,7 +317,12 @@ void main() {
         final asks = _Asks(o.window, entry: true);
 
         await o.actions.forget(_tunnelled, warns: false, asks: asks);
-        await pumpEventQueue();
+        // The entry is taken out in an operation that awaits the file system; it ends on its own time, not the queue's.
+        final forgetting = o.operations.all.single;
+        for (var waited = 0; forgetting.running && waited < 500; waited++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect(forgetting.running, isFalse, reason: 'the operation that takes the entry out did not end');
 
         expect(asks.asked, <String>['confirm with the entry', 'leave']);
         expect(_listed(o.machines, _tunnelled), isFalse);
