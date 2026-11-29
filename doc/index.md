@@ -1,9 +1,20 @@
 # Porelo interface
 
-The desktop interface for Porelo, on Linux. Porelo runs AI coding agents in locked-down containers: no
-network except what a project declares, no credential the agent can read, and nothing leaves the
-machine without somebody approving it. This interface does what Porelo's command line does, on this
-computer and on machines reached over ssh, without a terminal.
+The desktop interface for Porelo, on Linux and on Windows: it does what Porelo's command line does,
+without a terminal.
+
+- **Every machine in one window**: this computer, machines reached over ssh, and on Windows a WSL
+  distribution.
+- **Agents in locked-down containers**, as Porelo runs them: no network except what a project declares,
+  no credential the agent can read.
+- **Nothing leaves without you**: you read what an agent changed and forward it or drop it.
+- **What needs you, in one list**: *Needs you* gathers everything a person has to answer, on every
+  machine, the most urgent first.
+
+**For example:** you add a server you rented under *Watch another machine…*, start Claude Code on one of
+your repositories there with *New work*, and watch it work in its terminal. When it is done, you read
+what it changed, the most far-reaching change first, and forward it to your forge or drop it. Nothing
+it did leaves the server before you say so.
 
 ## Install
 
@@ -47,13 +58,9 @@ and each build of `main` among the
 [snapshots](https://fuinorg.jfrog.io/artifactory/porelo-dist-windows/snapshots/). Each folder holds both,
 with one `SHA256SUMS` over them and the build's attestation,
 `porelo-frontend-<version>-windows-x64.sigstore.json`. Both read and write the same machine list,
-`%APPDATA%\porelo\frontend.json`, so either can be used, and the other taken up later.
-
-**Tried once on a person's Windows computer.** Each build is checked on GitHub's Windows runner, where
-its tests run, the ZIP and the MSIX are built, and the MSIX is installed and started. On 2026-11-06 it
-was tried with Porelo 0.5.1~snapshot.423 in WSL Ubuntu: the daemon was reached once the distribution was
-added by hand, which *This computer* now does itself, and Porelo's command line, which the window asks
-for the organization, the identity and the vault, now runs in that distribution too.
+`%APPDATA%\porelo\frontend.json`, so either can be used, and the other taken up later. How it is
+checked on Windows, and what helps when its terminal does not take keys, is on
+[its own page](windows.md).
 
 #### Portable (ZIP)
 
@@ -98,10 +105,6 @@ Add-AppxPackage .\porelo-frontend-<version>-windows-x64.msix
 
 #### Either way
 
-If typing or scrolling in a task's terminal does not work, `porelo_frontend.exe --diagnose-terminal`
-shows every key and wheel event the terminal receives, the bytes it would send, and what of them
-arrives in a WSL distribution, and writes it all to `porelo-terminal-diagnose.txt` in `%TEMP%`.
-
 When a WSL distribution has no Porelo yet, the interface offers to set it up there, every line shown
 before it runs, and checks the repository's key against the fingerprint it carries. That fingerprint
 is only as trustworthy as the ZIP or the MSIX it came in, which is why the checks above come first.
@@ -129,50 +132,18 @@ is only as trustworthy as the ZIP or the MSIX it came in, which is why the check
 
 *Needs you* lists everything a person has to answer, on every machine, the most urgent first.
 
-## A project on a server
+A server of your organization is prepared from here too, as [its own page](server.md) says.
 
-`porelo-host`, installed beside the interface (`/usr/lib/porelo-frontend/porelo-host`, or
-`porelo-host.exe` in the Windows folder), prepares a server that exists already and takes its setup
-off again. The standalone `porelo-host` and `porelo-host.exe` binaries are also published in
-Artifactory under `porelo-dist-host/<channel>/<version>/` with `SHA256SUMS`. The playbook runs on
-the server itself, so this computer needs only ssh.
+## How it works
 
-**Renting is refused for now.** `up` with `--scaleway-project` answers *Verified SSH-only preparation
-requires the served Core and host setup contracts*; renting returns as planned for 0.9, sprint 5. Until
-then a server is rented by hand at the provider and given by its address and host key, and releasing it
-at the provider is the person's own step: on a given server `down` takes the setup off and gives nothing
-back.
+A Flutter desktop app that runs no task and decides nothing itself. Everything it shows and does goes
+through the Porelo daemon's varlink socket on each machine: directly on this computer, through a
+forwarded socket for a machine reached over ssh, and through `wsl.exe` on Windows. Planning comes from
+porelo-planner, whose board the interface shows. Preparing a server is `porelo-host`'s, which comes with
+the interface.
 
-**For each server**, once the organization names it with you among its admins:
-
-```sh
-porelo-host up --host-name <name> --given <address> --host-key "<type> <base64>" \
-    --machine-file <file>
-```
-
-The machine file holds the organization's part the server reads, and `up` refuses without it. It runs as
-root through your ssh agent and receives no password, code or passphrase. `porelo-host down` with the
-same name and server takes the setup off. If a step of it fails, it keeps what it holds, says what would
-be lost, and names the ways out: `down` again, or `down --give-back-anyway`. Every step is one JSON line
-on standard output.
-
-**In the interface,** *Set up this machine…* under *Organization* does this for a Machine Admin of that very machine, as
-a wizard of one question per page: the machine, the server's address once it answers SSH, its SSH host key fetched when
-you ask and compared on the server, what it will run, root's login handed over in a terminal on the server until root
-answers with your card key, and the check. It then writes the machine file, files the real address and ports on the
-machine's card when `up` reports them, and its last page gives the machine your forge token, saying what each source
-answered. Starting setup marks the machine as *In preparation*, showing the current step, start
-times, durations and estimated time remaining; closing the interface keeps it across restarts with *Go on*.
-*Take Porelo off this machine…*, or *Return this rental…* where a saved rental stands, confirms the consequences,
-naming who still holds an account on the machine and deleting only the accounts you confirm, before running `down`
-from the kept record.
-
-**Your card** lasts 30 days. From seven days before its end, the card's section and *Organization* say so and offer
-*Renew my card*, one click where your agent holds the key, also after it ended. An ended card shuts your key out of the
-machines and ends your project memberships. Every machine takes a renewed card at its next follow, within five minutes.
-
-## What the other pages hold
-
+- [A project on a server](server.md): preparing a server with `porelo-host`, and your card.
+- [The interface on Windows](windows.md): how it is checked there, and diagnosing its terminal.
 - [Design](design.md): what the interface is made of, and why.
 - [Decisions](decisions.md): what holds, and what it costs.
 - [Backend API](Backend-API.md): how a client talks to Porelo's daemon.

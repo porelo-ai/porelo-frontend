@@ -4,6 +4,8 @@ site_name: Porelo interface
 docs_dir: doc
 nav:
     - index.md
+    - server.md
+    - windows.md
     - design.md
     - decisions.md
     - Backend-API.md
