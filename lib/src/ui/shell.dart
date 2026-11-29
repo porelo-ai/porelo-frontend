@@ -9,7 +9,6 @@ import 'package:guided_walk/guided_walk.dart';
 
 import '../app/central_release.dart';
 import '../app/desk.dart';
-import '../app/ending_signals.dart';
 import '../app/log_files.dart';
 import '../app/identity.dart';
 import '../app/environment_tokens.dart';
@@ -20,13 +19,18 @@ import '../app/host_progress.dart' show HostProgress, HostProjectProgress, HostR
 import '../app/host_forge_token.dart';
 import '../app/host_pull_requests.dart' show PullRequestsRefusedRow;
 import '../app/host_runs.dart';
+import '../app/host_actions.dart';
 import '../app/product.dart';
 import '../app/forge.dart';
 import '../app/forge_connection.dart';
 import '../app/forge_records.dart';
 import '../app/forge_key_check.dart';
 import '../app/machine_binding.dart';
+import '../app/machine_actions.dart';
 import '../app/new_work.dart';
+import '../app/project_forge.dart';
+import '../app/window_leaving.dart';
+import '../app/window_read_all.dart';
 import '../app/push_approval.dart';
 import '../app/machine_tools.dart';
 import '../app/machine_clearing.dart';
@@ -41,7 +45,6 @@ import '../app/fleet_model.dart';
 import '../app/declared_hand_on.dart';
 import '../app/host_token.dart';
 import '../app/run_here.dart';
-import '../app/task_certifying.dart';
 import '../app/organization_source.dart';
 import '../app/token_giving.dart';
 import '../app/token_hand_on.dart';
@@ -78,6 +81,7 @@ import '../app/hand_in.dart';
 import '../app/session.dart';
 import '../app/ssh_console.dart';
 import '../app/unattended_run.dart';
+import '../app/work_actions.dart';
 import '../app/key_recovery.dart';
 import 'key_recovery_dialog.dart';
 import 'organization_token_words.dart';
@@ -86,8 +90,7 @@ import 'central_release_view.dart';
 import 'clearing_view.dart';
 import '../app/settings.dart';
 import '../app/shell_model.dart';
-import '../app/planner.dart'
-    show EndsWithTheWindow, NamesItsLog, PlanningReach, StartedItsPlanner, StartsWhenAsked, TakesTheLogLevel;
+import '../app/planner.dart' show NamesItsLog, PlanningReach, StartedItsPlanner, StartsWhenAsked, TakesTheLogLevel;
 import '../app/planner_build.dart';
 import 'discussion_start_dialog.dart';
 import 'planning_embedding.dart';
@@ -427,6 +430,10 @@ class _ShellState extends State<Shell> {
   });
   bool _stillWatching(Machine machine, MachineTools tools) =>
       mounted && widget.machines.all.contains(machine) && identical(_machineTools[machine], tools);
+
+  /// The use cases run on one machine, asking this window through what it is given.
+  MachineActions get _machineActions =>
+      MachineActions(machines: widget.machines, operations: widget.operations, window: _ShellWindow(this));
 
   void _releaseTools(MachineTools tools) {
     for (final model in [
@@ -952,43 +959,38 @@ class _ShellState extends State<Shell> {
 
   late final _forgeTrust = ForgeTrustAsking((host) => trustOrganizationForge(context, host));
 
-  Future<void> _readAll({bool quietly = false}) async {
+  Future<void> _readAll({bool quietly = false}) {
     final identity = widget.identity;
-    if (widget.shell.section == Section.organization && identity != null && !identity.busy) await identity.load();
-    if (!mounted) return;
-    // refresh() first forgets the answers it kept; the quiet timer leaves the store alone.
-    if (!quietly) {
-      await _organization?.refresh();
-      if (!mounted) return;
-      // Each machine its Machine Admin is connected to is asked again, once, for every page that shows it.
-      if (_organization?.view case final view?) _hostConnections?.askOnce(view, again: true);
-      setState(() => _organizationPageRefresh++);
-    }
-    // What each machine keeps of its own forges is asked anew, so one set up on a machine itself shows.
-    if (!quietly) _forgeRecords.askAgain();
-    // Planning not reached at the start, as a planner installed or answering since, is looked for again.
-    if (widget.planning?.client case final PlanningReach planning when !quietly && planning.notReached != null) {
-      unawaited(planning.reach());
-    }
-    // Asked by hand: what this computer's vault keeps is read again too, a read that failed included.
-    if (!quietly) unawaited(_hostRuns.readIdentitiesHere());
-    // A key loaded into the agent, or revoked, since the last read changes what a host admin is offered.
-    await widget.hostAccess?.readAgain();
-    if (!mounted) return;
-    for (final machine in widget.machines.all.toList()) {
-      if (!widget.machines.all.contains(machine)) continue;
-      final fleet = widget.machines.watching(machine);
-      if (fleet == null || fleet.reachability != Reachability.connected) continue;
-      await fleet.refresh(quietly: quietly || fleet != _fleet);
-      if (!mounted) return;
-    }
-    if (!mounted) return;
-    final machine = _toolMachine;
-    final fleet = widget.machines.watching(machine);
-    if (fleet != null && fleet.reachability == Reachability.connected) {
-      final tools = _toolsFor(machine);
-      await tools.run(() => tools.vault.lookAt(fleet.backend, machine.name));
-    }
+    return WindowReadAll(widget.machines).readAll(
+      quietly: quietly,
+      loadIdentity: widget.shell.section == Section.organization && identity != null && !identity.busy
+          ? identity.load
+          : null,
+      refreshOrganization: () async => _organization?.refresh(),
+      organizationRead: () {
+        // Each machine its Machine Admin is connected to is asked again, once, for every page that shows it.
+        if (_organization?.view case final view?) _hostConnections?.askOnce(view, again: true);
+        setState(() => _organizationPageRefresh++);
+      },
+      askForgeRecordsAgain: _forgeRecords.askAgain,
+      reachPlanning: () {
+        if (widget.planning?.client case final PlanningReach planning when planning.notReached != null) {
+          unawaited(planning.reach());
+        }
+      },
+      readIdentitiesHere: () => unawaited(_hostRuns.readIdentitiesHere()),
+      readHostAccessAgain: () async => widget.hostAccess?.readAgain(),
+      actedOn: () => _fleet,
+      readTheToolsVault: () async {
+        final machine = _toolMachine;
+        final fleet = widget.machines.watching(machine);
+        if (fleet != null && fleet.reachability == Reachability.connected) {
+          final tools = _toolsFor(machine);
+          await tools.run(() => tools.vault.lookAt(fleet.backend, machine.name));
+        }
+      },
+      stillThere: () => mounted,
+    );
   }
 
   bool _planningLeaveApproved = false;
@@ -1023,42 +1025,33 @@ class _ShellState extends State<Shell> {
   /// Stops setup still renting, preserves remote work, and releases this window's forwards.
   Future<AppExitResponse> _letGo() async {
     if (_planningLeaveAsked) return AppExitResponse.cancel;
-    _planningLeaveAsked = true;
-    bool agreedToLeave;
-    try {
-      final planning = _planning;
-      agreedToLeave = planning == null || await confirmPlanningLeave(context, planning.pendingBoards, quitting: true);
-    } finally {
-      _planningLeaveAsked = false;
-    }
-    if (!agreedToLeave || !mounted) return AppExitResponse.cancel;
-    final running = <String>[
-      for (final machine in widget.machines.all)
-        for (final task in widget.machines.watching(machine)?.tasks ?? const <Task>[])
-          if (task.running) '${task.name} on ${machine.name}',
-    ];
-    final waiting = widget.machines.all
-        .map((machine) => widget.machines.watching(machine)?.clearance.count ?? 0)
-        .fold<int>(0, (all, some) => all + some);
-    final agreed = await confirmQuit(
-      context,
-      running: running,
-      waiting: waiting,
-      preparing: _hostRuns.preparing.map((run) => run.project).toList(),
-      continuingSetup: [
-        for (final run in _hostRuns.preparing)
-          if (run.running && !run.session.renting) run.project,
-      ],
-      keepingIdentities: _hostRuns.keepingIdentities,
-      onLeave: _hostRuns.leave,
+    final leaves = await WindowLeaving(widget.machines).letGo(
+      confirmPlanning: () async {
+        _planningLeaveAsked = true;
+        try {
+          final planning = _planning;
+          return planning == null || await confirmPlanningLeave(context, planning.pendingBoards, quitting: true);
+        } finally {
+          _planningLeaveAsked = false;
+        }
+      },
+      confirmQuit: (running, waiting) => confirmQuit(
+        context,
+        running: running,
+        waiting: waiting,
+        preparing: _hostRuns.preparing.map((run) => run.project).toList(),
+        continuingSetup: [
+          for (final run in _hostRuns.preparing)
+            if (run.running && !run.session.renting) run.project,
+        ],
+        keepingIdentities: _hostRuns.keepingIdentities,
+        onLeave: _hostRuns.leave,
+      ),
+      planner: widget.planning?.client,
+      letGoOfTheForwards: letGoOfTheForwards,
+      stillThere: () => mounted,
     );
-    if (!agreed) return AppExitResponse.cancel;
-    // A planner the window started ends with it; one it found serving is left running.
-    if (widget.planning?.client case final EndsWithTheWindow planner) await planner.end();
-    // Only what this interface raised is taken down; nothing somebody else raised is in there. The tunnels, and the
-    // forwards raised for one login, one grant or one homeserver, at once: one that hangs does not hold up the other.
-    await letGoTogether([widget.machines.letGoOfTheTunnels, letGoOfTheForwards]);
-    return AppExitResponse.exit;
+    return leaves ? AppExitResponse.exit : AppExitResponse.cancel;
   }
 
   void _moveKeyboard() {
@@ -1847,57 +1840,18 @@ class _ShellState extends State<Shell> {
   }
 
   /// Why [known] leads to no forge set up here, or null where it leads to one.
-  String? _whyNoForgeFor(KnownAddress known) {
-    if (known.problem case final problem?) return 'its address could not be read: $problem';
-    final url = known.address;
-    if (url == null || url.isEmpty) return 'it has no address yet';
-    if (fullNameOf(url) == null) return 'its repository is not on a forge';
-    if (_forges.holding(url) == null) {
-      return 'its repository is on ${hostOf(url) ?? 'a forge'}, which is not set up here';
-    }
-    return null;
-  }
+  String? _whyNoForgeFor(KnownAddress known) => ProjectForge(_forges).whyNoForgeFor(known);
 
   /// The selected project at its forge and on this machine: changes waiting here.
   Future<void> _openItsForge() async {
     final fleet = _fleet;
     if (fleet == null) return _notWatchedYet();
-    final name = fleet.selectedProject?.name;
-    final organization = _organization;
-    if (name == null || organization == null) return;
-    final known = await organization.readAddress(name);
-    if (_whyNoForgeFor(known) case final why?) {
-      fleet.say('$name: $why.');
-      return;
-    }
-    final url = known.address!;
-    final entry = _forges.holding(url);
-    final fullName = fullNameOf(url);
-    if (entry == null || fullName == null) return;
-    final reached = await _forges.reach(entry);
-    if (reached == null) {
-      fleet.say('No token is kept for ${entry.name} on this computer. Give it one in Your forges.');
-      return;
-    }
-    final ForgeRepository repository;
-    final String login;
-    try {
-      repository = await reached.forge.repository(fullName);
-      login = (await reached.forge.whoAmI()).login;
-    } on ForgeRefused catch (refused) {
-      fleet.say(refused.words);
-      return;
-    }
-    if (!mounted) return;
-    await showProjectForge(
-      context,
-      MachineBinding(
-        reached.forge,
-        _forges.workspaceWith(repository, reached.token),
-        fleet.backend,
-        machineName: widget.machines.current.name,
-        login: login,
-      ),
+    await ProjectForge(_forges).open(
+      fleet,
+      organization: _organization,
+      machineName: () => widget.machines.current.name,
+      stillThere: () => mounted,
+      show: (binding) => showProjectForge(context, binding),
     );
   }
 
@@ -2020,73 +1974,22 @@ class _ShellState extends State<Shell> {
     final fleet = widget.machines.watching(machine);
     if (fleet == null) return _notWatchedYet(machine);
     final tools = _toolsFor(machine);
-    final connections = tools.connections;
-    final backend = fleet.backend;
-    final asked = await askForAConnection(
-      context,
-      match: match,
-      keys: backend.sshKeys,
-      check: (asked) => backend.credentialDeclare(
-        kind: asked.kind,
-        match: asked.match,
-        id: asked.id,
-        user: asked.user,
-        purpose: asked.purpose,
-        source: asked.source,
-        fromFile: asked.fromFile,
-        dryRun: true,
-      ),
-      pick: widget.pickAFile,
-      keysAt: widget.machines.setup.sshDirectory,
-      makeTheVault: makeCommandFor(machine) != null ? () => _makeTheVault(on: machine) : null,
-      openTheVault: unlockCommandFor(machine) != null ? () => _unlockMachine(machine) : null,
-    );
-    if (asked == null || !_stillWatching(machine, tools)) return;
-    await tools.run(
-      () => connections.declare(
-        backend,
-        kind: asked.kind,
-        match: asked.match,
-        id: asked.id,
-        user: asked.user,
-        purpose: asked.purpose,
-        source: asked.source,
-        fromFile: asked.fromFile,
+    await _machineActions.addAConnection(
+      machine,
+      fleet: fleet,
+      tools: tools,
+      stillWatching: () => _stillWatching(machine, tools),
+      ask: (check) => askForAConnection(
+        context,
+        match: match,
+        keys: fleet.backend.sshKeys,
+        check: check,
+        pick: widget.pickAFile,
+        keysAt: widget.machines.setup.sshDirectory,
+        makeTheVault: makeCommandFor(machine) != null ? () => _makeTheVault(on: machine) : null,
+        openTheVault: unlockCommandFor(machine) != null ? () => _unlockMachine(machine) : null,
       ),
     );
-    if (!_stillWatching(machine, tools) || connections.declared == null) return;
-    switch (asked.storing) {
-      case Storing.nothing:
-        break;
-      case Storing.sendTheKey:
-        final refused = await _sendAKey(pasted: asked.key, on: machine);
-        if (refused != null) fleet.say(refused);
-      case Storing.onTheMachine:
-        await _storeOnTheMachine(on: machine);
-      case Storing.inATerminal:
-        await _storeInATerminal(on: machine);
-    }
-  }
-
-  /// Runs the declared store command on the machine, which reads the value from its own disk.
-  Future<void> _storeOnTheMachine({Machine? on}) async {
-    final machine = on ?? widget.machines.current;
-    if (!mounted || !widget.machines.all.contains(machine)) return;
-    final fleet = widget.machines.watching(machine);
-    if (fleet == null) return _notWatchedYet(machine);
-    final tools = _toolsFor(machine);
-    final connections = tools.connections;
-    final declared = connections.declared;
-    final command = declared == null ? null : onTheMachine(machine, declared.storeCommand, terminal: false);
-    if (command == null) return;
-    final failed = await widget.machines.setup.storeOnTheMachine(command, '');
-    if (!_stillWatching(machine, tools)) return;
-    fleet.say(
-      failed == null
-          ? 'The key for ${declared!.connection.match} is in the vault on ${machine.name}.'
-          : 'Copying the key into the vault did not work: $failed',
-    );
-    if (failed == null) await tools.run(() => connections.lookAt(fleet.backend, machine.name));
   }
 
   /// Stores the declared value by typing it into a terminal on the machine, then reads again.
@@ -2096,59 +1999,30 @@ class _ShellState extends State<Shell> {
     final fleet = widget.machines.watching(machine);
     if (fleet == null) return _notWatchedYet(machine);
     final tools = _toolsFor(machine);
-    final connections = tools.connections;
-    final declared = connections.declared;
-    final command = declared == null ? null : onTheMachine(machine, declared.storeCommand, terminal: true);
-    if (command == null) return;
-    await runInATerminal(
-      context,
-      title: 'Store ${declared!.connection.match} on ${machine.name}',
-      explanation:
-          'Type or paste the value into the terminal. It goes straight to the machine '
-          'and never through this program, and nothing here keeps it.',
-      machine: machine,
-      command: command,
-      open: widget.sessions.openTerminal,
+    await _machineActions.storeInATerminal(
+      machine,
+      fleet: fleet,
+      tools: tools,
+      stillWatching: () => _stillWatching(machine, tools),
     );
-    if (!_stillWatching(machine, tools)) return;
-    await tools.run(() => connections.lookAt(fleet.backend, machine.name));
   }
 
   /// Sends a key to the declared store command on its standard input: a file of this computer's,
-  /// read at the moment it is sent, or what was pasted. Held for that moment and nowhere after.
-  /// Answers why nothing was stored, or null once it was.
+  /// read at the moment it is sent, or what was pasted. Answers why nothing was stored, or null once it was.
   Future<String?> _sendAKey({String? file, String? pasted, Machine? on}) async {
     final machine = on ?? widget.machines.current;
     if (!mounted || !widget.machines.all.contains(machine)) return 'This machine is no longer watched.';
     final fleet = widget.machines.watching(machine);
     if (fleet == null) return '${machine.name} is not answering yet, as it is being opened, so nothing was sent.';
     final tools = _toolsFor(machine);
-    final connections = tools.connections;
-    final declared = connections.declared;
-    final command = declared == null ? null : onTheMachine(machine, declared.storeCommand, terminal: false);
-    if (command == null) return 'This machine is not one keys are sent to from here.';
-    String value;
-    try {
-      // Read at once and whole: a key is a few hundred bytes, and nothing else waits on it.
-      value = file != null ? File(file).readAsStringSync() : pasted ?? '';
-    } on FileSystemException catch (ex) {
-      return 'That key could not be read: ${ex.osError?.message ?? ex.message}';
-    }
-    if (declared!.connection.kind == 'SSH_KEY') {
-      final wrong = notAPrivateKey(value);
-      if (wrong != null) return wrong;
-    } else if (value.trim().isEmpty) {
-      return 'There is nothing in it to send.';
-    }
-    final failed = await widget.machines.setup.storeOnTheMachine(command, value.endsWith('\n') ? value : '$value\n');
-    if (!_stillWatching(machine, tools)) return null;
-    if (failed != null) {
-      fleet.say('Storing the key did not work: $failed');
-      return 'Storing the key did not work: $failed';
-    }
-    fleet.say('The key for ${declared.connection.match} is stored on ${machine.name}.');
-    await tools.run(() => connections.lookAt(fleet.backend, machine.name));
-    return null;
+    return _machineActions.sendAKey(
+      machine,
+      fleet: fleet,
+      tools: tools,
+      stillWatching: () => _stillWatching(machine, tools),
+      file: file,
+      pasted: pasted,
+    );
   }
 
   /// Makes the current machine's vault by a passphrase chosen in a terminal there, then asks the
@@ -2159,22 +2033,12 @@ class _ShellState extends State<Shell> {
     final fleet = widget.machines.watching(machine);
     if (fleet == null) return _notWatchedYet(machine);
     final tools = _toolsFor(machine);
-    final vault = tools.vault;
-    final command = makeCommandFor(machine);
-    if (command == null) return;
-    await runInATerminal(
-      context,
-      title: 'Make the vault on ${machine.name}',
-      explanation:
-          'Choose a passphrase and type it twice. It goes straight to the machine and '
-          'never through this program, and nothing here keeps it. The vault is open afterwards, '
-          'so this device can be enrolled next.',
-      machine: machine,
-      command: command,
-      open: widget.sessions.openTerminal,
+    await _machineActions.makeTheVault(
+      machine,
+      fleet: fleet,
+      tools: tools,
+      stillWatching: () => _stillWatching(machine, tools),
     );
-    if (!_stillWatching(machine, tools)) return;
-    await tools.run(() => vault.lookAt(fleet.backend, machine.name));
   }
 
   /// Whether the current machine's own `porelo` can be reached for a terminal.
@@ -2210,22 +2074,14 @@ class _ShellState extends State<Shell> {
     final fleet = widget.machines.watching(machine);
     if (fleet == null) return _notWatchedYet(machine);
     final tools = _toolsFor(machine);
-    final List<String>? command;
-    try {
-      command = unlockCommandFor(machine);
-    } on FormatException catch (error) {
-      fleet.say(error.message);
-      return;
-    } on HostFilesRefused catch (error) {
-      fleet.say(error.message);
-      return;
-    }
-    if (command == null) return;
-    await unlockInATerminal(context, machine: machine, command: command, open: widget.sessions.openTerminal);
-    if (!_stillWatching(machine, tools)) return;
-    await tools.run(() => tools.vault.lookAt(fleet.backend, machine.name));
-    if (!_stillWatching(machine, tools)) return;
-    await fleet.refresh(quietly: true);
+    await _machineActions.unlock(
+      machine,
+      fleet: fleet,
+      tools: tools,
+      stillWatching: () => _stillWatching(machine, tools),
+      unlockInATerminal: (command) =>
+          unlockInATerminal(context, machine: machine, command: command, open: widget.sessions.openTerminal),
+    );
   }
 
   Future<void> _askKeepResolved() async {
@@ -2750,139 +2606,12 @@ class _ShellState extends State<Shell> {
 
   /// Stops watching the machine being acted on, and goes back to what needs a person.
   /// What forgetting a machine does, said before it is done.
-  static const _forgetting =
-      'This interface stops watching it and takes down the tunnel it raised to it. Nothing on the machine '
-      'changes: its Porelo, its work and its vault stay as they are, and Watch another machine… adds it again.';
-
-  /// Whether forgetting [machine] needs a warning: it is this person's to look after, by the organization or by having
-  /// set it up here. Anyone else's server is simply taken off their own list.
-  bool _warnsOnForgetting(Machine machine) {
-    if (machine.kind != 'host') return false;
-    final view = _organization?.view;
-    final card = view?.hosts.where((host) => host.name == machine.hostCard?.name).firstOrNull;
-    return card == null || card.admins.contains(view!.me) || widget.settings.hostUp(machine.hostProject) != null;
-  }
-
-  Future<void> _forget({Machine? on}) async {
+  Future<void> _forget({Machine? on}) {
     final machine = on ?? widget.machines.current;
-    if (!mounted || !widget.machines.all.contains(machine)) return;
-    if (widget.machines.all.length < 2 || machine.isAlwaysListed) return;
-    if (_warnsOnForgetting(machine)) {
-      final takeDown = _hostCommands(machine).singleWhere((command) => command.id == 'machine.takeDown');
-      final decision = await showDialog<String>(
-        context: context,
-        builder: (context) => AlertDialog(
-          key: const Key('host-forget-warning'),
-          title: Text('Forget ${machine.name}?'),
-          content: SizedBox(
-            width: Sizes.dialogMedium,
-            child: DialogScroll(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(_forgetting),
-                  const SizedBox(height: Space.normal),
-                  const Text(
-                    'It keeps running, and stands on under Organization. A rented one goes on billing at its provider.',
-                  ),
-                  if (takeDown.unavailable != null) Text('This action is unavailable: ${takeDown.unavailable}'),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-            TextButton(
-              onPressed: takeDown.available ? () => Navigator.pop(context, 'down') : null,
-              child: Text(takeDown.label),
-            ),
-            FilledButton(
-              key: const Key('forget-it'),
-              onPressed: () => Navigator.pop(context, 'remove'),
-              child: const Text('Forget it'),
-            ),
-          ],
-        ),
-      );
-      if (!mounted) return;
-      if (decision == 'down') takeDown.run();
-      if (decision != 'remove') return;
-    }
-    final setup = widget.machines.setup;
-    // Only what the wizard wrote is offered, and only ever offered: an entry somebody wrote or
-    // changed by hand is theirs, and a key another entry uses would break that one.
-    final written = machine.needsATunnel ? setup.entryWrittenFor(machine.host) : null;
-    if (written == null && machine.kind != 'host') {
-      final yes = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text('Forget ${machine.name}?'),
-          content: const SizedBox(width: Sizes.dialogMedium, child: Text(_forgetting)),
-          actions: <Widget>[
-            TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-            FilledButton(
-              key: const Key('forget-it'),
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Forget it'),
-            ),
-          ],
-        ),
-      );
-      if (yes != true || !mounted) return;
-    }
-    var removeEntry = false;
-    if (written != null) {
-      final yes = await showDialog<bool>(
-        context: context,
-        builder: (context) => StatefulBuilder(
-          builder: (context, setState) => AlertDialog(
-            title: Text('Forget ${machine.name}?'),
-            content: SizedBox(
-              width: Sizes.dialogMedium,
-              child: DialogScroll(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    const Text(_forgetting),
-                    const SizedBox(height: Space.normal),
-                    CheckboxListTile(
-                      key: const Key('forget-host-entry'),
-                      contentPadding: EdgeInsets.zero,
-                      value: removeEntry,
-                      onChanged: (value) => setState(() => removeEntry = value ?? false),
-                      title: Text('Also remove Host ${machine.host} from ~/.ssh/config'),
-                      subtitle: const Text('The entry setting it up wrote; the file as it was is kept.'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            actions: <Widget>[
-              TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-              FilledButton(
-                key: const Key('forget-it'),
-                onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('Forget it'),
-              ),
-            ],
-          ),
-        ),
-      );
-      if (yes != true) return;
-    }
-    // Back to the list of machines, where it was removed from (walk 9): never to a
-    // page of the machine that is gone.
-    widget.shell.goTo(Section.machines);
-    await widget.machines.forget(machine);
-    if (written == null || !removeEntry) return;
-    widget.operations.run(
-      title: 'Forget ${machine.name}',
-      machine: machine.name,
-      output: () async* {
-        if (removeEntry) yield await setup.removeHostEntry(machine.host);
-      }(),
+    return _machineActions.forget(
+      machine,
+      warns: MachineActions.warnsOnForgetting(machine, _organization?.view, widget.settings),
+      asks: _ForgetDialogs(this),
     );
   }
 
@@ -2969,57 +2698,26 @@ class _ShellState extends State<Shell> {
         machine.name,
   ];
 
-  Project? _listed(String name, {FleetModel? on}) =>
-      (on ?? _fleet)?.projects.where((each) => each.project.name == name).firstOrNull?.project;
+  /// The project [name] as [on] lists it, the machine acted on unless another is named.
+  Project? _listed(String name, {FleetModel? on}) {
+    final fleet = on ?? _fleet;
+    return fleet == null ? null : MachineActions.listed(fleet, name);
+  }
 
-  /// Takes [name] if this machine carries it and this person has not taken it yet, at a person's act: a list never
-  /// does, as a take fetches and may ask a token. Answers why it could not be, in words, or null.
-  ///
-  /// On [on], the machine acted on unless another is named.
+  /// Takes [name] if this machine carries it and this person has not taken it yet; answers why it could not be, in
+  /// words, or null. On [on], the machine acted on unless another is named.
   Future<String?> _takeIfCarried(String name, {FleetModel? on}) async {
     final fleet = on ?? _fleet;
-    if (fleet == null || _listed(name, on: fleet)?.carried != true) return null;
-    final String words;
-    try {
-      final taken = await fleet.backend.takeProject(name);
-      if (taken.taken) {
-        await fleet.refresh(quietly: true);
-        return null;
-      }
-      words = taken.words.isEmpty ? 'The machine did not say why.' : taken.words;
-    } on FeatureNotSupported {
-      return 'This machine carries $name, and starting there from here needs a newer Porelo on it.';
-    } on VarlinkException catch (refused) {
-      return '$name could not be taken on this machine: ${refused.simpleName}';
-    } on VarlinkDisconnected {
-      return '$name could not be taken: the connection to this machine was lost.';
-    }
-    return '$name could not be taken on this machine: $words';
+    return fleet == null ? null : MachineActions.takeIfCarried(fleet, name);
   }
 
   /// Starts work in [project] from a machine's page: taken first if need be. Answers why it cannot start, or null.
-  Future<String?> _startFromTheMachinePage(String host, String project) async {
-    final fleet = _fleet;
-    if (fleet == null) {
-      return '$host is not answering yet, as it is being opened, so work in $project cannot start now.';
-    }
-    await fleet.refresh(quietly: true);
-    if (fleet.reachability != Reachability.connected) {
-      return '$host is not answering, so work in $project cannot start from here now.';
-    }
-    if (_listed(project) == null) {
-      return '$host does not list $project yet. It reads the organization every few minutes; an older Porelo '
-          'there lists a project only after a first start. On the machine, '
-          'porelo task prepare -p $project --dry-run takes it.';
-    }
-    if (_waitWhyNot(widget.machines.current, project) case final waits?) return waits;
-    final why = await _takeIfCarried(project);
-    if (why != null) return why;
-    final cannot = StartWork.whyNot(_listed(project));
-    if (cannot != null) return '$project cannot start on $host: $cannot.';
-    unawaited(_startWorkIn(project));
-    return null;
-  }
+  Future<String?> _startFromTheMachinePage(String host, String project) => _workActions.startFromTheMachinePage(
+    host,
+    project,
+    waitWhyNot: _waitWhyNot,
+    startWorkIn: (project) => unawaited(_startWorkIn(project)),
+  );
 
   /// Starts work in the project called [name], once the machine lists it: what binding a machine
   /// from a repository leads to.
@@ -3030,49 +2728,24 @@ class _ShellState extends State<Shell> {
     String? repository,
     List<String> notes = const <String>[],
     CheckoutHere? checkout,
-  }) async {
-    final said = notes.join(' ');
-    final fleet = _fleet;
-    if (fleet == null) {
-      if (said.isNotEmpty) _say(said);
-      return _notWatchedYet();
-    }
-    if (said.isNotEmpty) fleet.say(said);
-    String withNotes(String words) => said.isEmpty ? words : '$words $said';
-    Project? listed() => _listed(name, on: fleet);
-    // Its machine waits for the token: it takes nothing of the project, and would refuse the start.
-    if (_waitWhyNot(widget.machines.current, name) case final waits?) return fleet.say(withNotes(waits));
-    final why = await _takeIfCarried(name, on: fleet);
-    if (!mounted) return;
-    if (why != null) return fleet.say(withNotes(why));
-    // Asked of the machine first only when it is not known yet: a round trip before the form opened
-    // was a pause a person noticed.
-    final known = listed();
-    if (known == null || (repository != null && !known.repositories.contains(repository))) {
-      await fleet.refresh(quietly: true);
-    } else {
-      unawaited(fleet.refresh(quietly: true));
-    }
-    final project = listed();
-    if (!mounted) return;
-    if (project == null) {
-      return fleet.say(
-        withNotes('${widget.machines.current.name} does not list $name, so work in it cannot start from here now.'),
-      );
-    }
-    // The project the work starts in is the one shown in the tree: a project made from a repository
-    // appeared there unselected, and the person looked for it (walk 8).
-    if (name != defaultProject) {
-      fleet.selectProject(name);
-      widget.shell.goTo(Section.project);
-    }
-    widget.starting.publishedHostKeys = _publishedHostKeys;
-    widget.starting.runningElsewhere = _runningElsewhere(project.name);
-    unawaited(widget.starting.open(fleet.backend, project, checkout: checkout));
-    if (repository != null) widget.starting.chooseRepository(repository);
-    unawaited(_offerWhatTheHostHas(project.name));
-    await _offerToStart();
-  }
+  }) => _workActions.startWorkIn(
+    name,
+    repository: repository,
+    notes: notes,
+    checkout: checkout,
+    say: _say,
+    notWatchedYet: _notWatchedYet,
+    waitWhyNot: _waitWhyNot,
+    stillThere: () => mounted,
+    publishedHostKeys: _publishedHostKeys,
+    runningElsewhere: _runningElsewhere,
+    offerWhatTheHostHas: _offerWhatTheHostHas,
+    offerToStart: _offerToStart,
+  );
+
+  /// The use cases of work on the machine acted on, asking this window.
+  WorkActions get _workActions =>
+      WorkActions(machines: widget.machines, shell: widget.shell, starting: widget.starting);
 
   /// On an organization's machine, offers only the repositories of [project] it has taken, and says why not the
   /// others; where it cannot be asked, says so, and every one stays offered. One the machine's own Porelo says it
@@ -3334,59 +3007,11 @@ class _ShellState extends State<Shell> {
 
   /// Stores the credential starting said is missing, by the line the machine names for its
   /// provider, in a terminal there — then asks the machine again whether work can start.
-  Future<void> _storeTheCredentialToStart(Machine machine) async {
-    final readiness = widget.starting.readiness;
-    if (readiness == null || !widget.machines.all.contains(machine)) return;
-    // The machine's own command, as arguments, where it gives one.
-    final named = onTheMachine(machine, readiness.storeCommand, terminal: true);
-    if (named != null) {
-      await runInATerminal(
-        context,
-        title: 'Store ${readiness.credential.isEmpty ? 'the credential' : readiness.credential}',
-        explanation:
-            'Type or paste it into the terminal. It goes straight to the machine and never '
-            'through this program, and nothing here keeps it.',
-        machine: machine,
-        command: named,
-        open: widget.sessions.openTerminal,
-      );
-      if (!_formStillOn(machine)) return;
-      await widget.starting.askAgain();
-      return;
-    }
-    // A Porelo older than the field: the provider's line, run as the machine wrote it.
-    final Providers providers;
-    final fleet = widget.machines.watching(machine);
-    if (fleet == null) return _notWatchedYet(machine);
-    try {
-      providers = await fleet.backend.providers();
-    } on Exception catch (ex) {
-      // Pressed from a dialog nobody awaits: said here, or it reaches nobody.
-      if (!mounted || !widget.machines.all.contains(machine)) return;
-      _say('The machine could not say how to store a credential for ${readiness.provider}: $ex', on: machine);
-      return;
-    }
-    final provider = providers.providers.where((each) => each.name == readiness.provider).firstOrNull;
-    final command = provider == null ? null : onTheMachineAsWritten(machine, provider.storeCommand);
-    // No terminal for a form closed, or opened on another machine, while the machine answered.
-    if (!mounted || !_formStillOn(machine)) return;
-    if (command == null) {
-      fleet.say('${machine.name} names no way to store a credential for ${readiness.provider}.');
-      return;
-    }
-    await runInATerminal(
-      context,
-      title: 'Store the credential for ${provider!.label.isEmpty ? provider.name : provider.label}',
-      explanation:
-          'Type or paste it into the terminal. It goes straight to the machine and never '
-          'through this program, and nothing here keeps it.',
-      machine: machine,
-      command: command,
-      open: widget.sessions.openTerminal,
-    );
-    if (!_formStillOn(machine)) return;
-    await widget.starting.askAgain();
-  }
+  Future<void> _storeTheCredentialToStart(Machine machine) => _machineActions.storeTheCredentialToStart(
+    machine,
+    starting: widget.starting,
+    formStillOn: () => _formStillOn(machine),
+  );
 
   /// Stores what the machine's vault lacks beside the agent by the machine's own command, in a terminal there, then
   /// asks the machine again whether work can start: whether it is there now is the machine's to say.
@@ -3433,46 +3058,35 @@ class _ShellState extends State<Shell> {
     final machine = widget.machines.current;
     final fleet = _fleet;
     if (fleet == null) return _notWatchedYet(machine);
-    bool stillThere() => mounted && widget.machines.all.contains(machine);
-    await fleet.refresh(quietly: true);
-    if (!stillThere()) return;
-    final why = await _takeIfCarried(name, on: fleet);
-    if (!stillThere()) return;
-    if (why != null) return fleet.say(why);
-    final project = _listed(name, on: fleet);
-    if (project == null || !mounted) return;
-    // A row's agent comes with its file, so this is the first it can be said for a project just taken.
-    if (StartAgents.whyNot(project) case final lacking?) return fleet.say(lacking);
-    final starting = _startingAgents;
-    _signInOn(starting.signing, machine);
-    unawaited(starting.open(fleet.backend, project));
-    await openStartAgents(
-      context,
-      starting: starting,
-      onLogIn: onTheMachineAsWritten(machine, 'porelo') == null
-          ? null
-          : (agent) => _logIn(
-              agent,
-              on: machine,
-              stillOpen: () => mounted && widget.machines.all.contains(machine) && starting.project != null,
-              askAgain: starting.askAgain,
-              stillMissing: () => starting.signInsNeeded.any((each) => each.name == agent.name),
-              from: 'the wizard',
-            ),
-      onStoreTheMissing: reachesTheHostItself(machine)
-          ? (missing) async {
-              await _storeOnTheHost(machine, missing);
-              if (mounted && widget.machines.all.contains(machine) && starting.project != null) {
-                await starting.askAgain();
+    await _machineActions.startTheAgents(
+      machine,
+      name,
+      fleet: fleet,
+      starting: _startingAgents,
+      signInOn: (starting) => _signInOn(starting.signing, machine),
+      openWizard: (starting) => openStartAgents(
+        context,
+        starting: starting,
+        onLogIn: onTheMachineAsWritten(machine, 'porelo') == null
+            ? null
+            : (agent) => _logIn(
+                agent,
+                on: machine,
+                stillOpen: () => mounted && widget.machines.all.contains(machine) && starting.project != null,
+                askAgain: starting.askAgain,
+                stillMissing: () => starting.signInsNeeded.any((each) => each.name == agent.name),
+                from: 'the wizard',
+              ),
+        onStoreTheMissing: reachesTheHostItself(machine)
+            ? (missing) async {
+                await _storeOnTheHost(machine, missing);
+                if (mounted && widget.machines.all.contains(machine) && starting.project != null) {
+                  await starting.askAgain();
+                }
               }
-            }
-          : null,
+            : null,
+      ),
     );
-    // Closed however it was left: nothing more starts, and a sign-in that runs goes on on the machine, which is said.
-    starting.signing.attachHere = null;
-    final left = starting.left;
-    starting.left = null;
-    if (left != null && widget.machines.all.contains(machine)) _say(left, on: machine);
   }
 
   /// Runs [agent]'s own login on the machine, then asks again through [askAgain] whether work can
@@ -3711,44 +3325,8 @@ class _ShellState extends State<Shell> {
   }
 
   /// Certifies a task for another week, by the command line, which asks this computer's agent.
-  Future<void> _certifyAgain(Task task) async {
-    final machine = widget.machines.current;
-    // Its machine's, whichever is selected when the command has answered.
-    final fleet = _fleet;
-    if (fleet == null) return _notWatchedYet(machine);
-    if (machine.needsATunnel && task.project.isEmpty) {
-      fleet.say('${task.name} names no project, so nothing here can certify it on ${machine.name}.');
-      return;
-    }
-    final arguments = certifyAgainArguments(
-      task,
-      host: machine.needsATunnel ? machine.host : '',
-      project: task.project,
-    );
-    String said;
-    try {
-      final ran = await certifyAgainRunner('porelo', arguments);
-      final why = '${ran.err}\n${ran.out}'.trim();
-      said = ran.code == 0
-          ? '${task.shown} is certified for another week.'
-          : '${task.shown} was not certified: ${why.isEmpty ? 'porelo ended with ${ran.code}' : why}';
-    } on ProcessException {
-      said = "Porelo's command line could not be started here, so ${task.shown} was not certified.";
-    } on WorkspaceRefused catch (refused) {
-      said = refused.words;
-    }
-    if (!mounted) return;
-    // Read first, and quietly: a refresh's own line would replace what was said here.
-    try {
-      await fleet.refresh(quietly: true);
-    } on VarlinkException {
-      // What the machine said of the certificate still stands; the next reading says what it says then.
-    } on FeatureNotSupported {
-      // The same.
-    }
-    if (!mounted) return;
-    fleet.say(said);
-  }
+  Future<void> _certifyAgain(Task task) =>
+      _workActions.certifyAgain(task, notWatchedYet: _notWatchedYet, stillThere: () => mounted);
 
   /// Takes back a file the work was handed, chosen from what it holds.
   Future<void> _takeBackFrom(Task task) async {
@@ -3879,10 +3457,6 @@ class _ShellState extends State<Shell> {
   PushApproval get _pushApproval =>
       PushApproval(gate: widget.gate, settings: widget.settings, machines: widget.machines);
 
-  /// Keeps the branch a confirmed forward went to; a settings file that cannot be written loses only the prefill.
-  Future<void> _rememberForward(String machine, String project, PendingPush push, String branch) =>
-      _pushApproval.rememberForward(machine, project, push, branch, say: _say);
-
   /// Says what came of a forward and goes back to the gate, unless it was refused: a refused key's way
   /// through stays in the review.
   void _afterAForward(String said, {Machine? on}) {
@@ -3901,16 +3475,9 @@ class _ShellState extends State<Shell> {
     final owner = on ?? widget.machines.current;
     final fleet = widget.machines.watching(owner);
     if (fleet == null) return _notWatchedYet(owner);
-    final push = widget.gate.looking;
-    final project = widget.gate.project?.name;
-    final branch = widget.gate.keyRefused?.branch;
-    final machine = owner.name;
-    final answer = await widget.gate.keepKey(fleet.backend, key);
-    if (answer.forwarded && push != null && project != null && branch != null) {
-      await _rememberForward(machine, project, push, branch);
-    }
+    final said = await _pushApproval.keepKey(owner, fleet: fleet, key: key, say: _say);
     if (!mounted) return;
-    _afterAForward(answer.said, on: owner);
+    _afterAForward(said, on: owner);
   }
 
   /// Opens a terminal on the machine with what the refusal names to run, shown first and started only
@@ -4012,22 +3579,21 @@ class _ShellState extends State<Shell> {
     final machine = on ?? widget.machines.current;
     final fleet = widget.machines.watching(machine);
     if (fleet == null) return _notWatchedYet(machine);
-    final reason = await askForWords(
-      context,
-      title: 'Drop the request',
-      explain:
-          'The work stays in the mirror; only the request is gone. The task it came from is told '
-          'in its inbox, with your words when you give them, so its agent knows why.',
-      label: 'Why, for its agent (optional)',
-      confirm: 'Drop it',
+    await _pushApproval.reject(
+      machine,
+      fleet: fleet,
+      askWhy: () => askForWords(
+        context,
+        title: 'Drop the request',
+        explain:
+            'The work stays in the mirror; only the request is gone. The task it came from is told '
+            'in its inbox, with your words when you give them, so its agent knows why.',
+        label: 'Why, for its agent (optional)',
+        confirm: 'Drop it',
+      ),
+      stillThere: () => mounted,
+      openGate: widget.shell.openGate,
     );
-    if (reason == null || !mounted || !widget.machines.all.contains(machine)) return;
-    final said = await widget.gate.reject(fleet.backend, reason: reason);
-    if (said.isNotEmpty) fleet.say(said);
-    if (widget.gate.otherProblem == null) widget.shell.openGate();
-    // What waits is read again at once: the project's badge said "1" after the push was through
-    // (walk 8).
-    unawaited(fleet.refresh(quietly: true));
   }
 
   /// A start asked for in the dialog, recorded as one from the menu is. The dialog shows what came
@@ -6849,53 +6415,27 @@ class _ShellState extends State<Shell> {
   /// Asks the person, naming the commits [ahead] brings, then brings [project]'s finished main on [machine] to
   /// central through its daemon, and reads the machine, and what the host says of it, again once it answered. A second
   /// press while it asks or runs starts nothing.
-  Future<void> _bringToCentral(Machine machine, String project, List<AheadOfCentral> ahead) async {
-    if (ahead.isEmpty || !widget.machines.all.contains(machine)) return;
-    final host = machine.hostCard?.name ?? machine.name;
-    final fleet = widget.machines.watching(machine);
-    if (fleet == null) return _notWatchedYet(machine);
-    await _centralReleases.bring(
-      fleet.backend,
-      machine: machine.name,
-      project: project,
-      repositories: [for (final each in ahead) each.repository],
-      host: host,
-      agree: () async =>
-          mounted &&
-          await confirmBringToCentral(context, project: project, host: host, ahead: ahead) &&
-          mounted &&
-          widget.machines.all.contains(machine),
-    );
-    if (!mounted || !widget.machines.all.contains(machine)) return;
-    // The rows say again how each stands at central, as the machine and the host now say it.
-    await fleet.refresh(quietly: true);
-    final connections = _hostConnections;
-    final card = machine.hostCard?.name;
-    if (mounted && card != null && connections != null && connections.connected(card)) {
-      try {
-        await connections.progress(card);
-      } on Exception {
-        // Not heard now: the page says what the host said last, and this window's own answer.
-      }
-    }
-  }
+  Future<void> _bringToCentral(Machine machine, String project, List<AheadOfCentral> ahead) =>
+      _hostActions.bringToCentral(
+        machine,
+        project,
+        ahead,
+        agree: (host) => confirmBringToCentral(context, project: project, host: host, ahead: ahead),
+        notWatchedYet: _notWatchedYet,
+        stillThere: () => mounted,
+      );
 
   /// A server just prepared: connects to it from its new card. Its token is a step of its own, on the wizard's last
   /// page or its row, never a dialog that opens by itself.
-  Future<void> _hostReady(String host) async {
-    try {
-      // A machine just prepared makes no account before it has its first token: that is the setup's last word of it,
-      // kept for its page until the machine itself says otherwise, connected or not. It is heard of the card just
-      // written, so the organization is read first.
-      await _organization?.refresh();
-      _hostConnections?.hearTokenWait(host, waits: true);
-      await _connectHost(host);
-    } on OrganizationRefused catch (refused) {
-      _say('$host is ready, but this window could not connect to it yet: ${refused.words}');
-      return;
-    }
-    _say('$host is ready. It waits for your token: Give it your token… on its row or its page.');
-  }
+  Future<void> _hostReady(String host) => _hostActions.hostReady(host, connect: _connectHost, say: _say);
+
+  /// The use cases of an organization's servers, asking this window.
+  HostActions get _hostActions => HostActions(
+    machines: widget.machines,
+    releases: _centralReleases,
+    connections: _hostConnections,
+    organization: _organization,
+  );
 
   Future<void> _connectHost(String host) async {
     await _organization?.refresh();
@@ -8115,4 +7655,159 @@ String signInExplanation(Agent agent, String machine) {
       '$opening Then follow what the terminal below says.'
           '${agent.loginDocumentation.isEmpty ? '' : ' The agent describes its sign-in at ${agent.loginDocumentation}.'} $stored',
   };
+}
+
+/// What the machine's use cases ask of the shell: whether it still shows a machine, its words and its terminals.
+class _ShellWindow implements MachineWindow {
+  _ShellWindow(this._shell);
+
+  final _ShellState _shell;
+
+  @override
+  bool stillThere(Machine machine) => _shell.mounted && _shell.widget.machines.all.contains(machine);
+
+  @override
+  void notWatchedYet(Machine machine) => _shell._notWatchedYet(machine);
+
+  @override
+  void say(String words, Machine machine) => _shell._say(words, on: machine);
+
+  @override
+  Future<void> inATerminal(
+    Machine machine, {
+    required String title,
+    required String explanation,
+    required List<String> command,
+  }) async {
+    if (!_shell.mounted) return;
+    await runInATerminal(
+      _shell.context,
+      title: title,
+      explanation: explanation,
+      machine: machine,
+      command: command,
+      open: _shell.widget.sessions.openTerminal,
+    );
+  }
+}
+
+/// The dialogs forgetting a machine asks through.
+class _ForgetDialogs implements ForgetAsks {
+  _ForgetDialogs(this._shell);
+
+  final _ShellState _shell;
+
+  Command _takeDownOf(Machine machine) =>
+      _shell._hostCommands(machine).singleWhere((command) => command.id == 'machine.takeDown');
+
+  @override
+  Future<ForgetWarning> warn(Machine machine) async {
+    final takeDown = _takeDownOf(machine);
+    final decision = await showDialog<ForgetWarning>(
+      context: _shell.context,
+      builder: (context) => AlertDialog(
+        key: const Key('host-forget-warning'),
+        title: Text('Forget ${machine.name}?'),
+        content: SizedBox(
+          width: Sizes.dialogMedium,
+          child: DialogScroll(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(MachineActions.forgetting),
+                const SizedBox(height: Space.normal),
+                const Text(
+                  'It keeps running, and stands on under Organization. A rented one goes on billing at its provider.',
+                ),
+                if (takeDown.unavailable != null) Text('This action is unavailable: ${takeDown.unavailable}'),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(
+            onPressed: takeDown.available ? () => Navigator.pop(context, ForgetWarning.takeDown) : null,
+            child: Text(takeDown.label),
+          ),
+          FilledButton(
+            key: const Key('forget-it'),
+            onPressed: () => Navigator.pop(context, ForgetWarning.forget),
+            child: const Text('Forget it'),
+          ),
+        ],
+      ),
+    );
+    return decision ?? ForgetWarning.cancel;
+  }
+
+  @override
+  void takeDown(Machine machine) => _takeDownOf(machine).run();
+
+  @override
+  Future<bool> confirm(Machine machine) async {
+    final yes = await showDialog<bool>(
+      context: _shell.context,
+      builder: (context) => AlertDialog(
+        title: Text('Forget ${machine.name}?'),
+        content: const SizedBox(width: Sizes.dialogMedium, child: Text(MachineActions.forgetting)),
+        actions: <Widget>[
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+          FilledButton(
+            key: const Key('forget-it'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Forget it'),
+          ),
+        ],
+      ),
+    );
+    return yes == true;
+  }
+
+  @override
+  Future<bool?> confirmWithTheEntry(Machine machine) async {
+    var removeEntry = false;
+    final yes = await showDialog<bool>(
+      context: _shell.context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: Text('Forget ${machine.name}?'),
+          content: SizedBox(
+            width: Sizes.dialogMedium,
+            child: DialogScroll(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  const Text(MachineActions.forgetting),
+                  const SizedBox(height: Space.normal),
+                  CheckboxListTile(
+                    key: const Key('forget-host-entry'),
+                    contentPadding: EdgeInsets.zero,
+                    value: removeEntry,
+                    onChanged: (value) => setState(() => removeEntry = value ?? false),
+                    title: Text('Also remove Host ${machine.host} from ~/.ssh/config'),
+                    subtitle: const Text('The entry setting it up wrote; the file as it was is kept.'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+            FilledButton(
+              key: const Key('forget-it'),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Forget it'),
+            ),
+          ],
+        ),
+      ),
+    );
+    return yes == true ? removeEntry : null;
+  }
+
+  @override
+  void leave(Machine machine) => _shell.widget.shell.goTo(Section.machines);
 }

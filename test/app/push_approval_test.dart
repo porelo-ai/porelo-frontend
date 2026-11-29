@@ -33,9 +33,9 @@ typedef _Open = ({
 });
 
 /// One machine whose gate shows the push `migrate` of `checkout`, read whole and ready to be forwarded; its task
-/// carries [forgeBranch] where one is given.
-Future<_Open> _open({String? forgeBranch}) async {
-  final backend = FakeBackend(<Task>[
+/// carries [forgeBranch] where one is given, and [machine] makes the machine from its tasks where given.
+Future<_Open> _open({String? forgeBranch, FakeBackend Function(List<Task> tasks)? machine}) async {
+  final backend = (machine ?? FakeBackend.new)(<Task>[
     for (final task in World.work)
       if (forgeBranch != null && task.task == 'migrate')
         Task.from(<String, dynamic>{...wire(task), 'forgeBranch': forgeBranch})
@@ -68,6 +68,19 @@ Future<_Open> _open({String? forgeBranch}) async {
     gate: gate,
     approval: PushApproval(gate: gate, settings: settings, machines: machines),
   );
+}
+
+/// A machine that refuses every drop, as a daemon does that lost the push meanwhile.
+class _RefusesTheDrop extends FakeBackend {
+  _RefusesTheDrop(super.tasks);
+
+  @override
+  Future<({bool? told, String? endUnkept})> reject(
+    String projectFile,
+    String name, {
+    String? repository,
+    String? reason,
+  }) async => throw const VarlinkException('org.fuin.porelo.Tasks1.NoSuchPush', <String, dynamic>{});
 }
 
 /// What the forge lists for the push's repository.
@@ -288,5 +301,187 @@ void main() {
 
     expect(log, isEmpty);
     expect(_kept(o), 'release');
+  });
+
+  group('keeping a key for a refused forward', () {
+    const address = 'git@github.com:acme/checkout.git';
+    const key = SshKey(path: '/home/person/.ssh/id_ed25519', type: 'ssh-ed25519', privateHalf: true, usable: true);
+
+    /// The forward of [o] onto `porelo/migrate`, refused for its key.
+    Future<void> refused(_Open o) async {
+      o.backend
+        ..refuseTheKeyFor = address
+        ..theKeyRefusal = const <String, dynamic>{
+          'outcome': 'NO_CREDENTIAL',
+          'address': address,
+          'source': '',
+          'id': '',
+          'fingerprint': '',
+          'forge': 'UNKNOWN',
+          'command': <String>['porelo', 'credentials', 'keys'],
+          'message': 'No key is declared for the address.',
+        };
+      await _approve(o, <String>[]);
+      expect(o.gate.keyRefused?.branch, 'porelo/migrate');
+      expect(o.backend.approvals, isEmpty);
+    }
+
+    test(
+      'the key is kept, the push forwarded onto the refused branch, that branch kept, and its words answered',
+      () async {
+        final o = await _open();
+        await refused(o);
+        final said = <String>[];
+
+        final answer = await o.approval.keepKey(o.owner, fleet: o.fleet, key: key, say: said.add);
+
+        expect(o.backend.declared.single.match, address);
+        expect(o.backend.approvals.single.branch, 'porelo/migrate');
+        expect(_kept(o), 'porelo/migrate');
+        expect(answer, contains('was forwarded to porelo/migrate'));
+        expect(said, isEmpty);
+      },
+    );
+
+    // Harm: a branch kept as forwarded to that the daemon never forwarded to, offered first next time.
+    test('a forward refused again keeps no branch, and its words are answered', () async {
+      final o = await _open();
+      await refused(o);
+      o.backend.refuseTheGate = const VarlinkException('org.fuin.porelo.Tasks1.MovedSinceReview', <String, dynamic>{});
+
+      final answer = await o.approval.keepKey(o.owner, fleet: o.fleet, key: key, say: (_) {});
+
+      expect(o.backend.declared, hasLength(1));
+      expect(o.backend.approvals, isEmpty);
+      expect(_kept(o), isNull);
+      expect(answer, contains('Nothing was forwarded.'));
+    });
+
+    test('without a refused forward nothing is kept or forwarded, and nothing is answered', () async {
+      final o = await _open();
+
+      final answer = await o.approval.keepKey(o.owner, fleet: o.fleet, key: key, say: (_) {});
+
+      expect(answer, isEmpty);
+      expect(o.backend.declared, isEmpty);
+      expect(o.backend.approvals, isEmpty);
+      expect(_kept(o), isNull);
+    });
+
+    test('a branch that cannot be kept is said, and the forward is still answered', () async {
+      final o = await _open();
+      await refused(o);
+      o.store.failing = true;
+      final said = <String>[];
+
+      final answer = await o.approval.keepKey(o.owner, fleet: o.fleet, key: key, say: said.add);
+
+      expect(said.single, startsWith('The branch could not be kept for the next forward: '));
+      expect(answer, contains('was forwarded to porelo/migrate'));
+    });
+  });
+
+  group('dropping the push', () {
+    /// Drops the push of [o] on [machine], recording in [log] the question, the gate opened, and how often the
+    /// machine's projects were listed at that moment; [why] is the person's answer and [stillThere] the window.
+    Future<void> drop(
+      _Open o,
+      List<String> log, {
+      Machine? machine,
+      String? why = 'Wrong approach',
+      bool Function()? stillThere,
+    }) => o.approval.reject(
+      machine ?? o.owner,
+      fleet: o.fleet,
+      askWhy: () async {
+        log.add('ask why');
+        return why;
+      },
+      stillThere: stillThere ?? () => true,
+      openGate: () => log.add('open gate, listed ${o.backend.projectsListed}'),
+    );
+
+    test('a question put away drops nothing, opens nothing and reads nothing', () async {
+      final o = await _open();
+      final listed = o.backend.projectsListed;
+      final log = <String>[];
+
+      await drop(o, log, why: null);
+      await pumpEventQueue();
+
+      expect(log, <String>['ask why']);
+      expect(o.backend.rejections, isEmpty);
+      expect(o.backend.projectsListed, listed);
+    });
+
+    // Harm: a push dropped after the person left.
+    test('nothing is dropped once the window went while it asked', () async {
+      final o = await _open();
+      final listed = o.backend.projectsListed;
+      final log = <String>[];
+      var there = true;
+
+      await o.approval.reject(
+        o.owner,
+        fleet: o.fleet,
+        askWhy: () async {
+          log.add('ask why');
+          there = false;
+          return 'Wrong approach';
+        },
+        stillThere: () => there,
+        openGate: () => log.add('open gate'),
+      );
+      await pumpEventQueue();
+
+      expect(log, <String>['ask why']);
+      expect(o.backend.rejections, isEmpty);
+      expect(o.backend.projectsListed, listed);
+    });
+
+    test('nothing is dropped for a machine no longer listed', () async {
+      final o = await _open();
+      final log = <String>[];
+
+      await drop(
+        o,
+        log,
+        machine: const Machine(name: 'gone', socketPath: '/tmp/gone.sock'),
+      );
+      await pumpEventQueue();
+
+      expect(log, <String>['ask why']);
+      expect(o.backend.rejections, isEmpty);
+    });
+
+    test('a push dropped is said on the machine, the gate opened again, and then the machine read', () async {
+      final o = await _open();
+      final listed = o.backend.projectsListed;
+      final subject = o.gate.looking!.subject;
+      final log = <String>[];
+
+      await drop(o, log);
+      await pumpEventQueue();
+
+      expect(o.backend.rejections, <String>['migrate']);
+      expect(o.backend.rejectionReasons, <String>['Wrong approach']);
+      expect(o.fleet.status, startsWith('$subject was dropped. The work is still in the mirror.'));
+      expect(log, <String>['ask why', 'open gate, listed $listed']);
+      expect(o.backend.projectsListed, listed + 1);
+    });
+
+    test('a drop that is refused is said, the gate stays as it is, and the machine is read', () async {
+      final o = await _open(machine: _RefusesTheDrop.new);
+      final listed = o.backend.projectsListed;
+      final log = <String>[];
+
+      await drop(o, log);
+      await pumpEventQueue();
+
+      expect(o.fleet.status, o.gate.problem);
+      expect(o.gate.otherProblem, isNotNull);
+      expect(log, <String>['ask why']);
+      expect(o.backend.projectsListed, listed + 1);
+    });
   });
 }
