@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
@@ -134,5 +135,18 @@ void main() {
 
     expect(raised, 1);
     expect(forwards.problemOf(vm, 'checkout'), isNull);
+  });
+
+  // The harm: a forward whose far end resets the connection while it is tried, which the system
+  // reports as an OSError rather than a SocketException, thrown out of the periodic look instead of
+  // counting as a port that does not answer, so the forward is never raised again.
+  test('a port whose connection is reset while it is tried does not answer', () async {
+    final answered = await IOOverrides.runZoned(
+      () => HomeserverForwards.answering(8010),
+      socketConnect: (host, port, {sourceAddress, sourcePort = 0, timeout}) =>
+          Future<Socket>.error(const OSError('Connection reset by peer', 104)),
+    );
+
+    expect(answered, isFalse);
   });
 }

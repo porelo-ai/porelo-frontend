@@ -186,7 +186,10 @@ class HomeserverForwards extends ChangeNotifier {
       );
       socket.destroy();
       return true;
+      // A far end that resets the connection while it is made is an OSError, not a SocketException.
     } on SocketException {
+      return false;
+    } on OSError {
       return false;
     }
   }

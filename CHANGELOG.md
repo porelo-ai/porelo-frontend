@@ -126,6 +126,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A joined homeserver whose forward resets the connection while the window tries it counts as not answering and is raised again; the reset no longer escapes the window's periodic look as an error.
 - Work whose agent has ended reads as done, not "running" or "Running for …", also while its container is still up. A task started again no longer shows its previous run's end or last answer, and reads as running.
 - On Windows, a server's identity is read over the key its record pins, also where this computer has no ssh configuration folder. Wherever ssh must ignore the person's configuration, it is given an empty configuration file of its own, since Windows has no `/dev/null`.
 - A rented server whose image closes root, as Scaleway's Ubuntu does, gives root the person's key, so preparing no longer waits twenty minutes for SSH. A server that still answers root with "Please login as the user …" stops the wait at once, saying which login its image offers, that nothing is changed on it, and that the rental is kept and billed until `down` gives it back. Only a login as root stops this way, and only on the provider's whole sentence offering another login.
