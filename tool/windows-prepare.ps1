@@ -3,7 +3,8 @@
 # repository's root after `flutter build windows --release`.
 #
 # Named as the Linux packages are: `<version>~snapshot.<run>` from `main`, `<version>` from a tag
-# `v<version>`. Where GITHUB_ENV is set, the version and run go there as PORELO_WINDOWS_VERSION and
+# `v<version>`. The run is the Build's, PORELO_BUILD_RUN, where the Windows workflow names it, so a Windows snapshot
+# carries the version of the Linux snapshot of the same commit. Where GITHUB_ENV is set, the version and run go there as PORELO_WINDOWS_VERSION and
 # PORELO_WINDOWS_RUN for the steps after this one; the last line printed is the version either way.
 #
 # The collection tool/host_collection.sh chose comes as PORELO_HOST_COLLECTION_VERSION, _SHA256 and _FILE and is
@@ -17,7 +18,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $base = ((Select-String -Path pubspec.yaml -Pattern '^version:').Line -replace 'version:\s*', '').Trim() -replace '-SNAPSHOT$', ''
-$run = if ($env:GITHUB_RUN_NUMBER) { $env:GITHUB_RUN_NUMBER } else { '0' }
+$run = if ($env:PORELO_BUILD_RUN) { $env:PORELO_BUILD_RUN } elseif ($env:GITHUB_RUN_NUMBER) { $env:GITHUB_RUN_NUMBER } else { '0' }
 $isRelease = $env:GITHUB_REF -like 'refs/tags/v*'
 if ($isRelease) { $version = $base } else { $version = "$base~snapshot.$run" }
 

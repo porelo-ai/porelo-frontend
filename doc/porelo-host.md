@@ -8,7 +8,8 @@ interface is on [A project on a server](server.md).
 - Installed beside the interface: `/usr/lib/porelo-frontend/porelo-host`, or `porelo-host.exe` in the Windows
   folder.
 - Also published standalone, as `porelo-host` and `porelo-host.exe`, in Artifactory under
-  `porelo-dist-host/<channel>/<version>/`, with `SHA256SUMS`.
+  `porelo-dist-host/<channel>/<version>/`, with `SHA256SUMS` for the Linux files and `SHA256SUMS.windows` for the
+  `.exe`.
 
 It prepares a server that exists already, and takes its setup off again. The playbook runs on the server itself,
 so this computer needs only ssh.

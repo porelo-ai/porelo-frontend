@@ -1,32 +1,147 @@
-name: Windows trial
+name: Windows
 
-# A trial of the interface on Windows, for a branch under `windows/` only, so a Windows change is
-# seen on GitHub's Windows runner before it reaches `main`. It publishes nothing, and its name says
-# so: the Windows build that publishes is a job of the Build itself.
+# The interface on Windows, which reaches a Porelo in a WSL distribution through `wsl.exe`: tested, built and packed
+# on GitHub's Windows runner, apart from the Build, so a push to main goes green without waiting for that runner.
 #
-# Every wait is bounded. A test has a minute, the steps their own limits well under the job's, so a
-# test that would wait for ever ends the run soon and names itself.
+# - **Once a night**, when the Build's newest green run on main made a Linux snapshot whose Windows snapshot is not
+#   published yet: that commit is built, and its packages carry the Linux snapshot's version.
+# - **By hand**: on main the same commit, built even when its snapshot is there (then nothing is published); on any
+#   other branch a trial.
+# - **For a release tag** `v*`: its Windows packages are published only after this workflow passed for the tag.
+# - **A push to a branch under `windows/`** is a trial: a Windows change is seen on the runner before it reaches
+#   main. It packs with a throwaway certificate, proves the packer's refusals and a second app, and publishes nothing.
+#
+# The ZIP is not signed: a `SHA256SUMS` goes beside it, and a build provenance attestation says it was built from
+# this repository by this workflow, checked with `gh attestation verify <zip> --repo porelo-ai/porelo-frontend`.
+# A red night publishes no Windows snapshot and holds nothing else back.
 on:
+    schedule:
+        - cron: '17 2 * * *'
+    workflow_dispatch:
+        inputs:
+            publish_only:
+                description: Publish main's Windows snapshot without any tests
+                type: boolean
+                default: false
     push:
         branches: ['windows/**']
-    workflow_dispatch:
+        tags: ['v*']
 
 permissions:
     contents: read
 
+# A night and a dispatch on the same ref wait for each other, so one publish never runs beside another.
+concurrency:
+    group: windows-${{ github.ref }}
+    cancel-in-progress: false
+
 jobs:
-    windows:
-        name: Test and build on Windows
+    gate:
+        name: What this run builds
         # No host has a Windows runner, so a job there would wait for ever.
         if: vars.PORELO_PUBLISH == 'true'
+        runs-on: ubuntu-26.04
+        timeout-minutes: 5
+        permissions:
+            contents: read
+            actions: read
+        outputs:
+            build: ${{ steps.gate.outputs.build }}
+            ref: ${{ steps.gate.outputs.ref }}
+            run: ${{ steps.gate.outputs.run }}
+            trial: ${{ steps.gate.outputs.trial }}
+            channel: ${{ steps.gate.outputs.channel }}
+            publish: ${{ steps.gate.outputs.publish }}
+        steps:
+            # On main the commit of the Build's newest green run, whose run number names its Linux snapshot; on a tag
+            # the tag; anything else is a trial of the ref it runs on. An answer that cannot be read stops the run.
+            - name: Ask for the commit to build
+              id: target
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  set -euo pipefail
+                  ref="$GITHUB_SHA" run="" trial=false channel=snapshots publish=false
+                  case "$GITHUB_REF" in
+                    refs/tags/v*) channel=releases publish=true ;;
+                    refs/heads/main)
+                      line=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?branch=main&event=push&status=success&per_page=1" \
+                        --jq '.workflow_runs[0] | "\(.head_sha) \(.run_number)"')
+                      read -r ref run <<< "$line"
+                      [[ "$ref" =~ ^[0-9a-f]{40}$ && "$run" =~ ^[0-9]+$ ]] ||
+                        { echo "::error::no green Build run on main could be read: '$line'"; exit 1; }
+                      publish=true
+                      echo "Building $ref, the Build's run $run" | tee -a "$GITHUB_STEP_SUMMARY" ;;
+                    *) trial=true ;;
+                  esac
+                  { echo "ref=$ref"; echo "run=$run"; echo "trial=$trial"; echo "channel=$channel"; echo "publish=$publish"; } >> "$GITHUB_OUTPUT"
+
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  ref: ${{ steps.target.outputs.ref }}
+
+            # A tag names exactly the version in pubspec.yaml, never a snapshot, as the Build's channel says. A night
+            # whose snapshot is in Artifactory already builds nothing; a dispatch builds and publishes nothing then.
+            - name: Whether it is built and published
+              id: gate
+              env:
+                  REF: ${{ steps.target.outputs.ref }}
+                  RUN: ${{ steps.target.outputs.run }}
+                  TRIAL: ${{ steps.target.outputs.trial }}
+                  CHANNEL: ${{ steps.target.outputs.channel }}
+                  PUBLISH: ${{ steps.target.outputs.publish }}
+                  JF_URL: ${{ vars.JF_URL }}
+              run: |
+                  set -euo pipefail
+                  have="$(grep -m1 '^version:' pubspec.yaml | sed 's/version: *//' | tr -d '[:space:]')"
+                  build=true publish="$PUBLISH"
+                  if [ "$CHANNEL" = releases ]; then
+                    [ "$have" = "${GITHUB_REF_NAME#v}" ] || { echo "::error::the tag says ${GITHUB_REF_NAME#v}, pubspec.yaml says $have"; exit 1; }
+                    case "$have" in *-SNAPSHOT*) echo "::error::$have is a snapshot, not a release"; exit 1 ;; esac
+                  elif [ "$PUBLISH" = true ]; then
+                    version="${have%-SNAPSHOT}~snapshot.$RUN"
+                    base="$JF_URL"
+                    while [ "${base%/}" != "$base" ]; do base="${base%/}"; done
+                    base="${base%/artifactory}"
+                    [ -n "$base" ] || { echo "::error::vars.JF_URL is not set"; exit 1; }
+                    code=$(curl -sSL -o /dev/null -w '%{http_code}' --max-time 60 \
+                      "$base/artifactory/porelo-dist-windows/snapshots/$version/SHA256SUMS") || code=000
+                    case "$code" in
+                      200)
+                        publish=false
+                        if [ "$GITHUB_EVENT_NAME" = schedule ]; then build=false; fi
+                        echo "The Windows snapshot $version is published already" | tee -a "$GITHUB_STEP_SUMMARY" ;;
+                      404) echo "The Windows snapshot $version is not published yet" ;;
+                      *) echo "::error::Artifactory answered $code for the Windows snapshot $version"; exit 1 ;;
+                    esac
+                  fi
+                  { echo "build=$build"; echo "publish=$publish"; echo "ref=$REF"; echo "run=$RUN"; echo "trial=$TRIAL"
+                    echo "channel=$CHANNEL"; } >> "$GITHUB_OUTPUT"
+
+    windows:
+        name: Windows
+        needs: gate
+        if: needs.gate.outputs.build == 'true'
         runs-on: windows-2025
-        # Its steps' own limits add up to more than 60 minutes once Test may take 45.
-        timeout-minutes: 75
+        # Its steps' own limits add up to more than 75 minutes once Test may take 60.
+        timeout-minutes: 90
+        env:
+            PUBLISH_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main' }}
+            TRIAL: ${{ needs.gate.outputs.trial }}
+            # The Build's run, so the packages carry the Linux snapshot's version; empty on a tag and a trial.
+            PORELO_BUILD_RUN: ${{ needs.gate.outputs.run }}
+        # The attestation's two, for this job only, as `check-actions`' list names them.
+        permissions:
+            contents: read
+            id-token: write
+            attestations: write
         steps:
             # Without the job's token in .git/config: nothing here pushes with git.
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
+                  ref: ${{ needs.gate.outputs.ref }}
 
             # The version read here, not by the action: from a file it installs yq through Chocolatey on Windows,
             # and a Chocolatey outage then reddens the build.
@@ -52,15 +167,24 @@ jobs:
                   dart pub get --directory=packages/porelo_host
 
             - name: Analyze
+              if: env.PUBLISH_ONLY != 'true'
               run: dart analyze --fatal-infos
 
-            # A test marked `linux` needs what only Linux has: a pty, a unix socket, `chmod`, a Bash tool.
-            # Each such mark says why in the test itself. The documents are checked by the Linux build.
-            # The suite takes 17 to 19 minutes on the runner, and its speed varies.
-            # The suite alone took about 32 minutes on windows-2025, running steadily (no test hung).
+            # A test marked `linux` needs what only Linux has, and says why; the documents are the Linux
+            # job's. Each test has a minute, so one that would wait for ever ends the run and names itself.
+            # A slow runner has taken over 40 minutes for the suite, run one test at a time.
             - name: Test
-              timeout-minutes: 45
+              if: env.PUBLISH_ONLY != 'true'
+              timeout-minutes: 60
               run: flutter test --exclude-tags "linux || documents" --timeout 60s --reporter expanded --concurrency 1
+
+            # The host package's own tests: the command `porelo-host` is built from it for Windows too; those
+            # marked linux need what only Linux has, and the Linux job runs them.
+            - name: Test the host package
+              if: env.PUBLISH_ONLY != 'true'
+              timeout-minutes: 5
+              working-directory: packages/porelo_host
+              run: dart test --exclude-tags linux --reporter expanded
 
             # Stamped with the version windows-prepare.ps1 gives the packages, which refuses another: a snapshot is a
             # release build too, and only its version tells the window to set machines up from snapshots.
@@ -72,13 +196,14 @@ jobs:
                   base=$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | tr -d '\r' | sed 's/[[:space:]]*$//; s/-SNAPSHOT$//')
                   case "$GITHUB_REF" in
                       refs/tags/v*) version="$base" ;;
-                      *) version="$base~snapshot.${GITHUB_RUN_NUMBER:-0}" ;;
+                      *) version="$base~snapshot.${PORELO_BUILD_RUN:-${GITHUB_RUN_NUMBER:-0}}" ;;
                   esac
                   echo "PORELO_WINDOW_VERSION=$version" >> "$GITHUB_ENV"
                   flutter build windows --release "--dart-define=PORELO_VERSION=$version"
 
             # The key files of this user before any key of the trial: the same list must stand at its end.
             - name: List the key files before
+              if: env.TRIAL == 'true'
               shell: pwsh
               timeout-minutes: 2
               run: |
@@ -92,6 +217,7 @@ jobs:
 
             # The trial proves installing without the real certificate ever reaching a branch.
             - name: Make a throwaway signing certificate
+              if: env.TRIAL == 'true'
               shell: pwsh
               timeout-minutes: 2
               run: |
@@ -112,8 +238,8 @@ jobs:
                     $certificate.Dispose()
                   }
 
-            # The carried collection beside the build, chosen and fetched as the Build's Windows job does: the next steps
-            # check it.
+            # Chosen by the channel as in the Linux job, a tag `v*` being a release as windows-prepare.ps1 reads it; kept in
+            # the cache by its SHA-256 and checked against it after a hit.
             - name: The host collection this channel carries
               id: collection
               shell: bash
@@ -121,7 +247,6 @@ jobs:
                   CHANNEL: ${{ startsWith(github.ref, 'refs/tags/v') && 'releases' || 'snapshots' }}
               run: |
                   set -eu
-                  dart pub get --directory=packages/porelo_host >/dev/null
                   line=$(tool/host_collection.sh "$CHANNEL")
                   read -r version digest file source <<< "$line"
                   echo "Carrying porelo-host collection $version, SHA-256 $digest, from $source"
@@ -162,6 +287,7 @@ jobs:
 
             # Refused before anything is packed or any key is touched: a secret is empty.
             - name: Refuse to pack unsigned where signing is required
+              if: env.TRIAL == 'true'
               shell: pwsh
               timeout-minutes: 5
               run: |
@@ -178,6 +304,7 @@ jobs:
 
             # A failure between the key's import and SignTool leaves no key: the list at the end proves it.
             - name: Fail between the key's import and SignTool
+              if: env.TRIAL == 'true'
               shell: pwsh
               timeout-minutes: 10
               run: |
@@ -192,14 +319,29 @@ jobs:
                   if ($said -notmatch 'fail before SignTool') { throw "Asked for the failure before SignTool; got '$said'" }
                   "Failed as asked: $said"
 
-            - name: Pack
+            - name: Pack with the throwaway certificate
+              if: env.TRIAL == 'true'
               shell: pwsh
               run: |
                   ./tool/windows-package.ps1 -Source build/windows/x64/runner/Release -Prefix porelo-frontend `
                     -Version $env:PORELO_WINDOWS_VERSION -Run $env:PORELO_WINDOWS_RUN `
                     -ExpectedSignerThumbprint $env:WINDOWS_TRIAL_CERTIFICATE
 
+            # The ZIP, and the MSIX signed with the certificate the two secrets hold, named as the Linux
+            # packages are; tool/windows-package.ps1 says how. Without the secrets the MSIX is packed to
+            # prove it and not kept.
+            - name: Pack the ZIP and the MSIX
+              if: env.TRIAL != 'true'
+              shell: pwsh
+              env:
+                  WINDOWS_SIGNING_PFX: ${{ secrets.WINDOWS_SIGNING_PFX }}
+                  WINDOWS_SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
+              run: |
+                  ./tool/windows-package.ps1 -Source build/windows/x64/runner/Release -Prefix porelo-frontend `
+                    -Version $env:PORELO_WINDOWS_VERSION -Run $env:PORELO_WINDOWS_RUN
+
             - name: Install and start the MSIX
+              if: env.PUBLISH_ONLY != 'true'
               shell: pwsh
               timeout-minutes: 12
               run: |
@@ -215,11 +357,12 @@ jobs:
                     -ExpectedIdentity ai.porelo.frontend `
                     -Leftovers '%APPDATA%\porelo', '%LOCALAPPDATA%\porelo', '%LOCALAPPDATA%\porelo-frontend'
               env:
-                  WINDOWS_SIGNING_CONFIGURED: ${{ env.WINDOWS_SIGNING_PFX != '' }}
+                  WINDOWS_SIGNING_CONFIGURED: ${{ (env.TRIAL == 'true' && env.WINDOWS_SIGNING_PFX != '') || (env.TRIAL != 'true' && secrets.WINDOWS_SIGNING_PFX != '') }}
 
             # The same scripts serve another app: a console program from a ZIP made elsewhere, started
             # through its alias. A ZIP whose program is not the tested one is refused first.
             - name: Pack and install a second app
+              if: env.TRIAL == 'true'
               shell: pwsh
               timeout-minutes: 15
               run: |
@@ -259,7 +402,7 @@ jobs:
                     -Leftovers '%LOCALAPPDATA%\porelo-windows-trial'
 
             - name: Remove the throwaway signing certificate
-              if: always()
+              if: always() && env.TRIAL == 'true'
               shell: pwsh
               timeout-minutes: 2
               run: |
@@ -278,7 +421,7 @@ jobs:
 
             # Nothing of the trial's keys and apps is left on the machine, whatever failed before.
             - name: Find no key and no app file left
-              if: always()
+              if: always() && env.TRIAL == 'true'
               shell: pwsh
               timeout-minutes: 2
               run: |
@@ -304,8 +447,143 @@ jobs:
 
             # The built folder as it is, for a person to try on Windows: unpacked whole into a folder of
             # its own, since the code is in `data\app.so` beside the `.exe`.
-            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+            - if: env.TRIAL == 'true'
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: porelo-frontend-windows
                   path: build/windows/x64/runner/Release/
                   if-no-files-found: error
+
+            - if: env.TRIAL != 'true'
+              uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+              id: attest
+              with:
+                  subject-path: |
+                      build/windows-zip/*.zip
+                      build/windows-zip/*.msix
+
+            # The attestation's Sigstore bundle beside the packages, one for both, so they can be checked
+            # from Artifactory alone:
+            # `gh attestation verify <file> --bundle <name>.sigstore.json --repo porelo-ai/porelo-frontend`.
+            - name: Keep the attestation beside the packages
+              if: env.TRIAL != 'true'
+              shell: pwsh
+              run: |
+                  $name = (Get-ChildItem build/windows-zip/*.zip).BaseName
+                  Copy-Item '${{ steps.attest.outputs.bundle-path }}' "build/windows-zip/$name.sigstore.json"
+
+            - if: env.TRIAL != 'true'
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: windows
+                  path: |
+                      build/windows-zip/*.zip
+                      build/windows-zip/*.msix
+                      build/windows-zip/*.cer
+                      build/windows-zip/*.sigstore.json
+                      build/windows-zip/SHA256SUMS
+                  if-no-files-found: error
+
+            - if: env.TRIAL != 'true'
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: host-windows
+                  path: build/windows/x64/runner/Release/porelo-host.exe
+                  if-no-files-found: error
+
+    # The packages of a night, a dispatch on main or a tag, after the job above passed for that very commit; a trial
+    # publishes nothing.
+    publish:
+        name: Publish the Windows packages
+        needs: [gate, windows]
+        if: needs.gate.outputs.publish == 'true' && needs.windows.result == 'success'
+        runs-on: ubuntu-26.04
+        timeout-minutes: 5
+        env:
+            CHANNEL: ${{ needs.gate.outputs.channel }}
+        steps:
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: windows
+                  path: windows
+
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: host-windows
+                  path: host
+
+            # No client is downloaded where the token is. `JF_URL` is the platform url, `/artifactory`
+            # is added here, and either shape of it works. The token is checked here and given to curl
+            # by each step that sends it, on standard input: never a command line, never a file.
+            - name: Give curl the address
+              env:
+                  JF_URL: ${{ vars.JF_URL }}
+                  JF_ACCESS_TOKEN: ${{ secrets.JF_ACCESS_TOKEN }}
+              run: |
+                  set -u
+                  test -n "$JF_ACCESS_TOKEN" || { echo "::error::secrets.JF_ACCESS_TOKEN is not set" >&2; exit 1; }
+                  base="$JF_URL"
+                  while [ "${base%/}" != "$base" ]; do base="${base%/}"; done
+                  base="${base%/artifactory}"
+                  test -n "$base" || { echo "::error::vars.JF_URL is not set" >&2; exit 1; }
+                  echo "ART_BASE=$base/artifactory" >> "$GITHUB_ENV"
+
+            # The Windows ZIP, its checksum and its attestation, one folder per version in a generic
+            # repository beside the Linux packages: `porelo-dist-windows/<channel>/<version>/`. A release is
+            # published once, as the packages are; the folder of its version is the test.
+            - name: Upload the Windows ZIP
+              env:
+                  JF_ACCESS_TOKEN: ${{ secrets.JF_ACCESS_TOKEN }}
+              run: |
+                  set -u
+                  base="$ART_BASE"
+                  zip="$(basename windows/*.zip)"
+                  version="${zip#porelo-frontend-}"
+                  version="${version%-windows-x64.zip}"
+                  echo "WINDOWS_VERSION=$version" >> "$GITHUB_ENV"
+                  target="porelo-dist-windows/${CHANNEL}/${version}/"
+                  if [ "$CHANNEL" = releases ] && curl -fsSI "$base/${target}${zip}" >/dev/null 2>&1; then
+                    echo "::error::the Windows ZIP of $version is released already" >&2
+                    exit 1
+                  fi
+                  (cd windows && sha256sum -c SHA256SUMS) || { echo "::error::the ZIP is not the one its SHA256SUMS names" >&2; exit 1; }
+                  for file in $(cd windows && ls); do
+                    printf 'header = "Authorization: Bearer %s"\n' "$JF_ACCESS_TOKEN" | curl -fsS -K - -o /dev/null \
+                      -H "X-Checksum-Sha1: $(sha1sum "windows/$file" | cut -d' ' -f1)" \
+                      -H "X-Checksum-Sha256: $(sha256sum "windows/$file" | cut -d' ' -f1)" \
+                      -T "windows/$file" "$base/${target}${file}"
+                  done
+                  # Read back as a person would fetch it, with no token: each file the job made.
+                  for file in $(cd windows && ls); do
+                    curl -fsSI "$base/${target}${file}" >/dev/null \
+                      || { echo "::error::$target$file cannot be fetched after the upload" >&2; exit 1; }
+                  done
+                  echo "$base/${target}${zip}"
+
+            # porelo-host.exe on its own, for a person who wants the command without the interface, in the folder of
+            # the Linux one, `porelo-dist-host/<channel>/<version>/`, with its own `SHA256SUMS.windows`: the Build
+            # writes that folder's `SHA256SUMS` for the Linux files, and nothing rewrites it.
+            - name: Upload porelo-host on its own
+              env:
+                  JF_ACCESS_TOKEN: ${{ secrets.JF_ACCESS_TOKEN }}
+              run: |
+                  set -u
+                  base="$ART_BASE"
+                  target="porelo-dist-host/${CHANNEL}/${WINDOWS_VERSION}/"
+                  if [ "$CHANNEL" = releases ] && curl -fsSI "$base/${target}porelo-host.exe" >/dev/null 2>&1; then
+                    echo "::error::porelo-host.exe $WINDOWS_VERSION is released already" >&2
+                    exit 1
+                  fi
+                  (cd host && sha256sum -- porelo-host.exe > SHA256SUMS.windows && cat SHA256SUMS.windows)
+                  for file in porelo-host.exe SHA256SUMS.windows; do
+                    printf 'header = "Authorization: Bearer %s"\n' "$JF_ACCESS_TOKEN" | curl -fsS -K - -o /dev/null \
+                      -H "X-Checksum-Sha1: $(sha1sum "host/$file" | cut -d' ' -f1)" \
+                      -H "X-Checksum-Sha256: $(sha256sum "host/$file" | cut -d' ' -f1)" \
+                      -T "host/$file" "$base/${target}${file}"
+                  done
+                  # Read back as a person would fetch it, with no token: each file sent.
+                  for file in porelo-host.exe SHA256SUMS.windows; do
+                    curl -fsSI "$base/${target}${file}" >/dev/null \
+                      || { echo "::error::$target$file cannot be fetched after the upload" >&2; exit 1; }
+                  done
+                  echo "$base/${target}"

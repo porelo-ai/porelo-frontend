@@ -54,7 +54,7 @@ On Windows the interface reaches a Porelo in a WSL distribution of yours, throug
 ssh and no open port. That distribution is *This computer*: the one `wsl.exe` marks as the default, or
 the first it lists, and where it lists none, the first one added under *Add a machine*, *WSL*. It comes two ways, from the same Artifactory as the packages, one folder per
 version, `<version>/`: the [releases](https://fuinorg.jfrog.io/artifactory/porelo-dist-windows/releases/),
-and each build of `main` among the
+and each night's build of `main` among the
 [snapshots](https://fuinorg.jfrog.io/artifactory/porelo-dist-windows/snapshots/). Each folder holds both,
 with one `SHA256SUMS` over them and the build's attestation,
 `porelo-frontend-<version>-windows-x64.sigstore.json`. Both read and write the same machine list,

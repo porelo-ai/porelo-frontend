@@ -628,8 +628,9 @@ distribution.
 
 ### Windows packages
 
-The packages are readied by `tool/windows-prepare.ps1` and made by `tool/windows-package.ps1` in the Build's job
-*Windows* on GitHub's Windows runner:
+The packages are readied by `tool/windows-prepare.ps1` and made by `tool/windows-package.ps1` in the workflow
+*Windows* on GitHub's Windows runner, apart from the Build: once a night for the commit of the Build's newest green
+run on main, at that run's snapshot version, by hand, and for a release tag:
 
 | Package | Signing |
 | --- | --- |
