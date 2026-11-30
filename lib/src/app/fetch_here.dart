@@ -1,0 +1,254 @@
+import 'dart:io' show ProcessException;
+
+import 'package:porelo_frontend/client.dart';
+import 'package:porelo_host/porelo_host.dart' show quoteForAShell;
+
+import 'desk.dart' show desk;
+import 'machines.dart';
+import 'run_here.dart';
+import 'start_work.dart' show sameAddress;
+
+/// Why a waiting push is not fetched here, in words to show.
+class FetchRefused implements Exception {
+  /// Constructor taking the words.
+  const FetchRefused(this.words);
+
+  /// What to say.
+  final String words;
+
+  @override
+  String toString() => words;
+}
+
+/// A waiting push's `git fetch`, taken apart into the only two things it may carry: the address and the refspec.
+///
+/// **The line is the machine's and is never given to a shell**: what is run here is git with these two argv elements,
+/// each of a shape that cannot be read as an option, a second command or another protocol.
+class PushFetch {
+  const PushFetch._(this.url, this.name);
+
+  /// An `ssh://` address of plain characters.
+  final String url;
+
+  /// The push's name under `refs/porelo/incoming/`.
+  final String name;
+
+  /// What is fetched, built here and never taken from the line: the push's ref, forced, since a push sent again under
+  /// its name is no fast-forward of the one fetched before, into `refs/remotes/porelo/` alone, so no other remote's
+  /// ref is ever moved.
+  String get refspec => '+refs/porelo/incoming/$name:$lands';
+
+  /// The ref the push lands under in the clone.
+  String get lands => 'refs/remotes/porelo/$name';
+
+  // A user and a host each begin with a letter, a digit or `_`: never a dash, which ssh would read as an option.
+  static final _url = RegExp(
+    r'^ssh://([A-Za-z0-9_][A-Za-z0-9._-]*@)?([A-Za-z0-9_][A-Za-z0-9._-]*|\[[0-9A-Fa-f:.]+\])(:[0-9]{1,5})?'
+    r'/[A-Za-z0-9._~/-]+$',
+  );
+  static final _refspec = RegExp(r'^refs/porelo/incoming/([A-Za-z0-9_][A-Za-z0-9._/-]*):refs/remotes/porelo/(.+)$');
+
+  /// [line] taken apart, which must be exactly `git fetch <url> refs/porelo/incoming/<name>:refs/remotes/porelo/<name>`;
+  /// anything else is refused.
+  factory PushFetch.parse(String line) {
+    final words = line.split(' ');
+    if (words.length != 4 || words[0] != 'git' || words[1] != 'fetch') {
+      throw const FetchRefused(
+        'The fetch the machine names is not of the one shape run here, git fetch with an address and a refspec, '
+        'so it is not run here. Copy it and read it before running it yourself.',
+      );
+    }
+    final url = words[2];
+    final refspec = words[3];
+    if (url.startsWith('-') || !_url.hasMatch(url)) {
+      throw FetchRefused('The address "$url" is not a plain ssh:// address, so the fetch is not run here.');
+    }
+    final named = _refspec.firstMatch(refspec);
+    final name = named?.group(1);
+    if (named == null ||
+        name == null ||
+        named.group(2) != name ||
+        name.contains('..') ||
+        name.contains('//') ||
+        name.endsWith('/') ||
+        name.endsWith('.lock')) {
+      throw FetchRefused(
+        'The refspec "$refspec" is not one of a waiting push, refs/porelo/incoming/<name> into '
+        'refs/remotes/porelo/<name>, so the fetch is not run here.',
+      );
+    }
+    return PushFetch._(url, name);
+  }
+}
+
+/// What a waiting push's source level and risk class say: each as the machine names it, `unknown` where it names none
+/// or one this window does not know, and whether to warn before it is fetched or copied.
+///
+/// **Unknown warns**: a level nobody named is never read as a trusted one.
+({String source, String risk, bool warn}) pushTrust(PendingPush push) {
+  const sources = <String>{'E0', 'E1', 'I1', 'A'};
+  const risks = <String>{'C0', 'C1', 'C2', 'C3'};
+  final source = sources.contains(push.sourceLevel) ? push.sourceLevel! : 'unknown';
+  final risk = risks.contains(push.riskClass) ? push.riskClass! : 'unknown';
+  final warn = source == 'E0' || source == 'unknown' || risk == 'C2' || risk == 'C3' || risk == 'unknown';
+  return (source: source, risk: risk, warn: warn);
+}
+
+/// Fetches a waiting push into a clone of the person's own, on this computer, when they ask: checks the folder first,
+/// builds the one command, and reads afterwards whether the clone now holds the push. Nothing is checked out or built.
+class FetchHere {
+  /// Constructor taking how git is run here, whether this is Windows, and this window's environment.
+  FetchHere({RunHere? run, bool? windows, Map<String, String>? environment})
+    : _run = run ?? runHere,
+      _windows = windows ?? desk.isWindows,
+      _environment = environment ?? desk.environment;
+
+  final RunHere _run;
+  final bool _windows;
+  final Map<String, String> _environment;
+
+  /// What git would take over `-C` or `core.sshCommand` with, or read config from, were it left in the environment:
+  /// cleared for every git run here.
+  static const List<String> overriding = <String>[
+    'GIT_SSH_COMMAND',
+    'GIT_SSH',
+    'GIT_SSH_VARIANT',
+    'GIT_DIR',
+    'GIT_WORK_TREE',
+    'GIT_COMMON_DIR',
+    'GIT_INDEX_FILE',
+    'GIT_OBJECT_DIRECTORY',
+    'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+    'GIT_NAMESPACE',
+    'GIT_CONFIG',
+    'GIT_CONFIG_PARAMETERS',
+    'GIT_CONFIG_COUNT',
+  ];
+
+  /// The ssh options git takes for [machine]: none where no tunnel is needed or the window itself reaches it through
+  /// the person's own ssh alone, the card's own where it has one; refused where its options are anything else, as for
+  /// a managed host without a card, whose alias the person's own ssh would resolve to another host.
+  static List<String> sshOptionsFor(
+    Machine machine, {
+    required bool windows,
+    required Map<String, String> environment,
+  }) {
+    if (!machine.needsATunnel) return const <String>[];
+    final card = machine.hostCard;
+    if (card == null && machine.kind.isEmpty) return const <String>[];
+    if (card == null || machine.host != card.name || machine.sshConfig.isEmpty) {
+      throw FetchRefused(
+        '${machine.name} is reached through ssh settings a fetch here cannot carry, so the push is not fetched here. '
+        'Copy the line and run it in your clone.',
+      );
+    }
+    return machine.loginSshOptionsOn(environment: environment, windows: windows);
+  }
+
+  /// [arguments] for git, run without any of [overriding]: through `env -u` on POSIX; on Windows, which has no `env`,
+  /// refused while one of them is set.
+  List<String> _git(List<String> arguments) {
+    if (!_windows) {
+      return <String>[
+        '/usr/bin/env',
+        for (final name in overriding) ...<String>['-u', name],
+        'git',
+        ...arguments,
+      ];
+    }
+    final set = overriding.where(_environment.containsKey).toList();
+    if (set.isNotEmpty) {
+      throw FetchRefused(
+        '${set.join(', ')} ${set.length == 1 ? 'is' : 'are'} set for this window and would take over git here, '
+        'so the push is not fetched here.',
+      );
+    }
+    return <String>['git', ...arguments];
+  }
+
+  /// The folder each repository was last fetched into, for this window's life.
+  final Map<String, String> _folders = <String, String>{};
+
+  /// The folder [repository] was last fetched into here, or null.
+  String? folderOf(String repository) => _folders[repository];
+
+  /// Null where [folder] is a git work tree with a remote that names one of [expected]; else why not, naming the
+  /// repository it should be a clone of.
+  Future<String?> whyNot(String folder, List<String> expected) async {
+    final wanted = expected.where((each) => each.isNotEmpty).toList();
+    final tree = await _ran(<String>['rev-parse', '--is-inside-work-tree'], folder);
+    if (tree.code != 0 || tree.out.trim() != 'true') {
+      final said = tree.err.trim();
+      return '$folder is not a git clone${said.isEmpty ? '' : ': $said'}';
+    }
+    final listed = await _ran(<String>['remote', '-v'], folder);
+    if (listed.code != 0) {
+      final said = listed.err.trim();
+      return 'The remotes of $folder could not be read${said.isEmpty ? '.' : ': $said'}';
+    }
+    final remotes = <String>{
+      for (final line in listed.out.split('\n'))
+        if (line.trim().split(RegExp(r'\s+')) case [_, final address, ...]) address,
+    };
+    if (remotes.any((remote) => wanted.any((each) => sameAddress(remote, each)))) return null;
+    final which = wanted.isEmpty ? 'the repository of this push' : wanted.first;
+    return '$folder is not a clone of $which: its remotes are ${remotes.isEmpty ? 'none' : remotes.join(', ')}.';
+  }
+
+  /// The command that fetches [fetch] into [folder], through ssh with [ssh] where it has options of its own.
+  List<String> command(String folder, PushFetch fetch, {List<String> ssh = const <String>[]}) => _git(<String>[
+    '-C',
+    folder,
+    if (ssh.isNotEmpty) ...<String>[
+      '-c',
+      // The same OpenSSH the window reaches the machine with; quoted, as git hands the value to a shell.
+      'core.sshCommand=${<String>[_windows ? windowsOpenSsh('ssh', _environment) : 'ssh', ...ssh].map(quoteForAShell).join(' ')}',
+    ],
+    'fetch',
+    fetch.url,
+    fetch.refspec,
+  ]);
+
+  /// What came of a fetch of [fetch] into [folder] that ended with [code] and [lastLine], said once read from the clone
+  /// itself: it holds [commit] under the ref, or why not. A clone that holds it is kept for [repository].
+  Future<String> after(
+    String folder,
+    PushFetch fetch, {
+    required String repository,
+    required String commit,
+    required int? code,
+    required String lastLine,
+  }) async {
+    if (code == null) return 'The fetch into $folder was ended before git said how it went.';
+    if (code != 0) {
+      return 'The fetch into $folder failed: ${lastLine.trim().isEmpty ? 'git gave no reason' : lastLine.trim()}';
+    }
+    final held = await _ran(<String>['rev-parse', '--verify', '--quiet', '${fetch.lands}^{commit}'], folder);
+    final there = held.out.trim();
+    if (held.code != 0 || there.isEmpty) {
+      return 'git ended without a fault, and $folder holds nothing under ${fetch.lands}.';
+    }
+    if (commit.isEmpty) {
+      return '$folder holds ${fetch.lands} at $there; the machine names no commit to compare it with.';
+    }
+    if (there != commit) return '$folder holds ${fetch.lands} at $there, not the commit waiting, $commit.';
+    _folders[repository] = folder;
+    return '$folder now holds the push under ${fetch.lands}. Read it there; nothing was checked out.';
+  }
+
+  Future<Ran> _ran(List<String> arguments, String folder) async {
+    final List<String> command;
+    try {
+      command = _git(arguments);
+    } on FetchRefused catch (refused) {
+      return (code: -1, out: '', err: refused.words);
+    }
+    try {
+      return await _run(command.first, command.sublist(1), inDirectory: folder);
+    } on WorkspaceRefused catch (refused) {
+      return (code: -1, out: '', err: refused.words);
+    } on ProcessException catch (failed) {
+      return (code: -1, out: '', err: failed.message);
+    }
+  }
+}

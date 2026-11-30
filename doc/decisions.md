@@ -559,7 +559,11 @@ Beside the review, the `git fetch` the machine names for each waiting push is sh
 selectable, with the host this computer reaches the machine by, and copied with one button. It
 says the work is the agent's and not yet reviewed: open it in the IDE's safe mode, and never build
 or test it on this computer, where it would run with the person's rights. Nothing is fetched by
-itself.
+itself. When the person asks, the fetch also runs here, into a clone they choose that names the push's repository, as
+git with the line's address and refspec and never through a shell; it brings objects only, and nothing is checked out
+or built. A push whose source level or risk class is untrusted, high or not named gets a warning shown beside the copy
+and asked again before the fetch here, since checking it out or opening it in an IDE can run hooks, build scripts or IDE
+tasks on this computer.
 
 ## Clearing a machine or a project is one action, and the forge's part is the interface's
 

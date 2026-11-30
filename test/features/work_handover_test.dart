@@ -15,6 +15,21 @@ import './step/i_review_what_is_waiting_at_the_gate.dart';
 import './step/i_open_the_waiting_push.dart';
 import './step/the_review_shows_the_file.dart';
 import './step/the_review_shows.dart';
+import './step/the_waiting_push_is_of_source_level_and_risk_class.dart';
+import './step/the_project_follows.dart';
+import './step/the_folder_is_a_clone_of.dart';
+import './step/i_fetch_it_into_the_clone.dart';
+import './step/the_fetch_ends_well.dart';
+import './step/git_fetched_and_in.dart';
+import './step/the_machine_is_reached_through_its_card_with_the_ssh_config.dart';
+import './step/git_fetched_and_in_through.dart';
+import './step/the_machine_is_reached_as_a_host_with_no_card_of_its_own.dart';
+import './step/no_terminal_was_opened.dart';
+import './step/the_folder_dialog_fails_saying.dart';
+import './step/the_fetch_fails_saying.dart';
+import './step/it_warns_before_the_push_is_fetched.dart';
+import './step/i_fetch_it_into_the_clone_past_the_warning.dart';
+import './step/it_does_not_warn_before_the_push_is_fetched.dart';
 import './step/i_copy_the_diff.dart';
 import './step/what_was_copied_mentions.dart';
 import './step/it_does_not_say.dart';
@@ -38,7 +53,6 @@ import './step/the_account_also_has_a_key_file_locked_by_a_passphrase.dart';
 import './step/the_key_cannot_be_kept.dart';
 import './step/i_open_the_terminal_for_the_refused_key.dart';
 import './step/i_do_not_start_it.dart';
-import './step/no_terminal_was_opened.dart';
 import './step/i_press_return_on_the_branch.dart';
 import './step/i_drop_the_request.dart';
 import './step/nothing_was_forwarded.dart';
@@ -127,6 +141,131 @@ void main() {
         'git fetch ssh://porelo@build-01/srv/checkout/.porelo/mirror refs/porelo/incoming/migrate:refs/remotes/porelo/migrate',
       );
       await itSays(tester, 'safe mode');
+    });
+    testWidgets('''a waiting push can be fetched here into the clone chosen''', (tester) async {
+      await bddSetUp(tester);
+      await theWaitingPushIsOfSourceLevelAndRiskClass(tester, 'E1', 'C0');
+      await theProjectFollows(tester, 'checkout', 'git@github.com:acme/checkout.git');
+      await theFolderIsACloneOf(tester, '/home/me/checkout', 'git@github.com:acme/checkout.git');
+      await iReviewWhatIsWaitingAtTheGate(tester);
+      await iOpenTheWaitingPush(tester);
+      await iFetchItIntoTheClone(tester, '/home/me/checkout');
+      await theFetchEndsWell(tester);
+      await gitFetchedAndIn(
+        tester,
+        'ssh://porelo@build-01/srv/checkout/.porelo/mirror',
+        '+refs/porelo/incoming/migrate:refs/remotes/porelo/migrate',
+        '/home/me/checkout',
+      );
+      await itSays(tester, '/home/me/checkout now holds the push under refs/remotes/porelo/migrate');
+    });
+    testWidgets('''a waiting push on a machine reached through its card is fetched through that card config''', (
+      tester,
+    ) async {
+      await bddSetUp(tester);
+      await theMachineIsReachedThroughItsCardWithTheSshConfig(tester, '/home/me/porelo configs/build.config');
+      await theWaitingPushIsOfSourceLevelAndRiskClass(tester, 'E1', 'C0');
+      await theProjectFollows(tester, 'checkout', 'git@github.com:acme/checkout.git');
+      await theFolderIsACloneOf(tester, '/home/me/checkout', 'git@github.com:acme/checkout.git');
+      await iGoToTheWork(tester);
+      await iSelectTheProject(tester, 'checkout');
+      await iReviewWhatIsWaitingAtTheGate(tester);
+      await iOpenTheWaitingPush(tester);
+      await iFetchItIntoTheClone(tester, '/home/me/checkout');
+      await gitFetchedAndInThrough(
+        tester,
+        'ssh://build/srv/checkout/.porelo/mirror',
+        '+refs/porelo/incoming/migrate:refs/remotes/porelo/migrate',
+        '/home/me/checkout',
+        'ssh -F /home/me/porelo configs/build.config',
+      );
+    });
+    testWidgets('''a waiting push on a machine behind ssh with no config of its own is not fetched here''', (
+      tester,
+    ) async {
+      await bddSetUp(tester);
+      await theMachineIsReachedAsAHostWithNoCardOfItsOwn(tester);
+      await theWaitingPushIsOfSourceLevelAndRiskClass(tester, 'E1', 'C0');
+      await theFolderIsACloneOf(tester, '/home/me/checkout', 'git@github.com:acme/checkout.git');
+      await iGoToTheWork(tester);
+      await iSelectTheProject(tester, 'checkout');
+      await iReviewWhatIsWaitingAtTheGate(tester);
+      await iOpenTheWaitingPush(tester);
+      await iFetchItIntoTheClone(tester, '/home/me/checkout');
+      await itSays(tester, 'is not fetched here');
+      await noTerminalWasOpened(tester);
+    });
+    testWidgets('''a folder that is no clone of the repository of the push is not fetched into''', (tester) async {
+      await bddSetUp(tester);
+      await theWaitingPushIsOfSourceLevelAndRiskClass(tester, 'E1', 'C0');
+      await theProjectFollows(tester, 'checkout', 'git@github.com:acme/checkout.git');
+      await theFolderIsACloneOf(tester, '/home/me/other', 'git@github.com:acme/other.git');
+      await iReviewWhatIsWaitingAtTheGate(tester);
+      await iOpenTheWaitingPush(tester);
+      await iFetchItIntoTheClone(tester, '/home/me/other');
+      await itSays(tester, '/home/me/other is not a clone of git@github.com:acme/checkout.git');
+      await noTerminalWasOpened(tester);
+    });
+    testWidgets('''a folder dialog that fails says why''', (tester) async {
+      await bddSetUp(tester);
+      await theWaitingPushIsOfSourceLevelAndRiskClass(tester, 'E1', 'C0');
+      await theFolderDialogFailsSaying(tester, 'No desktop portal answered');
+      await iReviewWhatIsWaitingAtTheGate(tester);
+      await iOpenTheWaitingPush(tester);
+      await iFetchItIntoTheClone(tester, '/home/me/checkout');
+      await itSays(tester, 'No desktop portal answered');
+    });
+    testWidgets('''a fetch here that fails says why in git words''', (tester) async {
+      await bddSetUp(tester);
+      await theWaitingPushIsOfSourceLevelAndRiskClass(tester, 'E1', 'C0');
+      await theProjectFollows(tester, 'checkout', 'git@github.com:acme/checkout.git');
+      await theFolderIsACloneOf(tester, '/home/me/checkout', 'git@github.com:acme/checkout.git');
+      await iReviewWhatIsWaitingAtTheGate(tester);
+      await iOpenTheWaitingPush(tester);
+      await iFetchItIntoTheClone(tester, '/home/me/checkout');
+      await theFetchFailsSaying(tester, 'fatal: Could not read from remote repository.');
+      await itSays(tester, 'The fetch into /home/me/checkout failed: fatal: Could not read from remote repository.');
+    });
+    testWidgets('''a push of an untrusted source or a high risk class is warned of before it is fetched''', (
+      tester,
+    ) async {
+      await bddSetUp(tester);
+      await theWaitingPushIsOfSourceLevelAndRiskClass(tester, 'E0', 'C2');
+      await iReviewWhatIsWaitingAtTheGate(tester);
+      await iOpenTheWaitingPush(tester);
+      await itSays(tester, 'Source level E0 · risk class C2');
+      await itWarnsBeforeThePushIsFetched(tester);
+    });
+    testWidgets('''a push warned of is fetched here once the person says so''', (tester) async {
+      await bddSetUp(tester);
+      await theProjectFollows(tester, 'checkout', 'git@github.com:acme/checkout.git');
+      await theFolderIsACloneOf(tester, '/home/me/checkout', 'git@github.com:acme/checkout.git');
+      await iReviewWhatIsWaitingAtTheGate(tester);
+      await iOpenTheWaitingPush(tester);
+      await iFetchItIntoTheClonePastTheWarning(tester, '/home/me/checkout');
+      await theFetchEndsWell(tester);
+      await gitFetchedAndIn(
+        tester,
+        'ssh://porelo@build-01/srv/checkout/.porelo/mirror',
+        '+refs/porelo/incoming/migrate:refs/remotes/porelo/migrate',
+        '/home/me/checkout',
+      );
+      await itSays(tester, '/home/me/checkout now holds the push under refs/remotes/porelo/migrate');
+    });
+    testWidgets('''a push whose levels the machine does not name is warned of as unknown''', (tester) async {
+      await bddSetUp(tester);
+      await iReviewWhatIsWaitingAtTheGate(tester);
+      await iOpenTheWaitingPush(tester);
+      await itSays(tester, 'Source level unknown · risk class unknown');
+      await itWarnsBeforeThePushIsFetched(tester);
+    });
+    testWidgets('''a push of a known source and a low risk class is shown without a warning''', (tester) async {
+      await bddSetUp(tester);
+      await theWaitingPushIsOfSourceLevelAndRiskClass(tester, 'E1', 'C0');
+      await iReviewWhatIsWaitingAtTheGate(tester);
+      await iOpenTheWaitingPush(tester);
+      await itSays(tester, 'Source level E1 · risk class C0');
+      await itDoesNotWarnBeforeThePushIsFetched(tester);
     });
     testWidgets('''the diff leaves the interface in one action, for reading somewhere else''', (tester) async {
       await bddSetUp(tester);

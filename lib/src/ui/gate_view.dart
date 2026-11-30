@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_host/porelo_host.dart' show quoteForAShell;
 
 import '../app/diff.dart';
+import '../app/fetch_here.dart' show pushTrust;
 import '../app/forge_connection.dart' show hostOf;
 import '../app/gate.dart';
 import '../app/machines.dart' show Machine;
@@ -163,23 +166,84 @@ String? reviewFetchConfig(Machine machine, {required bool windows}) {
   return machine.sshConfig.isEmpty ? null : machine.sshConfig;
 }
 
-/// The `git fetch` that brings a waiting push into the person's own clone, to read in their IDE:
-/// copied, never run here, and said to be the agent's, not reviewed.
+/// The `git fetch` that brings a waiting push into the person's own clone, to read in their IDE: copied, or run here
+/// into a clone the person chooses when they ask, and said to be the agent's, not reviewed. Its source level and risk
+/// class stand above it, and a warning where either is untrusted, high or not named.
 class _OwnClone extends StatefulWidget {
-  const _OwnClone({required this.fetch});
+  const _OwnClone({required this.fetch, required this.push, this.onFetchHere, super.key});
 
   final String fetch;
+  final PendingPush push;
+
+  /// Fetches it into a clone of this computer and answers what came of it, null where nothing was asked; null where
+  /// it is not run here.
+  final Future<String?> Function()? onFetchHere;
 
   @override
   State<_OwnClone> createState() => _OwnCloneState();
 }
 
+/// What the warning says: fetching is harmless, what follows it on this computer may not be.
+const String _ownCloneWarning =
+    'Take care with this push: its source is not trusted, its risk class is high, or the machine does not say. '
+    'Fetching brings its objects only; checking it out or opening the worktree in an IDE here can run repository '
+    'hooks, build scripts or IDE auto-tasks on this computer, with your rights.';
+
 class _OwnCloneState extends State<_OwnClone> {
   bool _copied = false;
+  bool _fetching = false;
+
+  /// What came of the last fetch here, or null before one.
+  String? _fetched;
+
+  /// Asks again where the push warns, then fetches it here and says what came of it.
+  Future<void> _fetchHere() async {
+    if (pushTrust(widget.push).warn) {
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          key: const Key('fetch-here-warning'),
+          title: const Text('Fetch it here?'),
+          content: const SizedBox(width: Sizes.dialog, child: Text(_ownCloneWarning)),
+          actions: <Widget>[
+            TextButton(
+              key: const Key('fetch-here-not-now'),
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Not now'),
+            ),
+            FilledButton(
+              key: const Key('fetch-here-anyway'),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Fetch it'),
+            ),
+          ],
+        ),
+      );
+      if (yes != true || !mounted) return;
+    }
+    setState(() => _fetching = true);
+    String? said;
+    try {
+      said = await widget.onFetchHere!();
+    } on PlatformException catch (failed) {
+      // The folder dialog or the terminal could not be opened: said where the outcome stands, never lost.
+      said = 'The fetch here could not start: ${failed.message ?? failed.code}';
+    } on Exception catch (failed) {
+      said = 'The fetch here could not start: $failed';
+    } finally {
+      if (mounted) {
+        setState(() {
+          _fetching = false;
+          if (said != null) _fetched = said;
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final trust = pushTrust(widget.push);
     return Padding(
       key: const Key('review-own-clone'),
       padding: const EdgeInsets.fromLTRB(Space.normal, Space.small, Space.normal, Space.normal),
@@ -188,22 +252,31 @@ class _OwnCloneState extends State<_OwnClone> {
         children: <Widget>[
           Text('Read it in your own clone', style: text.titleSmall),
           const SizedBox(height: Space.tight),
+          Text('Source level ${trust.source} · risk class ${trust.risk}', key: const Key('review-trust')),
+          if (trust.warn) ...<Widget>[
+            const SizedBox(height: Space.tight),
+            Text(
+              _ownCloneWarning,
+              key: const Key('review-fetch-warning'),
+              style: text.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error),
+            ),
+          ],
+          const SizedBox(height: Space.tight),
           Text(
-            'Run this in your clone of the repository, then open it in your IDE in its safe mode. '
-            'It is the agent\'s work, not reviewed yet: never build or test it on this computer, '
-            'where it would run with your rights.',
+            'Run this in your clone of the repository, or fetch it here into a clone you choose, then open it in '
+            'your IDE in its safe mode. It is the agent\'s work, not reviewed yet: never build or test it on this '
+            'computer, where it would run with your rights.',
             style: text.bodySmall,
           ),
           const SizedBox(height: Space.tight),
-          Row(
+          SelectableText(
+            widget.fetch,
+            key: const Key('review-fetch'),
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+          ),
+          Wrap(
+            spacing: Space.small,
             children: <Widget>[
-              Expanded(
-                child: SelectableText(
-                  widget.fetch,
-                  key: const Key('review-fetch'),
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-                ),
-              ),
               TextButton.icon(
                 key: const Key('review-fetch-copy'),
                 icon: const Icon(Icons.copy, size: Sizes.rowIcon),
@@ -213,8 +286,17 @@ class _OwnCloneState extends State<_OwnClone> {
                   if (mounted) setState(() => _copied = true);
                 },
               ),
+              if (widget.onFetchHere != null)
+                TextButton.icon(
+                  key: const Key('review-fetch-here'),
+                  icon: const Icon(Icons.download, size: Sizes.rowIcon),
+                  label: const Text('Fetch it into a clone here…'),
+                  onPressed: _fetching ? null : () => unawaited(_fetchHere()),
+                ),
             ],
           ),
+          if (_fetching) const Reading(words: 'Fetching it here…'),
+          if (_fetched case final said? when !_fetching) Text(said, key: const Key('review-fetch-outcome')),
         ],
       ),
     );
@@ -239,8 +321,12 @@ class ReviewView extends StatelessWidget {
     this.onKeyTerminal,
     this.onWithoutLineEndings,
     this.onReadMoreDiff,
+    this.onFetchHere,
     super.key,
   });
+
+  /// Fetches a waiting push into a clone of this computer, answering what came of it; null where it is not run here.
+  final Future<String?> Function(PendingPush push)? onFetchHere;
 
   /// What reads the review again with or without what changed at line ends.
   final ValueChanged<bool>? onWithoutLineEndings;
@@ -323,7 +409,7 @@ class ReviewView extends StatelessWidget {
                               key: const Key('review-not-whole'),
                             ),
                           ),
-                          if (push.fetch.isNotEmpty) _OwnClone(fetch: push.fetchFrom(login, sshConfig: sshConfig)),
+                          if (push.fetch.isNotEmpty) _ownClone(push),
                         ]
                       : gate.ranked.isEmpty
                       ? <Widget>[
@@ -340,7 +426,7 @@ class ReviewView extends StatelessWidget {
                             ),
                           if (!gate.diffWhole) _DiffRead(gate: gate, onReadMore: onReadMoreDiff),
                           // After what it touched: reading it elsewhere is the second way, not the first.
-                          if (push.fetch.isNotEmpty) _OwnClone(fetch: push.fetchFrom(login, sshConfig: sshConfig)),
+                          if (push.fetch.isNotEmpty) _ownClone(push),
                         ]
                       : <Widget>[
                           ..._refusedKey(),
@@ -349,7 +435,7 @@ class ReviewView extends StatelessWidget {
                           WhoMadeIt(push: push, commits: gate.commits),
                           ..._ranked(context, gate, files, onWithoutLineEndings),
                           if (!gate.diffWhole) _DiffRead(gate: gate, onReadMore: onReadMoreDiff),
-                          if (push.fetch.isNotEmpty) _OwnClone(fetch: push.fetchFrom(login, sshConfig: sshConfig)),
+                          if (push.fetch.isNotEmpty) _ownClone(push),
                         ],
                 ),
         ),
@@ -360,6 +446,15 @@ class ReviewView extends StatelessWidget {
 }
 
 extension on ReviewView {
+  /// The way to read [push] in a clone of the person's own.
+  Widget _ownClone(PendingPush push) => _OwnClone(
+    // One per push: what came of one push's fetch is never shown under another.
+    key: ValueKey<String>('review-own-clone ${push.id}'),
+    fetch: push.fetchFrom(login, sshConfig: sshConfig),
+    push: push,
+    onFetchHere: onFetchHere == null ? null : () => onFetchHere!(push),
+  );
+
   /// The way through a forward refused for its key, first, where there is one.
   List<Widget> _refusedKey() => <Widget>[
     if (gate.keyRefused != null)

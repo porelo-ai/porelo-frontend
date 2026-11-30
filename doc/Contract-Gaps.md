@@ -38,6 +38,10 @@ No field on `PendingPush` or `ReviewFile` yet. A push waiting at the gate is dec
 far its source is trusted (`E0`, `E1`, `I1`, `A`), its highest risk class (`C0`-`C3`) and each file's class; the daemon
 derives neither yet, so the review keeps git's diff and the machine's rank of each file.
 
+The window reads `PendingPush.sourceLevel: ?string` (`E0`, `E1`, `I1`, `A` or `unknown`) and `PendingPush.riskClass:
+?string` (`C0`-`C3`) already, the names to come in `35-gate.varlink`. Until the daemon sends them, every push shows
+both as `unknown`, which warns as `E0`, `C2` and `C3` do: a level not named is never read as a trusted one.
+
 ### A waiting review's age and file count on its task's row
 
 No field yet. *Needs you* would say how long a review has waited and how many files it holds. `Task.waiting` says only

@@ -3785,6 +3785,50 @@ class World {
   /// What the desktop's file dialog answers, or null for one put away.
   static String? pickedFile;
 
+  /// What the desktop's folder dialog answers, or null for one put away.
+  static String? pickedFolder;
+
+  /// What the desktop's folder dialog fails with, as the platform says it, or null where it answers.
+  static String? pickFolderFails;
+
+  /// The desktop's folder dialog as [pickedFolder] and [pickFolderFails] say it answers.
+  static Future<String?> pickAFolder({String? initialDirectory, String? title}) async {
+    if (pickFolderFails case final words?) throw PlatformException(code: 'portal', message: words);
+    return pickedFolder;
+  }
+
+  /// The folders of this computer that are git clones, each with the address its `origin` names.
+  static final Map<String, String> clonesHere = <String, String>{};
+
+  /// The refs a fetch brought into each clone here, `<folder> <ref>` to the commit.
+  static final Map<String, String> refsHere = <String, String>{};
+
+  /// Every git command run on this computer outside a terminal, as `<arguments> in <folder>`.
+  static final List<String> gitRanHere = <String>[];
+
+  /// Git on this computer as [clonesHere] and [refsHere] say the folders are.
+  static Future<Ran> gitHere(
+    String program,
+    List<String> arguments, {
+    String? inDirectory,
+    Map<String, String> environment = const <String, String>{},
+    String? input,
+  }) async {
+    final git = program == '/usr/bin/env' ? gitOf(<String>[program, ...arguments]) : null;
+    gitRanHere.add('${(git ?? arguments).join(' ')} in $inDirectory');
+    final origin = clonesHere[inDirectory];
+    if (git == null || origin == null) return (code: 128, out: '', err: 'fatal: not a git repository');
+    arguments = git;
+    return switch (arguments) {
+      ['rev-parse', '--is-inside-work-tree'] => (code: 0, out: 'true\n', err: ''),
+      ['remote', '-v'] => (code: 0, out: 'origin\t$origin (fetch)\norigin\t$origin (push)\n', err: ''),
+      ['rev-parse', '--verify', '--quiet', final ref]
+          when refsHere['$inDirectory ${ref.replaceAll('^{commit}', '')}'] != null =>
+        (code: 0, out: '${refsHere['$inDirectory ${ref.replaceAll('^{commit}', '')}']}\n', err: ''),
+      _ => (code: 1, out: '', err: ''),
+    };
+  }
+
   /// What has been backed up of the project being looked at.
   static late Backups backups;
 
@@ -4055,6 +4099,11 @@ class World {
       },
     );
     pickedFile = null;
+    pickedFolder = null;
+    pickFolderFails = null;
+    clonesHere.clear();
+    refsHere.clear();
+    gitRanHere.clear();
     opened.clear();
     forwards.clear();
     forwardsClosed.clear();
@@ -4148,6 +4197,8 @@ class World {
         hostConnections: hostConnections,
         hostAccess: composedHostAccess,
         pickAFile: ({String? initialDirectory, String? title}) async => pickedFile,
+        pickAFolder: pickAFolder,
+        runGitHere: gitHere,
         thisComputer: () => here,
         backups: backups,
         narrowing: narrowing,
@@ -4221,6 +4272,8 @@ class World {
         connections: connections,
         forges: forges,
         pickAFile: ({String? initialDirectory, String? title}) async => pickedFile,
+        pickAFolder: pickAFolder,
+        runGitHere: gitHere,
         thisComputer: () => here,
         backups: backups,
         narrowing: narrowing,
@@ -4257,6 +4310,8 @@ class World {
         connections: connections,
         forges: forges,
         pickAFile: ({String? initialDirectory, String? title}) async => pickedFile,
+        pickAFolder: pickAFolder,
+        runGitHere: gitHere,
         thisComputer: () => here,
         backups: backups,
         narrowing: narrowing,
@@ -4460,6 +4515,15 @@ class World {
 /// The frame is judged on what it asks for, what it says, and what it lets go of. Starting a real
 /// `ssh` here would make every scenario a test of somebody's network; the process itself has its
 /// own tests against real sockets.
+/// The arguments [command] gives git, once its leading `/usr/bin/env -u NAME …` is taken off; null where it runs no git.
+List<String>? gitOf(List<String> command) {
+  var at = command.isNotEmpty && command.first == '/usr/bin/env' ? 1 : 0;
+  while (at + 1 < command.length && command[at] == '-u') {
+    at += 2;
+  }
+  return at < command.length && command[at] == 'git' ? command.sublist(at + 1) : null;
+}
+
 /// A terminal that never starts anything.
 ///
 /// It is the seam [SessionChannel] exists for: what is above it — which command, against which

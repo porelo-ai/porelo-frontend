@@ -31,6 +31,7 @@ import '../app/operations.dart';
 import '../app/connections.dart';
 import 'organization_access_dialogs.dart' show thisComputersPorelo;
 import 'pick_a_file.dart';
+import '../app/run_here.dart';
 import '../app/fleet_backend.dart';
 import 'walk_texts.dart';
 import '../app/project_deletion.dart';
@@ -73,6 +74,8 @@ class PoreloApp extends StatelessWidget {
     this.hostAccess,
     this.identity,
     this.pickAFile = pickWithTheDesktop,
+    this.pickAFolder = pickFolderWithTheDesktop,
+    this.runGitHere = runHere,
     this.thisComputer = thisComputersPorelo,
     required this.backups,
     required this.narrowing,
@@ -174,6 +177,12 @@ class PoreloApp extends StatelessWidget {
   /// Asks the desktop for a file of this computer. Replaced in tests, which have no desktop.
   final PickAFile pickAFile;
 
+  /// Asks the desktop for a folder of this computer, the clone a waiting push is fetched into. Replaced in tests.
+  final PickAFolder pickAFolder;
+
+  /// Runs git on this computer, to check a clone a waiting push is fetched into. Replaced in tests.
+  final RunHere runGitHere;
+
   /// This computer's own Porelo, not yet opened, for a carry to a host. Replaced in tests, which have no socket.
   final CarryingBackend Function() thisComputer;
 
@@ -268,6 +277,8 @@ class PoreloApp extends StatelessWidget {
           hostAccess: hostAccess,
           identity: identity,
           pickAFile: pickAFile,
+          pickAFolder: pickAFolder,
+          runGitHere: runGitHere,
           thisComputer: thisComputer,
           backups: backups,
           narrowing: narrowing,

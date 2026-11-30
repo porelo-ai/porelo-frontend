@@ -12,6 +12,15 @@ void main() {
     expect(PendingPush.from(<String, dynamic>{'name': 'x'}).fetch, '');
   });
 
+  // The harm: a level the machine did not name, or named as something else, read as a trusted one.
+  test('the source level and risk class are read only where named, and kept when the repository is added', () {
+    final named = PendingPush.from(<String, dynamic>{'name': 'x', 'sourceLevel': 'E1', 'riskClass': 'C0'});
+    expect((named.sourceLevel, named.riskClass), ('E1', 'C0'));
+    expect((named.inRepository('repo').sourceLevel, named.inRepository('repo').riskClass), ('E1', 'C0'));
+    final none = PendingPush.from(<String, dynamic>{'name': 'x', 'sourceLevel': 1, 'riskClass': null});
+    expect((none.sourceLevel, none.riskClass), (null, null));
+  });
+
   test('the host is the one this computer reaches the machine by', () {
     const push = PendingPush(name: 'x', commit: '', subject: '', waiting: '', at: '', fetch: named);
     expect(

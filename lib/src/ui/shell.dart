@@ -148,6 +148,7 @@ import 'emergency_stop_view.dart';
 import 'connection_wizard.dart';
 import 'connections_view.dart';
 import 'pick_a_file.dart';
+import '../app/fetch_here.dart';
 import 'unlock_terminal.dart';
 import 'project_deletion_view.dart';
 import 'projects_page.dart';
@@ -249,6 +250,8 @@ class Shell extends StatefulWidget {
     this.hostAccess,
     this.identity,
     this.pickAFile = pickWithTheDesktop,
+    this.pickAFolder = pickFolderWithTheDesktop,
+    this.runGitHere = runHere,
     this.thisComputer = thisComputersPorelo,
     required this.backups,
     required this.narrowing,
@@ -353,6 +356,12 @@ class Shell extends StatefulWidget {
   /// Asks the desktop for a file of this computer. Replaced in tests, which have no desktop.
   final PickAFile pickAFile;
 
+  /// Asks the desktop for a folder of this computer, the clone a waiting push is fetched into. Replaced in tests.
+  final PickAFolder pickAFolder;
+
+  /// Runs git on this computer, to check a clone a waiting push is fetched into. Replaced in tests.
+  final RunHere runGitHere;
+
   /// This computer's own Porelo, not yet opened, for a carry to a host. Replaced in tests, which have no socket.
   final CarryingBackend Function() thisComputer;
 
@@ -373,6 +382,9 @@ class Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<Shell> {
+  /// Fetches a waiting push into a clone of this computer, and keeps the folder per repository.
+  late final FetchHere _fetchingHere = FetchHere(run: widget.runGitHere);
+
   final _planningWordsKey = GlobalKey(debugLabel: 'explanation planning');
 
   /// The settings menu's button, which the menu leads the arrow keys from, and gives the keyboard back to once closed.
@@ -3562,6 +3574,75 @@ class _ShellState extends State<Shell> {
       }
     }
     return const <String>[];
+  }
+
+  /// Fetches [push] into a clone of this computer the person chooses, in a terminal of the window's own so a host key
+  /// or a passphrase can be answered: only once the folder is a clone of the push's repository, and never through a
+  /// shell. What came of it, read from the clone; null where nothing was asked.
+  Future<String?> _fetchHere(PendingPush push, {required Machine on, String? login}) async {
+    final PushFetch fetch;
+    final List<String> ssh;
+    try {
+      fetch = PushFetch.parse(push.fetchFrom(login));
+      // Apart from the copied line: only the options the window itself reaches the machine with, or none at all.
+      ssh = FetchHere.sshOptionsFor(on, windows: desk.isWindows, environment: desk.environment);
+    } on FetchRefused catch (refused) {
+      return refused.words;
+    }
+    // Read before the first wait: the gate may be of another project by the time the folder is chosen.
+    final project = widget.gate.project;
+    final repository = '${project?.name ?? ''}:${push.repository}';
+    final cloneOf = _cloneOf(project, push);
+    final folder = await widget.pickAFolder(
+      initialDirectory: _fetchingHere.folderOf(repository),
+      title: 'Fetch into this clone',
+    );
+    if (folder == null || !mounted) return null;
+    final why = await _fetchingHere.whyNot(folder, <String>[?cloneOf, fetch.url]);
+    if (!mounted) return null;
+    if (why != null) return why;
+    final List<String> command;
+    try {
+      command = _fetchingHere.command(folder, fetch, ssh: ssh);
+    } on FetchRefused catch (refused) {
+      return refused.words;
+    }
+    var last = '';
+    final end = await runInATerminal(
+      context,
+      title: 'Fetch into $folder',
+      explanation:
+          'git fetches the push from ${on.name} into $folder. If ssh asks for a host key or a passphrase, answer it '
+          'here. Nothing is checked out or built.',
+      machine: on,
+      command: command,
+      open: widget.sessions.openTerminal,
+      stillWorking: 'git is fetching. It may print nothing for a while.',
+      cancel: 'Stop the fetch',
+      lastLine: (line) => last = line,
+      // Closed by itself only once git did its work; a failure stays open for git's words to be read.
+      finish: (code) async => code == 0,
+    );
+    if (!mounted || !end.started) return null;
+    return _fetchingHere.after(
+      folder,
+      fetch,
+      repository: repository,
+      commit: push.commit,
+      code: end.code,
+      lastLine: last,
+    );
+  }
+
+  /// The address of the repository [push] waits in, as [project] names it, which a clone it is fetched into must name;
+  /// null where the machine names none.
+  String? _cloneOf(Project? project, PendingPush push) {
+    final states = project?.repositoryStates ?? const <Repository>[];
+    final upstream = states
+        .where((each) => push.repository.isEmpty ? each.own : each.name == push.repository)
+        .firstOrNull
+        ?.upstream;
+    return upstream == null || upstream.isEmpty ? null : upstream;
   }
 
   /// The upstream the machine names for the repository holding the push.
@@ -7489,14 +7570,17 @@ class _ShellState extends State<Shell> {
         );
       case ReviewOpened():
         final machine = widget.machines.current;
+        final login = machine.needsATunnel ? machine.host : null;
+        final sshConfig = reviewFetchConfig(machine, windows: desk.isWindows);
         return ReviewView(
           gate: widget.gate,
           onBack: widget.shell.openGate,
           onClose: widget.shell.close,
           onApprove: () => unawaited(_approve(on: machine)),
           onReject: () => unawaited(_reject(on: machine)),
-          login: machine.needsATunnel ? machine.host : null,
-          sshConfig: reviewFetchConfig(machine, windows: desk.isWindows),
+          login: login,
+          sshConfig: sshConfig,
+          onFetchHere: (push) => _fetchHere(push, on: machine, login: login),
           machine: machine.name,
           onRefreshKeys: () => fleet == null ? _notWatchedYet(machine) : unawaited(widget.gate.readKeys(fleet.backend)),
           onTryKey: (key) =>

@@ -5074,6 +5074,13 @@ class PendingPush {
   /// The head commit's whole message; null where the machine does not say.
   final String? message;
 
+  /// How far the push's source is trusted, `E0`, `E1`, `I1` or `A` (or `unknown`); null where the machine does not
+  /// say, which is read as unknown, never as trusted.
+  final String? sourceLevel;
+
+  /// The push's highest risk class, `C0` to `C3`; null where the machine does not say, read as unknown.
+  final String? riskClass;
+
   /// Constructor taking every field.
   const PendingPush({
     required this.name,
@@ -5087,6 +5094,8 @@ class PendingPush {
     this.committer,
     this.trailers,
     this.message,
+    this.sourceLevel,
+    this.riskClass,
   });
 
   /// [fetch], with the host the machine named for itself replaced by [login] (`user@host`), the
@@ -5115,6 +5124,8 @@ class PendingPush {
     committer: committer,
     trailers: trailers,
     message: message,
+    sourceLevel: sourceLevel,
+    riskClass: riskClass,
   );
 
   /// What tells it apart: the same ref name can wait in two repositories. A colon is not allowed
@@ -5133,6 +5144,8 @@ class PendingPush {
     committer: map['committer'] is String ? map['committer'] as String : null,
     trailers: _lines(map['trailers']),
     message: _message(map['message']),
+    sourceLevel: map['sourceLevel'] is String ? map['sourceLevel'] as String : null,
+    riskClass: map['riskClass'] is String ? map['riskClass'] as String : null,
   );
 }
 

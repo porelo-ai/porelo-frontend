@@ -26,12 +26,107 @@ Feature: Reviewing what work pushed, and what it holds back
         Then the review shows the file {'lib/money.dart'}
         And the review shows {'(value * 100).round()'}
 
-    # To read it in an IDE: the fetch the machine names, copied, never run here.
+    # To read it in an IDE: the fetch the machine names, copied, and run here only when asked.
     Scenario: a waiting push can be fetched into the person's own clone
         When I review what is waiting at the gate
         And I open the waiting push
         Then it says {'git fetch ssh://porelo@build-01/srv/checkout/.porelo/mirror refs/porelo/incoming/migrate:refs/remotes/porelo/migrate'}
         And it says {'safe mode'}
+
+    # Run here only when asked, into the clone the person chooses: objects only, nothing checked out or built.
+    Scenario: a waiting push can be fetched here into the clone chosen
+        Given the waiting push is of source level {'E1'} and risk class {'C0'}
+        And the project {'checkout'} follows {'git@github.com:acme/checkout.git'}
+        And the folder {'/home/me/checkout'} is a clone of {'git@github.com:acme/checkout.git'}
+        When I review what is waiting at the gate
+        And I open the waiting push
+        And I fetch it into the clone {'/home/me/checkout'}
+        And the fetch ends well
+        Then git fetched {'ssh://porelo@build-01/srv/checkout/.porelo/mirror'} and {'+refs/porelo/incoming/migrate:refs/remotes/porelo/migrate'} in {'/home/me/checkout'}
+        And it says {'/home/me/checkout now holds the push under refs/remotes/porelo/migrate'}
+
+    # The host this computer reaches the machine by, through the card config the window itself uses for it.
+    Scenario: a waiting push on a machine reached through its card is fetched through that card config
+        Given the machine is reached through its card with the ssh config {'/home/me/porelo configs/build.config'}
+        And the waiting push is of source level {'E1'} and risk class {'C0'}
+        And the project {'checkout'} follows {'git@github.com:acme/checkout.git'}
+        And the folder {'/home/me/checkout'} is a clone of {'git@github.com:acme/checkout.git'}
+        When I go to the work
+        And I select the project {'checkout'}
+        And I review what is waiting at the gate
+        And I open the waiting push
+        And I fetch it into the clone {'/home/me/checkout'}
+        Then git fetched {'ssh://build/srv/checkout/.porelo/mirror'} and {'+refs/porelo/incoming/migrate:refs/remotes/porelo/migrate'} in {'/home/me/checkout'} through {'ssh -F /home/me/porelo configs/build.config'}
+
+    Scenario: a waiting push on a machine behind ssh with no config of its own is not fetched here
+        Given the machine is reached as a host with no card of its own
+        And the waiting push is of source level {'E1'} and risk class {'C0'}
+        And the folder {'/home/me/checkout'} is a clone of {'git@github.com:acme/checkout.git'}
+        When I go to the work
+        And I select the project {'checkout'}
+        And I review what is waiting at the gate
+        And I open the waiting push
+        And I fetch it into the clone {'/home/me/checkout'}
+        Then it says {'is not fetched here'}
+        And no terminal was opened
+
+    Scenario: a folder that is no clone of the repository of the push is not fetched into
+        Given the waiting push is of source level {'E1'} and risk class {'C0'}
+        And the project {'checkout'} follows {'git@github.com:acme/checkout.git'}
+        And the folder {'/home/me/other'} is a clone of {'git@github.com:acme/other.git'}
+        When I review what is waiting at the gate
+        And I open the waiting push
+        And I fetch it into the clone {'/home/me/other'}
+        Then it says {'/home/me/other is not a clone of git@github.com:acme/checkout.git'}
+        And no terminal was opened
+
+    Scenario: a folder dialog that fails says why
+        Given the waiting push is of source level {'E1'} and risk class {'C0'}
+        And the folder dialog fails saying {'No desktop portal answered'}
+        When I review what is waiting at the gate
+        And I open the waiting push
+        And I fetch it into the clone {'/home/me/checkout'}
+        Then it says {'No desktop portal answered'}
+
+    Scenario: a fetch here that fails says why in git words
+        Given the waiting push is of source level {'E1'} and risk class {'C0'}
+        And the project {'checkout'} follows {'git@github.com:acme/checkout.git'}
+        And the folder {'/home/me/checkout'} is a clone of {'git@github.com:acme/checkout.git'}
+        When I review what is waiting at the gate
+        And I open the waiting push
+        And I fetch it into the clone {'/home/me/checkout'}
+        And the fetch fails saying {'fatal: Could not read from remote repository.'}
+        Then it says {'The fetch into /home/me/checkout failed: fatal: Could not read from remote repository.'}
+
+    Scenario: a push of an untrusted source or a high risk class is warned of before it is fetched
+        Given the waiting push is of source level {'E0'} and risk class {'C2'}
+        When I review what is waiting at the gate
+        And I open the waiting push
+        Then it says {'Source level E0 · risk class C2'}
+        And it warns before the push is fetched
+
+    Scenario: a push warned of is fetched here once the person says so
+        Given the project {'checkout'} follows {'git@github.com:acme/checkout.git'}
+        And the folder {'/home/me/checkout'} is a clone of {'git@github.com:acme/checkout.git'}
+        When I review what is waiting at the gate
+        And I open the waiting push
+        And I fetch it into the clone {'/home/me/checkout'} past the warning
+        And the fetch ends well
+        Then git fetched {'ssh://porelo@build-01/srv/checkout/.porelo/mirror'} and {'+refs/porelo/incoming/migrate:refs/remotes/porelo/migrate'} in {'/home/me/checkout'}
+        And it says {'/home/me/checkout now holds the push under refs/remotes/porelo/migrate'}
+
+    Scenario: a push whose levels the machine does not name is warned of as unknown
+        When I review what is waiting at the gate
+        And I open the waiting push
+        Then it says {'Source level unknown · risk class unknown'}
+        And it warns before the push is fetched
+
+    Scenario: a push of a known source and a low risk class is shown without a warning
+        Given the waiting push is of source level {'E1'} and risk class {'C0'}
+        When I review what is waiting at the gate
+        And I open the waiting push
+        Then it says {'Source level E1 · risk class C0'}
+        And it does not warn before the push is fetched
 
     Scenario: the diff leaves the interface in one action, for reading somewhere else
         When I review what is waiting at the gate
