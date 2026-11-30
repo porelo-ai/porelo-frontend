@@ -1817,6 +1817,7 @@ class _Planner extends Fake implements PlanningSource {
     Map<String, String> seen, {
     IssueWorker worker = IssueWorker.agent,
     String? task,
+    bool confirm = false,
   }) async {
     issues.add((project, repository, title, mustBeTrue, size, seen));
     tasksNamed.add(task);
