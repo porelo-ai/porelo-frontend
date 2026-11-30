@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/planner.dart';
+import 'package:porelo_frontend/src/app/planner_service.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/ui/planning_embedding.dart';
 import 'package:porelo_planning/planning_fake.dart' show mockStartTask;
@@ -12,6 +13,15 @@ import 'package:porelo_planning/porelo_planning.dart';
 import '../features/support/world.dart';
 
 void main() {
+  /// Every start a planner of these tests was asked for: none may be, on Linux.
+  final starts = <String>[];
+
+  // Recorded rather than failed in the start itself, whose failure the window takes for a start refused.
+  tearDown(() {
+    final seen = [...starts];
+    starts.clear();
+    expect(seen, isEmpty, reason: 'no planner may be started on Linux');
+  });
   // Harm: a window that reaches no planner shows an empty board, or a board of its own, as if it planned.
   testWidgets('a window without planning says where planning comes from and shows no board', (tester) async {
     await World.startBackend(World.work);
@@ -53,8 +63,17 @@ void main() {
         planner = LocalPlanner.of(
           machines,
           runtimeDirectory: runtime.path,
-          candidates: ['${runtime.path}/porelo-planner'],
-          start: (_, _) async => fail('no planner may be started'),
+          start: (executable, _) async {
+            starts.add(executable);
+            throw ProcessException(executable, const [], 'the test starts none');
+          },
+          // The account's planner service as systemctl shows one that is not installed; nothing else is run.
+          service: PlannerService(
+            osRelease: () async => null,
+            run: (program, arguments, {inDirectory, environment = const {}, input}) async => program == 'systemctl'
+                ? (code: 0, out: 'LoadState=not-found\nActiveState=inactive\nUnitFileState=\n', err: '')
+                : throw ProcessException(program, arguments, 'the test runs no $program'),
+          ),
         ),
         machines,
       ),

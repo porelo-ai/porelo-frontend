@@ -90,7 +90,16 @@ import 'central_release_view.dart';
 import 'clearing_view.dart';
 import '../app/settings.dart';
 import '../app/shell_model.dart';
-import '../app/planner.dart' show NamesItsLog, PlanningReach, StartedItsPlanner, StartsWhenAsked, TakesTheLogLevel;
+import '../app/planner.dart'
+    show
+        NamesItsLog,
+        OffersThePlannerService,
+        PlanningReach,
+        StartedItsPlanner,
+        StartsWhenAsked,
+        TakesTheLogLevel,
+        plannerServiceStartWords;
+import '../app/planner_service.dart';
 import '../app/planner_build.dart';
 import 'discussion_start_dialog.dart';
 import 'planning_embedding.dart';
@@ -746,6 +755,10 @@ class _ShellState extends State<Shell> {
       if (!mounted) throw const OrganizationRefused('The window was closed before the token was handed on.');
       await prepareForgeForPlanning(context, origin, _forges, open: widget.sessions.openTerminal);
     },
+    unlock: () async {
+      if (!mounted) throw StateError('The window was closed before the vault was opened.');
+      await _unlockMachine(Machine.local());
+    },
   );
 
   /// Start's form for a discussion the planner ordered, on [machine]: the person's agent and model, or null.
@@ -1047,7 +1060,6 @@ class _ShellState extends State<Shell> {
         keepingIdentities: _hostRuns.keepingIdentities,
         onLeave: _hostRuns.leave,
       ),
-      planner: widget.planning?.client,
       letGoOfTheForwards: letGoOfTheForwards,
       stillThere: () => mounted,
     );
@@ -4337,27 +4349,130 @@ class _ShellState extends State<Shell> {
             final StartsWhenAsked planner when planner.startOffered => planner.startNow,
             _ => null,
           },
+          service: switch (planning.client) {
+            final OffersThePlannerService service => service,
+            _ => null,
+          },
         ),
-        _ => PlanningScreen(
-          boards: boards,
-          host: _planningHost,
-          startTask: planning.startTask,
-          taskChanges: _planningTaskChanges,
-          agents: _planningAgents!,
-          wizards: const WindowPlanningWizards(),
-          chooseDirectory: (initial) => pickAPlanningDirectory(initialDirectory: initial),
-          pageButton: PageExplanationButton(id: 'planning', settings: widget.settings),
-          pageNote: _planningWords(
-            started: switch (planning.client) {
-              StartedItsPlanner(:final startedProgram) => startedProgram,
-              _ => null,
-            },
-          ),
+        _ => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (planning.client case final OffersThePlannerService service)
+              if (service.restartOffered case final offered?) _plannerRestartOffer(service, offered),
+            Expanded(child: _planningScreen(planning, boards)),
+          ],
         ),
       },
     ),
     _ => _planningLine(planningNotReached),
   };
+
+  /// The planning screen over [boards] of [planning], once its planner is reached.
+  Widget _planningScreen(EmbeddedPlanning planning, PlanningBoards boards) => PlanningScreen(
+    boards: boards,
+    host: _planningHost,
+    startTask: planning.startTask,
+    taskChanges: _planningTaskChanges,
+    agents: _planningAgents!,
+    wizards: const WindowPlanningWizards(),
+    chooseDirectory: (initial) => pickAPlanningDirectory(initialDirectory: initial),
+    pageButton: PageExplanationButton(id: 'planning', settings: widget.settings),
+    pageNote: _planningWords(
+      started: switch (planning.client) {
+        StartedItsPlanner(:final startedProgram) => startedProgram,
+        _ => null,
+      },
+    ),
+  );
+
+  /// The offer to restart the planner's service, where the planner that answers is an older build than the package
+  /// installed, as after an upgrade.
+  /// Where a restart from the window left the same build answering, the banner says so in place of offering the same
+  /// restart again.
+  Widget _plannerRestartOffer(OffersThePlannerService service, ({String running, String installed}) offered) =>
+      MaterialBanner(
+        key: const Key('planning-restart-offer'),
+        content: Text(
+          service.restartUnchanged
+              ? 'The planner service was restarted, but porelo-planner ${offered.running} still answers, not the '
+                    'package installed, ${offered.installed}: the restart did not change the running version. '
+                    '`journalctl --user -u porelo-planner` says which program the service ran.'
+              : 'The planner that answers is porelo-planner ${offered.running}; the package installed is '
+                    '${offered.installed}. Restart the planner service to run the installed one.',
+        ),
+        actions: [
+          if (service.restartUnchanged)
+            const SizedBox.shrink()
+          else
+            FilledButton(
+              key: const Key('planning-restart-service'),
+              onPressed: service.serviceBusy ? null : () => unawaited(_restartPlannerService(service)),
+              child: const Text('Restart the planner'),
+            ),
+        ],
+      );
+
+  Future<void> _restartPlannerService(OffersThePlannerService service) async {
+    final refused = await service.restartService();
+    if (!mounted || refused == null) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(refused)));
+  }
+
+  /// Asks the person before the planner's service is started for good, saying what then stays running and open, and
+  /// starts it on their yes; a refusal stays said in the planning place.
+  Future<void> _startPlannerService(OffersThePlannerService service) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const Key('planning-service-confirm'),
+        title: const Text('Start the planner service?'),
+        content: SizedBox(
+          width: Sizes.dialog,
+          child: DialogScroll(child: Text(plannerServiceStartWords, key: const Key('planning-service-words'))),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('planning-service-no'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Not now'),
+          ),
+          FilledButton(
+            key: const Key('planning-service-yes'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Start it and let the account linger'),
+          ),
+        ],
+      ),
+    );
+    // A start under way, or one made meanwhile from outside the window, is not asked of systemctl once more.
+    if (yes != true || !mounted || service.serviceBusy || service.serviceState is! PlannerServiceStopped) return;
+    await service.startService();
+  }
+
+  /// Opens a terminal of the window's own on this computer, in the person's shell, with [line] typed in and not run;
+  /// once it is closed, [service] looks for the planner again, which the install may have brought.
+  Future<void> _openInstallTerminal(OffersThePlannerService service, String line) async {
+    final shell = switch (Platform.environment['SHELL']) {
+      final given? when given.startsWith('/') && FileSystemEntity.isFileSync(given) => given,
+      _ => '/bin/sh',
+    };
+    await runInATerminal(
+      context,
+      key: const Key('planning-install-terminal'),
+      title: 'Install porelo-planner',
+      explanation:
+          'The install command is typed in below and not run. Read it, then press Enter to run it; sudo asks for '
+          'your password in the terminal, never here.',
+      machine: Machine.local(),
+      command: [shell],
+      open: widget.sessions.openTerminal,
+      typedIn: line,
+      showCommand: false,
+      stillWorking: 'The terminal stays open until you close it.',
+      cancel: 'Close the terminal',
+    );
+    if (mounted) await service.reach();
+  }
 
   /// Whether the planning the window was given is reached, so its count can be said.
   /// Opens the board filtered to the stories waiting for review: on the project shown when it has some, else on the
@@ -4397,12 +4512,14 @@ class _ShellState extends State<Shell> {
 
   /// One line that planning is not reached, with a button that starts the planner where the person may start it.
   /// Where no screen draws Planning's head, the window's own head over [words].
-  Widget _planningLine(String words, {Future<void> Function()? start}) => Column(
+  Widget _planningLine(String words, {Future<void> Function()? start, OffersThePlannerService? service}) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       PageHead(title: Section.planning.label, id: 'planning', settings: widget.settings),
       _planningWords(),
-      Expanded(child: _planningReason(words, start: start)),
+      Expanded(
+        child: _planningReason(words, start: start, service: service),
+      ),
     ],
   );
 
@@ -4422,7 +4539,7 @@ class _ShellState extends State<Shell> {
     ],
   );
 
-  Widget _planningReason(String words, {Future<void> Function()? start}) => Center(
+  Widget _planningReason(String words, {Future<void> Function()? start, OffersThePlannerService? service}) => Center(
     child: Padding(
       padding: const EdgeInsets.all(Space.loose),
       child: Column(
@@ -4441,6 +4558,38 @@ class _ShellState extends State<Shell> {
               onPressed: () => unawaited(start()),
               child: const Text('Start the planner'),
             ),
+          ],
+          if (service != null) ...[
+            const SizedBox(height: Space.loose),
+            if (service.serviceBusy)
+              const CircularProgressIndicator(key: Key('planning-service-busy'))
+            else
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: Space.normal,
+                runSpacing: Space.normal,
+                children: [
+                  if (service.serviceState is PlannerServiceStopped)
+                    FilledButton(
+                      key: const Key('planning-start-service'),
+                      onPressed: () => unawaited(_startPlannerService(service)),
+                      child: const Text('Start the planner service'),
+                    ),
+                  if ((service.serviceState, service.installLine) case (PlannerServiceMissing(), final line?))
+                    FilledButton(
+                      key: const Key('planning-install-planner'),
+                      onPressed: () => unawaited(_openInstallTerminal(service, line)),
+                      child: const Text('Open a terminal with the install command'),
+                    ),
+                  // Beside every offer: the service may have been started, or the package installed, outside the
+                  // window.
+                  TextButton(
+                    key: const Key('planning-look-again'),
+                    onPressed: () => unawaited(service.reach()),
+                    child: const Text('Look again'),
+                  ),
+                ],
+              ),
           ],
         ],
       ),

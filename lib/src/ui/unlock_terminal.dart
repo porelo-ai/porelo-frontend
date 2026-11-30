@@ -74,6 +74,7 @@ Future<TerminalEnd> runInATerminal(
   bool answersForTheWindow = false,
   ValueChanged<String?>? jsonAnswer,
   List<String> jsonHolding = const [],
+  String? typedIn,
   Key? key,
 }) async {
   final closed = Completer<TerminalEnd>();
@@ -106,6 +107,7 @@ Future<TerminalEnd> runInATerminal(
       answersForTheWindow: answersForTheWindow,
       jsonAnswer: jsonAnswer,
       jsonHolding: jsonHolding,
+      typedIn: typedIn,
       built: () => built = true,
       closing: (leaving) => leaving.then(closed.complete, onError: closed.completeError),
     ),
@@ -208,6 +210,7 @@ class _UnlockTerminal extends StatefulWidget {
     this.answersForTheWindow = false,
     this.jsonAnswer,
     this.jsonHolding = const [],
+    this.typedIn,
     required this.built,
     required this.closing,
     super.key,
@@ -248,6 +251,10 @@ class _UnlockTerminal extends StatefulWidget {
 
   /// The fields [jsonAnswer]'s object holds; another object is not its answer.
   final List<String> jsonHolding;
+
+  /// Typed into the terminal once its program first printed, as a shell's prompt, and never followed by Enter: a
+  /// command the person reads and runs themselves.
+  final String? typedIn;
   final ValueChanged<Future<TerminalEnd>> closing;
 
   /// Told once the terminal is made, so a dialog put away before that ends with nothing started.
@@ -274,9 +281,22 @@ class _UnlockTerminalState extends State<_UnlockTerminal> {
   void initState() {
     super.initState();
     widget.built();
+    if (widget.typedIn != null) _session.terminal.addListener(_typeIn);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _keyboard.requestFocus();
     });
+  }
+
+  bool _typed = false;
+
+  /// Types [_UnlockTerminal.typedIn] once the program first printed, so a shell's start does not swallow or echo it
+  /// twice; without a line end, so it is never run.
+  void _typeIn() {
+    final text = widget.typedIn;
+    if (_typed || text == null || !_session.live) return;
+    // The listener stays until dispose: xterm's terminal cannot lose one while it tells them.
+    _typed = true;
+    _session.type(text.replaceAll(RegExp(r'[\r\n]'), ''));
   }
 
   /// Ends it early, once the person says so.
@@ -384,6 +404,7 @@ class _UnlockTerminalState extends State<_UnlockTerminal> {
         return (started: started, code: code);
       }),
     );
+    if (widget.typedIn != null) _session.terminal.removeListener(_typeIn);
     _session
       ..removeListener(_changed)
       ..dispose();

@@ -17,7 +17,8 @@ import 'package:porelo_planning/porelo_planning.dart'
         PlanningTaskChanges,
         PlanningTaskOrder,
         PlanningTaskStarted,
-        PlanningUnsupported;
+        PlanningUnsupported,
+        PlanningVaultUnlock;
 
 import '../app/fleet_backend.dart';
 import '../app/embedded_planning.dart';
@@ -33,7 +34,7 @@ import '../app/planner.dart';
 import '../app/shell_model.dart';
 import '../app/window_log.dart';
 import '../wire/varlink_exception.dart';
-import 'organization_access_dialogs.dart' show planningForgeHost, prepareForgeForPlanning;
+import 'organization_access_dialogs.dart' show isThisComputersVaultOpen, planningForgeHost, prepareForgeForPlanning;
 import 'start_work_view.dart' show StartAgentChoice;
 import '../wire/limit_factors.dart';
 
@@ -91,11 +92,58 @@ Machine? planningMachineOf(Machines machines, PlanningClient client, PlanningSou
 /// why where it does not; as [prepareForgeForPlanning] does.
 typedef HandOnForgeToken = Future<void> Function(String origin);
 
+/// Opens this computer's Porelo-Vault by the window's own unlock, throwing where the window can no longer ask.
+typedef UnlockThisComputersVault = Future<void> Function();
+
 /// The planning screen's place as this window's own place, kept in the window's history.
-class ShellPlanningHost implements PlanningHost, PlanningForgeAccess {
-  /// Follows [shell], opens Needs you through [needsYou], and hands a forge token on for this computer's planner
-  /// through [handOn], where given.
-  ShellPlanningHost(this.shell, {required this.needsYou, this.handOn});
+class ShellPlanningHost implements PlanningHost, PlanningForgeAccess, PlanningVaultUnlock {
+  /// Follows [shell], opens Needs you through [needsYou], hands a forge token on for this computer's planner
+  /// through [handOn], and opens this computer's vault for it through [unlock], each where given; [vaultOpen] says
+  /// whether the vault stands open after an unlock.
+  ShellPlanningHost(
+    this.shell, {
+    required this.needsYou,
+    this.handOn,
+    this.unlock,
+    this.vaultOpen = isThisComputersVaultOpen,
+  });
+
+  /// How this computer's vault is opened for its planner; none where this window opens none this way.
+  final UnlockThisComputersVault? unlock;
+
+  /// Whether this computer's vault stands open now: only an answer that says so is true.
+  final Future<bool> Function() vaultOpen;
+
+  (String, Future<bool>)? _unlocking;
+
+  /// Opens the vault only for this computer's planner, whose vault is the only one this way reaches; one unlock at a
+  /// time, so a second ask while the first still waits on the person opens nothing more. True only where the vault
+  /// stands open after it, as this computer's Porelo answers: never from the terminal's end alone.
+  @override
+  Future<bool> unlockVault({required String provider}) {
+    if (_unlocking case (final key, final running)) return key == provider ? running : Future.value(false);
+    final unlocking = _unlockOnce(provider);
+    _unlocking = (provider, unlocking);
+    return unlocking.whenComplete(() => _unlocking = null);
+  }
+
+  Future<bool> _unlockOnce(String provider) async {
+    final unlock = this.unlock;
+    if (provider != LocalPlanner.name || unlock == null) {
+      windowLog.warn(
+        'A planner said its vault is locked for a planning provider whose vault this window does not open, so none '
+        'was opened.',
+      );
+      return false;
+    }
+    try {
+      await unlock();
+    } on Object catch (error) {
+      windowLog.warn('This computer\'s vault was not opened for porelo-planner: $error');
+      return false;
+    }
+    return vaultOpen();
+  }
 
   /// The window's navigation.
   final ShellModel shell;

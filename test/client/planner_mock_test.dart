@@ -6,20 +6,32 @@ library;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/src/app/owned_process.dart';
 import 'package:porelo_frontend/src/app/planner.dart';
 import 'package:porelo_planning/porelo_planning.dart';
 
-/// The window against porelo-planner's mock mode, in a runtime directory of the test's own, never the person's.
+/// Where the planner's package puts the planner, which its user service runs.
+const _installed = '/usr/libexec/porelo/planner';
+
+/// The window against porelo-planner's mock mode, in a runtime directory of the test's own, never the person's. The
+/// test starts the mock itself, as the window starts no planner on Linux, and the window finds it by its address file.
 void main() {
-  final planner = plannerCandidates(Platform.environment).where((each) => File(each).existsSync()).firstOrNull;
+  final planner = [
+    _installed,
+    for (final folder in (Platform.environment['PATH'] ?? '').split(':'))
+      if (folder.startsWith('/')) '$folder/$plannerOnThePath',
+  ].where((each) => File(each).existsSync()).firstOrNull;
   final skip = planner == null
-      ? 'porelo-planner is neither at $plannerInstalled nor on the path, so its mock mode cannot be started'
+      ? 'porelo-planner is neither at $_installed nor on the path, so its mock mode cannot be started'
       : null;
 
   late Directory runtime;
-  late LocalPlanner window;
-  final started = <Process>[];
+  // Null until made, so a setUpAll that fails before it leaves the tear-downs nothing to trip over.
+  LocalPlanner? window;
   var repository = 'https://example.org/demo.git';
+
+  /// Every start the window was asked for: none may be, on Linux.
+  final starts = <String>[];
 
   Future<void> reset() async {
     // Signed as every call to the planner is: it refuses a bearer token.
@@ -31,34 +43,40 @@ void main() {
     if (planner == null) return;
     // Under the system's temporary directory, so the mock never meets the person's own runtime directory.
     runtime = await Directory.systemTemp.createTemp('planner-e2e-');
+    // Tear-downs added here run once the group is done, the last added first: the window, the mock, then its folder.
+    addTearDown(() => runtime.delete(recursive: true));
     // As the system makes a runtime directory: the planner refuses one others may read.
     await Process.run('chmod', ['700', runtime.path]);
-    window = LocalPlanner(
+    // The mock mode, as a process the test can stop; its output is drained so it never blocks on a full pipe.
+    final process = await Process.start(planner, ['--mock'], environment: {'XDG_RUNTIME_DIR': runtime.path});
+    // Stopped whatever fails after this line: SIGTERM, then SIGKILL after a bound, as the window stops its own.
+    addTearDown(() => stopOwnedProcess(process, grace: const Duration(seconds: 5)));
+    process.stdout.drain<void>().ignore();
+    process.stderr.drain<void>().ignore();
+    final address = File('${runtime.path}/porelo-planner/planner.json');
+    final waited = Stopwatch()..start();
+    while (!address.existsSync()) {
+      if (waited.elapsed > const Duration(seconds: 60)) fail('the started mock wrote no address within 60 s');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    final made = window = LocalPlanner(
       projects: () => ['demo'],
       repositories: (_) => PlannerProject(repository),
       runtimeDirectory: runtime.path,
-      candidates: [planner],
-      // The mock mode, and a process the test can stop. Every start is kept, so a second one is counted and stopped
-      // too; the window reads its output.
-      start: (executable, environment) async {
-        final process = await Process.start(executable, ['--mock'], environment: environment);
-        started.add(process);
-        return process;
+      candidates: const [],
+      start: (executable, _) async {
+        starts.add(executable);
+        throw ProcessException(executable, const [], 'the test starts none');
       },
-      wait: const Duration(seconds: 60),
     );
-    await window.reach();
-    expect(window.notReached, isNull, reason: 'the started mock wrote its address');
+    addTearDown(made.dispose);
+    await made.reach();
+    expect(made.notReached, isNull, reason: 'the window found the mock by its address');
   });
 
-  tearDownAll(() async {
-    if (planner == null) return;
-    window.dispose();
-    for (final process in started) {
-      process.kill();
-      await process.exitCode;
-    }
-    await runtime.delete(recursive: true);
+  tearDown(() {
+    // Recorded rather than failed in the start itself, whose failure the window takes for a start refused.
+    expect(starts, isEmpty, reason: 'the window starts no planner on Linux');
   });
 
   setUp(() async {
@@ -67,19 +85,18 @@ void main() {
     await reset();
   });
 
-  // Harm: the window's planning place shows nothing, or something other than the planner's board, from a planner it
-  // started itself.
-  test('the window starts the planner once and reads the mock board through it', () async {
-    final snapshot = await window.providers.single.source.stories('demo');
+  // Harm: the window's planning place shows nothing, or something other than the planner's board, from the planner
+  // that runs.
+  test('the window reads the mock board through the planner it found', () async {
+    final snapshot = await window!.providers.single.source.stories('demo');
 
-    expect(started, hasLength(1), reason: 'one window starts one planner');
     expect(snapshot.stories, isNotEmpty);
   }, skip: skip);
 
   // Harm: a card or an issue row opens nothing, another item, or an item stripped of what its screen shows, when the
   // window's planner is what serves the board.
   test('a story and one of its issues are read alone through the window\'s planner, with their details', () async {
-    final source = window.providers.single.source;
+    final source = window!.providers.single.source;
 
     // ST291 and B541 as the planner's mock board holds them.
     final read = await source.getStory('demo', 'ST291');
@@ -115,7 +132,7 @@ void main() {
 
   // Harm: moves saved over a story that changed since it was read overwrite another window's moves.
   test('a batch saved over a story changed since it was read is refused as changed, naming it', () async {
-    final source = window.providers.single.source;
+    final source = window!.providers.single.source;
     final read = await source.stories('demo');
     final seen = read.versionsOf({'ST293'});
     expect(seen.keys, ['ST293'], reason: 'the board names the version it shows');
@@ -140,7 +157,7 @@ void main() {
 
   // Harm: a move the planner does not allow is shown saved, or shown refused without the planner's reason.
   test('a move the planner does not allow is refused with the reason the board shows beside the card', () async {
-    final source = window.providers.single.source;
+    final source = window!.providers.single.source;
     final read = await source.stories('demo');
 
     // The planner takes each item once in a batch; the board never sends one twice, so the call is made here.
@@ -167,7 +184,7 @@ void main() {
 
   // Harm: a move of a story the planner does not hold is lost silently or shown as saved.
   test('a move of a story the planner does not hold is refused as unknown, in the planner\'s words', () async {
-    final source = window.providers.single.source;
+    final source = window!.providers.single.source;
 
     await expectLater(
       source.saveMoves(
@@ -189,7 +206,7 @@ void main() {
     repository = '/srv/git/demo';
 
     await expectLater(
-      window.providers.single.source.stories('demo'),
+      window!.providers.single.source.stories('demo'),
       throwsA(
         isA<PlanningRefusal>()
             .having((refusal) => refusal.name, 'name', 'NotACloneUrl')

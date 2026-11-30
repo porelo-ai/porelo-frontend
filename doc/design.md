@@ -522,9 +522,23 @@ The wizard asks one question per page, and a page opens only once the one before
 - **A move whose save meets a changed planning** that already shows the story or issue in its target state counts as
   done, with the notice *Planning already shows <id> in <state>.*; a planning that shows it in a third state keeps the
   red refusal. This is the package's own branch, from porelo-planner 1868e5e on.
-- **The planner is found by its address file**, `porelo-planner/planner.json` under `XDG_RUNTIME_DIR`. Only a missing
-  address means none runs: the window then starts `/usr/libexec/porelo/planner`, else `porelo-planner` on an absolute
-  `PATH` entry, once, and waits 20 s for its address. Every other refusal is said, and starts nothing.
+- **The planner is found by its address file**, `porelo-planner/planner.json` under `XDG_RUNTIME_DIR`. On Linux the
+  window never starts one: only where no planner answers there, it reads the user service with `systemctl --user show
+  porelo-planner -p LoadState,UnitFileState,ActiveState,MainPID` and says where it stands. Not found: the package is
+  missing, and *Open a terminal with the install command* opens the window's own terminal in the person's shell with
+  `sudo apt install porelo-planner` or `sudo dnf install porelo-planner`, by `/etc/os-release`, typed in and not run.
+  Inactive or failed: *Start the planner service* asks first, saying that the account then lingers, that a vault
+  unlocked without `--for` stays open until `porelo vault lock` or a restart, also while nobody is signed in, and how
+  to stop it again; on yes it runs `loginctl enable-linger`, then `systemctl --user enable --now porelo-planner`, and
+  takes the linger back where the start is refused. Running without an address: it waits, following the file. Any
+  other answer is said in systemctl's words and taken for none of these.
+- **The restart offer** stands above the board where the planner that answers is the service's own process (its
+  address file's `pid` is the unit's `MainPID`) and an older build than the package installed, as `dpkg-query` (status
+  `ii`) or `rpm` names it, a snapshot ordered before its release; *Restart the planner* runs `systemctl --user restart
+  porelo-planner`. An unknown version on either side offers nothing.
+- **While the planner's vault is locked**, the board's notice opens the window's own unlock of this computer's vault
+  through the screen's `PlanningVaultUnlock`; it answers true only where this computer's Porelo then says the vault is
+  open. The planner reads the board again by itself.
 - **A project is told to the planner by its own repository's upstream** as a watched machine lists it, a remote clone
   URL before a local path; where no machine names one, the board says so in words.
 
@@ -556,15 +570,13 @@ The wizard asks one question per page, and a page opens only once the one before
 ### Planner lifecycle
 
 - **The address file is read again every two seconds**, so the window follows a planner restarted on another port
-  without a restart of its own; a file gone at two reads in a row counts as no planner, which is then looked for, and
-  started, as at first.
-- **A planner the window started ends with it.** It runs with `--end-with-input` and its input a pipe the window
-  holds, so a hard kill of the window ends it too; closing the window, SIGTERM and SIGINT end it with SIGTERM, then
-  SIGKILL after two seconds, only while its address file still names the address it wrote. A planner found serving is
-  never touched.
+  without a restart of its own; a file gone at two reads in a row counts as no planner, which is then looked for as at
+  first.
+- **The planner outlives the window.** The window ends no planner: on Linux it is the account's service, and on
+  Windows the one it started runs on its own until the person ends it, found by the next window at its address.
 - **On Windows the planner is `porelo-planner.exe` on a `PATH` folder from a drive's root**, its address
-  `%LOCALAPPDATA%\porelo-planner\planner.json`. It is started only when the person asks on the planning place, and is
-  ended by closing its input, then hard after three seconds, as Windows has no SIGTERM.
+  `%LOCALAPPDATA%\porelo-planner\planner.json`. It is started only when the person asks on the planning place,
+  detached, with this computer's limits line.
 
 ## The window's log
 
@@ -574,9 +586,9 @@ The wizard asks one question per page, and a page opens only once the one before
   is started and three older ones are kept. A folder that cannot be written is said once on standard error, and the
   window goes on without its log.
 - **What only informs goes to the log, not to *Needs you***: a row put away or resolved is written there at INFO, and
-  so is what a planner the window started prints, its standard output at DEBUG.
+  the planner writes its own log beside it.
 - **The log level**, ERROR, WARN, INFO or DEBUG, is chosen under *Options* → *Logs*, INFO where none was, and holds
-  from the next entry. The planner is told it with `PUT /log/level` when the window finds or starts one and on each
+  from the next entry. The planner is told it with `PUT /log/level` when the window finds one and on each
   change; *Logs* says where the planner answered another level or did not take it.
 - **Each log opens from *Logs*** with the desktop's opener, the planner's at the path its `planner.json` names, kept
   once that planner has gone. Only a file of its own directly in the `logs` folder is opened, never a link or a path

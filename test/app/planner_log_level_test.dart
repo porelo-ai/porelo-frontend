@@ -64,6 +64,15 @@ class _Planner {
 }
 
 void main() {
+  /// Every start a planner of these tests was asked for: none may be, on Linux.
+  final starts = <String>[];
+
+  // Recorded rather than failed in the start itself, whose failure the window takes for a start refused.
+  tearDown(() {
+    final seen = [...starts];
+    starts.clear();
+    expect(seen, isEmpty, reason: 'no planner may be started on Linux');
+  });
   late Directory runtime;
   late _Planner planner;
   late Directory logs;
@@ -156,7 +165,10 @@ void main() {
         repositories: (project) => PlannerProject('https://example.org/$project.git'),
         runtimeDirectory: runtime.path,
         candidates: const [],
-        start: (_, _) async => fail('no planner may be started'),
+        start: (executable, _) async {
+          starts.add(executable);
+          throw ProcessException(executable, const [], 'the test starts none');
+        },
         logLevel: level,
       );
     });
@@ -219,7 +231,10 @@ void main() {
       repositories: (project) => PlannerProject('https://example.org/$project.git'),
       runtimeDirectory: runtime.path,
       candidates: const [],
-      start: (_, _) async => fail('no planner may be started'),
+      start: (executable, _) async {
+        starts.add(executable);
+        throw ProcessException(executable, const [], 'the test starts none');
+      },
       logLevel: level,
       tellLevel: (wanted, {runtimeDirectory}) => (answers[wanted] = Completer<LogLevel>()).future,
     );

@@ -262,6 +262,20 @@ Future<bool?> isThisComputersVaultShut({FleetBackend? localBackend}) async {
   }
 }
 
+/// Whether this computer's Porelo-Vault stands open, as its Porelo answers: false where it is shut, not made yet, or
+/// Porelo did not answer, so no caller takes an unanswered question for an open vault.
+Future<bool> isThisComputersVaultOpen({FleetBackend? localBackend}) async {
+  final backend = localBackend ?? thisComputersPorelo();
+  try {
+    await backend.open();
+    final vault = await backend.credentials();
+    return vault.exists && vault.readable;
+  } catch (_) {
+    // Whatever answered, or did not, says nothing of the vault: a daemon that is not Porelo throws an Error.
+    return false;
+  }
+}
+
 class _OrganizationVaultDialog extends StatefulWidget {
   const _OrganizationVaultDialog({required this.vault, required this.backend, required this.machine, this.open});
 

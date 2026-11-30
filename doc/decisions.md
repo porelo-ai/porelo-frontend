@@ -69,9 +69,9 @@ taken, `git log` answers.
 | [A change that adds to or takes from a list closes onto a provisional row](#a-change-that-adds-to-or-takes-from-a-list-closes-onto-a-provisional-row) |
 | [Each organization role answers for the one below](#each-organization-role-answers-for-the-one-below) |
 | [Planning is porelo-planner's, and the window keeps none of its own](#planning-is-porelo-planners-and-the-window-keeps-none-of-its-own) |
-| [A planner the window started ends with the window](#a-planner-the-window-started-ends-with-the-window) |
+| [The planner outlives the window](#the-planner-outlives-the-window) |
 | [The window only shows a task's reports; the planner reads its own](#the-window-only-shows-a-tasks-reports) |
-| [The planner is given the one Porelo the window vouches for, by its path](#the-planner-is-given-the-one-porelo-the-window-vouches-for) |
+| [The planner runs the one Porelo its start vouches for](#the-planner-runs-the-one-porelo-its-start-vouches-for) |
 | [A task on a host is certified by this computer's agent, which is never forwarded](#a-task-on-a-host-is-certified-by-this-computers-agent) |
 | [An organization may be created at an https address, with a word that no machine can follow it](#an-organization-may-be-created-at-an-https-address) |
 | [The side bar is a folding tree, and only a leaf shows a list](#the-side-bar-is-a-folding-tree-and-only-a-leaf-shows-a-list) |
@@ -980,14 +980,17 @@ on a machine, the window's place, its opener and its commands.
 **What it costs:** a change to the planning screen is the planner's to make, and reaches the window only when the pin
 moves; the window's planning tests run on the package's stand-in source.
 
-## A planner the window started ends with the window
+## The planner outlives the window
 
-A planner the window started because none was serving lives only as long as the window: the window holds its input,
-whose close ends it, and the window's clean ends stop it. A planner that served before the window started is left
-running, and so is one that took the started one's place.
+On Linux the planner is the account's user service, `porelo-planner`, which the window finds and never starts itself:
+it offers the service's own start, which lets the account linger, after saying what then stays running and open. On
+Windows the window starts the planner where the person asks, detached, and it runs on until the person ends it. No
+window ends a planner, so the account's other windows and tools, the planner's own timers among them, are served
+while no window is open.
 
-**What it costs:** a planner the window started no longer serves the account's other windows and tools once that
-window ends; they find or start their own.
+**What it costs:** with the account lingering, the planner runs while nobody is signed in, and a Porelo-Vault unlocked
+without `--for` stays open until it is locked or the machine restarts; the window says so before the start, and how to
+undo it.
 
 ## The window only shows a task's reports
 
@@ -1000,15 +1003,15 @@ many are new.
 **What it costs:** an ended discussion is no longer removed for the person once its idea was saved, since the window no
 longer knows when that was; it stays until the person removes it, as any ended task does.
 
-## The planner is given the one Porelo the window vouches for
+## The planner runs the one Porelo its start vouches for
 
-The planner lends git the account's forge tokens through Porelo (`vault credential --for <url>`), so it runs the same
-`porelo` the window does. The window looks for it once at start, at two places only: the account's own install,
-`porelo` in the local `bin` folder of the home directory, then the package's, `/usr/bin/porelo`. The first where anything lies decides, its links followed.
-The planner it starts gets that path as `PORELO_EXECUTABLE`, any inherited value dropped. The path is given only where
-the file and every folder up to `/` are owned by root or the person and writable by nobody else but the person's own
-private group: their primary group, which no other account has as its primary one and which `/etc/group` lists with no
-other member. Off Linux the variable is left unset.
+The planner lends git the account's forge tokens through Porelo (`vault credential --for <url>`), so which `porelo` it
+runs is decided where it is started. On Linux the planner is the account's user service and its unit decides: the
+package's unit sets `PORELO_EXECUTABLE=/usr/bin/porelo`. The window starts no planner there, so it looks for no Porelo
+to hand on, and logs nothing about one.
+
+On Windows the window starts the planner on the person's ask and passes it, as `PORELO_EXECUTABLE`, the path it vouches
+for, any inherited value dropped. Its finder vouches for no path off Linux, so the variable is left unset there for now.
 
 The same lent token writes the planning where it is kept in GitHub Issues, so the one token the person gives needs
 Issues and organization Projects beside Contents. Where the planner finds none for its forge and refuses the board for

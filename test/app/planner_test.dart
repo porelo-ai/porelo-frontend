@@ -1,5 +1,5 @@
-// Linux only: porelo-planner is built for Linux; these read its runtime directory, POSIX modes and paths.
-// Windows, where nothing is started, is tested in planner_windows_test.dart.
+// Linux only: these read the planner's runtime directory, POSIX modes and paths, also for the cases of Windows, where
+// the window starts the planner on the person's ask; planner_windows_test.dart holds those that run on Windows too.
 @Tags(<String>['linux'])
 library;
 
@@ -10,6 +10,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/planner.dart';
+import 'package:porelo_frontend/src/app/planner_service.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
@@ -80,6 +81,9 @@ void main() {
   final planners = <_Planner>[];
   final clients = <LocalPlanner>[];
 
+  /// The starts a planner made without a start of the test's own was asked for: none may be.
+  final unexpectedStarts = <String>[];
+
   setUp(() async {
     runtime = await Directory.systemTemp.createTemp('planner-runtime-');
     // Closed to others, as /run/user is: the planner's package refuses a runtime directory others may write.
@@ -98,6 +102,10 @@ void main() {
     planners.clear();
     await runtime.delete(recursive: true);
     await bin.delete(recursive: true);
+    // Recorded rather than failed in the start itself, whose failure the window takes for a start refused.
+    final seen = [...unexpectedStarts];
+    unexpectedStarts.clear();
+    expect(seen, isEmpty, reason: 'no planner may be started');
   });
 
   Future<_Planner> planner() async => (await _Planner.start())..let(planners.add);
@@ -119,21 +127,84 @@ void main() {
     Duration? follow,
     String? poreloExecutable,
     Map<String, String>? environment,
-    bool startsNone = false,
+    PlannerService? service,
+    bool onWindows = false,
   }) => LocalPlanner(
-    startsNone: startsNone,
-    environment: environment,
+    service: service,
+    onWindows: onWindows,
+    // On Windows the planner keeps its address under LOCALAPPDATA, here the test's runtime directory.
+    environment: onWindows ? {'LOCALAPPDATA': runtime.path} : environment,
     poreloExecutable: poreloExecutable,
     projects: () => ['demo'],
     repositories: (project) => PlannerProject('https://example.org/$project.git'),
     runtimeDirectory: runtimeDirectory == null ? runtime.path : runtimeDirectory(),
     candidates: candidates ?? const [],
-    start: start ?? (_, _) async => fail('no planner may be started'),
-    open: open,
+    start:
+        start ??
+        (executable, _) async {
+          unexpectedStarts.add(executable);
+          throw ProcessException(executable, const [], 'the test starts none');
+        },
+    // The planner's package reads LOCALAPPDATA itself on Windows; here it reads the test's folder.
+    open:
+        open ??
+        (onWindows
+            ? (projects, {runtimeDirectory}) =>
+                  WindowPlannerSource.fromAddressFile(projects, runtimeDirectory: runtime.path)
+            : null),
     wait: wait ?? const Duration(seconds: 5),
     poll: const Duration(milliseconds: 20),
     follow: follow ?? const Duration(seconds: 2),
   )..let(clients.add);
+
+  /// The account's planner service as systemctl shows it with [shown]; every other command is refused, none run.
+  PlannerService service(String shown) => PlannerService(
+    osRelease: () async => null,
+    run: (program, arguments, {inDirectory, environment = const {}, input}) async => program == 'systemctl'
+        ? (code: 0, out: shown, err: '')
+        : throw ProcessException(program, arguments, 'the test runs no $program'),
+  );
+
+  /// A service that is installed and does not run.
+  const stopped = 'LoadState=loaded\nActiveState=inactive\nUnitFileState=disabled\n';
+
+  /// A service that is not installed.
+  const missing = 'LoadState=not-found\nActiveState=inactive\nUnitFileState=\n';
+
+  /// Waits until [done] holds, checked whenever [local] tells of a change, as the follow does when it finds a planner
+  /// anew; fails only after a bound a loaded machine still keeps, never after a count of polls.
+  Future<void> until(LocalPlanner local, bool Function() done) async {
+    if (done()) return;
+    final held = Completer<void>();
+    void check() {
+      if (!held.isCompleted && done()) held.complete();
+    }
+
+    local.addListener(check);
+    try {
+      await held.future.timeout(const Duration(seconds: 20), onTimeout: () => fail('it did not happen'));
+    } finally {
+      local.removeListener(check);
+    }
+  }
+
+  // Harm: a planner the window starts on Linux runs beside the user service, under the window's life instead of the
+  // account's, and ends when it closes.
+  test('on Linux no planner is started where none runs, even with one installed', () async {
+    final started = <String>[];
+    final planning = client(
+      candidates: [await program()],
+      start: (executable, _) async {
+        started.add(executable);
+        throw const ProcessException('porelo-planner', [], 'the test starts none');
+      },
+    );
+
+    await planning.reach();
+
+    expect(started, isEmpty);
+    expect(planning.providers, isEmpty);
+  });
 
   // Harm: the window reads a board from somewhere other than the planner that runs, or before the planner knows where
   // the project's planning is kept.
@@ -149,120 +220,63 @@ void main() {
     expect(provider.connected, isTrue);
     expect(provider.projects, ['demo']);
     await provider.source.stories('demo');
-    expect(running.calls.first, ('PUT', '/projects/demo', jsonEncode({'repository': 'https://example.org/demo.git'})));
+    // The window asks the planner's build by itself once it found it, to compare it with the package installed: that
+    // ask reads no board, and may come at any point.
+    final project = running.calls.where((call) => call.$2 != '/health');
+    expect(project.first, ('PUT', '/projects/demo', jsonEncode({'repository': 'https://example.org/demo.git'})));
     expect(running.signing.requests.map((call) => call.$3), everyElement(isNull), reason: 'the token is never sent');
-    expect(running.calls.skip(1).map((call) => (call.$1, call.$2)), [
+    expect(project.skip(1).map((call) => (call.$1, call.$2)), [
       ('GET', '/projects/demo/workflow'),
       ('GET', '/projects/demo/stories'),
     ]);
   });
 
-  // Harm: one window starts several planners, or starts one for the person's own runtime directory in place of its own.
-  test('where none runs, one planner is started for the window and found once it writes its address', () async {
-    final started = await planner();
-    final path = await program();
-    final starts = <(String, Map<String, String>)>[];
-    final local = client(
-      candidates: [path],
-      start: (executable, environment) async {
-        starts.add((executable, environment));
-        unawaited(Future<void>.delayed(const Duration(milliseconds: 100), () => started.announce(runtime.path)));
-        return PlannerProcess();
-      },
-    );
-
-    await Future.wait([local.reach(), local.reach()]);
-    await local.reach();
-
-    expect(starts.map((start) => start.$1), [path]);
-    expect(starts.single.$2, {'XDG_RUNTIME_DIR': runtime.path});
-    expect(local.notReached, isNull);
-    expect(local.providers.single.connected, isTrue);
-  });
-
   // Harm: the planner the window starts looks Porelo up on a path of its own, or is never told the one the window found.
-  test("a planner the window starts is given Porelo's path the window found", () async {
-    final started = await planner();
-    final starts = <Map<String, String>>[];
-    final local = client(
-      candidates: [await program()],
-      poreloExecutable: '/usr/lib/porelo/bin/porelo',
-      start: (_, environment) async {
-        starts.add(environment);
-        unawaited(Future<void>.delayed(const Duration(milliseconds: 50), () => started.announce(runtime.path)));
-        return PlannerProcess();
-      },
-    );
-
-    await local.reach();
-
-    expect(starts.single, {'XDG_RUNTIME_DIR': runtime.path, 'PORELO_EXECUTABLE': '/usr/lib/porelo/bin/porelo'});
-  });
-
-  // Harm: a planner that never answers leaves the place waiting forever, or has the window start planner after planner.
   test(
-    'a started planner that writes no address is waited for a bounded time, said, and never started again',
+    "on Windows a planner the window starts is given Porelo's path the window found, and no runtime directory",
     () async {
-      final path = await program();
-      var starts = 0;
+      final started = await planner();
+      final starts = <Map<String, String>>[];
       final local = client(
-        candidates: [path],
-        start: (_, _) async {
-          starts++;
+        onWindows: true,
+        candidates: [await program()],
+        poreloExecutable: '/usr/lib/porelo/bin/porelo',
+        start: (_, environment) async {
+          starts.add(environment);
+          unawaited(Future<void>.delayed(const Duration(milliseconds: 50), () => started.announce(runtime.path)));
           return PlannerProcess();
         },
-        wait: const Duration(milliseconds: 200),
       );
 
-      await local.reach().timeout(const Duration(seconds: 5));
       await local.reach();
+      await local.startNow();
 
-      expect(starts, 1);
-      expect(local.notReached, contains('did not say where it answers'));
-      expect(local.providers, isEmpty);
+      expect(starts.single, {'PORELO_EXECUTABLE': '/usr/lib/porelo/bin/porelo'});
+      expect(local.notReached, isNull);
     },
   );
 
-  // Harm: a development window beside a planner run from source starts the installed planner while that one restarts,
-  // so two planners run side by side; or it never finds the one from source again once it writes its address.
-  // Harm: a window starts no planner for a stray value, or a development window starts one beside the source run.
-  test('only the switch saying never makes a development window start no planner', () {
-    expect(plannerStartsNone(const {plannerStartVariable: 'never'}), isTrue);
-    expect(plannerStartsNone(const {plannerStartVariable: 'always'}), isFalse);
-    expect(plannerStartsNone(const {}), isFalse);
-  });
-
-  test('a development window told never to start a planner starts none, says so, and finds one that comes', () async {
-    final path = await program();
-    final local = client(candidates: [path], startsNone: true, follow: const Duration(milliseconds: 50));
-
-    await local.reach();
-
-    expect(local.notReached, contains('this window starts none ($plannerStartVariable=never)'));
-    expect(local.providers, isEmpty);
-
-    final running = await planner();
-    await running.announce(runtime.path);
-    final found = DateTime.now().add(const Duration(seconds: 5));
-    while (local.providers.isEmpty && DateTime.now().isBefore(found)) {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    }
-
-    expect(local.notReached, isNull);
-    expect(local.providers.single.connected, isTrue);
-  });
-
-  // Harm: a window without a planner shows an empty board as if planning had nothing, or runs a file it cannot run.
-  test('where no planner is installed, nothing is started and the place says so in words', () async {
-    final notRunnable = File('${bin.path}/porelo-planner');
-    await notRunnable.writeAsString('#!/bin/sh\n');
-    await Process.run('chmod', ['600', notRunnable.path]);
-    final local = client(candidates: ['${bin.path}/missing', notRunnable.path]);
+  // Harm: a window without a planner shows an empty board as if planning had nothing, starts one of its own, or never
+  // finds the planner once its service runs.
+  test('where no planner runs and its service is not installed, nothing is started, the place says so, and a planner '
+      'that comes is found', () async {
+    final local = client(
+      candidates: [await program()],
+      service: service(missing),
+      follow: const Duration(milliseconds: 50),
+    );
 
     await local.reach();
 
     expect(local.notReached, plannerNotInstalled);
     expect(local.providers, isEmpty);
+
+    final running = await planner();
+    await running.announce(runtime.path);
+    await until(local, () => local.providers.isNotEmpty);
+
+    expect(local.notReached, isNull);
+    expect(local.providers.single.connected, isTrue);
   });
 
   // Harm: the window trusts a token others could read, or starts a second planner beside one that runs and then
@@ -328,30 +342,31 @@ void main() {
     expect(local.notReached, contains('relative/run'));
   });
 
-  // Harm: a blank runtime directory has the planner started with an empty XDG_RUNTIME_DIR while the window reads the
-  // account's own, so each looks in a different place.
-  test('a blank runtime directory is the account\'s own, for the start and the read alike', () async {
+  // Harm: a blank runtime directory has the window read an empty one in place of the account's own, so it never finds
+  // the planner its service runs.
+  test('a blank runtime directory is the account\'s own for the read, and no planner is started', () async {
     final reads = <String?>[];
-    final starts = <Map<String, String>>[];
+    var starts = 0;
     final local = client(
       runtimeDirectory: () => '  ',
       candidates: [await program()],
-      start: (_, environment) async {
-        starts.add(environment);
+      start: (_, _) async {
+        starts++;
         return PlannerProcess();
       },
       open: (_, {runtimeDirectory}) async {
         reads.add(runtimeDirectory);
         throw const PlanningRefusal('NoAddress', {}, 'no planner runs');
       },
-      wait: const Duration(milliseconds: 60),
+      service: service(stopped),
     );
 
     await local.reach();
 
     expect(reads, everyElement(isNull));
     expect(reads, isNotEmpty);
-    expect(starts, [<String, String>{}]);
+    expect(starts, 0);
+    expect(local.notReached, plannerServiceStopped);
   });
 
   // Harm: an unexpected failure while reading the address escapes unseen and leaves the place looking forever.
@@ -373,33 +388,8 @@ void main() {
   });
 
   // Harm: a planner installed or answering after the first try is never reached until the window is restarted.
-  test('a failed reach is tried again, and finds a planner installed since', () async {
+  test('a failed reach is tried again, and finds a planner whose service runs since', () async {
     final started = await planner();
-    final file = File('${bin.path}/porelo-planner');
-    await file.writeAsString('#!/bin/sh\nexit 1\n');
-    await Process.run('chmod', ['600', file.path]);
-    final starts = <String>[];
-    final local = client(
-      candidates: [file.path],
-      start: (executable, _) async {
-        starts.add(executable);
-        await started.announce(runtime.path);
-        return PlannerProcess();
-      },
-    );
-    await local.reach();
-    expect(local.notReached, plannerNotInstalled);
-
-    await Process.run('chmod', ['700', file.path]);
-    await local.reach();
-
-    expect(starts, [file.path]);
-    expect(local.notReached, isNull);
-  });
-
-  // Harm: a planner that answers late is never read, or a second planner is started beside the first.
-  test('a started planner that answers late is found when tried again, and is never started twice', () async {
-    final slow = await planner();
     var starts = 0;
     final local = client(
       candidates: [await program()],
@@ -407,49 +397,73 @@ void main() {
         starts++;
         return PlannerProcess();
       },
-      wait: const Duration(milliseconds: 100),
+      service: service(missing),
     );
     await local.reach();
-    expect(local.notReached, contains('did not say where it answers'));
+    expect(local.notReached, plannerNotInstalled);
 
-    await slow.announce(runtime.path);
+    await started.announce(runtime.path);
     await local.reach();
 
-    expect(starts, 1);
+    expect(starts, 0);
     expect(local.notReached, isNull);
   });
 
+  // Harm: a planner that answers late is never read, or a second planner is started beside the first.
+  test(
+    'on Windows a started planner that answers late is found when tried again, and is never started twice',
+    () async {
+      final slow = await planner();
+      var starts = 0;
+      final local = client(
+        onWindows: true,
+        candidates: [await program()],
+        start: (_, _) async {
+          starts++;
+          return PlannerProcess();
+        },
+        wait: const Duration(milliseconds: 100),
+      );
+      await local.reach();
+      await local.startNow();
+      expect(local.notReached, contains('did not say where it answers'));
+
+      await slow.announce(runtime.path);
+      await local.reach();
+
+      expect(starts, 1);
+      expect(local.notReached, isNull);
+    },
+  );
+
   // Harm: one candidate the account cannot run hides another it can, so planning is never reached.
-  test('a candidate that cannot be started gives way to the next', () async {
+  test('on Windows a candidate that cannot be started gives way to the next', () async {
     final started = await planner();
     final first = await program();
     final second = File('${bin.path}/porelo-planner-second');
     await second.writeAsString('#!/bin/sh\nexit 1\n');
-    await Process.run('chmod', ['700', second.path]);
     final starts = <String>[];
     final local = client(
+      onWindows: true,
       candidates: [first, second.path],
       start: (executable, _) async {
         starts.add(executable);
-        if (executable == first) throw ProcessException(executable, const [], 'Permission denied', 13);
+        if (executable == first) throw ProcessException(executable, const [], 'Access is denied', 5);
         await started.announce(runtime.path);
         return PlannerProcess();
       },
     );
 
     await local.reach();
+    await local.startNow();
 
     expect(starts, [first, second.path]);
     expect(local.notReached, isNull);
   });
 
-  // Harm: a relative entry on the path runs a program from whatever directory the window was started in.
-  test('the planner is looked for where its package puts it, then on the path, never by a relative path', () {
-    expect(plannerCandidates({'PATH': '/opt/a:bin::/usr/bin: /tmp/bin:/usr/bin/../../tmp/bin:/opt/..'}), [
-      plannerInstalled,
-      '/opt/a/porelo-planner',
-      '/usr/bin/porelo-planner',
-    ]);
+  // Harm: the window starts a planner of its own on Linux, beside or in place of the account's user service.
+  test('on Linux the planner is looked for nowhere to be started, whatever the path holds', () {
+    expect(plannerCandidates({'PATH': '/opt/a:/usr/bin:/usr/libexec/porelo'}), isEmpty);
   });
 
   Project project(String name, List<Map<String, dynamic>> repositories) =>
@@ -564,6 +578,7 @@ void main() {
       PlannerProjects? told;
       final local = LocalPlanner.of(
         machines,
+        service: service(stopped),
         candidates: const [],
         open: (projects, {runtimeDirectory}) async {
           told = projects;
@@ -579,23 +594,6 @@ void main() {
       expect(local.chosenProject, 'demo');
     });
   });
-
-  /// Waits until [done] holds, checked whenever [local] tells of a change, as the follow does when it finds a planner
-  /// anew; fails only after a bound a loaded machine still keeps, never after a count of polls.
-  Future<void> until(LocalPlanner local, bool Function() done) async {
-    if (done()) return;
-    final held = Completer<void>();
-    void check() {
-      if (!held.isCompleted && done()) held.complete();
-    }
-
-    local.addListener(check);
-    try {
-      await held.future.timeout(const Duration(seconds: 20), onTimeout: () => fail('it did not happen'));
-    } finally {
-      local.removeListener(check);
-    }
-  }
 
   // Harm: after the planner restarts on another port, planning stays out of reach until the window is restarted; also
   // when the follow took the ended one's file away before the new one wrote its own.
@@ -637,8 +635,10 @@ void main() {
     expect(local.log, '${runtime.path}/planner.log');
   });
 
-  // Harm: a planner that ended for good leaves planning out of reach until the window is restarted.
-  test('where the planner found is gone, one is started once and reached', () async {
+  // Harm: a planner that ended for good leaves planning out of reach until the window is restarted, or the window
+  // starts one of its own in its place.
+  test('where the planner found is gone, none is started, the place says where its service stands, and the next one '
+      'is reached', () async {
     final first = await planner();
     await first.announce(runtime.path);
     final second = await planner();
@@ -648,21 +648,24 @@ void main() {
       follow: const Duration(milliseconds: 20),
       start: (_, _) async {
         starts++;
-        await second.announce(runtime.path, token: 'token-of-the-new-one');
         return PlannerProcess();
       },
+      service: service(stopped),
     );
     await local.reach();
     final before = local.providers.single.source;
     await first.server.close(force: true);
     await File('${runtime.path}/porelo-planner/planner.json').delete();
 
+    await until(local, () => local.notReached == plannerServiceStopped);
+    expect(local.providers, isEmpty);
+
+    await second.announce(runtime.path, token: 'token-of-the-new-one');
     await until(local, () => local.providers.isNotEmpty && !identical(local.providers.single.source, before));
     await local.providers.single.source.stories('demo');
-    await Future<void>.delayed(const Duration(milliseconds: 200));
 
-    expect(starts, 1, reason: 'the planner started answers, so no second one is started');
-    expect(second.calls, isNotEmpty, reason: 'the planner started was read');
+    expect(starts, 0);
+    expect(second.calls, isNotEmpty, reason: 'the planner that came was read');
     expect(second.calls, hasLength(second.signing.requests.length), reason: 'each signed under its token');
   });
 
@@ -671,27 +674,27 @@ void main() {
 
   // Harm: an address file left by a planner that ended keeps planning out of reach, with only a reload that fails.
   for (final (named, withPid) in [('by a process that is gone', true), ('by a port nothing listens on', false)]) {
-    test('an address file of a planner gone, told $named, is taken away and a planner is started', () async {
+    test('an address file of a planner gone, told $named, is taken away, none is started, and the place says '
+        'where its service stands', () async {
       final ended = await planner();
       await ended.announce(runtime.path, pid: withPid ? noProcess : null);
       await ended.server.close(force: true);
-      final started = await planner();
       var starts = 0;
       final local = client(
         candidates: [await program()],
         start: (_, _) async {
           starts++;
-          await started.announce(runtime.path, token: 'token-of-the-new-one', pid: pid);
           return PlannerProcess();
         },
+        service: service(stopped),
       );
 
       await local.reach();
-      await local.providers.single.source.stories('demo');
 
-      expect(starts, 1);
-      expect(local.notReached, isNull);
-      expect(started.calls, isNotEmpty, reason: 'the planner started is the one read');
+      expect(File('${runtime.path}/porelo-planner/planner.json').existsSync(), isFalse);
+      expect(starts, 0);
+      expect(local.notReached, plannerServiceStopped);
+      expect(local.providers, isEmpty);
     });
   }
 
@@ -721,49 +724,54 @@ void main() {
   });
 
   // Harm: a person who expected a planner of their own is not told that the window started another one, or is told so
-  // of a planner they run themselves, or after the one the window started ended.
-  test('the program the window started is named while its planner answers, and only then', () async {
+  // before the window started any.
+  test('on Windows the program the window started is named once its planner answers', () async {
     final started = await planner();
-    final process = PlannerProcess();
     final path = await program();
     final local = client(
+      onWindows: true,
       candidates: [path],
-      start: (_, _) async {
-        await started.announce(runtime.path, pid: pid);
-        return process;
-      },
-    );
-
-    await local.reach();
-    expect(local.startedProgram, path);
-
-    process.endWith(0);
-    await until(local, () => local.startedProgram == null);
-  });
-
-  // Harm: a person's own planner takes the address while the one the window started still runs, and the head goes on
-  // saying the window started the planner that answers.
-  test('a planner that takes the address while the started one runs is not the one the window started', () async {
-    final started = await planner();
-    final own = await planner();
-    final path = await program();
-    final local = client(
-      candidates: [path],
-      follow: const Duration(milliseconds: 20),
       start: (_, _) async {
         await started.announce(runtime.path, pid: pid);
         return PlannerProcess();
       },
     );
+
     await local.reach();
+    expect(local.startedProgram, isNull, reason: 'nothing is started before the person asks');
+    await local.startNow();
+
     expect(local.startedProgram, path);
-    final before = local.providers.single.source;
-
-    await own.announce(runtime.path, token: 'token-of-their-own', pid: pid);
-    await until(local, () => local.providers.isNotEmpty && !identical(local.providers.single.source, before));
-
-    expect(local.startedProgram, isNull, reason: 'the planner that answers now is not the one the window started');
   });
+
+  // Harm: a person's own planner takes the address while the one the window started still runs, and the head goes on
+  // saying the window started the planner that answers.
+  test(
+    'on Windows a planner that takes the address while the started one runs is not the one the window started',
+    () async {
+      final started = await planner();
+      final own = await planner();
+      final path = await program();
+      final local = client(
+        onWindows: true,
+        candidates: [path],
+        follow: const Duration(milliseconds: 20),
+        start: (_, _) async {
+          await started.announce(runtime.path, pid: pid);
+          return PlannerProcess();
+        },
+      );
+      await local.reach();
+      await local.startNow();
+      expect(local.startedProgram, path);
+      final before = local.providers.single.source;
+
+      await own.announce(runtime.path, token: 'token-of-their-own', pid: pid);
+      await until(local, () => local.providers.isNotEmpty && !identical(local.providers.single.source, before));
+
+      expect(local.startedProgram, isNull, reason: 'the planner that answers now is not the one the window started');
+    },
+  );
 
   test('a planner the window found running names no program the window started', () async {
     final running = await planner();
@@ -788,37 +796,38 @@ void main() {
     expect(File('${runtime.path}/porelo-planner/planner.json').existsSync(), isTrue);
   });
 
-  // Harm: a planner that dies while the window runs leaves its file, and the board stays dead until a restart.
-  test('a planner found that dies while the window runs is replaced at the next follow', () async {
+  // Harm: a planner that dies while the window runs leaves its file, and the board stays dead behind it; or the window
+  // starts one of its own in its place.
+  test('a planner found that dies while the window runs has its file taken away at the next follow, and none is '
+      'started in its place', () async {
     final first = await planner();
     await first.announce(runtime.path);
-    final second = await planner();
     var starts = 0;
     final local = client(
       candidates: [await program()],
       follow: const Duration(milliseconds: 20),
       start: (_, _) async {
         starts++;
-        await second.announce(runtime.path, token: 'token-of-the-new-one', pid: pid);
         return PlannerProcess();
       },
+      service: service(stopped),
     );
     await local.reach();
-    final before = local.providers.single.source;
 
     await first.server.close(force: true);
-    await until(local, () => local.providers.isNotEmpty && !identical(local.providers.single.source, before));
+    await until(local, () => local.notReached == plannerServiceStopped);
 
-    expect(starts, 1);
-    await local.providers.single.source.stories('demo');
-    expect(second.calls, isNotEmpty);
+    expect(local.providers, isEmpty);
+    expect(File('${runtime.path}/porelo-planner/planner.json').existsSync(), isFalse);
+    expect(starts, 0);
   });
 
   // Harm: a start that failed leaves the planning page with words and nothing to do.
-  test('a start that failed offers one more start, which starts the planner', () async {
+  test('on Windows a start that failed offers one more start, which starts the planner', () async {
     final started = await planner();
     var starts = 0;
     final local = client(
+      onWindows: true,
       candidates: [await program()],
       wait: const Duration(milliseconds: 200),
       start: (_, _) async {
@@ -829,6 +838,7 @@ void main() {
     );
 
     await local.reach();
+    await local.startNow();
     expect(local.notReached, contains('did not say where it answers'));
     expect(local.startOffered, isTrue, reason: 'the page offers a start');
 

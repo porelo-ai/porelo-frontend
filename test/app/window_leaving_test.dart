@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart' show Task;
 import 'package:porelo_frontend/src/app/machines.dart';
-import 'package:porelo_frontend/src/app/planner.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/window_leaving.dart';
 
@@ -21,19 +20,6 @@ class _Tunnels extends FakeTunnels {
     log.add('tunnels let go');
     await held?.future;
     await super.dropEverything();
-  }
-}
-
-/// A planner the window started, whose end is recorded in [log].
-class _Started implements EndsWithTheWindow {
-  _Started(this.log);
-
-  final List<String> log;
-
-  @override
-  Future<void> end() async {
-    await pumpEventQueue();
-    log.add('planner ended');
   }
 }
 
@@ -70,7 +56,6 @@ Future<bool> _leave(
   _Open o, {
   bool planning = true,
   bool quit = true,
-  Object? planner,
   bool Function()? stillThere,
   void Function()? whilePlanningAsks,
 }) => WindowLeaving(o.machines).letGo(
@@ -83,7 +68,6 @@ Future<bool> _leave(
     o.log.add('quit asked: ${running.join(', ')}; $waiting waiting');
     return quit;
   },
-  planner: planner,
   letGoOfTheForwards: () async => o.log.add('forwards let go'),
   stillThere: stillThere ?? () => true,
 );
@@ -93,7 +77,7 @@ void main() {
   test('planning not agreed to leave asks nothing more and ends nothing', () async {
     final o = await _open();
 
-    final leaves = await _leave(o, planning: false, planner: _Started(o.log));
+    final leaves = await _leave(o, planning: false);
 
     expect(leaves, isFalse);
     expect(o.log, <String>['planning asked']);
@@ -103,12 +87,7 @@ void main() {
     final o = await _open();
     var there = true;
 
-    final leaves = await _leave(
-      o,
-      planner: _Started(o.log),
-      stillThere: () => there,
-      whilePlanningAsks: () => there = false,
-    );
+    final leaves = await _leave(o, stillThere: () => there, whilePlanningAsks: () => there = false);
 
     expect(leaves, isFalse);
     expect(o.log, <String>['planning asked']);
@@ -131,26 +110,16 @@ void main() {
   test('a quit refused ends nothing and lets go of nothing', () async {
     final o = await _open();
 
-    final leaves = await _leave(o, quit: false, planner: _Started(o.log));
+    final leaves = await _leave(o, quit: false);
 
     expect(leaves, isFalse);
     expect(o.log, hasLength(2));
   });
 
-  test('agreed, a planner the window started ends first, then the tunnels and the forwards are let go', () async {
+  test('agreed, the tunnels and the forwards are let go', () async {
     final o = await _open();
 
-    final leaves = await _leave(o, planner: _Started(o.log));
-
-    expect(leaves, isTrue);
-    expect(o.log.skip(2), <String>['planner ended', 'tunnels let go', 'forwards let go']);
-  });
-
-  // Harm: a planner somebody else serves ended because this window closed.
-  test('agreed, a planner the window did not start is left running', () async {
-    final o = await _open();
-
-    final leaves = await _leave(o, planner: Object());
+    final leaves = await _leave(o);
 
     expect(leaves, isTrue);
     expect(o.log.skip(2), <String>['tunnels let go', 'forwards let go']);

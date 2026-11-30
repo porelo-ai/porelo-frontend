@@ -22,32 +22,43 @@ import 'package:porelo_planning/porelo_planning.dart'
 
 import '../client/models.dart' show Project, defaultProject;
 import 'machines.dart';
-import 'owned_process.dart';
 import 'planner_build.dart';
 import 'planner_log_level.dart';
+import 'planner_service.dart';
+import 'run_here.dart' show Ran;
 import 'porelo_executable.dart';
 import 'report_at_planner.dart';
 import 'window_log.dart' show LogLevel, windowLog;
 import '../wire/limit_factors.dart';
 
-/// Where the package puts the planner, which the window starts as it needs it.
-const plannerInstalled = '/usr/libexec/porelo/planner';
-
-/// The variable that, set to `never` in a development build, keeps the window from starting a planner of its own.
-const plannerStartVariable = 'PORELO_PLANNER_START';
-
-/// Whether a window with [environment] starts no planner: only a development build, and only where
-/// [plannerStartVariable] says `never`. Read once, where the window makes its planner.
-bool plannerStartsNone(Map<String, String> environment) =>
-    !kReleaseMode && environment[plannerStartVariable] == 'never';
-
 /// The planner's name on the path, as a build of its own is called.
 const plannerOnThePath = 'porelo-planner';
 
-/// What the planning place says where this computer has no planner to start.
+/// What the planning place says where this computer has no planner service.
 const plannerNotInstalled =
     'Planning comes from porelo-planner, which is not installed on this computer. '
-    'Install the porelo-planner package and open Porelo again.';
+    'Install the porelo-planner package; the planning place finds its service once it runs.';
+
+/// What the planning place says where the planner's service is installed but does not run.
+const plannerServiceStopped =
+    'Planning comes from the porelo-planner service, which is installed but does not run. Start it to plan here.';
+
+/// What the planning place says where the planner's service is installed and its last run failed.
+const plannerServiceFailed =
+    'Planning comes from the porelo-planner service, whose last run failed; journalctl --user -u porelo-planner '
+    'says why. Start it again to plan here.';
+
+/// What the planning place says while the planner's service runs but has not said where it answers yet.
+const plannerServiceComing = 'The porelo-planner service runs, but has not said where it answers yet.';
+
+/// What the person is told before the planner's service is started for good: what then stays running and open, and
+/// how to stop it again.
+const plannerServiceStartWords =
+    'Porelo starts the porelo-planner service now and at every sign-in, and lets this account linger: its services, '
+    'the planner among them, then start with the machine and keep running while nobody is signed in.\n\n'
+    'A Porelo-Vault unlocked without --for then stays open until it is locked with porelo vault lock or the machine '
+    'restarts, also while nobody is signed in. This window\'s own unlock opens it without --for.\n\n'
+    'To stop it again: systemctl --user disable --now porelo-planner, then loginctl disable-linger.';
 
 /// What the planning place says on Windows where this computer has no planner to start.
 const plannerNotInstalledOnWindows =
@@ -80,18 +91,6 @@ typedef PlanningReport = Future<void> Function(
 /// Starts the planner at [executable] with [environment] added to the window's own, which never passes on a Porelo
 /// path it inherited, answering the process started.
 typedef StartPlanner = Future<Process> Function(String executable, Map<String, String> environment);
-
-/// The most of one line of a started planner's output the window holds before it logs it, in characters, so output
-/// that never ends a line is not held without limit.
-const plannerOutputLine = 64 * 1024;
-
-/// The planner's option that has it end once its standard input closes, as when the window that holds it ends.
-const plannerEndsWithInput = '--end-with-input';
-
-/// How long a planner the window started has to end by itself once its input is closed on Windows, which has no
-/// SIGTERM, or once it was sent SIGTERM elsewhere; with the two seconds a hard end then has, the whole end stays within
-/// the five seconds the window gives its ends on a signal.
-const plannerInputEndWait = Duration(seconds: 3);
 
 /// Opens the planner's board reads from the address file under [runtimeDirectory], the account's own when null.
 typedef OpenPlanner = Future<HttpPlanningSource> Function(PlannerProjects projects, {String? runtimeDirectory});
@@ -147,13 +146,6 @@ class WindowPlannerSource extends HttpPlanningSource implements TellsTaskReports
       refusal: refusal,
     ),
   );
-}
-
-/// What the window started for planning and ends with itself.
-abstract interface class EndsWithTheWindow {
-  /// Ends the planner the window started, where it still answers at the address it wrote; a planner the window found
-  /// serving, or one that took the started one's place, is left running.
-  Future<void> end();
 }
 
 /// A planner that names the file it writes its log into.
@@ -212,17 +204,46 @@ abstract interface class StartsWhenAsked {
   Future<void> startNow();
 }
 
-/// This computer's planner as the window's one provider of planning: found by its address file, started where none
-/// runs, told each project's repository as the window knows it, and followed to a new address when the planner writes
-/// one, as after a restart on another port.
+/// A planner that runs as the account's user service, as on Linux: the window starts none of its own, and offers the
+/// service's own commands.
+abstract interface class OffersThePlannerService implements PlanningReach {
+  /// Where the service stood when last read; null before it was read, and on Windows.
+  PlannerServiceState? get serviceState;
+
+  /// The command that installs the package on this distribution, typed into a terminal for the person; null where the
+  /// service is there, or this distribution is none the package is built for.
+  String? get installLine;
+
+  /// The running planner's version and the installed package's, where both are known and differ; null otherwise.
+  ({String running, String installed})? get restartOffered;
+
+  /// Whether [restartOffered] is the same pair a restart from the window just left answering: the restart did not
+  /// change the running build, so it is not offered once more.
+  bool get restartUnchanged;
+
+  /// Whether a start or restart of the service is under way.
+  bool get serviceBusy;
+
+  /// Starts the service for good, the account lingering, as the person confirmed; answers null, or the refusal in
+  /// its words.
+  Future<String?> startService();
+
+  /// Restarts the service, so the installed package runs; answers null, or the refusal in its words.
+  Future<String?> restartService();
+}
+
+/// This computer's planner as the window's one provider of planning: found by its address file, told each project's
+/// repository as the window knows it, and followed to a new address when the planner writes one, as after a restart on
+/// another port. On Linux it is the account's user service, whose address is read only while it runs; on Windows the
+/// window starts it where the person asks.
 class LocalPlanner extends ChangeNotifier
     implements
         PlanningClient,
         PlanningReach,
         StartsWhenAsked,
+        OffersThePlannerService,
         NamesItsLog,
         TakesTheLogLevel,
-        EndsWithTheWindow,
         NamesItsBuild,
         StartedItsPlanner {
   /// Takes the projects the window knows and their repositories; [runtimeDirectory] is the one the planner writes its
@@ -243,7 +264,6 @@ class LocalPlanner extends ChangeNotifier
     this.poll = const Duration(milliseconds: 200),
     this.follow = const Duration(seconds: 2),
     this.probeWait = const Duration(seconds: 2),
-    this.inputEndWait = plannerInputEndWait,
     bool? onWindows,
     Map<String, String>? environment,
     this._logLevel,
@@ -251,8 +271,11 @@ class LocalPlanner extends ChangeNotifier
     this._poreloExecutable,
     AskPlannerBuild? askBuild,
     this._limitsAsked,
-    this.startsNone = false,
-  }) : _onWindows = onWindows ?? Platform.isWindows,
+    PlannerService? service,
+    Future<DateTime?> Function()? packagesChangedAt,
+  }) : _service = service ?? PlannerService(run: _runsNothing),
+       _packagesChangedAt = packagesChangedAt ?? _packageDatabaseChangedAt,
+       _onWindows = onWindows ?? Platform.isWindows,
        _environment = environment ?? Platform.environment,
        _tellLevel = tellLevel ?? tellPlannerLevel,
        _askBuild = askBuild ?? askPlannerBuild,
@@ -263,7 +286,7 @@ class LocalPlanner extends ChangeNotifier
            ? null
            : runtimeDirectory,
        candidates = candidates ?? plannerCandidates(Platform.environment, onWindows: onWindows ?? Platform.isWindows),
-       _start = start ?? _startWithItsInput,
+       _start = start ?? _startOnItsOwn,
        _open = open ?? WindowPlannerSource.fromAddressFile {
     _changes?.addListener(notifyListeners);
     _logLevel?.addListener(_levelChosen);
@@ -277,12 +300,14 @@ class LocalPlanner extends ChangeNotifier
     StartPlanner? start,
     OpenPlanner? open,
     ValueListenable<LogLevel>? logLevel,
-    bool startsNone = false,
+    // Required, so no window is made that runs this computer's systemctl but by choice: a test names a stand-in.
+    required PlannerService service,
   }) => LocalPlanner(
-    startsNone: startsNone,
+    service: service,
     logLevel: logLevel,
     limitsAsked: machines.untilLocalLimitsAsked,
-    poreloExecutable: _poreloOnce(),
+    // On Linux the service's unit names the Porelo its planner runs; only a planner the window starts is given one.
+    poreloExecutable: Platform.isWindows ? _poreloOnce() : null,
     projects: () => plannedProjects(machines),
     repositories: (project) => plannerProjectOf(machines, project),
     chosenProject: () => machines.watching(machines.current)?.selectedProject?.name,
@@ -329,10 +354,6 @@ class LocalPlanner extends ChangeNotifier
   /// How long a connection to the port an address file names may take before the planner there is taken for alive.
   final Duration probeWait;
 
-  /// How long a planner the window started has to end by itself, once its input is closed on Windows or once it was
-  /// sent SIGTERM elsewhere, before it is ended hard.
-  final Duration inputEndWait;
-
   final List<String> Function() _projects;
   final PlannerProjects _repositories;
   final String? Function()? _chosen;
@@ -341,9 +362,40 @@ class LocalPlanner extends ChangeNotifier
   final OpenPlanner _open;
   final bool _onWindows;
 
-  /// Whether this window starts no planner at all and only follows one that comes: a development window beside a
-  /// planner run from source, as [plannerStartsNone] reads it.
-  final bool startsNone;
+  /// The account's planner service, read and driven on Linux only.
+  final PlannerService _service;
+
+  @override
+  PlannerServiceState? get serviceState => _serviceState;
+  PlannerServiceState? _serviceState;
+
+  @override
+  String? get installLine => _installLine;
+  String? _installLine;
+
+  @override
+  ({String running, String installed})? get restartOffered => _restartOffered;
+  ({String running, String installed})? _restartOffered;
+
+  @override
+  bool get restartUnchanged => _restartOffered != null && _restartOffered == _restartedFrom;
+
+  /// The pair offered when the window last restarted the service, until a read offers another.
+  ({String running, String installed})? _restartedFrom;
+
+  /// When the package database stood changed at the last read of the installed version, once one was read.
+  DateTime? _packagesSeen;
+  bool _packagesKnown = false;
+
+  @override
+  bool get serviceBusy => _serviceBusy;
+  bool _serviceBusy = false;
+
+  /// When this computer's package database last changed, as a cheap sign that the installed version may have.
+  final Future<DateTime?> Function() _packagesChangedAt;
+
+  /// Counts the version reads, so an answer overtaken by a later read is dropped.
+  int _versionsRead = 0;
 
   /// The window's environment, where the planner's address is looked for.
   final Map<String, String> _environment;
@@ -388,24 +440,15 @@ class LocalPlanner extends ChangeNotifier
   /// planner's, such as a person's own that took the address while the started one still runs.
   _Answers? _startedFirst;
 
-  /// The planner this window started, until it ended or was ended; null where the window found one serving.
+  /// The planner this window started last, which runs on its own and outlives the window; null where the window found
+  /// one serving.
   Process? _process;
 
   /// Where the planner this window started answers, as its address file said first after the start.
   _Answers? _startedAt;
 
-  /// The exit code of the planner this window started, where it ended before it said where it answers.
-  int? _endedEarly;
-
-  /// The window's end of the planner it started, once asked: every later caller waits for the same end, and no planner
-  /// is started after it began.
-  Future<void>? _ending;
-
-  /// The start under way, a stop of the planner it replaces included, which an end waits for.
+  /// The start under way.
   Future<Object?>? _starting;
-
-  /// Whether the window may no longer start a planner: its end began, or it was disposed.
-  bool get _over => _ending != null || _disposed;
 
   @override
   String? get notReached => _notReached;
@@ -460,35 +503,24 @@ class LocalPlanner extends ChangeNotifier
     }
     if (_disposed) return;
     if (await _look() != _Look.notRunning) return;
+    if (!_onWindows) return _reachTheService();
     if (_started) {
       _offered = true;
       return _say('porelo-planner was started, but did not say where it answers yet.');
     }
-    if (runtimeDirectory case final runtime?
-        when !(_onWindows ? _absoluteOnWindows(runtime) : runtime.startsWith('/'))) {
-      return _say('porelo-planner cannot be started: its runtime directory $runtime is not an absolute path.');
-    }
-    // A development build next to a planner run from source, which takes its address away while it restarts: none is
-    // started beside it, and the next follow finds it once it writes its address again.
-    if (startsNone) {
-      _following ??= Timer.periodic(pollEvery(follow), (_) => unawaited(_follow()));
-      return _say('porelo-planner is not running; this window starts none ($plannerStartVariable=never).');
-    }
-    final programs = candidates.where(_onWindows ? _aFile : _runnable).toList();
-    if (programs.isEmpty) return _say(_onWindows ? plannerNotInstalledOnWindows : plannerNotInstalled);
+    final programs = candidates.where(_aFile).toList();
+    if (programs.isEmpty) return _say(plannerNotInstalledOnWindows);
     if (_disposed) return;
-    if (_onWindows) {
-      if (!_asked) {
-        _offered = true;
-        return _say(plannerNotRunningOnWindows);
-      }
-      // One ask, one start: a planner gone later is offered again.
-      _asked = false;
+    if (!_asked) {
+      _offered = true;
+      return _say(plannerNotRunningOnWindows);
     }
+    // One ask, one start: a planner gone later is offered again.
+    _asked = false;
     final starting = _starting = _startOneOf(programs);
     final failure = await starting;
     if (identical(_starting, starting)) _starting = null;
-    if (_over) return;
+    if (_disposed) return;
     if (failure != null) {
       // A start that failed may be asked for again, never a dead end.
       _offered = true;
@@ -498,10 +530,6 @@ class LocalPlanner extends ChangeNotifier
     while (!_disposed) {
       await Future<void>.delayed(pollEvery(poll));
       if (await _look() != _Look.notRunning) return;
-      if (_endedEarly case final code?) {
-        _offered = true;
-        return _say('porelo-planner ended with exit code $code before it said where it answers.');
-      }
       if (waited.elapsed >= machineWait(wait)) {
         _offered = true;
         return _say(
@@ -511,35 +539,167 @@ class LocalPlanner extends ChangeNotifier
     }
   }
 
+  /// Where no planner answers on Linux: says where the account's user service stands, and offers its own commands;
+  /// none is ever started here but by those. The address is followed whatever the service said, so a planner that
+  /// writes one, the service started outside the window or one run by hand, is found.
+  Future<void> _reachTheService() async {
+    if (runtimeDirectory case final runtime? when !runtime.startsWith('/')) {
+      return _say('porelo-planner cannot be reached: its runtime directory $runtime is not an absolute path.');
+    }
+    _following ??= Timer.periodic(pollEvery(follow), (_) => unawaited(_follow()));
+    final state = await _service.read();
+    if (_disposed) return;
+    _serviceState = state;
+    switch (state) {
+      case PlannerServiceRunning():
+        _installLine = null;
+        _say(plannerServiceComing);
+      case PlannerServiceStopped(failed: false):
+        _installLine = null;
+        _say(plannerServiceStopped);
+      case PlannerServiceStopped(failed: true):
+        _installLine = null;
+        _say(plannerServiceFailed);
+      case PlannerServiceMissing():
+        final line = await _service.installLine();
+        if (_disposed) return;
+        _installLine = line;
+        _say(plannerNotInstalled);
+      case PlannerServiceUnclear(:final words):
+        _installLine = null;
+        _say('porelo-planner cannot be reached: $words');
+    }
+  }
+
+  @override
+  Future<String?> startService() => _serviceStep(_service.start, 'started');
+
+  @override
+  Future<String?> restartService() => _serviceStep(_service.restart, 'restarted');
+
+  /// Runs one of the service's commands, once at a time, then looks for the planner again; busy until that look ends,
+  /// so the place offers no second start while the first one's planner is waited for.
+  Future<String?> _serviceStep(Future<String?> Function() step, String done) async {
+    if (_onWindows || _serviceBusy || _disposed) return null;
+    _serviceBusy = true;
+    notifyListeners();
+    try {
+      return await _stepAndLook(step, done);
+    } finally {
+      _serviceBusy = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<String?> _stepAndLook(Future<String?> Function() step, String done) async {
+    final refused = await step();
+    if (_disposed) return refused;
+    if (refused != null) {
+      // Where no planner answers, said where the place stands, beside the offer to try again. Where one answers, as
+      // for a restart, its board stays: the refusal is answered to the caller, which tells the person who asked.
+      if (_source == null) _say('The porelo-planner service could not be $done: $refused');
+      return refused;
+    }
+    windowLog.info('The porelo-planner service was $done from the window.');
+    // A restart that leaves the same pair answering did not help: the next read says so in place of the same offer.
+    _restartedFrom = _restartOffered;
+    _restartOffered = null;
+    // systemctl took the step: the service no longer stands stopped, so nothing offers to start it meanwhile.
+    _serviceState = const PlannerServiceRunning();
+    notifyListeners();
+    // The planner held is the one the service replaces: it is let go, and the new one found by its new address. A
+    // look that hangs holds the step no longer than the start's own bound.
+    await _reaching?.timeout(machineWait(wait), onTimeout: () {});
+    if (_disposed) return null;
+    final gone = _source;
+    _source = null;
+    _address = null;
+    _reaching = null;
+    _notReached = plannerServiceComing;
+    notifyListeners();
+    gone?.close();
+    // systemctl answers once the unit is started, before the planner writes its address, and a unit that fails at
+    // once answers the same: the address is waited for within the start's bound, then the service read again.
+    final waited = Stopwatch()..start();
+    while (!_disposed && waited.elapsed < machineWait(wait)) {
+      if (await _look(quietly: true) == _Look.found) return null;
+      await Future<void>.delayed(pollEvery(poll));
+    }
+    if (_disposed) return null;
+    final state = await _service.read();
+    if (_disposed) return null;
+    _serviceState = state;
+    final words =
+        'The porelo-planner service was $done, but its planner did not say where it answers within '
+        '${machineWait(wait).inSeconds} s; ${_stateWords(state)} `journalctl --user -u porelo-planner` says why.';
+    _say(words);
+    return words;
+  }
+
+  /// Where [state] says the service stands, in one clause.
+  static String _stateWords(PlannerServiceState state) => switch (state) {
+    PlannerServiceRunning() => 'systemctl says it runs.',
+    PlannerServiceStopped(failed: true) => 'systemctl says it failed.',
+    PlannerServiceStopped() => 'systemctl says it does not run.',
+    PlannerServiceMissing() => 'systemctl no longer finds it.',
+    PlannerServiceUnclear(:final words) => '$words.',
+  };
+
+  /// Reads the running planner's version and the installed package's, once for each address found, and offers the
+  /// restart only where the planner that answers is the service's own process and an older build than the package:
+  /// a planner run by hand, or one newer than the package, is never restarted to it.
+  Future<void> _readTheVersions() async {
+    if (_onWindows) return;
+    final read = ++_versionsRead;
+    final answering = switch (_address) {
+      final address? => _pidOf(address),
+      null => null,
+    };
+    // Kept, so a follow reads the installed version again only once the package database changed since.
+    _packagesSeen = await _packagesChangedAt();
+    _packagesKnown = true;
+    final (running, installed, state) = await (build(), _service.installedVersion(), _service.read()).wait;
+    if (_disposed || read != _versionsRead) return;
+    _serviceState = state;
+    final offered = switch ((running?.version, installed, state)) {
+      (final running?, final installed?, PlannerServiceRunning(:final mainPid?))
+          when mainPid == answering && plannerVersionOlder(running, installed) == true =>
+        (running: running, installed: installed),
+      _ => null,
+    };
+    final changed = offered != _restartOffered;
+    _restartOffered = offered;
+    if (offered != _restartedFrom) _restartedFrom = null;
+    // Told also where the offer stays as it was, since the service's state was read anew.
+    if (changed && offered != null) {
+      windowLog.info(
+        'The porelo-planner service runs ${offered.running}, older than the package installed, ${offered.installed}; '
+        'the planning place offers its restart.',
+      );
+    }
+    notifyListeners();
+  }
+
   /// Starts the first of [programs] that can be started, or answers why none could.
   Future<Object?> _startOneOf(List<String> programs) async {
     Object? failure;
     for (final program in programs) {
       try {
         _started = true;
-        // A planner started before whose address went is ended first, so two never run side by side.
-        if (_process case final before?) {
-          _process = null;
-          await _stop(before);
-        }
-        // The window's end or dispose began meanwhile: no planner may outlive it.
-        if (_over) {
+        if (_disposed) {
           _started = false;
           return null;
         }
+        // A planner started before is not ended: it runs on its own, as the person's, and holds its address against a
+        // second one, which then ends by itself.
         final process = await _start(program, {
           'XDG_RUNTIME_DIR': ?runtimeDirectory,
           poreloExecutableVariable: ?_poreloExecutable,
         });
         _startedProgram = program;
-        _keep(process);
-        // An end that began during the start waits for it, so the planner just started is stopped here: the end could
-        // not tell it from one that took its place once it wrote its address.
-        if (_ending != null) {
-          _process = null;
-          _started = false;
-          await _stop(process);
-        }
+        _process = process;
+        _startedAt = null;
+        _startedFirst = null;
         return null;
       } on ProcessException catch (error) {
         // Not started at all, as for a file this account may not run: the next may be.
@@ -585,6 +745,8 @@ class LocalPlanner extends ChangeNotifier
       _following ??= Timer.periodic(pollEvery(follow), (_) => unawaited(_follow()));
       // A planner found, or found anew after a restart, is told the level the person chose.
       unawaited(_tellTheLevel());
+      // A planner found anew, as after an upgrade's restart, may run another build than the one installed.
+      unawaited(_readTheVersions());
       return _Look.found;
     } on PlanningRefusal catch (refusal) {
       if (refusal.name == 'NoAddress') return _Look.notRunning;
@@ -727,7 +889,11 @@ class LocalPlanner extends ChangeNotifier
       }
       if (address != null && !await _removedIfStale(address)) {
         _missing = 0;
-        if (address != _address) await _look(quietly: true);
+        if (address != _address) {
+          await _look(quietly: true);
+        } else {
+          await _readAgainWhereInstalled();
+        }
         return;
       }
       if (_disposed) return;
@@ -746,6 +912,16 @@ class LocalPlanner extends ChangeNotifier
     } finally {
       _checking = false;
     }
+  }
+
+  /// Reads the versions again where the package database changed since they were read, as an upgrade while the same
+  /// planner answers does: the package does not restart the service, so the address stays and only this shows it.
+  Future<void> _readAgainWhereInstalled() async {
+    if (_onWindows || !_packagesKnown) return;
+    final now = await _packagesChangedAt();
+    if (_disposed || now == _packagesSeen) return;
+    _packagesSeen = now;
+    await _readTheVersions();
   }
 
   /// Asks the planner found what it was built as; null without asking where no planner is reached, and null where the
@@ -855,90 +1031,23 @@ class LocalPlanner extends ChangeNotifier
   /// On Windows a file is what can be run: it has no mode bits that say so.
   static bool _aFile(String path) => FileStat.statSync(path).type == FileSystemEntityType.file;
 
-  static bool _runnable(String path) {
-    final stat = FileStat.statSync(path);
-    return stat.type == FileSystemEntityType.file && stat.mode & 0x49 != 0;
-  }
-
-  /// Keeps the planner the window started, and says in the window's log how it ended.
-  void _keep(Process process) {
-    _process = process;
-    _startedAt = null;
-    _startedFirst = null;
-    _endedEarly = null;
-    _intoTheLog(process.stdout, LogLevel.debug);
-    _intoTheLog(process.stderr, LogLevel.info);
-    unawaited(
-      process.exitCode.then((code) {
-        if (!identical(_process, process)) return;
-        _process = null;
-        if (_startedAt == null) _endedEarly = code;
-        // The planning head no longer says the window started the planner that answers.
-        if (!_disposed) notifyListeners();
-        // Under its option the planner answers 0 for a clean end and 1 where its stop failed or its input could not be
-        // read.
-        if (code == 0) {
-          windowLog.info('porelo-planner, which the window started, ended.');
-        } else {
-          windowLog.warn('porelo-planner, which the window started, ended with exit code $code.');
-        }
-      }),
-    );
-  }
-
-  @override
-  Future<void> end() => _ending ??= _end();
-
-  Future<void> _end() async {
-    // A start under way stops the planner it replaces first, and starts none once this end began.
-    await _starting;
-    final process = _process;
-    if (process == null) return;
-    _process = null;
-    final address = await _addressNow();
-    if (address != null && _answersAt(address) != _startedAt) {
-      windowLog.info(
-        'porelo-planner, which the window started, no longer answers at its address; the one that does is '
-        'left running.',
-      );
-      return;
+  /// When dpkg's or rpm's database last changed, as an install or upgrade writes it; null where neither is here.
+  static Future<DateTime?> _packageDatabaseChangedAt() async {
+    for (final path in const ['/var/lib/dpkg/status', '/var/lib/rpm/rpmdb.sqlite', '/var/lib/rpm/Packages']) {
+      final stat = await FileStat.stat(path);
+      if (stat.type != FileSystemEntityType.notFound) return stat.modified;
     }
-    await _stop(process);
+    return null;
   }
 
-  /// Stops [process], a planner the window started, and says so in the window's log: on Windows, which has no SIGTERM,
-  /// through its input, elsewhere with SIGTERM and then SIGKILL.
-  Future<void> _stop(Process process) async {
-    windowLog.info('Ending porelo-planner, which the window started.');
+  /// The process id the address file's text [address] names, or null where it names none.
+  static int? _pidOf(String address) {
     try {
-      // A planner takes its address file away at its end; killed before, it leaves it behind, so it is given as long
-      // as on Windows.
-      await (_onWindows ? _endThroughItsInput(process) : stopOwnedProcess(process, grace: inputEndWait));
-      windowLog.info('porelo-planner, which the window started, ended with exit code ${await process.exitCode}.');
-    } on TimeoutException {
-      windowLog.error(
-        _onWindows
-            ? 'porelo-planner, which the window started, did not end even when ended hard.'
-            : 'porelo-planner, which the window started, did not end even on SIGKILL.',
-      );
+      if (jsonDecode(address) case {'pid': final int pid} when pid > 0) return pid;
+    } on FormatException {
+      // Not the planner's address: it names no process.
     }
-  }
-
-  /// Closes the input of [process], on whose end a planner started with [plannerEndsWithInput] ends by itself, and
-  /// ends it hard only where it still runs after [inputEndWait].
-  Future<void> _endThroughItsInput(Process process) async {
-    // The input of a planner that already ended fails to close, which changes nothing here.
-    unawaited(process.stdin.close().then<void>((_) {}, onError: (Object _) {}));
-    try {
-      await process.exitCode.timeout(machineWait(inputEndWait));
-    } on TimeoutException {
-      windowLog.warn(
-        'porelo-planner, which the window started, did not end within ${machineWait(inputEndWait).inMilliseconds} ms of its input '
-        'closing, so it is ended hard; what it was writing may be lost.',
-      );
-      process.kill(ProcessSignal.sigkill);
-      await process.exitCode.timeout(machineWait(const Duration(seconds: 2)));
-    }
+    return null;
   }
 
   /// Where the address file's text [address] says the planner answers: its port and token, null where it says none.
@@ -951,60 +1060,35 @@ class LocalPlanner extends ChangeNotifier
     return null;
   }
 
-  // Normal, so the planner gets a pipe for its input that closes when the window goes, a hard kill included, and
-  // answers its exit code; its limits come first, as the planner takes them only before its mode.
-  static Future<Process> _startWithItsInput(String executable, Map<String, String> environment) => Process.start(
+  // Detached: the planner runs on its own and outlives the window, writing its log where its address file names
+  // it; its limits come first, as the planner takes them only before its mode.
+  static Future<Process> _startOnItsOwn(String executable, Map<String, String> environment) => Process.start(
     executable,
-    [...limitsArgumentsHere(), plannerEndsWithInput],
+    limitsArgumentsHere(),
     // Its own, so a Porelo path the window inherited never reaches the planner.
     environment: plannerEnvironment(Platform.environment, environment),
     includeParentEnvironment: false,
+    mode: ProcessStartMode.detached,
   );
-
-  /// Reads [output] of a planner the window started into the window's log, line by line, so the planner never blocks
-  /// on a full pipe; a line longer than [plannerOutputLine] is logged in pieces of that length.
-  static void _intoTheLog(Stream<List<int>> output, LogLevel level) {
-    final pending = StringBuffer();
-    void say() {
-      var line = pending.toString();
-      pending.clear();
-      if (line.endsWith('\r')) line = line.substring(0, line.length - 1);
-      windowLog.write(level, 'porelo-planner: $line');
-    }
-
-    output
-        .transform(const Utf8Decoder(allowMalformed: true))
-        .listen(
-          (text) {
-            final parts = text.split('\n');
-            for (var i = 0; i < parts.length; i++) {
-              var part = parts[i];
-              while (pending.length + part.length > plannerOutputLine) {
-                final fits = plannerOutputLine - pending.length;
-                pending.write(part.substring(0, fits));
-                part = part.substring(fits);
-                say();
-              }
-              pending.write(part);
-              if (i < parts.length - 1) say();
-            }
-          },
-          onError: (Object _) {},
-          onDone: () {
-            if (pending.isNotEmpty) say();
-          },
-        );
-  }
 }
+
+/// The service's commands of a planner made without them, as in a test: each one refused, none run.
+Future<Ran> _runsNothing(
+  String program,
+  List<String> arguments, {
+  String? inDirectory,
+  Map<String, String> environment = const {},
+  String? input,
+}) => Future.error(ProcessException(program, arguments, 'this planner was made without the service commands'));
 
 enum _Look { found, notRunning, refused }
 
 /// Where a planner answers: the port and token its address file names.
 typedef _Answers = (Object port, Object token);
 
-/// Where the planner may be: where its package installs it, then on [environment]'s path, taking only absolute folders
-/// that climb out of none. On Windows ([onWindows]) it is `porelo-planner.exe` on the path's folders that start at a
-/// drive's root, as its package and a ZIP put it there.
+/// Where the window may start the planner: on Windows ([onWindows]) `porelo-planner.exe` on [environment]'s path
+/// folders that start at a drive's root and climb out of none, as its package and a ZIP put it there. None elsewhere:
+/// on Linux the planner is the account's user service, which the window never starts itself.
 List<String> plannerCandidates(Map<String, String> environment, {bool onWindows = false}) => onWindows
     ? [
         for (final entry in (environment['PATH'] ?? '').split(';'))
@@ -1015,11 +1099,7 @@ List<String> plannerCandidates(Map<String, String> environment, {bool onWindows 
               case final folder when _absoluteOnWindows(folder) && !folder.split(RegExp(r'[\\/]')).contains('..'))
             '${folder.endsWith(r'\') ? folder.substring(0, folder.length - 1) : folder}\\$plannerOnThePath.exe',
       ]
-    : [
-        plannerInstalled,
-        for (final folder in (environment['PATH'] ?? '').split(':'))
-          if (folder.startsWith('/') && !folder.split('/').contains('..')) '$folder/$plannerOnThePath',
-      ];
+    : const [];
 
 /// Whether [path] is a Windows path from a drive's root, as `C:\Tools`: neither relative nor bound to a drive's own
 /// current folder, as `C:Tools` is.
