@@ -11,6 +11,7 @@ import '../app/forge_connection.dart' show hostOf;
 import '../app/gate.dart';
 import '../app/machines.dart' show Machine;
 import '../app/makers.dart';
+import '../app/push_trial.dart' show PushTrial, isFullCommit;
 import 'panes.dart';
 import 'reading.dart';
 import 'refused_key.dart';
@@ -322,11 +323,23 @@ class ReviewView extends StatelessWidget {
     this.onWithoutLineEndings,
     this.onReadMoreDiff,
     this.onFetchHere,
+    this.onTry,
+    this.onOpenTrial,
+    this.onEndTrial,
     super.key,
   });
 
   /// Fetches a waiting push into a clone of this computer, answering what came of it; null where it is not run here.
   final Future<String?> Function(PendingPush push)? onFetchHere;
+
+  /// Starts a trial of the push in a container of its own, after asking; null where none is offered from here.
+  final VoidCallback? onTry;
+
+  /// Opens the shell of the trial standing for this push again.
+  final VoidCallback? onOpenTrial;
+
+  /// Stops and removes the trial standing for this push.
+  final VoidCallback? onEndTrial;
 
   /// What reads the review again with or without what changed at line ends.
   final ValueChanged<bool>? onWithoutLineEndings;
@@ -439,7 +452,15 @@ class ReviewView extends StatelessWidget {
                         ],
                 ),
         ),
-        _Decision(gate: gate, onApprove: onApprove, onReject: onReject),
+        _Decision(
+          gate: gate,
+          onApprove: onApprove,
+          onReject: onReject,
+          onTry: onTry,
+          trial: gate.trialOf(machine, gate.project?.name ?? '', push.id),
+          onOpenTrial: onOpenTrial,
+          onEndTrial: onEndTrial,
+        ),
       ],
     );
   }
@@ -1054,11 +1075,25 @@ class _DiffRead extends StatelessWidget {
 
 /// The decision, and the way to take the diff elsewhere.
 class _Decision extends StatelessWidget {
-  const _Decision({required this.gate, required this.onApprove, required this.onReject});
+  const _Decision({
+    required this.gate,
+    required this.onApprove,
+    required this.onReject,
+    this.onTry,
+    this.trial,
+    this.onOpenTrial,
+    this.onEndTrial,
+  });
 
   final Gate gate;
   final VoidCallback onApprove;
   final VoidCallback onReject;
+  final VoidCallback? onTry;
+
+  /// The trial standing for the push looked at, on its own machine; null where none does.
+  final PushTrial? trial;
+  final VoidCallback? onOpenTrial;
+  final VoidCallback? onEndTrial;
 
   @override
   Widget build(BuildContext context) {
@@ -1086,6 +1121,18 @@ class _Decision extends StatelessWidget {
                 label: Text(gate.diffWhole ? 'Copy the diff' : 'Copy the diff read so far'),
                 onPressed: gate.diff.isEmpty ? null : () => Clipboard.setData(ClipboardData(text: gate.diff)),
               ),
+              // Only once the review names the full commit: the trial is pinned to what was read, nothing else.
+              if (onTry != null)
+                // An icon with its words as tooltip, so the decision row keeps its one line beside the review.
+                IconButton(
+                  key: const Key('review-try'),
+                  icon: const Icon(Icons.science_outlined, size: Sizes.rowIcon),
+                  tooltip: 'Run its tests in a container of its own…',
+                  // One trial at a time per push: a second would take the first one's place unseen.
+                  onPressed: gate.looking == null || !isFullCommit(gate.reviewed) || gate.busy || trial != null
+                      ? null
+                      : onTry,
+                ),
               OutlinedButton(onPressed: gate.looking == null ? null : onReject, child: const Text('Drop the request')),
               FilledButton(
                 key: const Key('review-forward'),
@@ -1097,6 +1144,37 @@ class _Decision extends StatelessWidget {
               ),
             ],
           ),
+          if (trial case final trial?)
+            Padding(
+              padding: const EdgeInsets.only(top: Space.tight),
+              child: Wrap(
+                spacing: Space.small,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  Text(
+                    !trial.usable
+                        ? 'Its trial ${trial.task} did not start as asked, and is only stopped.'
+                        : 'Its trial ${trial.task} holds ${trial.commit.length > 7 ? trial.commit.substring(0, 7) : trial.commit}'
+                              '${trial.commit == gate.reviewed ? ', the commit reviewed here' : ', not the commit reviewed here now'}.',
+                    key: const Key('review-trial'),
+                    style: small,
+                  ),
+                  // Its shell only while it holds what is reviewed now: work in it would be taken for this review's.
+                  if (onOpenTrial != null && trial.usable && trial.commit == gate.reviewed)
+                    TextButton(
+                      key: const Key('review-trial-shell'),
+                      onPressed: onOpenTrial,
+                      child: const Text('Open its shell'),
+                    ),
+                  if (onEndTrial != null)
+                    TextButton(
+                      key: const Key('review-trial-end'),
+                      onPressed: onEndTrial,
+                      child: const Text('Stop and remove it'),
+                    ),
+                ],
+              ),
+            ),
           if (refused != null)
             Padding(
               padding: const EdgeInsets.only(top: Space.tight),

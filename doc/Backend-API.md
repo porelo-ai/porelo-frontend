@@ -307,6 +307,34 @@ unchanged:
 - The findings and threads themselves are read and answered in the IntelliJ plugin or with `porelo gate comments <name>
   --project <project> --repository <repository>`, which the page shows; the window never reads or writes them
 
+### A waiting push's trial container
+
+- *Run its tests in a container of its own…* starts, on the push's own machine and in a terminal, `porelo task start
+  --project=<project> [-r <repository>] --place push:<name>@<commit> --no-agent --detach --json`, `<commit>` the full commit the
+  review named; only once a review names a full one, and not while a trial of that push stands.
+- The terminal mixes standard error into standard output, so the answer `{task, commit, mode, noAgent}` is taken only
+  at exit 0, as the one JSON object among its lines and the last of them, with `commit` the reviewed one, `mode`
+  `SHELL` and `noAgent` true; any other answer offers only to stop and remove the task it names.
+- Exit 69 with `PlaceUnreadable: MovedSinceReview` as a whole word makes nothing: the window says so and reads the gate
+  and that push's review again. Exit 64 is said as start options refused together. After any other failure, or an
+  answer it cannot read, `List` is read for a no-agent task of the project on that push and commit, which is offered
+  only to be stopped and removed.
+- Then `porelo task attach <task>` in a terminal, which gives a no-agent task's shell; on its first attach alone the
+  kept command is typed once the shell first printed, each argument quoted for the shell and no line end. An argument
+  holding a C0 or C1 control character or DEL is refused in the dialog and when the settings are read. `porelo task
+  exec` does not exist. Once it is put away, the review is read again; while the trial holds another commit than the
+  one reviewed now, only stopping it is offered.
+- The trial's task is the one `List` shows with `noAgent` true, of the project, on the push by its `place.gatePush`
+  name and `commit`, never one by its name alone; where the list shows none it is read again once, then the window
+  says so and does nothing. *Stop and remove it* calls `Stop`, then `Remove`, with that task's container, each said
+  apart.
+- `PendingPush.sourceLevel` (`E0`, `E1`, `I1`, `A`) and `riskClass` (`C0`-`C3`) are read where given and shown before
+  the start, under a warning always said: the strongest for an absent or other word, shown as `unknown`, for `E0`
+  and for `C3`. Neither is sent yet.
+- `Task.noAgent` and `place.gatePush.commit` are read where given, absent is false and none; a no-agent task's
+  `agent` is empty, and its plain attach gives its shell. `Tell` refused with `NoAgent(task)` says the task was started
+  without an agent.
+
 ### Clearance
 
 - `Prompts` (streams, and only streams), `Decide`

@@ -32,11 +32,35 @@ import './step/i_fetch_it_into_the_clone_past_the_warning.dart';
 import './step/it_does_not_warn_before_the_push_is_fetched.dart';
 import './step/i_copy_the_diff.dart';
 import './step/what_was_copied_mentions.dart';
+import './step/i_ask_to_run_the_tests_of_the_waiting_push.dart';
+import './step/the_trial_is_asked_about_with_the_source_level_and_the_risk_class_under_the_warning.dart';
+import './step/i_start_the_trial_typing.dart';
+import './step/the_terminal_runs.dart';
+import './step/the_trial_start_answers_the_task_holding.dart';
+import './step/nothing_is_typed_into_the_trial_shell_before_it_answers.dart';
+import './step/the_terminal_prints.dart';
+import './step/the_session_was_sent.dart';
+import './step/the_terminal_ends_with.dart';
+import './step/the_trial_terminal_shows.dart';
+import './step/i_put_the_trial_terminal_away.dart';
+import './step/the_review_was_read_again_after_the_trial.dart';
+import './step/no_second_trial_of_the_waiting_push_is_offered.dart';
+import './step/i_open_the_shell_of_the_trial_again.dart';
+import './step/nothing_was_typed_into_the_reopened_trial_shell.dart';
+import './step/i_stop_and_remove_the_trial.dart';
+import './step/the_task_was_stopped_and_removed.dart';
+import './step/the_status_line_mentions.dart';
+import './step/the_trial_start_is_refused_as_moved_since_its_review.dart';
+import './step/no_shell_of_a_trial_was_opened.dart';
+import './step/the_waiting_push_moves_on_to.dart';
+import './step/the_shell_of_the_trial_is_not_offered.dart';
+import './step/the_trial_start_leaves_the_task_holding_and_ends_with.dart';
+import './step/the_trial_start_answers_the_task_holding_listed_nowhere.dart';
+import './step/nothing_was_stopped_or_removed.dart';
 import './step/it_does_not_say.dart';
 import './step/i_forward_it_onto_the_branch.dart';
 import './step/it_was_forwarded_onto.dart';
 import './step/the_forward_named_the_commit_reviewed.dart';
-import './step/the_status_line_mentions.dart';
 import './step/the_projects_were_read_again_after_it.dart';
 import './step/the_push_moves_before_it_is_forwarded.dart';
 import './step/the_branch_already_holds_earlier_work.dart';
@@ -274,6 +298,115 @@ void main() {
       await iCopyTheDiff(tester);
       await whatWasCopiedMentions(tester, 'lib/money.dart');
       await whatWasCopiedMentions(tester, '(value * 100).round()');
+    });
+    testWidgets('''a waiting push's tests run in a container of its own''', (tester) async {
+      await bddSetUp(tester);
+      await iReviewWhatIsWaitingAtTheGate(tester);
+      await iOpenTheWaitingPush(tester);
+      await iAskToRunTheTestsOfTheWaitingPush(tester);
+      await theTrialIsAskedAboutWithTheSourceLevelAndTheRiskClassUnderTheWarning(tester, 'unknown', 'unknown');
+      await iStartTheTrialTyping(tester, 'make test');
+      await theTerminalRuns(
+        tester,
+        'porelo task start --project=checkout --place push:migrate@9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d --no-agent --detach --json',
+      );
+      await theTrialStartAnswersTheTaskHolding(tester, 'checkout-2', '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d');
+      await theTerminalRuns(tester, 'porelo task attach checkout-2');
+      await nothingIsTypedIntoTheTrialShellBeforeItAnswers(tester);
+      await theTerminalPrints(tester, 'root@checkout-2:/work#');
+      await theSessionWasSent(tester, 'make test');
+      await theTerminalPrints(tester, 'All 12 tests passed');
+      await theTerminalEndsWith(tester, 1);
+      await theTrialTerminalShows(tester, 'All 12 tests passed');
+      await itSays(tester, 'The session ended with 1');
+      await iPutTheTrialTerminalAway(tester);
+      await theReviewWasReadAgainAfterTheTrial(tester);
+      await itSays(tester, 'Its trial checkout-2 holds 9a3c1f2, the commit reviewed here');
+      await noSecondTrialOfTheWaitingPushIsOffered(tester);
+      await iOpenTheShellOfTheTrialAgain(tester);
+      await theTerminalPrints(tester, 'root@checkout-2:/work#');
+      await nothingWasTypedIntoTheReopenedTrialShell(tester);
+      await theTerminalEndsWith(tester, 0);
+      await iPutTheTrialTerminalAway(tester);
+      await iStopAndRemoveTheTrial(tester);
+      await theTaskWasStoppedAndRemoved(tester, 'porelo-checkout-2');
+      await theStatusLineMentions(tester, 'The trial checkout-2 was removed.');
+    });
+    testWidgets('''a trial of a push that moved since its review is not made, and the review is read again''', (
+      tester,
+    ) async {
+      await bddSetUp(tester);
+      await iReviewWhatIsWaitingAtTheGate(tester);
+      await iOpenTheWaitingPush(tester);
+      await iAskToRunTheTestsOfTheWaitingPush(tester);
+      await iStartTheTrialTyping(tester, 'make test');
+      await theTrialStartIsRefusedAsMovedSinceItsReview(tester);
+      await theStatusLineMentions(tester, 'moved since you reviewed it, so no trial was made');
+      await itSays(tester, 'moved since it was read: what it holds now is read again from the top');
+      await theReviewWasReadAgainAfterTheTrial(tester);
+      await noShellOfATrialWasOpened(tester);
+    });
+    testWidgets('''a trial container holding another commit is not used, and only stopping it is offered''', (
+      tester,
+    ) async {
+      await bddSetUp(tester);
+      await iReviewWhatIsWaitingAtTheGate(tester);
+      await iOpenTheWaitingPush(tester);
+      await iAskToRunTheTestsOfTheWaitingPush(tester);
+      await iStartTheTrialTyping(tester, 'make test');
+      await theTrialStartAnswersTheTaskHolding(tester, 'checkout-2', 'b7e21d40c9b7e21d40c9b7e21d40c9b7e21d40c9');
+      await itSays(tester, 'The trial container holds b7e21d4, not 9a3c1f2 you reviewed');
+      await noShellOfATrialWasOpened(tester);
+      await iStopAndRemoveTheTrial(tester);
+      await theTaskWasStoppedAndRemoved(tester, 'porelo-checkout-2');
+    });
+    testWidgets('''a trial that holds another commit than the one reviewed now offers only stopping it''', (
+      tester,
+    ) async {
+      await bddSetUp(tester);
+      await iReviewWhatIsWaitingAtTheGate(tester);
+      await iOpenTheWaitingPush(tester);
+      await iAskToRunTheTestsOfTheWaitingPush(tester);
+      await iStartTheTrialTyping(tester, 'make test');
+      await theTrialStartAnswersTheTaskHolding(tester, 'checkout-2', '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d');
+      await theTerminalPrints(tester, 'root@checkout-2:/work#');
+      await theWaitingPushMovesOnTo(tester, 'b7e21d40c9b7e21d40c9b7e21d40c9b7e21d40c9');
+      await theTerminalEndsWith(tester, 0);
+      await iPutTheTrialTerminalAway(tester);
+      await itSays(tester, 'not the commit reviewed here now');
+      await theShellOfTheTrialIsNotOffered(tester);
+    });
+    testWidgets('''a trial start that fails after making its container offers to stop and remove it''', (tester) async {
+      await bddSetUp(tester);
+      await iReviewWhatIsWaitingAtTheGate(tester);
+      await iOpenTheWaitingPush(tester);
+      await iAskToRunTheTestsOfTheWaitingPush(tester);
+      await iStartTheTrialTyping(tester, 'make test');
+      await theTrialStartLeavesTheTaskHoldingAndEndsWith(
+        tester,
+        'checkout-2',
+        '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d',
+        1,
+      );
+      await itSays(tester, 'A trial task checkout-2 stands on this push');
+      await noShellOfATrialWasOpened(tester);
+      await iStopAndRemoveTheTrial(tester);
+      await theTaskWasStoppedAndRemoved(tester, 'porelo-checkout-2');
+    });
+    testWidgets('''a trial task the machine does not list as one is not stopped''', (tester) async {
+      await bddSetUp(tester);
+      await iReviewWhatIsWaitingAtTheGate(tester);
+      await iOpenTheWaitingPush(tester);
+      await iAskToRunTheTestsOfTheWaitingPush(tester);
+      await iStartTheTrialTyping(tester, 'make test');
+      await theTrialStartAnswersTheTaskHoldingListedNowhere(
+        tester,
+        'checkout-2',
+        '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d',
+      );
+      await itSays(tester, 'not listed on this machine as a trial of this push');
+      await noShellOfATrialWasOpened(tester);
+      await nothingWasStoppedOrRemoved(tester);
     });
     testWidgets('''a waiting push is listed by its short commit, and forwarded by its full one''', (tester) async {
       await bddSetUp(tester);

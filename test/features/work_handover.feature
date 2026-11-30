@@ -135,6 +135,95 @@ Feature: Reviewing what work pushed, and what it holds back
         Then what was copied mentions {'lib/money.dart'}
         And what was copied mentions {'(value * 100).round()'}
 
+    # Built and tested on the push's own machine, in a container of the project's image pinned to the commit read.
+    Scenario: a waiting push's tests run in a container of its own
+        When I review what is waiting at the gate
+        And I open the waiting push
+        And I ask to run the tests of the waiting push
+        Then the trial is asked about with the source level {'unknown'} and the risk class {'unknown'}, under the warning
+        When I start the trial typing {'make test'}
+        Then the terminal runs {'porelo task start --project=checkout --place push:migrate@9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d --no-agent --detach --json'}
+        When the trial start answers the task {'checkout-2'} holding {'9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d'}
+        Then the terminal runs {'porelo task attach checkout-2'}
+        And nothing is typed into the trial shell before it answers
+        When the terminal prints {'root@checkout-2:/work#'}
+        Then the session was sent {'make test'}
+        When the terminal prints {'All 12 tests passed'}
+        And the terminal ends with {1}
+        Then the trial terminal shows {'All 12 tests passed'}
+        And it says {'The session ended with 1'}
+        When I put the trial terminal away
+        Then the review was read again after the trial
+        And it says {'Its trial checkout-2 holds 9a3c1f2, the commit reviewed here'}
+        And no second trial of the waiting push is offered
+        When I open the shell of the trial again
+        And the terminal prints {'root@checkout-2:/work#'}
+        Then nothing was typed into the reopened trial shell
+        When the terminal ends with {0}
+        And I put the trial terminal away
+        And I stop and remove the trial
+        Then the task {'porelo-checkout-2'} was stopped and removed
+        And the status line mentions {'The trial checkout-2 was removed.'}
+
+    Scenario: a trial of a push that moved since its review is not made, and the review is read again
+        When I review what is waiting at the gate
+        And I open the waiting push
+        And I ask to run the tests of the waiting push
+        And I start the trial typing {'make test'}
+        And the trial start is refused as moved since its review
+        Then the status line mentions {'moved since you reviewed it, so no trial was made'}
+        And it says {'moved since it was read: what it holds now is read again from the top'}
+        And the review was read again after the trial
+        And no shell of a trial was opened
+
+    Scenario: a trial container holding another commit is not used, and only stopping it is offered
+        When I review what is waiting at the gate
+        And I open the waiting push
+        And I ask to run the tests of the waiting push
+        And I start the trial typing {'make test'}
+        And the trial start answers the task {'checkout-2'} holding {'b7e21d40c9b7e21d40c9b7e21d40c9b7e21d40c9'}
+        Then it says {'The trial container holds b7e21d4, not 9a3c1f2 you reviewed'}
+        And no shell of a trial was opened
+        When I stop and remove the trial
+        Then the task {'porelo-checkout-2'} was stopped and removed
+
+    # The review read after the trial is of a newer commit: the trial holds what is no longer under review.
+    Scenario: a trial that holds another commit than the one reviewed now offers only stopping it
+        When I review what is waiting at the gate
+        And I open the waiting push
+        And I ask to run the tests of the waiting push
+        And I start the trial typing {'make test'}
+        And the trial start answers the task {'checkout-2'} holding {'9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d'}
+        And the terminal prints {'root@checkout-2:/work#'}
+        And the waiting push moves on to {'b7e21d40c9b7e21d40c9b7e21d40c9b7e21d40c9'}
+        And the terminal ends with {0}
+        And I put the trial terminal away
+        Then it says {'not the commit reviewed here now'}
+        And the shell of the trial is not offered
+
+    # A start that made its container and then failed leaves a task that only stopping ends.
+    Scenario: a trial start that fails after making its container offers to stop and remove it
+        When I review what is waiting at the gate
+        And I open the waiting push
+        And I ask to run the tests of the waiting push
+        And I start the trial typing {'make test'}
+        And the trial start leaves the task {'checkout-2'} holding {'9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d'} and ends with {1}
+        Then it says {'A trial task checkout-2 stands on this push'}
+        And no shell of a trial was opened
+        When I stop and remove the trial
+        Then the task {'porelo-checkout-2'} was stopped and removed
+
+    # Never by its name alone: a task of that name elsewhere is not the trial.
+    Scenario: a trial task the machine does not list as one is not stopped
+        When I review what is waiting at the gate
+        And I open the waiting push
+        And I ask to run the tests of the waiting push
+        And I start the trial typing {'make test'}
+        And the trial start answers the task {'checkout-2'} holding {'9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d'}, listed nowhere
+        Then it says {'not listed on this machine as a trial of this push'}
+        And no shell of a trial was opened
+        And nothing was stopped or removed
+
     # Porelo names a waiting commit in full, and takes only the full id back (seven characters can be met
     # by another commit ground out while the person reads); the list shows it short.
     Scenario: a waiting push is listed by its short commit, and forwarded by its full one

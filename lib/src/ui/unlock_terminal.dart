@@ -70,6 +70,7 @@ Future<TerminalEnd> runInATerminal(
   Future<bool> Function(int code)? finish,
   Future<void> Function()? afterClose,
   ValueChanged<String>? lastLine,
+  ValueChanged<String>? shown,
   bool waitsOnItsProgram = false,
   bool answersForTheWindow = false,
   ValueChanged<String?>? jsonAnswer,
@@ -104,6 +105,7 @@ Future<TerminalEnd> runInATerminal(
       finish: finish,
       afterClose: afterClose,
       lastLine: lastLine,
+      shown: shown,
       answersForTheWindow: answersForTheWindow,
       jsonAnswer: jsonAnswer,
       jsonHolding: jsonHolding,
@@ -207,6 +209,7 @@ class _UnlockTerminal extends StatefulWidget {
     this.finish,
     this.afterClose,
     this.lastLine,
+    this.shown,
     this.answersForTheWindow = false,
     this.jsonAnswer,
     this.jsonHolding = const [],
@@ -242,6 +245,10 @@ class _UnlockTerminal extends StatefulWidget {
 
   /// Told the terminal's last line with text when its command ends, before [finish]: what a failed command said last.
   final ValueChanged<String>? lastLine;
+
+  /// Told all the terminal shows when its command ends, beside [lastLine]: where a refusal's name stands above a line
+  /// that follows it.
+  final ValueChanged<String>? shown;
 
   /// Its command ends on a JSON answer meant for this program, taken off the screen once read, unless it is a refusal.
   final bool answersForTheWindow;
@@ -368,12 +375,14 @@ class _UnlockTerminalState extends State<_UnlockTerminal> {
   /// Tells [_UnlockTerminal.lastLine] the terminal's last line with text.
   void _tellLastLine() {
     final told = widget.lastLine;
-    if (told == null) return;
+    if (told == null && widget.shown == null) return;
     final term = _session.terminal;
     final shown = copiedText(
       term,
       BufferRangeLine(CellOffset(0, 0), CellOffset(term.viewWidth - 1, term.buffer.height - 1)),
     );
+    widget.shown?.call(shown);
+    if (told == null) return;
     told(shown.split('\n').map((line) => line.trimRight()).lastWhere((line) => line.isNotEmpty, orElse: () => ''));
   }
 

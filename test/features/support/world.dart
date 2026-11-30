@@ -5000,6 +5000,7 @@ Map<String, dynamic> wire(Task task) => <String, dynamic>{
   'repository': task.repository,
   'workspace': ?task.workspace,
   'place': ?task.place?.toWire(),
+  if (task.noAgent) 'noAgent': true,
   'rights': ?task.rights,
   'readLanded': ?task.readLanded,
   'writeAs': ?task.writeAs,

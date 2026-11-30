@@ -647,7 +647,12 @@ class Task {
     this.buildReader,
     this.buildProblem,
     this.buildsCredential,
+    this.noAgent = false,
   });
+
+  /// Whether it was started without an agent, so only a shell is ever attached to it; false where the machine does not
+  /// say, as every task started before the field existed ran its agent.
+  final bool noAgent;
 
   /// How its agent ended, or null while it has not or the machine does not say.
   final AgentEnded? agentEnded;
@@ -795,6 +800,7 @@ class Task {
     buildsCredential: map['buildsCredential'] is Map<String, dynamic>
         ? MissingCredential.from(map['buildsCredential'] as Map<String, dynamic>)
         : null,
+    noAgent: map['noAgent'] == true,
   );
 }
 
@@ -815,8 +821,11 @@ class RunPlace {
   /// Whether it is the task's own pull request, the one its pushes opened.
   final bool ownPullRequest;
 
+  /// The commit the gate push is at, where the machine says it, as a trial pinned to it is; null where it does not.
+  final String? gatePushCommit;
+
   /// Constructor taking every part; exactly one is meant to be set.
-  const RunPlace({this.gatePush, this.pullRequest, this.ownPullRequest = false});
+  const RunPlace({this.gatePush, this.pullRequest, this.ownPullRequest = false, this.gatePushCommit});
 
   /// Reads one from a reply; null where not exactly one part can be read, since a place guessed is worse than none.
   static RunPlace? from(Map<String, dynamic> map) {
@@ -835,7 +844,15 @@ class RunPlace {
     final own = map['ownPullRequest'] == true;
     final set = [gatePush != null, pullRequest != null, own].where((each) => each).length;
     if (set != 1) return null;
-    return RunPlace(gatePush: gatePush, pullRequest: pullRequest, ownPullRequest: own);
+    final commit = gatePush != null && push is Map<String, dynamic> && push['commit'] is String
+        ? push['commit'] as String
+        : '';
+    return RunPlace(
+      gatePush: gatePush,
+      pullRequest: pullRequest,
+      ownPullRequest: own,
+      gatePushCommit: commit.isEmpty ? null : commit,
+    );
   }
 
   /// The place in words, after "at": a pull request by its repository and number where its address ends in them, so
@@ -856,7 +873,8 @@ class RunPlace {
 
   /// As `Start` takes it.
   Map<String, dynamic> toWire() => <String, dynamic>{
-    if (gatePush case final push?) 'gatePush': <String, dynamic>{'repository': ?push.repository, 'name': push.name},
+    if (gatePush case final push?)
+      'gatePush': <String, dynamic>{'repository': ?push.repository, 'name': push.name, 'commit': ?gatePushCommit},
     'pullRequest': ?pullRequest,
     if (ownPullRequest) 'ownPullRequest': true,
   };
@@ -866,10 +884,11 @@ class RunPlace {
       other is RunPlace &&
       other.gatePush == gatePush &&
       other.pullRequest == pullRequest &&
-      other.ownPullRequest == ownPullRequest;
+      other.ownPullRequest == ownPullRequest &&
+      other.gatePushCommit == gatePushCommit;
 
   @override
-  int get hashCode => Object.hash(gatePush, pullRequest, ownPullRequest);
+  int get hashCode => Object.hash(gatePush, pullRequest, ownPullRequest, gatePushCommit);
 }
 
 /// The parts of a start an order names: its workspace, its equipment and its rights, handed to `Start` as they are.

@@ -12,6 +12,7 @@ import 'package:porelo_planning/porelo_planning.dart' show PlanningPutAway;
 import 'desk.dart';
 import 'host_protocol.dart';
 import 'machines.dart';
+import 'push_trial.dart' show trialCommandRefused;
 import 'window_log.dart' show LogLevel;
 
 bool _sameStored(Object? left, Object? right) {
@@ -962,6 +963,23 @@ class Settings extends ChangeNotifier {
         }
       }
     }
+    _trialCommands.clear();
+    if (stored['trialCommands'] case final List<dynamic> trials) {
+      for (final value in trials) {
+        if (value
+            case {
+              'machine': final String machine,
+              'project': final String project,
+              'command': final List<dynamic> command,
+            }
+            when command.isNotEmpty && command.every((each) => each is String)) {
+          final words = command.cast<String>();
+          if (_validTrial(machine, project, words)) {
+            _trialCommands[(machine, project)] = List<String>.unmodifiable(words);
+          }
+        }
+      }
+    }
     _readPlanningOffers(stored);
     if (draft is Map) _setupDraft = <String, Object?>{for (final e in draft.entries) '${e.key}': e.value};
     final folders = stored['tresorFolders'];
@@ -1128,6 +1146,32 @@ class Settings extends ChangeNotifier {
     _forwardedBranches[(machine, project, repository, task)] = branch;
     await _write();
   }
+
+  final _trialCommands = <(String, String), List<String>>{};
+
+  /// The command a person runs in a waiting push's trial container on [machine] for [project], one argument per
+  /// element; null where none is kept. Never a shell line: each element is one argument, whatever it holds.
+  List<String>? trialCommand(String machine, String project) => _trialCommands[(machine, project)];
+
+  /// Keeps [command] as the trial command for [machine] and [project], or forgets it where it is null or empty.
+  Future<void> setTrialCommand(String machine, String project, List<String>? command) async {
+    if (!_validTrial(machine, project, command ?? const <String>[])) {
+      throw ArgumentError('A machine, project and arguments without a control character are required.');
+    }
+    if (command == null || command.isEmpty) {
+      if (_trialCommands.remove((machine, project)) == null) return;
+    } else {
+      _trialCommands[(machine, project)] = List<String>.unmodifiable(command);
+    }
+    notifyListeners();
+    await _write();
+  }
+
+  static bool _validTrial(String machine, String project, List<String> command) =>
+      [machine, project].every((value) => value.trim().isNotEmpty && !value.contains('\x00')) &&
+      command.every((each) => each.isNotEmpty) &&
+      // A control character acts on the shell's line as a key, inside quotes too.
+      trialCommandRefused(command) == null;
 
   static bool _validForward(String machine, String project, String repository, String task, String branch) =>
       [machine, project, task, branch].every((value) => value.trim().isNotEmpty && !value.contains('\x00')) &&
@@ -2010,6 +2054,10 @@ class Settings extends ChangeNotifier {
     'forwardedBranches': [
       for (final MapEntry(key: (machine, project, repository, task), value: branch) in _forwardedBranches.entries)
         {'machine': machine, 'project': project, 'repository': repository, 'task': task, 'branch': branch},
+    ],
+    'trialCommands': [
+      for (final MapEntry(key: (machine, project), value: command) in _trialCommands.entries)
+        {'machine': machine, 'project': project, 'command': command},
     ],
     ..._storedPlanningOffers,
     'setupDraft': _setupDraft,

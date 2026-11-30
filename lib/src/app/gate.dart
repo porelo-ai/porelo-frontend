@@ -8,6 +8,7 @@ import 'package:porelo_host/porelo_host.dart' show quoteForAShell;
 import 'diff.dart';
 import 'fleet_backend.dart';
 import 'hand_in.dart' show HandingIn;
+import 'push_trial.dart' show PushTrial;
 import 'shown_text.dart' show endUnkeptSaid;
 
 /// A push that left the list of waiting ones because a task holding the right to reject rejected it, with who and when.
@@ -124,6 +125,27 @@ class Gate extends ChangeNotifier {
 
   /// The push being looked at, or null.
   PendingPush? looking;
+
+  /// The trial containers started from this window, by machine, project and push id: kept past the review and the
+  /// project they were started from, since a container stays until it is removed.
+  final Map<(String, String, String), PushTrial> _trials = <(String, String, String), PushTrial>{};
+
+  /// The trial standing for the push [push] (its id) of [project] on [machine]; null where none does.
+  PushTrial? trialOf(String machine, String project, String push) => _trials[(machine, project, push)];
+
+  /// Keeps [trial] as the one standing for its push.
+  void keepTrial(PushTrial trial) {
+    _trials[(trial.machine, trial.project, trial.push)] = trial;
+    notifyListeners();
+  }
+
+  /// Forgets [trial], once it is removed; a later trial of the same push stays.
+  void forgetTrial(PushTrial trial) {
+    final key = (trial.machine, trial.project, trial.push);
+    if (!identical(_trials[key], trial)) return;
+    _trials.remove(key);
+    notifyListeners();
+  }
 
   /// Its diff as far as it is read: the gate's first page, and each page read since, joined.
   String diff = '';
@@ -629,6 +651,18 @@ class Gate extends ChangeNotifier {
     diffNext = null;
     diffStopped = why;
     problem = 'The rest of the diff was not read: $why';
+  }
+
+  /// The push looked at moved since its review was read, as a call other than the review's said: what waits is read
+  /// again from the gate's list and its review from the top, and the person is told.
+  Future<void> movedSinceItsReview(FleetBackend backend) async {
+    final push = looking;
+    final read = _read;
+    if (push == null) return;
+    if (read == null) return look(backend, push);
+    final round = _round;
+    final looks = _looks;
+    await _readAgainAfterAMove(backend, read, () => round == _round && looks == _looks);
   }
 
   /// The push moved since its review was read: what waits is read again from the gate's list and its review

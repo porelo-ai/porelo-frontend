@@ -36,7 +36,9 @@ from `List` by the container, and refuses to answer a start whose container the 
 
 No field on `PendingPush` or `ReviewFile` yet. A push waiting at the gate is decided better when its page shows how
 far its source is trusted (`E0`, `E1`, `I1`, `A`), its highest risk class (`C0`-`C3`) and each file's class; the daemon
-derives neither yet, so the review keeps git's diff and the machine's rank of each file.
+derives neither yet, so the review keeps git's diff and the machine's rank of each file. The window already reads
+`PendingPush.sourceLevel` and `riskClass` as optional, and the trial container's dialog shows each absent or unknown
+word as `unknown`, under its warning, since what is not said is never taken as trusted or harmless.
 
 The window reads `PendingPush.sourceLevel: ?string` (`E0`, `E1`, `I1`, `A` or `unknown`) and `PendingPush.riskClass:
 ?string` (`C0`-`C3`) already, the names to come in `35-gate.varlink`. Until the daemon sends them, every push shows
