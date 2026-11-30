@@ -430,7 +430,9 @@ void main() {
   test('Connect on Windows lists the host with no local socket, its daemon reached through the relay', () async {
     final before = desk;
     final started = <List<String>>[];
-    final environment = {'SystemRoot': r'C:\Windows', 'APPDATA': folder.path};
+    // APPDATA is a folder inside the test's own: Windows' backslashes are plain name characters on Linux, so the
+    // files stay in the test's folder and its tear-down removes them.
+    final environment = {'SystemRoot': r'C:\Windows', 'APPDATA': path.join(folder.path, 'AppData')};
     desk = Desk.of('windows', environment);
     addTearDown(() => desk = before);
     final tunnels = Tunnels(
@@ -483,6 +485,8 @@ void main() {
     expect(machine.relay?.command, containsAllInOrder(['-F', machine.sshConfig]));
     expect(started, [machine.relay?.command], reason: 'the daemon was asked through the relay, and nothing else ran');
     expect(File(machine.sshConfig).readAsStringSync(), contains('203.0.113.7'), reason: 'the relay reads it');
+    // Harm: the card's files, named by Windows' separator, land beside the test's folder and outlive its removal.
+    expect(path.isWithin(folder.path, machine.sshConfig), isTrue, reason: machine.sshConfig);
   });
 
   // Harm: *Open its forge* opens a forwarded address that no longer leads anywhere, or never one at all.
