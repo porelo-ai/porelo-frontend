@@ -195,6 +195,13 @@ abstract interface class StartedItsPlanner {
   String? get startedProgram;
 }
 
+/// A planner the window tells that a project is gone, so it neither polls it nor opens it again when it starts.
+abstract interface class ForgetsProjects {
+  /// Removes [project] from the planner the window reaches; answers null where it was removed or no planner is
+  /// installed, and otherwise what the person should know of it, in words.
+  Future<String?> forgetProject(String project);
+}
+
 /// A planner the window starts only when the person asks, as on Windows.
 abstract interface class StartsWhenAsked {
   /// Whether the planning place offers to start the planner now.
@@ -245,7 +252,8 @@ class LocalPlanner extends ChangeNotifier
         NamesItsLog,
         TakesTheLogLevel,
         NamesItsBuild,
-        StartedItsPlanner {
+        StartedItsPlanner,
+        ForgetsProjects {
   /// Takes the projects the window knows and their repositories; [runtimeDirectory] is the one the planner writes its
   /// address under, `XDG_RUNTIME_DIR` when null and none on Windows, and [candidates] where the planner may be, in the
   /// order they are tried.
@@ -976,6 +984,29 @@ class LocalPlanner extends ChangeNotifier
 
   @override
   String? get currentProvider => _source == null ? null : name;
+
+  @override
+  Future<String?> forgetProject(String project) async {
+    final source = _source;
+    if (source == null) {
+      // Only an installed service's planner can keep the project; without the package, and on Windows, where no
+      // service is read, there is none to keep it.
+      if (_serviceState == null || _serviceState is PlannerServiceMissing) return null;
+      return 'The planner was not reached, so it may still keep the planning of $project and open it again when it '
+          'starts.';
+    }
+    try {
+      await source.deleteProject(project);
+      return null;
+    } on PlanningRefusal catch (refusal) {
+      if (refusal.name == 'WorkRecordUnavailable') {
+        return 'The planner no longer plans $project; a save of its planning had not ended and goes on alone.';
+      }
+      return 'The planner did not let go of $project: ${refusal.description}';
+    } on Object catch (error) {
+      return 'The planner could not be told that $project is gone: $error';
+    }
+  }
 
   @override
   String? get chosenProject => _chosen?.call();

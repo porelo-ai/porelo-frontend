@@ -541,6 +541,10 @@ The wizard asks one question per page, and a page opens only once the one before
   open. The planner reads the board again by itself.
 - **A project is told to the planner by its own repository's upstream** as a watched machine lists it, a remote clone
   URL before a local path; where no machine names one, the board says so in words.
+- **A project the person removes is removed from the planner too** (`deleteProject`), so it neither polls it nor opens
+  it again when it starts: one the organization removes, and one removed from a machine where no other watched machine
+  lists it. Where an installed planner does not answer, or a save of it goes on alone, the status line says so; a
+  project a watched machine still lists is told to the planner again when its planning is next read.
 
 ### Task reports and recovery
 

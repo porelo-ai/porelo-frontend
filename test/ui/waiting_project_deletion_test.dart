@@ -64,6 +64,7 @@ void main() {
         (project: project, preview: false, force: false),
       ], reason: 'only explicit confirmation may remove the chosen project');
       expect(World.elsewhere.deletions, isEmpty, reason: 'the other machine must receive no deletion call');
+      expect(World.planningForgot, isEmpty, reason: 'the other machine still lists it, so it is still planned');
       await tester.tap(find.widgetWithText(FilledButton, 'Right'));
       await World.settle(tester);
     }

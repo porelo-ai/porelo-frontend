@@ -28,6 +28,7 @@ class _Planner {
       (request) => signing.serve(request, (method, path, body) async {
         calls.add((method, path, body));
         if (method == 'PUT') return (HttpStatus.noContent, '');
+        if (method == 'DELETE') return deleted;
         return (
           HttpStatus.ok,
           jsonEncode(
@@ -55,6 +56,9 @@ class _Planner {
 
   /// Each call it took, signed under its token: its method, its path and its body.
   final calls = <(String, String, String)>[];
+
+  /// What it answers a removal of a project: removed, unless a test sets a refusal.
+  (int, String) deleted = (HttpStatus.noContent, '');
 
   /// Writes the address file as the planner does: owner-only, in an owner-only directory, in one step.
   Future<void> announce(
@@ -471,6 +475,49 @@ void main() {
   Project own(String name, String upstream) => project(name, [
     {'name': name, 'own': true, 'upstream': upstream},
   ]);
+
+  // Harm: a project the person removed is polled on, and opened again at the planner's next start.
+  test('a project the window forgets is removed from the planner, and a save going on alone is said', () async {
+    final running = await planner();
+    await running.announce(runtime.path);
+    final local = client();
+    await local.reach();
+
+    expect(await local.forgetProject('demo'), isNull);
+    expect(running.calls.where((call) => call.$1 == 'DELETE').map((call) => call.$2), ['/projects/demo']);
+
+    running.deleted = (
+      HttpStatus.serviceUnavailable,
+      jsonEncode({
+        'type': 'urn:porelo-planner:WorkRecordUnavailable',
+        'title': 'WorkRecordUnavailable',
+        'status': HttpStatus.serviceUnavailable,
+        'detail': 'A save of demo did not end in time.',
+        'parameters': {'project': 'demo'},
+      }),
+    );
+    expect(
+      await local.forgetProject('demo'),
+      'The planner no longer plans demo; a save of its planning had not ended and goes on alone.',
+    );
+  });
+
+  // Harm: a removal is taken for done where no planner heard it, and the planner opens the project again at its start.
+  test(
+    'where no planner is reached, forgetting a project says it is still kept, unless no planner is installed',
+    () async {
+      final idle = client(service: service(stopped));
+      await idle.reach();
+      expect(
+        await idle.forgetProject('demo'),
+        'The planner was not reached, so it may still keep the planning of demo and open it again when it starts.',
+      );
+
+      final none = client(service: service(missing));
+      await none.reach();
+      expect(await none.forgetProject('demo'), isNull);
+    },
+  );
 
   // Harm: the planner is told another repository than the project's own, or a project of another name.
   test('a project is told with its own repository\'s upstream, and refused in words where no machine names one', () {

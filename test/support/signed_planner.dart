@@ -65,7 +65,8 @@ class SignedPlanner {
       ..add(_field(sha256.convert(bytes).bytes));
     response
       ..statusCode = status
-      ..headers.contentType = ContentType.json
+      // A refusal comes as a problem, as the planner sends it.
+      ..headers.contentType = status >= 400 ? ContentType('application', 'problem+json') : ContentType.json
       ..headers.set('porelo-answer', 'porelo-planner-answer-1;s=${_base64(_mac(token, form.takeBytes()))}')
       ..add(bytes);
     await response.close();

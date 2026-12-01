@@ -26,9 +26,11 @@ import './step/is_not_marked_as_added_by_the_repository.dart';
 import './step/egress_was_asked_about_the_repository.dart';
 import './step/i_ask_to_remove_this_project.dart';
 import './step/nothing_was_removed.dart';
+import './step/the_planner_was_told_nothing_is_gone.dart';
 import './step/i_agree_to_remove_it.dart';
 import './step/it_was_removed_for.dart';
 import './step/nothing_was_forced.dart';
+import './step/the_planner_was_told_is_gone.dart';
 import './step/removing_it_will_refuse_because.dart';
 import './step/it_was_forced.dart';
 import './step/the_command_is_offered.dart';
@@ -104,6 +106,7 @@ void main() {
       await iAskToRemoveThisProject(tester);
       await itSays(tester, 'This removes checkout');
       await nothingWasRemoved(tester);
+      await thePlannerWasToldNothingIsGone(tester);
     }, tags: ['linux']);
     testWidgets('''the repository is said to be untouched''', (tester) async {
       await bddSetUp(tester);
@@ -117,6 +120,7 @@ void main() {
       await itWasRemovedFor(tester, 'checkout');
       await itSays(tester, 'no longer on this machine');
       await nothingWasForced(tester);
+      await thePlannerWasToldIsGone(tester, 'checkout');
     }, tags: ['linux']);
     testWidgets('''commits nobody reviewed stop it, and say where they exist''', (tester) async {
       await bddSetUp(tester);

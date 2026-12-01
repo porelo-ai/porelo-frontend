@@ -59,6 +59,7 @@ Feature: What a project may reach, and removing one
         When I ask to remove this project
         Then it says {'This removes checkout'}
         And nothing was removed
+        And the planner was told nothing is gone
 
     # The project is its repository, which is not on this machine. A confirmation that did not say so
     # would read as deleting the project itself.
@@ -74,6 +75,7 @@ Feature: What a project may reach, and removing one
         Then it was removed for {'checkout'}
         And it says {'no longer on this machine'}
         And nothing was forced
+        And the planner was told {'checkout'} is gone
 
     @linux
     Scenario: commits nobody reviewed stop it, and say where they exist

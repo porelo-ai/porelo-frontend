@@ -56,6 +56,7 @@ import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/identity.dart' show IdentityModel;
 import 'package:porelo_frontend/src/ui/porelo_app.dart';
 import 'package:porelo_frontend/src/app/embedded_planning.dart';
+import 'package:porelo_frontend/src/app/planner.dart' show ForgetsProjects;
 import 'package:porelo_frontend/src/app/window_task_starts.dart';
 import 'package:porelo_frontend/src/app/window_task_reports.dart';
 
@@ -2088,6 +2089,13 @@ class FakeBackend implements FleetBackend, SetsUpRooms {
     if (refusal != null) throw refusal;
     deletions.add((project: project, preview: dryRun == true, force: force == true));
     final refused = deletionAnswers.canBeForced && force != true;
+    // A project removed is no longer listed, as Porelo lists it.
+    if (dryRun != true && !refused) {
+      theProjectsItHas = [
+        for (final each in theProjectsItHas)
+          if (each.name != project) each,
+      ];
+    }
     return Deletion(
       outcome: dryRun == true
           ? DeleteOutcome.previewed
@@ -3593,7 +3601,8 @@ class World {
   /// The window starts and reports as it does with the planner: its Start of an order is the stand-in's start, and the
   /// reports go to the stand-in of the provider that gave the offer.
   static EmbeddedPlanning planningOf(Machines machines) {
-    final client = MockPlanningClient(
+    planningForgot.clear();
+    final client = _ForgettingPlanningClient(
       () => [
         // A machine listed and not watched yet, as while it reconnects, serves no planning.
         for (final machine in machines.all)
@@ -3631,6 +3640,9 @@ class World {
 
   /// The window's Start of planned tasks the last [planningOf] made, which the planning screen's start hook presses.
   static WindowTaskStarts? planningStarts;
+
+  /// The projects the window told the planning of the last [planningOf] are gone, in the order told.
+  static final planningForgot = <String>[];
 
   /// What the window answered when it was asked to close, once it has.
   static Future<Object?>? closing;
@@ -5289,5 +5301,16 @@ class FakeWorkspace implements ProjectWorkspace {
       onTheForge = written;
     }
     return 'c0ffee${commits.length}';
+  }
+}
+
+/// The stand-in planning, which hears from the window which projects are gone, as the planner does.
+class _ForgettingPlanningClient extends MockPlanningClient implements ForgetsProjects {
+  _ForgettingPlanningClient(super.providers, {super.changes, super.currentProvider, super.chosenProject});
+
+  @override
+  Future<String?> forgetProject(String project) async {
+    World.planningForgot.add(project);
+    return null;
   }
 }

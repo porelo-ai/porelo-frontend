@@ -94,12 +94,14 @@ import '../app/settings.dart';
 import '../app/shell_model.dart';
 import '../app/planner.dart'
     show
+        ForgetsProjects,
         NamesItsLog,
         OffersThePlannerService,
         PlanningReach,
         StartedItsPlanner,
         StartsWhenAsked,
         TakesTheLogLevel,
+        plannedProjects,
         plannerServiceStartWords;
 import '../app/planner_service.dart';
 import '../app/planner_build.dart';
@@ -684,6 +686,10 @@ class _ShellState extends State<Shell> {
     _organization?.afterWrite = (change, input) {
       if (change == OrganizationChange.createOrganization && input['address'] != null) {
         unawaited(_forges.enterForgeOf(input['address']!));
+      }
+      // A project the organization no longer has is planned nowhere.
+      if (change == OrganizationChange.removeProject && input['project'] != null) {
+        unawaited(_plannerForgets(input['project']!));
       }
     };
     _homeservers.addListener(_homeserversChanged);
@@ -1769,8 +1775,19 @@ class _ShellState extends State<Shell> {
     final said = widget.deleting.words;
     if (said.isNotEmpty) fleet.say(said);
     if (widget.deleting.removed) {
+      final project = widget.deleting.project;
       _organization?.readAnswersAgain();
       await fleet.refresh();
+      // The planner keeps planning a project another watched machine still lists.
+      if (project != null && !plannedProjects(widget.machines).contains(project)) await _plannerForgets(project);
+    }
+  }
+
+  /// Tells the planner [project] is gone, and says in the status line what the person should know of it.
+  Future<void> _plannerForgets(String project) async {
+    if (widget.planning?.client case final ForgetsProjects planner) {
+      final said = await planner.forgetProject(project);
+      if (said != null && mounted) _say(said);
     }
   }
 
