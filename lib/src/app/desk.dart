@@ -72,6 +72,9 @@ abstract class Desk {
   /// Where the interface keeps working folders and other data of its own.
   String get data;
 
+  /// Where the interface keeps copies it can fetch again, the drafts a task showed among them.
+  String get cache;
+
   /// Joins [parts] with this system's separator.
   String join(List<String> parts) => parts.join(isWindows ? r'\' : '/');
 
@@ -164,6 +167,9 @@ class LinuxDesk extends Desk {
   String get data => '${_set('XDG_DATA_HOME') ?? '$_home/.local/share'}/porelo-frontend';
 
   @override
+  String get cache => '${_set('XDG_CACHE_HOME') ?? '$_home/.cache'}/porelo';
+
+  @override
   List<String> privateCommand(String path, {bool directory = false}) => <String>[
     'chmod',
     directory ? '700' : '600',
@@ -199,6 +205,9 @@ class WindowsDesk extends Desk {
 
   @override
   String get data => '$_local\\porelo-frontend';
+
+  @override
+  String get cache => '$_local\\porelo\\cache';
 
   /// The profile's folders are the user's already. Inheritance is cut and the user alone is
   /// granted the file, so a file copied or moved elsewhere keeps to its owner too.

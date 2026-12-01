@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
 
@@ -170,6 +171,9 @@ method Start(
     });
     daemon.method('Remove', _remove);
     daemon.method('Reports', _reports);
+    // pushes, not stream: Shown follows a task's drafts until its reader leaves, also after the task is removed.
+    daemon.pushes('Shown', _shownWatch);
+    daemon.method('ShownContent', _shownContent);
     daemon.method('Panic', _panic);
     daemon.method('RemoveProject', _deleteProject);
     daemon.method('RefreshTask', _refreshTask);
@@ -386,6 +390,115 @@ method Start(
     _changes.add(<String, dynamic>{'tasks': _listing});
   }
 
+  /// The task in [container] shows [bytes] as a draft of [kind], as its agent does with `Show`, and every open `Shown`
+  /// of it is told. [sha256] and [size] stand in for what the machine names where a test makes them differ from the
+  /// bytes. Driven by a test alone.
+  int show(
+    String container,
+    String kind,
+    List<int> bytes, {
+    String name = '',
+    int? width,
+    int? height,
+    String? sha256,
+    int? size,
+  }) {
+    final kept = _shown.putIfAbsent(container, () => <Map<String, dynamic>>[]);
+    final number = (_drafted[container] ?? 0) + 1;
+    _drafted[container] = number;
+    _draftBytes['$container/$number'] = Uint8List.fromList(bytes);
+    final draft = <String, dynamic>{
+      'number': number,
+      'at': DateTime.now().toUtc().toIso8601String(),
+      'kind': kind,
+      'size': size ?? bytes.length,
+      'sha256': sha256 ?? crypto.sha256.convert(bytes).toString(),
+      'width': ?width,
+      'height': ?height,
+      'name': name,
+    };
+    kept.add(draft);
+    _shownChanges.add((
+      container,
+      <String, dynamic>{
+        'drafts': <Map<String, dynamic>>[draft],
+      },
+    ));
+    return number;
+  }
+
+  /// Pushes draft [number] of [container] out, as the bound does, and every open `Shown` of it is told.
+  void dropDraft(String container, int number) {
+    final kept = _shown[container];
+    final draft = kept?.where((draft) => draft['number'] == number).firstOrNull;
+    if (kept == null || draft == null) return;
+    kept.remove(draft);
+    _draftBytes.remove('$container/$number');
+    _shownChanges.add((
+      container,
+      <String, dynamic>{
+        'drafts': <Map<String, dynamic>>[
+          <String, dynamic>{...draft, 'dropped': true},
+        ],
+      },
+    ));
+  }
+
+  /// Refuses a task name that is no task's, as the machine does; one never seen simply has no drafts, and a removed
+  /// task's drafts stay.
+  String _draftsTask(Object? name) => name is String && name.isNotEmpty
+      ? name
+      : throw const MockRefusal('org.varlink.service.InvalidParameter', <String, dynamic>{'parameter': 'task'});
+
+  /// The drafts each task keeps, by its name, oldest first.
+  final _shown = <String, List<Map<String, dynamic>>>{};
+
+  /// The last number each task's drafts reached, so a dropped one's number is never given again.
+  final _drafted = <String, int>{};
+
+  /// Each kept draft's bytes, by `<task>/<number>`.
+  final _draftBytes = <String, Uint8List>{};
+
+  /// Each `Shown` change, by its task.
+  final _shownChanges = StreamController<(String, Map<String, dynamic>)>.broadcast();
+
+  /// How many bytes one `ShownContent` answer holds; a real daemon gives at most 256 KiB.
+  int shownPiece = 256 * 1024;
+
+  /// The `ShownContent` calls answered, as `<task>/<number>@<offset>`, so a test sees what was read.
+  final shownContentRead = <String>[];
+
+  Stream<Map<String, dynamic>> _shownWatch(Map<String, dynamic> parameters) async* {
+    final name = _draftsTask(parameters['task']);
+    // Listened to before the kept ones are sent, so nothing shown meanwhile is lost.
+    final changes = StreamIterator(_shownChanges.stream.where((change) => change.$1 == name));
+    try {
+      yield <String, dynamic>{'drafts': List<Map<String, dynamic>>.of(_shown[name] ?? const <Map<String, dynamic>>[])};
+      while (await changes.moveNext()) {
+        yield changes.current.$2;
+      }
+    } finally {
+      await changes.cancel();
+    }
+  }
+
+  Map<String, dynamic> _shownContent(Map<String, dynamic> parameters) {
+    final name = _draftsTask(parameters['task']);
+    final number = parameters['number'];
+    final offset = parameters['offset'];
+    final bytes = _draftBytes['$name/$number'];
+    if (bytes == null) {
+      throw MockRefusal('org.fuin.porelo.Tasks1.NoSuchDraft', <String, dynamic>{'task': name, 'number': number});
+    }
+    final from = offset is int && offset >= 0 ? offset : 0;
+    shownContentRead.add('$name/$number@$from');
+    final to = from + shownPiece < bytes.length ? from + shownPiece : bytes.length;
+    return <String, dynamic>{
+      'data': base64.encode(from < bytes.length ? bytes.sublist(from, to) : const <int>[]),
+      'more': to < bytes.length,
+    };
+  }
+
   /// The reports each task made, by its name, oldest first.
   final _reported = <String, List<Map<String, dynamic>>>{};
 
@@ -419,6 +532,7 @@ method Start(
     await _changes.close();
     await _asking.close();
     await _pullRequestChanges.close();
+    await _shownChanges.close();
   }
 
   /// The logs this machine has.

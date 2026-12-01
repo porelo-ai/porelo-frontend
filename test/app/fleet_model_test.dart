@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
@@ -68,6 +69,12 @@ class _Wedged implements FleetBackend {
 
   @override
   Future<TaskReports> taskReports(String task, {int? after}) => throw UnimplementedError();
+
+  @override
+  Stream<ShownChange> shown(String task) => throw UnimplementedError();
+
+  @override
+  Future<Uint8List> shownContent(String task, ShownDraft draft) => throw UnimplementedError();
 
   @override
   Future<String?> whyNoDiscussion() => throw UnimplementedError();
@@ -597,6 +604,12 @@ class _Machine implements FleetBackend {
 
   @override
   Future<TaskReports> taskReports(String task, {int? after}) => throw UnimplementedError();
+
+  @override
+  Stream<ShownChange> shown(String task) => throw UnimplementedError();
+
+  @override
+  Future<Uint8List> shownContent(String task, ShownDraft draft) => throw UnimplementedError();
 
   @override
   Future<String?> whyNoDiscussion() => throw UnimplementedError();

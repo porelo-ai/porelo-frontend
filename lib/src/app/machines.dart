@@ -4,6 +4,7 @@ import 'package:porelo_host/porelo_host.dart'
 import 'connection_trial.dart';
 import 'connections.dart';
 import 'desk.dart';
+import 'drafts.dart' show removeDraftCopies;
 
 import 'dart:async';
 import 'dart:io';
@@ -1057,7 +1058,10 @@ class Machines extends ChangeNotifier {
       noProject: machine.serverOnly,
       machine: machine.name,
       retryAfter: _retryAfter,
-      onRemoved: (task) => unawaited(_settings.forgetRemovedTask(machine.name, task)),
+      onRemoved: (task) {
+        unawaited(_settings.forgetRemovedTask(machine.name, task));
+        removeDraftCopies(machine.name, task);
+      },
       mayPrepareOnItsOwn: () {
         final relay = _relaysBySsh(machine);
         if (machine.hostCard == null && !relay) return null;

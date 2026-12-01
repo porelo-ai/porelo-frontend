@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../app/builds.dart';
+import '../app/fleet_backend.dart';
 import '../app/hand_in.dart';
 import '../app/task_parts.dart';
 import '../app/work_held.dart';
 import 'how_long.dart';
 import 'missing_credentials_view.dart';
 import 'page_explanation.dart';
+import 'task_drafts_view.dart';
 import 'tokens.dart';
 
 /// The heading over a pane, so a pane is identifiable when it is the only one on screen.
@@ -90,11 +92,15 @@ class WorkDetail extends StatelessWidget {
     this.machine = '',
     this.onStoreTheBuildsCredential,
     this.role,
+    this.backend,
     super.key,
   });
 
   /// The name of the machine it runs on, as the window shows it.
   final String machine;
+
+  /// The connection to [machine], which lists the drafts the task showed; null where this window has none.
+  final FleetBackend? backend;
 
   /// The role its planner started it in, by the name its project gave that role, as this window kept it with the
   /// planner's offer; null for work no planner ordered here. **Never read from the machine**, which knows no role.
@@ -224,6 +230,14 @@ class WorkDetail extends StatelessWidget {
                 ),
               if (handIns?.lines(task.name) case final lines? when lines.isNotEmpty)
                 _Field(key: const Key('hand-in-record'), name: 'Hand-in record', value: lines.join('\n')),
+              // Its own for each machine and task: a draft of one is never listed as another's.
+              if (backend case final backend?)
+                TaskDraftsView(
+                  key: ValueKey<(String, String)>((machine, task.name)),
+                  backend: backend,
+                  machine: machine,
+                  task: task.name,
+                ),
               if (task.takenDownByARestart) _Field(name: 'Why it is down', value: task.startDetail),
               // By name and destination, as the machine keeps them: never a token.
               if (task.credentials.isNotEmpty)

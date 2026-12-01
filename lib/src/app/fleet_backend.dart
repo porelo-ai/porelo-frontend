@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' show sha256;
 
@@ -340,6 +341,12 @@ abstract class FleetBackend {
 
   /// The reports [task] made after the one numbered [after]; see [PoreloClient.reports].
   Future<TaskReports> taskReports(String task, {int? after});
+
+  /// The drafts [task] showed its person, as they come; see [PoreloClient.shown].
+  Stream<ShownChange> shown(String task);
+
+  /// [draft]'s bytes, checked against what `Shown` named; see [PoreloClient.shownContent].
+  Future<Uint8List> shownContent(String task, ShownDraft draft);
 
   /// Sets or clears the caption a task reads by. **Nothing about its identity moves.**
   Future<Labelled> labelTask(String task, {String? label});
@@ -1133,6 +1140,12 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms {
 
   @override
   Future<TaskReports> taskReports(String task, {int? after}) => _opened().reports(task, after: after);
+
+  @override
+  Stream<ShownChange> shown(String task) => _opened().shown(task);
+
+  @override
+  Future<Uint8List> shownContent(String task, ShownDraft draft) => _opened().shownContent(task, draft);
 
   /// Follows a start to its final reply, certifying what it asks, and answers that reply with what it printed.
   ///

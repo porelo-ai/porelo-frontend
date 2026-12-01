@@ -257,6 +257,20 @@ unchanged:
 - A refusal, a missing method included, is said, never shown as no reports; an answer whose numbers are out of order,
   past `last` or at or before `after`, or `more` with no report, is the machine's fault
 
+### A task's drafts
+
+- `Shown(task)` is followed while the task's page is open, one watch per page: its first answer's `drafts` is every
+  draft the machine keeps, each later answer what changed, a pushed-out draft again with `dropped`. A task's drafts
+  outlive the task, and a task that showed nothing lists none.
+- `ShownContent(task, number, offset)` is read from offset 0 in pieces until `more` is false, once per draft, for its
+  preview or its opening; more bytes than `size`, fewer, or another SHA-256 than `Shown` named open nothing, and the
+  row says why.
+- `name` is display text only. A copy is written as `<task>-<number>.<kind>` under the cache folder's
+  `porelo/drafts/<machine>/<task>/`, folders `0700`, files `0600`, and goes when the window removes the task. An SVG is
+  drawn by the window itself, refused where it holds anything active or any reference outside the file, and opened as
+  a PNG the window rendered from it, never as the SVG.
+- A machine without `Shown` shows no Drafts section.
+
 ### Builds of a push
 
 - `Task.builds`, `buildReader`, `buildProblem`, `buildsCredential` (no method: `Watch` carries them)

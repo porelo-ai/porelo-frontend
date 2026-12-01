@@ -1454,6 +1454,120 @@ class TaskReports {
   final bool more;
 }
 
+/// The kinds of picture Porelo keeps a task's drafts as; a kind outside them is shown by its name and never opened.
+const draftKinds = {'png', 'jpeg', 'webp', 'gif', 'svg'};
+
+/// The most bytes one draft may have, as Porelo bounds `limits.shown_bytes`: a draft said to be larger is not read.
+const mostDraftBytes = 32 * 1024 * 1024;
+
+/// One picture a task showed its person, as `Shown` names it. **Porelo's copy, by Porelo's number**: [name] is the
+/// task's own words, display text only, and never a file name or a link.
+class ShownDraft {
+  /// Constructor taking every field.
+  const ShownDraft({
+    required this.number,
+    required this.kind,
+    required this.size,
+    required this.sha256,
+    this.at = '',
+    this.width,
+    this.height,
+    this.name = '',
+    this.dropped = false,
+  });
+
+  /// Reads one `Shown` answer, refusing one without its number, kind, size and digest rather than listing a draft
+  /// nobody could check.
+  factory ShownDraft.from(Map<String, dynamic> map) {
+    if (map
+        case {
+          'number': final int number,
+          'kind': final String kind,
+          'size': final int size,
+          'sha256': final String sha256,
+        }
+        when number > 0 && size >= 0 && _sha256.hasMatch(sha256)) {
+      int? positive(String field) => switch (map[field]) {
+        final int value when value > 0 => value,
+        _ => null,
+      };
+      return ShownDraft(
+        number: number,
+        kind: kind,
+        size: size,
+        sha256: sha256.toLowerCase(),
+        at: map['at'] is String ? map['at'] as String : '',
+        width: positive('width'),
+        height: positive('height'),
+        name: map['name'] is String ? map['name'] as String : '',
+        dropped: map['dropped'] == true,
+      );
+    }
+    throw const FormatException('Shown answered a draft without its number, kind, size and sha256');
+  }
+
+  static final _sha256 = RegExp(r'^[0-9a-fA-F]{64}$');
+
+  /// The task's own sequence, 1, 2, ...; never reused.
+  final int number;
+
+  /// png, jpeg, webp, gif or svg, as Porelo checked the bytes; another is passed on as the machine named it.
+  final String kind;
+
+  /// Its size in bytes.
+  final int size;
+
+  /// The SHA-256 of its bytes, lowercase hex: what a copy fetched is checked against.
+  final String sha256;
+
+  /// When the machine kept it, ISO-8601 UTC; empty where it did not say.
+  final String at;
+
+  /// Its width in pixels, where the machine knows it.
+  final int? width;
+
+  /// Its height in pixels, where the machine knows it.
+  final int? height;
+
+  /// The name the task gave it, display text only.
+  final String name;
+
+  /// Whether this answer says the draft was pushed out and is gone.
+  final bool dropped;
+
+  /// Whether the window draws and opens this kind.
+  bool get known => draftKinds.contains(kind);
+}
+
+/// One answer of `Shown`: the first holds every draft the machine keeps, oldest first; each later one what changed.
+class ShownChange {
+  /// Constructor taking every field.
+  const ShownChange({required this.drafts, required this.whole});
+
+  /// Reads one `Shown` answer; [whole] says whether it is the first, which holds every kept draft.
+  factory ShownChange.from(Map<String, dynamic> map, {required bool whole}) {
+    if (map case {'drafts': final List<dynamic> drafts}) {
+      return ShownChange(
+        drafts: List<ShownDraft>.unmodifiable(
+          drafts.map(
+            (draft) => draft is Map<String, dynamic>
+                ? ShownDraft.from(draft)
+                : throw const FormatException('Shown answered a draft that is no record'),
+          ),
+        ),
+        whole: whole,
+      );
+    }
+    throw const FormatException('Shown answered without its drafts');
+  }
+
+  /// The drafts this answer names, oldest first.
+  final List<ShownDraft> drafts;
+
+  /// Whether this is the first answer, which holds every draft the machine keeps.
+  final bool whole;
+}
+
 /// How a task's work ended, as Porelo answers it on the task's row: the task's own declaration (`DONE`, or `BLOCKED`
 /// with its reason), else `FAILED` with the run's error.
 ///

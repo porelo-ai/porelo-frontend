@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart' as crypto;
 
 import '../wire/varlink_connection.dart';
 import '../wire/varlink_exception.dart';
@@ -289,6 +292,30 @@ class PullRequestsPagingBroken implements Exception {
 
   @override
   String toString() => 'PullRequestsPagingBroken($project): $what';
+}
+
+/// A draft's bytes as the machine sent them do not match what `Shown` named: [what] says how. Nothing of them is
+/// drawn or opened.
+class DraftDiffers implements Exception {
+  /// Constructor taking what did not match.
+  const DraftDiffers(this.what);
+
+  /// What did not match, in words.
+  final String what;
+
+  @override
+  String toString() => 'DraftDiffers: $what';
+}
+
+/// [read] where it is [draft]'s size and SHA-256, as `Shown` named them; else [DraftDiffers].
+Uint8List checkedDraftBytes(Uint8List read, ShownDraft draft) {
+  if (read.length != draft.size) {
+    throw DraftDiffers('the machine sent ${read.length} bytes of the ${draft.size} it named');
+  }
+  if (crypto.sha256.convert(read).toString() != draft.sha256) {
+    throw const DraftDiffers('its SHA-256 is not the one the machine named');
+  }
+  return read;
 }
 
 /// A reading no longer wanted: its watch was cancelled or ended meanwhile.
@@ -887,6 +914,47 @@ class PoreloClient {
       throw FormatException('Reports answered a report at or before $after');
     }
     return page;
+  }
+
+  /// The drafts [task] showed its person: first every one the machine keeps, then each new one as it comes, and one
+  /// pushed out again with [ShownDraft.dropped].
+  Stream<ShownChange> shown(String task) {
+    var first = true;
+    return _callMore('Shown', {'task': task}).map((reply) {
+      final change = ShownChange.from(reply, whole: first);
+      first = false;
+      return change;
+    });
+  }
+
+  /// [draft]'s bytes, read piece by piece, checked against the size and SHA-256 `Shown` named.
+  ///
+  /// Throws [DraftDiffers] where they do not match, or where the machine sends more than it named: nothing past that
+  /// is read.
+  Future<Uint8List> shownContent(String task, ShownDraft draft) async {
+    if (draft.size > mostDraftBytes) throw DraftDiffers('it is said to be ${draft.size} bytes, more than a draft has');
+    final bytes = BytesBuilder(copy: false);
+    while (true) {
+      final reply = await _call('ShownContent', {'task': task, 'number': draft.number, 'offset': bytes.length});
+      final (data, more) = switch (reply) {
+        {'data': final String data, 'more': final bool more} => (data, more),
+        _ => throw const FormatException('ShownContent answered without its data and more'),
+      };
+      final List<int> piece;
+      try {
+        piece = base64.decode(data);
+      } on FormatException {
+        throw const FormatException('ShownContent answered data that is not base64');
+      }
+      if (bytes.length + piece.length > draft.size) {
+        throw DraftDiffers('the machine sent more than the ${draft.size} bytes it named');
+      }
+      // A piece without bytes that promises more would ask the same offset for ever.
+      if (more && piece.isEmpty) throw const FormatException('ShownContent answered an empty piece with more to come');
+      bytes.add(piece);
+      if (!more) break;
+    }
+    return checkedDraftBytes(bytes.takeBytes(), draft);
   }
 
   /// Every project on the machine.
@@ -2206,7 +2274,7 @@ class PoreloClient {
   static const watches = {'Watch', 'Prompts', 'Talk', 'Authorizations'};
 
   /// The streams without end that follow one thing among many, as many as the window follows.
-  static const follows = {'WatchPullRequests', 'Tail'};
+  static const follows = {'WatchPullRequests', 'Tail', 'Shown'};
 
   /// A stream on a connection of its own; canceled while it still waits for a place, it starts nothing.
   Stream<Map<String, dynamic>> _callMore(String method, [Map<String, dynamic> parameters = const {}]) {

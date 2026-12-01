@@ -822,6 +822,85 @@ class FakeBackend implements FleetBackend, SetsUpRooms {
     );
   }
 
+  @override
+  Stream<ShownChange> shown(String task) {
+    late final StreamController<ShownChange> watch;
+    watch = StreamController<ShownChange>(
+      onListen: () {
+        (shownWatches[task] ??= <StreamController<ShownChange>>[]).add(watch);
+        if (shownRefusal case final refusal?) {
+          watch.addError(refusal);
+          unawaited(watch.close());
+          return;
+        }
+        watch.add(ShownChange(drafts: List<ShownDraft>.of(draftsOf[task] ?? const <ShownDraft>[]), whole: true));
+      },
+      onCancel: () => shownWatches[task]?.remove(watch),
+    );
+    return watch.stream;
+  }
+
+  /// The `Shown` watches open, by task.
+  final shownWatches = <String, List<StreamController<ShownChange>>>{};
+
+  /// The drafts each task keeps, oldest first.
+  final draftsOf = <String, List<ShownDraft>>{};
+
+  /// The last number each task's drafts reached.
+  final draftsNumbered = <String, int>{};
+
+  /// Each draft's bytes as the machine sends them, by `<task>/<number>`.
+  final draftBytes = <String, Uint8List>{};
+
+  /// What `Shown` answers in place of the drafts, where a scenario sets it.
+  Object? shownRefusal;
+
+  /// The drafts whose bytes were asked for, as `<task>/<number>`.
+  final draftsRead = <String>[];
+
+  /// [task] shows [draft] with [bytes], and every open `Shown` of it is told.
+  void showDraft(String task, ShownDraft draft, List<int> bytes) {
+    (draftsOf[task] ??= <ShownDraft>[]).add(draft);
+    draftsNumbered[task] = draft.number;
+    draftBytes['$task/${draft.number}'] = Uint8List.fromList(bytes);
+    for (final watch in List<StreamController<ShownChange>>.of(shownWatches[task] ?? const [])) {
+      watch.add(ShownChange(drafts: <ShownDraft>[draft], whole: false));
+    }
+  }
+
+  /// [task]'s draft [number] is pushed out, and every open `Shown` of it is told.
+  void dropDraft(String task, int number) {
+    final kept = draftsOf[task] ?? <ShownDraft>[];
+    final draft = kept.firstWhere((draft) => draft.number == number);
+    kept.remove(draft);
+    draftBytes.remove('$task/$number');
+    final gone = ShownDraft(
+      number: draft.number,
+      kind: draft.kind,
+      size: draft.size,
+      sha256: draft.sha256,
+      at: draft.at,
+      name: draft.name,
+      dropped: true,
+    );
+    for (final watch in List<StreamController<ShownChange>>.of(shownWatches[task] ?? const [])) {
+      watch.add(ShownChange(drafts: <ShownDraft>[gone], whole: false));
+    }
+  }
+
+  @override
+  Future<Uint8List> shownContent(String task, ShownDraft draft) async {
+    draftsRead.add('$task/${draft.number}');
+    final bytes = draftBytes['$task/${draft.number}'];
+    if (bytes == null) {
+      throw VarlinkException('org.fuin.porelo.Tasks1.NoSuchDraft', <String, dynamic>{
+        'task': task,
+        'number': draft.number,
+      });
+    }
+    return checkedDraftBytes(bytes, draft);
+  }
+
   /// The reports each task made, by its name, oldest first; a test raises the row's `reports` itself.
   final reportsOf = <String, List<TaskReport>>{};
 

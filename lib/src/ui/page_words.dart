@@ -146,6 +146,12 @@ const Map<String, PageWords> pageWords = {
       title: 'What is a piece of work?',
       words: 'One task: what it does, where it runs, and what waits for you. Close it to go back.',
     ),
+    (
+      title: 'What are Drafts?',
+      words:
+          'Pictures the task showed you, newest first, as Porelo kept them. Click one to open a copy in your image '
+          'viewer; a drawing opens as a picture this window made of it.',
+    ),
   ],
   'operation': [
     (

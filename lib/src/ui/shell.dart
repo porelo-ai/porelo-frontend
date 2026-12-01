@@ -7805,6 +7805,7 @@ class _ShellState extends State<Shell> {
           handIns: _handIns,
           machine: machine.name,
           role: widget.settings.plannedOffer(machine.name, task.name)?.role,
+          backend: fleet.backend,
           onStoreTheBuildsCredential: reachesTheHostItself(machine)
               ? (missing) => _storeOnTheHost(machine, missing)
               : null,
