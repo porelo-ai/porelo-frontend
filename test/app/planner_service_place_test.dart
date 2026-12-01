@@ -165,24 +165,26 @@ void main() {
 
   // Harm: on a machine whose Porelo gives no limits, the planning place waits for them for good, and the service's
   // planner, which takes its limits from Porelo itself, is never used.
-  test('a running service is reached once this computer\'s Porelo was asked for its limits, though it gave none',
-      () async {
-    await announce(pid: pid);
-    final asked = Completer<void>();
-    final planning = planner(_Service(_running(pid)), limitsAsked: () => asked.future);
+  test(
+    'a running service is reached once this computer\'s Porelo was asked for its limits, though it gave none',
+    () async {
+      await announce(pid: pid);
+      final asked = Completer<void>();
+      final planning = planner(_Service(_running(pid)), limitsAsked: () => asked.future);
 
-    final reaching = planning.reach();
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-    expect(planning.notReached, plannerWaitsForLimits, reason: 'nothing is looked for before Porelo was asked');
-    expect(planning.providers, isEmpty);
+      final reaching = planning.reach();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(planning.notReached, plannerWaitsForLimits, reason: 'nothing is looked for before Porelo was asked');
+      expect(planning.providers, isEmpty);
 
-    // As the machines model completes it once the local daemon answered the ask, a refusal ("no Limits") included.
-    asked.complete();
-    await reaching;
+      // As the machines model completes it once the local daemon answered the ask, a refusal ("no Limits") included.
+      asked.complete();
+      await reaching;
 
-    expect(planning.notReached, isNull);
-    expect(planning.providers.single.name, LocalPlanner.name);
-  });
+      expect(planning.notReached, isNull);
+      expect(planning.providers.single.name, LocalPlanner.name);
+    },
+  );
 
   // Harm: a start the person confirmed leaves the planning place waiting without end, or says nothing of a refusal.
   test('a start the person asked for lingers, enables the unit, and finds the planner it starts', () async {
