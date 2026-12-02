@@ -20,8 +20,8 @@ version: 0.5.1-SNAPSHOT
 
 environment:
     sdk: ^3.13.0
-    # Pinned so the build machine and a laptop agree. `flutter-version-file` in CI reads it from
-    # here, which is what keeps this from being a version written down in two places.
+    # Pinned so the build machine and a laptop agree. A test holds tool/pins/flutter-linux, the archive
+    # CI takes, and porelo.yml to it.
     flutter: 3.47.0
 
 # Dependencies specify other packages that your package needs in order to work.

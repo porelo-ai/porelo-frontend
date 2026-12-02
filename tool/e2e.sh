@@ -133,8 +133,10 @@ stop() {
     exit 130
 }
 trap stop INT TERM
+# The dependencies are the build's own step before this one: a `pub get` here would write the checkout's package
+# configuration with whatever cache this caller has.
 bash tool/fetch_pinned_git.sh >&2
-setsid xvfb-run -a -s '-screen 0 1280x800x24' flutter test -d linux "$@" $target &
+setsid xvfb-run -a -s '-screen 0 1280x800x24' flutter test --no-pub -d linux "$@" $target &
 test_run=$!
 (
     while sleep 1; do

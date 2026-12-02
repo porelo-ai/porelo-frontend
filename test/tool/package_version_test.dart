@@ -15,10 +15,12 @@ void main() {
 
   setUp(() {
     scratch = Directory.systemTemp.createTempSync('package-version-');
-    // Stands in for the build: says it was reached, and stops the script there.
+    // Stands in for the build: says it was reached, and stops the script there. Its dependencies are there.
     final flutter = File('${scratch.path}/flutter')
-      ..writeAsStringSync('#!/bin/sh\necho "the build was reached"\nexit 9\n');
-    Process.runSync('chmod', <String>['755', flutter.path]);
+      ..writeAsStringSync('#!/bin/sh\n[ "\$1" = pub ] && exit 0\necho "the build was reached"\nexit 9\n');
+    // Never the machine's own: pub would write this checkout's package configuration.
+    final dart = File('${scratch.path}/dart')..writeAsStringSync('#!/bin/sh\nexit 0\n');
+    Process.runSync('chmod', <String>['755', flutter.path, dart.path]);
   });
 
   tearDown(() => scratch.deleteSync(recursive: true));

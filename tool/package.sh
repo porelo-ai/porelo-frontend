@@ -86,8 +86,8 @@ if [ "${RELEASE:-0}" != 1 ]; then
 fi
 
 say "Building the release bundle"
-bash tool/fetch_pinned_git.sh
-flutter build linux --release --dart-define=PORELO_VERSION="$version"
+bash tool/pub_get.sh >/dev/null
+flutter build linux --release --dart-define=PORELO_VERSION="$version" --no-pub
 
 test -x "$bundle/porelo_frontend" || {
     echo "no bundle at $bundle" >&2
@@ -112,7 +112,6 @@ if [ -n "$given" ]; then
         -Dporelo_host.collection.sha256="$PORELO_HOST_COLLECTION_SHA256"
     )
 fi
-dart pub get --directory=packages/porelo_host >/dev/null
 dart compile exe packages/porelo_host/bin/porelo_host.dart -Dporelo_host.version="$version" \
     "${collection_defines[@]}" -o "$bundle/porelo-host"
 test "$("$bundle/porelo-host" --version)" = "$version" || {

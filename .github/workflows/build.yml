@@ -108,10 +108,16 @@ jobs:
                     echo "channel=snapshots" >> "$GITHUB_OUTPUT"
                   fi
 
-            - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+            - uses: ./.github/actions/flutter-sdk
               with:
-                  flutter-version-file: pubspec.yaml
-                  cache: true
+                  pin: tool/pins/flutter-linux
+                  platform: linux
+
+            # What the lock files name, the git pins among it, so a warm run asks pub.dev nothing.
+            - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.pub-cache
+                  key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'packages/porelo_host/pubspec.lock') }}
 
             # Maven drives the build, so the runner needs a JDK as well as Flutter: the pinned one.
             - uses: ./.github/actions/pinned-jdk
@@ -196,9 +202,7 @@ jobs:
                       libstdc++-12-dev dpkg-dev binutils rpm
 
             - name: Get dependencies
-              run: |
-                  bash tool/fetch_pinned_git.sh
-                  flutter pub get
+              run: bash tool/pub_get.sh
 
             # Generated tests are committed, so CI proves they are current rather than trusting that
             # somebody ran the generator. A diff here means a .feature was edited and not regenerated.
@@ -406,10 +410,16 @@ jobs:
               with:
                   persist-credentials: false
 
-            - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+            - uses: ./.github/actions/flutter-sdk
               with:
-                  flutter-version-file: pubspec.yaml
-                  cache: true
+                  pin: tool/pins/flutter-linux
+                  platform: linux
+
+            # What the lock files name, the git pins among it, so a warm run asks pub.dev nothing.
+            - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.pub-cache
+                  key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'packages/porelo_host/pubspec.lock') }}
 
             - uses: ./.github/actions/pinned-jdk
 
@@ -421,6 +431,10 @@ jobs:
                   packages: >-
                       clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev
                       libstdc++-12-dev xvfb
+
+            # Bounded and tried again here, so Maven's own pub get finds everything in place.
+            - name: Get dependencies
+              run: bash tool/pub_get.sh
 
             # Before anything is rented, so the sweep at the end always has a tool to run.
             - name: Resolve the machine tool
@@ -684,7 +698,7 @@ jobs:
                   base="$JF_URL"
                   while [ "${base%/}" != "$base" ]; do base="${base%/}"; done
                   base="${base%/artifactory}"
-                  test -n "$base" || { echo "::error::vars.JF_URL is not set" >&2; exit 1; }
+                  case "$base" in https://?*) ;; *) echo "::error::vars.JF_URL is no https address" >&2; exit 1 ;; esac
                   echo "ART_BASE=$base/artifactory" >> "$GITHUB_ENV"
 
             # The properties on the deb's path are not optional. Without them Artifactory **stores the
@@ -699,20 +713,15 @@ jobs:
               if: env.CHANNEL == 'releases'
               run: |
                   set -eu
-                  version="$(dpkg-deb -f packages/*.deb Version)"
-                  # This package's own file: the index holds every Porelo package, many at one version.
-                  file="Filename: pool/main/p/porelo-frontend/$(basename packages/*.deb)"
                   . tool/artifactory.sh
-                  art_get porelo-dist-deb/dists/releases/main/binary-amd64/Packages released
-                  # A release that cannot be asked after is not published over.
-                  case $art_code in
-                    200 | 404) ;;
-                    *) echo "::error::the index of the releases answered HTTP $art_code" >&2; exit 1 ;;
-                  esac
-                  if [ "$art_code" = 200 ] && grep -qxF "$file" released; then
-                    echo "::error::porelo-frontend $version is released already" >&2
-                    exit 1
-                  fi
+                  # The files themselves, not the index, which is built later and may be empty or late.
+                  for path in "porelo-dist-deb/pool/main/p/porelo-frontend/$(basename packages/*.deb)" \
+                      "porelo-dist-rpm/${CHANNEL}/$(basename packages/*.rpm)"; do
+                    if art_there "$path"; then
+                      echo "::error::$path is released already" >&2
+                      exit 1
+                    fi
+                  done
 
             - name: Upload the deb and the rpm
               env:

@@ -38,15 +38,22 @@ jobs:
                   java -cp "$(cat build/jdk-cp.txt)" org.fuin.porelo.release.Main check-readmes .
                   java -cp "$(cat build/jdk-cp.txt)" org.fuin.porelo.release.Main check-doc-site doc mkdocs.yml
 
-            - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+            - uses: ./.github/actions/flutter-sdk
               with:
-                  flutter-version-file: pubspec.yaml
-                  cache: true
+                  pin: tool/pins/flutter-linux
+                  platform: linux
+
+            # What the lock files name, the git pins among it, so a warm run asks pub.dev nothing.
+            - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.pub-cache
+                  key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'packages/porelo_host/pubspec.lock') }}
 
             - name: Run the tests that read a document
               run: |
-                  bash tool/fetch_pinned_git.sh
-                  flutter test --tags documents
+                  set -eu
+                  bash tool/pub_get.sh
+                  flutter test --no-pub --tags documents
 
             # A pull request's own commits held to the shared rule on commit messages. One from outside - from another
             # repository, or opened by someone not a member - also carries its author's Signed-off-by: on each commit,

@@ -9,6 +9,25 @@ hosts:
     pins:
       - file: tool/pins/nfpm
 
+  # The Flutter SDK, unpacked and cached by its digest by the flutter-sdk action.
+  - host: storage.googleapis.com
+    kind: file
+    mechanism: pinned_fetch
+    pins:
+      - file: tool/pins/flutter-linux
+
+  # What `flutter precache` fetches after the SDK is unpacked.
+  - host: storage.googleapis.com
+    kind: registry
+    mechanism: none
+    reason: GitHub's cache holds it with the SDK it belongs to; no second source exists.
+
+  # What pubspec.lock names.
+  - host: pub.dev
+    kind: registry
+    mechanism: none
+    reason: GitHub's cache holds what a build resolved; no second source exists.
+
   # The checkout, the actions and pubspec.lock's git pins; the collection's pointer, latest.json.
   - host: github.com
     kind: api
@@ -40,7 +59,8 @@ hosts:
     mechanism: none
     reason: GitHub's cache holds what a build resolved; no second source exists.
 
-  # The Publish job's uploads and reads, through tool/artifactory.sh; what windows.yml asks and sends there.
+  # The Publish job's uploads and reads, through tool/artifactory.sh. windows.yml, exempt below, asks and sends there
+  # with curl alone.
   - host: fuinorg.jfrog.io
     kind: api
     mechanism: pinned_retry

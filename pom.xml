@@ -66,7 +66,7 @@
                         </configuration>
                     </execution>
                     <execution>
-                        <id>fetch-pinned-git</id>
+                        <id>flutter-pub-get</id>
                         <phase>generate-sources</phase>
                         <goals>
                             <goal>exec</goal>
@@ -74,38 +74,7 @@
                         <configuration>
                             <executable>bash</executable>
                             <arguments>
-                                <argument>tool/fetch_pinned_git.sh</argument>
-                            </arguments>
-                        </configuration>
-                    </execution>
-                    <execution>
-                        <id>flutter-pub-get</id>
-                        <phase>generate-sources</phase>
-                        <goals>
-                            <goal>exec</goal>
-                        </goals>
-                        <configuration>
-                            <executable>flutter</executable>
-                            <arguments>
-                                <argument>pub</argument>
-                                <argument>get</argument>
-                            </arguments>
-                        </configuration>
-                    </execution>
-                    <!-- The host package is pure Dart and has its own dependencies, so `dart analyze` here
-                         can read it too. -->
-                    <execution>
-                        <id>host-pub-get</id>
-                        <phase>generate-sources</phase>
-                        <goals>
-                            <goal>exec</goal>
-                        </goals>
-                        <configuration>
-                            <executable>dart</executable>
-                            <arguments>
-                                <argument>pub</argument>
-                                <argument>get</argument>
-                                <argument>--directory=packages/porelo_host</argument>
+                                <argument>tool/pub_get.sh</argument>
                             </arguments>
                         </configuration>
                     </execution>
@@ -190,6 +159,7 @@
                             <executable>flutter</executable>
                             <arguments>
                                 <argument>test</argument>
+                                <argument>--no-pub</argument>
                                 <argument>--file-reporter=json:build/test-results.json</argument>
                             </arguments>
                         </configuration>
@@ -205,6 +175,7 @@
                             <arguments>
                                 <argument>build</argument>
                                 <argument>${flutter.target}</argument>
+                                <argument>--no-pub</argument>
                                 <argument>--release</argument>
                             </arguments>
                         </configuration>

@@ -13,13 +13,13 @@
 art_attempt() {
     local code_file=$1 body=$2 code status=0
     shift 2
+    # Ended as a stall by the same numbers as a pinned download; https alone.
+    local limits=(--proto '=https' --proto-redir '=https' --connect-timeout 30 --speed-limit 1024 --speed-time 60)
     if [ -n "${art_with_token:-}" ]; then
         code=$(printf 'header = "Authorization: Bearer %s"\n' "$JF_ACCESS_TOKEN" |
-            curl -sS --connect-timeout 30 --speed-limit 1024 --speed-time 60 -o "$body" -w '%{http_code}' -K - "$@") ||
-            status=$?
+            curl -sS "${limits[@]}" -o "$body" -w '%{http_code}' -K - "$@") || status=$?
     else
-        code=$(curl -sSL --connect-timeout 30 --speed-limit 1024 --speed-time 60 -o "$body" -w '%{http_code}' "$@") ||
-            status=$?
+        code=$(curl -sSL "${limits[@]}" -o "$body" -w '%{http_code}' "$@") || status=$?
     fi
     printf '%s\n' "$code" >"$code_file"
     case $status:$code in
