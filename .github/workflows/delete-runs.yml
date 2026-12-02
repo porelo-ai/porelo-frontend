@@ -95,9 +95,11 @@ jobs:
 
             # Only the newest entry of each kind is kept. A build keys what it takes from outside by its pin - a
             # digest, a version, a hash of a list - as the last part of the key after a `-`; what comes before
-            # it names the kind, such as `pinned-image-debian:13` or `pinned-apt-build-ubuntu22`. A ref's entries
+            # it names the kind, such as `pinned-install-debian:13`. A ref's entries
             # are its own, so of the entries of one kind on one ref all but the newest go. GitHub itself still
-            # removes an entry nobody read for seven days, which takes what a kind no longer in use left behind.
+            # removes an entry nobody read for seven days, which takes what a kind no longer in use left behind. The
+            # shared actions' entries (`porelo-images-`, `porelo-packages-`) are left to that alone: their keys name
+            # only a hash of the list, so several in use look like one kind.
             - name: Cache entries not the newest of their kind - what would go, and go on schedule or if asked
               env:
                   GH_TOKEN: ${{ github.token }}
@@ -110,7 +112,7 @@ jobs:
 
                   # Newest first; times in this form compare as text exactly as they do in time. The first of a
                   # kind on a ref is kept, every later one goes.
-                  sort -t $'\t' -k4,4r caches.tsv | awk -F'\t' '{
+                  sort -t $'\t' -k4,4r caches.tsv | awk -F'\t' '$3 !~ /^porelo-(images|packages)-/ {
                       kind = $3
                       sub(/-[^-]*$/, "", kind)
                       if (($2, kind) in kept) print

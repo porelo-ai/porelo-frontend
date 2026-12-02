@@ -71,11 +71,43 @@ hosts:
     mechanism: none
     reason: No second copy, by decision.
 
-  # The base of the task image porelo.yml describes; nothing here fetches it.
+  # The mirrors porelo-packages asks in order, none of them on a cache hit: the runner's packages and what the install
+  # proof's containers need.
+  - host: azure.archive.ubuntu.com
+    kind: package
+    mechanism: porelo-packages
+  - host: archive.ubuntu.com
+    kind: package
+    mechanism: porelo-packages
+  - host: mirrors.edge.kernel.org
+    kind: package
+    mechanism: porelo-packages
+  - host: ftp.fau.de
+    kind: package
+    mechanism: porelo-packages
+  - host: deb.debian.org
+    kind: package
+    mechanism: porelo-packages
+  - host: cloudfront.debian.net
+    kind: package
+    mechanism: porelo-packages
+  - host: dl.fedoraproject.org
+    kind: package
+    mechanism: porelo-packages
+  - host: ftp.halifax.rwth-aachen.de
+    kind: package
+    mechanism: porelo-packages
+
+  # The install proof's four images, one pin file each. The base of the task image porelo.yml describes is fetched from
+  # here too, by Porelo itself, which asks no second source; a copy would never be read.
   - host: docker.io
     kind: image
-    mechanism: none
-    reason: Porelo itself pulls the task image's base and asks no second source; a copy would never be read.
+    mechanism: porelo-image
+    pins:
+      - file: tool/pins/image-ubuntu-26.04
+      - file: tool/pins/image-debian-13
+      - file: tool/pins/image-fedora-43
+      - file: tool/pins/image-fedora-44
 
 check:
   - tool
@@ -83,6 +115,10 @@ check:
 exempt:
   - file: porelo.yml
     reason: A task image's lines cannot copy the checkout, so they cannot call the shared scripts.
+  - file: tool/install_proof.sh
+    reason: Its apt-get and dnf run inside a container, the download under pinned_retry and the install with no network.
+  - file: tool/move_packages.sh
+    reason: Its apt-get update runs under pinned_retry and its apt-get install only simulates; nothing is installed.
   - file: tool/artifactory.sh
     reason: Its curl runs inside the function pinned_retry is handed.
   - file: tool/host_collection.sh

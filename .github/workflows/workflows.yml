@@ -27,17 +27,21 @@ jobs:
             - name: Every step pinned to a commit
               run: java -cp "$(cat build/jdk-cp.txt)" org.fuin.porelo.release.Main check-actions
 
-            # A host's job image has Python without it; then it comes from the cache once this image fetched it.
-            - name: Whether Python reads YAML
-              id: yaml
+            # A host's job image has Python without it; then its pinned packages are installed, as in the Build.
+            - name: Whether Python reads YAML here
+              id: tools
               run: |
-                  if python3 -c 'import yaml' 2>/dev/null; then echo "missing=no"; else echo "missing=yes"; fi >> "$GITHUB_OUTPUT"
+                  set -euo pipefail
+                  if python3 -c 'import yaml' 2>/dev/null; then echo "missing=" >> "$GITHUB_OUTPUT"; exit 0; fi
+                  . /etc/os-release
+                  missing=$(bash tool/missing_packages.sh "tool/packages/workflows-$ID-$VERSION_ID")
+                  [ -z "$missing" ] || bash tool/own_sources.sh
+                  echo "missing=$missing" >> "$GITHUB_OUTPUT"
 
-            - if: steps.yaml.outputs.missing == 'yes'
-              uses: ./.github/actions/cached-apt
+            - if: steps.tools.outputs.missing != ''
+              uses: ./.github/actions/porelo-fetch/packages
               with:
-                  family: workflows
-                  packages: python3-yaml
+                  packages: ${{ steps.tools.outputs.missing }}
 
             # A file that does not load, or names no trigger or no job, is a workflow GitHub would not run.
             - name: Every workflow loads, with its triggers and jobs

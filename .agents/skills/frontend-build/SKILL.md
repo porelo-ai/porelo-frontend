@@ -25,4 +25,6 @@ description: porelo-frontend build and publishing rules. Use when building or pu
 - **Every download a workflow takes from outside is pinned, by digest or version, and comes from `actions/cache` keyed
   by that pin**, checked against it after a hit as after a download; a miss fetches and saves. The pin is the key's
   last part after a `-` and what comes before it names the kind, as `delete-runs.yml` keeps only the newest entry of
-  each kind per ref. Ubuntu's packages come through `.github/actions/cached-apt`, keyed by the runner image and the list.
+  each kind per ref. Packages come through `.github/actions/porelo-fetch/packages` by the pinned lists in
+  `tool/packages/`, moved by `tool/move_packages.sh`; the install proof's images through `.github/actions/porelo-fetch/image`
+  by `tool/pins/image-*`. `delete-runs.yml` leaves the entries of these two actions to GitHub's own age limit.
