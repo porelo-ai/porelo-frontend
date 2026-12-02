@@ -50,8 +50,8 @@ if [ -n "${PORELO_COLLECTION_SOURCE:-}" ]; then
 else
     release="https://github.com/porelo-ai/porelo-host/releases/download/$tag"
     # The one rule by which every pinned download here is tried again (porelo-buildtools doc/pinned-downloads.md).
-    # shellcheck source=../.github/actions/pinned-jdk/pinned.sh
-    . "$(dirname -- "$0")/../.github/actions/pinned-jdk/pinned.sh"
+    # shellcheck source=../.github/actions/porelo-fetch/pinned.sh
+    . "$(dirname -- "$0")/../.github/actions/porelo-fetch/pinned.sh"
     # A cache directory, the build's, keeps both files by the pinned digest: a file already there is taken only when
     # it matches the digest, and either way both are checked below as after a download.
     cache=${PORELO_COLLECTION_CACHE:-$stage/.fetched}

@@ -31,27 +31,24 @@ runs:
         - shell: bash
           run: touch "$RUNNER_TEMP/maven-cache-restored"
 
-        # The wrapper's Maven, fetched once per pin, so a run does not hang on repo.maven.apache.org answering
-        # (mvnw checks the zip's sha256 when it downloads it).
+        # The wrapper's Maven, fetched once per pin.
         - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
           with:
               path: ~/.m2/wrapper
               key: maven-wrapper-${{ runner.os }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
 
-        # Every pinned download is kept by its digest and checked again after a cache hit; pinned.sh beside this file
-        # holds the one rule by which a download is tried again (about 15 minutes of pauses before red).
+        # Every pinned download is kept by its digest and checked again after a cache hit; porelo-fetch/pinned.sh,
+        # copied unchanged from porelo-buildtools, holds the one rule by which a download is tried again (about 15 minutes of pauses before red).
         - name: The shared build tools, and the pinned GraalVM's digest
           id: graalvm-pin
           shell: bash
           run: |
               set -eu
-              . "$GITHUB_ACTION_PATH/pinned.sh"
               [ -n "${JAVA_HOME_25_X64:-}" ] || { echo "::error::this runner has no Java 25"; exit 1; }
               export JAVA_HOME="$JAVA_HOME_25_X64"
               mkdir -p build
-              # The wrapper fetches its Maven once, checks it against distributionSha256Sum and installs it only whole,
-              # so asking it again after a failed fetch is a retry; a cached one answers at once.
-              pinned_retry "the wrapper's Maven" ./mvnw -B -q --version >/dev/null
+              # The wrapper then finds its Maven in place and fetches nothing.
+              bash "$GITHUB_ACTION_PATH/../porelo-fetch/wrapper-dist.sh" maven
               # -U: the Porelo tools are snapshots, and a cache restored from earlier the same day would
               # otherwise keep an older check-actions than the one published.
               ./mvnw -B -q -U -s settings.xml -Pci-tools dependency:build-classpath \
@@ -102,7 +99,7 @@ runs:
               PORELO_PINNED_GITHUB_TOKEN: ${{ github.server_url == 'https://github.com' && github.token || '' }}
           run: |
               set -eu
-              . "$GITHUB_ACTION_PATH/pinned.sh"
+              . "$GITHUB_ACTION_PATH/../porelo-fetch/pinned.sh"
               VERSION=3.12.0
               pinned_fetch "https://github.com/mvdan/sh/releases/download/v$VERSION/shfmt_v${VERSION}_linux_amd64" \
                   d9fbb2a9c33d13f47e7618cf362a914d029d02a6df124064fff04fd688a745ea \

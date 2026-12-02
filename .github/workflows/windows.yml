@@ -137,6 +137,11 @@ jobs:
             id-token: write
             attestations: write
         steps:
+            # The scripts Git Bash runs keep their line ends.
+            - name: No line ends changed at the checkout
+              shell: bash
+              run: git config --global core.autocrlf false
+
             # Without the job's token in .git/config: nothing here pushes with git.
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:

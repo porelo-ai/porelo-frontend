@@ -43,7 +43,7 @@ runs:
               PACKAGES: ${{ inputs.packages }}
           run: |
               set -eu
-              . "$GITHUB_ACTION_PATH/../pinned-jdk/pinned.sh"
+              . "$GITHUB_ACTION_PATH/../porelo-fetch/pinned.sh"
               # Ubuntu's own is ubuntu.sources there since 24.04, which a host's runner has.
               sudo find /etc/apt/sources.list.d -maxdepth 1 -type f \( -name '*.list' -o -name '*.sources' \) \
                 ! -name ubuntu.sources -delete
@@ -56,9 +56,9 @@ runs:
               }
               # shellcheck disable=SC2086 # the list is split on purpose
               fetch() {
-                  pinned_retry "Ubuntu's package lists" apt_cached update &&
-                      pinned_retry "Ubuntu's packages" apt_cached install --download-only --no-install-recommends \
-                          -y $PACKAGES
+                  pinned_retry "Ubuntu's package lists" apt_cached update
+                  pinned_retry "Ubuntu's packages" apt_cached install --download-only --no-install-recommends \
+                      -y $PACKAGES
               }
               fetch
 

@@ -1,0 +1,79 @@
+# Every outside host the Build, its tests and its runners fetch from, and how each fetch is made.
+hosts:
+  # nfpm, which writes the packages. shfmt, the porelo-host collection (by the digest its pointer names) and the
+  # pinned GraalVM (through porelo-machines) come from here too: their pins are not this repository's to copy, and
+  # porelo-buildtools and porelo-host write their second copies.
+  - host: github.com
+    kind: file
+    mechanism: pinned_fetch
+    pins:
+      - file: tool/pins/nfpm
+
+  # The checkout, the actions and pubspec.lock's git pins; the collection's pointer, latest.json.
+  - host: github.com
+    kind: api
+    mechanism: none
+    reason: The checkout's own host, and a pointer that moves with every porelo-host build; a copy would be stale.
+
+  # What the clean-up of old runs and caches asks of the forge.
+  - host: api.github.com
+    kind: api
+    mechanism: none
+    reason: The forge's own state; a copy could not vouch for it.
+
+  # The Maven wrapper's distribution, placed by the pinned-jdk action before the wrapper asks for it.
+  - host: repo.maven.apache.org
+    kind: file
+    mechanism: pinned_fetch
+    pins:
+      - file: .mvn/wrapper/maven-wrapper.properties
+        url: distributionUrl
+        sha256: distributionSha256Sum
+
+  # Maven's releases and Porelo's snapshots, read by every Maven call under the limits of .mvn/jvm.config.
+  - host: repo.maven.apache.org
+    kind: registry
+    mechanism: none
+    reason: GitHub's cache holds what a build resolved; no second source exists.
+  - host: central.sonatype.com
+    kind: registry
+    mechanism: none
+    reason: GitHub's cache holds what a build resolved; no second source exists.
+
+  # The Publish job's uploads and reads, through tool/artifactory.sh; what windows.yml asks and sends there.
+  - host: fuinorg.jfrog.io
+    kind: api
+    mechanism: pinned_retry
+
+  # Porelo's own packages (porelo-dist-deb, porelo-dist-rpm), which the leased leg installs.
+  - host: fuinorg.jfrog.io
+    kind: package
+    mechanism: none
+    reason: No second copy, by decision.
+
+  # The base of the task image porelo.yml describes; nothing here fetches it.
+  - host: docker.io
+    kind: image
+    mechanism: none
+    reason: Porelo itself pulls the task image's base and asks no second source; a copy would never be read.
+
+check:
+  - tool
+
+exempt:
+  - file: porelo.yml
+    reason: A task image's lines cannot copy the checkout, so they cannot call the shared scripts.
+  - file: tool/artifactory.sh
+    reason: Its curl runs inside the function pinned_retry is handed.
+  - file: tool/host_collection.sh
+    reason: Its curl runs inside the function pinned_retry is handed.
+  - file: tool/play_story.sh
+    reason: Run by hand against a machine, never in the Build.
+  - file: tool/rehearse_window.sh
+    reason: Run by hand against a machine, never in the Build.
+  - file: tool/walk_idea.sh
+    reason: Run by hand against a machine, never in the Build.
+  - file: .github/workflows/artifactory-probe.yml
+    reason: A probe started by hand, which asks Artifactory once on purpose.
+  - file: .github/workflows/windows.yml
+    reason: The Windows workflow is named here, not moved to the shared scripts; it blocks no Build.
