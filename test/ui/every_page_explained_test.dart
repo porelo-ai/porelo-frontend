@@ -107,7 +107,8 @@ void main() {
     final guard = _Guard(tester);
 
     final sections = <Section>{};
-    for (final section in Section.values) {
+    // A building block's pages bring their own words; this window has no block.
+    for (final section in Section.values.where((each) => each != Section.block)) {
       sections.add(section);
       final id = switch (section) {
         Section.attention => 'needs-you',
@@ -215,7 +216,7 @@ void main() {
     });
     await World.tapInView(tester, 'work-view-list');
 
-    expect(sections, Section.values.toSet());
+    expect(sections, Section.values.toSet().difference({Section.block}));
     expect(machineSections, MachineSection.values.toSet());
     expect(organizationSections, OrganizationSection.values.toSet());
     expect(kinds, {for (final opened in _all) _kind(opened)});

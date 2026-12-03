@@ -37,6 +37,7 @@ import 'walk_texts.dart';
 import '../app/project_deletion.dart';
 import '../app/session.dart';
 import '../app/settings.dart';
+import '../app/block_window.dart';
 import '../app/shell_model.dart';
 import '../app/organization_source.dart';
 import '../app/forge_key_check.dart';
@@ -81,6 +82,7 @@ class PoreloApp extends StatelessWidget {
     required this.narrowing,
     required this.held,
     this.planning,
+    this.blocks,
     this.walk,
     super.key,
   });
@@ -198,6 +200,9 @@ class PoreloApp extends StatelessWidget {
   /// Where the planning place reads its boards and starts story work, absent where nothing serves planning.
   final EmbeddedPlanning? planning;
 
+  /// The building blocks compiled in, absent in a window built without any.
+  final BlockWindow? blocks;
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     // Only the appearance rebuilds the application; everything else rebuilds the frame.
@@ -284,6 +289,7 @@ class PoreloApp extends StatelessWidget {
           narrowing: narrowing,
           held: held,
           planning: planning,
+          blocks: blocks,
           walk: walk,
         ),
       ),

@@ -1,0 +1,17 @@
+name: porelo_block
+description: "What Porelo's window offers a building block compiled into it, and what a block offers the window."
+publish_to: 'none'
+version: 0.5.1-SNAPSHOT
+
+environment:
+    sdk: ^3.13.0
+
+# Interfaces and plain types only: no plugin, nothing of a block's own subject.
+dependencies:
+    flutter:
+        sdk: flutter
+
+dev_dependencies:
+    flutter_test:
+        sdk: flutter
+    flutter_lints: ^6.0.0

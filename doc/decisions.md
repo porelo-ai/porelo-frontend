@@ -78,6 +78,7 @@ taken, `git log` answers.
 | [The scenarios' stub agent is the newest snapshot, checked by its own digest](#the-scenarios-stub-agent-is-the-newest-snapshot-checked-by-its-own-digest) |
 | [A machine elsewhere's last device is revoked at the machine, never from the window](#a-machine-elsewheres-last-device-is-revoked-at-the-machine) |
 | [A sign-in is carried to a host sealed to the host's one-use key, and the window never holds its value](#a-sign-in-is-carried-to-a-host-sealed-to-the-hosts-one-use-key) |
+| [The window hosts building blocks and knows none by function](#the-window-hosts-building-blocks-and-knows-none-by-function) |
 
 ## The interface can do what a console can
 
@@ -1100,3 +1101,9 @@ no carry.
 **What it costs:** a sign-in made here reaches a host only while both Porelos answer these calls, and a host's
 providers are read again after each carry; what it saves is a person typing or copying a credential onto each host.
 
+## The window hosts building blocks and knows none by function
+
+A part of the interface with a subject of its own is a block compiled in, and the window offers it base functions that
+name no subject, so a change of the block changes no window code. A block runs in the window's process: it is trusted
+as the window's own code is, and containment keeps its mistakes to its element, not an attacker out. What is not
+contained is an error in layout or paint, and a call that never ends.

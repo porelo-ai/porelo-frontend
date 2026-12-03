@@ -106,6 +106,13 @@ import '../app/planner.dart'
 import '../app/planner_service.dart';
 import '../app/planner_build.dart';
 import 'discussion_start_dialog.dart';
+
+import 'package:porelo_block/porelo_block.dart' show BlockAgents, BlockRefusal, BlockTask, BlockWizardStep;
+
+import '../app/links.dart' as links;
+import '../app/block_host.dart' show BlockFrame, WindowBlockHost;
+import '../app/block_window.dart';
+import 'block_shell.dart';
 import 'planning_embedding.dart';
 import 'planning_wizards.dart';
 
@@ -262,6 +269,7 @@ class Shell extends StatefulWidget {
     required this.narrowing,
     required this.held,
     this.planning,
+    this.blocks,
     this.walk,
     super.key,
   });
@@ -381,6 +389,9 @@ class Shell extends StatefulWidget {
 
   /// Where the planning place reads its boards and starts story work, absent where nothing serves planning.
   final EmbeddedPlanning? planning;
+
+  /// The building blocks compiled in, absent in a window built without any.
+  final BlockWindow? blocks;
 
   @override
   State<Shell> createState() => _ShellState();
@@ -607,7 +618,9 @@ class _ShellState extends State<Shell> {
     widget.machines.resumeAutomaticRetries();
     widget.shell.initializeNavigation(widget.machines.current);
     widget.shell.addListener(_followTreeTool);
-    widget.shell.beforeNavigation = _beforePlanningNavigation;
+    widget.shell.beforeNavigation = _beforeNavigation;
+    widget.blocks?.frame = _ShellBlockFrame(this);
+    widget.shell.blockAbove = (place) => _blocks?.above(place);
     widget.shell.addListener(_checkOrganizationPlace);
     _organization?.addListener(_checkOrganizationPlace);
     _observedMachine = widget.machines.current;
@@ -690,6 +703,9 @@ class _ShellState extends State<Shell> {
       // A project the organization no longer has is planned nowhere.
       if (change == OrganizationChange.removeProject && input['project'] != null) {
         unawaited(_plannerForgets(input['project']!));
+        for (final machine in widget.machines.all) {
+          unawaited(_blocksForget(machine, input['project']!));
+        }
       }
     };
     _homeservers.addListener(_homeserversChanged);
@@ -1011,6 +1027,7 @@ class _ShellState extends State<Shell> {
         if (widget.planning?.client case final PlanningReach planning when planning.notReached != null) {
           unawaited(planning.reach());
         }
+        unawaited(_blocks?.refresh());
       },
       readIdentitiesHere: () => unawaited(_hostRuns.readIdentitiesHere()),
       readHostAccessAgain: () async => widget.hostAccess?.readAgain(),
@@ -1025,6 +1042,75 @@ class _ShellState extends State<Shell> {
       },
       stillThere: () => mounted,
     );
+  }
+
+  late final _blocks = switch (widget.blocks) {
+    final blocks? => BlockShell(blocks, widget.machines, widget.settings),
+    null => null,
+  };
+
+  bool _blockLeaveAsked = false;
+  bool _blockLeaveApproved = false;
+
+  /// Asks the block whose page is shown before anything but another place of it takes its place.
+  bool _beforeNavigation(Section destination, VoidCallback resume, {String? block}) {
+    final here = widget.shell.place;
+    final blocks = _blocks;
+    if (blocks != null &&
+        !_blockLeaveApproved &&
+        here.section == Section.block &&
+        !(destination == Section.block && block == here.block) &&
+        blocks.asksToLeave(here)) {
+      if (!_blockLeaveAsked) unawaited(_askTheBlock(blocks, here, resume));
+      return false;
+    }
+    return _beforePlanningNavigation(destination, resume);
+  }
+
+  Future<void> _askTheBlock(BlockShell blocks, ShellPlace here, VoidCallback resume) async {
+    _blockLeaveAsked = true;
+    try {
+      // The person may have gone elsewhere meanwhile: a late answer moves nobody.
+      if (!await blocks.mayLeave(context, here) || !mounted || widget.shell.place.key != here.key) return;
+      _blockLeaveApproved = true;
+      try {
+        resume();
+      } finally {
+        _blockLeaveApproved = false;
+      }
+    } finally {
+      _blockLeaveAsked = false;
+    }
+  }
+
+  /// Asks every block before the window closes. While one has not answered, a second try to close asks the person
+  /// whether to close all the same, so a block that never answers keeps no window open.
+  Future<bool> _confirmBlocks() async {
+    final blocks = _blocks;
+    if (blocks == null) return true;
+    if (_blockLeaveAsked) {
+      return await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              key: const Key('block-close-anyway'),
+              title: const Text('Close the window?'),
+              content: const Text(
+                'A page was asked whether it may be left and has not answered. What it has not saved is lost.',
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Stay')),
+                FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Close anyway')),
+              ],
+            ),
+          ) ??
+          false;
+    }
+    _blockLeaveAsked = true;
+    try {
+      return await blocks.mayClose(context);
+    } finally {
+      _blockLeaveAsked = false;
+    }
   }
 
   bool _planningLeaveApproved = false;
@@ -1069,6 +1155,7 @@ class _ShellState extends State<Shell> {
           _planningLeaveAsked = false;
         }
       },
+      confirmBlocks: _confirmBlocks,
       confirmQuit: (running, waiting) => confirmQuit(
         context,
         running: running,
@@ -1121,6 +1208,7 @@ class _ShellState extends State<Shell> {
     final all = [
       ..._unscopedCommands(),
       if (_planning case final planning?) ...planningCommands(planning, _planningHost),
+      ...?_blocks?.commands,
     ];
     final ids = all.map((command) => command.id).toSet();
     return [
@@ -1189,12 +1277,23 @@ class _ShellState extends State<Shell> {
       ..._viewActions(),
       ..._organizationFactsCommands(),
       myKeyCommand(open: () => _chooseTreePlace(const ShellPlace(Section.cards), false)),
+      for (final (name, path) in _blocks?.logFiles ?? const <(String, String)>[])
+        Command(
+          id: 'log.block $name $path',
+          label: 'Open the log of $name: $path',
+          group: logsGroup,
+          home: Home.appBar,
+          run: () => unawaited(_openTheLog('the log of $name', path)),
+        ),
       ...logCommands(
         windowsLog: windowLogFile(desk),
         plannersLog: _plannersLog,
         open: (what, path) => unawaited(_openTheLog(what, path)),
         level: widget.settings.logLevel.value,
-        choose: (level) => unawaited(widget.settings.setLogLevel(level)),
+        choose: (level) {
+          unawaited(widget.settings.setLogLevel(level));
+          unawaited(_tellTheBlocksLevel(level));
+        },
         plannersLevel: _plannersLevel?.level,
         plannersProblem: _plannersLevel?.problem,
       ),
@@ -1321,6 +1420,13 @@ class _ShellState extends State<Shell> {
       _plannersLog = now;
       _plannersLevel = level;
     });
+  }
+
+  /// Tells every block the level the person chose, and says where one keeps another.
+  Future<void> _tellTheBlocksLevel(LogLevel level) async {
+    for (final words in await _blocks?.chooseLevel(WindowBlockHost.levelOf(level)) ?? const <String>[]) {
+      if (mounted) _say(words);
+    }
   }
 
   /// Opens a log and says what came of it where every page shows it, since not every page has a status line.
@@ -1771,6 +1877,8 @@ class _ShellState extends State<Shell> {
 
   /// Removes it, and refreshes the list so what is on screen is what is there.
   Future<void> _remove(FleetModel fleet, {required bool force}) async {
+    // Found before the removal: the machine may be watched by another fleet once it is done.
+    final on = widget.machines.all.where((each) => widget.machines.watching(each) == fleet).firstOrNull;
     await widget.deleting.remove(fleet.backend, force: force);
     final said = widget.deleting.words;
     if (said.isNotEmpty) fleet.say(said);
@@ -1780,6 +1888,14 @@ class _ShellState extends State<Shell> {
       await fleet.refresh();
       // The planner keeps planning a project another watched machine still lists.
       if (project != null && !plannedProjects(widget.machines).contains(project)) await _plannerForgets(project);
+      if (project != null && on != null) await _blocksForget(on, project);
+    }
+  }
+
+  /// Tells the building blocks that [project] on [machine] is gone, and says what each answers.
+  Future<void> _blocksForget(Machine machine, String project) async {
+    for (final words in await _blocks?.forget(machine.name, project) ?? const <String>[]) {
+      if (mounted) _say(words, on: machine);
     }
   }
 
@@ -2688,6 +2804,7 @@ class _ShellState extends State<Shell> {
             asked.connectionState == ConnectionState.done ? plannerInAbout(asked.data) : 'planner: asking…',
           ),
         ),
+        ?_blocks?.about,
       ],
     );
   }
@@ -4387,14 +4504,15 @@ class _ShellState extends State<Shell> {
   }
 
   void _revealFoundAt(ShellPlace place, String command, {bool unfold = false}) {
-    if (!_beforePlanningNavigation(place.section, () => _revealFoundAt(place, command, unfold: unfold))) return;
+    void resume() => _revealFoundAt(place, command, unfold: unfold);
+    if (!_beforeNavigation(place.section, resume, block: place.block)) return;
     widget.shell.choosePlace(place);
     if (unfold && !widget.shell.foldedOpen.contains(place.key)) widget.shell.toggleFold(place.key);
     widget.shell.showOnItem(command);
   }
 
   void _openPlanningTask(PlanningBoard board, String name) {
-    if (!_beforePlanningNavigation(Section.work, () => _openPlanningTask(board, name))) return;
+    if (!_beforeNavigation(Section.work, () => _openPlanningTask(board, name))) return;
     if (board.disposed) return;
     final machine = _planningTaskMachine(board, name);
     if (machine == null) return;
@@ -4536,6 +4654,7 @@ class _ShellState extends State<Shell> {
                               _planningWithItsStart(),
                               wordsInPage: true,
                             ),
+                            Section.block => _opened() ?? _blockPage(),
                             Section.cards => _explained(
                               'cards',
                               Section.cards.label,
@@ -4682,6 +4801,9 @@ class _ShellState extends State<Shell> {
       const PopupMenuItem(value: 'about', child: Text('About Porelo')),
     ],
   );
+
+  Widget _blockPage() =>
+      _blocks?.page(widget.shell.place) ?? const Center(child: Text('This window has no such page.'));
 
   /// The planning screen of the planning the window was given, or one line that none is reached, or why not yet.
   Widget _planningPage() => switch ((widget.planning, _planning)) {
@@ -4948,9 +5070,10 @@ class _ShellState extends State<Shell> {
   };
 
   void _chooseTreePlace(ShellPlace place, bool branch, {bool selectMachine = true}) {
-    if (!_beforePlanningNavigation(
+    if (!_beforeNavigation(
       place.section,
       () => _chooseTreePlace(place, branch, selectMachine: selectMachine),
+      block: place.block,
     )) {
       return;
     }
@@ -5981,6 +6104,7 @@ class _ShellState extends State<Shell> {
         PlanningView.board => 'Board',
         PlanningView.openWork => 'Open work',
       },
+      Section.block => _blocks?.title(widget.shell.place) ?? '',
       final section => section.label,
     };
     return AppBar(
@@ -6213,6 +6337,7 @@ class _ShellState extends State<Shell> {
       ?_planning,
       ?_planning?.review,
       ?_planning?.open,
+      ?_blocks?.railChanges,
       ?_organization,
       _forgeRecords,
       for (final machine in widget.machines.all) ?widget.machines.watching(machine),
@@ -6264,6 +6389,10 @@ class _ShellState extends State<Shell> {
         reviewing: _planningReached ? _planning?.review.value : null,
         onReviewing: _openReview,
         openWork: _planningReached ? _planning?.open.value : null,
+        blocks: _blocks?.rows ?? const [],
+        badges: _blocks?.badges ?? const [],
+        onBadge: (block, badge) =>
+            _chooseTreePlace(ShellPlace(Section.block, block: block, blockPlace: badge.place), false),
         machines:
             rows.preparations.length +
             listedMachines(widget.machines)
@@ -6299,7 +6428,7 @@ class _ShellState extends State<Shell> {
   );
 
   void _goToSection(Section section) {
-    if (!_beforePlanningNavigation(section, () => _goToSection(section))) return;
+    if (!_beforeNavigation(section, () => _goToSection(section))) return;
     _leaveDrawer();
     setState(() {
       _organizationProject = null;
@@ -7990,6 +8119,8 @@ class _ShellState extends State<Shell> {
     widget.machines.pauseAutomaticRetries();
     widget.shell.removeListener(_followTreeTool);
     widget.shell.beforeNavigation = null;
+    widget.blocks?.frame = null;
+    widget.shell.blockAbove = null;
     widget.shell.removeListener(_checkOrganizationPlace);
     _organization?.removeListener(_checkOrganizationPlace);
     widget.machines.removeListener(_machineChanged);
@@ -8315,4 +8446,147 @@ class _ForgetDialogs implements ForgetAsks {
 
   @override
   void leave(Machine machine) => _shell.widget.shell.goTo(Section.machines);
+}
+
+/// What this frame does for the building blocks.
+class _ShellBlockFrame implements BlockFrame {
+  _ShellBlockFrame(this._shell);
+
+  final _ShellState _shell;
+
+  @override
+  void openMachine(Machine machine) => _shell._openPageMachine(machine);
+
+  @override
+  void openTask(Machine machine, BlockTask task) {
+    final shell = _shell;
+    if (!shell._beforeNavigation(Section.work, () => openTask(machine, task))) return;
+    final fleet = shell.widget.machines.watching(machine);
+    if (fleet == null) return shell._notWatchedYet(machine);
+    shell.widget.machines.select(machine);
+    fleet
+      ..selectProject(task.project)
+      ..selectTask(task.name);
+    shell.widget.shell.goTo(Section.work);
+    shell._openWork();
+  }
+
+  @override
+  void openTerminal(Machine machine, BlockTask task, {required bool startedNow}) {
+    final shell = _shell;
+    final fleet = shell.widget.machines.watching(machine);
+    if (fleet == null) return shell._notWatchedYet(machine);
+    final listed = fleet.tasks.where((each) => each.project == task.project && each.name == task.name).firstOrNull;
+    if (listed == null) {
+      throw BlockRefusal('NotListed', '${machine.name} does not list ${task.name} yet.');
+    }
+    if (startedNow) {
+      shell._workView.rememberStarted(machine.name, [listed], observed: fleet.tasks);
+      shell._workView.showNewTerminal(machine.name, listed);
+    }
+    shell._openSession(listed, on: machine);
+  }
+
+  @override
+  Future<BlockAgents> agents(Machine machine) async {
+    final fleet = _shell.widget.machines.watching(machine);
+    if (fleet == null) {
+      throw BlockRefusal('NotWatchedYet', '${machine.name} is not answering yet: it is being opened.');
+    }
+    return blockAgentsOn(fleet.backend, machine);
+  }
+
+  @override
+  Future<bool> unlockVaultHere() async {
+    try {
+      await _shell._unlockMachine(Machine.local());
+    } on Object catch (error) {
+      windowLog.warn('This computer\'s vault was not opened for a building block: $error');
+      return false;
+    }
+    // Never from the terminal's end alone: only this computer's own answer says it stands open.
+    return isThisComputersVaultOpen();
+  }
+
+  @override
+  Future<bool> handOnForgeTokenHere(String origin) async {
+    final shell = _shell;
+    if (!shell.mounted) return false;
+    final String host;
+    try {
+      host = planningForgeHost(origin);
+    } on OrganizationRefused catch (refused) {
+      windowLog.warn('No forge token was handed on: ${refused.words}');
+      return false;
+    }
+    try {
+      await prepareForgeForPlanning(
+        shell.context,
+        'https://$host',
+        shell._forges,
+        open: shell.widget.sessions.openTerminal,
+      );
+      return true;
+    } on OrganizationRefused catch (refused) {
+      windowLog.warn('No token for $host was handed on: ${refused.words}');
+      return false;
+    } on Exception {
+      windowLog.warn('No token for $host was handed on: the hand-on could not be confirmed.');
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> wizard(
+    BuildContext context, {
+    required String title,
+    required List<BlockWizardStep> steps,
+    required Listenable changes,
+    required String Function() startLabel,
+    required Future<bool> Function() start,
+    required bool Function() canCancel,
+  }) => showBlockWizard(
+    context,
+    title: title,
+    steps: steps,
+    changes: changes,
+    startLabel: startLabel,
+    start: start,
+    canCancel: canCancel,
+  );
+
+  @override
+  Future<void> terminalHere(String? typedLine) async {
+    final shell = switch (Platform.environment['SHELL']) {
+      final given? when given.startsWith('/') && FileSystemEntity.isFileSync(given) => given,
+      _ => '/bin/sh',
+    };
+    await runInATerminal(
+      _shell.context,
+      key: const Key('block-terminal'),
+      title: 'Terminal on this computer',
+      explanation: typedLine == null
+          ? 'A terminal of your own account on this computer.'
+          : 'A command is typed in below and not run. Read it, then press Enter to run it.',
+      machine: Machine.local(),
+      command: [shell],
+      open: _shell.widget.sessions.openTerminal,
+      typedIn: typedLine,
+      showCommand: false,
+      stillWorking: 'The terminal stays open until you close it.',
+      cancel: 'Close the terminal',
+    );
+  }
+
+  @override
+  Future<String?> chooseDirectory(String? initial) => pickAPlanningDirectory(initialDirectory: initial);
+
+  @override
+  Future<void> openLink(Uri address) => links.openLink(address);
+
+  @override
+  void openNeedsYou(String block, String? panel) => _shell.widget.shell.goTo(Section.attention);
+
+  @override
+  void say(String words, Machine? machine) => _shell._say(words, on: machine);
 }

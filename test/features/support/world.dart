@@ -1,3 +1,5 @@
+import 'package:porelo_block/porelo_block.dart' show Block, BlockHost;
+import 'package:porelo_frontend/src/app/block_window.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 
 import 'dart:async';
@@ -3940,6 +3942,25 @@ class World {
   /// Where somebody was, so a restart can put them back.
   static late WhereYouWere whereYouWere;
 
+  /// The building blocks of the window, made anew for each window; none unless a test gives some.
+  static List<Block> Function(BlockHost Function(String id) hostOf)? makeBlocks;
+
+  static BlockWindow? _blocks;
+
+  /// The blocks of the window shown.
+  static BlockWindow? get blocks => _blocks;
+
+  static void _makeTheBlocks() {
+    _blocks?.dispose();
+    _blocks = switch (makeBlocks) {
+      final make? => BlockWindow.of(make, machines: machines, shell: shell, settings: settings, log: blockLog.add),
+      null => null,
+    };
+  }
+
+  /// What the window logged of its blocks.
+  static final blockLog = <String>[];
+
   /// What would have been said to somebody not looking at the window.
   static late RecordingNotifier notifier;
 
@@ -4250,7 +4271,14 @@ class World {
     await machines.load();
     addTearDown(() => machines.dispose());
     // After the machines exist: it is about where somebody is, and nobody is anywhere yet.
-    whereYouWere = WhereYouWere(settings, machines, shell);
+    blockLog.clear();
+    _makeTheBlocks();
+    addTearDown(() {
+      _blocks?.dispose();
+      _blocks = null;
+      makeBlocks = null;
+    });
+    whereYouWere = WhereYouWere(settings, machines, shell, hasBlock: (id) => _blocks?.blocks.named(id) != null);
     await whereYouWere.restore();
     addTearDown(whereYouWere.dispose);
     addTearDown(operations.dispose);
@@ -4295,6 +4323,7 @@ class World {
         narrowing: narrowing,
         held: held,
         planning: planning?.call(machines) ?? (planningServed ? planningOf(machines) : null),
+        blocks: _blocks,
         identity: identity,
       ),
     );
@@ -4323,6 +4352,8 @@ class World {
     // that nothing was lost rather than that anything was restored. Everything that survives
     // survives because it was written down.
     whereYouWere.dispose();
+    _blocks?.dispose();
+    _blocks = null;
     machines.dispose();
     machines = Machines(
       settings,
@@ -4332,7 +4363,8 @@ class World {
       poreloIsInstalledHere: () => World.poreloIsInstalledHere,
     );
     await machines.load();
-    whereYouWere = WhereYouWere(settings, machines, shell);
+    _makeTheBlocks();
+    whereYouWere = WhereYouWere(settings, machines, shell, hasBlock: (id) => _blocks?.blocks.named(id) != null);
     await whereYouWere.restore();
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -4370,6 +4402,7 @@ class World {
         narrowing: narrowing,
         held: held,
         planning: planningOf(machines),
+        blocks: _blocks,
       ),
     );
     await settle(tester);
@@ -4408,6 +4441,7 @@ class World {
         narrowing: narrowing,
         held: held,
         planning: planningOf(machines),
+        blocks: _blocks,
       ),
     );
     await settle(tester);

@@ -502,6 +502,26 @@ The wizard asks one question per page, and a page opens only once the one before
   read again, and offers no change while it shows it, since a change carries the revision of the read it was made on;
   a read again that fails keeps the last read and says so.
 
+## Building blocks
+
+A building block is a part of the interface compiled into the window that the window knows by no function: it brings
+rows, pages, finder commands, lines in *About*, log files and the question before it is left, and asks the window only
+through base functions. `packages/porelo_block` holds both sides' interfaces, plain types and stand-ins;
+`lib/src/blocks.dart` is the one place that names a block.
+
+- **Rows** stand at the rail's top or under a machine, as the block is asked for a machine or for none. The window
+  draws them; a count not known is none, never 0.
+- **A place** is the block's id, a machine or none, and a text the window keeps over a restart and never reads. A place
+  of a block this window lacks, or of a machine no longer listed, is dropped at the start.
+- **Containment**: each page is an element of its own (`lib/src/ui/block_element.dart`). A build error shows one line
+  with *Again* in its place; a call or listenable that throws is logged under the block's id and answered as having
+  nothing to say (`lib/src/app/window_blocks.dart`); an answer out of bounds is cut and said. An error in layout or
+  paint is not contained, nor a call that never ends, except the leave question: a second try to close the window asks
+  the person whether to close all the same.
+- **The host** (`lib/src/app/block_host.dart`) names a machine in every call and never takes another in its place: one
+  no longer listed is refused. The vault and a forge token are reached on this computer alone. A value a block keeps is
+  at most 4 MiB, and its write ends once it is on disk.
+
 ## Planning
 
 - **The planning screen is porelo-planner's Flutter package `porelo_planning`**, taken by `git:` at a pinned commit

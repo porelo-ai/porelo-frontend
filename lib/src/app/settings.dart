@@ -801,6 +801,27 @@ class Settings extends ChangeNotifier {
     await _write();
   }
 
+  final _blocks = <String, Map<String, String>>{};
+
+  /// What the building block [block] kept under [key], or null.
+  String? blockValue(String block, String key) => _blocks[block]?[key];
+
+  /// Keeps [value] for [block] under [key], null removing it. Ends once it is on disk; where it is not, throws and holds
+  /// what was held before.
+  Future<void> keepBlockValue(String block, String key, String? value) async {
+    final before = _blocks[block]?[key];
+    void hold(String? kept) =>
+        kept == null ? _blocks[block]?.remove(key) : (_blocks[block] ??= <String, String>{})[key] = kept;
+    hold(value);
+    try {
+      await _write();
+    } on Object {
+      // A later value of the same key, asked for meanwhile, stands.
+      if (_blocks[block]?[key] == value) hold(before);
+      rethrow;
+    }
+  }
+
   ThemeMode _appearance = ThemeMode.system;
 
   final _logLevel = ValueNotifier<LogLevel>(LogLevel.info);
@@ -907,6 +928,16 @@ class Settings extends ChangeNotifier {
           if (entry.key is String && entry.value is String) entry.key as String: entry.value,
         if (navigation['folded'] case final List<dynamic> folded) 'folded': folded.whereType<String>().toList(),
       };
+    }
+    _blocks.clear();
+    if (stored['blocks'] case final Map<dynamic, dynamic> blocks) {
+      for (final MapEntry(key: block, value: values) in blocks.entries) {
+        if (block is! String || values is! Map) continue;
+        _blocks[block] = {
+          for (final MapEntry(:key, :value) in values.entries)
+            if (key is String && value is String) key: value,
+        };
+      }
     }
     _appearance = _appearanceNamed(stored['appearance']);
     // Only a step this window offers; any other stored value leaves the usual size.
@@ -2039,6 +2070,7 @@ class Settings extends ChangeNotifier {
 
   Map<String, Object?> get _known => <String, Object?>{
     'shellNavigation': _shellNavigation,
+    'blocks': {for (final each in _blocks.entries) each.key: Map<String, String>.of(each.value)},
     'form': settingsForm,
     'refreshSeconds': _refreshSeconds,
     'keepResolvedMinutes': _keepResolvedMinutes,

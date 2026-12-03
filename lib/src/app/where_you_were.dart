@@ -11,7 +11,7 @@ import 'shell_model.dart';
 /// thing nobody bothers to report.
 class WhereYouWere {
   /// Constructor taking where it is kept and what it is about.
-  WhereYouWere(this._settings, this._machines, this._shell) {
+  WhereYouWere(this._settings, this._machines, this._shell, {this._hasBlock}) {
     _savedNavigation = Map.of(_settings.shellNavigation);
     _restored = false;
     _shell.initializeNavigation(_machines.current);
@@ -22,6 +22,7 @@ class WhereYouWere {
   final Settings _settings;
   final Machines _machines;
   final ShellModel _shell;
+  final bool Function(String block)? _hasBlock;
   late final Map<String, Object?> _savedNavigation;
   late bool _restored;
 
@@ -36,7 +37,7 @@ class WhereYouWere {
     final place = await _settings.whereYouWere();
     // A place the person chose while the window started stands, and the saved selection with it goes.
     if (_shell.movedBeforeRestore) {
-      _shell.restoreNavigation(_savedNavigation, _machines.all, _machines.current);
+      _shell.restoreNavigation(_savedNavigation, _machines.all, _machines.current, hasBlock: _hasBlock);
       _restored = true;
       _remember();
       return;
@@ -49,7 +50,7 @@ class WhereYouWere {
       }
     }
 
-    _shell.restoreNavigation(_savedNavigation, _machines.all, _machines.current);
+    _shell.restoreNavigation(_savedNavigation, _machines.all, _machines.current, hasBlock: _hasBlock);
 
     final destination = _shell.place.machine;
     if (destination != null) _machines.select(destination);

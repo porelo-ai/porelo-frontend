@@ -16,7 +16,7 @@ void main() {
     for (final action in actions) {
       final shell = ShellModel()..goTo(Section.planning);
       void Function()? resume;
-      shell.beforeNavigation = (destination, next) {
+      shell.beforeNavigation = (destination, next, {block}) {
         expect(destination, action.$2);
         resume = next;
         return false;

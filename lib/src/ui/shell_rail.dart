@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:porelo_block/porelo_block.dart';
 import 'package:porelo_planning/porelo_planning.dart' show PlanningView;
 
 import '../app/fleet_model.dart' show Reachability, noProjectYet;
@@ -41,6 +42,9 @@ String? railMachineState({required Reachability reach, String? problem, bool adm
   return 'Not answering';
 }
 
+/// A building block's rows at the rail's top, or under one machine.
+typedef RailBlock = ({String block, String? machine, List<BlockEntry> entries});
+
 /// The folding navigation tree, with refresh and the global stop kept at its foot.
 class ShellRail extends StatefulWidget {
   /// Takes the places, observations and navigation actions of the frame.
@@ -53,6 +57,9 @@ class ShellRail extends StatefulWidget {
     this.reviewing,
     this.onReviewing,
     this.openWork,
+    this.blocks = const [],
+    this.badges = const [],
+    this.onBadge,
     required this.machines,
     required this.projects,
     this.forges,
@@ -120,6 +127,15 @@ class ShellRail extends StatefulWidget {
   /// Whether Planning shows a count at all: not where the window reaches no planner, as no count is ever coming.
   final bool planningCounted;
 
+  /// The rows of the building blocks, drawn as they stand and never read.
+  final List<RailBlock> blocks;
+
+  /// The building blocks' counts beside Needs you.
+  final List<(String block, BlockBadge badge)> badges;
+
+  /// Opens the place of a block's count.
+  final void Function(String block, BlockBadge badge)? onBadge;
+
   /// The width reserved for the tree.
   final double width;
 
@@ -155,6 +171,7 @@ class _TreeRow {
     this.alsoCount,
     this.alsoUnknown = const <String>[],
     this.badge = false,
+    this.words,
     this.state,
     this.rowId,
     this.parentId,
@@ -180,6 +197,9 @@ class _TreeRow {
 
   /// Machines whose part of the second count is not known, shown as `+?`.
   final List<String> alsoUnknown;
+
+  /// A short word at the row's end.
+  final String? words;
   final String? countKey, state;
 }
 
@@ -237,6 +257,8 @@ class _ShellRailState extends State<ShellRail> {
         if (_planning case final place? when place.story != null && place.planningView == view)
           _TreeRow(_storyOf(place), '› ${place.story}', depth: 2),
       ],
+    for (final each in widget.blocks)
+      if (each.machine == null) ..._blockRows(each, 0),
     _TreeRow(
       const ShellPlace(Section.machines),
       'My machines',
@@ -264,6 +286,9 @@ class _ShellRailState extends State<ShellRail> {
                 section.labelOn(organizationCard: widget.machinesWithAdmins.contains(entry.machine.name)),
                 depth: 2,
               ),
+        if (widget.foldedOpen.contains(ShellPlace.machineKey(entry.machine.name)))
+          for (final each in widget.blocks)
+            if (each.machine == entry.machine.name) ..._blockRows(each, 2),
       ],
     _TreeRow(
       const ShellPlace(Section.forges),
@@ -310,6 +335,33 @@ class _ShellRailState extends State<ShellRail> {
             ),
       ],
   ];
+
+  /// The rows of [of] from [depth] on, parents before what stands under them. A row whose parent is not among them is
+  /// left out, as is one standing under itself.
+  Iterable<_TreeRow> _blockRows(RailBlock of, int depth, [String? parent, _TreeRow? above]) sync* {
+    for (final entry in of.entries.where((each) => each.parent == parent)) {
+      final place = ShellPlace(
+        Section.block,
+        block: of.block,
+        blockPlace: BlockPlace(machine: of.machine, place: entry.place),
+      );
+      final row = _TreeRow(
+        place,
+        entry.label,
+        depth: depth,
+        branch: of.entries.any((each) => each.parent == entry.id),
+        icon: depth == 0 ? entry.icon : null,
+        selectedIcon: depth == 0 ? entry.icon : null,
+        count: entry.count,
+        // An unknown count is none, never 0 and never a mark that one is coming.
+        countKey: entry.count == null ? null : 'rail-count ${place.key}',
+        words: entry.badge,
+        parentId: above?.id,
+      );
+      yield row;
+      if (row.branch && widget.foldedOpen.contains(place.key)) yield* _blockRows(of, depth + 1, entry.id, row);
+    }
+  }
 
   String get selected => switch (_planning) {
     // Folded, the view and story rows are not there, and Planning stands for them.
@@ -578,12 +630,27 @@ class _ShellRailState extends State<ShellRail> {
                       padding: const EdgeInsets.only(left: Space.tight),
                       child: count,
                     ),
-                  if (row.place.section == Section.attention)
+                  if (row.words case final words?)
+                    Padding(
+                      padding: const EdgeInsets.only(left: Space.tight),
+                      child: Text(words, style: theme.textTheme.labelSmall),
+                    ),
+                  if (row.place.section == Section.attention) ...[
+                    for (final (block, badge) in widget.badges)
+                      Padding(
+                        padding: const EdgeInsets.only(left: Space.tight),
+                        child: _BlockCount(
+                          badge,
+                          key: Key('rail-badge $block ${badge.place.place}'),
+                          onPressed: () => widget.onBadge?.call(block, badge),
+                        ),
+                      ),
                     if (widget.reviewing case final reviewing?)
                       Padding(
                         padding: const EdgeInsets.only(left: Space.tight),
                         child: _ReviewCount(reviewing, onPressed: widget.onReviewing),
                       ),
+                  ],
                   if (row.branch)
                     ExcludeFocus(
                       child: IconButton(
@@ -678,6 +745,43 @@ class _ReviewCount extends StatelessWidget {
                     style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onTertiaryContainer),
                   ),
                 ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A building block's count beside Needs you's badge; pressing it opens the block's place.
+class _BlockCount extends StatelessWidget {
+  const _BlockCount(this.badge, {required this.onPressed, super.key});
+
+  final BlockBadge badge;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colours = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: badge.words,
+      child: Semantics(
+        button: true,
+        label: badge.words,
+        excludeSemantics: true,
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onPressed,
+          child: Container(
+            constraints: const BoxConstraints(minWidth: Sizes.touchTarget, minHeight: Sizes.touchTarget),
+            alignment: Alignment.center,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: Space.small, vertical: Space.tight),
+              decoration: ShapeDecoration(shape: const StadiumBorder(), color: colours.tertiaryContainer),
+              child: Text(
+                badge.count > 999 ? '999+' : '${badge.count}',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colours.onTertiaryContainer),
               ),
             ),
           ),

@@ -12,18 +12,21 @@ class WindowLeaving {
   /// The machines watched, whose tunnels are let go.
   final Machines machines;
 
-  /// Answers whether the window may close: [confirmPlanning] asks about the planning's unsaved moves, [confirmQuit]
+  /// Answers whether the window may close: [confirmPlanning] asks about the planning's unsaved moves,
+  /// [confirmBlocks] about what each building block has not saved, [confirmQuit]
   /// about the tasks still running and the questions waiting on every machine. Once both agreed, the tunnels and
   /// [letGoOfTheForwards] are let go together, so one that hangs does not hold up the other; the planner is the
   /// account's and outlives the window. Nothing more once [stillThere] says the window went.
   Future<bool> letGo({
     required Future<bool> Function() confirmPlanning,
+    Future<bool> Function()? confirmBlocks,
     required Future<bool> Function(List<String> running, int waiting) confirmQuit,
     required Future<void> Function() letGoOfTheForwards,
     required bool Function() stillThere,
   }) async {
     final agreedToLeave = await confirmPlanning();
     if (!agreedToLeave || !stillThere()) return false;
+    if (confirmBlocks != null && (!await confirmBlocks() || !stillThere())) return false;
     final running = <String>[
       for (final machine in machines.all)
         for (final task in machines.watching(machine)?.tasks ?? const <Task>[])

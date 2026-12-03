@@ -54,6 +54,9 @@ dependencies:
     # `porelo-host`'s own step lines and answers, read the way the command writes them.
     porelo_host:
         path: packages/porelo_host
+    # What the window offers a building block and a block offers the window.
+    porelo_block:
+        path: packages/porelo_block
     # The planning screen, porelo-planner's package, built and tested there without the window.
     porelo_planning:
         git:
@@ -71,6 +74,9 @@ dependencies:
 dependency_overrides:
     xterm:
         path: packages/xterm
+    # A block pins it by git; the window's own is the one built.
+    porelo_block:
+        path: packages/porelo_block
 
 dev_dependencies:
     integration_test:

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:porelo_block/porelo_block.dart' show BlockPlace;
 import 'package:porelo_planning/porelo_planning.dart' show PlanningFilter, PlanningView;
 
 import 'machines.dart';
@@ -18,6 +19,9 @@ enum Section {
 
   /// A project's stories in its configured workflow.
   planning('Planning'),
+
+  /// A page of a building block. Which one is the place's `block`.
+  block(''),
 
   /// Every machine watched, to set one up or look after it.
   machines('My machines'),
@@ -130,7 +134,15 @@ class ShellPlace {
     this.issue,
     this.planningView = PlanningView.board,
     this.planningFilter,
+    this.block,
+    this.blockPlace,
   });
+
+  /// The id of the building block this page is of.
+  final String? block;
+
+  /// Where the block's page stands: its own text and a machine's name or none, kept and never read.
+  final BlockPlace? blockPlace;
 
   /// The planning view shown, or on a story or an issue the one it was opened from, to which Back returns.
   final PlanningView planningView;
@@ -181,13 +193,20 @@ class ShellPlace {
       '${machineKey(machine!.name)}${machineSection == null ? '' : ' ${machineSection!.name}'}',
     Section.organization when organization != null =>
       '${organizationKey(organization!)}${organizationSection == null ? '' : ' ${organizationSection!.name}'}',
+    Section.block when block != null => blockKey(block!, blockPlace?.machine, blockPlace?.place),
     _ => section.name,
   };
+
+  /// The key of [block]'s row at [place] under [machine], each encoded, so no text is taken for another's.
+  static String blockKey(String block, String? machine, String? place) =>
+      'block ${Uri.encodeComponent(block)} ${machine == null ? '-' : '=${Uri.encodeComponent(machine)}'} '
+      '${Uri.encodeComponent(place ?? '')}';
 
   /// Ancestors opened to reveal this place.
   List<String> get ancestors => [
     if (section == Section.planning && (story != null || key != 'planning')) 'planning',
-    if (machine != null) 'machines',
+    if (machine != null || blockPlace?.machine != null) 'machines',
+    if (blockPlace?.machine case final of?) machineKey(of),
     if (machineSection != null) machineKey(machine!.name),
     if (organization != null) 'organizations',
     if (organizationSection != null) organizationKey(organization!),
@@ -298,7 +317,15 @@ class ShellModel extends ChangeNotifier {
   }
 
   /// Restores checked navigation data, opening the first machine on a first start.
-  void restoreNavigation(Map<String, Object?> saved, List<Machine> machines, Machine current) {
+  ///
+  /// A place of a block is restored only where [hasBlock] knows it; one of a block this window lacks, or on a machine no
+  /// longer listed, is dropped and the window starts where it does on a first start.
+  void restoreNavigation(
+    Map<String, Object?> saved,
+    List<Machine> machines,
+    Machine current, {
+    bool Function(String block)? hasBlock,
+  }) {
     var starting = false;
     try {
       if (_navigationInitialized) return;
@@ -318,7 +345,9 @@ class ShellModel extends ChangeNotifier {
           .where((value) => value.name == saved['organizationSection'])
           .firstOrNull;
       final organization = saved['organization'] is String ? saved['organization'] as String : null;
+      final block = section == Section.block ? _savedBlock(saved, machines, hasBlock) : null;
       if (section == null ||
+          section == Section.block && block == null ||
           {Section.machine, Section.project}.contains(section) && machine == null ||
           section == Section.organization && (organization == null || organization.isEmpty) ||
           saved['organizationSection'] != null && (section != Section.organization || organizationSection == null) ||
@@ -337,6 +366,8 @@ class ShellModel extends ChangeNotifier {
             ? PlanningView.values.where((value) => value.name == saved['planningView']).firstOrNull ??
                   PlanningView.board
             : PlanningView.board,
+        block: block?.id,
+        blockPlace: block?.place,
       );
       itemMachine = _place.machine;
       final validFolds = {
@@ -349,13 +380,29 @@ class ShellModel extends ChangeNotifier {
       if (saved['folded'] case final List<Object?> folds) {
         _foldedOpen
           ..clear()
-          ..addAll(folds.whereType<String>().where((key) => validFolds.contains(key) || _isOrganizationFold(key)));
+          ..addAll(
+            folds.whereType<String>().where(
+              (key) =>
+                  validFolds.contains(key) || _isOrganizationFold(key) || hasBlock != null && key.startsWith('block '),
+            ),
+          );
       }
     } finally {
       // Planning starts unfolded, so Board and Open work with its count are seen without looking for them.
       if (starting) _foldedOpen.add('planning');
       notifyListeners();
     }
+  }
+
+  static ({String id, BlockPlace place})? _savedBlock(
+    Map<String, Object?> saved,
+    List<Machine> machines,
+    bool Function(String block)? hasBlock,
+  ) {
+    final id = saved['block'], machine = saved['blockMachine'], place = saved['blockPlace'];
+    if (id is! String || place is! String || !(hasBlock?.call(id) ?? false)) return null;
+    if (machine != null && !machines.any((each) => each.name == machine)) return null;
+    return (id: id, place: BlockPlace(machine: machine as String?, place: place));
   }
 
   bool _isOrganizationFold(String key) {
@@ -393,6 +440,11 @@ class ShellModel extends ChangeNotifier {
     if (_place.organizationSection != null) 'organizationSection': _place.organizationSection!.name,
     if (_place.section == Section.planning && _place.planningView != PlanningView.board)
       'planningView': _place.planningView.name,
+    if (_place.section == Section.block) ...{
+      'block': ?_place.block,
+      'blockMachine': ?_place.blockPlace?.machine,
+      'blockPlace': ?_place.blockPlace?.place,
+    },
     'folded': _foldedOpen.toList(),
   };
 
@@ -403,11 +455,14 @@ class ShellModel extends ChangeNotifier {
   }
 
   /// The frame's synchronous navigation gate, which can resume after an async question.
-  bool Function(Section destination, VoidCallback resume)? beforeNavigation;
+  ///
+  /// It is asked with the block the destination is of, so a page of one block is never left for another's unasked.
+  bool Function(Section destination, VoidCallback resume, {String? block})? beforeNavigation;
 
   /// Selects an exact place; selecting a chosen parent again folds it.
   void choosePlace(ShellPlace next, {bool branch = false}) {
-    if (!(beforeNavigation?.call(next.section, () => choosePlace(next, branch: branch)) ?? true)) return;
+    void resume() => choosePlace(next, branch: branch);
+    if (!(beforeNavigation?.call(next.section, resume, block: next.block) ?? true)) return;
     final same = _place.key == next.key;
     _foldedOpen.addAll(next.ancestors);
     if (branch && same) {
@@ -551,8 +606,13 @@ class ShellModel extends ChangeNotifier {
   /// Opens what has been backed up of the selected project.
   void openBackups() => _open(const BackupsOpened());
 
+  /// The place Back leads to from a block's page, or null where it leads nowhere; set by the frame.
+  ShellPlace? Function(ShellPlace place)? blockAbove;
+
+  ShellPlace? get _aboveBlock => _place.section == Section.block ? blockAbove?.call(_place) : null;
+
   /// Whether Escape can dismiss an overlay or return from a machine tool to its facts.
-  bool get canClose => anythingOpen || _onMachineTool || _place.story != null;
+  bool get canClose => anythingOpen || _onMachineTool || _place.story != null || _aboveBlock != null;
 
   bool get _onMachineTool =>
       _place.section == Section.machine &&
@@ -579,6 +639,9 @@ class ShellModel extends ChangeNotifier {
         ),
       );
       return;
+    }
+    if (!anythingOpen) {
+      if (_aboveBlock case final above?) return choosePlace(above);
     }
     final returnToMachine = !anythingOpen && _onMachineTool;
     _opened = const NothingOpened();

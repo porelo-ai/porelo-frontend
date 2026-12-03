@@ -45,9 +45,12 @@ import 'src/app/organization_connections.dart';
 import 'src/app/organization_source.dart';
 import 'src/ui/porelo_app.dart';
 import 'src/app/porelo_organization_source.dart';
+import 'src/app/block_window.dart';
 import 'src/app/planner.dart';
 import 'src/app/planner_service.dart';
+import 'src/blocks.dart';
 import 'src/ui/choice_field.dart';
+import 'src/ui/block_element.dart' show containBlockErrors;
 import 'src/ui/planning_embedding.dart' show plannerPlanning;
 import 'src/ui/terminal_diagnosis.dart';
 import 'src/ui/theme.dart';
@@ -67,6 +70,7 @@ Future<void> main(List<String> arguments) async {
     runApp(WalkWindowApp(path, theme: PoreloTheme.light, darkTheme: PoreloTheme.dark, texts: poreloWalkTexts));
     return;
   }
+  containBlockErrors();
   runApp(await porelo());
 }
 
@@ -147,7 +151,8 @@ Future<PoreloApp> _compose() async {
   // Nothing is opened here: a session exists only once somebody asks for one, and the list is
   // what makes several of them tellable apart.
   final sessions = Sessions();
-  final whereYouWere = WhereYouWere(settings, machines, shell);
+  final blocks = BlockWindow.of(makeBlocks, machines: machines, shell: shell, settings: settings);
+  final whereYouWere = WhereYouWere(settings, machines, shell, hasBlock: (id) => blocks.blocks.named(id) != null);
   final operations = Operations(store: FileOperationsStore());
   await operations.load();
   final notifications = Notifications(DesktopNotifier(), settings)..watchOperations(operations, open: (_) {});
@@ -192,6 +197,7 @@ Future<PoreloApp> _compose() async {
     hostAccess: _hostAccess(organizationSource),
     identity: IdentityModel(Identity()),
     planning: plannerPlanning(planner, machines),
+    blocks: blocks,
     // A development build started with PORELO_WALK=<folder>; a release build never has one.
     walk: _walk(),
   );
