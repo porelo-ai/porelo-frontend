@@ -62,8 +62,7 @@ import 'planning.dart' show WindowPlanningSource, planningFixture;
 
 import 'package:porelo_planning/planning_fake.dart' show MockPlanningClient;
 import 'package:porelo_planning/src/block/block_place.dart';
-import 'package:porelo_planning/porelo_planning.dart'
-    show PlanningBlock, PlanningPlace, PlanningProvider, PlanningSource;
+import 'package:porelo_planning/src/planning.dart' show PlanningBlock, PlanningPlace, PlanningProvider, PlanningSource;
 import 'package:porelo_frontend/src/wire/limit_factors.dart';
 
 /// A backend that answers whatever a scenario needs it to.

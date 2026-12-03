@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/ui/operations.dart';
-import 'package:porelo_planning/porelo_planning.dart' show PlanningScreen;
+import 'package:porelo_planning/src/planning.dart' show PlanningScreen;
 
 /// Usage: the operation is in front of the board
 ///

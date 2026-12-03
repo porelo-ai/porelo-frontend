@@ -1,7 +1,7 @@
 import 'package:porelo_block/testing.dart';
 import 'package:porelo_frontend/src/ui/start_work_view.dart' show StartAgentChoice;
 import 'package:porelo_planning/planning_fake.dart' show mockStartTask;
-import 'package:porelo_planning/porelo_planning.dart';
+import 'package:porelo_planning/src/planning.dart';
 import 'package:porelo_planning/src/block/block_window.dart';
 
 import '../features/support/world.dart';

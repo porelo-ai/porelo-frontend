@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_planning/porelo_planning.dart' show PlanningFilter, PlanningPlace, PlanningView;
+import 'package:porelo_planning/src/planning.dart' show PlanningFilter, PlanningPlace, PlanningView;
 
 import '../features/support/world.dart';
 

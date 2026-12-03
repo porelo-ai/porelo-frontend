@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/operations.dart' show OperationState;
 import 'package:porelo_frontend/src/app/shell_model.dart' show OperationOpened;
-import 'package:porelo_planning/porelo_planning.dart';
+import 'package:porelo_planning/src/planning.dart';
 
 import 'planning.dart';
 import 'planning_details.dart';

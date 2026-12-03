@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
-import 'package:porelo_planning/porelo_planning.dart' show PlanningFilter, PlanningPlace, PlanningView;
+import 'package:porelo_planning/src/planning.dart' show PlanningFilter, PlanningPlace, PlanningView;
 
 import '../features/step/a_backend_with_planning_details.dart';
 import '../features/support/planning_details.dart';

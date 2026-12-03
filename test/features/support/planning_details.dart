@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/links.dart';
 import 'package:porelo_frontend/src/ui/panes.dart';
 import 'package:porelo_planning/planning_fake.dart';
-import 'package:porelo_planning/porelo_planning.dart';
+import 'package:porelo_planning/src/planning.dart';
 
 import '../step/a_backend_with_planning.dart';
 import 'planning.dart';

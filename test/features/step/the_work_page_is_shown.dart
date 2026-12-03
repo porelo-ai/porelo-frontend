@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/ui/work_page.dart';
-import 'package:porelo_planning/porelo_planning.dart';
+import 'package:porelo_planning/src/planning.dart';
 
 /// Usage: the work page is shown
 Future<void> theWorkPageIsShown(WidgetTester tester) async {

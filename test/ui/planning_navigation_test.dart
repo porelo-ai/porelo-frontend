@@ -8,7 +8,7 @@ import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/ui/shell_rail.dart';
 import 'package:porelo_frontend/src/ui/work_page.dart';
 import 'package:porelo_planning/planning_fake.dart' show mockRefusal;
-import 'package:porelo_planning/porelo_planning.dart';
+import 'package:porelo_planning/src/planning.dart';
 
 import '../features/support/world.dart';
 
