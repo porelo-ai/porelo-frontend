@@ -1,7 +1,11 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:porelo_block/porelo_block.dart';
 
 import 'window_log.dart';
+
+/// The most rows, panels, counts, commands and lines of one block the window takes.
+const blockMost = 100;
 
 /// The building blocks compiled into the window, each call of them guarded.
 ///
@@ -77,9 +81,21 @@ class WindowBlocks {
   }
 
   /// [listenable] of [block] as one whose errors stay with the block: where it cannot be had or listened to, it never
-  /// speaks.
-  Listenable listen(Block block, String what, Listenable Function() listenable) =>
-      _Guarded(this, block, what, ask<Listenable?>(block, what, null, listenable));
+  /// speaks. What it says while a page is built is heard after that, unless [atOnce].
+  Listenable listen(Block block, String what, Listenable Function() listenable, {bool atOnce = false}) =>
+      _Guarded(this, block, what, ask<Listenable?>(block, what, null, listenable), atOnce: atOnce);
+
+  // By the listenable itself: a listener is taken off through another guard than it was put on with.
+  final _heard = Map<Listenable, Map<VoidCallback, List<VoidCallback>>>.identity();
+
+  /// Runs [call] now, or after the page being built: a widget of a block may speak while it is built itself.
+  static void afterBuild(VoidCallback call) {
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => call());
+    } else {
+      call();
+    }
+  }
 
   /// What a listenable of [block] holds, or [otherwise] where reading it throws.
   T read<T>(Block block, String what, T otherwise, ValueListenable<T> Function() listenable) =>
@@ -87,18 +103,39 @@ class WindowBlocks {
 }
 
 class _Guarded implements Listenable {
-  _Guarded(this._blocks, this._block, this._what, this._of);
+  _Guarded(this._blocks, this._block, this._what, this._of, {required this.atOnce});
 
   final WindowBlocks _blocks;
   final Block _block;
   final String _what;
   final Listenable? _of;
+  final bool atOnce;
 
   @override
-  void addListener(VoidCallback listener) => _blocks.ask(_block, _what, null, () => _of?.addListener(listener));
+  void addListener(VoidCallback listener) {
+    final of = _of;
+    if (of == null) return;
+    final known = (_blocks._heard[of] ??= {})[listener] ??= [];
+    late final VoidCallback heard;
+    heard = atOnce
+        ? listener
+        : () => WindowBlocks.afterBuild(() {
+            if (known.contains(heard)) listener();
+          });
+    known.add(heard);
+    _blocks.ask(_block, _what, null, () => of.addListener(heard));
+  }
 
   @override
-  void removeListener(VoidCallback listener) => _blocks.ask(_block, _what, null, () => _of?.removeListener(listener));
+  void removeListener(VoidCallback listener) {
+    final of = _of;
+    final known = _blocks._heard[of]?[listener];
+    if (of == null || known == null || known.isEmpty) return;
+    final heard = known.removeLast();
+    if (known.isEmpty) _blocks._heard[of]!.remove(listener);
+    if (_blocks._heard[of]!.isEmpty) _blocks._heard.remove(of);
+    _blocks.ask(_block, _what, null, () => of.removeListener(heard));
+  }
 
   @override
   bool operator ==(Object other) => other is _Guarded && identical(other._of, _of);

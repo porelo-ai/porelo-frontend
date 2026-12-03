@@ -81,6 +81,23 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  // Harm: the rows a block wants seen stand folded away, or come back each time the person folds them.
+  testWidgets('a row that starts open is unfolded once, and the fold the person makes stands', (tester) async {
+    await start(tester);
+    expect(row('one', null, 'under'), findsNothing);
+    final entries = [
+      const BlockEntry(id: 'p', place: 'first', label: 'First row', icon: Icons.extension, startsOpen: true),
+      const BlockEntry(id: 'u', parent: 'p', place: 'under', label: 'Under', icon: Icons.extension),
+    ];
+    block.entries(null).value = entries;
+    await World.settle(tester);
+    expect(row('one', null, 'under'), findsOneWidget);
+    World.shell.toggleFold(ShellPlace.blockKey('one', null, 'first'));
+    block.entries(null).value = [...entries];
+    await World.settle(tester);
+    expect(row('one', null, 'under'), findsNothing);
+  });
+
   testWidgets('a place is kept over a restart', (tester) async {
     await start(tester);
     await tester.tap(row('one', null, 'first'));

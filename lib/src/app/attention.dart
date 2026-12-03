@@ -4,6 +4,7 @@ import 'host_runs.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:porelo_block/porelo_block.dart' show BlockUrgency;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_planning/porelo_planning.dart'
     show
@@ -18,6 +19,8 @@ import 'package:porelo_planning/porelo_planning.dart'
         PlanningStoryEnd;
 
 import 'agent_sign_in.dart' show SigningIn;
+import 'block_panels.dart';
+import 'block_tasks.dart';
 import 'clearance.dart';
 import 'fleet_model.dart';
 import 'host_pull_requests.dart';
@@ -71,6 +74,7 @@ class Tile {
     this.questions = const <Prompt>[],
     this.settled,
     this.planned,
+    this.blockSaysMayPush,
   });
 
   /// Which machine it belongs to. On the tile, never a mode of the window.
@@ -94,9 +98,12 @@ class Tile {
   /// What this window keeps of the planner's order its work was started for, or null for work no planner ordered here.
   final PlannedOffer? planned;
 
+  /// Whether its work may push as a building block says, or null where none knows.
+  final bool? blockSaysMayPush;
+
   /// Whether its work may push and so have a gate and builds: as the machine lists its right to push, and only
-  /// where the machine does not say its rights, by how its planned role ends.
-  bool get writesCode => task?.mayPush ?? planned?.writesCode ?? true;
+  /// where the machine does not say its rights, as a building block says, then by how its planned role ends.
+  bool get writesCode => task?.mayPush ?? blockSaysMayPush ?? planned?.writesCode ?? true;
 
   /// Whether what the tile says is a guess rather than something the machine knows.
   bool get inferred => demand == Demand.quiet;
@@ -164,6 +171,39 @@ enum AttentionKind {
 
   /// A server's identity is not kept in this computer's Porelo-Vault.
   identity,
+
+  /// A building block's own panel.
+  block,
+}
+
+/// How *Needs you* stands its rows in cards: what has a deadline, what waits at a gate, then the rest.
+enum NeedsGroup {
+  /// A decision waits.
+  decide('Decide soon'),
+
+  /// Work waits for its review.
+  reviews('Reviews'),
+
+  /// Everything else.
+  rest('Also needs you');
+
+  const NeedsGroup(this.title);
+
+  /// What the card is called.
+  final String title;
+
+  /// The group [row] stands in.
+  static NeedsGroup of(AttentionRow row) => switch (row.kind) {
+    AttentionKind.message => decide,
+    AttentionKind.pullRequest => reviews,
+    AttentionKind.block => (row.value as BlockPanelRow).urgency == BlockUrgency.waiting ? decide : rest,
+    AttentionKind.tile => switch ((row.value as Tile).demand) {
+      Demand.question => decide,
+      Demand.gate => reviews,
+      _ => rest,
+    },
+    _ => rest,
+  };
 }
 
 /// The saves one project's planner holds for the person: its board, which resends and drops them, and the saves it
@@ -288,6 +328,75 @@ class Attention extends ChangeNotifier {
               row,
             ),
     ];
+  }
+
+  /// The panels building blocks bring, or null in a window without blocks.
+  BlockPanels? get blockPanels => _blockPanels;
+  set blockPanels(BlockPanels? panels) {
+    _blockPanels?.removeListener(_changed);
+    _blockPanels = panels;
+    panels?.addListener(_changed);
+    _changed();
+  }
+
+  BlockPanels? _blockPanels;
+
+  /// What building blocks say of tasks, or null in a window without blocks.
+  BlockTasks? get blockTasks => _blockTasks;
+  set blockTasks(BlockTasks? tasks) {
+    _blockTasks?.removeListener(_changed);
+    _blockTasks = tasks;
+    tasks?.addListener(_changed);
+    _changed();
+  }
+
+  BlockTasks? _blockTasks;
+
+  bool _endReported(Machine machine, Task task) => _blockTasks?.reportsEnd(BlockTasks.named(machine, task)) ?? false;
+
+  bool? _blockSaysMayPush(Machine machine, Task task) => _blockTasks?.mayPush(BlockTasks.named(machine, task));
+
+  /// Since when [row] waits, or null where it says no time, or has a deadline and so is passed by no panel.
+  static DateTime? _since(AttentionRow row) => switch (row.value) {
+    Tile(demand: Demand.question, :final questions, :final task) =>
+      questions.firstOrNull?.expiresAt != null
+          ? null
+          : DateTime.tryParse(questions.isEmpty ? task?.since ?? '' : questions.first.at),
+    Tile(demand: Demand.ended, :final task?) => DateTime.tryParse(task.agentEnded?.at ?? ''),
+    (machine: Machine _, message: final HeldMessage message) => DateTime.tryParse(message.at),
+    (machine: Machine _, needed: final AuthorizationNeeded needed) => DateTime.tryParse(needed.at),
+    final Operation operation => operation.finishedAt,
+    _ => null,
+  };
+
+  /// [own] with the blocks' panels among them: in each group before the first own row that waits since later, or as
+  /// long on a machine named after; what finished well comes last.
+  List<AttentionRow> _withPanels(List<AttentionRow> own) {
+    final panels = [
+      for (final each in _blockPanels?.rows ?? const <BlockPanelRow>[])
+        AttentionRow(AttentionKind.block, each.id, each.machine, each),
+    ];
+    if (panels.isEmpty) return own;
+    bool before(AttentionRow panel, AttentionRow row) {
+      final value = panel.value as BlockPanelRow;
+      final since = _since(row);
+      if (since == null || value.urgency == BlockUrgency.finishedWell) return false;
+      final byTime = value.since.compareTo(since);
+      return byTime < 0 || byTime == 0 && panel.machine.compareTo(row.machine) < 0;
+    }
+
+    final out = <AttentionRow>[];
+    for (final row in own) {
+      final group = NeedsGroup.of(row);
+      for (;;) {
+        final next = panels.where((each) => NeedsGroup.of(each) == group).firstOrNull;
+        if (next == null || !before(next, row)) break;
+        out.add(next);
+        panels.remove(next);
+      }
+      out.add(row);
+    }
+    return out..addAll(panels);
   }
 
   /// Reuses the shell's planning watches rather than opening another subscription.
@@ -547,12 +656,17 @@ class Attention extends ChangeNotifier {
       task: task,
       questions: questions,
       planned: tile.planned,
+      blockSaysMayPush: tile.blockSaysMayPush,
     );
     return <Tile>[
       for (final question in tile.questions) cause(Demand.question, <Prompt>[question]),
       if (task != null && tile.questions.isEmpty && task.activity == Activity.waiting && !_answeredSince(tile))
         cause(Demand.question),
-      if (task != null && task.runEnded && !_endSeen(tile.machine, task) && (task.agentEnded?.needsSomebody ?? false))
+      if (task != null &&
+          task.runEnded &&
+          !_endSeen(tile.machine, task) &&
+          (task.agentEnded?.needsSomebody ?? false) &&
+          !_endReported(tile.machine, task))
         cause(Demand.ended),
       if (task?.hasWorkWaiting ?? false) cause(Demand.gate),
     ];
@@ -639,14 +753,17 @@ class Attention extends ChangeNotifier {
       }
     }
     final ids = rows.map((row) => row.id).toSet();
+    final placed = _withPanels(rows);
     _readMessages.removeWhere((id) => !ids.contains(id));
     final wasOpen = {for (final row in _openRows) row.id};
-    _openRows = rows.where((row) => !_readMessages.contains(row.id)).toList();
+    _openRows = placed.where((row) => !_readMessages.contains(row.id)).toList();
     final open = {for (final row in _openRows) row.id: row};
-    // A wait that ends became its question or went on, and a question that ran out has its own row: neither is
-    // resolved, so neither is said to be.
+    // A wait that ends became its question or went on, a question that ran out has its own row, and an end a block
+    // reports has the block's: none of them is resolved, so none is said to be.
     _lastRows.removeWhere(
-      (id, row) => !open.containsKey(id) && (id.startsWith('waits ') || id.startsWith('question ') && _ranOutNow(row)),
+      (id, row) =>
+          !open.containsKey(id) &&
+          (id.startsWith('waits ') || id.startsWith('question ') && _ranOutNow(row) || _endNowReported(row)),
     );
     for (final row in _lastRows.values) {
       if (open.containsKey(row.id)) continue;
@@ -654,10 +771,12 @@ class Attention extends ChangeNotifier {
       final fleet = machine == null ? null : _fleet(machine);
       // Losing contact is not resolution; retain the last facts until this machine answers again.
       final resolved =
+          row.kind == AttentionKind.block && _panelGone(row) ||
           row.kind == AttentionKind.operation ||
           row.kind == AttentionKind.ranOut ||
           row.kind == AttentionKind.host && _hostResolved(row.value as HostStop) ||
           (row.kind != AttentionKind.host &&
+              row.kind != AttentionKind.block &&
               fleet != null &&
               (fleet.reachability == Reachability.connected &&
                       (row.kind != AttentionKind.message || fleet.mailboxes.problem == null) ||
@@ -672,6 +791,7 @@ class Attention extends ChangeNotifier {
           row.kind != AttentionKind.operation &&
               row.kind != AttentionKind.ranOut &&
               row.kind != AttentionKind.host &&
+              row.kind != AttentionKind.block &&
               machineNamed(row.machine) == null,
     );
     _lastRows.addAll(open);
@@ -687,11 +807,21 @@ class Attention extends ChangeNotifier {
           each.row.kind != AttentionKind.operation &&
           each.row.kind != AttentionKind.ranOut &&
           each.row.kind != AttentionKind.host &&
+          each.row.kind != AttentionKind.block &&
           machineNamed(each.row.machine) == null,
     );
     _prune();
     _scheduleExpiry();
   }
+
+  /// Whether the panel of [row] is gone: only a list read whole says so.
+  bool _panelGone(AttentionRow row) => _blockPanels?.readWhole((row.value as BlockPanelRow).block) ?? false;
+
+  /// Whether [row] is an end a building block reports now.
+  bool _endNowReported(AttentionRow row) => switch (row.value) {
+    Tile(demand: Demand.ended, :final machine, :final task?) => _endReported(machine, task),
+    _ => false,
+  };
 
   /// Places [row] under *Recently resolved*, writing to the window's log once that it was, unless a person put it
   /// away and that was written already.
@@ -727,6 +857,7 @@ class Attention extends ChangeNotifier {
       final WaitingMessages waiting => 'messages wait: ${waiting.waits}',
       final Tile tile => _tileWords(tile),
       final Operation operation => '${operation.title}: ${operation.summary}',
+      final BlockPanelRow panel => panel.title,
       final RanOutQuestion question => '${question.task} asked to reach ${question.shown}, and it ran out',
       final HostStop stop => '${stop.project} server: ${stop.text}',
       final IdentityKeeping keeping => identityNotKeptWords(keeping.host),
@@ -892,6 +1023,10 @@ class Attention extends ChangeNotifier {
             task: fleet.tasks.where((task) => task.name == settled.task).firstOrNull,
             settled: settled,
             planned: _settings?.plannedOffer(machine.name, settled.task),
+            blockSaysMayPush: switch (fleet.tasks.where((task) => task.name == settled.task).firstOrNull) {
+              final task? => _blockSaysMayPush(machine, task),
+              null => null,
+            },
           ),
         );
         if (open.containsKey(row.id) || !_outcomesKept.add(keyOf(machine.name, settled))) continue;
@@ -978,8 +1113,14 @@ class Attention extends ChangeNotifier {
   /// The whole Work total; a filter never changes it and an incomplete read has no total.
   int? get workCount => workRead() ? tiles.length : null;
 
+  /// Whether every machine, and every building block, has said what needs a person.
+  bool get needsRead => machinesRead && blocksUnread.isEmpty;
+
+  /// The names of the building blocks whose panels were not read whole now.
+  List<String> get blocksUnread => _blockPanels?.unread ?? const <String>[];
+
   /// Whether every machine has either supplied a list or reported why it cannot answer.
-  bool get needsRead => machinesOnce.every(
+  bool get machinesRead => machinesOnce.every(
     (machine) => switch (_fleet(machine)?.reachability) {
       null || Reachability.connecting => false,
       Reachability.connected => _fleet(machine)!.listRead,
@@ -1388,6 +1529,7 @@ class Attention extends ChangeNotifier {
             questions: questions,
             settled: settled.where((each) => each.task == task.name).firstOrNull,
             planned: _settings?.plannedOffer(machine.name, task.name),
+            blockSaysMayPush: _blockSaysMayPush(machine, task),
           ),
         );
       }
@@ -1531,6 +1673,8 @@ class Attention extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _planning?.removeListener(_changed);
+    _blockPanels?.removeListener(_changed);
+    _blockTasks?.removeListener(_changed);
     _seen.dispose();
     _machines.removeListener(_follow);
     _settings?.removeListener(_changed);

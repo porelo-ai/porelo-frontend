@@ -111,6 +111,8 @@ import 'package:porelo_block/porelo_block.dart' show BlockAgents, BlockRefusal, 
 
 import '../app/links.dart' as links;
 import '../app/block_host.dart' show BlockFrame, WindowBlockHost;
+import '../app/block_panels.dart';
+import '../app/block_tasks.dart';
 import '../app/block_window.dart';
 import 'block_shell.dart';
 import 'planning_embedding.dart';
@@ -620,6 +622,9 @@ class _ShellState extends State<Shell> {
     widget.shell.addListener(_followTreeTool);
     widget.shell.beforeNavigation = _beforeNavigation;
     widget.blocks?.frame = _ShellBlockFrame(this);
+    _blockRowsChanged = _blocks?.railChanges?..addListener(_openBlockRows);
+    // Not while this frame is built: whoever follows the model may stand above it.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openBlockRows());
     widget.shell.blockAbove = (place) => _blocks?.above(place);
     widget.shell.addListener(_checkOrganizationPlace);
     _organization?.addListener(_checkOrganizationPlace);
@@ -672,7 +677,13 @@ class _ShellState extends State<Shell> {
     widget.hostAccess?.addListener(_homeserversChanged);
     // Made before the boards, which leave out what it marks seen.
     _attention = Attention(widget.machines, widget.settings, widget.operations);
+    final blocks = widget.blocks?.blocks;
+    final panels = _blockPanels = blocks == null ? null : BlockPanels(blocks);
+    _blockTasks = blocks == null || panels == null ? null : BlockTasks(blocks, panels);
+    if (panels != null) _stopPanelNotices = widget.notifications.watchBlockPanels(panels, open: _openNeedsYou);
     _attention
+      ..blockPanels = _blockPanels
+      ..blockTasks = _blockTasks
       ..hostRuns = _hostRuns
       ..planning = _planning
       ..signInsNeeded = _signInsNeeded
@@ -1047,6 +1058,27 @@ class _ShellState extends State<Shell> {
       },
       stillThere: () => mounted,
     );
+  }
+
+  /// The blocks' panels and what they say of tasks, read by this frame; null in a window without blocks.
+  late final BlockPanels? _blockPanels;
+  late final BlockTasks? _blockTasks;
+  VoidCallback? _stopPanelNotices;
+
+  /// The panel Needs you is asked to show, until it did.
+  final _needsYouLead = ValueNotifier<String?>(null);
+
+  /// Opens Needs you, at the row [row] where one is given.
+  void _openNeedsYou(String? row) {
+    if (!mounted || !_beforeNavigation(Section.attention, () => _openNeedsYou(row))) return;
+    _needsYouLead.value = row;
+    widget.shell.goTo(Section.attention);
+  }
+
+  Listenable? _blockRowsChanged;
+
+  void _openBlockRows() {
+    if (mounted) widget.shell.openAtStart(_blocks?.openAtStart ?? const []);
   }
 
   late final _blocks = switch (widget.blocks) {
@@ -6657,6 +6689,7 @@ class _ShellState extends State<Shell> {
       onImageSettings: task == null ? null : () => _showImageSettings(tile),
       onSeeInNeedsYou: () => widget.shell.goTo(Section.attention),
       settings: widget.machines.settings,
+      blockTasks: _blockTasks,
     );
   }
 
@@ -6759,6 +6792,7 @@ class _ShellState extends State<Shell> {
             }
           },
           attention: _attention,
+          lead: _needsYouLead,
           onCreateRepository: (project) {
             if (_organization case final organization?) {
               unawaited(
@@ -7959,6 +7993,7 @@ class _ShellState extends State<Shell> {
           machine: machine.name,
           role: widget.settings.plannedOffer(machine.name, task.name)?.role,
           backend: fleet.backend,
+          blockTasks: _blockTasks,
           onStoreTheBuildsCredential: reachesTheHostItself(machine)
               ? (missing) => _storeOnTheHost(machine, missing)
               : null,
@@ -8137,12 +8172,17 @@ class _ShellState extends State<Shell> {
     _attention
       ..removeListener(_storeMissingForgeTokens)
       ..dispose();
+    _stopPanelNotices?.call();
+    _blockTasks?.dispose();
+    _blockPanels?.dispose();
+    _needsYouLead.dispose();
     _signInsNeeded.dispose();
     _forgeTokens.dispose();
     _planning?.dispose();
     widget.machines.pauseAutomaticRetries();
     widget.shell.removeListener(_followTreeTool);
     widget.shell.beforeNavigation = null;
+    _blockRowsChanged?.removeListener(_openBlockRows);
     widget.blocks?.frame = null;
     widget.shell.blockAbove = null;
     widget.shell.removeListener(_checkOrganizationPlace);
@@ -8615,7 +8655,7 @@ class _ShellBlockFrame implements BlockFrame {
   );
 
   @override
-  Future<void> terminalHere(String? typedLine) async {
+  Future<void> terminalHere(String? typedLine, {String? title, String? explanation}) async {
     final shell = switch (Platform.environment['SHELL']) {
       final given? when given.startsWith('/') && FileSystemEntity.isFileSync(given) => given,
       _ => '/bin/sh',
@@ -8623,10 +8663,12 @@ class _ShellBlockFrame implements BlockFrame {
     await runInATerminal(
       _shell.context,
       key: const Key('block-terminal'),
-      title: 'Terminal on this computer',
-      explanation: typedLine == null
-          ? 'A terminal of your own account on this computer.'
-          : 'A command is typed in below and not run. Read it, then press Enter to run it.',
+      title: title ?? 'Terminal on this computer',
+      explanation:
+          explanation ??
+          (typedLine == null
+              ? 'A terminal of your own account on this computer.'
+              : 'A command is typed in below and not run. Read it, then press Enter to run it.'),
       machine: Machine.local(),
       command: [shell],
       open: _shell.widget.sessions.openTerminal,
@@ -8644,7 +8686,8 @@ class _ShellBlockFrame implements BlockFrame {
   Future<void> openLink(Uri address) => links.openLink(address);
 
   @override
-  void openNeedsYou(String block, String? panel) => _shell.widget.shell.goTo(Section.attention);
+  void openNeedsYou(String block, String? panel) =>
+      _shell._openNeedsYou(panel == null ? null : BlockPanels.rowId(block, panel));
 
   @override
   void say(String words, Machine? machine) => _shell._say(words, on: machine);

@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:porelo_block/porelo_block.dart' show BlockUrgency;
 import 'package:porelo_frontend/client.dart';
 
 import 'authorizations.dart';
+import 'block_panels.dart';
 import 'clearance.dart';
 import 'desk.dart';
 import 'fleet_model.dart';
@@ -259,6 +261,40 @@ class Notifications extends ChangeNotifier {
         );
       }
     });
+  }
+
+  /// Tells somebody of a building block's panels, by title and urgency alone: once while one stands, and again where it
+  /// comes back after it was gone. Answers how to stop.
+  VoidCallback watchBlockPanels(BlockPanels panels, {required void Function(String row) open}) {
+    final standing = <String>{};
+    void look() {
+      final now = <String>{};
+      for (final row in panels.rows) {
+        final id = '${row.id}/${row.urgency.name}';
+        now.add(id);
+        _raise(
+          Announcement(
+            id: id,
+            title: row.title,
+            body: '',
+            urgency: switch (row.urgency) {
+              BlockUrgency.waiting => Urgency.waiting,
+              BlockUrgency.finishedWell => Urgency.finishedWell,
+              BlockUrgency.finishedBadly => Urgency.finishedBadly,
+            },
+          ),
+          () => open(row.id),
+        );
+      }
+      _announced.removeAll(standing.difference(now));
+      standing
+        ..clear()
+        ..addAll(now);
+    }
+
+    look();
+    panels.addListener(look);
+    return () => panels.removeListener(look);
   }
 
   void _raise(Announcement note, VoidCallback onOpened) {

@@ -53,8 +53,9 @@ abstract interface class BlockFrame {
     required bool Function() canCancel,
   });
 
-  /// Opens a terminal on this computer with [typedLine] typed and not sent.
-  Future<void> terminalHere(String? typedLine);
+  /// Opens a terminal on this computer with [typedLine] typed and not sent, in [title]'s and [explanation]'s words or
+  /// the window's own, until it is closed.
+  Future<void> terminalHere(String? typedLine, {String? title, String? explanation});
 
   /// Asks for a directory.
   Future<String?> chooseDirectory(String? initial);
@@ -107,6 +108,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   BlockFrame? frame;
 
   final _listed = ValueNotifier<List<BlockMachine>>(const []);
+  final _chosenProject = ValueNotifier<String?>(null);
   final _followed = <FleetModel>{};
   BlockPlace? _place;
 
@@ -131,6 +133,8 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     if (!listEquals([for (final each in now) _signature(each)], [for (final each in _listed.value) _signature(each)])) {
       _listed.value = List.unmodifiable(now);
     }
+    _chosenProject.value =
+        (_machines.all.isEmpty ? null : _machines.watching(_machines.current))?.selectedProject?.name;
   }
 
   BlockMachine _told(Machine machine) {
@@ -281,13 +285,17 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   }) => here.runHere(program, arguments, inDirectory: inDirectory, environment: environment, input: input);
 
   @override
-  Future<void> terminalHere({String? typedLine}) async => _frame('open a terminal').terminalHere(typedLine);
+  Future<void> terminalHere({String? typedLine, String? title, String? explanation}) async =>
+      _frame('open a terminal').terminalHere(typedLine, title: title, explanation: explanation);
 
   @override
   BlockPorelo whereIsPorelo() {
     final found = findPoreloExecutable();
     return BlockPorelo(path: found.path, refused: found.refused);
   }
+
+  @override
+  ValueListenable<String?> get chosenProject => _chosenProject;
 
   @override
   String? get runtimeDirectory => setIn('XDG_RUNTIME_DIR');
@@ -454,6 +462,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     }
     _followed.clear();
     _listed.dispose();
+    _chosenProject.dispose();
     for (final each in _tasks.values) {
       each.dispose();
     }

@@ -38,6 +38,8 @@ class ExpandableListRow extends StatefulWidget {
     this.bodyKey,
     this.selected = false,
     this.steps = const <Widget>[],
+    this.lines = const <Widget>[],
+    this.trailing,
     this.subtitle,
     this.primaryFilled = false,
     super.key,
@@ -46,6 +48,12 @@ class ExpandableListRow extends StatefulWidget {
   /// Next steps offered on the row itself, for a row with more than one: beside its title, or under
   /// it on a narrow window.
   final List<Widget> steps;
+
+  /// Lines under the row, drawn whether or not it is open.
+  final List<Widget> lines;
+
+  /// What stands under the row, at its end.
+  final Widget? trailing;
 
   /// The facts of what [title] says, under it, in place of [state].
   final String? subtitle;
@@ -157,6 +165,13 @@ class _ExpandableListRowState extends State<ExpandableListRow> {
                         children: [...widget.steps, if (primary != null) action(primary)],
                       ),
                     ),
+                  // Under the row: beside its words and steps it would take the room of both.
+                  if (widget.trailing case final trailing?)
+                    Align(
+                      alignment: compact ? AlignmentDirectional.centerStart : AlignmentDirectional.centerEnd,
+                      child: trailing,
+                    ),
+                  ...widget.lines,
                   if (_expanded)
                     ColoredBox(
                       color: Theme.of(context).colorScheme.surfaceContainer,

@@ -309,6 +309,19 @@ class ShellModel extends ChangeNotifier {
   /// The branches unfolded in the tree.
   Set<String> get foldedOpen => Set.unmodifiable(_foldedOpen);
 
+  final _openedAtStart = <String>{};
+
+  /// Unfolds each of [keys] once in this window's life, so a fold the person made since stands.
+  void openAtStart(Iterable<String> keys) {
+    final fresh = [
+      for (final key in keys)
+        if (_openedAtStart.add(key)) key,
+    ];
+    if (fresh.isEmpty || fresh.every(_foldedOpen.contains)) return;
+    _foldedOpen.addAll(fresh);
+    notifyListeners();
+  }
+
   /// Opens the initial machine path before saved machines have finished loading.
   void initializeNavigation(Machine current) {
     if (!_navigationInitialized && _foldedOpen.isEmpty) {
@@ -388,6 +401,7 @@ class ShellModel extends ChangeNotifier {
           );
       }
     } finally {
+      if (starting) _foldedOpen.addAll(_openedAtStart);
       // Planning starts unfolded, so Board and Open work with its count are seen without looking for them.
       if (starting) _foldedOpen.add('planning');
       notifyListeners();

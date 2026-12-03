@@ -27,6 +27,9 @@ abstract interface class BlockHost implements Listenable {
     void Function(BlockStartEvent event)? onEvent,
   });
 
+  /// The name of the project chosen in the window on the machine it shows, or null where none is.
+  ValueListenable<String?> get chosenProject;
+
   /// Why [machine] cannot start a task in no repository ([discussion]) or in one, in words, or null where it can.
   Future<String?> whyNotStart(String machine, {bool discussion = false});
 
@@ -42,8 +45,9 @@ abstract interface class BlockHost implements Listenable {
   /// Runs [argv] on this computer as the person's account.
   Future<BlockRun> runHere(List<String> argv);
 
-  /// Opens a terminal on this computer with [typedLine] typed and not sent.
-  Future<void> terminalHere({String? typedLine});
+  /// Opens a terminal on this computer with [typedLine] typed and not sent, headed [title] and told of by
+  /// [explanation], or in the window's own words. Ends once the person closed it, never with what ran in it.
+  Future<void> terminalHere({String? typedLine, String? title, String? explanation});
 
   /// Porelo's executable on this computer, as the window vouches for it.
   BlockPorelo whereIsPorelo();

@@ -283,6 +283,7 @@ class BlockEntry {
     this.parent,
     this.count,
     this.badge,
+    this.startsOpen = false,
   });
 
   /// Names the row among the block's rows of one machine, or of none.
@@ -305,6 +306,9 @@ class BlockEntry {
 
   /// A short word beside it, or null for none.
   final String? badge;
+
+  /// Whether the rows under it are unfolded at each start of the window; the person's fold then stands.
+  final bool startsOpen;
 }
 
 /// Where a block's page stands: a machine or none, and the block's own text, which the window keeps and never reads.

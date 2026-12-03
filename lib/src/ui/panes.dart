@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:porelo_block/porelo_block.dart' show BlockSlot, BlockTask;
 import 'package:porelo_frontend/client.dart';
 
+import '../app/block_tasks.dart';
 import '../app/builds.dart';
 import '../app/fleet_backend.dart';
 import '../app/hand_in.dart';
 import '../app/task_parts.dart';
 import '../app/work_held.dart';
+import 'block_task_elements.dart';
 import 'how_long.dart';
 import 'missing_credentials_view.dart';
 import 'page_explanation.dart';
@@ -93,8 +96,12 @@ class WorkDetail extends StatelessWidget {
     this.onStoreTheBuildsCredential,
     this.role,
     this.backend,
+    this.blockTasks,
     super.key,
   });
+
+  /// What building blocks say of the task, or null in a window without blocks.
+  final BlockTasks? blockTasks;
 
   /// The name of the machine it runs on, as the window shows it.
   final String machine;
@@ -130,7 +137,7 @@ class WorkDetail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: Listenable.merge(<Listenable?>[held, handing, handIns]),
+    animation: Listenable.merge(<Listenable?>[held, handing, handIns, blockTasks]),
     builder: (context, _) => _detail(context),
   );
 
@@ -138,6 +145,7 @@ class WorkDetail extends StatelessWidget {
     // A container that is up with no helpers has lost its gate or its clearance watcher, and is
     // not the same thing as a healthy task. It is the one reading worth calling out here.
     final ungated = task.running && task.helpers == 0;
+    final blockTask = BlockTask(machine: machine, project: task.project, name: task.name);
 
     return Column(
       children: <Widget>[
@@ -146,6 +154,7 @@ class WorkDetail extends StatelessWidget {
           title: task.shown,
           trailing: IconButton(icon: const Icon(Icons.close), tooltip: 'Close (Esc)', onPressed: onClose),
         ),
+        ...blockTaskElements(blockTasks, blockTask, BlockSlot.pageHeader),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.all(Space.wide),
@@ -181,8 +190,10 @@ class WorkDetail extends StatelessWidget {
               // is waiting* would imply somebody could be.
               // Only a task holding the right to push has a gate that takes anything; one whose machine did not say
               // its rights keeps the line, which is the machine's own count.
-              if (task.mayPush ?? true) _Field(name: 'At the gate', value: task.atTheGate),
+              if (task.mayPush ?? blockTasks?.mayPush(blockTask) ?? true)
+                _Field(name: 'At the gate', value: task.atTheGate),
               if (role case final role?) _Field(key: const Key('task-role'), name: 'Role', value: role),
+              ...blockTaskElements(blockTasks, blockTask, BlockSlot.detailFields),
               // What it was started with, as the machine recorded it: never derived here.
               _Field(key: const Key('task-workspace'), name: 'Workspace', value: workspaceWords(task)),
               _Field(key: const Key('task-equipment'), name: 'Equipment', value: equipmentWords(task)),

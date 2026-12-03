@@ -505,8 +505,9 @@ The wizard asks one question per page, and a page opens only once the one before
 ## Building blocks
 
 A building block is a part of the interface compiled into the window that the window knows by no function: it brings
-rows, pages, finder commands, lines in *About*, log files and the question before it is left, and asks the window only
-through base functions. `packages/porelo_block` holds both sides' interfaces, plain types and stand-ins;
+rows, pages, finder commands, panels in *Needs you*, elements on a task, lines in *About*, log files and the question
+before it is left, and asks the window only through base functions. `packages/porelo_block` holds both sides'
+interfaces, plain types and stand-ins;
 `lib/src/blocks.dart` is the one place that names a block.
 
 - **Rows** stand at the rail's top or under a machine, as the block is asked for a machine or for none. The window
@@ -518,6 +519,21 @@ through base functions. `packages/porelo_block` holds both sides' interfaces, pl
   nothing to say (`lib/src/app/window_blocks.dart`); an answer out of bounds is cut and said. An error in layout or
   paint is not contained, nor a call that never ends, except the leave question: a second try to close the window asks
   the person whether to close all the same.
+- **Panels** (`lib/src/app/block_panels.dart`) are whole rows of *Needs you*, drawn by the block within a bounded height
+  and counted like any row. One that waits stands under *Decide soon*, any other under *Also needs you*, before the
+  first of the window's own rows that waits since later, or as long on a machine named after; one that finished well
+  comes last, and a question with a deadline or a row that says no time is passed by none. The filter asks the panel
+  and, where that fails, its title. Put away and seen are the block's own. A notification carries title and urgency
+  alone, once while the panel stands. A panel that is gone stands under *Recently resolved* as the block draws it then,
+  or by its title.
+- **A list of panels that cannot be read is unknown, never empty**: the rows last read stay, only a list read whole says
+  that one is gone, and until then the page names the block as not read and says no "nothing waits".
+- **Elements of a task** (`lib/src/app/block_tasks.dart`) stand at the line and the end of its row in *Work* and in
+  *Needs you*, and at the head and among the fields of its page. A task is named by machine, project and container. A
+  block is asked once for a task and again only after its `tasks` spoke. Its word on the right to push holds where the
+  machine says none, before the window's own rule.
+- **An end a block reports** has no row of the window's own, and that row is not said to be resolved; a question always
+  keeps its own. Where the block cannot answer, or its panels cannot be read, the window says the end.
 - **The host** (`lib/src/app/block_host.dart`) names a machine in every call and never takes another in its place: one
   no longer listed is refused. The vault and a forge token are reached on this computer alone. A value a block keeps is
   at most 4 MiB, and its write ends once it is on disk.

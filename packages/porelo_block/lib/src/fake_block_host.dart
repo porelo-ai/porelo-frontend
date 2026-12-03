@@ -76,11 +76,17 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
   @override
   Future<BlockRun> runHere(List<String> argv) async => _offered(running, 'runHere')(argv);
 
+  /// The titles and explanations of the terminals opened.
+  final terminalWords = <(String? title, String? explanation)>[];
+
   /// The lines typed into the terminals opened.
   final terminals = <String?>[];
 
   @override
-  Future<void> terminalHere({String? typedLine}) async => terminals.add(typedLine);
+  Future<void> terminalHere({String? typedLine, String? title, String? explanation}) async {
+    terminals.add(typedLine);
+    terminalWords.add((title, explanation));
+  }
 
   /// What [whereIsPorelo] answers.
   BlockPorelo porelo = const BlockPorelo();
@@ -90,6 +96,9 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
 
   @override
   String? runtimeDirectory;
+
+  @override
+  final ValueNotifier<String?> chosenProject = ValueNotifier(null);
 
   @override
   List<String> limitsLine = const [];

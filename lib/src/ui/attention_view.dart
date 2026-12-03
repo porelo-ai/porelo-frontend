@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:porelo_block/porelo_block.dart' show BlockSlot;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_planning/porelo_planning.dart'
     show
@@ -19,6 +20,8 @@ import '../app/host_runs.dart';
 import '../app/task_certifying.dart';
 import '../app/vault_devices.dart' show clockTime;
 import '../app/attention.dart';
+import '../app/block_panels.dart';
+import '../app/block_tasks.dart';
 import '../app/commands.dart';
 import '../app/settings.dart' show RanOutQuestion, Settings;
 import '../app/fleet_model.dart';
@@ -27,6 +30,8 @@ import '../app/host_pull_requests.dart';
 import '../app/links.dart' show openLink;
 import '../app/machines.dart';
 import '../app/operations.dart';
+import 'block_element.dart';
+import 'block_task_elements.dart';
 import 'command_menu.dart';
 import 'command_to_copy.dart';
 import 'expandable_list_row.dart';
@@ -71,8 +76,12 @@ class AttentionView extends StatefulWidget {
     this.onGiveToken,
     this.onCreateRepository,
     this.onReadLog,
+    this.lead,
     super.key,
   });
+
+  /// The row a building block leads to, by its id; taken back to null once it was followed.
+  final ValueNotifier<String?>? lead;
 
   /// Opens what work that ended wrote, which is what puts its end away.
   final void Function(Tile tile)? onReadLog;
@@ -133,15 +142,53 @@ class _AttentionViewState extends State<AttentionView> {
       _HeldSavesEntry(:final held, :final machine) => 'held saves ${held.project} $machine',
       _PlanningRow(:final view) =>
         '${view.row.story.id} ${view.row.story.title} ${view.row.issue?.id ?? ''} ${view.row.ended?.reason ?? ''} ${view.row.project} ${view.machine}',
+      _BlockPanelEntry(:final row) => '${row.title} ${row.machine}',
       _ => '',
     };
     return words.toLowerCase().contains(_filter.text.trim().toLowerCase());
   }
 
+  /// Whether [row], drawn as [drawn], answers the filter: a panel answers it itself, and one that cannot is found by
+  /// its title.
+  bool _shows(AttentionRow row, Widget drawn) {
+    final query = _filter.text.trim();
+    final blocks = widget.attention.blockPanels?.blocks;
+    if (row.value case final BlockPanelRow panel when blocks != null && query.isNotEmpty) {
+      return blocks.ask<bool?>(panel.block, 'matches', null, () => panel.panel.matches(query)) ?? _matches(drawn);
+    }
+    return _matches(drawn);
+  }
+
+  /// Where each panel is drawn, kept as long as it is open: its state stays with it as its place changes.
+  final _panels = <String, GlobalKey>{};
+
+  void _followLead() {
+    final id = widget.lead?.value;
+    if (id == null) return;
+    widget.lead!.value = null;
+    if (!widget.attention.openRows.any((row) => row.id == id)) return;
+    if (_filter.text.isNotEmpty) setState(_filter.clear);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final there = _panels[id]?.currentContext;
+      if (mounted && there != null && there.mounted) unawaited(Scrollable.ensureVisible(there));
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
   @override
   void initState() {
     super.initState();
+    widget.lead?.addListener(_followLead);
+    _followLead();
     widget.onOpened?.call();
+  }
+
+  @override
+  void didUpdateWidget(AttentionView old) {
+    super.didUpdateWidget(old);
+    if (old.lead == widget.lead) return;
+    old.lead?.removeListener(_followLead);
+    widget.lead?.addListener(_followLead);
   }
 
   // A countdown that does not move overstates the time left, so it ticks while one is on screen.
@@ -161,6 +208,7 @@ class _AttentionViewState extends State<AttentionView> {
   @override
   void dispose() {
     _ticker?.cancel();
+    widget.lead?.removeListener(_followLead);
     _filter.dispose();
     super.dispose();
   }
@@ -170,10 +218,12 @@ class _AttentionViewState extends State<AttentionView> {
     animation: Listenable.merge([widget.attention, ?widget.forgeTokens]),
     builder: (context, _) {
       final rows = widget.attention.openRows;
+      final ids = {for (final row in rows) row.id};
+      _panels.removeWhere((id, _) => !ids.contains(id));
       final resolved = widget.attention.recentlyResolved;
       final drawn = {for (final row in rows) row: _row(context, row)};
       final drawnResolved = {for (final each in resolved) each: _row(context, each.row, resolved: true)};
-      final shown = rows.where((row) => _matches(drawn[row]!)).toList();
+      final shown = rows.where((row) => _shows(row, drawn[row]!)).toList();
       final shownResolved = resolved.where((each) => _matches(drawnResolved[each]!)).toList();
       final scope = PageExplanationScope.of(context);
       final count = widget.attention.needingCount;
@@ -191,12 +241,16 @@ class _AttentionViewState extends State<AttentionView> {
               id: scope?.id,
               settings: scope?.settings,
               subtitle: !countKnown
-                  ? 'Not read: waiting for a machine'
+                  ? widget.attention.machinesRead
+                        ? 'Not read: ${widget.attention.blocksUnread.join(', ')}'
+                        : 'Not read: waiting for a machine'
                   : count == 0
                   ? 'Nothing waits on you'
-                  : widget.attention.needsRead
-                  ? '$count need you'
-                  : '$count need you · some machines not read',
+                  : [
+                      '$count need you',
+                      if (!widget.attention.machinesRead) 'some machines not read',
+                      for (final block in widget.attention.blocksUnread) '$block not read whole',
+                    ].join(' · '),
               subtitleKey: const Key('needs-you-subtitle'),
               controls: FilterWidth(
                 hint: 'Filter what needs you',
@@ -239,8 +293,8 @@ class _AttentionViewState extends State<AttentionView> {
               key: const Key('open-attention'),
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final group in _NeedsGroup.values)
-                  if (shown.where((row) => _NeedsGroup.of(row) == group).toList() case final inIt when inIt.isNotEmpty)
+                for (final group in NeedsGroup.values)
+                  if (shown.where((row) => NeedsGroup.of(row) == group).toList() case final inIt when inIt.isNotEmpty)
                     _GroupCard(group: group, count: inIt.length, children: [for (final row in inIt) drawn[row]!]),
               ],
             ),
@@ -281,6 +335,14 @@ extension on _AttentionViewState {
             ? () => widget.attention.readingSeen(row)
             : null,
         seenKey: ValueKey<String>('story-seen ${row.id}'),
+      );
+    }
+    if (row.value case final BlockPanelRow panel) {
+      return _BlockPanelEntry(
+        key: resolved ? ValueKey('attention-row ${row.id}') : _panels.putIfAbsent(row.id, GlobalKey.new),
+        row: panel,
+        panels: widget.attention.blockPanels,
+        resolved: resolved,
       );
     }
     if (row.kind == AttentionKind.heldSaves) {
@@ -324,6 +386,7 @@ extension on _AttentionViewState {
     switch (row.kind) {
       case AttentionKind.planning:
       case AttentionKind.heldSaves:
+      case AttentionKind.block:
         break;
       case AttentionKind.host:
         final stop = row.value as HostStop;
@@ -622,6 +685,10 @@ extension on _AttentionViewState {
         );
     }
     final navigation = listOpenCommand(label: 'Open details', home: Home.attentionRow, open: open);
+    final blockTask = switch (row.value) {
+      Tile(:final machine, :final task?) when !resolved => BlockTasks.named(machine, task),
+      _ => null,
+    };
     final said = !resolved && row.kind == AttentionKind.tile ? TileWords.saidOnItsRow(row.value as Tile) : null;
     return ExpandableListRow(
       key: ValueKey('attention-row ${row.id}'),
@@ -636,6 +703,8 @@ extension on _AttentionViewState {
       primary: resolved || steps.isNotEmpty ? null : primary ?? navigation,
       primaryKey: primaryKey,
       steps: steps,
+      lines: blockTaskElements(attention.blockTasks, blockTask, BlockSlot.rowLine),
+      trailing: blockTaskTrailing(attention.blockTasks, blockTask),
       details: _details(context, row, resolved: resolved, includePrimary: resolved),
     );
   }
@@ -730,6 +799,7 @@ extension on _AttentionViewState {
     switch (row.kind) {
       case AttentionKind.planning:
       case AttentionKind.heldSaves:
+      case AttentionKind.block:
         return const SizedBox.shrink();
       case AttentionKind.host:
         final stop = row.value as HostStop;
@@ -1085,6 +1155,43 @@ class _CauseFacts extends StatelessWidget {
   }
 }
 
+/// A building block's panel, held to its height; once resolved, as the block draws it then, or its title alone.
+class _BlockPanelEntry extends StatelessWidget {
+  const _BlockPanelEntry({required this.row, required this.panels, required this.resolved, super.key});
+
+  final BlockPanelRow row;
+  final BlockPanels? panels;
+  final bool resolved;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = Padding(
+      padding: const EdgeInsets.all(Space.normal),
+      child: Text(row.title.contains(row.machine) ? row.title : '${row.title} · ${row.machine}'),
+    );
+    final panels = this.panels;
+    return KeyedSubtree(
+      key: resolved ? null : ValueKey('attention-row ${row.id}'),
+      child: panels == null
+          ? title
+          : Semantics(
+              container: true,
+              explicitChildNodes: true,
+              label: row.title,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: Sizes.blockPanel),
+                child: BlockElement(
+                  blocks: panels.blocks,
+                  block: row.block,
+                  what: resolved ? 'a resolved panel' : 'a panel',
+                  builder: (context) => resolved ? row.panel.resolved(context) ?? title : row.panel.build(context),
+                ),
+              ),
+            ),
+    );
+  }
+}
+
 /// A planning entry as the planning package draws it, with *Seen* below where it only informs.
 /// The saves one project's planner holds, as the planning screen shows them with Resend and Drop; once resolved, what
 /// was held, without the board's live buttons.
@@ -1304,33 +1411,11 @@ class _MissedQuestions extends StatelessWidget {
   }
 }
 
-/// How *Needs you* stands its rows in cards: what has a deadline, what waits at a gate, then the rest.
-enum _NeedsGroup {
-  decide('Decide soon'),
-  reviews('Reviews'),
-  rest('Also needs you');
-
-  const _NeedsGroup(this.title);
-
-  final String title;
-
-  static _NeedsGroup of(AttentionRow row) => switch (row.kind) {
-    AttentionKind.message => decide,
-    AttentionKind.pullRequest => reviews,
-    AttentionKind.tile => switch ((row.value as Tile).demand) {
-      Demand.question => decide,
-      Demand.gate => reviews,
-      _ => rest,
-    },
-    _ => rest,
-  };
-}
-
 /// One group of *Needs you*, with its title above its card.
 class _GroupCard extends StatelessWidget {
   const _GroupCard({required this.group, required this.count, required this.children});
 
-  final _NeedsGroup group;
+  final NeedsGroup group;
   final int count;
   final List<Widget> children;
 
@@ -1734,8 +1819,12 @@ class WorkRow extends StatelessWidget {
     this.highlight,
     this.onShown,
     this.settings,
+    this.blockTasks,
     super.key,
   });
+
+  /// What building blocks say of its work, or null in a window without blocks.
+  final BlockTasks? blockTasks;
 
   /// What the row is about.
   final Tile tile;
@@ -1835,6 +1924,9 @@ class WorkRow extends StatelessWidget {
     final folding = TileFolding.maybeOf(context);
     final id = '${tile.machine.name}/$name';
     final folded = folding != null && !folding.open.contains(id);
+    final blockTask = task == null ? null : BlockTasks.named(tile.machine, task);
+    final trailing = blockTaskTrailing(blockTasks, blockTask);
+    final compact = WindowSize.fromContext(context) == WindowSize.compact;
     final row = CommandMenuArea(
       enabled: actions.isNotEmpty,
       child: Material(
@@ -1937,6 +2029,7 @@ class WorkRow extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (!compact) ?trailing,
                 if (folding != null)
                   IconButton(
                     key: ValueKey<String>('tile-fold $name'),
@@ -1955,6 +2048,8 @@ class WorkRow extends StatelessWidget {
                   ),
               ],
             ),
+            if (compact && trailing != null) Align(alignment: AlignmentDirectional.centerStart, child: trailing),
+            ...blockTaskElements(blockTasks, blockTask, BlockSlot.rowLine),
             if (task != null)
               if (BuildsSaid.onTheTile(task, writesCode: tile.writesCode) case final said?)
                 _BuildLine(said, scheme, folded: folded),

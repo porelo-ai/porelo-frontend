@@ -351,6 +351,15 @@ abstract final class Sizes {
   /// A leaf head may scroll in a short window, leaving room for its content.
   static const double leafHeadHeightFraction = 0.65;
 
+  /// The tallest a building block's panel may stand in *Needs you*, so it leaves the rows beside it in reach.
+  static const blockPanel = 420.0;
+
+  /// The tallest an element of a building block may stand on a task's row or page.
+  static const blockLine = 160.0;
+
+  /// The widest a building block's element at the end of a task's row may be.
+  static const blockTrailing = 160.0;
+
   /// The small switch of a bar: its width, height and knob.
   static const double smallSwitchWidth = 38;
 

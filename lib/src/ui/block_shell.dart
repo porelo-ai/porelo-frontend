@@ -19,9 +19,6 @@ import 'shell_rail.dart';
 import 'start_work_view.dart' show StartAgentChoice;
 import 'wizard.dart';
 
-/// The most rows, counts, commands and lines of one block the window takes.
-const blockMost = 100;
-
 /// What the shell draws of the building blocks, none of which it knows by function.
 class BlockShell {
   /// Takes the blocks, the machines they are asked for and where a page's `i` is kept.
@@ -69,6 +66,7 @@ class BlockShell {
             icon: entry.icon,
             parent: entry.parent,
             count: entry.count,
+            startsOpen: entry.startsOpen,
             badge: switch (entry.badge) {
               final badge? => _blocks.text(block, 'a badge', badge, most: 20),
               null => null,
@@ -76,6 +74,13 @@ class BlockShell {
           ),
     ];
   }
+
+  /// The rows whose branch is unfolded at the start.
+  Iterable<String> get openAtStart => [
+    for (final row in rows)
+      for (final entry in row.entries)
+        if (entry.startsOpen) ShellPlace.blockKey(row.block, row.machine, entry.place),
+  ];
 
   /// The counts beside Needs you.
   List<(String, BlockBadge)> get badges => [
