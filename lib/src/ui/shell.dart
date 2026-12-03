@@ -836,6 +836,11 @@ class _ShellState extends State<Shell> {
       OperationOpened(:final id) when _plannedStarts.contains(id) => _opened(),
       _ => null,
     };
+    return _beneath(start, page);
+  }
+
+  /// [page] staying built beneath [start], where one is open.
+  Widget _beneath(Widget? start, Widget page) {
     // One shape whether or not it is open, so the screen is never built anew beneath it.
     return Stack(
       fit: StackFit.expand,
@@ -1049,7 +1054,9 @@ class _ShellState extends State<Shell> {
     null => null,
   };
 
-  bool _blockLeaveAsked = false;
+  /// The leave question under way, or null; only its own answer counts.
+  Object? _blockLeave;
+  bool _blockLeaveAnyway = false;
   bool _blockLeaveApproved = false;
 
   /// Asks the block whose page is shown before anything but another place of it takes its place.
@@ -1061,55 +1068,72 @@ class _ShellState extends State<Shell> {
         here.section == Section.block &&
         !(destination == Section.block && block == here.block) &&
         blocks.asksToLeave(here)) {
-      if (!_blockLeaveAsked) unawaited(_askTheBlock(blocks, here, resume));
+      unawaited(_askTheBlock(blocks, here, resume));
       return false;
     }
     return _beforePlanningNavigation(destination, resume);
   }
 
   Future<void> _askTheBlock(BlockShell blocks, ShellPlace here, VoidCallback resume) async {
-    _blockLeaveAsked = true;
+    final left = await _mayLeaveBlocks(() => blocks.mayLeave(context, here), closing: false);
+    // The person may have gone elsewhere meanwhile: a late answer moves nobody.
+    if (!left || !mounted || widget.shell.place.key != here.key) return;
+    _blockLeaveApproved = true;
     try {
-      // The person may have gone elsewhere meanwhile: a late answer moves nobody.
-      if (!await blocks.mayLeave(context, here) || !mounted || widget.shell.place.key != here.key) return;
-      _blockLeaveApproved = true;
-      try {
-        resume();
-      } finally {
-        _blockLeaveApproved = false;
-      }
+      resume();
     } finally {
-      _blockLeaveAsked = false;
+      _blockLeaveApproved = false;
     }
   }
 
-  /// Asks every block before the window closes. While one has not answered, a second try to close asks the person
-  /// whether to close all the same, so a block that never answers keeps no window open.
+  /// Asks every block before the window closes.
   Future<bool> _confirmBlocks() async {
     final blocks = _blocks;
-    if (blocks == null) return true;
-    if (_blockLeaveAsked) {
+    return blocks == null || await _mayLeaveBlocks(() => blocks.mayClose(context), closing: true);
+  }
+
+  /// What [ask] answers, or the person where it failed to answer, or has not answered as they try again: a block that
+  /// cannot answer loses nothing by itself and holds nobody for ever.
+  Future<bool> _mayLeaveBlocks(Future<bool?> Function() ask, {required bool closing}) async {
+    if (_blockLeave != null) return _leaveAnyway(closing: closing);
+    final mine = _blockLeave = Object();
+    bool? answer;
+    try {
+      answer = await ask();
+    } finally {
+      // One overtaken by the window's own question says nothing any more.
+      if (!identical(_blockLeave, mine)) answer = false;
+      if (identical(_blockLeave, mine)) _blockLeave = null;
+    }
+    if (!mounted) return false;
+    return answer ?? await _leaveAnyway(closing: closing);
+  }
+
+  Future<bool> _leaveAnyway({required bool closing}) async {
+    if (_blockLeaveAnyway) return false;
+    _blockLeaveAnyway = true;
+    _blockLeave = null;
+    try {
       return await showDialog<bool>(
             context: context,
             builder: (context) => AlertDialog(
-              key: const Key('block-close-anyway'),
-              title: const Text('Close the window?'),
+              key: const Key('block-leave-anyway'),
+              title: Text(closing ? 'Close the window?' : 'Leave the page?'),
               content: const Text(
-                'A page was asked whether it may be left and has not answered. What it has not saved is lost.',
+                'A page was asked whether it may be left and gave no answer. What it has not saved is lost.',
               ),
               actions: [
                 TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Stay')),
-                FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Close anyway')),
+                FilledButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: Text(closing ? 'Close anyway' : 'Leave anyway'),
+                ),
               ],
             ),
           ) ??
           false;
-    }
-    _blockLeaveAsked = true;
-    try {
-      return await blocks.mayClose(context);
     } finally {
-      _blockLeaveAsked = false;
+      _blockLeaveAnyway = false;
     }
   }
 
@@ -4654,7 +4678,7 @@ class _ShellState extends State<Shell> {
                               _planningWithItsStart(),
                               wordsInPage: true,
                             ),
-                            Section.block => _opened() ?? _blockPage(),
+                            Section.block => _beneath(_opened(), _blockPage()),
                             Section.cards => _explained(
                               'cards',
                               Section.cards.label,
@@ -8474,11 +8498,13 @@ class _ShellBlockFrame implements BlockFrame {
   @override
   void openTerminal(Machine machine, BlockTask task, {required bool startedNow}) {
     final shell = _shell;
+    if (!shell._beforeNavigation(Section.work, () => openTerminal(machine, task, startedNow: startedNow))) return;
     final fleet = shell.widget.machines.watching(machine);
     if (fleet == null) return shell._notWatchedYet(machine);
     final listed = fleet.tasks.where((each) => each.project == task.project && each.name == task.name).firstOrNull;
     if (listed == null) {
-      throw BlockRefusal('NotListed', '${machine.name} does not list ${task.name} yet.');
+      unawaited(_openOnceListed(machine, fleet, task));
+      return;
     }
     if (startedNow) {
       shell._workView.rememberStarted(machine.name, [listed], observed: fleet.tasks);
@@ -8486,6 +8512,36 @@ class _ShellBlockFrame implements BlockFrame {
     }
     shell._openSession(listed, on: machine);
   }
+
+  /// A task just started stands before the list is pushed: it is read once more, and one still missing is said.
+  Future<void> _openOnceListed(Machine machine, FleetModel fleet, BlockTask task) async {
+    try {
+      await fleet.refresh(quietly: true);
+    } on Exception catch (error) {
+      // Said below as not listed, with nothing opened.
+      windowLog.warn('The tasks could not be read to open a terminal: $error', machine: machine.name);
+    }
+    if (!_shell.mounted || !identical(_shell.widget.machines.watching(machine), fleet)) return;
+    if (!fleet.tasks.any((each) => each.project == task.project && each.name == task.name)) {
+      return _shell._say(
+        '${machine.name} does not list ${task.name} yet, so its terminal was not opened.',
+        on: machine,
+      );
+    }
+    openTerminal(machine, task, startedNow: true);
+  }
+
+  @override
+  Operations get operations => _shell.widget.operations;
+
+  @override
+  void openOperation(String id) {
+    if (_shell.mounted) _shell.widget.shell.openOperation(id);
+  }
+
+  @override
+  bool offerSignIn(Machine machine, FleetBackend backend, String agent, String label) =>
+      _shell._offerTheSignInAStartNeeded(machine, backend, agent, label);
 
   @override
   Future<BlockAgents> agents(Machine machine) async {
@@ -8538,6 +8594,7 @@ class _ShellBlockFrame implements BlockFrame {
 
   @override
   Future<bool> wizard(
+    String block,
     BuildContext context, {
     required String title,
     required List<BlockWizardStep> steps,
@@ -8547,6 +8604,8 @@ class _ShellBlockFrame implements BlockFrame {
     required bool Function() canCancel,
   }) => showBlockWizard(
     context,
+    blocks: _shell.widget.blocks!.blocks,
+    id: block,
     title: title,
     steps: steps,
     changes: changes,

@@ -92,7 +92,13 @@ class BlockTask {
 /// What the window refused a block, in words for the person.
 class BlockRefusal implements Exception {
   /// Takes the refusal's name, its words, the machine's parameters, and whether it is that this window does not offer it at all.
-  const BlockRefusal(this.name, this.words, {this.parameters = const {}, this.notOffered = false});
+  const BlockRefusal(
+    this.name,
+    this.words, {
+    this.parameters = const {},
+    this.notOffered = false,
+    this.byMachine = false,
+  });
 
   /// The refusal's name, as the machine named it where it was the machine's.
   final String name;
@@ -105,6 +111,21 @@ class BlockRefusal implements Exception {
 
   /// Whether this window or this machine does not offer what was asked at all.
   final bool notOffered;
+
+  /// Whether the machine itself answered it; false for the window's own.
+  final bool byMachine;
+
+  @override
+  String toString() => words;
+}
+
+/// What was asked went out and no answer came, so nobody knows whether it was done: never a refusal.
+class BlockUnanswered implements Exception {
+  /// Takes why, in words for the person.
+  const BlockUnanswered(this.words);
+
+  /// Why, in words for the person.
+  final String words;
 
   @override
   String toString() => words;

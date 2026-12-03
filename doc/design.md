@@ -521,6 +521,12 @@ through base functions. `packages/porelo_block` holds both sides' interfaces, pl
 - **The host** (`lib/src/app/block_host.dart`) names a machine in every call and never takes another in its place: one
   no longer listed is refused. The vault and a forge token are reached on this computer alone. A value a block keeps is
   at most 4 MiB, and its write ends once it is on disk.
+- **Tasks** (`lib/src/app/block_starts.dart`): a machine's list is null until it was read, and null again while its
+  connection is made anew; a lost connection keeps the last list. An order starts whole or not at all: rights and services are always named, and a part Start
+  has no name for is refused. A refusal carries the machine's own name and parameters and means nothing was started;
+  an order that went out and was not answered is told apart, since its task may stand, and is found by its caller key
+  where the machine lists one. One start per caller key and machine runs at a time. A start nobody pressed is listed
+  as an operation and opens nothing; a pressed one opens its operation over the block's page, which stays built.
 
 ## Planning
 

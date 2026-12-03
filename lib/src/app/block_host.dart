@@ -8,8 +8,12 @@ import 'package:porelo_frontend/client.dart' show defaultProject;
 
 import '../wire/limit_factors.dart';
 import '../client/environment.dart';
+import 'block_starts.dart';
+import 'desk.dart';
+import 'fleet_backend.dart';
 import 'fleet_model.dart';
 import 'machines.dart';
+import 'operations.dart';
 import 'porelo_executable.dart';
 import 'run_here.dart';
 import 'run_here.dart' as here;
@@ -37,8 +41,9 @@ abstract interface class BlockFrame {
   /// Puts the person's token for [origin] into this computer's vault; answers whether it stands there now.
   Future<bool> handOnForgeTokenHere(String origin);
 
-  /// Shows a wizard.
+  /// Shows a wizard of [block].
   Future<bool> wizard(
+    String block,
     BuildContext context, {
     required String title,
     required List<BlockWizardStep> steps,
@@ -60,6 +65,15 @@ abstract interface class BlockFrame {
   /// Opens Needs you, at [panel] of [block] where one is named.
   void openNeedsYou(String block, String? panel);
 
+  /// The window's operations.
+  Operations get operations;
+
+  /// Opens the operation of a start the person pressed, the page staying built beneath.
+  void openOperation(String id);
+
+  /// Offers [agent]'s sign-in on [machine] in Needs you; answers whether it stands there now.
+  bool offerSignIn(Machine machine, FleetBackend backend, String agent, String label);
+
   /// Says [words] on the status line.
   void say(String words, Machine? machine);
 }
@@ -67,9 +81,15 @@ abstract interface class BlockFrame {
 /// The window as one building block is given it: every call names its machine, and none is ever made on another.
 class WindowBlockHost extends ChangeNotifier implements BlockHost {
   /// The host of the block [id].
-  WindowBlockHost(this.id, {required this._machines, required this._shell, required Settings settings})
-    : _settings = settings,
-      store = _WindowBlockStore(id, settings) {
+  WindowBlockHost(
+    this.id, {
+    required this._machines,
+    required this._shell,
+    required Settings settings,
+    Set<(String, String)>? startsUnderWay,
+  }) : _settings = settings,
+       _startsUnderWay = startsUnderWay ?? {},
+       store = _WindowBlockStore(id, settings) {
     _machines.addListener(_read);
     _shell.addListener(_moved);
     _settings.logLevel.addListener(_leveled);
@@ -104,6 +124,9 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     _followed
       ..clear()
       ..addAll(fleets);
+    for (final MapEntry(:key, :value) in _tasks.entries) {
+      value.take(key, _fleetOf(key));
+    }
     final now = [for (final each in _machines.all) _told(each)];
     if (!listEquals([for (final each in now) _signature(each)], [for (final each in _listed.value) _signature(each)])) {
       _listed.value = List.unmodifiable(now);
@@ -117,7 +140,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
       id: machine.name,
       name: machine.name,
       kind: machine.kind,
-      isThisComputer: machine.isAlwaysListed,
+      isThisComputer: isHere(machine),
       current: machine == _machines.current,
       watched: fleet != null,
       reached: reach == Reachability.connected,
@@ -172,30 +195,72 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   static Never _notOffered(String what) =>
       throw BlockRefusal('NotOffered', 'This window does not offer $what.', notOffered: true);
 
-  @override
-  ValueListenable<List<BlockTaskRow>?> tasks(String machine) => _notOffered('tasks');
+  final _tasks = <String, _TaskList>{};
+
+  final Set<(String, String)> _startsUnderWay;
+
+  late final _starts = BlockStarts(
+    underWay: _startsUnderWay,
+    operations: () => frame?.operations,
+    openOperation: (id) => frame?.openOperation(id),
+    offerSignIn: (machine, backend, agent, label) => frame?.offerSignIn(machine, backend, agent, label) ?? false,
+  );
+
+  FleetModel _watched(Machine machine) =>
+      _machines.watching(machine) ??
+      (throw BlockRefusal('NotWatchedYet', '${machine.name} is not answering yet: it is being opened.'));
 
   @override
-  Future<List<BlockTaskRow>> readTasks(String machine) async => _notOffered('readTasks');
+  ValueListenable<List<BlockTaskRow>?> tasks(String machine) {
+    _machine(machine);
+    return _tasks.putIfAbsent(machine, () => _TaskList()..take(machine, _fleetOf(machine)));
+  }
+
+  FleetModel? _fleetOf(String name) => switch (_machines.all.where((each) => each.name == name).firstOrNull) {
+    final machine? => _machines.watching(machine),
+    null => null,
+  };
+
+  @override
+  Future<List<BlockTaskRow>> readTasks(String machine) async {
+    final named = _machine(machine);
+    return _starts.read(named, _watched(named));
+  }
 
   @override
   Future<BlockStarted> startTask(
     String machine,
     BlockStartOrder order, {
     void Function(BlockStartEvent event)? onEvent,
-  }) async => _notOffered('startTask');
+  }) async {
+    final named = _machine(machine);
+    return _starts.start(named, () => _fleetOf(machine), order, onEvent: onEvent);
+  }
 
   @override
-  Future<String?> whyNotStart(String machine, {bool discussion = false}) async => _notOffered('whyNotStart');
+  Future<String?> whyNotStart(String machine, {bool discussion = false}) async {
+    final named = _machine(machine);
+    return _starts.whyNot(named, _watched(named), discussion: discussion);
+  }
 
   @override
-  Future<void> stopTask(BlockTask task) async => _notOffered('stopTask');
+  Future<void> stopTask(BlockTask task) async {
+    final named = _machine(task.machine);
+    return _starts.stop(named, _watched(named), task);
+  }
 
   @override
-  Future<BlockResult> taskResult(BlockTask task) async => _notOffered('taskResult');
+  Future<BlockResult> taskResult(BlockTask task) async {
+    final named = _machine(task.machine);
+    return _starts.result(named, _watched(named), task);
+  }
 
   @override
-  bool signInNeeded(String machine, String agent, String label) => _notOffered('signInNeeded');
+  bool signInNeeded(String machine, String agent, String label) {
+    final named = _machine(machine);
+    final fleet = _machines.watching(named);
+    return fleet != null && (frame?.offerSignIn(named, fleet.backend, agent, label) ?? false);
+  }
 
   @override
   Future<BlockRun> runHere(List<String> argv) async {
@@ -261,9 +326,14 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   @override
   Future<BlockAgents> agents(String machine) async => _frame('list agents').agents(_machine(machine));
 
+  /// Whether [machine] is this computer's own daemon: a socket the environment names may lead to another machine, while
+  /// what reaches the vault here would reach this computer's.
+  @visibleForTesting
+  static bool isHere(Machine machine) => desk.isWindows ? machine.isAlwaysListed : machine.isThisComputer;
+
   Machine _here(String machine, String what) {
     final named = _machine(machine);
-    if (!named.isAlwaysListed) _notOffered('$what on ${named.name}');
+    if (!isHere(named)) _notOffered('$what on ${named.name}');
     return named;
   }
 
@@ -297,6 +367,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     required Future<bool> Function() start,
     required bool Function() canCancel,
   }) => _frame('show a wizard').wizard(
+    id,
     context,
     title: title,
     steps: steps,
@@ -383,6 +454,9 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     }
     _followed.clear();
     _listed.dispose();
+    for (final each in _tasks.values) {
+      each.dispose();
+    }
     _level.dispose();
     super.dispose();
   }
@@ -403,5 +477,19 @@ class _WindowBlockStore implements BlockStore {
       throw BlockRefusal('TooLong', 'The value of $key is longer than ${BlockStore.most} bytes, so it was not kept.');
     }
     await _settings.keepBlockValue(_block, key, value);
+  }
+}
+
+/// One machine's tasks, null while its list has not been read.
+class _TaskList extends ValueNotifier<List<BlockTaskRow>?> {
+  _TaskList() : super(null);
+
+  List<Object>? _of;
+
+  void take(String machine, FleetModel? fleet) {
+    final tasks = fleet == null || !fleet.listRead ? null : fleet.tasks;
+    if (identical(tasks, _of)) return;
+    _of = tasks;
+    value = tasks == null ? null : List.unmodifiable([for (final each in tasks) BlockStarts.row(machine, each)]);
   }
 }

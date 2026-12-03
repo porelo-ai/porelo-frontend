@@ -617,8 +617,14 @@ abstract class SettingsStore {
   Future<void> write(Map<String, Object?> values);
 }
 
+/// A store that can say whether a write reached the disk.
+abstract interface class SurelyWritten {
+  /// Replaces what is stored, or throws.
+  Future<void> writeSurely(Map<String, Object?> values);
+}
+
 /// The store used by the application: one JSON file under the user's config directory.
-class FileSettingsStore implements SettingsStore {
+class FileSettingsStore implements SettingsStore, SurelyWritten {
   /// Constructor, optionally pointed at another file for tests.
   FileSettingsStore({File? file}) : _file = file ?? defaultFile();
 
@@ -682,15 +688,20 @@ class FileSettingsStore implements SettingsStore {
   @override
   Future<void> write(Map<String, Object?> values) async {
     try {
-      await _file.parent.create(recursive: true);
-      final beside = File('${_file.path}.writing');
-      await beside.writeAsString(jsonEncode(values), flush: true);
-      // Before the rename, so the file is never briefly readable by others under its real name.
-      await desk.keepPrivate(beside.path);
-      await beside.rename(_file.path);
+      await writeSurely(values);
     } on Exception {
       // Losing a theme choice is not worth interrupting anybody over.
     }
+  }
+
+  @override
+  Future<void> writeSurely(Map<String, Object?> values) async {
+    await _file.parent.create(recursive: true);
+    final beside = File('${_file.path}.writing');
+    await beside.writeAsString(jsonEncode(values), flush: true);
+    // Before the rename, so the file is never briefly readable by others under its real name.
+    await desk.keepPrivate(beside.path);
+    await beside.rename(_file.path);
   }
 }
 
@@ -804,21 +815,33 @@ class Settings extends ChangeNotifier {
   final _blocks = <String, Map<String, String>>{};
 
   /// What the building block [block] kept under [key], or null.
-  String? blockValue(String block, String key) => _blocks[block]?[key];
+  String? blockValue(String block, String key) => switch (_blocksPending[(block, key)]) {
+    (_, final value) => value,
+    null => _blocks[block]?[key],
+  };
+
+  /// The values being written, the latest of each key.
+  final _blocksPending = <(String, String), (Object, String?)>{};
 
   /// Keeps [value] for [block] under [key], null removing it. Ends once it is on disk; where it is not, throws and holds
   /// what was held before.
   Future<void> keepBlockValue(String block, String key, String? value) async {
-    final before = _blocks[block]?[key];
-    void hold(String? kept) =>
-        kept == null ? _blocks[block]?.remove(key) : (_blocks[block] ??= <String, String>{})[key] = kept;
-    hold(value);
+    final mine = (block, key);
+    final token = Object();
+    _blocksPending[mine] = (token, value);
     try {
-      await _write();
-    } on Object {
+      await _queued(() async {
+        final kept = {for (final each in _blocks.entries) each.key: Map.of(each.value)};
+        value == null ? kept[block]?.remove(key) : (kept[block] ??= <String, String>{})[key] = value;
+        await _writeKnown(_known, blocks: kept, surely: true);
+        // Held only now that it is on disk, so a write of anything else never carries a value that was not kept.
+        _blocks
+          ..clear()
+          ..addAll(kept);
+      });
+    } finally {
       // A later value of the same key, asked for meanwhile, stands.
-      if (_blocks[block]?[key] == value) hold(before);
-      rethrow;
+      if (_blocksPending[mine]?.$1 == token) _blocksPending.remove(mine);
     }
   }
 
@@ -2046,7 +2069,12 @@ class Settings extends ChangeNotifier {
 
   Future<void> _write() {
     final known = _known;
-    final writing = _writes?.then((_) => _writeKnown(known)) ?? _writeKnown(known);
+    return _queued(() => _writeKnown(known));
+  }
+
+  /// Runs [write] once every write asked for before has ended.
+  Future<void> _queued(Future<void> Function() write) {
+    final writing = _writes?.then((_) => write()) ?? write();
     late final Future<void> tail;
     void finished() {
       if (identical(_writes, tail)) _writes = null;
@@ -2060,17 +2088,24 @@ class Settings extends ChangeNotifier {
   /// Keys an earlier build wrote that are kept no more: dropped at the next write rather than carried for ever.
   static const _dropped = {'forgeCa', 'ideasHanded', 'discussions'};
 
-  Future<void> _writeKnown(Map<String, Object?> known) async {
+  Future<void> _writeKnown(
+    Map<String, Object?> known, {
+    Map<String, Map<String, String>>? blocks,
+    bool surely = false,
+  }) async {
     final kept = <String, Object?>{
       for (final entry in (await _store.read()).entries)
         if (!_dropped.contains(entry.key) && !known.containsKey(entry.key)) entry.key: entry.value,
     };
-    await _store.write(<String, Object?>{...kept, ...known});
+    // As they stand when it is written: a snapshot taken before another block's write would undo it.
+    final values = <String, Object?>{...kept, ...known, 'blocks': blocks ?? _blocks};
+    final store = _store;
+    if (surely && store is SurelyWritten) return (store as SurelyWritten).writeSurely(values);
+    await store.write(values);
   }
 
   Map<String, Object?> get _known => <String, Object?>{
     'shellNavigation': _shellNavigation,
-    'blocks': {for (final each in _blocks.entries) each.key: Map<String, String>.of(each.value)},
     'form': settingsForm,
     'refreshSeconds': _refreshSeconds,
     'keepResolvedMinutes': _keepResolvedMinutes,

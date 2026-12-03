@@ -198,27 +198,38 @@ class BlockShell {
             '${_blocks.text(block, 'what it says', whyNot)}',
   ];
 
-  /// Whether leaving [place] would ask.
+  /// Whether leaving [place] would ask; a block that cannot say is asked.
   bool asksToLeave(ShellPlace place) {
     final block = _named(place);
-    return block != null && _blocks.ask(block, 'asksToLeave', false, () => block.asksToLeave);
+    return block != null && _asks(block);
   }
 
-  /// Whether [place] may be left, asked of its block. One that fails keeps the person where they are.
-  Future<bool> mayLeave(BuildContext context, ShellPlace place) async {
+  bool _asks(Block block) => _blocks.ask(block, 'asksToLeave', true, () => block.asksToLeave);
+
+  /// Whether [place] may be left, asked of its block; null where it failed to say.
+  Future<bool?> mayLeave(BuildContext context, ShellPlace place) async {
     final block = _named(place);
-    return block == null || await _blocks.askLater(block, 'mayLeave', false, () => block.mayLeave(context));
+    return block == null || !_asks(block) ? true : await _mayLeave(context, block);
   }
 
-  /// Whether every block agrees that the window closes.
-  Future<bool> mayClose(BuildContext context) async {
+  Future<bool?> _mayLeave(BuildContext context, Block block) =>
+      _blocks.askLater<bool?>(block, 'mayLeave', null, () => block.mayLeave(context));
+
+  /// Whether every block agrees that the window closes; null where one failed to say and none refused.
+  Future<bool?> mayClose(BuildContext context) async {
+    bool? agreed = true;
     for (final block in _blocks.all) {
-      if (!_blocks.ask(block, 'asksToLeave', false, () => block.asksToLeave)) continue;
+      if (!_asks(block)) continue;
       if (!context.mounted) return false;
-      // One that cannot ask must not keep the window open for ever.
-      if (!await _blocks.askLater(block, 'mayLeave', true, () => block.mayLeave(context))) return false;
+      switch (await _mayLeave(context, block)) {
+        case false:
+          return false;
+        case null:
+          agreed = null;
+        case true:
+      }
     }
-    return true;
+    return agreed;
   }
 
   /// Reads every block again.
@@ -234,40 +245,47 @@ class BlockShell {
   ];
 }
 
-/// Shows a block's [steps] in the window's own wizard frame.
+/// Shows the [steps] of the block [id] in the window's own wizard frame. What the block's functions throw stays with
+/// their step, so the frame's own way out is never lost.
 Future<bool> showBlockWizard(
   BuildContext context, {
+  required WindowBlocks blocks,
+  required String id,
   required String title,
   required List<BlockWizardStep> steps,
   required Listenable changes,
   required String Function() startLabel,
   required Future<bool> Function() start,
   required bool Function() canCancel,
-}) async =>
-    await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => Wizard(
-        title: title,
-        action: startLabel(),
-        actionWords: startLabel,
-        changes: changes,
-        start: start,
-        canLeave: canCancel,
-        steps: [
-          for (final step in steps)
-            WizardStep(
-              title: step.title,
-              words: step.words,
-              panel: step.panel,
-              check: step.check,
-              summary: step.summary,
-              shown: step.shown,
-            ),
-        ],
-      ),
-    ) ??
-    false;
+}) async {
+  final block = blocks.named(id);
+  if (block == null) return false;
+  String label() => blocks.text(block, 'a label', blocks.ask(block, 'startLabel', 'Start', startLabel));
+  return await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => Wizard(
+          title: blocks.text(block, 'title', title),
+          action: label(),
+          actionWords: label,
+          changes: blocks.listen(block, 'changes', () => changes),
+          start: () => blocks.askLater(block, 'start', false, start),
+          canLeave: () => blocks.ask(block, 'canCancel', true, canCancel),
+          steps: [
+            for (final step in steps)
+              WizardStep(
+                title: step.title,
+                words: step.words,
+                panel: (context) => BlockElement(blocks: blocks, block: block, what: step.title, builder: step.panel),
+                check: () => blocks.ask(block, 'check', 'This step could not be checked.', step.check),
+                summary: () => blocks.ask(block, 'summary', const ['This step could not be read.'], step.summary),
+                shown: () => blocks.ask(block, 'shown', true, step.shown),
+              ),
+          ],
+        ),
+      ) ??
+      false;
+}
 
 /// The agents [machine] offers a start, each with the models its provider lists there.
 Future<BlockAgents> blockAgentsOn(FleetBackend backend, Machine machine) async {

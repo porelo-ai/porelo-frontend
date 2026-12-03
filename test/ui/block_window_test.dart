@@ -148,11 +148,159 @@ void main() {
       await World.settle(tester);
       final second = tester.binding.handleRequestAppExit();
       await World.settle(tester);
-      expect(find.byKey(const Key('block-close-anyway')), findsOneWidget);
+      expect(find.byKey(const Key('block-leave-anyway')), findsOneWidget);
       await tester.tap(find.text('Stay'));
       await World.settle(tester);
       expect(await second, AppExitResponse.cancel);
     });
+  });
+
+  // Harm: an error in the block's question throws away what the person typed, or holds them on its page for ever.
+  testWidgets('a leave question that fails is asked by the window', (tester) async {
+    await start(tester, second: 'two');
+    await tester.tap(row('one', null, 'first'));
+    await World.settle(tester);
+    block
+      ..asksToLeave = true
+      ..leaving = (_) async => throw StateError('broken question');
+    await tester.ensureVisible(row('two', null, 'second'));
+    await World.settle(tester);
+    await tester.tap(row('two', null, 'second'));
+    await World.settle(tester);
+    await tester.tap(find.text('Stay'));
+    await World.settle(tester);
+    expect(World.shell.place.block, 'one');
+    final closing = tester.binding.handleRequestAppExit();
+    await World.settle(tester);
+    expect(find.byKey(const Key('block-leave-anyway')), findsOneWidget);
+    await tester.tap(find.text('Stay'));
+    await World.settle(tester);
+    expect(await closing, AppExitResponse.cancel);
+    await tester.ensureVisible(row('two', null, 'second'));
+    await World.settle(tester);
+    await tester.tap(row('two', null, 'second'));
+    await World.settle(tester);
+    await tester.tap(find.text('Leave anyway'));
+    await World.settle(tester);
+    expect(World.shell.place.block, 'two');
+  });
+
+  // Harm: a late yes closes the window after the person chose to stay.
+  testWidgets('an answer that comes after the window asked itself says nothing', (tester) async {
+    await start(tester);
+    final late = Completer<bool>();
+    block
+      ..asksToLeave = true
+      ..leaving = (_) => late.future;
+    final first = tester.binding.handleRequestAppExit();
+    await World.settle(tester);
+    final second = tester.binding.handleRequestAppExit();
+    await World.settle(tester);
+    await tester.tap(find.text('Stay'));
+    await World.settle(tester);
+    late.complete(true);
+    await World.settle(tester);
+    expect(await first, AppExitResponse.cancel);
+    expect(await second, AppExitResponse.cancel);
+  });
+
+  // Harm: the page moves away under the question whether it may be left.
+  testWidgets('a terminal opened from a page that asks leaves it only once it agreed', (tester) async {
+    await start(tester);
+    block.aboves = (place) => place.place == 'first' ? const BlockPlace(place: 'above') : null;
+    await tester.tap(row('one', null, 'first'));
+    await World.settle(tester);
+    final answer = Completer<bool>();
+    block
+      ..asksToLeave = true
+      ..leaving = (_) => answer.future;
+    final machine = World.machines.current;
+    final task = World.machines.of(machine).tasks.first;
+    host.openTerminal(BlockTask(machine: machine.name, project: task.project, name: task.name));
+    await World.settle(tester);
+    expect(World.shell.place.blockPlace, const BlockPlace(place: 'first'));
+    answer.complete(true);
+    await World.settle(tester);
+    expect(World.shell.section, Section.work);
+  });
+
+  // Harm: a wizard whose step fails has no way out.
+  testWidgets('a wizard step that throws leaves the way out', (tester) async {
+    await start(tester);
+    host.go(const BlockPlace(place: 'first'));
+    await World.settle(tester);
+    final shown = host.wizard(
+      tester.element(find.text('page first')),
+      title: 'A wizard',
+      steps: [
+        BlockWizardStep(
+          title: 'One',
+          panel: (_) => throw StateError('broken panel'),
+          check: () => throw StateError('broken check'),
+          summary: () => throw StateError('broken summary'),
+          shown: () => throw StateError('broken shown'),
+        ),
+      ],
+      changes: ChangeNotifier(),
+      startLabel: () => throw StateError('broken label'),
+      start: () async => true,
+      canCancel: () => throw StateError('broken cancel'),
+    );
+    await World.settle(tester);
+    expect(find.byKey(const Key('block-failed')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('wizard-leave')));
+    await World.settle(tester);
+    expect(await shown, isFalse);
+  });
+
+  // Harm: what the person typed into a block's page is gone once they look at the start they pressed for.
+  testWidgets('a page stays built beneath the operation of a start pressed on it', (tester) async {
+    await start(tester);
+    block.pages = (place, frame) => const _Counted();
+    await tester.tap(row('one', null, 'first'));
+    await World.settle(tester);
+    await tester.tap(find.byKey(const Key('count-up')));
+    await World.settle(tester);
+    expect(find.text('counted 1'), findsOneWidget);
+    final says = StreamController<Object>();
+    addTearDown(says.close);
+    final operation = World.operations.run(title: 'A start', output: says.stream);
+    World.shell.openOperation(operation.id);
+    await World.settle(tester);
+    expect(find.text('counted 1'), findsNothing, reason: 'the operation is over the page');
+    World.shell.close();
+    await World.settle(tester);
+    expect(find.text('counted 1'), findsOneWidget);
+  });
+
+  testWidgets('a block says its lines in About, its logs in the finder and its level', (tester) async {
+    await start(tester, second: 'two');
+    block
+      ..about.value = ['One 1.2.3']
+      ..logFiles = ['/var/one.log']
+      ..leveling = (level) => const BlockLevelAnswer(null, whyNot: 'one of another window set it');
+    Future<void> runFound(String words) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await World.settle(tester);
+      await tester.enterText(find.byKey(const Key('command-query')), words);
+      await World.settle(tester);
+    }
+
+    await runFound('/var/one.log');
+    expect(find.text('Open the log of One: /var/one.log'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await World.settle(tester);
+    await runFound('Log level: debug');
+    await tester.tap(find.byType(ListTile).first);
+    await World.settle(tester);
+    expect(block.levels, hasLength(1));
+    expect(other.levels, hasLength(1));
+    expect(find.textContaining('One keeps its own log level: one of another window set it'), findsWidgets);
+    await tester.tap(find.byTooltip('About Porelo').first);
+    await World.settle(tester);
+    expect(find.text('One 1.2.3'), findsOneWidget);
   });
 
   testWidgets('a page draws at 390 wide with nothing clipped, and the keyboard reaches it and leaves it', (
@@ -195,4 +343,19 @@ class _Broken extends FakeBlock {
 
   @override
   ValueNotifier<List<BlockEntry>> entries(String? machine) => throw StateError('no rows');
+}
+
+class _Counted extends StatefulWidget {
+  const _Counted();
+
+  @override
+  State<_Counted> createState() => _CountedState();
+}
+
+class _CountedState extends State<_Counted> {
+  int _count = 0;
+
+  @override
+  Widget build(BuildContext context) =>
+      TextButton(key: const Key('count-up'), onPressed: () => setState(() => _count++), child: Text('counted $_count'));
 }

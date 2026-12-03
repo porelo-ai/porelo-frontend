@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_block/porelo_block.dart';
@@ -6,6 +7,7 @@ import 'package:porelo_frontend/src/app/block_host.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
+import 'package:porelo_frontend/src/app/window_log.dart';
 
 class _Store implements SettingsStore {
   Map<String, Object?> kept = {};
@@ -96,8 +98,42 @@ void main() {
     expect(again.blockValue('other', 'k'), isNull);
   });
 
-  test('a frame not on screen refuses, and a task function not built is not offered', () {
+  test('a frame not on screen refuses, and a machine not listed has no tasks to be read', () {
     expect(() => host.say('words'), throwsA(isA<BlockRefusal>()));
-    expect(host.readTasks('x'), throwsA(isA<BlockRefusal>().having((each) => each.notOffered, 'not offered', isTrue)));
+    expect(() => host.tasks('x'), throwsA(isA<BlockRefusal>().having((each) => each.name, 'name', 'NoMachine')));
+  });
+
+  // Harm: a block believes a value kept that a full disk refused, or one refused comes back with the next write.
+  test('a refused value is not kept by a later write, and the file says when it was refused', () async {
+    disk.holding = Completer<void>();
+    disk.failing = true;
+    final a = host.store.write('k', 'A');
+    final b = host.store.write('k', 'B');
+    final failing = [expectLater(a, throwsStateError), expectLater(b, throwsStateError)];
+    disk.holding!.complete();
+    await Future.wait(failing);
+    expect(host.store.read('k'), isNull);
+    disk.failing = false;
+    await host.store.write('other', 'C');
+    expect((disk.kept['blocks'] as Map)['b'], {'other': 'C'});
+  });
+
+  test('a file that cannot be written refuses the value', () async {
+    final folder = Directory.systemTemp.createTempSync('block-store-');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    File('${folder.path}/taken').writeAsStringSync('a file where the folder would be');
+    final kept = Settings(FileSettingsStore(file: File('${folder.path}/taken/frontend.json')));
+    await expectLater(kept.keepBlockValue('b', 'k', 'v'), throwsA(isA<FileSystemException>()));
+    expect(kept.blockValue('b', 'k'), isNull);
+    await kept.setLogLevel(LogLevel.debug);
+  });
+
+  // Harm: a token for another machine is put into this computer's vault.
+  test('a listed machine that is not this computer by its socket is refused what reaches the vault here', () async {
+    final local = Machine.local();
+    final named = Machine.local(environment: const {'PORELO_SOCKET': '/elsewhere/porelod.sock'});
+    expect(WindowBlockHost.isHere(local), local.isThisComputer);
+    expect(WindowBlockHost.isHere(named), isFalse);
+    expect(host.machines.value.single.isThisComputer, WindowBlockHost.isHere(machines.current));
   });
 }

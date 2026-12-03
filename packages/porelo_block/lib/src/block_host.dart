@@ -19,7 +19,8 @@ abstract interface class BlockHost implements Listenable {
   Future<List<BlockTaskRow>> readTasks(String machine);
 
   /// Starts [order] on [machine] and answers once the task stands, not when its agent's run ends. Throws a
-  /// [BlockRefusal] with the machine's own name and parameters where it was refused.
+  /// [BlockRefusal] with the machine's own name and parameters where nothing was started, [BlockUnanswered] where the order
+  /// went out and its answer was lost: the task may stand then, and its caller key finds it.
   Future<BlockStarted> startTask(
     String machine,
     BlockStartOrder order, {

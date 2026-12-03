@@ -7,9 +7,10 @@ import 'machines.dart';
 import 'operations.dart';
 import 'settings.dart';
 import 'start_refusals.dart';
+import 'start_shown.dart';
 import 'task_names.dart' show taskNameProblem;
 import 'window_log.dart';
-import '../client/models.dart' show AgentEnded, Mode, StartEvent, StartParts, Task;
+import '../client/models.dart' show AgentEnded, Mode, StartParts, Task;
 import '../client/porelo_client.dart' show StartProgress;
 import '../wire/varlink_exception.dart';
 
@@ -253,7 +254,7 @@ class WindowTaskStarts {
       throw PlanningRefusal('NotWatchedYet', {'detail': words}, words);
     }
     final discussion = task.discussion;
-    final shown = _StartShown(
+    final shown = StartShown(
       () => operations,
       title: discussion ? 'Discuss an idea in $project' : 'Start ${_named(task, story)}',
       machine: machine.name,
@@ -370,7 +371,7 @@ class WindowTaskStarts {
       } on Exception catch (error) {
         await _refused(task.offer);
         final said = startRefusalSaid(error);
-        final refused = said is SignInNeeded ? said.labelled(await _labelOf(backend, said.agent)) : said;
+        final refused = said is SignInNeeded ? said.labelled(await agentLabelOn(backend, said.agent)) : said;
         // One set of words for every start path, never the wire's type name alone.
         final words = startRefusalWords(refused, machine: machine.name);
         // Said only where the offer answered that its row stands.
@@ -406,7 +407,7 @@ class WindowTaskStarts {
       rethrow;
     }
     final container = answer.container ?? '';
-    if (container.isEmpty || !_started(answer)) {
+    if (container.isEmpty || !startStands(answer)) {
       await _refused(task.offer);
       final printed = reasonFirst(answer.output);
       final words = printed.isNotEmpty
@@ -414,7 +415,7 @@ class WindowTaskStarts {
           : '${machine.name} answered Start with ${answer.action?.name ?? 'no action'} and exit code '
                 '${answer.exitCode ?? 'none'}, starting no task.';
       _sayRefused(machine, project, story, task, words);
-      shown.refused(_Said(words));
+      shown.refused(StartSaid(words));
       throw PlanningRefusal('StartRefused', {'detail': words}, words);
     }
     // Its agent runs: the operation has done its part, and the task's own session takes over.
@@ -562,25 +563,8 @@ class WindowTaskStarts {
     if (offer != null) await settings.forgetPendingStart(offer);
   }
 
-  /// What the machine's `Agents` answer calls [agent], or empty where it does not answer or label it.
-  static Future<String> _labelOf(FleetBackend backend, String agent) async {
-    try {
-      return (await backend.agentsOn()).agents.where((each) => each.name == agent).firstOrNull?.label ?? '';
-    } on Exception {
-      return '';
-    }
-  }
-
   static Future<DiscussionChoice?> _asOrdered(Machine machine, String project, PlanningTaskOrder task) async =>
       (agent: task.agent, model: task.model);
-
-  // A start that went through answers CREATE, RESUME or RERUN; an older Porelo bringing a task back answers no action, exit 0.
-  // One that made its task and then failed answers its action with an exit code other than 0: no task stands.
-  static bool _started(StartProgress answer) => switch ((answer.action, answer.exitCode)) {
-    (_, final code?) when code != 0 => false,
-    (null, final code) => code == 0,
-    (final action?, _) => action.starts,
-  };
 }
 
 /// How the window tells one end of a task's agent from another: when it ended, whether it finished, what it left.
@@ -588,70 +572,4 @@ class WindowTaskStarts {
 String plannedEndKey(AgentEnded ended) {
   final key = '${ended.at}|${ended.finished}|${ended.unpushed}'.replaceAll(RegExp(r'[\x00-\x1f]'), '?');
   return key.length > 300 ? key.substring(key.length - 300) : key;
-}
-
-/// What a refused Start printed, on one line with its last line first: Porelo ends with why the task cannot start,
-/// and the lines above it (a table of what it checked) follow after a dash, apart from each other, since the board's
-/// line keeps no line breaks.
-String reasonFirst(List<String> printed) {
-  final lines = [
-    for (final line in printed.join('\n').split('\n'))
-      if (line.trim().isNotEmpty) line.trim().replaceAll(RegExp(r'\s+'), ' '),
-  ];
-  if (lines.length < 2) return lines.join();
-  return '${lines.last} — ${lines.take(lines.length - 1).join(' · ')}';
-}
-
-/// A start's progress as one of the window's operations, made once Start says its first line or step: a start
-/// refused before it says anything is said where it was asked for, once, and makes no operation.
-class _StartShown {
-  _StartShown(this.operations, {required this.title, required this.machine, this.open});
-
-  /// The window's operations as they are when Start says something, none once the window is gone.
-  final Operations? Function() operations;
-  final String title;
-  final String machine;
-
-  /// Opens the operation once made, for a start the person pressed; null for one nobody pressed.
-  final void Function(String id)? open;
-
-  StreamController<Object>? _output;
-
-  void add(StartEvent event) {
-    final run = operations();
-    if (run == null) return;
-    var output = _output;
-    if (output == null) {
-      output = _output = StreamController<Object>();
-      final operation = run.run(title: title, machine: machine, output: output.stream);
-      open?.call(operation.id);
-    }
-    output.add(event);
-  }
-
-  /// Ends the operation as failed, in the words every start path says [refusal] in.
-  void refused(Object refusal) {
-    final output = _output;
-    if (output == null) return;
-    _output = null;
-    output.addError(refusal);
-    unawaited(output.close());
-  }
-
-  /// Ends the operation as done.
-  void done() {
-    final output = _output;
-    _output = null;
-    unawaited(output?.close());
-  }
-}
-
-/// A refusal already in words.
-class _Said implements Exception {
-  const _Said(this.words);
-
-  final String words;
-
-  @override
-  String toString() => words;
 }
