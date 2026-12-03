@@ -42,7 +42,8 @@ Future<PoreloApp> showTheInterface(WidgetTester tester) async {
 /// Goes to one place of the rail - `work`, `attention`, `machines` or `projects` - as a person
 /// would: machines and projects are a place of setting up, apart from the daily work.
 Future<void> toThePlace(WidgetTester tester, String place) async {
-  final entry = find.byKey(ValueKey<String>('rail $place'));
+  final key = place == 'planning' ? ShellPlace.blockKey('planning', null, '1?view=board') : place;
+  final entry = find.byKey(ValueKey<String>('rail $key'));
   if (entry.evaluate().isEmpty) {
     final menu = find.byTooltip('Open navigation menu');
     if (menu.evaluate().isNotEmpty) {

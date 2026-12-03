@@ -25,7 +25,7 @@ enum LogLevel {
   final String word;
 }
 
-/// The window's own log, `frontend.log` in `logs` under the window's state folder, beside the planner's.
+/// The window's own log, `frontend.log` in `logs` under the window's state folder, beside those of other Porelo programs.
 ///
 /// **One line per entry**: its time in UTC, its level, the machine it is about where there is one, and its words. A
 /// line break in the words is written as `\n`, so one entry never reads as two. Only what the window shows a person
@@ -144,7 +144,7 @@ class WindowLog {
     final logs = Directory(folder);
     if (!logs.existsSync()) {
       logs.createSync(recursive: true);
-      // Shared with the planner's log: no line is written before the folder this log made is closed to others, and
+      // Shared with other Porelo programs' logs: no line is written before the folder this log made is closed to others, and
       // what was said meanwhile follows once it is, closed or not.
       final held = _held = <String>[];
       Future.sync(() => _keepPrivate(folder)).then<void>((_) {}, onError: (Object _) {}).whenComplete(() {

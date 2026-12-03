@@ -43,14 +43,14 @@ void main() {
     myGroup: group ?? pathFactsOf(real, null)!.group,
   );
 
-  // Harm: the planner given a relative or linked path, which another file swapped in later would answer for.
+  // Harm: a block given a relative or linked path, which another file swapped in later would answer for.
   test("the account's own install is found first, by its absolute path with its links followed", () {
     Link('$home/.local/bin/porelo').createSync(real);
 
     expect(find(), (path: real, refused: null));
   });
 
-  // Harm: a planner given nothing where only the package installed Porelo, or the package's where the person has
+  // Harm: a block given nothing where only the package installed Porelo, or the package's where the person has
   // their own.
   test("the package's install is taken where the account has none of its own", () {
     expect(find(places: <String>['$home/.local/bin/porelo', real]), (path: real, refused: null));
@@ -61,7 +61,7 @@ void main() {
     ], reason: 'a home that is no absolute path is none');
   });
 
-  // Harm: the planner lends the person's forge tokens through a program another account could swap.
+  // Harm: a block's program lends the person's forge tokens through a program another account could swap.
   test('a Porelo that others could swap is refused, and the next place is not taken instead', () {
     Link('$home/.local/bin/porelo').createSync(real);
     // A second Porelo the check would pass, where a refused first place falling through would find it.
@@ -87,7 +87,7 @@ void main() {
     expect(owned.refused, contains('owned by another account'));
   });
 
-  // Harm: a planner given a path no Porelo lies at, or one off Linux, where the window has no Porelo of its own.
+  // Harm: a block given a path no Porelo lies at, or one off Linux, where the window has no Porelo of its own.
   test('nothing is given where no Porelo is installed, or off Linux, and nothing is refused', () {
     expect(find(places: <String>['$home/.local/bin/porelo']), (path: null, refused: null));
     Link('$home/.local/bin/porelo').createSync(real);
@@ -111,8 +111,8 @@ void main() {
   });
 
   // Harm: a Porelo in a folder a shared group may write lent the person's tokens, because that group is their primary
-  // one; or the person's own private group refused, so a umask 002 setup lends no login at all. The planner keeps the
-  // same rule, so a path the window gives is one the planner takes.
+  // one; or the person's own private group refused, so a umask 002 setup lends no login at all. A
+  // block's program keeps the same rule, so a path the window gives is one it takes.
   test("a group counts as the person's own only where it is their primary group and has no other member", () {
     const passwd =
         'root:x:0:0::/root:/bin/sh\n'
@@ -166,16 +166,5 @@ void main() {
       isNull,
       reason: 'no line names the gid',
     );
-  });
-
-  // Harm: a Porelo path the window inherited, which anybody who started it could choose, handed on to the planner.
-  test('the planner never inherits a Porelo path, and is given only the one found', () {
-    final inherited = <String, String>{'PATH': '/usr/bin', 'PORELO_EXECUTABLE': '/tmp/evil', 'porelo_executable': 'x'};
-
-    expect(plannerEnvironment(inherited, const <String, String>{}), <String, String>{'PATH': '/usr/bin'});
-    expect(plannerEnvironment(inherited, <String, String>{'PORELO_EXECUTABLE': real}), <String, String>{
-      'PATH': '/usr/bin',
-      'PORELO_EXECUTABLE': real,
-    });
   });
 }

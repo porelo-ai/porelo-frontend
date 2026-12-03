@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_frontend/src/app/shell_model.dart';
-import 'package:porelo_planning/porelo_planning.dart' show PlanningFilter, PlanningView;
+import 'package:porelo_planning/porelo_planning.dart' show PlanningFilter, PlanningPlace, PlanningView;
 
 import '../features/support/world.dart';
 
@@ -49,7 +48,10 @@ Map<String, dynamic> _board({required int review}) => {
 };
 
 void main() {
-  final count = find.byKey(const Key('rail-review-count'));
+  final count = find.byWidgetPredicate(
+    (widget) =>
+        widget.key is ValueKey<String> && (widget.key! as ValueKey<String>).value.startsWith('rail-badge planning '),
+  );
 
   // Harm: the stories waiting for the person's review are seen only on the board, or a project the planner serves is
   // left out of the count beside Needs you.
@@ -68,8 +70,8 @@ void main() {
 
     await tester.tap(count);
     await World.settle(tester);
-    expect(World.shell.section, Section.planning);
-    expect(World.shell.place.planningFilter, PlanningFilter.review);
+    expect(World.shell.place.block, 'planning');
+    expect(World.planningPlace.filter, PlanningFilter.review);
   });
 
   // Harm: the count says stories wait, and pressing it shows a board where none waits.
@@ -87,8 +89,8 @@ void main() {
     expect(find.descendant(of: count, matching: find.text('3')), findsOneWidget);
     await tester.tap(count);
     await World.settle(tester);
-    expect(World.shell.place.project, 'billing');
-    expect(World.shell.place.planningFilter, PlanningFilter.review);
+    expect(World.planningPlace.project, 'billing');
+    expect(World.planningPlace.filter, PlanningFilter.review);
   });
 
   // Harm: the title bar says Planning whichever view is open, so it does not tell Board from Open work.
@@ -99,12 +101,12 @@ void main() {
     ];
     World.planning.boards['checkout'] = _board(review: 1);
     await World.startApp(tester);
-    World.shell.choosePlace(const ShellPlace(Section.planning));
+    World.openPlanning();
     await World.settle(tester);
     final title = find.descendant(of: find.byType(AppBar), matching: find.text('Board'));
     expect(title, findsOneWidget);
 
-    World.shell.choosePlace(const ShellPlace(Section.planning, planningView: PlanningView.openWork));
+    World.openPlanning(const PlanningPlace(view: PlanningView.openWork));
     await World.settle(tester);
     expect(find.descendant(of: find.byType(AppBar), matching: find.text('Open work')), findsOneWidget);
   });

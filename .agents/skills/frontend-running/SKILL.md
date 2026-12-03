@@ -26,9 +26,9 @@ description: porelo-frontend: running the interface. Use when starting or debugg
 - **A new worktree runs `flutter pub get` and `dart pub get --directory=packages/porelo_host` before its
   first `dart format` or `dart analyze`**: without resolved packages the include of `analysis_options.yaml`
   fails, `dart format` rewraps about 1100 files at 80 columns and analyze reports thousands of errors.
-- **A development window beside a planner run from source needs nothing set**: on Linux the window starts no planner,
-  uses whichever answers at the address file, and finds the one from source again once it writes its address after a
-  restart; on Windows it starts one only when the person asks.
+- **A development window beside a planner run from source needs nothing set**: the window's planning block starts
+  no planner, uses whichever answers at the address file, and finds the one from source again once it writes its
+  address after a restart.
 - **The mock daemon is started with a deadline** (`timeout 20 dart tool/mock_daemon.dart`): it reads
   keys, a closed standard input is no key, and it runs on otherwise.
 - **The Linux desktop toolchain is `clang`, `cmake`, `ninja`, `pkg-config`, `libgtk-3-dev` and

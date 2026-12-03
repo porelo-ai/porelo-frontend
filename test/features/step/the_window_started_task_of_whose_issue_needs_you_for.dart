@@ -45,7 +45,7 @@ Future<void> theWindowStartedTaskOfWhoseIssueNeedsYouFor(
     ],
   };
   World.backend.bringsUp(Task.from({'name': container, 'task': name, 'project': 'checkout', 'running': true}));
-  await World.settings.rememberPlanningOffer(
+  await World.planningBlock.work.starts.kept.rememberPlanningOffer(
     machine: World.machines.current.name,
     container: container,
     offer: '00000000-0000-4000-8000-000000000609',
@@ -57,6 +57,11 @@ Future<void> theWindowStartedTaskOfWhoseIssueNeedsYouFor(
     issues: [issue['id'] as String],
   );
   // Its start was told long ago: nothing is reported again.
-  await World.settings.planningOfferReported(World.machines.current.name, container, started: true);
+  await World.planningBlock.work.starts.kept.planningOfferReported(
+    World.machines.current.name,
+    container,
+    offer: '00000000-0000-4000-8000-000000000609',
+    started: true,
+  );
   await pushPlanning(tester, board);
 }

@@ -4,20 +4,8 @@ import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/window_log.dart';
 
 void main() {
-  List<Command> commands({
-    LogLevel level = LogLevel.info,
-    void Function(LogLevel)? choose,
-    LogLevel? plannersLevel,
-    String? plannersProblem,
-  }) => logCommands(
-    windowsLog: '/state/logs/frontend.log',
-    plannersLog: null,
-    open: (_, _) {},
-    level: level,
-    choose: choose ?? (_) {},
-    plannersLevel: plannersLevel,
-    plannersProblem: plannersProblem,
-  );
+  List<Command> commands({LogLevel level = LogLevel.info, void Function(LogLevel)? choose}) =>
+      logCommands(windowsLog: '/state/logs/frontend.log', open: (_, _) {}, level: level, choose: choose ?? (_) {});
 
   Command named(List<Command> all, String id) => all.singleWhere((command) => command.id == id);
 
@@ -37,19 +25,6 @@ void main() {
     expect(levels.where((command) => command.checked ?? false).map((command) => command.id), ['log.level.warn']);
     named(all, 'log.level.debug').run();
     expect(chosen, [LogLevel.debug]);
-  });
-
-  // Harm: the person believes both logs follow the choice while the planner's does not.
-  test('a planner at another level, or one that did not take it, is said beside the levels', () {
-    expect(commands().where((command) => command.id == 'log.level.planner'), isEmpty);
-    expect(commands(plannersLevel: LogLevel.info).where((command) => command.id == 'log.level.planner'), isEmpty);
-
-    final other = named(commands(plannersLevel: LogLevel.error), 'log.level.planner');
-    expect(other.label, 'The planner’s log is at ERROR, not INFO');
-    expect(other.unavailable, isNotNull);
-
-    final refused = named(commands(plannersProblem: 'it needs a newer planner'), 'log.level.planner');
-    expect(refused.label, 'The planner’s log keeps its own level: it needs a newer planner');
   });
 
   // Harm: the level chosen is forgotten at the next start, or one never chosen is not INFO.

@@ -29,25 +29,19 @@ void main() {
     expect(again.lastForwardedBranch('machine', 'project', 'repository', 'absent'), isNull);
   });
 
-  // Harm: removing a task forgets the offer a later task under the same container name was given meanwhile, so that
-  // task is never reported to the planner.
-  test('a removal forgets only what was kept before it, not an offer kept while it is written', () async {
+  // Harm: what was kept of a removed task stays, and a later task under the same container name shows its reports as
+  // read.
+  test('a removal forgets the reports seen of the removed task, and keeps those of another', () async {
     final settings = Settings(MemorySettingsStore());
     addTearDown(settings.dispose);
     await settings.load();
     await settings.seeReports('laptop', 'porelo-demo-pi', 'run-1', 3);
-    expect(settings.reportsSeen('laptop', 'porelo-demo-pi', 'run-1'), 3);
+    await settings.seeReports('laptop', 'porelo-other-pi', 'run-1', 2);
 
-    final removal = settings.forgetRemovedTask('laptop', 'porelo-demo-pi');
-    await settings.rememberPlanningOffer(machine: 'laptop', container: 'porelo-demo-pi', offer: 'a later offer');
-    await removal;
+    await settings.forgetRemovedTask('laptop', 'porelo-demo-pi');
 
-    expect(settings.planningOffer('laptop', 'porelo-demo-pi'), 'a later offer');
-    expect(
-      settings.reportsSeen('laptop', 'porelo-demo-pi', 'run-1'),
-      0,
-      reason: 'the removed task\'s reports went with it',
-    );
+    expect(settings.reportsSeen('laptop', 'porelo-demo-pi', 'run-1'), 0);
+    expect(settings.reportsSeen('laptop', 'porelo-other-pi', 'run-1'), 2, reason: 'another task keeps its own');
   });
 
   // Harm: reports the person read show as new again after a restart, an older number takes a newer one's place, or a

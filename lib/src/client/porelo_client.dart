@@ -192,9 +192,17 @@ class Backend {
   ///
   /// On Windows there is no local daemon: Porelo runs in a WSL distribution, a machine of its own, and
   /// `id` is not asked there.
-  static final String _localSocket = Platform.isWindows
-      ? ''
-      : '${setIn('XDG_RUNTIME_DIR') ?? '/run/user/${_uid()}'}/porelo/porelod.sock';
+  static final String _localSocket = runtimeDirectory == null ? '' : '$runtimeDirectory/porelo/porelod.sock';
+
+  /// This account's runtime directory, its own one under `/run/user` where none is set; null on Windows.
+  static final String? runtimeDirectory = runtimeDirectoryIn(Platform.environment, onWindows: Platform.isWindows);
+
+  /// [runtimeDirectory] as [environment] names it, [uid] asked only where it names none.
+  static String? runtimeDirectoryIn(
+    Map<String, String> environment, {
+    required bool onWindows,
+    String Function() uid = _uid,
+  }) => onWindows ? null : setIn('XDG_RUNTIME_DIR', environment) ?? '/run/user/${uid()}';
 
   static String _uid() => Process.runSync('id', const ['-u']).stdout.toString().trim();
 }
@@ -531,7 +539,7 @@ class PoreloClient {
     }
     // Asked before the person chooses an agent: a start it would refuse for its rights is said here, not after.
     if (!await _startDeclares('rights') || !await _startDeclares('projectServices')) {
-      return "This machine's Porelo cannot start a discussion with the rights its planner names; it needs a "
+      return "This machine's Porelo cannot start a discussion with the rights its order names; it needs a "
           'newer Porelo.';
     }
     return null;
@@ -830,8 +838,8 @@ class PoreloClient {
     if (result != null && !await _startDeclares('result')) {
       throw const FeatureNotSupported('Start(result)');
     }
-    // Without it a planned stage would get its repository writable and a gate; without them it would not read the
-    // issues as its planner holds them now.
+    // Without it a task that hands back a result would get its repository writable and a gate; without them it would not read the
+    // issues as its order holds them now.
     if (readOnly != null && !await _startDeclares('readOnly')) {
       throw const FeatureNotSupported('Start(readOnly)');
     }
@@ -878,7 +886,7 @@ class PoreloClient {
       'readOnly': ?readOnly,
       'given': ?given,
       if (work != null) 'work': <String, String>{'issue': work.issue, 'phase': work.phase},
-      // As the planner read them: the window builds no place of its own.
+      // As its order names them: the window builds no place of its own.
       'place': ?place,
       // An empty list is sent as one: left out, the machine would give the task its default set.
       'rights': ?rights,

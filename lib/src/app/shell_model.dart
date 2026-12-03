@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:porelo_block/porelo_block.dart' show BlockPlace;
-import 'package:porelo_planning/porelo_planning.dart' show PlanningFilter, PlanningView;
 
 import 'machines.dart';
 
@@ -16,9 +15,6 @@ enum Section {
 
   /// What needs a person, from every machine at once.
   attention('Needs you'),
-
-  /// A project's stories in its configured workflow.
-  planning('Planning'),
 
   /// A page of a building block. Which one is the place's `block`.
   block(''),
@@ -128,12 +124,6 @@ class ShellPlace {
     this.machineSection,
     this.organization,
     this.organizationSection,
-    this.project,
-    this.planningSource,
-    this.story,
-    this.issue,
-    this.planningView = PlanningView.board,
-    this.planningFilter,
     this.block,
     this.blockPlace,
   });
@@ -143,24 +133,6 @@ class ShellPlace {
 
   /// Where the block's page stands: its own text and a machine's name or none, kept and never read.
   final BlockPlace? blockPlace;
-
-  /// The planning view shown, or on a story or an issue the one it was opened from, to which Back returns.
-  final PlanningView planningView;
-
-  /// The planning board's filter, or null for every story; kept on a story or an issue for the way back.
-  final PlanningFilter? planningFilter;
-
-  /// The planning project's name.
-  final String? project;
-
-  /// The machine name supplying this planning destination.
-  final String? planningSource;
-
-  /// The opened story identifier.
-  final String? story;
-
-  /// The opened issue identifier.
-  final String? issue;
 
   /// The top-level page or item kind.
   final Section section;
@@ -185,10 +157,6 @@ class ShellPlace {
 
   /// A stable tree row identity.
   String get key => switch (section) {
-    Section.planning when story != null =>
-      'planning ${Uri.encodeComponent(planningSource ?? '')} ${Uri.encodeComponent(project ?? '')} ${Uri.encodeComponent(story!)} ${Uri.encodeComponent(issue ?? '')}',
-    Section.planning when planningView != PlanningView.board || planningFilter != null =>
-      'planning ${planningView.name}${planningFilter == null ? '' : ' ${planningFilter!.name}'}',
     Section.machine when machine != null =>
       '${machineKey(machine!.name)}${machineSection == null ? '' : ' ${machineSection!.name}'}',
     Section.organization when organization != null =>
@@ -204,7 +172,6 @@ class ShellPlace {
 
   /// Ancestors opened to reveal this place.
   List<String> get ancestors => [
-    if (section == Section.planning && (story != null || key != 'planning')) 'planning',
     if (machine != null || blockPlace?.machine != null) 'machines',
     if (blockPlace?.machine case final of?) machineKey(of),
     if (machineSection != null) machineKey(machine!.name),
@@ -325,8 +292,15 @@ class ShellModel extends ChangeNotifier {
   /// Opens the initial machine path before saved machines have finished loading.
   void initializeNavigation(Machine current) {
     if (!_navigationInitialized && _foldedOpen.isEmpty) {
-      _foldedOpen.addAll(['machines', ShellPlace.machineKey(current.name), 'planning']);
+      _foldedOpen.addAll(['machines', ShellPlace.machineKey(current.name)]);
     }
+  }
+
+  /// Unfolds the rows of [keys], so that what stands under them is seen.
+  void unfold(Iterable<String> keys) {
+    if (keys.every(_foldedOpen.contains)) return;
+    _foldedOpen.addAll(keys);
+    notifyListeners();
   }
 
   /// Restores checked navigation data, opening the first machine on a first start.
@@ -374,11 +348,6 @@ class ShellModel extends ChangeNotifier {
         machineSection: section == Section.machine ? machineSection : null,
         organization: section == Section.organization ? organization : null,
         organizationSection: section == Section.organization ? organizationSection : null,
-        // Only a view this window knows; any other is dropped, so no place names a view without a row.
-        planningView: section == Section.planning
-            ? PlanningView.values.where((value) => value.name == saved['planningView']).firstOrNull ??
-                  PlanningView.board
-            : PlanningView.board,
         block: block?.id,
         blockPlace: block?.place,
       );
@@ -386,7 +355,6 @@ class ShellModel extends ChangeNotifier {
       final validFolds = {
         'machines',
         'organizations',
-        'planning',
         for (final each in machines) ShellPlace.machineKey(each.name),
         if (_place.organization != null) ShellPlace.organizationKey(_place.organization!),
       };
@@ -402,8 +370,6 @@ class ShellModel extends ChangeNotifier {
       }
     } finally {
       if (starting) _foldedOpen.addAll(_openedAtStart);
-      // Planning starts unfolded, so Board and Open work with its count are seen without looking for them.
-      if (starting) _foldedOpen.add('planning');
       notifyListeners();
     }
   }
@@ -452,8 +418,6 @@ class ShellModel extends ChangeNotifier {
     if (_place.machineSection != null) 'machineSection': _place.machineSection!.name,
     if (_place.organization != null) 'organization': _place.organization,
     if (_place.organizationSection != null) 'organizationSection': _place.organizationSection!.name,
-    if (_place.section == Section.planning && _place.planningView != PlanningView.board)
-      'planningView': _place.planningView.name,
     if (_place.section == Section.block) ...{
       'block': ?_place.block,
       'blockMachine': ?_place.blockPlace?.machine,
@@ -550,7 +514,7 @@ class ShellModel extends ChangeNotifier {
   /// Goes to a section, closing whatever was open over the one before.
   void goTo(Section section) {
     if (!(beforeNavigation?.call(section, () => goTo(section)) ?? true)) return;
-    final hadItem = itemMachine != null || itemProject != null || _place.story != null;
+    final hadItem = itemMachine != null || itemProject != null;
     itemMachine = null;
     itemProject = null;
     _movedBeforeRestore = !_navigationInitialized;
@@ -626,7 +590,7 @@ class ShellModel extends ChangeNotifier {
   ShellPlace? get _aboveBlock => _place.section == Section.block ? blockAbove?.call(_place) : null;
 
   /// Whether Escape can dismiss an overlay or return from a machine tool to its facts.
-  bool get canClose => anythingOpen || _onMachineTool || _place.story != null || _aboveBlock != null;
+  bool get canClose => anythingOpen || _onMachineTool || _aboveBlock != null;
 
   bool get _onMachineTool =>
       _place.section == Section.machine &&
@@ -641,19 +605,6 @@ class ShellModel extends ChangeNotifier {
   /// Closes an overlay, or returns from a machine tool to its named machine's facts.
   void close() {
     if (!canClose) return;
-    if (!anythingOpen && _place.section == Section.planning && _place.story != null) {
-      choosePlace(
-        ShellPlace(
-          Section.planning,
-          project: _place.project,
-          planningSource: _place.planningSource,
-          story: _place.issue == null ? null : _place.story,
-          planningView: _place.planningView,
-          planningFilter: _place.planningFilter,
-        ),
-      );
-      return;
-    }
     if (!anythingOpen) {
       if (_aboveBlock case final above?) return choosePlace(above);
     }

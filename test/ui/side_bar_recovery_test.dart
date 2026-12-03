@@ -224,10 +224,10 @@ void main() {
     final shell = ShellModel();
     addTearDown(shell.dispose);
     shell.initializeNavigation(current);
-    shell.choosePlace(const ShellPlace(Section.planning));
+    shell.choosePlace(const ShellPlace(Section.forges));
     shell.restoreNavigation({'section': 'work'}, [current], current);
-    expect(shell.place.section, Section.planning);
-    expect(shell.section, Section.planning);
+    expect(shell.place.section, Section.forges);
+    expect(shell.section, Section.forges);
     expect(shell.foldedOpen, contains(ShellPlace.machineKey(current.name)));
   });
 
@@ -237,9 +237,9 @@ void main() {
     final shell = ShellModel();
     addTearDown(shell.dispose);
     shell.initializeNavigation(current);
-    shell.show('a command', section: Section.planning);
+    shell.show('a command', section: Section.forges);
     shell.restoreNavigation({'section': 'work'}, [current], current);
-    expect(shell.place.section, Section.planning);
+    expect(shell.place.section, Section.forges);
   });
 
   // Harm: the person chose Work while the window started, and the restore selects the saved machine, project and
@@ -303,7 +303,7 @@ void main() {
     await restoration.restore();
     expect(machines.current.name, 'loaded');
     expect(shell.foldedOpen, contains(ShellPlace.machineKey('loaded')));
-    expect(shell.foldedOpen, {'machines', ShellPlace.machineKey('loaded'), 'planning'});
+    expect(shell.foldedOpen, {'machines', ShellPlace.machineKey('loaded')});
     expect(settings.shellNavigation['folded'], contains(ShellPlace.machineKey('loaded')));
   });
 

@@ -1,216 +1,117 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
-import 'package:porelo_frontend/src/ui/shell_rail.dart';
-import 'package:porelo_planning/porelo_planning.dart' show PlanningFilter, PlanningView;
+import 'package:porelo_planning/porelo_planning.dart' show PlanningFilter, PlanningPlace, PlanningView;
 
+import '../features/step/a_backend_with_planning_details.dart';
+import '../features/support/planning_details.dart';
+import '../features/support/world.dart';
+
+/// The rows of the planning block in the window's rail.
 void main() {
-  Future<void> show(
-    WidgetTester tester, {
-    required ShellPlace place,
-    Set<String> folded = const {'planning'},
-    int? openWork,
-    int? reviewing,
-    double width = 1280,
-    void Function(ShellPlace, bool)? onPlace,
-  }) async {
-    tester.view
-      ..physicalSize = Size(width, 800)
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ShellRail(
-            section: place.section,
-            place: place,
-            foldedOpen: folded,
-            onPlace: onPlace,
-            running: 0,
-            work: 0,
-            needing: 12,
-            reviewing: reviewing,
-            openWork: openWork,
-            planningCounted: true,
-            machines: 0,
-            projects: 0,
-            width: width < 600 ? width : 280,
-            onGo: (_) {},
-            onRefresh: () {},
-            onStopEverywhere: null,
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
+  Future<void> start(WidgetTester tester) async {
+    await aBackendWithPlanningDetails(tester);
+    await World.startApp(tester);
+    await World.settle(tester);
   }
 
-  final board = find.byKey(const ValueKey('rail planning-board'));
-  final openWork = find.byKey(const ValueKey('rail planning-openWork'));
-  const story = ShellPlace(Section.planning, project: 'checkout', planningSource: 'local', story: 'shop#12');
+  Finder under(String words) => find.descendant(of: find.byKey(const Key('shell-rail')), matching: find.text(words));
+
+  Future<void> open(WidgetTester tester, PlanningPlace place) async {
+    World.openPlanning(place);
+    await World.settle(tester);
+  }
 
   // Harm: the board and the open work are found only by opening Planning and looking for a switch on the page, and a
   // story opened from a card leaves no row that leads back to it.
   testWidgets('Board and Open work stand under Planning, the open story under the view it came from', (tester) async {
-    await show(tester, place: story, openWork: 7);
+    await start(tester);
+    expect(under('Board'), findsOneWidget, reason: 'Planning stands unfolded at a start');
+    expect(under('Open work'), findsOneWidget);
+    await open(tester, const PlanningPlace(story: 'ST291'));
 
-    expect(board, findsOneWidget);
-    expect(find.descendant(of: board, matching: find.text('Board')), findsOneWidget);
-    expect(find.descendant(of: openWork, matching: find.text('Open work')), findsOneWidget);
-    expect(find.descendant(of: openWork, matching: find.text('7')), findsOneWidget);
-    expect(find.text('› shop#12'), findsOneWidget);
-    final boardTop = tester.getTopLeft(board).dy;
-    final storyTop = tester.getTopLeft(find.text('› shop#12')).dy;
-    expect(storyTop, greaterThan(boardTop));
-    expect(storyTop, lessThan(tester.getTopLeft(openWork).dy), reason: 'the story stands under Board');
-  });
+    final story = tester.getTopLeft(under('› ST291')).dy;
+    expect(story, greaterThan(tester.getTopLeft(under('Board')).dy));
+    expect(story, lessThan(tester.getTopLeft(under('Open work')).dy), reason: 'the story stands under Board');
 
-  // Harm: the story row points to Open work while the story was opened from the board, so Back and the row disagree.
-  testWidgets('a story opened from Open work stands under Open work', (tester) async {
-    await show(
-      tester,
-      place: const ShellPlace(Section.planning, story: 'shop#12', planningView: PlanningView.openWork),
-    );
-
-    expect(tester.getTopLeft(find.text('› shop#12')).dy, greaterThan(tester.getTopLeft(openWork).dy));
+    await open(tester, const PlanningPlace(story: 'ST291', view: PlanningView.openWork));
+    expect(tester.getTopLeft(under('› ST291')).dy, greaterThan(tester.getTopLeft(under('Open work')).dy));
   });
 
   // Harm: with Planning folded the rail highlights nothing, so the person cannot see where they are.
   testWidgets('a folded Planning stands selected for its views and story', (tester) async {
-    await show(tester, place: story, folded: const {});
+    await start(tester);
+    await open(tester, const PlanningPlace(story: 'ST291'));
+    World.shell.toggleFold(ShellPlace.blockKey('planning', null, '1?view=board'));
+    await World.settle(tester);
 
-    expect(board, findsNothing);
-    final planning = tester.element(find.byKey(const ValueKey('rail planning')));
-    expect(planning.findAncestorWidgetOfExactType<Semantics>()?.properties.selected, isTrue);
-  });
-
-  // Harm: Left on Board leaves the keyboard below Planning, so the menu cannot be walked back up to it.
-  testWidgets('Left on Board moves to Planning', (tester) async {
-    final chosen = <ShellPlace>[];
-    await show(
-      tester,
-      place: const ShellPlace(Section.planning, project: 'checkout'),
-      onPlace: (place, _) => chosen.add(place),
-    );
-
-    await tester.tap(board);
-    await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump();
-    expect(chosen.map((place) => place.project), ['checkout', null], reason: 'Board, then Planning itself');
-  });
-
-  // Harm: Planning carries a count beside Open work's that means something else, and the two disagree.
-  testWidgets('Planning itself carries no count', (tester) async {
-    await show(tester, place: const ShellPlace(Section.planning), openWork: 537);
-
-    expect(find.descendant(of: find.byKey(const ValueKey('rail planning')), matching: find.text('0')), findsNothing);
-    expect(find.byKey(const Key('rail-planning-count')), findsNothing);
-  });
-
-  // Harm: an unknown count reads as nothing left to build.
-  testWidgets('Open work shows no count while the planner has not said', (tester) async {
-    await show(tester, place: const ShellPlace(Section.planning));
-
-    expect(find.descendant(of: openWork, matching: find.text('0')), findsNothing);
+    expect(under('Board'), findsNothing);
+    expectPlanningRail(tester);
   });
 
   // Harm: the story row leads to the issue opened under it, or to a story of another view or filter.
   testWidgets('the story row leads back to the story with the view and filter it came from', (tester) async {
-    ShellPlace? chosen;
-    await show(
+    await start(tester);
+    await open(
       tester,
-      place: const ShellPlace(
-        Section.planning,
-        story: 'shop#12',
-        issue: 'shop#13',
-        planningFilter: PlanningFilter.review,
-      ),
-      onPlace: (place, _) => chosen = place,
+      const PlanningPlace(story: 'ST291', issue: 'B541', view: PlanningView.openWork, filter: PlanningFilter.review),
     );
+    expectPlanningRail(tester);
 
-    await tester.tap(find.text('› shop#12'));
-    await tester.pump();
-    expect(chosen?.story, 'shop#12');
-    expect(chosen?.issue, isNull);
-    expect(chosen?.planningFilter, PlanningFilter.review);
+    await tester.tap(under('› ST291'));
+    await World.settle(tester);
+    expect(World.planningPlace.story, 'ST291');
+    expect(World.planningPlace.issue, isNull);
+    expect(World.planningPlace.view, PlanningView.openWork);
+    expect(World.planningPlace.filter, PlanningFilter.review);
   });
 
-  // Harm: at a phone's width the review count pushes Needs you's name or badge out of sight.
-  testWidgets('Needs you keeps its name, badge and review count at 390 wide', (tester) async {
-    await show(tester, place: const ShellPlace(Section.attention), reviewing: 63, width: 390);
+  // Harm: Back from a story drops the filter, so the person lands on every story and loses the review list.
+  testWidgets('Back from a story returns to the view and filter it was opened from', (tester) async {
+    await start(tester);
+    await open(tester, const PlanningPlace(story: 'ST291', view: PlanningView.openWork, filter: PlanningFilter.review));
+    World.shell.close();
+    await World.settle(tester);
 
-    final needsYou = find.byKey(const ValueKey('rail attention'));
-    expect(find.descendant(of: needsYou, matching: find.text('Needs you')), findsOneWidget);
-    expect(find.descendant(of: needsYou, matching: find.byKey(const Key('needing-count-badge'))), findsOneWidget);
-    expect(find.descendant(of: needsYou, matching: find.text('63')), findsOneWidget);
-    expect(tester.takeException(), isNull);
+    expect(World.planningPlace.story, isNull);
+    expect(World.planningPlace.view, PlanningView.openWork);
+    expect(World.planningPlace.filter, PlanningFilter.review);
   });
 
-  group('navigation', () {
-    const local = Machine(name: 'local', socketPath: '/run/porelo.sock');
+  // Harm: Left on Board leaves the keyboard below Planning, so the menu cannot be walked back up to it.
+  testWidgets('Left on Board moves to Planning', (tester) async {
+    await start(tester);
+    await tester.tap(under('Board'));
+    await World.settle(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await World.settle(tester);
+    expect(World.shell.place.blockPlace?.place, '1?view=board');
+  });
 
-    // Harm: Back from a story drops the filter, so the person lands on every story and loses the review list.
-    test('Back from a story returns to the view and filter it was opened from', () {
-      final shell = ShellModel()
-        ..choosePlace(
-          const ShellPlace(
-            Section.planning,
-            project: 'checkout',
-            story: 'shop#12',
-            planningView: PlanningView.openWork,
-            planningFilter: PlanningFilter.review,
-          ),
-        )
-        ..close();
+  // Harm: an unknown count reads as nothing left to build, or Planning carries one of its own that disagrees.
+  testWidgets('no row counts while the planner has not said', (tester) async {
+    await start(tester);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget.key is ValueKey<String> &&
+            (widget.key! as ValueKey<String>).value.startsWith('rail-count block planning'),
+      ),
+      findsNothing,
+      reason: 'neither Planning nor Open work says a count',
+    );
+  });
 
-      expect(shell.place.story, isNull);
-      expect(shell.place.project, 'checkout');
-      expect(shell.place.planningView, PlanningView.openWork);
-      expect(shell.place.planningFilter, PlanningFilter.review);
-    });
-
-    // Harm: Planning starts folded, so Board and Open work with its count are not seen at a start.
-    test('a start, first or restored, shows Planning unfolded', () {
-      final first = ShellModel()..initializeNavigation(local);
-      expect(first.foldedOpen, contains('planning'));
-
-      final restored = ShellModel()
-        ..restoreNavigation(
-          const {
-            'section': 'work',
-            'folded': <String>['machines'],
-          },
-          const [local],
-          local,
-        );
-      expect(restored.foldedOpen, contains('planning'));
-    });
-
-    // Harm: a story opened while Planning is folded leaves its row hidden, so nothing in the menu shows where one is.
-    test('opening a story or a view unfolds Planning', () {
-      final shell = ShellModel()..choosePlace(const ShellPlace(Section.planning, story: 'shop#12'));
-
-      expect(shell.foldedOpen, contains('planning'));
-    });
-
-    // Harm: after a restart Open work is lost, or a view this build does not know names a row that is not there.
-    test('a restart keeps the planning view and drops one it does not know', () {
-      final before = ShellModel()
-        ..restoreNavigation(const {}, const [local], local)
-        ..choosePlace(const ShellPlace(Section.planning, planningView: PlanningView.openWork));
-      final saved = before.navigation;
-
-      final after = ShellModel()..restoreNavigation(saved, const [local], local);
-      expect(after.place.planningView, PlanningView.openWork);
-      expect(after.foldedOpen, contains('planning'));
-
-      final unknown = ShellModel()..restoreNavigation({...saved, 'planningView': 'roadmap'}, const [local], local);
-      expect(unknown.place.section, Section.planning);
-      expect(unknown.place.planningView, PlanningView.board);
-    });
+  // Harm: after a restart Open work is lost.
+  testWidgets('a restart keeps the planning view', (tester) async {
+    await start(tester);
+    await open(tester, const PlanningPlace(view: PlanningView.openWork));
+    await World.restartApp(tester);
+    await World.settle(tester);
+    expect(World.planningPlace.view, PlanningView.openWork);
+    expect(under('Open work'), findsOneWidget);
   });
 }

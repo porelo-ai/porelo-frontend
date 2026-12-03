@@ -527,7 +527,7 @@ void main() {
         'https://',
       ]) {
         await expectLater(
-          prepareForgeForPlanning(context, origin, forges, localBackend: backend, deviceKeys: MemoryDeviceKeyStore()),
+          prepareForgeForBlock(context, origin, forges, localBackend: backend, deviceKeys: MemoryDeviceKeyStore()),
           throwsA(isA<OrganizationRefused>()),
           reason: origin,
         );
@@ -560,7 +560,7 @@ void main() {
         },
       );
       for (final origin in ['https://github.com', 'https://GitHub.com/']) {
-        await prepareForgeForPlanning(
+        await prepareForgeForBlock(
           context,
           origin,
           forges,
@@ -591,7 +591,7 @@ void main() {
       final forges = ForgeConnection(tokens);
       addTearDown(forges.dispose);
       await expectLater(
-        prepareForgeForPlanning(
+        prepareForgeForBlock(
           context,
           'https://github.com',
           forges,

@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_planning/porelo_planning.dart'
-    show PlanningAction, PlanningBoards, PlanningHost, planningActions;
 
 import 'agent_sign_in.dart';
 import 'fleet_model.dart';
@@ -28,7 +26,6 @@ import 'vault.dart';
 import 'central_reviews.dart';
 import 'forge.dart';
 import 'links.dart';
-import 'log_files.dart';
 import 'organization_source.dart';
 import 'widening.dart';
 import 'window_log.dart' show LogLevel;
@@ -1126,19 +1123,15 @@ Command newMessagePasswordCommand({required bool busy, required VoidCallback run
 /// The group of the links to the logs, a section of their own under Options.
 const logsGroup = 'Logs';
 
-/// The links that open the window's log at [windowsLog] and the planner's at [plannersLog], each naming its file; the
-/// planner's says so where the planner names none. [open] opens one and tells the person what came of it.
+/// The link that opens the window's log at [windowsLog], naming its file. [open] opens it and tells the person what
+/// came of it.
 ///
-/// Beside them, how much both logs hold: [level] is the person's choice, [choose] makes another; where the planner
-/// answered another level ([plannersLevel]) or did not take it ([plannersProblem]), a line says so.
+/// Beside it, how much the logs hold: [level] is the person's choice, [choose] makes another.
 List<Command> logCommands({
   required String windowsLog,
-  required String? plannersLog,
   required void Function(String what, String? path) open,
   LogLevel level = LogLevel.info,
   void Function(LogLevel level)? choose,
-  LogLevel? plannersLevel,
-  String? plannersProblem,
 }) => [
   Command(
     id: 'log.window',
@@ -1146,13 +1139,6 @@ List<Command> logCommands({
     group: logsGroup,
     home: Home.appBar,
     run: () => open('the window’s log', windowsLog),
-  ),
-  Command(
-    id: 'log.planner',
-    label: plannersLog == null ? 'Open the planner’s log — $plannerNamesNoLog' : 'Open the planner’s log: $plannersLog',
-    group: logsGroup,
-    home: Home.appBar,
-    run: () => open('the planner’s log', plannersLog),
   ),
   if (choose != null) ...[
     for (final each in LogLevel.values.reversed)
@@ -1163,24 +1149,6 @@ List<Command> logCommands({
         home: Home.appBar,
         checked: each == level,
         run: () => choose(each),
-      ),
-    if (plannersProblem != null)
-      Command(
-        id: 'log.level.planner',
-        label: 'The planner’s log keeps its own level: $plannersProblem',
-        group: logsGroup,
-        home: Home.appBar,
-        unavailable: 'only the planner sets it',
-        run: () {},
-      )
-    else if (plannersLevel != null && plannersLevel != level)
-      Command(
-        id: 'log.level.planner',
-        label: 'The planner’s log is at ${plannersLevel.word}, not ${level.word}',
-        group: logsGroup,
-        home: Home.appBar,
-        unavailable: 'only the planner sets it',
-        run: () {},
       ),
   ],
 ];
@@ -2120,33 +2088,3 @@ List<Command> centralReviewCommands({
   ];
 }
 
-/// A planning action as one of this window's commands, so the command menu and palette list it.
-Command planningCommand(PlanningAction action) => Command(
-  id: action.id,
-  label: action.label,
-  group: 'Planning',
-  home: Home.openedView,
-  run: action.run,
-  unavailable: action.unavailable,
-  danger: action.danger,
-);
-
-/// Every planning story, issue and move as a command, reachable without a pointer gesture.
-List<Command> planningCommands(PlanningBoards boards, PlanningHost host) =>
-    planningActionCommands(planningActions(boards, host));
-
-/// The commands of [actions], each held action's way on beside it, so the finder says where to go next.
-List<Command> planningActionCommands(Iterable<PlanningAction> actions) => [
-  for (final action in actions) ...[
-    planningCommand(action),
-    if (action.wayOn case final wayOn? when !action.available)
-      Command(
-        // A suffix of its own, so a shortcut or a scoped command never takes it for the action.
-        id: '${action.id} way-on',
-        label: wayOn.label,
-        group: 'Planning',
-        home: Home.openedView,
-        run: wayOn.run,
-      ),
-  ],
-];

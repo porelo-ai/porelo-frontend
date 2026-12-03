@@ -1,4 +1,4 @@
-import 'package:porelo_block/porelo_block.dart' show Block, BlockHost;
+import 'package:porelo_block/porelo_block.dart' show Block, BlockHost, BlockPlace;
 import 'package:porelo_frontend/src/app/block_window.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 
@@ -57,15 +57,13 @@ import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/identity.dart' show IdentityModel;
 import 'package:porelo_frontend/src/ui/porelo_app.dart';
-import 'package:porelo_frontend/src/app/embedded_planning.dart';
-import 'package:porelo_frontend/src/app/planner.dart' show ForgetsProjects;
-import 'package:porelo_frontend/src/app/window_task_starts.dart';
-import 'package:porelo_frontend/src/app/window_task_reports.dart';
 
 import 'planning.dart' show WindowPlanningSource, planningFixture;
 
-import 'package:porelo_planning/planning_fake.dart' show MockPlanningClient, mockStartTask;
-import 'package:porelo_planning/porelo_planning.dart' show PlanningProvider, PlanningSource, PlanningTaskStarted;
+import 'package:porelo_planning/planning_fake.dart' show MockPlanningClient;
+import 'package:porelo_planning/src/block/block_place.dart';
+import 'package:porelo_planning/porelo_planning.dart'
+    show PlanningBlock, PlanningPlace, PlanningProvider, PlanningSource;
 import 'package:porelo_frontend/src/wire/limit_factors.dart';
 
 /// A backend that answers whatever a scenario needs it to.
@@ -742,7 +740,7 @@ class FakeBackend implements FleetBackend, SetsUpRooms {
     String? task,
   }) async {
     startsOrdered.add(callerKey);
-    final ordered = FakeBackend.ordered;
+    final ordered = WindowPlanningSource.startOf(callerKey);
     if (ordered == null) throw UnimplementedError('No scenario starts an ordered task on this stand-in.');
     await _preparing(onEvent);
     if (orderedFails case final failure?) throw failure;
@@ -780,7 +778,7 @@ class FakeBackend implements FleetBackend, SetsUpRooms {
     discussed.add((project: project, agent: agent, model: model, mode: mode, prompt: prompt));
     if (discussionFails case final failure?) throw failure;
     if (discussionAnswer case final answer?) return answer;
-    final ordered = FakeBackend.ordered;
+    final ordered = WindowPlanningSource.startOf(callerKey);
     if (ordered == null) throw UnimplementedError('No scenario starts a discussion on this stand-in.');
     await _preparing(onEvent);
     final started = await ordered();
@@ -920,9 +918,6 @@ class FakeBackend implements FleetBackend, SetsUpRooms {
 
   /// Each read of reports, by task and the number it read after.
   final reportsAsked = <(String, int?)>[];
-
-  /// The planning stand-in's start of the order the window hands to Start now, or null where it hands none.
-  static Future<PlanningTaskStarted> Function()? ordered;
 
   /// The offer of each ordered task Start was asked for on this machine, in order.
   final List<String?> startsOrdered = [];
@@ -3681,48 +3676,48 @@ class World {
   ///
   /// The window starts and reports as it does with the planner: its Start of an order is the stand-in's start, and the
   /// reports go to the stand-in of the provider that gave the offer.
-  static EmbeddedPlanning planningOf(Machines machines) {
-    planningForgot.clear();
-    final client = _ForgettingPlanningClient(
-      () => [
-        // A machine listed and not watched yet, as while it reconnects, serves no planning.
-        for (final machine in machines.all)
-          if (machines.watching(machine) case final fleet?)
-            PlanningProvider(
-              name: machine.name,
-              connected: fleet.reachability == Reachability.connected,
-              projects: [for (final project in fleet.listedProjects) project.name],
-              source: planningOn(fleet.backend),
-            ),
-      ],
-      changes: machines,
-      currentProvider: () => machines.current.name,
-      chosenProject: () => machines.watching(machines.current)?.selectedProject?.name,
-    );
-    final starts = planningStarts = WindowTaskStarts.of(machines, client);
-    final reports = WindowTaskReports.of(machines, client, starts);
-    machines.addListener(reports.sweep);
-    return EmbeddedPlanning(
-      client,
-      startTask: (source, project, story, task) async {
-        FakeBackend.ordered = () => mockStartTask(source, project, story, task);
-        try {
-          // The planning screen's start hook: a press, as in the window.
-          return await starts.pressed(source, project, story, task);
-        } finally {
-          FakeBackend.ordered = null;
-        }
-      },
-      startedOn: starts.startedOn,
-      reports: reports,
-      starts: starts,
-    );
-  }
+  static MockPlanningClient planningClientOf(Machines machines) => MockPlanningClient(
+    () => [
+      // A machine listed and not watched yet, as while it reconnects, serves no planning.
+      for (final machine in machines.all)
+        if (machines.watching(machine) case final fleet?)
+          PlanningProvider(
+            name: machine.name,
+            connected: fleet.reachability == Reachability.connected,
+            projects: [for (final project in fleet.listedProjects) project.name],
+            source: planningOn(fleet.backend),
+          ),
+    ],
+    changes: machines,
+    currentProvider: () => machines.current.name,
+    chosenProject: () => machines.watching(machines.current)?.selectedProject?.name,
+  );
 
-  /// The window's Start of planned tasks the last [planningOf] made, which the planning screen's start hook presses.
-  static WindowTaskStarts? planningStarts;
+  /// The rail's row of Planning.
+  static Finder planningRow() => find.byWidgetPredicate(
+    (widget) => switch (widget.key) {
+      ValueKey<String>(:final value) =>
+        value.startsWith('rail block planning ') && value.endsWith(Uri.encodeComponent('?view=board')),
+      _ => false,
+    },
+  );
 
-  /// The projects the window told the planning of the last [planningOf] are gone, in the order told.
+  /// Opens the planning block's page at [place].
+  static void openPlanning([PlanningPlace place = const PlanningPlace()]) => shell.choosePlace(
+    ShellPlace(
+      Section.block,
+      block: 'planning',
+      blockPlace: BlockPlace(place: planningPlaceWritten(place)),
+    ),
+  );
+
+  /// Where the planning block's page stands.
+  static PlanningPlace get planningPlace => planningPlaceOf(shell.place.blockPlace?.place);
+
+  /// The planning block of the window shown, over [planningClientOf] its machines.
+  static PlanningBlock get planningBlock => _blocks!.blocks.named('planning')! as PlanningBlock;
+
+  /// The projects the window told the planning are gone, in the order told.
   static final planningForgot = <String>[];
 
   /// What the window answered when it was asked to close, once it has.
@@ -3942,7 +3937,10 @@ class World {
   /// Where somebody was, so a restart can put them back.
   static late WhereYouWere whereYouWere;
 
-  /// The building blocks of the window, made anew for each window; none unless a test gives some.
+  /// Whether the window has the planning block, over the stand-in's planning.
+  static bool planningServed = true;
+
+  /// The building blocks of the window beside the planning, made anew for each window; none unless a test gives some.
   static List<Block> Function(BlockHost Function(String id) hostOf)? makeBlocks;
 
   static BlockWindow? _blocks;
@@ -3950,12 +3948,28 @@ class World {
   /// The blocks of the window shown.
   static BlockWindow? get blocks => _blocks;
 
+  static final _ended = Expando<bool>();
+
+  /// Ends [blocks], once.
+  static void endBlocks(BlockWindow? blocks) {
+    if (blocks == null || (_ended[blocks] ?? false)) return;
+    _ended[blocks] = true;
+    blocks.dispose();
+  }
+
   static void _makeTheBlocks() {
-    _blocks?.dispose();
-    _blocks = switch (makeBlocks) {
-      final make? => BlockWindow.of(make, machines: machines, shell: shell, settings: settings, log: blockLog.add),
-      null => null,
-    };
+    endBlocks(_blocks);
+    planningForgot.clear();
+    _blocks = BlockWindow.of(
+      (hostOf) => [
+        if (planningServed) _RecordedPlanningBlock(hostOf('planning'), client: planningClientOf(machines)),
+        ...?makeBlocks?.call(hostOf),
+      ],
+      machines: machines,
+      shell: shell,
+      settings: settings,
+      log: blockLog.add,
+    );
   }
 
   /// What the window logged of its blocks.
@@ -4126,8 +4140,8 @@ class World {
   /// The organization the next [startApp] reads, where a scenario set one before it.
   static OrganizationSource? organizationAtStart;
 
-  /// Builds the interface against that backend and connects it; its planning is [planning]'s where given, else the
-  /// stand-in's unless [planningServed] is false, as in a window that reaches no planner.
+  /// Builds the interface against that backend and connects it; its planning is the stand-in's unless
+  /// [planningServed] is false, as in a window without the planning block.
   ///
   /// At a desktop size, because that is what this is: the default 800x600 test surface is a
   /// narrow window, and every scenario would have been judging the fallback layout by accident.
@@ -4138,12 +4152,15 @@ class World {
     HostConnections? hostConnections,
     Future<HostAccess> Function(Settings settings)? hostAccess,
     bool planningServed = true,
-    EmbeddedPlanning Function(Machines machines)? planning,
     IdentityModel? identity,
   }) async {
     // The view rather than the surface, at a pixel ratio of one: the surface is set in *physical*
     // pixels, so a default ratio quietly turns a desktop window into a narrow one and every
     // scenario judges the fallback layout without saying so.
+    if (planningServed != World.planningServed) {
+      World.planningServed = planningServed;
+      _makeTheBlocks();
+    }
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -4274,9 +4291,10 @@ class World {
     blockLog.clear();
     _makeTheBlocks();
     addTearDown(() {
-      _blocks?.dispose();
+      endBlocks(_blocks);
       _blocks = null;
       makeBlocks = null;
+      World.planningServed = true;
     });
     whereYouWere = WhereYouWere(settings, machines, shell, hasBlock: (id) => _blocks?.blocks.named(id) != null);
     await whereYouWere.restore();
@@ -4289,42 +4307,44 @@ class World {
     final composedHostAccess = hostAccess == null ? null : await hostAccess(settings);
 
     await tester.pumpWidget(
-      PoreloApp(
-        machines: machines,
-        shell: shell,
-        settings: settings,
-        operations: operations,
-        logs: logs,
-        gate: gate,
-        notifications: notifications,
-        egress: egress,
-        widening: widening,
-        starting: starting,
-        inventory: inventory,
-        templates: templates,
-        stopping: stopping,
-        vault: vault,
-        newerVersion: newerVersion,
-        sessions: sessions,
-        deleting: deleting,
-        readiness: readiness,
-        authentication: authentication,
-        connections: connections,
-        forges: forges,
-        settingsDropped: settingsDropped,
-        organizationSource: organizationSource ?? organizationAtStart,
-        hostConnections: hostConnections,
-        hostAccess: composedHostAccess,
-        pickAFile: ({String? initialDirectory, String? title}) async => pickedFile,
-        pickAFolder: pickAFolder,
-        runGitHere: gitHere,
-        thisComputer: () => here,
-        backups: backups,
-        narrowing: narrowing,
-        held: held,
-        planning: planning?.call(machines) ?? (planningServed ? planningOf(machines) : null),
-        blocks: _blocks,
-        identity: identity,
+      _EndsTheBlocks(
+        _blocks,
+        PoreloApp(
+          machines: machines,
+          shell: shell,
+          settings: settings,
+          operations: operations,
+          logs: logs,
+          gate: gate,
+          notifications: notifications,
+          egress: egress,
+          widening: widening,
+          starting: starting,
+          inventory: inventory,
+          templates: templates,
+          stopping: stopping,
+          vault: vault,
+          newerVersion: newerVersion,
+          sessions: sessions,
+          deleting: deleting,
+          readiness: readiness,
+          authentication: authentication,
+          connections: connections,
+          forges: forges,
+          settingsDropped: settingsDropped,
+          organizationSource: organizationSource ?? organizationAtStart,
+          hostConnections: hostConnections,
+          hostAccess: composedHostAccess,
+          pickAFile: ({String? initialDirectory, String? title}) async => pickedFile,
+          pickAFolder: pickAFolder,
+          runGitHere: gitHere,
+          thisComputer: () => here,
+          backups: backups,
+          narrowing: narrowing,
+          held: held,
+          blocks: _blocks,
+          identity: identity,
+        ),
       ),
     );
     await settle(tester);
@@ -4352,7 +4372,7 @@ class World {
     // that nothing was lost rather than that anything was restored. Everything that survives
     // survives because it was written down.
     whereYouWere.dispose();
-    _blocks?.dispose();
+    endBlocks(_blocks);
     _blocks = null;
     machines.dispose();
     machines = Machines(
@@ -4372,37 +4392,39 @@ class World {
     notifications.watchMachines(machines, open: (_) => shell.goTo(Section.attention));
 
     await tester.pumpWidget(
-      PoreloApp(
-        machines: machines,
-        shell: shell,
-        settings: settings,
-        operations: operations,
-        logs: logs,
-        gate: gate,
-        notifications: notifications,
-        egress: egress,
-        widening: widening,
-        starting: starting,
-        inventory: inventory,
-        templates: templates,
-        stopping: stopping,
-        vault: vault,
-        newerVersion: newerVersion,
-        sessions: sessions,
-        deleting: deleting,
-        readiness: readiness,
-        authentication: authentication,
-        connections: connections,
-        forges: forges,
-        pickAFile: ({String? initialDirectory, String? title}) async => pickedFile,
-        pickAFolder: pickAFolder,
-        runGitHere: gitHere,
-        thisComputer: () => here,
-        backups: backups,
-        narrowing: narrowing,
-        held: held,
-        planning: planningOf(machines),
-        blocks: _blocks,
+      _EndsTheBlocks(
+        _blocks,
+        PoreloApp(
+          machines: machines,
+          shell: shell,
+          settings: settings,
+          operations: operations,
+          logs: logs,
+          gate: gate,
+          notifications: notifications,
+          egress: egress,
+          widening: widening,
+          starting: starting,
+          inventory: inventory,
+          templates: templates,
+          stopping: stopping,
+          vault: vault,
+          newerVersion: newerVersion,
+          sessions: sessions,
+          deleting: deleting,
+          readiness: readiness,
+          authentication: authentication,
+          connections: connections,
+          forges: forges,
+          pickAFile: ({String? initialDirectory, String? title}) async => pickedFile,
+          pickAFolder: pickAFolder,
+          runGitHere: gitHere,
+          thisComputer: () => here,
+          backups: backups,
+          narrowing: narrowing,
+          held: held,
+          blocks: _blocks,
+        ),
       ),
     );
     await settle(tester);
@@ -4411,37 +4433,39 @@ class World {
   /// Builds the interface again with whatever the scenario has just replaced.
   static Future<void> rebuild(WidgetTester tester) async {
     await tester.pumpWidget(
-      PoreloApp(
-        machines: machines,
-        shell: shell,
-        settings: settings,
-        operations: operations,
-        logs: logs,
-        gate: gate,
-        notifications: notifications,
-        egress: egress,
-        widening: widening,
-        starting: starting,
-        inventory: inventory,
-        templates: templates,
-        stopping: stopping,
-        vault: vault,
-        newerVersion: newerVersion,
-        sessions: sessions,
-        deleting: deleting,
-        readiness: readiness,
-        authentication: authentication,
-        connections: connections,
-        forges: forges,
-        pickAFile: ({String? initialDirectory, String? title}) async => pickedFile,
-        pickAFolder: pickAFolder,
-        runGitHere: gitHere,
-        thisComputer: () => here,
-        backups: backups,
-        narrowing: narrowing,
-        held: held,
-        planning: planningOf(machines),
-        blocks: _blocks,
+      _EndsTheBlocks(
+        _blocks,
+        PoreloApp(
+          machines: machines,
+          shell: shell,
+          settings: settings,
+          operations: operations,
+          logs: logs,
+          gate: gate,
+          notifications: notifications,
+          egress: egress,
+          widening: widening,
+          starting: starting,
+          inventory: inventory,
+          templates: templates,
+          stopping: stopping,
+          vault: vault,
+          newerVersion: newerVersion,
+          sessions: sessions,
+          deleting: deleting,
+          readiness: readiness,
+          authentication: authentication,
+          connections: connections,
+          forges: forges,
+          pickAFile: ({String? initialDirectory, String? title}) async => pickedFile,
+          pickAFolder: pickAFolder,
+          runGitHere: gitHere,
+          thisComputer: () => here,
+          backups: backups,
+          narrowing: narrowing,
+          held: held,
+          blocks: _blocks,
+        ),
       ),
     );
     await settle(tester);
@@ -5417,13 +5441,35 @@ class FakeWorkspace implements ProjectWorkspace {
   }
 }
 
-/// The stand-in planning, which hears from the window which projects are gone, as the planner does.
-class _ForgettingPlanningClient extends MockPlanningClient implements ForgetsProjects {
-  _ForgettingPlanningClient(super.providers, {super.changes, super.currentProvider, super.chosenProject});
+/// Ends the building blocks with the window, as they end with the program: nothing of theirs outlives a test's window.
+class _EndsTheBlocks extends StatefulWidget {
+  const _EndsTheBlocks(this.blocks, this.child);
+
+  final BlockWindow? blocks;
+  final Widget child;
 
   @override
-  Future<String?> forgetProject(String project) async {
+  State<_EndsTheBlocks> createState() => _EndsTheBlocksState();
+}
+
+class _EndsTheBlocksState extends State<_EndsTheBlocks> {
+  @override
+  void dispose() {
+    World.endBlocks(widget.blocks);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// The planning block, which keeps which projects the window told it are gone.
+class _RecordedPlanningBlock extends PlanningBlock {
+  _RecordedPlanningBlock(super.host, {super.client});
+
+  @override
+  Future<String?> forgetProject(String machine, String project) {
     World.planningForgot.add(project);
-    return null;
+    return super.forgetProject(machine, project);
   }
 }

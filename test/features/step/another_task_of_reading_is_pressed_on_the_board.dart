@@ -21,6 +21,7 @@ Future<void> anotherTaskOfReadingIsPressedOnTheBoard(WidgetTester tester, String
     'mode': 'AGENT',
     'prompt': 'Read $issue.',
   });
-  World.planningStarts!.pressed(World.planning, 'checkout', story, order).ignore();
+  World.planning.gives('checkout', story, order);
+  World.planningBlock.work.starts.pressed(World.planning, 'checkout', story, order).ignore();
   await World.settle(tester);
 }

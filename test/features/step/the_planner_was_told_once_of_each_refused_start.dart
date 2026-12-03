@@ -12,5 +12,9 @@ Future<void> thePlannerWasToldOnceOfEachRefusedStart(WidgetTester tester) async 
   ];
   expect(refused, isNotEmpty, reason: 'the refused start reached the planner');
   expect(refused.toSet(), hasLength(refused.length), reason: 'each refused start was told once');
-  expect(World.settings.refusedStarts, isEmpty, reason: 'the planner took it, so nothing waits to be sent again');
+  expect(
+    World.planningBlock.work.starts.kept.refusedStarts,
+    isEmpty,
+    reason: 'the planner took it, so nothing waits to be sent again',
+  );
 }

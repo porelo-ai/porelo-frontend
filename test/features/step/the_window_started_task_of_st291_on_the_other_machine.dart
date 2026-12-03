@@ -40,7 +40,7 @@ Future<void> theWindowStartedTaskOfSt291OnTheOtherMachine(WidgetTester tester, S
     'issues': <Map<String, dynamic>>[],
   };
   World.elsewhere.bringsUp(Task.from({'name': container, 'task': name, 'project': 'checkout', 'running': false}));
-  await World.settings.rememberPlanningOffer(
+  await World.planningBlock.work.starts.kept.rememberPlanningOffer(
     machine: 'elsewhere',
     container: container,
     offer: '00000000-0000-4000-8000-000000000603',
@@ -52,6 +52,11 @@ Future<void> theWindowStartedTaskOfSt291OnTheOtherMachine(WidgetTester tester, S
     issues: const ['B541'],
   );
   // Its start was told long ago: nothing is reported again.
-  await World.settings.planningOfferReported('elsewhere', container, started: true);
+  await World.planningBlock.work.starts.kept.planningOfferReported(
+    'elsewhere',
+    container,
+    offer: '00000000-0000-4000-8000-000000000603',
+    started: true,
+  );
   await World.settle(tester);
 }

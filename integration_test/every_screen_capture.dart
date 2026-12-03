@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:porelo_block/porelo_block.dart' show BlockPlace;
 import 'package:porelo_frontend/main.dart' as app;
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/ui/porelo_app.dart';
@@ -123,7 +124,6 @@ class _Screens {
     for (final section in [
       Section.work,
       Section.attention,
-      Section.planning,
       Section.machines,
       Section.forges,
       Section.projects,
@@ -132,6 +132,14 @@ class _Screens {
     ]) {
       await _at(ShellPlace(section), 'place-${section.name}');
     }
+    await _at(
+      const ShellPlace(
+        Section.block,
+        block: 'planning',
+        blockPlace: BlockPlace(place: '1'),
+      ),
+      'place-planning',
+    );
   }
 
   Future<void> machineScreens() async {

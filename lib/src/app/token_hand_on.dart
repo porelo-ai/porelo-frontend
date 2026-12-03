@@ -15,20 +15,20 @@ import 'organization_source.dart';
 import 'run_here.dart';
 import 'vault.dart';
 
-/// The host of a planner's bare https origin, refused before any credential is touched.
-String planningForgeHost(String origin) {
+/// The host of a block's bare https origin, refused before any credential is touched.
+String blockForgeHost(String origin) {
   // Read from the text itself: a parsed address drops a default port such as `:443` and an empty one.
   final host = RegExp(r'^https://([^/:@?#\\\s]+)/?$').firstMatch(origin)?.group(1);
   if (host == null) {
     throw const OrganizationRefused(
-      'The planner named a forge that is not an https address alone, so no token was handed over.',
+      'A forge was named that is not an https address alone, so no token was handed over.',
     );
   }
   try {
     return forgeAddress(host);
   } on FormatException {
     throw const OrganizationRefused(
-      'The planner named a forge that is not an https address alone, so no token was handed over.',
+      'A forge was named that is not an https address alone, so no token was handed over.',
     );
   }
 }
@@ -99,8 +99,8 @@ class TokenHandOns {
     );
   }
 
-  /// Follows this computer's existing declaration for a planner's forge origin without changing it.
-  Future<void> prepareForgeForPlanning(
+  /// Follows this computer's existing declaration for a block's forge origin without changing it.
+  Future<void> prepareForgeForBlock(
     String origin,
     ForgeConnection forges, {
     required bool Function() stillHere,
@@ -108,7 +108,7 @@ class TokenHandOns {
     required Future<bool?> Function(String words, String name) confirmDeclaration,
     required Future<bool> Function(String address) askForToken,
   }) async {
-    final host = planningForgeHost(origin);
+    final host = blockForgeHost(origin);
     await _handForgeTokenOn(
       forges,
       address: host,
@@ -180,7 +180,7 @@ class TokenHandOns {
         if (declared.source != 'VAULT' || declared.id != name || namedPort != null) {
           final words = _noTokenThereWords(declared);
           // A token in the vault is lent by the host's name, so a forge on its own port cannot take that way; and the
-          // planner's ask names only the forge, too little to turn a declaration of the person's to the vault.
+          // block's ask names only the forge, too little to turn a declaration of the person's to the vault.
           if (namedPort != null || !mayDeclare) throw OrganizationRefused(words);
           final instead = await confirmDeclaration(words, name);
           if (instead != true) throw OrganizationRefused(words);

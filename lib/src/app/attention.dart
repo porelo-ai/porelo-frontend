@@ -6,17 +6,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:porelo_block/porelo_block.dart' show BlockUrgency;
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_planning/porelo_planning.dart'
-    show
-        PlanHeldSave,
-        PlanningAttention,
-        PlanningBoard,
-        PlanningBoards,
-        PlanningNeedsYou,
-        PlanningProvider,
-        PlanningPutAway,
-        PlanningSeen,
-        PlanningStoryEnd;
 
 import 'agent_sign_in.dart' show SigningIn;
 import 'block_panels.dart';
@@ -73,7 +62,6 @@ class Tile {
     this.task,
     this.questions = const <Prompt>[],
     this.settled,
-    this.planned,
     this.blockSaysMayPush,
   });
 
@@ -95,15 +83,12 @@ class Tile {
   /// The last question about this work that was answered or ran out, or null.
   final Prompt? settled;
 
-  /// What this window keeps of the planner's order its work was started for, or null for work no planner ordered here.
-  final PlannedOffer? planned;
-
   /// Whether its work may push as a building block says, or null where none knows.
   final bool? blockSaysMayPush;
 
   /// Whether its work may push and so have a gate and builds: as the machine lists its right to push, and only
-  /// where the machine does not say its rights, as a building block says, then by how its planned role ends.
-  bool get writesCode => task?.mayPush ?? blockSaysMayPush ?? planned?.writesCode ?? true;
+  /// where the machine does not say its rights, as a building block says.
+  bool get writesCode => task?.mayPush ?? blockSaysMayPush ?? true;
 
   /// Whether what the tile says is a guess rather than something the machine knows.
   bool get inferred => demand == Demand.quiet;
@@ -111,12 +96,6 @@ class Tile {
 
 /// The kinds of attention row, including notices that are not work.
 enum AttentionKind {
-  /// A story ended or an issue reading stopped on its planning source.
-  planning,
-
-  /// A project's planner holds saves it could not write, to be sent again or dropped.
-  heldSaves,
-
   /// A project server stopped for a person during preparation.
   host,
 
@@ -206,22 +185,6 @@ enum NeedsGroup {
   };
 }
 
-/// The saves one project's planner holds for the person: its board, which resends and drops them, and the saves it
-/// held when the row was read, which a resolved row still names.
-class HeldSavesRow {
-  /// Keeps [board] and the [saves] it holds now.
-  HeldSavesRow(this.board) : project = board.project, saves = List.unmodifiable(board.heldSaves);
-
-  /// The board whose held saves are shown, resent and dropped.
-  final PlanningBoard board;
-
-  /// The project the board is of.
-  final String project;
-
-  /// The saves held when the row was read.
-  final List<PlanHeldSave> saves;
-}
-
 /// An immutable row snapshot, retained when the condition it describes is resolved.
 class AttentionRow {
   /// Keeps the row's identity, machine and the values it last showed.
@@ -295,41 +258,6 @@ class Attention extends ChangeNotifier {
 
   SignInsNeeded? _signInsNeeded;
 
-  PlanningBoards? _planning;
-
-  /// What the person marked seen under Needs you, for the planning boards to leave out of their own: the same marks
-  /// this keeps, telling the boards when one is set or dropped.
-  PlanningSeen get seen => _seen;
-  late final _Seen _seen = _Seen(this);
-
-  /// The marks [_seen] last told the boards of, so they hear only a change.
-  (Set<PlanningPutAway>, Set<String>) _seenTold = (const <PlanningPutAway>{}, const <String>{});
-
-  void _tellSeen() {
-    final now = (_readingsPutAway, _endedPutAway);
-    if (setEquals(now.$1, _seenTold.$1) && setEquals(now.$2, _seenTold.$2)) return;
-    _seenTold = now;
-    _seen.marksChanged();
-  }
-
-  /// Every row the boards say needs a person, those marked seen too: what a mark is judged gone against.
-  List<PlanningNeedsYou> get _planningSaid {
-    final planning = _planning;
-    if (planning == null) return const <PlanningNeedsYou>[];
-    return <PlanningNeedsYou>[
-      for (final board in planning.sources)
-        for (final story in board.stories)
-          for (final row in PlanningBoards.storyAttention(board, story))
-            PlanningNeedsYou(
-              row.issue == null
-                  ? '$_storyEnded${planning.machineOf(board)}/${board.project}/${story.id}'
-                  : 'reading ${planning.machineOf(board)}/${board.project}/${row.issue!.id}',
-              planning.machineOf(board),
-              row,
-            ),
-    ];
-  }
-
   /// The panels building blocks bring, or null in a window without blocks.
   BlockPanels? get blockPanels => _blockPanels;
   set blockPanels(BlockPanels? panels) {
@@ -397,14 +325,6 @@ class Attention extends ChangeNotifier {
       out.add(row);
     }
     return out..addAll(panels);
-  }
-
-  /// Reuses the shell's planning watches rather than opening another subscription.
-  set planning(PlanningBoards? boards) {
-    _planning?.removeListener(_changed);
-    _planning = boards;
-    boards?.addListener(_changed);
-    _changed();
   }
 
   /// Follows what [organization] waits for from this person: a machine's first token, as the last *Connect*
@@ -487,15 +407,6 @@ class Attention extends ChangeNotifier {
       'message ${machine.name}/${message.task}/${message.handle}';
 
   Iterable<AttentionRow> _rows() sync* {
-    for (final entry in _planning?.needsYou ?? const <PlanningNeedsYou>[]) {
-      if (_storyEndSeen(entry.machine, entry.attention) || _readingPutAway(entry.machine, entry.attention)) continue;
-      yield AttentionRow(AttentionKind.planning, entry.id, entry.machine, entry.attention);
-    }
-    for (final board in _planning?.sources ?? const <PlanningBoard>[]) {
-      if (board.heldSaves.isEmpty) continue;
-      final machine = _planning!.machineOf(board);
-      yield AttentionRow(AttentionKind.heldSaves, _heldSavesId(machine, board.project), machine, HeldSavesRow(board));
-    }
     // Said here, where it stays while the records are set aside, never on a status line the next connection overwrites.
     if (_machines.setAside case final words? when !_seenMarks.contains(_setAsideKey(words))) {
       yield AttentionRow(AttentionKind.setAside, 'set aside', 'This computer', words);
@@ -655,7 +566,6 @@ class Attention extends ChangeNotifier {
       demand: demand,
       task: task,
       questions: questions,
-      planned: tile.planned,
       blockSaysMayPush: tile.blockSaysMayPush,
     );
     return <Tile>[
@@ -693,65 +603,9 @@ class Attention extends ChangeNotifier {
     );
   }
 
-  /// The board the held saves of [row] can be resent and dropped through now: its project's current board on its
-  /// machine, live, read whole and holding saves; null where its row was kept from a board gone, replaced or not read
-  /// whole, which then shows what it held without acting on a board that may be disposed.
-  PlanningBoard? heldSavesBoard(AttentionRow row) {
-    final planning = _planning;
-    final value = row.value;
-    if (planning == null || value is! HeldSavesRow) return null;
-    final board = planning.sources.where((each) => identical(each, value.board)).firstOrNull;
-    if (board == null ||
-        board.isDisposed ||
-        !board.live ||
-        board.snapshot?.complete != true ||
-        board.heldSaves.isEmpty ||
-        planning.machineOf(board) != row.machine) {
-      return null;
-    }
-    return board;
-  }
-
-  /// The row of the saves [project]'s planner on [machine] holds: one per board.
-  static String _heldSavesId(String machine, String project) => 'held saves $machine/$project';
-
   void _rememberRows() {
     _noteRanOut();
     final rows = _rows().toList();
-    final present = rows.map((row) => row.id).toSet();
-    // Held saves are resolved only by a whole board read that holds none: a board gone, not live or not read whole
-    // says nothing of them, so their row stays as it was last read.
-    for (final old in _lastRows.values.where(
-      (row) => row.kind == AttentionKind.heldSaves && !present.contains(row.id),
-    )) {
-      if (machineNamed(old.machine) == null) continue;
-      final value = old.value as HeldSavesRow;
-      final source = _planning?.sources
-          .where((board) => _planning!.machineOf(board) == old.machine && board.project == value.project)
-          .firstOrNull;
-      if (source == null || !source.live || source.snapshot?.complete != true) rows.add(old);
-    }
-    for (final old in _lastRows.values.where(
-      (row) => row.kind == AttentionKind.planning && !present.contains(row.id),
-    )) {
-      final value = old.value as PlanningAttention;
-      if (machineNamed(old.machine) == null ||
-          _storyEndSeen(old.machine, value) ||
-          _readingPutAway(old.machine, value)) {
-        continue;
-      }
-      final source = _planning?.sources
-          .where((board) => _planning!.machineOf(board) == old.machine && board.project == value.project)
-          .firstOrNull;
-      if (source == null ||
-          !source.live ||
-          source.snapshot?.complete != true ||
-          value.ended != null &&
-              source.stories.any((story) => story.id == value.story.id) &&
-              !source.endedCurrent(source.stories.firstWhere((story) => story.id == value.story.id))) {
-        rows.add(old);
-      }
-    }
     final ids = rows.map((row) => row.id).toSet();
     final placed = _withPanels(rows);
     _readMessages.removeWhere((id) => !ids.contains(id));
@@ -864,11 +718,6 @@ class Attention extends ChangeNotifier {
       final PullRequestRow each => 'pull request ${each.request.title} of ${each.project.name}',
       final PullRequestsRefusedRow each => each.words,
       final SigningIn each => 'sign in to ${each.who} on ${each.machine}',
-      final PlanningAttention planning =>
-        'story ${planning.story.id} of ${planning.project}'
-            '${planning.ended == null ? '' : ', its work ended'}${planning.reason.isEmpty ? '' : ': ${planning.reason}'}',
-      final HeldSavesRow held =>
-        '${held.saves.length} ${held.saves.length == 1 ? 'save' : 'saves'} of ${held.project} held by its planner',
       final String words when row.kind == AttentionKind.setAside => words,
       final String name when row.kind == AttentionKind.token => '$name waits for your token',
       final String name when row.kind == AttentionKind.repository => '$name waits for its Git repository',
@@ -1022,7 +871,6 @@ class Attention extends ChangeNotifier {
             demand: Demand.question,
             task: fleet.tasks.where((task) => task.name == settled.task).firstOrNull,
             settled: settled,
-            planned: _settings?.plannedOffer(machine.name, settled.task),
             blockSaysMayPush: switch (fleet.tasks.where((task) => task.name == settled.task).firstOrNull) {
               final task? => _blockSaysMayPush(machine, task),
               null => null,
@@ -1211,63 +1059,8 @@ class Attention extends ChangeNotifier {
         if (fleet.mailboxes.problem case final problem?) (machine: machine, problem: problem),
   ];
 
-  /// One occurrence of a story's ended work on [machine], as the boards name it ([PlanningAttention.endOn]): the story
-  /// and when its work ended, alike for the story's own row and an issue row whose task ended then; null where nothing
-  /// ended.
-  static String? _storyEndKey(String machine, PlanningAttention attention) => switch (attention.endOn(machine)) {
-    final end? => _endMark(end),
-    null => null,
-  };
-
-  static String _endMark(PlanningStoryEnd end) => '$_storyEnded${end.machine}/${end.project}/${end.story} at ${end.at}';
-
-  bool _storyEndSeen(String machine, PlanningAttention attention) {
-    final key = _storyEndKey(machine, attention);
-    return key != null && _endedPutAway.contains(key);
-  }
-
-  /// Takes a story's ended work off what needs a person: somebody has seen it. Its next end is said again.
-  ///
-  /// A story's mark is dropped only once the board that names the story is live and complete and says that end no
-  /// longer; the marks of work's own ends are not touched here.
-  void storyEndSeen(AttentionRow row) {
-    if (row.kind != AttentionKind.planning) return;
-    final attention = row.value as PlanningAttention;
-    final key = _storyEndKey(row.machine, attention);
-    if (key == null) return;
-    _putAway(row.id);
-    final settings = _settings;
-    if (settings == null || !_marksRead || attention.ended!.at.isEmpty) {
-      // Without a time, a mark could hide the story's next end; it lasts as long as this window.
-      _endedSession.add(key);
-      _changed();
-      return;
-    }
-    final storyEndGone = _storyEndGone();
-    unawaited(
-      settings.setEndedPutAway(<String>{
-        for (final end in settings.endedPutAway)
-          if (!storyEndGone(end)) end,
-        key,
-      }),
-    );
-  }
-
-  /// Whether a mark of a story's end names one its board no longer says, read whole: live, complete, and every
-  /// story's work read, so a story whose work cannot be read now keeps its mark. False for any other mark.
-  bool Function(String mark) _storyEndGone() {
-    final planning = _planning;
-    final current = <String>{for (final entry in _planningSaid) ?_storyEndKey(entry.machine, entry.attention)};
-    final readWhole = <String>[
-      for (final board in planning?.sources ?? const <PlanningBoard>[])
-        if (board.live && board.snapshot?.complete == true && board.stories.every(board.endedCurrent))
-          '$_storyEnded${planning!.machineOf(board)}/${board.project}/',
-    ];
-    return (mark) => mark.startsWith(_storyEnded) && !current.contains(mark) && readWhole.any(mark.startsWith);
-  }
-
   /// Whether a mark of a task's end names one its machine no longer lists, having said its list: one not loaded,
-  /// not answering or still reading its list says nothing, so its ends stay. False for a story's mark.
+  /// not answering or still reading its list says nothing, so its ends stay.
   bool Function(String mark) _taskEndGone() {
     final listed = <String>{
       for (final machine in _machines.all)
@@ -1279,117 +1072,8 @@ class Attention extends ChangeNotifier {
         if (_fleet(machine) case final fleet? when fleet.reachability == Reachability.connected && fleet.listRead)
           '${machine.name}/',
     ];
-    return (mark) => !mark.startsWith(_storyEnded) && !listed.contains(mark) && saidItsList.any(mark.startsWith);
+    return (mark) => !listed.contains(mark) && saidItsList.any(mark.startsWith);
   }
-
-  /// Whether the stopped reading [attention] on [machine] was put away with the reason and state it says now.
-  bool _readingPutAway(String machine, PlanningAttention attention) =>
-      attention.ended == null && _readingsPutAway.contains(attention.putAwayOn(machine));
-
-  /// Takes a stopped reading off what needs a person: somebody has seen it. It is said again once its reason or the
-  /// issue's state changes, or once its board, read whole, no longer says it and says it again later.
-  void readingSeen(AttentionRow row) {
-    if (row.kind != AttentionKind.planning) return;
-    final attention = row.value as PlanningAttention;
-    if (attention.ended != null) return;
-    final kept = attention.putAwayOn(row.machine);
-    if (kept == null) return;
-    _putAway(row.id);
-    final settings = _settings;
-    if (settings == null || !_marksRead) {
-      _readingsSession.add(kept);
-      _changed();
-      return;
-    }
-    final gone = _readingGone();
-    unawaited(
-      settings.setReadingsPutAway(<PlanningPutAway>{
-        for (final each in settings.readingsPutAway)
-          if (!gone(each)) each,
-        kept,
-      }),
-    );
-  }
-
-  /// Whether a stopped reading put away no longer hides anything it was put away for:
-  /// - its board, read whole (live, complete, and every story's work read), no longer says the issue, or says it with
-  ///   another reason or state, so a stop that comes back as it was is said again;
-  /// - no machine lists its project any more, every machine having answered with its whole list;
-  /// - its machine is no machine of this window nor a provider of the planning, once the machines are read and the
-  ///   planning lists a provider.
-  /// A board, provider or list that cannot be read now keeps what was put away on it.
-  bool Function(PlanningPutAway kept) _readingGone() {
-    final planning = _planning;
-    final shown = <(String, String, String), Set<PlanningPutAway>>{};
-    for (final entry in _planningSaid) {
-      if (entry.attention.issue case final issue?) {
-        final key = (entry.machine, entry.attention.project, issue.id);
-        (shown[key] ??= <PlanningPutAway>{}).addAll([?entry.attention.putAwayOn(entry.machine)]);
-      }
-    }
-    final readWhole = <(String, String)>{
-      for (final board in planning?.sources ?? const <PlanningBoard>[])
-        if (board.live && board.snapshot?.complete == true && board.stories.every(board.endedCurrent))
-          (planning!.machineOf(board), board.project),
-    };
-    final providers = planning?.client.providers ?? const <PlanningProvider>[];
-    // A project is gone only once every machine answered with its whole list and none lists it.
-    final machines = _machines.all;
-    final listed =
-        machines.isNotEmpty &&
-            machines.every(
-              (machine) => _fleet(machine)?.reachability == Reachability.connected && _fleet(machine)!.listRead,
-            )
-        ? <String>{
-            for (final machine in machines)
-              for (final project in _fleet(machine)!.listedProjects) project.name,
-          }
-        : null;
-    final known = providers.isEmpty || !(_settings?.machinesRead ?? true)
-        ? null
-        : <String>{
-            for (final machine in _machines.all) machine.name,
-            for (final provider in providers) provider.name,
-            for (final board in planning?.sources ?? const <PlanningBoard>[]) planning!.machineOf(board),
-          };
-    return (kept) {
-      if (known != null && !known.contains(kept.machine)) return true;
-      if (listed != null && !listed.contains(kept.project)) return true;
-      if (!readWhole.contains((kept.machine, kept.project))) return false;
-      final now = shown[(kept.machine, kept.project, kept.issue)];
-      return now == null || !now.contains(kept);
-    };
-  }
-
-  /// Forgets each stopped reading put away that no longer hides anything, so its next stop is said, and keeps in the
-  /// settings, once they are read, what was put away before.
-  void _forgetReadingsGone(Settings? settings) {
-    final gone = _readingGone();
-    _readingsSession.removeWhere(gone);
-    if (settings == null || !settings.loaded) return;
-    if (_readingsSession.isEmpty && !settings.readingsPutAway.any(gone)) return;
-    // Not now: this runs while the frame is being drawn, and settings changing would redraw it.
-    scheduleMicrotask(() {
-      if (_disposed) return;
-      final gone = _readingGone();
-      final before = _readingsSession.toSet();
-      _readingsSession.clear();
-      final kept = <PlanningPutAway>{
-        for (final each in <PlanningPutAway>{...settings.readingsPutAway, ...before})
-          if (!gone(each)) each,
-      };
-      if (setEquals(kept, settings.readingsPutAway)) return;
-      unawaited(settings.setReadingsPutAway(kept));
-    });
-  }
-
-  /// Stopped readings put away where no settings keep them, or before they were read.
-  final Set<PlanningPutAway> _readingsSession = <PlanningPutAway>{};
-
-  Set<PlanningPutAway> get _readingsPutAway => <PlanningPutAway>{...?_settings?.readingsPutAway, ..._readingsSession};
-
-  /// How the id of a story's ended work begins.
-  static const _storyEnded = 'story ended ';
 
   /// The mark of the notice of machines set aside, by its words, which name them.
   static String _setAsideKey(String words) => 'set aside: $words';
@@ -1447,10 +1131,8 @@ class Attention extends ChangeNotifier {
     if (_endedSession.isNotEmpty) {
       // This window's own marks go as the stored ones do, so a mark with no time hides no later end.
       final taskEndGone = _taskEndGone();
-      final storyEndGone = _storyEndGone();
-      _endedSession.removeWhere((mark) => taskEndGone(mark) || storyEndGone(mark));
+      _endedSession.removeWhere(taskEndGone);
     }
-    if (_readingsSession.isNotEmpty || (settings?.readingsPutAway.isNotEmpty ?? false)) _forgetReadingsGone(settings);
     if (settings != null && settings.loaded && settings.seenSilent.any(gone)) {
       // Not now: this runs while the frame is being drawn, and settings changing would redraw it. Pruned from the
       // marks as they are then, so one set meanwhile is kept.
@@ -1461,18 +1143,7 @@ class Attention extends ChangeNotifier {
     }
     _rememberRows();
     notifyListeners();
-    // Not now: this runs while the frame is being drawn, and the boards hearing it would redraw it.
-    if (!_seenWaits) {
-      _seenWaits = true;
-      scheduleMicrotask(() {
-        _seenWaits = false;
-        if (!_disposed) _tellSeen();
-      });
-    }
   }
-
-  /// Whether a look at the marks the boards were told of waits to run.
-  bool _seenWaits = false;
 
   /// The model of a row's machine while it is watched: rows are worked out from watched machines, and a row kept as
   /// seen can outlast the fleet it came from, as while its machine reconnects.
@@ -1528,7 +1199,6 @@ class Attention extends ChangeNotifier {
             task: task,
             questions: questions,
             settled: settled.where((each) => each.task == task.name).firstOrNull,
-            planned: _settings?.plannedOffer(machine.name, task.name),
             blockSaysMayPush: _blockSaysMayPush(machine, task),
           ),
         );
@@ -1672,10 +1342,8 @@ class Attention extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _planning?.removeListener(_changed);
     _blockPanels?.removeListener(_changed);
     _blockTasks?.removeListener(_changed);
-    _seen.dispose();
     _machines.removeListener(_follow);
     _settings?.removeListener(_changed);
     _operations?.removeListener(_changed);
@@ -1690,21 +1358,6 @@ class Attention extends ChangeNotifier {
     }
     super.dispose();
   }
-}
-
-/// The window's marks of Needs you as the planning boards ask them, answered from [Attention]'s own.
-class _Seen extends ChangeNotifier implements PlanningSeen {
-  _Seen(this._attention);
-
-  final Attention _attention;
-
-  @override
-  bool putAwaySeen(PlanningPutAway row) => _attention._readingsPutAway.contains(row);
-
-  @override
-  bool endSeen(PlanningStoryEnd end) => _attention._endedPutAway.contains(Attention._endMark(end));
-
-  void marksChanged() => notifyListeners();
 }
 
 /// The title of the row for a server whose identity this computer's vault does not keep.

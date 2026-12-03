@@ -38,7 +38,7 @@ Future<WorkView> _pendingPlanning(WidgetTester tester) async {
   World.planning.moveFailure = mockRefusal('TimedOut', const {});
   await World.startApp(tester);
   final work = tester.widget<WorkPage>(find.byType(WorkPage)).view;
-  World.shell.goTo(Section.planning);
+  World.openPlanning();
   await World.settle(tester);
   final board = tester.widget<PlanningScreen>(find.byType(PlanningScreen)).boards.selected!;
   unawaited(board.move('StoryOne', 'Ready'));
@@ -86,7 +86,7 @@ void main() {
     expect(fleet.selectedTask, same(prior));
     await tester.tap(find.byKey(const Key('planning-stay')));
     await World.settle(tester);
-    expect(World.shell.section, Section.planning);
+    expect(World.shell.section, Section.block);
     expect(World.shell.detailOpen, isFalse);
     expect(fleet.selectedTask, same(prior));
     view.taskChanges.open(board, 'porelo-checkout-migrate');

@@ -212,7 +212,7 @@ The terminal's *Earlier output*:
 - No `end` reads as *not kept*; a refusal, a call the daemon does not serve included, is said, never shown as the
   session's start
 
-### A task the planner orders
+### A task a building block orders
 
 `Start` uses exactly the order's project, repository, agent, model, mode and prompt, and the parts the order names,
 unchanged:
@@ -228,14 +228,11 @@ unchanged:
 
 - A machine whose `Start` declares none of `rights`, `place`, `readLanded`, `writeAs`, `projectServices` or `noGate`
   that the order names is not asked and said as needing a newer Porelo.
-- A start Porelo refuses with `StartRuleBroken` or `RightsChanged` is said in words and reported to the planner with its
+- A start Porelo refuses with `StartRuleBroken` or `RightsChanged` is answered to the block in words with its
   parameters; no call answers a missing right, which a task meets in its own mailbox and at its gate.
-- A task that reads another task's work, or builds an issue its run held back, is started under a task name of the
-  window's own, an author sent back under the task the order names.
-- Further a planned stage's issue and phase in a project kept in a tracker as `work` (refused where `Start` declares
-  none), and the order's offer as `callerKey`, on the watched machine that carries the project, its host first; the
-  task's name is read from `List` by the container, and the offer is kept beside the machine and container until the
-  task is removed
+- A task is started under the task name the order gives; none takes the repository's own.
+- Further a task's issue and phase in a project kept in a tracker as `work` (refused where `Start` declares none), and
+  the order's key as `callerKey`, on the machine the order names; the task's name is read from `List` by the container
 
 ### A discussion of an idea
 
@@ -244,7 +241,7 @@ unchanged:
   since the form says the discussion changes and pushes nothing.
 - A machine whose `Start` does not declare `allRepositories`, `rights` and `projectServices` says so on the form before
   anything is chosen, and the form offers no Start.
-- Its idea comes back as a report its planner reads; the window keeps nothing of it
+- Its idea comes back as a report of its task; the window keeps nothing of it
 
 ### A task's reports
 

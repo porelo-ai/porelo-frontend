@@ -7,7 +7,7 @@ import 'package:porelo_block/porelo_block.dart';
 import 'package:porelo_frontend/client.dart' show defaultProject;
 
 import '../wire/limit_factors.dart';
-import '../client/environment.dart';
+import '../client/porelo_client.dart' show Backend;
 import 'block_starts.dart';
 import 'desk.dart';
 import 'fleet_backend.dart';
@@ -115,6 +115,25 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   @override
   ValueListenable<List<BlockMachine>> get machines => _listed;
 
+  /// By machine and project, when the machine's list that still named the removed project was read.
+  final _gone = <(String machine, String project), DateTime?>{};
+
+  /// Leaves [project] out of every machine's list until the machine is read again.
+  void projectGone(String project) {
+    for (final each in _machines.all) {
+      _gone[(each.name, project)] = _machines.watching(each)?.projectsReadAt;
+    }
+    _read();
+  }
+
+  bool _isGone(Machine machine, FleetModel fleet, String project) {
+    final key = (machine.name, project);
+    if (!_gone.containsKey(key)) return false;
+    if (_gone[key] == fleet.projectsReadAt) return true;
+    _gone.remove(key);
+    return false;
+  }
+
   void _read() {
     final fleets = {for (final each in _machines.all) ?_machines.watching(each)};
     for (final gone in _followed.difference(fleets)) {
@@ -162,15 +181,16 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
           ? null
           : List.unmodifiable([
               for (final project in fleet.listedProjects)
-                BlockProject(
-                  project.name,
-                  isDefault: project.name == defaultProject,
-                  ownRepository: project.ownRepository,
-                  upstream: project.repositoryStates
-                      .where((each) => each.name == project.ownRepository)
-                      .firstOrNull
-                      ?.upstream,
-                ),
+                if (!_isGone(machine, fleet, project.name))
+                  BlockProject(
+                    project.name,
+                    isDefault: project.name == defaultProject,
+                    ownRepository: project.ownRepository,
+                    upstream: project.repositoryStates
+                        .where((each) => each.name == project.ownRepository)
+                        .firstOrNull
+                        ?.upstream,
+                  ),
             ]),
     );
   }
@@ -298,7 +318,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   ValueListenable<String?> get chosenProject => _chosenProject;
 
   @override
-  String? get runtimeDirectory => setIn('XDG_RUNTIME_DIR');
+  String? get runtimeDirectory => Backend.runtimeDirectory;
 
   @override
   List<String> get limitsLine => limitsArgumentsHere();

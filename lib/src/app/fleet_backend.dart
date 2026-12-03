@@ -301,7 +301,7 @@ abstract class FleetBackend {
   /// take one of them refuses with `FeatureNotSupported`, **never starting the task with its own default set**.
   ///
   /// [result] is the file the task hands back when it ends and [given] the files it reads, name to text, as its
-  /// planner holds them now; [work] is the issue and phase of a project kept in a tracker. A machine whose Start
+  /// order holds them now; [work] is the issue and phase of a project kept in a tracker. A machine whose Start
   /// does not take one of them refuses the same way. [task] names the task within the project where the order needs
   /// a name of its own or names the task it goes back to; absent, Porelo takes the repository's.
   Future<StartProgress> startOrdered({
@@ -320,8 +320,8 @@ abstract class FleetBackend {
     String? task,
   });
 
-  /// Starts a discussion a planner ordered, in no repository of its own, with [parts] as its order names them; its
-  /// idea comes back as a report its planner reads. Answers and refuses as [startOrdered] does.
+  /// Starts a discussion as ordered, in no repository of its own, with [parts] as its order names them; its
+  /// idea comes back as a report of its task. Answers and refuses as [startOrdered] does.
   Future<StartProgress> startDiscussion({
     required String project,
     required String agent,

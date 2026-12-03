@@ -20,16 +20,12 @@ test/features/planning_story.feature
 test/features/planning_story_test.dart
 test/features/support/planning.dart
 test/features/support/planning_details.dart
-test/app/planning_attention_test.dart
 test/features/story_work.feature
 test/features/story_work_test.dart
 test/features/support/story_work.dart
+test/ui/planning_menu_test.dart
 test/ui/planning_finder_test.dart
-test/app/window_task_starts_test.dart
-test/app/window_task_reports_test.dart
 test/client/planner_mock_test.dart
-test/app/planner_stage_results_test.dart
-test/app/planning_offers_test.dart
 test/app/start_ordered_test.dart
 test/ui/planned_task_line_test.dart
 test/features/step/the_window_started_task_of_st291_on_the_other_machine.dart

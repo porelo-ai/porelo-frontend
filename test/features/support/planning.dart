@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_planning/planning_fake.dart';
 import 'package:porelo_planning/porelo_planning.dart';
-import 'package:porelo_frontend/src/app/report_at_planner.dart';
+import 'package:porelo_planning/src/block/report_at_planner.dart';
 
 import 'world.dart';
 
@@ -43,6 +43,40 @@ void planningStoryStands(Map<String, dynamic> board, String id, String state) {
 class WindowPlanningSource extends MockPlanningSource implements TellsTaskReports {
   /// Takes the machine's name.
   WindowPlanningSource(super.label);
+
+  /// Each order a source gave, by its offer, as the start it stands for: what a machine's Start of it makes.
+  static final _starts = <String, Future<PlanningTaskStarted> Function()>{};
+
+  /// The start of the order of [offer], or null where no source gave one.
+  static Future<PlanningTaskStarted> Function()? startOf(String? offer) => _starts[offer];
+
+  final _storyOf = <String, String>{};
+
+  void _given(String project, String story, Iterable<PlanningTaskOrder> orders) {
+    for (final order in orders) {
+      final offer = order.offer;
+      if (offer == null) continue;
+      _storyOf[offer] = story;
+      _starts[offer] = () => simulateStart(project, story, order);
+    }
+  }
+
+  /// Stands for the planner having given [order] of [story].
+  void gives(String project, String story, PlanningTaskOrder order) => _given(project, story, [order]);
+
+  @override
+  Future<StoryWorkOrder> startStoryWork(StoryWorkRequest request) async {
+    final order = await super.startStoryWork(request);
+    _given(request.project, request.story, order.tasks);
+    return order;
+  }
+
+  @override
+  Future<PlanningTaskOrder> discussIdea(String project, String idea) async {
+    final order = await super.discussIdea(project, idea);
+    _given(project, idea, [order]);
+    return order;
+  }
 
   /// The board the planner's store holds once a save is refused, as after a push one repository refused; null leaves
   /// the board as it was.
@@ -135,20 +169,24 @@ class WindowPlanningSource extends MockPlanningSource implements TellsTaskReport
     PlanningTaskEnded? ended,
     List<PlanningLanding> landed = const [],
     PlanningStartRefusal? refusal,
-  }) => ReportAtPlanner.told(
-    offer,
-    () => _taskEvent(
-      project,
-      task,
-      event,
-      offer: offer,
-      container: container,
-      machine: machine,
-      ended: ended,
-      landed: landed,
-      refusal: refusal,
-    ),
-  );
+  }) =>
+      ReportAtPlanner.told(
+        offer,
+        () => _taskEvent(
+          project,
+          task,
+          event,
+          offer: offer,
+          container: container,
+          machine: machine,
+          ended: ended,
+          landed: landed,
+          refusal: refusal,
+        ),
+      ).then((answer) {
+        _given(project, _storyOf[offer] ?? '', answer.tasks);
+        return answer;
+      });
 
   Future<TaskEventResolution> _taskEvent(
     String project,

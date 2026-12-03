@@ -4,14 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:porelo_block/porelo_block.dart' show BlockSlot;
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_planning/porelo_planning.dart'
-    show
-        PlanningAttention,
-        PlanningBoard,
-        PlanningHeldSavesView,
-        PlanningKeptHeldSavesView,
-        StoryWorkAttentionView,
-        planningShown;
 
 import '../app/agent_sign_in.dart';
 import '../app/builds.dart';
@@ -27,7 +19,6 @@ import '../app/settings.dart' show RanOutQuestion, Settings;
 import '../app/fleet_model.dart';
 import '../app/host_forge_token.dart';
 import '../app/host_pull_requests.dart';
-import '../app/links.dart' show openLink;
 import '../app/machines.dart';
 import '../app/operations.dart';
 import 'block_element.dart';
@@ -139,9 +130,6 @@ class _AttentionViewState extends State<AttentionView> {
   bool _matches(Widget row) {
     final words = switch (row) {
       ExpandableListRow() => '${row.title} ${row.subtitle ?? ''} ${row.state}',
-      _HeldSavesEntry(:final held, :final machine) => 'held saves ${held.project} $machine',
-      _PlanningRow(:final view) =>
-        '${view.row.story.id} ${view.row.story.title} ${view.row.issue?.id ?? ''} ${view.row.ended?.reason ?? ''} ${view.row.project} ${view.machine}',
       _BlockPanelEntry(:final row) => '${row.title} ${row.machine}',
       _ => '',
     };
@@ -321,37 +309,12 @@ class _AttentionViewState extends State<AttentionView> {
 
 extension on _AttentionViewState {
   Widget _row(BuildContext context, AttentionRow row, {bool resolved = false}) {
-    if (row.kind == AttentionKind.planning) {
-      final planning = row.value as PlanningAttention;
-      return _PlanningRow(
-        key: ValueKey('attention-row ${row.id}'),
-        view: StoryWorkAttentionView(row: planning, machine: row.machine, resolved: resolved),
-        // A story's ended work is seen until it ends again; a stopped reading until its reason or state changes.
-        onSeen: resolved
-            ? null
-            : planning.ended != null
-            ? () => widget.attention.storyEndSeen(row)
-            : planning.issue != null
-            ? () => widget.attention.readingSeen(row)
-            : null,
-        seenKey: ValueKey<String>('story-seen ${row.id}'),
-      );
-    }
     if (row.value case final BlockPanelRow panel) {
       return _BlockPanelEntry(
         key: resolved ? ValueKey('attention-row ${row.id}') : _panels.putIfAbsent(row.id, GlobalKey.new),
         row: panel,
         panels: widget.attention.blockPanels,
         resolved: resolved,
-      );
-    }
-    if (row.kind == AttentionKind.heldSaves) {
-      return _HeldSavesEntry(
-        key: ValueKey('attention-row ${row.id}'),
-        held: row.value as HeldSavesRow,
-        machine: row.machine,
-        resolved: resolved,
-        live: resolved ? null : widget.attention.heldSavesBoard(row),
       );
     }
     final attention = widget.attention;
@@ -384,8 +347,6 @@ extension on _AttentionViewState {
     Key? primaryKey;
     var steps = const <Widget>[];
     switch (row.kind) {
-      case AttentionKind.planning:
-      case AttentionKind.heldSaves:
       case AttentionKind.block:
         break;
       case AttentionKind.host:
@@ -797,8 +758,6 @@ extension on _AttentionViewState {
     final attention = widget.attention;
     final reason = resolved ? 'this row is resolved' : null;
     switch (row.kind) {
-      case AttentionKind.planning:
-      case AttentionKind.heldSaves:
       case AttentionKind.block:
         return const SizedBox.shrink();
       case AttentionKind.host:
@@ -1134,8 +1093,6 @@ class _CauseFacts extends StatelessWidget {
             outcome == null ? TileWords._headline(tile) : TileWords._settledWords(outcome),
             key: const Key('cause-sentence'),
           ),
-          if (tile.planned?.worksOn case final worksOn?)
-            Text(worksOn, key: const Key('cause-works-on'), style: text.bodySmall),
           // A question can come before the list names its work; said, so nobody looks for it in Work.
           if (task == null && outcome == null)
             Text(
@@ -1190,87 +1147,6 @@ class _BlockPanelEntry extends StatelessWidget {
             ),
     );
   }
-}
-
-/// A planning entry as the planning package draws it, with *Seen* below where it only informs.
-/// The saves one project's planner holds, as the planning screen shows them with Resend and Drop; once resolved, what
-/// was held, without the board's live buttons.
-/// Its live form is the planning screen's, acting through [live], the current board read whole; a row kept while that
-/// board is gone, replaced or not read whole shows the screen's read-only form of the saves it last held, and why
-/// nothing can be done now.
-class _HeldSavesEntry extends StatelessWidget {
-  const _HeldSavesEntry({
-    required this.held,
-    required this.machine,
-    required this.resolved,
-    required this.live,
-    super.key,
-  });
-
-  final HeldSavesRow held;
-  final String machine;
-  final bool resolved;
-  final PlanningBoard? live;
-
-  @override
-  Widget build(BuildContext context) {
-    if (resolved) {
-      return Padding(
-        padding: const EdgeInsets.all(Space.normal),
-        child: Text(
-          _shown(
-            'Held saves · ${held.project} on $machine: none held any more '
-            '(${held.saves.length} ${held.saves.length == 1 ? 'was' : 'were'} held)',
-          ),
-          key: ValueKey('held-saves-resolved ${held.project}'),
-        ),
-      );
-    }
-    if (live case final board?) {
-      return PlanningHeldSavesView(board: board, machine: machine, openLink: (address) => openLink(address));
-    }
-    // The screen's own read-only form, so a kept row says what the live one says, without Resend and Drop.
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PlanningKeptHeldSavesView(saves: held.saves, project: held.project, machine: machine),
-        Padding(
-          padding: const EdgeInsets.all(Space.normal),
-          child: Text(
-            _shown('The planning board of ${held.project} on $machine is not read; Resend and Drop return when it is.'),
-            key: ValueKey('held-saves-kept-why ${held.project}'),
-          ),
-        ),
-      ],
-    );
-  }
-
-  static String _shown(String words) => planningShown(words, multiline: false);
-}
-
-class _PlanningRow extends StatelessWidget {
-  const _PlanningRow({required this.view, required this.onSeen, required this.seenKey, super.key});
-
-  final StoryWorkAttentionView view;
-  final VoidCallback? onSeen;
-  final Key seenKey;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: <Widget>[
-      view,
-      if (onSeen != null)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton(
-            key: seenKey,
-            onPressed: machineNoticeSeenCommand(run: onSeen!).run,
-            child: const Text('Seen'),
-          ),
-        ),
-    ],
-  );
 }
 
 class _RowCommand extends StatelessWidget {
@@ -2008,15 +1884,6 @@ class WorkRow extends StatelessWidget {
                                     // Which run it is and where it works: two runs of one repository look alike otherwise.
                                     if (runOf(task) case final run?)
                                       Text(run, key: const Key('tile-run'), style: text.bodySmall),
-                                    // What a planned task works on, which its name, the machine's, does not say.
-                                    if (tile.planned?.worksOn case final worksOn?)
-                                      Text(
-                                        worksOn,
-                                        key: const Key('tile-works-on'),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: text.bodySmall,
-                                      ),
                                     if (!beside) state,
                                   ],
                                 ),

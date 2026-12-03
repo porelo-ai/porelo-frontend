@@ -95,7 +95,13 @@ List<ScrollableState> _columnScrolls(WidgetTester tester) {
 /// shown fails the walk, so a check over it never passes for having looked at nothing.
 Future<bool> walkPlanning(WidgetTester tester, bool Function() look, {ScrollableState? only}) async {
   final scrolls = only != null ? [only] : _columnScrolls(tester);
-  expect(scrolls, isNotEmpty, reason: 'no column of the planning board is shown');
+  expect(
+    scrolls,
+    isNotEmpty,
+    reason:
+        'no column of the planning board is shown; on screen: '
+        '${find.byType(Text).evaluate().map((each) => (each.widget as Text).data).nonNulls.join(' / ')}',
+  );
   for (final scroll in scrolls) {
     final position = scroll.position;
     final start = position.pixels;
@@ -381,23 +387,14 @@ Future<void> openPlanningBrowser(WidgetTester tester, String label) async {
 
 /// Uses a narrow planning pane inside the required desktop test window.
 Future<void> narrowPlanningPane(WidgetTester tester) async {
-  final boards = PlanningBoards(World.planningOf(World.machines).client);
+  final boards = PlanningBoards(World.planningClientOf(World.machines));
   addTearDown(boards.dispose);
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
         body: Align(
           alignment: Alignment.topLeft,
-          child: SizedBox(
-            width: 390,
-            child: planningView(
-              boards: boards,
-              shell: World.shell,
-              onTask: (_, _) {},
-              taskUnavailable: (_, _) => 'Task unavailable in this preview.',
-              onNeedsYou: () {},
-            ),
-          ),
+          child: SizedBox(width: 390, child: planningView(boards: boards)),
         ),
       ),
     ),
@@ -488,7 +485,7 @@ void expectPlanningWorkOpened(WidgetTester tester, String name) {
 /// Confirms from the rail's own semantics that its one selected row is Planning or a row under it: the view, or the
 /// story open under the view.
 void expectPlanningRail(WidgetTester tester) {
-  expect(find.byKey(const Key('rail planning')), findsOneWidget);
+  expect(World.planningRow(), findsOneWidget);
   final selected = find.byWidgetPredicate(
     (widget) =>
         widget is InkWell &&
@@ -496,18 +493,24 @@ void expectPlanningRail(WidgetTester tester) {
         (widget.key! as ValueKey<String>).value.startsWith('rail ') &&
         tester.element(find.byWidget(widget)).findAncestorWidgetOfExactType<Semantics>()?.properties.selected == true,
   );
-  expect(selected, findsOneWidget);
+  expect(
+    selected,
+    findsOneWidget,
+    reason:
+        'shown ${World.shell.place.key}, rows '
+        '${find.byType(InkWell).evaluate().map((each) => each.widget.key).whereType<ValueKey<String>>().map((key) => key.value).join(', ')}',
+  );
   final key = (tester.widget(selected).key! as ValueKey<String>).value;
-  expect(key, startsWith('rail planning'));
+  expect(key, startsWith('rail block planning '));
 }
 
 /// Removes the provider of the open page through the machine model.
 Future<void> removePlanningProvider(WidgetTester tester) async {
   final view = tester.widget<PlanningScreen>(find.byType(PlanningScreen));
-  final place = World.shell.place;
-  final machine = World.machines.all.singleWhere((machine) => machine.name == place.planningSource);
+  final place = World.planningPlace;
+  final machine = World.machines.all.singleWhere((machine) => machine.name == place.source);
   // No use of the old boards after the source has been forgotten.
-  expect(view.boards.at(place.planningSource, place.project), isNotNull);
+  expect(view.boards.at(place.source, place.project), isNotNull);
   await World.machines.forget(machine);
   await World.settle(tester);
 }

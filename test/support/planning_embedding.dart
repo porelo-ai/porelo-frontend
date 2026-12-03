@@ -1,64 +1,46 @@
-import 'package:porelo_frontend/client.dart';
-import 'package:porelo_frontend/src/app/shell_model.dart';
-import 'package:porelo_frontend/src/ui/planning_embedding.dart';
+import 'package:porelo_block/testing.dart';
 import 'package:porelo_frontend/src/ui/start_work_view.dart' show StartAgentChoice;
-import 'package:porelo_planning/planning_fake.dart';
+import 'package:porelo_planning/planning_fake.dart' show mockStartTask;
 import 'package:porelo_planning/porelo_planning.dart';
+import 'package:porelo_planning/src/block/block_window.dart';
 
 import '../features/support/world.dart';
 
-/// The planning screen as the window embeds it: the window's place, the stand-in's starts, its machine's agents.
-PlanningScreen planningView({
-  required PlanningBoards boards,
-  required ShellModel shell,
-  required void Function(PlanningBoard, String) onTask,
-  required String? Function(PlanningBoard, String) taskUnavailable,
-  required void Function() onNeedsYou,
-  Future<void> Function(PlanningSource, String, String, List<(PlanningTaskOrder, PlanningTaskStarted)>)? onStarted,
-}) => PlanningScreen(
+/// The planning screen over [boards] on the window's place, its work and its agents those of the window's block.
+PlanningScreen planningView({required PlanningBoards boards}) => PlanningScreen(
   boards: boards,
-  host: ShellPlanningHost(shell, needsYou: onNeedsYou),
-  startTask: mockStartTask,
-  taskChanges: WindowTaskChanges(
-    whyNot: taskUnavailable,
-    opening: onTask,
-    onStarted: onStarted ?? (_, _, _, _) async {},
-    onStop: (_, _, _, _) async {},
-  ),
-  agents: const BackendAgents(),
+  host: BlockPlanningHost(_PlacedHost(), planner: null),
+  startTask: World.planningBlock.work.starts.pressed,
+  taskChanges: World.planningBlock.work,
+  agents: blockAgents(),
 );
 
-/// A start form whose start is the stand-in's and whose agents come from the board's machine, as in the window.
-StoryWork planningStoryWork(
-  PlanningBoard board,
-  PlanStory story,
-  String to, {
-  Map<PlanningBoard, String>? machines,
-  List<String> unavailableMachines = const [],
-}) => StoryWork(
-  board,
-  story,
-  to,
-  startTask: mockStartTask,
-  agentChoices: const BackendAgents(),
-  machines: machines,
-  unavailableMachines: unavailableMachines,
-);
-
-/// The agents the machine serving a stand-in source offers, as the window shows them.
-class BackendAgents implements PlanningAgents {
-  /// Asks the machine of each source.
-  const BackendAgents();
-
-  @override
-  Future<PlanningAgentList> on(PlanningSource source) async {
-    try {
-      final listed = await World.backendOfPlanning(source).agentsOn();
-      return PlanningAgentList([
-        for (final agent in listed.agents) PlanningAgent(agent.name, choice: StartAgentChoice(agent: agent)),
-      ], listed.failures);
-    } on VarlinkException catch (error) {
-      throw PlanningRefusal(error.simpleName, error.parameters, error.toString(), error.isMethodNotFound);
-    }
+/// A window of its own at the place the window stands at, for a screen shown without the window.
+class _PlacedHost extends FakeBlockHost {
+  _PlacedHost() {
+    if (World.shell.place.blockPlace case final place?) go(place);
   }
 }
+
+/// A start form alone, outside the window, whose start is the stand-in's and which offers the board's machine's agents.
+StoryWork planningStoryWork(PlanningBoard board, PlanStory story, String to) =>
+    StoryWork(board, story, to, startTask: mockStartTask, agentChoices: const _MachinesAgents());
+
+class _MachinesAgents implements PlanningAgents {
+  const _MachinesAgents();
+
+  @override
+  Future<BlockAgents> on(PlanningSource source) async {
+    final listed = await World.backendOfPlanning(source).agentsOn();
+    return BlockAgents([
+      for (final agent in listed.agents) BlockAgent(agent.name, choice: StartAgentChoice(agent: agent)),
+    ], listed.failures);
+  }
+}
+
+/// The agents the machine of a source offers, as the block asks the window for them.
+PlanningAgents blockAgents() => BlockPlanningAgents(
+  World.planningBlock.host,
+  World.planningBlock.client,
+  project: () => World.planningPlace.project,
+);

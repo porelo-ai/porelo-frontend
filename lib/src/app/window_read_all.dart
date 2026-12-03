@@ -2,7 +2,7 @@ import 'fleet_model.dart';
 import 'machines.dart';
 
 /// Reading everything the window shows again, in its order: the person's identity, the organization and the hosts
-/// it lists, the forges each machine keeps, the planning not reached, this computer's identities, the keys a host
+/// it lists, the forges each machine keeps, the building blocks, this computer's identities, the keys a host
 /// admin is offered, then every machine that answers, one after the other, and the vault of the machine the tools
 /// act on last.
 class WindowReadAll {
@@ -12,7 +12,7 @@ class WindowReadAll {
   /// The machines watched, each that answers read again.
   final Machines machines;
 
-  /// Reads again; [quietly] for the timer's read, which leaves the organization, the forges' records, the planning
+  /// Reads again; [quietly] for the timer's read, which leaves the organization, the forges' records, the blocks
   /// and this computer's identities alone and reads every machine quietly. Each step is given by the window; a step
   /// that is null is not taken. Nothing more once [stillThere] says the window went.
   Future<void> readAll({
@@ -21,7 +21,7 @@ class WindowReadAll {
     required Future<void> Function() refreshOrganization,
     required void Function() organizationRead,
     required void Function() askForgeRecordsAgain,
-    required void Function()? reachPlanning,
+    required void Function() readBlocks,
     required void Function() readIdentitiesHere,
     required Future<void> Function() readHostAccessAgain,
     required FleetModel? Function() actedOn,
@@ -38,8 +38,8 @@ class WindowReadAll {
     }
     // What each machine keeps of its own forges is asked anew, so one set up on a machine itself shows.
     if (!quietly) askForgeRecordsAgain();
-    // Planning not reached at the start, as a planner installed or answering since, is looked for again.
-    if (!quietly) reachPlanning?.call();
+    // A block looks again for what it did not reach.
+    if (!quietly) readBlocks();
     // Asked by hand: what this computer's vault keeps is read again too, a read that failed included.
     if (!quietly) readIdentitiesHere();
     // A key loaded into the agent, or revoked, since the last read changes what a host admin is offered.

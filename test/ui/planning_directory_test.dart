@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/ui/shell.dart';
 
 import '../features/support/planning.dart';
@@ -12,12 +11,12 @@ void main() {
   // in, or the dialog opens somewhere other than where the planning is kept now.
   testWidgets('a planning directory picked on the desktop is the one the planner keeps', (tester) async {
     final asked = <String?>[];
-    final picked = pickAPlanningDirectory;
-    pickAPlanningDirectory = ({String? initialDirectory, String? title}) async {
+    final picked = pickABlocksDirectory;
+    pickABlocksDirectory = ({String? initialDirectory, String? title}) async {
       asked.add(initialDirectory);
       return '/home/person/plans-elsewhere';
     };
-    addTearDown(() => pickAPlanningDirectory = picked);
+    addTearDown(() => pickABlocksDirectory = picked);
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
       Project.from({'name': 'checkout'}),
@@ -30,7 +29,7 @@ void main() {
         'default': '/home/person/default-plans',
       };
     await World.startApp(tester);
-    World.shell.goTo(Section.planning);
+    World.openPlanning();
     await World.settle(tester);
     expect(find.byKey(const Key('items-directory')), findsOneWidget);
 

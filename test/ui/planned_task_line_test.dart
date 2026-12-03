@@ -44,7 +44,7 @@ void main() {
     List<String> issues = const ['PI68'],
   }) async {
     await onTheWork(tester);
-    await World.settings.rememberPlanningOffer(
+    await World.planningBlock.work.starts.kept.rememberPlanningOffer(
       machine: World.machines.all.first.name,
       container: work,
       offer: '00000000-0000-4000-8000-000000000589',

@@ -94,7 +94,6 @@ class WorkDetail extends StatelessWidget {
     this.handIns,
     this.machine = '',
     this.onStoreTheBuildsCredential,
-    this.role,
     this.backend,
     this.blockTasks,
     super.key,
@@ -108,10 +107,6 @@ class WorkDetail extends StatelessWidget {
 
   /// The connection to [machine], which lists the drafts the task showed; null where this window has none.
   final FleetBackend? backend;
-
-  /// The role its planner started it in, by the name its project gave that role, as this window kept it with the
-  /// planner's offer; null for work no planner ordered here. **Never read from the machine**, which knows no role.
-  final String? role;
 
   /// Runs on [machine] its command for the credential the task's builds wait for, in a terminal there, answering
   /// whether it ended without an error; null where this window does not reach that machine itself.
@@ -192,7 +187,6 @@ class WorkDetail extends StatelessWidget {
               // its rights keeps the line, which is the machine's own count.
               if (task.mayPush ?? blockTasks?.mayPush(blockTask) ?? true)
                 _Field(name: 'At the gate', value: task.atTheGate),
-              if (role case final role?) _Field(key: const Key('task-role'), name: 'Role', value: role),
               ...blockTaskElements(blockTasks, blockTask, BlockSlot.detailFields),
               // What it was started with, as the machine recorded it: never derived here.
               _Field(key: const Key('task-workspace'), name: 'Workspace', value: workspaceWords(task)),

@@ -50,6 +50,8 @@ import './step/the_planning_page_is_shown.dart';
 import './step/the_work_page_is_shown.dart';
 import './step/i_ask_to_close_it.dart';
 import './step/the_planning_window_close_is_canceled.dart';
+import './step/the_window_asks_whether_to_close_anyway.dart';
+import './step/i_stay_in_the_window.dart';
 import './step/the_planning_save_times_out.dart';
 import './step/planning_asks_before_leaving.dart';
 import './step/i_leave_planning_anyway.dart';
@@ -284,12 +286,14 @@ void main() {
       await thePlanningWindowCloseIsCanceled(tester);
       await planningStoryIsBeingSaved(tester, 'ST293');
     });
-    testWidgets('''Window close keeps one existing planning question''', (tester) async {
+    testWidgets('''Window close over a planning question asks whether to close anyway''', (tester) async {
       await bddSetUp(tester);
       await thePlanningMoveReplyIsHeld(tester);
       await iDragPlanningStoryTo(tester, 'ST293', 'Backlog');
       await iTryToLeavePlanningMoves(tester);
       await iAskToCloseIt(tester);
+      await theWindowAsksWhetherToCloseAnyway(tester);
+      await iStayInTheWindow(tester);
       await planningAsksToWaitForTheSave(tester);
       await iKeepEditingPlanningMoves(tester);
       await thePlanningPageIsShown(tester);

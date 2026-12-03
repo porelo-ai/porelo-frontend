@@ -49,7 +49,7 @@ class MachineLimits {
 /// The window's one record of what each machine gave.
 final machineLimits = MachineLimits();
 
-/// What a Porelo program the window starts here, such as the planner or porelo-host, is given before its own
+/// What a Porelo program the window starts here, such as porelo-host, is given before its own
 /// arguments: this computer's limits line, unchanged, as `--limits`, where its own machine gave one.
 List<String> limitsArgumentsHere() => switch (machineLimits.lineOf(null)) {
   final line? when line.isNotEmpty => ['--limits', line],

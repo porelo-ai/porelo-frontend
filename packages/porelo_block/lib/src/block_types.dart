@@ -352,7 +352,7 @@ class BlockPageFrame {
   /// Takes the window's page note and its help button.
   const BlockPageFrame({required this.note, required this.help});
 
-  /// The window's note on the page.
+  /// The window's note on the page, placed once.
   final Widget note;
 
   /// The window's button that opens help.

@@ -21,14 +21,6 @@ String machineSectionPageId(MachineSection section) => 'machine-${section.name}'
 
 /// The words of the pages, by the name each is kept under.
 const Map<String, PageWords> pageWords = {
-  'planning': [
-    (
-      title: 'What is Planning?',
-      words:
-          "A project's stories in the steps of its workflow, read from its planning. Open a story to see its issues "
-          'and start work on them.',
-    ),
-  ],
   'cards': [
     (
       title: 'What is My cards & keys?',

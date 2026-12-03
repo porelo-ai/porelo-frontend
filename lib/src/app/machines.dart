@@ -1046,7 +1046,7 @@ class Machines extends ChangeNotifier {
   }
 
   /// Completes once this computer's own machine gave its factors and account settings, or the list is let go, so what
-  /// follows them from the start (the planner this window starts, the records dropped for their age) waits for them.
+  /// follows them from the start (what a building block starts, the records dropped for their age) waits for them.
   Future<void> untilLocalLimitsAsked() => _localLimits.future;
   final Completer<void> _localLimits = Completer<void>();
 

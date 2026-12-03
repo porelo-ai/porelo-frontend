@@ -69,9 +69,8 @@ taken, `git log` answers.
 | [A change that adds to or takes from a list closes onto a provisional row](#a-change-that-adds-to-or-takes-from-a-list-closes-onto-a-provisional-row) |
 | [Each organization role answers for the one below](#each-organization-role-answers-for-the-one-below) |
 | [Planning is porelo-planner's, and the window keeps none of its own](#planning-is-porelo-planners-and-the-window-keeps-none-of-its-own) |
-| [The planner outlives the window](#the-planner-outlives-the-window) |
 | [The window only shows a task's reports; the planner reads its own](#the-window-only-shows-a-tasks-reports) |
-| [The planner runs the one Porelo its start vouches for](#the-planner-runs-the-one-porelo-its-start-vouches-for) |
+| [A building block's ask for a forge token follows the person's declarations](#a-building-blocks-ask-for-a-forge-token-follows-the-persons-declarations) |
 | [A task on a host is certified by this computer's agent, which is never forwarded](#a-task-on-a-host-is-certified-by-this-computers-agent) |
 | [An organization may be created at an https address, with a word that no machine can follow it](#an-organization-may-be-created-at-an-https-address) |
 | [The side bar is a folding tree, and only a leaf shows a list](#the-side-bar-is-a-folding-tree-and-only-a-leaf-shows-a-list) |
@@ -356,14 +355,6 @@ or left something a person has not seen is a row until it is opened or put away;
 kept in the settings by machine, work and end, so a later end is a row again. Work that finished with
 nothing waiting is no row and stays under *Work* alone. The rows that are no work, such as a silent
 machine, a host's stop, a failed operation or an authorization, stay and count.
-
-A planner's stopped reading is put away by the planner's own key for it: machine, project, issue, and the reason and
-state it showed, so a change of either says it again. The window keeps that set in its settings, not the planner's,
-whose set forgets every row no board says and so would bring each back at every start; a mark goes once its board,
-read whole, no longer says it as it was, or no machine lists its project, or its machine is gone.
-
-**What it costs:** a reading that stops again as it was while the window is closed, after its board stopped saying it
-in between, stays put away.
 
 ## A held message is read whole, as text, before it is decided
 
@@ -978,24 +969,13 @@ Organization Admins.
 
 ## Planning is porelo-planner's, and the window keeps none of its own
 
-The board, its moves, a story's work and their screens are porelo-planner's, written once in its Flutter package and
-tested there without Porelo. The window embeds that package and answers its hooks: where the planner listens, a start
-on a machine, the window's place, its opener and its commands.
+The board, its moves, a story's work, its starts and reports and the way to the planner are porelo-planner's, written
+once in its Flutter package as a building block and tested there without the window. The window lists the block in
+`lib/src/blocks.dart` and names the planner nowhere else, so either changes without the other as long as the base
+functions hold.
 
-**What it costs:** a change to the planning screen is the planner's to make, and reaches the window only when the pin
-moves; the window's planning tests run on the package's stand-in source.
-
-## The planner outlives the window
-
-On Linux the planner is the account's user service, `porelo-planner`, which the window finds and never starts itself:
-it offers the service's own start, which lets the account linger, after saying what then stays running and open. On
-Windows the window starts the planner where the person asks, detached, and it runs on until the person ends it. No
-window ends a planner, so the account's other windows and tools, the planner's own timers among them, are served
-while no window is open.
-
-**What it costs:** with the account lingering, the planner runs while nobody is signed in, and a Porelo-Vault unlocked
-without `--for` stays open until it is locked or the machine restarts; the window says so before the start, and how to
-undo it.
+**What it costs:** a change to planning is the planner's to make, and reaches the window only when the pin moves; the
+window's planning features run on the package's stand-in. What the window kept of planned starts is not carried over.
 
 ## The window only shows a task's reports
 
@@ -1008,28 +988,14 @@ many are new.
 **What it costs:** an ended discussion is no longer removed for the person once its idea was saved, since the window no
 longer knows when that was; it stays until the person removes it, as any ended task does.
 
-## The planner runs the one Porelo its start vouches for
+## A building block's ask for a forge token follows the person's declarations
 
-The planner lends git the account's forge tokens through Porelo (`vault credential --for <url>`), so which `porelo` it
-runs is decided where it is started. On Linux the planner is the account's user service and its unit decides: the
-package's unit sets `PORELO_EXECUTABLE=/usr/bin/porelo`. The window starts no planner there, so it looks for no Porelo
-to hand on, and logs nothing about one.
+A block may ask for the person's forge token on this computer. The window hands it from the system secret store into
+this computer's vault, as it does for an organization: only for a forge named as an https origin alone, one hand-on at
+a time, and following a declaration the vault already holds for that forge without ever changing it.
 
-On Windows the window starts the planner on the person's ask and passes it, as `PORELO_EXECUTABLE`, the path it vouches
-for, any inherited value dropped. Its finder vouches for no path off Linux, so the variable is left unset there for now.
-
-The same lent token writes the planning where it is kept in GitHub Issues, so the one token the person gives needs
-Issues and organization Projects beside Contents. Where the planner finds none for its forge and refuses the board for
-it, the window hands the person's token from the system secret store into this computer's vault, as it does for an
-organization, when the person takes the planning screen's offer: only for this computer's own planner, only for a forge
-named as an https origin alone, one hand-on at a time, and following a declaration the vault already holds for that
-forge without ever changing it.
-
-**What it costs:** a Porelo installed elsewhere, as under `/opt` or by Nix, is not found, and a refused one is said only
-in the window's log; the planning then reads public repositories only. Accounts and groups known only through NSS (LDAP,
-NIS) are not seen, so a folder their group may write is refused. A person whose declaration for the forge names another
-source than the vault changes it themselves before the planner can write. **The exposure:** the planner, a process of
-the person's own account, can use every right of that token, Issues and Projects included.
+**What it costs:** a person whose declaration for the forge names another source than the vault changes it themselves.
+**The exposure:** a program of the person's own account that Porelo lends that token to can use every right of it.
 
 ## A task on a host is certified by this computer's agent
 

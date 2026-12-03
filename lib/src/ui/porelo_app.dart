@@ -3,7 +3,6 @@ import 'package:guided_walk/guided_walk.dart';
 
 import 'theme.dart';
 
-import '../app/embedded_planning.dart';
 import 'shell.dart';
 import 'zoom.dart';
 import '../app/egress.dart';
@@ -81,7 +80,6 @@ class PoreloApp extends StatelessWidget {
     required this.backups,
     required this.narrowing,
     required this.held,
-    this.planning,
     this.blocks,
     this.walk,
     super.key,
@@ -197,9 +195,6 @@ class PoreloApp extends StatelessWidget {
   /// What the work being looked at holds that never reached the gate.
   final WorkHeld held;
 
-  /// Where the planning place reads its boards and starts story work, absent where nothing serves planning.
-  final EmbeddedPlanning? planning;
-
   /// The building blocks compiled in, absent in a window built without any.
   final BlockWindow? blocks;
 
@@ -288,7 +283,6 @@ class PoreloApp extends StatelessWidget {
           backups: backups,
           narrowing: narrowing,
           held: held,
-          planning: planning,
           blocks: blocks,
           walk: walk,
         ),

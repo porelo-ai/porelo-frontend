@@ -2,9 +2,6 @@ import 'dart:io';
 
 import 'forward_records.dart' show LinuxProcessTable, PathFacts, ReadPathFacts, pathFactsOf;
 
-/// The environment variable that names Porelo's executable to the planner the window starts.
-const poreloExecutableVariable = 'PORELO_EXECUTABLE';
-
 /// Where Porelo's own installs put it, in the order the window takes them: the account's own install, which its login
 /// shell finds first, then the package's. Never a search path, a setting, or anything a repository controls.
 List<String> poreloPlaces(Map<String, String> environment) => <String>[
@@ -76,7 +73,6 @@ String? _whyNot(String path, PathFacts facts, int me, int? myGroup) {
 
 /// [gid] where it is the person's own private group: the primary group of the account [me] alone, which no other
 /// account has as its primary group in [passwd] and which [groups] lists with no member but the person; else null.
-/// The planner keeps the same rule for the Porelo it is given.
 int? privateGroupOf(int? gid, int? me, {String? passwd, String? groups}) {
   if (gid == null || me == null) return null;
   List<List<String>> rows(String? given, String path) {
@@ -116,11 +112,3 @@ int? _myGid() {
     return null;
   }
 }
-
-/// The environment of a planner the window starts: [inherited] without any Porelo path it names, in any case of the
-/// name as Windows reads it, then [added]. The planner is given only the Porelo the window found itself.
-Map<String, String> plannerEnvironment(Map<String, String> inherited, Map<String, String> added) => <String, String>{
-  for (final entry in inherited.entries)
-    if (entry.key.toUpperCase() != poreloExecutableVariable) entry.key: entry.value,
-  ...added,
-};

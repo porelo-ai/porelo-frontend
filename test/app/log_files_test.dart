@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/log_files.dart';
-import 'package:porelo_frontend/src/app/planner.dart';
 import 'package:porelo_frontend/src/app/window_log.dart';
 
 /// Where each log is, and what opening it does, with the desktop's opener faked: nothing here runs `xdg-open`.
@@ -38,33 +37,6 @@ void main() {
     expect(windowLogFile(desk), '${scratch.path}/state/porelo/logs/frontend.log');
   });
 
-  group('the planner\'s log as planner.json names it', () {
-    // Harm: a path the planner did not name is guessed and opened.
-    test('is absent where the file names none', () {
-      expect(plannerLogOf('{"port": 9, "token": "t"}'), isNull);
-    });
-
-    test('is the string the file names', () {
-      expect(
-        plannerLogOf('{"port": 9, "token": "t", "log": "/state/porelo/logs/planner.log"}'),
-        '/state/porelo/logs/planner.log',
-      );
-    });
-
-    // Harm: a field of another kind is cast and throws, or a relative one reaches the opener as an option.
-    test('is absent where the field is no string, blank or not an absolute path', () {
-      for (final log in ['7', 'null', '["/a"]', '{"path": "/a"}', '""', '"  "', '"--help"', '"logs/planner.log"']) {
-        expect(plannerLogOf('{"port": 9, "token": "t", "log": $log}'), isNull, reason: log);
-      }
-    });
-
-    test('is absent where the file is no JSON object', () {
-      for (final text in ['', 'not json', '[]', '"/a"']) {
-        expect(plannerLogOf(text), isNull, reason: text);
-      }
-    });
-  });
-
   group('opening a log', () {
     late String folder;
     late String path;
@@ -75,7 +47,7 @@ void main() {
       path = '$folder/frontend.log';
     });
 
-    // Harm: a path the planner's address file names reaches the desktop's opener, which runs or opens whatever lies
+    // Harm: a path somebody else named reaches the desktop's opener, which runs or opens whatever lies
     // there, anywhere on this computer.
     test('a log outside the logs folder is refused, and the opener is not called', () async {
       final elsewhere = File('${scratch.path}/elsewhere.log')..writeAsStringSync('not a log\n');
@@ -84,7 +56,7 @@ void main() {
         '$folder/../../../elsewhere.log',
         '$folder/../logs/../../../elsewhere.log',
       ]) {
-        final words = await openTheLog('the planner’s log', outside);
+        final words = await openTheLog('the log', outside);
         expect(words, contains('refused'), reason: outside);
         expect(words, contains(folder), reason: outside);
       }
@@ -94,8 +66,8 @@ void main() {
     // Harm: a link in the logs folder takes the opener to a file elsewhere.
     test('a link in the logs folder is refused, and the opener is not called', () async {
       final elsewhere = File('${scratch.path}/elsewhere.log')..writeAsStringSync('not a log\n');
-      Link('$folder/planner.log').createSync(elsewhere.path);
-      final words = await openTheLog('the planner’s log', '$folder/planner.log');
+      Link('$folder/other.log').createSync(elsewhere.path);
+      final words = await openTheLog('the log', '$folder/other.log');
       expect(words, contains('refused'));
       expect(opened, isEmpty);
     });
@@ -105,13 +77,6 @@ void main() {
       final words = await openTheLog('the window’s log', path);
       expect(words, contains(path));
       expect(words, contains('not there yet'));
-      expect(opened, isEmpty);
-    });
-
-    // Harm: a guessed path is opened where the planner names none.
-    test('a planner that names no log is said, and the opener is not called', () async {
-      final words = await openTheLog('the planner’s log', null);
-      expect(words, plannerNamesNoLog);
       expect(opened, isEmpty);
     });
 

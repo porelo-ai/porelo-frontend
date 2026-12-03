@@ -89,7 +89,7 @@ Future<void> _readAll(_Open o, {required bool quietly, String? gone, Machine? ac
     refreshOrganization: () async => step('organization'),
     organizationRead: () => step('organization read'),
     askForgeRecordsAgain: () => step('forge records'),
-    reachPlanning: withoutThem ? null : () => step('planning'),
+    readBlocks: () => step('blocks'),
     readIdentitiesHere: () => step('identities here'),
     readHostAccessAgain: () async => step('host access'),
     actedOn: () => actedOn == null ? null : o.machines.watching(actedOn),
@@ -111,7 +111,7 @@ void main() {
       'organization',
       'organization read',
       'forge records',
-      'planning',
+      'blocks',
       'identities here',
       'host access',
       'read here',
@@ -122,7 +122,7 @@ void main() {
     expect(_saidRefreshed(o, o.machines.current), isFalse);
   });
 
-  test("read by the timer, the organization, the forges' records, the planning and the identities here are left "
+  test("read by the timer, the organization, the forges' records, the building blocks and the identities here are left "
       'alone, and every machine is read quietly', () async {
     final o = await _open();
 
@@ -142,6 +142,7 @@ void main() {
       'organization',
       'organization read',
       'forge records',
+      'blocks',
       'identities here',
       'host access',
       'read here',
@@ -160,7 +161,7 @@ void main() {
       refreshOrganization: () async {},
       organizationRead: () {},
       askForgeRecordsAgain: () {},
-      reachPlanning: null,
+      readBlocks: () {},
       readIdentitiesHere: () {},
       readHostAccessAgain: () async {},
       actedOn: () => null,
@@ -184,7 +185,7 @@ void main() {
           'organization',
           'organization read',
           'forge records',
-          'planning',
+          'blocks',
           'identities here',
           'host access',
           'read here',

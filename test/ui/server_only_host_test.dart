@@ -141,8 +141,8 @@ void main() {
     );
   });
 
-  // Harm: one server with no project keeps Work and Planning saying a machine is not answering or being opened.
-  testWidgets('Work and Planning say nothing unread or being opened for a server with no project', (tester) async {
+  // Harm: one server with no project keeps Work saying a machine is not answering.
+  testWidgets('Work says nothing unread for a server with no project', (tester) async {
     await World.startBackend(World.work);
     await World.startApp(tester);
     await World.machines.add(_serverOnly);
@@ -152,9 +152,6 @@ void main() {
     expect(find.textContaining('Not read: a machine is not answering'), findsNothing);
     expect(tester.widget<Text>(find.byKey(const Key('rail-work-count'))).data, isNot('?'));
     expect(find.byKey(const Key('needing-count-badge')), findsOneWidget);
-    World.shell.goTo(Section.planning);
-    await World.settle(tester);
-    expect(find.textContaining('being opened'), findsNothing);
   });
 
   // Harm: the side bar entry of a server with no project, its page and its row say it is not answering or not

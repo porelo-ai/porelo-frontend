@@ -33,14 +33,14 @@ Future<void> _fromWork(WidgetTester tester) async {
 Future<void> _onTheBoard(WidgetTester tester) async {
   await aBackendWithPlanningDetails(tester);
   await World.startApp(tester);
-  await tester.tap(find.byKey(const Key('rail planning')));
+  await tester.tap(World.planningRow());
   await World.settle(tester);
 }
 
 /// The planning board shown in the window's Planning, with no story or issue open over it.
 void _expectBoard() {
-  expect(World.shell.section, Section.planning);
-  expect(World.shell.place.story, isNull);
+  expect(World.shell.place.block, 'planning');
+  expect(World.planningPlace.story, isNull);
   expect(planningElement('board'), findsOneWidget);
   expect(planningElement('detail'), findsNothing);
 }
@@ -52,7 +52,7 @@ void main() {
 
     await _find(tester, 'Open story ST291');
 
-    expect(World.shell.section, Section.planning);
+    expect(World.shell.place.block, 'planning');
     await expectPlanningCrumbs(tester, 'Board,ST291');
     expectPlanningDetail('Story source');
     expectPlanningDetail('# Story source', present: false);
@@ -65,7 +65,10 @@ void main() {
     void expectOneTitle(Finder page, {required bool board}) {
       expect(find.byType(PageHead), findsNothing, reason: 'the screen\'s head or breadcrumb is the one title');
       if (board) expect(find.descendant(of: page, matching: planningElement('board-info')), findsOneWidget);
-      final info = find.descendant(of: page, matching: find.byKey(const ValueKey<String>('explanation-open planning')));
+      final info = find.descendant(
+        of: page,
+        matching: find.byKey(const ValueKey<String>('explanation-open block planning')),
+      );
       expect(info, findsOneWidget, reason: 'the i stands in the screen');
       // On the board beside the screen's own info button; on a detail page at the end of its breadcrumb.
       final line = find.ancestor(of: info, matching: find.byType(board ? Row : Wrap)).first;
@@ -73,7 +76,7 @@ void main() {
     }
 
     await _fromWork(tester);
-    World.shell.goTo(Section.planning);
+    World.openPlanning();
     await World.settle(tester);
     expectOneTitle(find.byType(PlanningScreen), board: true);
     await _find(tester, 'Open story ST291');
@@ -86,7 +89,7 @@ void main() {
   testWidgets('planning\'s first-time words stand under the page\'s title', (tester) async {
     await _onTheBoard(tester);
     // The words standing open, not the empty place a closed explanation keeps.
-    final words = find.byKey(const ValueKey<String>('explanation-fold planning'));
+    final words = find.byKey(const ValueKey<String>('explanation-fold block planning'));
     expect(find.descendant(of: find.byType(PlanningScreen), matching: words), findsOneWidget);
     // The board's title is the window's app bar; the screen's toolbar follows the words.
     final head = find.descendant(of: find.byType(AppBar), matching: find.text('Board')).first;

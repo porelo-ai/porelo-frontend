@@ -20,7 +20,7 @@ const _reading = <String, dynamic>{
   'projectServices': false,
 };
 
-Future<void> _detail(WidgetTester tester, Task task, {String? role}) async {
+Future<void> _detail(WidgetTester tester, Task task) async {
   tester.view.physicalSize = const Size(1280, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -29,7 +29,7 @@ Future<void> _detail(WidgetTester tester, Task task, {String? role}) async {
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
-        body: WorkDetail(task: task, held: held, onClose: () {}, machine: 'build', role: role),
+        body: WorkDetail(task: task, held: held, onClose: () {}, machine: 'build'),
       ),
     ),
   );
@@ -51,16 +51,6 @@ void main() {
       expect(_field(tester, 'task-equipment'), "none of the project's services");
       expect(_field(tester, 'task-rights'), 'reply in threads\nopen threads');
       expect(find.text('At the gate'), findsNothing, reason: 'it holds no right to push');
-    });
-
-    // Harm: a person cannot tell which of a project's roles a task was started in, or reads a role the
-    // machine never recorded on work no planner ordered.
-    testWidgets('a task its planner started shows its role by the name its project gave it', (tester) async {
-      await _detail(tester, _task(_reading), role: 'Screener (2nd pass)');
-      expect(_field(tester, 'task-role'), 'Screener (2nd pass)');
-
-      await _detail(tester, _task(_reading));
-      expect(find.byKey(const Key('task-role')), findsNothing, reason: 'no planner ordered it here');
     });
 
     testWidgets('a row without rights says not said, and one with none says none', (tester) async {

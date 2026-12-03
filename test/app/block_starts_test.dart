@@ -132,6 +132,21 @@ class _Frame implements BlockFrame {
   @override
   final Operations operations;
 
+  final unlocks = <Completer<bool>>[];
+  final handings = <(String, Completer<bool>)>[];
+
+  @override
+  Future<bool> unlockVaultHere() {
+    unlocks.add(Completer());
+    return unlocks.last.future;
+  }
+
+  @override
+  Future<bool> handOnForgeTokenHere(String origin) {
+    handings.add((origin, Completer()));
+    return handings.last.$2.future;
+  }
+
   final opened = <String>[];
   final signIns = <(String, String)>[];
   bool offerFails = false;
@@ -311,6 +326,24 @@ void main() {
     await Future.wait([unpressed, pressed]);
     await pumpEventQueue();
     expect(operations.all.where((each) => each.running), isEmpty);
+  });
+
+  // Harm: a second ask while the person still answers the first opens a second terminal, or is answered by another
+  // forge's hand-on.
+  test('one unlock and one hand-on run at a time, and each answer is its own', () async {
+    final unlocks = [host.unlockVault(hereId()), host.unlockVault(hereId())];
+    await pumpEventQueue();
+    expect(frame.unlocks, hasLength(1));
+    frame.unlocks.single.complete(false);
+    expect(await Future.wait(unlocks), [false, false]);
+
+    final first = host.handOnForgeToken(hereId(), 'https://github.com');
+    final same = host.handOnForgeToken(hereId(), 'https://github.com');
+    expect(await host.handOnForgeToken(hereId(), 'https://forge.example.org'), isFalse);
+    expect(frame.handings.map((each) => each.$1), ['https://github.com']);
+    frame.handings.single.$2.complete(true);
+    expect(await Future.wait([first, same]), [true, true]);
+    await expectLater(host.handOnForgeToken('there', 'https://github.com'), throwsA(isA<BlockRefusal>()));
   });
 
   // Harm: two tasks work the same order.

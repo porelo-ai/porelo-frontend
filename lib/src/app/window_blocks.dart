@@ -4,8 +4,12 @@ import 'package:porelo_block/porelo_block.dart';
 
 import 'window_log.dart';
 
-/// The most rows, panels, counts, commands and lines of one block the window takes.
-const blockMost = 100;
+/// The most rows and panels of one block the window takes: far more than a project has, so only a block gone wrong
+/// meets it.
+const blockMost = 1000;
+
+/// The most commands of one block the window takes, of which a block may have several for each thing it lists.
+const blockCommandsMost = 50000;
 
 /// The building blocks compiled into the window, each call of them guarded.
 ///

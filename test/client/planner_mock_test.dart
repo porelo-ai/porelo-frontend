@@ -7,19 +7,20 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/owned_process.dart';
-import 'package:porelo_frontend/src/app/planner.dart';
 import 'package:porelo_planning/porelo_planning.dart';
+import 'package:porelo_planning/src/block/local_planner.dart';
+import 'package:porelo_planning/src/block/planner_service.dart';
 
 /// Where the planner's package puts the planner, which its user service runs.
 const _installed = '/usr/libexec/porelo/planner';
 
 /// The window against porelo-planner's mock mode, in a runtime directory of the test's own, never the person's. The
-/// test starts the mock itself, as the window starts no planner on Linux, and the window finds it by its address file.
+/// test starts the mock itself, and the block finds it by its address file.
 void main() {
   final planner = [
     _installed,
     for (final folder in (Platform.environment['PATH'] ?? '').split(':'))
-      if (folder.startsWith('/')) '$folder/$plannerOnThePath',
+      if (folder.startsWith('/')) '$folder/porelo-planner',
   ].where((each) => File(each).existsSync()).firstOrNull;
   final skip = planner == null
       ? 'porelo-planner is neither at $_installed nor on the path, so its mock mode cannot be started'
@@ -29,9 +30,6 @@ void main() {
   // Null until made, so a setUpAll that fails before it leaves the tear-downs nothing to trip over.
   LocalPlanner? window;
   var repository = 'https://example.org/demo.git';
-
-  /// Every start the window was asked for: none may be, on Linux.
-  final starts = <String>[];
 
   Future<void> reset() async {
     // Signed as every call to the planner is: it refuses a bearer token.
@@ -62,21 +60,12 @@ void main() {
     final made = window = LocalPlanner(
       projects: () => ['demo'],
       repositories: (_) => PlannerProject(repository),
+      service: PlannerService(run: (_) async => throw StateError('the test runs no command')),
       runtimeDirectory: runtime.path,
-      candidates: const [],
-      start: (executable, _) async {
-        starts.add(executable);
-        throw ProcessException(executable, const [], 'the test starts none');
-      },
     );
     addTearDown(made.dispose);
     await made.reach();
     expect(made.notReached, isNull, reason: 'the window found the mock by its address');
-  });
-
-  tearDown(() {
-    // Recorded rather than failed in the start itself, whose failure the window takes for a start refused.
-    expect(starts, isEmpty, reason: 'the window starts no planner on Linux');
   });
 
   setUp(() async {

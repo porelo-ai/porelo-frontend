@@ -546,98 +546,30 @@ interfaces, plain types and stand-ins;
 
 ## Planning
 
-- **The planning screen is porelo-planner's Flutter package `porelo_planning`**, taken by `git:` at a pinned commit
-  with `path: screen`. The board, a story, an issue, their moves and *Start work* are the package's; the window embeds
-  it (`lib/src/ui/planning_embedding.dart`) and answers its hooks, and its feature files run on the package's stand-in.
-
-### Refused starts
-
-- **A Start the machine refuses after the planning screen asked for it**, by a refusal, a throw or an answer with no
-  container, is written to the window's log at WARN with the machine, the project, what was to start and the machine's
-  words, and said once where it was asked for: a start pressed on the board in the board's own line, a start the planner
-  ordered after a report where a refused report is said.
-- The words lead with Porelo's last line, its reason, and the table of what it checked follows.
-- A Start turned away in the dialog, or refused by the window before it asks, is neither logged nor said.
-
-### Planning moves and planner discovery
-
-- **A move whose save meets a changed planning** that already shows the story or issue in its target state counts as
-  done, with the notice *Planning already shows <id> in <state>.*; a planning that shows it in a third state keeps the
-  red refusal. This is the package's own branch, from porelo-planner 1868e5e on.
-- **The planner is found by its address file**, `porelo-planner/planner.json` under `XDG_RUNTIME_DIR`. On Linux the
-  window never starts one: only where no planner answers there, it reads the user service with `systemctl --user show
-  porelo-planner -p LoadState,UnitFileState,ActiveState,MainPID` and says where it stands. Not found: the package is
-  missing, and *Open a terminal with the install command* opens the window's own terminal in the person's shell with
-  `sudo apt install porelo-planner` or `sudo dnf install porelo-planner`, by `/etc/os-release`, typed in and not run.
-  Inactive or failed: *Start the planner service* asks first, saying that the account then lingers, that a vault
-  unlocked without `--for` stays open until `porelo vault lock` or a restart, also while nobody is signed in, and how
-  to stop it again; on yes it runs `loginctl enable-linger`, then `systemctl --user enable --now porelo-planner`, and
-  takes the linger back where the start is refused. Running without an address: it waits, following the file. Any
-  other answer is said in systemctl's words and taken for none of these.
-- **The restart offer** stands above the board where the planner that answers is the service's own process (its
-  address file's `pid` is the unit's `MainPID`) and an older build than the package installed, as `dpkg-query` (status
-  `ii`) or `rpm` names it, a snapshot ordered before its release; *Restart the planner* runs `systemctl --user restart
-  porelo-planner`. An unknown version on either side offers nothing.
-- **While the planner's vault is locked**, the board's notice opens the window's own unlock of this computer's vault
-  through the screen's `PlanningVaultUnlock`; it answers true only where this computer's Porelo then says the vault is
-  open. The planner reads the board again by itself.
-- **A project is told to the planner by its own repository's upstream** as a watched machine lists it, a remote clone
-  URL before a local path; where no machine names one, the board says so in words.
-- **A project the person removes is removed from the planner too** (`deleteProject`), so it neither polls it nor opens
-  it again when it starts: one the organization removes, and one removed from a machine where no other watched machine
-  lists it. Where an installed planner does not answer, or a save of it goes on alone, the status line says so; a
-  project a watched machine still lists is told to the planner again when its planning is next read.
-
-### Task reports and recovery
-
-- **Each task the window starts for an offer is reported to the planner** through the provider's source, one report at a
-  time: `started` once, and `ended` once for each end of its agent, with Porelo's record unmapped.
-- The offer is kept in the settings by machine and container with what was told, so nothing is told twice across
-  restarts, and the newest 2000 offers handed to Start are kept, so a follow-up order of an answer starts once.
-- An end is kept as told only once its answer's follow-ups were handed to Start, so a window that ends in between tells
-  it again, and the planner answers an identical report with the same orders.
-- An order an earlier window handed but whose task its machine does not list, and whose start is not under way, is
-  started again; while that machine's tasks are not known, it waits, said once, and the end is told again.
-- `TaskNotAnswered` stops the task and forgets its offer; another refusal is said and not sent again before the window's
-  next start; a planner not reached is tried again on the next change.
-- A story stopped on the board stops the tasks the package names, with no report.
-- A report a crash cut off before its mark was kept is sent once more after the restart.
-
-### Readers and task recovery
-
-- **A reader is started naming the tasks whose work it reads**, the order's `reads`, so Porelo's gate hands it those
-  branches. Work that still waited at the gate when its task ended is reported once more, as `landed`, once the task's
-  row names where it landed; an end that already names it counts as that report.
-- **A task is found again by its offer**, which Start is given as the task's `callerKey` where Start declares it: a
-  window that ended before Start answered keeps, at its next start, the listed task of the offer's project whose key
-  is the offer, and reports it. Against a Porelo without `callerKey` such a task is not found again, and its reports
-  are lost.
-
-### Planner lifecycle
-
-- **The address file is read again every two seconds**, so the window follows a planner restarted on another port
-  without a restart of its own; a file gone at two reads in a row counts as no planner, which is then looked for as at
-  first.
-- **The planner outlives the window.** The window ends no planner: on Linux it is the account's service, and on
-  Windows the one it started runs on its own until the person ends it, found by the next window at its address.
-- **On Windows the planner is `porelo-planner.exe` on a `PATH` folder from a drive's root**, its address
-  `%LOCALAPPDATA%\porelo-planner\planner.json`. It is started only when the person asks on the planning place,
-  detached, with this computer's limits line.
+- **Planning is porelo-planner's building block**, `PlanningBlock` of its Flutter package `porelo_planning`, taken by
+  `git:` at a pinned commit with `path: screen`, beside which `porelo_block` is the window's own. `lib/src/blocks.dart`
+  makes it, and no other code of the window names the planner, which `test/app/window_names_no_block_test.dart` holds.
+- **The block does all of it through the window's base functions**: it finds the planner and says where its service
+  stands, draws the board, a story and an issue, starts, follows and reports its tasks, and shows its rows in *Needs
+  you*, its words on a task, its lines in *About* and its log under *Logs*. How is described where the block is kept.
+- **The feature files that show planning run over the block** with the package's stand-in planner, as tests of the
+  whole; what the block does alone is tested in its own repository.
+- **The window's part** is what a block is given by *Building blocks* above: a pressed start opens its operation over
+  the block's page; leaving a page that still saves asks in the block's words, and a second press asks whether to leave
+  anyway; the row of a place newly opened is unfolded, the nearest place above it standing for one without a row, and a
+  folded branch standing selected for what is under it.
 
 ## The window's log
 
 - **`frontend.log` in `logs` under the window's state folder**, `$XDG_STATE_HOME/porelo/logs` on Linux and
-  `%LOCALAPPDATA%\porelo\logs` on Windows, the folder the planner writes its log into too. One line per entry: its time
+  `%LOCALAPPDATA%\porelo\logs` on Windows, the folder other Porelo programs write their logs into too. One line per entry: its time
   in UTC, its level, the machine where there is one, and its words, never a credential's value. Past 10 MB a new file
   is started and three older ones are kept. A folder that cannot be written is said once on standard error, and the
   window goes on without its log.
-- **What only informs goes to the log, not to *Needs you***: a row put away or resolved is written there at INFO, and
-  the planner writes its own log beside it.
+- **What only informs goes to the log, not to *Needs you***: a row put away or resolved is written there at INFO.
 - **The log level**, ERROR, WARN, INFO or DEBUG, is chosen under *Options* → *Logs*, INFO where none was, and holds
-  from the next entry. The planner is told it with `PUT /log/level` when the window finds one and on each
-  change; *Logs* says where the planner answered another level or did not take it.
-- **Each log opens from *Logs*** with the desktop's opener, the planner's at the path its `planner.json` names, kept
-  once that planner has gone. Only a file of its own directly in the `logs` folder is opened, never a link or a path
+  from the next entry. Each building block is told it on each change; what one that keeps another level answers is said.
+- **Each log opens from *Logs*** with the desktop's opener, a building block's at the path the block names. Only a file of its own directly in the `logs` folder is opened, never a link or a path
   elsewhere, since the opener runs whatever lies at a path; a file not there yet is said with its path. On Windows
   `rundll32 url.dll,FileProtocolHandler` ends with 0 whether or not a program took the file, so a failure to open is
   not seen there.

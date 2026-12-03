@@ -6,7 +6,7 @@ import '../support/world.dart';
 /// Usage: each start of {story} was reported once
 Future<void> eachStartOfWasReportedOnce(WidgetTester tester, String story) async {
   await World.settle(tester);
-  final offers = World.settings.plannedOffers.where((kept) => kept.story == story).toList();
+  final offers = World.planningBlock.work.starts.kept.plannedOffers.where((kept) => kept.story == story).toList();
   expect(offers, isNotEmpty, reason: 'a task of $story was started');
   for (final kept in offers) {
     // A report the planner took, sent again because the run could not start what its answer ordered, makes this fail.

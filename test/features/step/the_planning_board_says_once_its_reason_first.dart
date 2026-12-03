@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/story_work.dart';
+
 /// Usage: the planning board says {'porelo: no-homeserver: porelo names no homeserver'} once, its reason first
 Future<void> thePlanningBoardSaysOnceItsReasonFirst(WidgetTester tester, String words) async {
+  await leaveTheOperation(tester);
   final line = find.byKey(const Key('planning-action-error'));
   expect(line, findsOneWidget);
   final shown = tester.widget<Text>(line).data ?? '';

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:porelo_frontend/src/app/planner.dart';
+import 'package:porelo_planning/src/block/local_planner.dart';
 
 import '../support/e2e.dart';
 import '../support/story_play.dart';
@@ -16,7 +16,7 @@ final theBoard = find.byWidgetPredicate(
 );
 
 /// The notes the planning place shows instead of a board where this computer gives it no planner.
-final planningNotOffered = [plannerNotInstalledOnWindows, plannerNotInstalled];
+final planningNotOffered = [plannerNotInstalled];
 
 /// Usage: I open Planning
 Future<void> iOpenPlanning(WidgetTester tester) => played(

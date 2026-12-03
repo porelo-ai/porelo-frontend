@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:porelo_frontend/src/ui/discussion_start_dialog.dart';
+import 'package:porelo_planning/src/block/discussion_start_dialog.dart';
 
 import '../support/world.dart';
 

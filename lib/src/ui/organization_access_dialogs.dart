@@ -19,7 +19,7 @@ import 'tokens.dart';
 import 'unlock_terminal.dart';
 import 'vault_actions.dart';
 
-export '../app/token_hand_on.dart' show planningForgeHost;
+export '../app/token_hand_on.dart' show blockForgeHost;
 
 /// The independent comparison required before trusting any fetched host key.
 const hostKeyComparisonWords = "Compare this with what your provider or the forge's own page publishes";
@@ -181,8 +181,8 @@ Future<void> prepareOrganizationForge(
   );
 }
 
-/// Puts the planner's forge token into this computer's vault, following its existing declaration.
-Future<void> prepareForgeForPlanning(
+/// Puts a block's forge token into this computer's vault, following its existing declaration.
+Future<void> prepareForgeForBlock(
   BuildContext context,
   String origin,
   ForgeConnection forges, {
@@ -191,7 +191,7 @@ Future<void> prepareForgeForPlanning(
   DeviceKeyStore? deviceKeys,
   CoreCredentials? core,
 }) async {
-  await TokenHandOns(localBackend: localBackend, deviceKeys: deviceKeys, core: core).prepareForgeForPlanning(
+  await TokenHandOns(localBackend: localBackend, deviceKeys: deviceKeys, core: core).prepareForgeForBlock(
     origin,
     forges,
     stillHere: () => context.mounted,

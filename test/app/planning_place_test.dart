@@ -14,7 +14,7 @@ void main() {
       ((shell) => shell.show('test', section: Section.work), Section.work),
     ];
     for (final action in actions) {
-      final shell = ShellModel()..goTo(Section.planning);
+      final shell = ShellModel()..goTo(Section.forges);
       void Function()? resume;
       shell.beforeNavigation = (destination, next, {block}) {
         expect(destination, action.$2);
@@ -22,8 +22,8 @@ void main() {
         return false;
       };
       action.$1(shell);
-      expect(shell.section, Section.planning);
-      expect(shell.place.section, Section.planning);
+      expect(shell.section, Section.forges);
+      expect(shell.place.section, Section.forges);
       expect(shell.itemMachine, isNull);
       expect(resume, isNotNull);
       shell.beforeNavigation = null;
@@ -31,15 +31,5 @@ void main() {
       expect(shell.section, action.$2);
       shell.dispose();
     }
-  });
-
-  // Harm: a story's row under the folded Planning branch is hidden, and is hidden again after a restart.
-  test('planning is an ancestor and a saved fold, as the branch that holds its views', () {
-    final shell = ShellModel();
-    shell.choosePlace(const ShellPlace(Section.planning, project: 'demo', planningSource: 'local', story: 'sample'));
-    shell.revealPlace();
-    expect(shell.place.ancestors, contains('planning'));
-    expect(shell.navigation['folded'], contains('planning'));
-    shell.dispose();
   });
 }

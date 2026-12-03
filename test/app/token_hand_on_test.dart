@@ -594,7 +594,7 @@ class _ForgeFlow {
     }
 
     return planning
-        ? service.prepareForgeForPlanning(
+        ? service.prepareForgeForBlock(
             address ?? 'https://$_host',
             forges,
             stillHere: () => here,

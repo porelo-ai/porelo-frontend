@@ -84,8 +84,10 @@ void main() {
         );
         await iOfferTheIdeaForDiscussion(tester, 'Let the board show who is at work');
         await iStartTheDiscussionWithTheAgent(tester, 'other-agent');
-        await theWindowsLogSays(tester, 'Start of a discussion for checkout on this machine was refused');
-        await theWindowsLogSays(tester, 'porelo: no-homeserver: porelo names no homeserver');
+        await theWindowsLogSays(
+          tester,
+          'Discuss an idea in checkout on this machine was refused: porelo: no-homeserver: porelo names no homeserver',
+        );
         await thePlanningBoardSaysOnceItsReasonFirst(tester, 'porelo: no-homeserver: porelo names no homeserver');
         await noNoticeSaysAStartWasRefused(tester);
       },

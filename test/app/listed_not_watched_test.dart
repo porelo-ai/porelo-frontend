@@ -8,14 +8,9 @@ import 'package:porelo_frontend/src/app/attention.dart';
 import 'package:porelo_frontend/src/app/fleet_model.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/notifications.dart';
-import 'package:porelo_frontend/src/app/planner.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/where_you_were.dart';
-import 'package:porelo_frontend/src/app/window_task_starts.dart';
-import 'package:porelo_frontend/src/ui/planning_embedding.dart' show planningMachineOf;
-import 'package:porelo_frontend/src/app/window_task_reports.dart';
-import 'package:porelo_planning/porelo_planning.dart';
 
 import '../features/support/world.dart';
 
@@ -128,38 +123,6 @@ void main() {
     );
   });
 
-  // Harm: a change of the planning boards while a machine was being opened threw in what needs a person, as it walked a
-  // machine listed and not watched yet, and what the machines that answer asked was left unsaid.
-  test('a change of the planning boards while a machine opens raises nothing and keeps what the others ask', () async {
-    final reported = _reported();
-    final window = await _reconnecting(staying: _asking());
-    final planner = _NoPlanner();
-    final boards = PlanningBoards(planner);
-    final attention = Attention(window.machines)..planning = boards;
-    addTearDown(() {
-      attention.dispose();
-      boards.dispose();
-      planner.dispose();
-    });
-    List<String> asked() => [for (final tile in attention.needing) '${tile.machine.name}/${tile.task?.name}'];
-    await pumpEventQueue();
-    final before = asked();
-    expect(before, ['apple/porelo-checkout-shell'], reason: 'the machine that answers asks before the other opens');
-
-    final disconnecting = window.machines.disconnect(window.going);
-    addTearDown(() async {
-      if (!window.tunnels.let.isCompleted) window.tunnels.let.complete();
-      await disconnecting;
-    });
-    await pumpEventQueue();
-    expect(window.machines.watching(window.going), isNull, reason: 'the machine is listed and not watched yet');
-    planner.changed();
-    await pumpEventQueue();
-
-    expect(reported.map((each) => each.exceptionAsString()), isEmpty, reason: 'nothing may throw while one opens');
-    expect(asked(), before, reason: 'what the machine that answers asks stays as it was');
-  });
-
   // Harm: a machine set to reconnect is listed and not watched while its forward comes down, and another machine
   // speaking then threw in every listener that walks the machines, among them the one raising its questions.
   test('another machine speaking while one reconnects raises nothing in what follows the machines', () async {
@@ -183,7 +146,7 @@ void main() {
     expect(reported.map((each) => each.exceptionAsString()), isEmpty, reason: 'nothing may throw while one reopens');
   });
 
-  // Harm: the planning and a machine's own pages threw while a machine reconnects, rather than reading it as one that
+  // Harm: a machine's own pages threw while a machine reconnects, rather than reading it as one that
   // does not answer.
   test('what reads the machines while one reconnects takes it as not answering', () async {
     final window = await _reconnecting();
@@ -197,37 +160,14 @@ void main() {
     final listed = machines.all.singleWhere((each) => each.name == window.going.name);
 
     expect(
-      plannedProjects(machines),
-      unorderedEquals(<String>['checkout', 'unrecorded', 'billing']),
-      reason: 'the projects the machine that answers lists',
-    );
-    expect(
-      () => plannerProjectOf(machines, 'checkout'),
-      throwsA(isA<PlanningRefusal>()),
-      reason: 'refused in words, as no machine here says where it is kept',
-    );
-    expect(
       [for (final each in projectsOnMachine(machines, listed)) each.name],
       [defaultProject],
       reason: 'a machine not watched lists only the project every machine has',
     );
-    final source = _Source();
-    expect(planningMachineOf(machines, _PathPlanner(source), source, project: 'demo'), same(machines.current));
-    final starts = WindowTaskStarts.of(machines, _PathPlanner(source));
-    expect(starts.machineFor('demo'), same(machines.current));
-    final reports = WindowTaskReports.of(machines, _PathPlanner(source), starts);
-    expect(reports.tasksOn(listed.name), isNull, reason: 'a machine not answering lists no work');
-    await expectLater(reports.resultOf(listed.name, 'porelo-demo-discussion'), throwsA(isA<StateError>()));
-    await expectLater(
-      () => reports.stopOn(listed, 'porelo-demo-shell'),
-      throwsA(isA<StateError>().having((error) => error.message, 'message', contains('not answering'))),
-      reason: 'a stop that could not go is said, in words',
-    );
   });
 
-  // Harm: the selected machine reconnecting threw where the window keeps where the person was, and the planning
-  // handed out the selected machine, which the next call could not reach.
-  test('the selected machine reconnecting is not read, and the planning finds no machine in it', () async {
+  // Harm: the selected machine reconnecting threw where the window keeps where the person was.
+  test('the selected machine reconnecting is not read, and nothing throws', () async {
     final reported = _reported();
     final window = await _reconnecting();
     final machines = window.machines;
@@ -248,9 +188,6 @@ void main() {
     machines.of(window.staying).say('Still here.');
 
     expect(reported.map((each) => each.exceptionAsString()), isEmpty, reason: 'nothing may throw while it reopens');
-    final source = _Source();
-    expect(planningMachineOf(machines, _PathPlanner(source), source, project: 'demo'), isNull);
-    expect(WindowTaskStarts.of(machines, _PathPlanner(source)).machineFor('demo'), isNull);
   });
 
   // Harm: a window started while the machine the person was on reconnected put the saved project on the stand-in,
@@ -415,80 +352,4 @@ Future<({Machines machines, _SlowDrop tunnels, Machine going, Machine staying})>
     await machines.of(machine).untilAsked();
   }
   return (machines: machines, tunnels: tunnels, going: going, staying: apple);
-}
-
-/// The planner found on the path: a provider named as no watched machine is.
-class _PathPlanner extends ChangeNotifier implements PlanningClient {
-  _PathPlanner(this.source);
-
-  final PlanningSource source;
-
-  @override
-  List<PlanningProvider> get providers => [
-    PlanningProvider(name: 'porelo-planner', connected: true, projects: const ['demo'], source: source),
-  ];
-
-  @override
-  String? get currentProvider => 'porelo-planner';
-
-  @override
-  String? get chosenProject => null;
-
-  @override
-  Future<void> taskEvent(
-    String project,
-    String task,
-    PlanningTaskEvent event, {
-    required String offer,
-    required String container,
-    required String machine,
-    PlanningTaskEnded? ended,
-    List<PlanningLanding> landed = const [],
-    PlanningStartRefusal? refusal,
-  }) async {}
-}
-
-class _Source extends Fake implements PlanningSource {
-  @override
-  String get label => 'planner';
-}
-
-/// A machine's backend, another node than the host's, whose one task waits for the person.
-FakeBackend _asking() => FakeBackend([
-  Task.from(<String, dynamic>{
-    'name': 'porelo-checkout-shell',
-    'project': 'checkout',
-    'running': true,
-    'mode': 'SHELL',
-    'activity': 'WAITING',
-    'waitingFor': 'api.example.test:443',
-    'since': '2026-09-07T14:59:00Z',
-  }),
-])..nodeId = 'node-b';
-
-/// A planning client with no planner, whose change the boards pass on to what listens to them.
-class _NoPlanner extends ChangeNotifier implements PlanningClient {
-  void changed() => notifyListeners();
-
-  @override
-  List<PlanningProvider> get providers => const [];
-
-  @override
-  String? get currentProvider => null;
-
-  @override
-  String? get chosenProject => null;
-
-  @override
-  Future<void> taskEvent(
-    String project,
-    String task,
-    PlanningTaskEvent event, {
-    required String offer,
-    required String container,
-    required String machine,
-    PlanningTaskEnded? ended,
-    List<PlanningLanding> landed = const [],
-    PlanningStartRefusal? refusal,
-  }) async {}
 }

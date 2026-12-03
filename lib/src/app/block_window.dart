@@ -41,6 +41,14 @@ class BlockWindow {
     }
   }
 
+  /// Takes [project], removed for every machine, out of what the blocks are told each machine lists, until it is read
+  /// again there.
+  void projectGone(String project) {
+    for (final host in _hosts.values) {
+      host.projectGone(project);
+    }
+  }
+
   /// Lets go of the blocks, then of their hosts.
   void dispose() {
     for (final block in blocks.all) {

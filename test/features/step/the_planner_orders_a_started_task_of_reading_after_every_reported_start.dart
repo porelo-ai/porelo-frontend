@@ -11,7 +11,7 @@ Future<void> thePlannerOrdersAStartedTaskOfReadingAfterEveryReportedStart(
   String issue,
 ) async {
   await World.settle(tester);
-  final started = World.settings.plannedOffers.where((kept) => kept.story == story).toList();
+  final started = World.planningBlock.work.starts.kept.plannedOffers.where((kept) => kept.story == story).toList();
   expect(started, isNotEmpty, reason: 'a task of $story was started');
   expect(started.every((kept) => kept.startedReported), isTrue, reason: 'the starts of $story were reported');
   // An offer the board's run of another story already handed to Start: the run refuses to start it again.

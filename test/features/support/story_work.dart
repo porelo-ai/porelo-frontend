@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/src/app/operations.dart' show OperationState;
+import 'package:porelo_frontend/src/app/shell_model.dart' show OperationOpened;
 import 'package:porelo_planning/porelo_planning.dart';
 
 import 'planning.dart';
@@ -87,6 +89,21 @@ String workRepository() => 'porelo';
 
 /// Fixed issue identity supplied by this scenario fixture.
 const storyReadingIssue = 'B540';
+
+/// Leaves the operation a pressed start opened, once it is done, for the planning page beneath it.
+Future<void> backToThePlanning(WidgetTester tester) async {
+  if (World.shell.opened case OperationOpened(:final id)) {
+    if (World.operations.all.singleWhere((each) => each.id == id).state != OperationState.succeeded) return;
+    await leaveTheOperation(tester);
+  }
+}
+
+/// Leaves the operation on screen, where one is, for the page beneath it.
+Future<void> leaveTheOperation(WidgetTester tester) async {
+  if (World.shell.opened is! OperationOpened) return;
+  World.shell.close();
+  await World.settle(tester);
+}
 
 /// Uses a 390-wide component host while the test view remains 1280x800.
 Future<void> openNarrowWork(WidgetTester tester) async {
@@ -265,11 +282,13 @@ Future<void> chooseWork(WidgetTester tester, String choice) async {
       await workTap(tester, 'story-work-cancel');
     case 'start':
       await workTap(tester, 'story-work-start');
+      await backToThePlanning(tester);
     case 'drop builder':
       await workTap(tester, 'story-work-choice ${workRepository()} porelo/B540/helper DROP');
     case 'comment and start':
       await workText(tester, 'story-work-comment', 'Use the chosen reading setup.');
       await workTap(tester, 'story-work-start');
+      await backToThePlanning(tester);
     case 'with you':
       await workTap(tester, 'story-work-mode AGENT');
     case 'change main agent':
@@ -531,7 +550,7 @@ Future<void> proveWork(WidgetTester tester, String proof) async {
         find.descendant(of: workKey('open-attention'), matching: find.textContaining('B540 · porelo · reading')),
         findsNothing,
       );
-      expect(World.settings.readingsPutAway.map((each) => each.issue), ['B540'], reason: 'kept in the settings');
+      expect(World.planningBlock.seen.readings.map((each) => each.issue), ['B540'], reason: 'kept in the settings');
     case 'decision waits for echo':
       expect(find.text('Waiting for the board to confirm the decision.'), findsOneWidget);
       expect(tester.widget<OutlinedButton>(workKey('reading-resolve B540 ONE_MORE_ROUND')).onPressed, isNull);

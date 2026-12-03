@@ -50,19 +50,19 @@ Future<_Open> _open() async {
   return (machines: machines, here: here, there: there, log: log, tunnels: tunnels);
 }
 
-/// Leaves the window of [o], recording each question in its log; [planning] and [quit] are the answers, and
+/// Leaves the window of [o], recording each question in its log; [blocks] and [quit] are the answers, and
 /// [stillThere] the window.
 Future<bool> _leave(
   _Open o, {
-  bool planning = true,
+  bool blocks = true,
   bool quit = true,
   bool Function()? stillThere,
-  void Function()? whilePlanningAsks,
+  void Function()? whileBlocksAsk,
 }) => WindowLeaving(o.machines).letGo(
-  confirmPlanning: () async {
-    o.log.add('planning asked');
-    whilePlanningAsks?.call();
-    return planning;
+  confirmBlocks: () async {
+    o.log.add('blocks asked');
+    whileBlocksAsk?.call();
+    return blocks;
   },
   confirmQuit: (running, waiting) async {
     o.log.add('quit asked: ${running.join(', ')}; $waiting waiting');
@@ -73,24 +73,24 @@ Future<bool> _leave(
 );
 
 void main() {
-  // Harm: moves of the planning the person did not save, lost without a word.
-  test('planning not agreed to leave asks nothing more and ends nothing', () async {
+  // Harm: what a building block has unsaved, lost without a word.
+  test('a building block not agreed to leave asks nothing more and ends nothing', () async {
     final o = await _open();
 
-    final leaves = await _leave(o, planning: false);
+    final leaves = await _leave(o, blocks: false);
 
     expect(leaves, isFalse);
-    expect(o.log, <String>['planning asked']);
+    expect(o.log, <String>['blocks asked']);
   });
 
-  test('nothing more is asked or ended once the window went while the planning asked', () async {
+  test('nothing more is asked or ended once the window went while the blocks asked', () async {
     final o = await _open();
     var there = true;
 
-    final leaves = await _leave(o, stillThere: () => there, whilePlanningAsks: () => there = false);
+    final leaves = await _leave(o, stillThere: () => there, whileBlocksAsk: () => there = false);
 
     expect(leaves, isFalse);
-    expect(o.log, <String>['planning asked']);
+    expect(o.log, <String>['blocks asked']);
   });
 
   test('the quit question is given every running task on every machine and every question waiting', () async {
@@ -100,7 +100,7 @@ void main() {
     await _leave(o, quit: false);
 
     expect(o.log, <String>[
-      'planning asked',
+      'blocks asked',
       'quit asked: porelo-checkout-shell on $here, porelo-billing-shell on $here, porelo-billing-audit on $here, '
           'porelo-other-shell on other; 2 waiting',
     ]);

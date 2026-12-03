@@ -42,8 +42,7 @@ Feature: Discuss an idea with an agent from the planning board
         And the machine refuses the discussion's Start with exit {78}, saying {'porelo: no-homeserver: porelo names no homeserver'}
         When I offer the idea {'Let the board show who is at work'} for discussion
         And I start the discussion with the agent {'other-agent'}
-        Then the window's log says {'Start of a discussion for checkout on this machine was refused'}
-        And the window's log says {'porelo: no-homeserver: porelo names no homeserver'}
+        Then the window's log says {'Discuss an idea in checkout on this machine was refused: porelo: no-homeserver: porelo names no homeserver'}
         And the planning board says {'porelo: no-homeserver: porelo names no homeserver'} once, its reason first
         And no notice says a Start was refused
 

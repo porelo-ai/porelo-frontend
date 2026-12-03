@@ -57,7 +57,7 @@ final _ideaCards = find.descendant(
 /// between them, so a tap that missed cannot pass as a fast fold.
 Future<({int open, int fold})> _openAndFold(WidgetTester tester) async {
   final open = await _timed(() async {
-    await tester.tap(find.byKey(const Key('rail planning')));
+    await tester.tap(World.planningRow());
     await World.settle(tester);
   });
   expect(find.byKey(const Key('planning-board')), findsOneWidget);

@@ -5,15 +5,14 @@ import 'package:path/path.dart' as p;
 import 'desk.dart';
 import 'window_log.dart';
 
-/// What the planner's link says where the planner names no log yet.
-const plannerNamesNoLog = 'The planner names no log yet.';
+/// What is said where a program names no log yet.
+const noLogNamed = 'No log is named yet.';
 
 /// Opens [what], the log at [path], with the desktop's opener, and answers what to tell the person: a log not there
 /// yet, or none named, is said instead of calling the opener, and an opener that fails is said in its own words. Only a
-/// file of its own directly in the shared logs folder is opened, never a link: the planner's path is read from its
-/// address file, and the opener runs or opens whatever lies at a path it is given.
+/// file of its own directly in the shared logs folder is opened, never a link: a program's path is what it says itself, and the opener runs or opens whatever lies at a path it is given.
 Future<String> openTheLog(String what, String? path) async {
-  if (path == null) return plannerNamesNoLog;
+  if (path == null) return noLogNamed;
   final folder = windowLogFolder(desk);
   final paths = desk.isWindows ? p.windows : p.posix;
   if (paths.split(path).contains('..') || !paths.equals(paths.dirname(path), folder)) {

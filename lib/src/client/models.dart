@@ -7133,8 +7133,8 @@ class CentralPushProgress {
   bool get isFinal => pushed != null || upToDate != null;
 }
 
-/// The issue a planned stage works on, as its tracker names it (`owner/repo#123`), and its phase in the project's own
-/// workflow, both as the planner's order gives them.
+/// The issue a task works on, as its tracker names it (`owner/repo#123`), and its phase in the project's own
+/// workflow, both as its order gives them.
 typedef TrackedWork = ({String issue, String phase});
 
 /// One forge the machine knows, as `Forges` answers it: its host, the forge adapter that reaches it, and how far a

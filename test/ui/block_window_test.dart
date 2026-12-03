@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_block/porelo_block.dart';
 import 'package:porelo_block/testing.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
+import 'package:porelo_frontend/src/ui/block_shell.dart';
 
 import '../features/support/world.dart';
 
@@ -96,6 +97,47 @@ void main() {
     block.entries(null).value = [...entries];
     await World.settle(tester);
     expect(row('one', null, 'under'), findsNothing);
+  });
+
+  // Harm: the person opens a page whose row stands folded away, and the rail shows them nowhere.
+  testWidgets('a place opened unfolds what its row stands under, and the fold the person makes stands', (tester) async {
+    await start(tester);
+    block.entries(null).value = const [
+      BlockEntry(id: 'p', place: 'first', label: 'First row', icon: Icons.extension),
+      BlockEntry(id: 'u', parent: 'p', place: 'under', label: 'Under', icon: Icons.extension),
+    ];
+    await World.settle(tester);
+    expect(row('one', null, 'under'), findsNothing);
+
+    host.go(const BlockPlace(place: 'under'));
+    await World.settle(tester);
+    expect(row('one', null, 'under'), findsOneWidget);
+
+    World.shell.toggleFold(ShellPlace.blockKey('one', null, 'first'));
+    await World.settle(tester);
+    expect(row('one', null, 'under'), findsNothing);
+    final semantics = tester.widget<Semantics>(
+      find.ancestor(of: row('one', null, 'first'), matching: find.byType(Semantics)).first,
+    );
+    expect(semantics.properties.selected, isTrue, reason: 'the row it stands under stands for the folded one');
+  });
+
+  // Harm: a token goes to an address that only looks like the forge.
+  testWidgets('a token is handed on only for a forge named as an https origin alone', (tester) async {
+    await start(tester);
+    for (final origin in ['https://github.com:443', 'https://user@github.com', 'http://github.com', 'https://']) {
+      expect(await host.handOnForgeToken(World.machines.current.name, origin), isFalse, reason: origin);
+    }
+    expect(World.backend.storeAsked, isEmpty);
+  });
+
+  // Harm: a vault still shut reads as open because its terminal ended.
+  test('a vault stands open only where this computer says so once the unlock ended', () async {
+    expect(await openedVaultHere(() async {}, () async => true), isTrue);
+    expect(await openedVaultHere(() async {}, () async => false), isFalse);
+    var asked = false;
+    expect(await openedVaultHere(() async => throw StateError('closed'), () async => asked = true), isFalse);
+    expect(asked, isFalse);
   });
 
   testWidgets('a place is kept over a restart', (tester) async {

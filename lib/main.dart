@@ -46,12 +46,9 @@ import 'src/app/organization_source.dart';
 import 'src/ui/porelo_app.dart';
 import 'src/app/porelo_organization_source.dart';
 import 'src/app/block_window.dart';
-import 'src/app/planner.dart';
-import 'src/app/planner_service.dart';
 import 'src/blocks.dart';
 import 'src/ui/choice_field.dart';
 import 'src/ui/block_element.dart' show containBlockErrors;
-import 'src/ui/planning_embedding.dart' show plannerPlanning;
 import 'src/ui/terminal_diagnosis.dart';
 import 'src/ui/theme.dart';
 import 'src/ui/walk_texts.dart';
@@ -158,11 +155,9 @@ Future<PoreloApp> _compose() async {
   final notifications = Notifications(DesktopNotifier(), settings)..watchOperations(operations, open: (_) {});
   await notifications.load();
   final organizationSource = PoreloOrganizationSource();
-  final planner = LocalPlanner.of(machines, logLevel: settings.logLevel, service: PlannerService.here());
   // What ran is dropped for its age only once the person's settings say how long it is kept.
   unawaited(machines.untilLocalLimitsAsked().then((_) => operations.forgetOld()));
-  // One watch of the ending signals: the tunnels and the forwards go at once, then the window exits; the planner is
-  // the account's and outlives it.
+  // One watch of the ending signals: the tunnels and the forwards go at once, then the window exits.
   letGoOnSignals(endingSignals(), letGo: [machines.letGoOfTheTunnels, letGoOfTheForwards], exit: exit);
   final app = PoreloApp(
     settingsDropped: settingsDropped,
@@ -196,7 +191,6 @@ Future<PoreloApp> _compose() async {
     // Reads the organization on every refresh, so only for a person whose role can use it.
     hostAccess: _hostAccess(organizationSource),
     identity: IdentityModel(Identity()),
-    planning: plannerPlanning(planner, machines),
     blocks: blocks,
     // A development build started with PORELO_WALK=<folder>; a release build never has one.
     walk: _walk(),
@@ -205,7 +199,6 @@ Future<PoreloApp> _compose() async {
   // Deliberately after the first frame: the window opens and says it is connecting, rather
   // than staying blank until a socket answers or does not. Every machine at once, because a
   // clearance prompt has a deadline and one nobody is connected to expires unseen.
-  WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(planner.reach()));
   WidgetsBinding.instance.addPostFrameCallback(
     (_) => unawaited(
       machines.load().then((_) async {

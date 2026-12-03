@@ -11,7 +11,7 @@ abstract final class BuildsSaid {
   /// stands out, and the commit, the jobs and the age under it: the build is a step that matters, and
   /// the jobs are only extra.
   ///
-  /// A task that writes no code ([writesCode] false: a planned stage that reads or hands back a result) has no build
+  /// A task that writes no code ([writesCode] false: one that reads or hands back a result) has no build
   /// line until it has pushed, so it never reads as a build that has not run.
   static BuildLine? onTheTile(Task task, {DateTime? now, bool writesCode = true}) {
     final reader = task.buildReader;

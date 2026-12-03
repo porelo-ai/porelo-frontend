@@ -5,6 +5,7 @@ import 'package:porelo_block/porelo_block.dart';
 import 'package:porelo_block/testing.dart';
 import 'package:porelo_frontend/src/app/notifications.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
+import 'package:porelo_frontend/src/app/window_blocks.dart';
 
 import '../features/support/world.dart';
 
@@ -258,11 +259,13 @@ void main() {
   testWidgets('more panels than the window takes are cut, said, and never said to be all', (tester) async {
     await start(tester);
     final before = count(tester);
-    block.panels.value = [for (var n = 0; n < 130; n++) panel('$n', builder: (_) => const SizedBox.shrink())];
+    block.panels.value = [
+      for (var n = 0; n < blockMost + 30; n++) panel('$n', builder: (_) => const SizedBox.shrink()),
+    ];
     await World.settle(tester);
-    expect(count(tester), before + 100);
+    expect(count(tester), before + blockMost);
     expect(subtitle(tester), contains('Block one'));
-    expect(World.blockLog.join(), contains('130'));
+    expect(World.blockLog.join(), contains('${blockMost + 30}'));
   });
 
   // Harm: a search hides what it should find, or one block's fault empties the page.

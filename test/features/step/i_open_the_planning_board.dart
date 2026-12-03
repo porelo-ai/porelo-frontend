@@ -5,10 +5,10 @@ import '../support/world.dart';
 
 /// Usage: I open the planning board
 Future<void> iOpenThePlanningBoard(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key('rail planning')));
+  await tester.tap(World.planningRow());
   await World.settle(tester);
   // The page's explanation stands open the first time; the board is worked once it is read and closed.
-  final fold = find.byKey(const ValueKey<String>('explanation-fold planning'));
+  final fold = find.byKey(const ValueKey<String>('explanation-fold block planning'));
   if (fold.evaluate().isNotEmpty) {
     await tester.tap(fold);
     await World.settle(tester);

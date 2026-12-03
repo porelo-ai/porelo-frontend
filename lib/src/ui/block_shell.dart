@@ -82,6 +82,39 @@ class BlockShell {
         if (entry.startsOpen) ShellPlace.blockKey(row.block, row.machine, entry.place),
   ];
 
+  /// The place whose row stands for [place]: itself where it has a row, else the nearest place above it that has one.
+  ShellPlace rowPlace(ShellPlace place) {
+    if (place.section != Section.block) return place;
+    final known = {
+      for (final row in rows)
+        for (final entry in row.entries) ShellPlace.blockKey(row.block, row.machine, entry.place),
+    };
+    ShellPlace? at = place;
+    for (var steps = 0; at != null && steps < 10; steps++) {
+      if (known.contains(at.key)) return at;
+      at = above(at);
+    }
+    return place;
+  }
+
+  /// The keys of the rows the row of [place] stands under, the outermost first; null while no row is of that place.
+  List<String>? rowsAbove(ShellPlace place) {
+    for (final row in rows) {
+      if (row.block != place.block || row.machine != place.blockPlace?.machine) continue;
+      var at = row.entries.where((entry) => entry.place == place.blockPlace?.place).firstOrNull;
+      if (at == null) continue;
+      final seen = <String>{};
+      final keys = <String>[];
+      while (at != null && seen.add(at.id)) {
+        final parent = at.parent;
+        at = parent == null ? null : row.entries.where((entry) => entry.id == parent).firstOrNull;
+        if (at != null) keys.insert(0, ShellPlace.blockKey(row.block, row.machine, at.place));
+      }
+      return keys;
+    }
+    return null;
+  }
+
   /// The counts beside Needs you.
   List<(String, BlockBadge)> get badges => [
     for (final block in _blocks.all)
@@ -108,6 +141,9 @@ class BlockShell {
   Block? _named(ShellPlace place) =>
       place.block == null || place.blockPlace == null ? null : _blocks.named(place.block!);
 
+  /// Carries a page's words across a block's own pages, so they stay as open as the person left them.
+  final _noteKeys = <String, GlobalKey>{};
+
   /// The page at [place].
   Widget page(ShellPlace place) {
     final block = _named(place);
@@ -125,6 +161,7 @@ class BlockShell {
           note: help.isEmpty
               ? const SizedBox.shrink()
               : PageExplanation(
+                  key: _noteKeys.putIfAbsent(block.id, GlobalKey.new),
                   id: id,
                   settings: _settings,
                   parts: [for (final each in help) (title: each.title, words: each.words)],
@@ -147,25 +184,31 @@ class BlockShell {
   List<Command> get commands => [
     for (final block in _blocks.all)
       for (final machine in _places)
-        for (final command in _blocks.atMost(
-          block,
-          'commands',
-          _blocks.ask(block, 'commands', const <BlockCommand>[], () => block.commands(machine)),
-          blockMost,
-        ))
-          Command(
-            id: 'block ${block.id} ${machine ?? ''} ${command.id}',
-            label: _blocks.text(block, 'a command', command.label),
-            group: _blocks.text(block, 'name', _blocks.ask(block, 'name', block.id, () => block.name)),
-            home: Home.openedView,
-            unavailable: command.unavailable,
-            run: () => unawaited(_blocks.askLater(block, 'command ${command.id}', null, command.run)),
-          ),
+        if (_blocks.text(block, 'name', _blocks.ask(block, 'name', block.id, () => block.name)) case final name)
+          for (final command in _blocks.atMost(
+            block,
+            'commands',
+            _blocks.ask(block, 'commands', const <BlockCommand>[], () => block.commands(machine)),
+            blockCommandsMost,
+          ))
+            Command(
+              id: 'block ${block.id} ${machine ?? ''} ${command.id}',
+              label: _blocks.text(block, 'a command', command.label),
+              group: name,
+              home: Home.openedView,
+              unavailable: command.unavailable,
+              run: () => unawaited(_blocks.askLater(block, 'command ${command.id}', null, command.run)),
+            ),
   ];
+
+  /// Told when what a block says of itself changes, its log files among it.
+  late final aboutChanges = Listenable.merge([
+    for (final block in _blocks.all) _blocks.listen(block, 'about', () => block.about),
+  ]);
 
   /// What each block says in About, drawn anew as it changes.
   Widget get about => ListenableBuilder(
-    listenable: Listenable.merge([for (final block in _blocks.all) _blocks.listen(block, 'about', () => block.about)]),
+    listenable: aboutChanges,
     builder: (context, _) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -292,8 +335,23 @@ Future<bool> showBlockWizard(
       false;
 }
 
+/// Whether this computer's vault stands open once [unlock] ended: never from its end alone, only as [open] answers.
+Future<bool> openedVaultHere(Future<void> Function() unlock, Future<bool> Function() open) async {
+  try {
+    await unlock();
+  } on Object catch (error) {
+    windowLog.warn('This computer\'s vault was not opened for a building block: $error');
+    return false;
+  }
+  return open();
+}
+
 /// The agents [machine] offers a start, each with the models its provider lists there.
-Future<BlockAgents> blockAgentsOn(FleetBackend backend, Machine machine) async {
+Future<BlockAgents> blockAgentsOn(
+  FleetBackend backend,
+  Machine machine, {
+  Duration modelsWait = const Duration(seconds: 10),
+}) async {
   final AgentsOnTheMachine listed;
   try {
     listed = await backend.agentsOn();
@@ -302,7 +360,7 @@ Future<BlockAgents> blockAgentsOn(FleetBackend backend, Machine machine) async {
   } on FeatureNotSupported catch (error) {
     throw BlockRefusal('FeatureNotSupported', '$error', notOffered: true);
   }
-  final wait = serviceWait(const Duration(seconds: 10), machine: machine.name);
+  final wait = serviceWait(modelsWait, machine: machine.name);
   final agents = await Future.wait([
     for (final agent in listed.agents) _blockAgent(backend, agent, machine.name, wait),
   ]);

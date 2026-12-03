@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:porelo_block/porelo_block.dart';
-import 'package:porelo_planning/porelo_planning.dart' show PlanningView;
 
 import '../app/fleet_model.dart' show Reachability, noProjectYet;
 import '../app/machines.dart';
@@ -52,11 +51,7 @@ class ShellRail extends StatefulWidget {
     required this.section,
     required this.running,
     this.work,
-    this.planningCounted = true,
     required this.needing,
-    this.reviewing,
-    this.onReviewing,
-    this.openWork,
     this.blocks = const [],
     this.badges = const [],
     this.onBadge,
@@ -114,19 +109,6 @@ class ShellRail extends StatefulWidget {
   /// The watched machines whose own forges are not known, so the machines' count is not the whole of it.
   final List<String> machinesNotRead;
 
-  /// The issues waiting for the person's review over every project the planner serves, shown as a count of its own
-  /// beside Needs you; null while no board has said, or where no planner is reached, and then not shown.
-  final int? reviewing;
-
-  /// Opens the planning board, from the review count beside Needs you.
-  final VoidCallback? onReviewing;
-
-  /// The issues left to build over every project the planner serves, on *Open work*; null while no board has said.
-  final int? openWork;
-
-  /// Whether Planning shows a count at all: not where the window reaches no planner, as no count is ever coming.
-  final bool planningCounted;
-
   /// The rows of the building blocks, drawn as they stand and never read.
   final List<RailBlock> blocks;
 
@@ -173,7 +155,6 @@ class _TreeRow {
     this.badge = false,
     this.words,
     this.state,
-    this.rowId,
     this.parentId,
   });
   final ShellPlace place;
@@ -181,11 +162,8 @@ class _TreeRow {
   /// The row Left moves to, where it is not the last of the place's ancestors.
   final String? parentId;
 
-  /// The row's own identity, where two rows lead to places of one key.
-  final String? rowId;
-
-  /// The row's identity in the tree: its place's, unless [rowId] names it.
-  String get id => rowId ?? place.key;
+  /// The row's identity in the tree: its place's.
+  String get id => place.key;
   final String label;
   final int depth;
   final bool branch, badge;
@@ -228,35 +206,6 @@ class _ShellRailState extends State<ShellRail> {
       count: widget.needing,
       badge: true,
     ),
-    _TreeRow(
-      const ShellPlace(Section.planning),
-      'Planning',
-      branch: true,
-      icon: Icons.view_kanban_outlined,
-      selectedIcon: Icons.view_kanban,
-    ),
-    if (widget.foldedOpen.contains('planning'))
-      for (final view in PlanningView.values) ...[
-        _TreeRow(
-          ShellPlace(
-            Section.planning,
-            project: _planning?.project,
-            planningSource: _planning?.planningSource,
-            planningView: view,
-          ),
-          switch (view) {
-            PlanningView.board => 'Board',
-            PlanningView.openWork => 'Open work',
-          },
-          rowId: _planningViewId(view),
-          parentId: 'planning',
-          depth: 1,
-          count: view == PlanningView.openWork ? widget.openWork : null,
-          countKey: view == PlanningView.openWork && widget.planningCounted ? 'rail-open-work-count' : null,
-        ),
-        if (_planning case final place? when place.story != null && place.planningView == view)
-          _TreeRow(_storyOf(place), '› ${place.story}', depth: 2),
-      ],
     for (final each in widget.blocks)
       if (each.machine == null) ..._blockRows(each, 0),
     _TreeRow(
@@ -363,28 +312,28 @@ class _ShellRailState extends State<ShellRail> {
     }
   }
 
-  String get selected => switch (_planning) {
-    // Folded, the view and story rows are not there, and Planning stands for them.
-    _? when !widget.foldedOpen.contains('planning') => 'planning',
-    final place? when place.story != null => _storyOf(place).key,
-    final place? => _planningViewId(place.planningView),
-    null => widget.place?.key ?? widget.section.name,
-  };
+  /// The key of the row [build] drew as selected.
+  String get selected => _selected ?? _selectedIn(rows);
+  String? _selected;
 
-  /// The chosen place where it is one of planning's.
-  ShellPlace? get _planning => widget.place?.section == Section.planning ? widget.place : null;
-
-  /// The story a planning place shows, without the issue opened under it: the row that leads back to the story.
-  static ShellPlace _storyOf(ShellPlace place) => ShellPlace(
-    Section.planning,
-    project: place.project,
-    planningSource: place.planningSource,
-    story: place.story,
-    planningView: place.planningView,
-    planningFilter: place.planningFilter,
-  );
-
-  static String _planningViewId(PlanningView view) => 'planning-${view.name}';
+  String _selectedIn(List<_TreeRow> entries) {
+    final place = widget.place;
+    if (place == null) return widget.section.name;
+    if (place.section != Section.block) return place.key;
+    for (final of in widget.blocks) {
+      if (of.block != place.block || of.machine != place.blockPlace?.machine) continue;
+      // Folded away, its row is not there, and the innermost row it stands under that is shown stands for it.
+      var at = of.entries.where((entry) => entry.place == place.blockPlace?.place).firstOrNull;
+      final seen = <String>{};
+      while (at != null && seen.add(at.id)) {
+        final key = ShellPlace.blockKey(of.block, of.machine, at.place);
+        if (entries.any((row) => row.id == key)) return key;
+        final parent = at.parent;
+        at = parent == null ? null : of.entries.where((entry) => entry.id == parent).firstOrNull;
+      }
+    }
+    return place.key;
+  }
 
   void _scrollTo(String key) => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!mounted) return;
@@ -433,6 +382,8 @@ class _ShellRailState extends State<ShellRail> {
   @override
   Widget build(BuildContext context) {
     final entries = rows;
+    final selected = _selectedIn(entries);
+    _selected = selected;
     if (_revealed != selected || !_sameFolds(widget.foldedOpen)) {
       final chosen = entries.indexWhere((row) => row.id == selected);
       if (_revealed != selected && chosen >= 0) _cursor = chosen;
@@ -645,11 +596,6 @@ class _ShellRailState extends State<ShellRail> {
                           onPressed: () => widget.onBadge?.call(block, badge),
                         ),
                       ),
-                    if (widget.reviewing case final reviewing?)
-                      Padding(
-                        padding: const EdgeInsets.only(left: Space.tight),
-                        child: _ReviewCount(reviewing, onPressed: widget.onReviewing),
-                      ),
                   ],
                   if (row.branch)
                     ExcludeFocus(
@@ -703,54 +649,6 @@ class _ShellRailState extends State<ShellRail> {
   void dispose() {
     _focus.dispose();
     super.dispose();
-  }
-}
-
-/// The issues waiting for the person's review, beside Needs you's badge and apart from it, so neither hides the other;
-/// pressing it opens the planning board.
-class _ReviewCount extends StatelessWidget {
-  const _ReviewCount(this.count, {this.onPressed});
-
-  final int count;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final words = count == 1 ? '1 story waits for your review' : '$count stories wait for your review';
-    return Tooltip(
-      message: words,
-      child: Semantics(
-        button: true,
-        label: words,
-        excludeSemantics: true,
-        child: InkWell(
-          key: const Key('rail-review-count'),
-          customBorder: const StadiumBorder(),
-          onTap: onPressed,
-          child: Container(
-            constraints: const BoxConstraints(minWidth: Sizes.touchTarget, minHeight: Sizes.touchTarget),
-            alignment: Alignment.center,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: Space.small, vertical: Space.tight),
-              decoration: ShapeDecoration(shape: const StadiumBorder(), color: theme.colorScheme.tertiaryContainer),
-              // The board's mark for review, so the count reads as reviews and not as what Needs you counts.
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.visibility_outlined, size: Sizes.mark, color: theme.colorScheme.onTertiaryContainer),
-                  const SizedBox(width: Space.tight),
-                  Text(
-                    count > 999 ? '999+' : '$count',
-                    style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onTertiaryContainer),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }
 

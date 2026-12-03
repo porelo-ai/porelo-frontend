@@ -201,12 +201,14 @@ Feature: Planning moves are saved at once
         Then the planning window close is canceled
         And planning story {'ST293'} is being saved
 
-    # Harm: window close stacks a second planning question over a pending navigation question.
-    Scenario: Window close keeps one existing planning question
+    # Harm: a page that asks holds the window open for ever, or closing over its question loses it.
+    Scenario: Window close over a planning question asks whether to close anyway
         Given the planning move reply is held
         When I drag planning story {'ST293'} to {'Backlog'}
         And I try to leave planning moves
         And I ask to close it
+        Then the window asks whether to close anyway
+        When I stay in the window
         Then planning asks to wait for the save
         When I keep editing planning moves
         Then the planning page is shown

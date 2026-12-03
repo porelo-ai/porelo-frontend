@@ -92,20 +92,6 @@ import 'central_release_view.dart';
 import 'clearing_view.dart';
 import '../app/settings.dart';
 import '../app/shell_model.dart';
-import '../app/planner.dart'
-    show
-        ForgetsProjects,
-        NamesItsLog,
-        OffersThePlannerService,
-        PlanningReach,
-        StartedItsPlanner,
-        StartsWhenAsked,
-        TakesTheLogLevel,
-        plannedProjects,
-        plannerServiceStartWords;
-import '../app/planner_service.dart';
-import '../app/planner_build.dart';
-import 'discussion_start_dialog.dart';
 
 import 'package:porelo_block/porelo_block.dart' show BlockAgents, BlockRefusal, BlockTask, BlockWizardStep;
 
@@ -115,23 +101,8 @@ import '../app/block_panels.dart';
 import '../app/block_tasks.dart';
 import '../app/block_window.dart';
 import 'block_shell.dart';
-import 'planning_embedding.dart';
-import 'planning_wizards.dart';
 
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_planning/porelo_planning.dart'
-    show
-        PlanningBoard,
-        PlanningFilter,
-        PlanningView,
-        PlanningBoards,
-        PlanningScreen,
-        PlanningSource,
-        PlanningTaskOrder,
-        PlanningTaskStarted,
-        confirmPlanningLeave,
-        planningFailureWords,
-        planningStoryReviewState;
 import 'package:porelo_host/porelo_host.dart'
     show
         CentralToken,
@@ -223,8 +194,8 @@ import 'host_give_up_view.dart';
 import 'image_settings_view.dart';
 import '../wire/limit_factors.dart';
 
-/// What a local project's planning directory is chosen with: the desktop's folder dialog, stood in for in tests.
-PickAFolder pickAPlanningDirectory = pickFolderWithTheDesktop;
+/// What a building block's directory is chosen with: the desktop's folder dialog, stood in for in tests.
+PickAFolder pickABlocksDirectory = pickFolderWithTheDesktop;
 
 /// The one window: a rail saying where you are, and that place beside it.
 ///
@@ -270,7 +241,6 @@ class Shell extends StatefulWidget {
     required this.backups,
     required this.narrowing,
     required this.held,
-    this.planning,
     this.blocks,
     this.walk,
     super.key,
@@ -389,9 +359,6 @@ class Shell extends StatefulWidget {
   /// What the work being looked at holds that never reached the gate.
   final WorkHeld held;
 
-  /// Where the planning place reads its boards and starts story work, absent where nothing serves planning.
-  final EmbeddedPlanning? planning;
-
   /// The building blocks compiled in, absent in a window built without any.
   final BlockWindow? blocks;
 
@@ -402,8 +369,6 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   /// Fetches a waiting push into a clone of this computer, and keeps the folder per repository.
   late final FetchHere _fetchingHere = FetchHere(run: widget.runGitHere);
-
-  final _planningWordsKey = GlobalKey(debugLabel: 'explanation planning');
 
   /// The settings menu's button, which the menu leads the arrow keys from, and gives the keyboard back to once closed.
   final _optionsFocus = FocusNode(debugLabel: 'options-menu');
@@ -572,7 +537,7 @@ class _ShellState extends State<Shell> {
   /// start**, only the sign-in.
   final _signInsAfterAFailedStart = <String, SigningIn>{};
 
-  /// The sign-ins a planned start was refused for, offered under *Needs you* until the machine says signed in.
+  /// The sign-ins a start was refused for, offered under *Needs you* until the machine says signed in.
   final _signInsNeeded = SignInsNeeded();
 
   /// What waits on the end of a start to offer its sign-in, by operation: taken off when the window goes.
@@ -623,6 +588,8 @@ class _ShellState extends State<Shell> {
     widget.shell.beforeNavigation = _beforeNavigation;
     widget.blocks?.frame = _ShellBlockFrame(this);
     _blockRowsChanged = _blocks?.railChanges?..addListener(_openBlockRows);
+    if (_blocks != null) widget.shell.addListener(_revealTheBlocksRow);
+    _blocks?.aboutChanges.addListener(_blocksSaid);
     // Not while this frame is built: whoever follows the model may stand above it.
     WidgetsBinding.instance.addPostFrameCallback((_) => _openBlockRows());
     widget.shell.blockAbove = (place) => _blocks?.above(place);
@@ -632,14 +599,6 @@ class _ShellState extends State<Shell> {
     widget.machines.addListener(_machineChanged);
     widget.machines.addListener(_forgeRecords.look);
     _forges.addListener(_forgeRecords.look);
-    _plannersLog = _plannersLogNow;
-    _plannersLevel = _plannersLevelNow;
-    if (widget.planning?.client case final Listenable planner) {
-      planner.addListener(_plannersLogChanged);
-      planner.addListener(_plannerStartChanged);
-    }
-    // A planner the window started before this frame drew is a start too; said once it has drawn.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _plannerStartChanged());
     final source = widget.organizationSource;
     if (source is PoreloOrganizationSource) {
       source.prepareForgeWrite = (repository) =>
@@ -685,19 +644,8 @@ class _ShellState extends State<Shell> {
       ..blockPanels = _blockPanels
       ..blockTasks = _blockTasks
       ..hostRuns = _hostRuns
-      ..planning = _planning
       ..signInsNeeded = _signInsNeeded
       ..addListener(_storeMissingForgeTokens);
-    if (widget.planning?.reports case final reports?) {
-      reports.onProblem = _planningReportProblem;
-      reports.onFollowUps = _storyWorkStarted;
-    }
-    widget.planning?.starts
-      ?..chooseDiscussion = _chooseDiscussion
-      ..onDiscussionStarted = _discussionStarted
-      ..onSignInNeeded = _offerTheSignInAStartNeeded
-      ..operations = widget.operations
-      ..openOperation = _openAPlannedStart;
     _homeservers = HomeserverForwards(widget.settings);
     // One that cannot be raised is said under Needs you; the project's page says the address.
     _attention.homeservers = _homeservers;
@@ -711,12 +659,10 @@ class _ShellState extends State<Shell> {
       if (change == OrganizationChange.createOrganization && input['address'] != null) {
         unawaited(_forges.enterForgeOf(input['address']!));
       }
-      // A project the organization no longer has is planned nowhere.
+      // A project the organization no longer has is nowhere in a block either.
       if (change == OrganizationChange.removeProject && input['project'] != null) {
-        unawaited(_plannerForgets(input['project']!));
-        for (final machine in widget.machines.all) {
-          unawaited(_blocksForget(machine, input['project']!));
-        }
+        widget.blocks?.projectGone(input['project']!);
+        unawaited(_blocksForget(widget.machines.current, input['project']!));
       }
     };
     _homeservers.addListener(_homeserversChanged);
@@ -759,95 +705,15 @@ class _ShellState extends State<Shell> {
   String? _treeTool;
   Machine? _observedMachine;
 
-  /// The boards of the planning the window was given, absent where nothing serves planning: then the planning place
-  /// says so, and nothing else in the window asks after planning.
-  ///
-  /// Each board holds how a start and a stop reach the window, so a row in Needs you can start its work again or stop
-  /// it before the planning screen was ever shown, and leaves out of its cards and its Needs you what was marked seen
-  /// there.
-  late final _planning = switch (widget.planning) {
-    final planning? => PlanningBoards(
-      planning.client,
-      startTask: planning.startTask,
-      startOffered: planning.startOffered,
-      agents: _planningAgents!,
-      wizards: const WindowPlanningWizards(),
-      seen: _attention.seen,
-      taskChanges: _planningTaskChanges,
-    ),
-    null => null,
-  };
-
-  /// How the planning's tasks are opened, shown as started and stopped through the window, the same for the boards and
-  /// the planning screen.
-  late final _planningTaskChanges = WindowTaskChanges(
-    whyNot: _planningTaskUnavailable,
-    opening: _openPlanningTask,
-    onStarted: _storyWorkStarted,
-    onStop: _storyWorkStopped,
-  );
-
-  /// The agents a start of planning work may choose, the same for the boards and the planning screen.
-  late final _planningAgents = switch (widget.planning) {
-    final planning? => MachinePlanningAgents(
-      widget.machines,
-      planning.client,
-      project: () => widget.shell.place.project,
-    ),
-    null => null,
-  };
-  late final _planningHost = ShellPlanningHost(
-    widget.shell,
-    needsYou: () => widget.shell.goTo(Section.attention),
-    handOn: (origin) async {
-      if (!mounted) throw const OrganizationRefused('The window was closed before the token was handed on.');
-      await prepareForgeForPlanning(context, origin, _forges, open: widget.sessions.openTerminal);
-    },
-    unlock: () async {
-      if (!mounted) throw StateError('The window was closed before the vault was opened.');
-      await _unlockMachine(Machine.local());
-    },
-  );
-
-  /// Start's form for a discussion the planner ordered, on [machine]: the person's agent and model, or null.
-  Future<DiscussionChoice?> _chooseDiscussion(Machine machine, String project, PlanningTaskOrder task) async {
-    if (!mounted) return null;
-    final fleet = widget.machines.watching(machine);
-    if (fleet == null) {
-      _notWatchedYet(machine);
-      return null;
-    }
-    return showDialog<DiscussionChoice>(
-      context: context,
-      builder: (_) => DiscussionStartDialog(
-        machine: machine.name,
-        project: project,
-        task: task,
-        agents: fleet.backend.agentsOn,
-        whyNot: fleet.backend.whyNoDiscussion,
-      ),
-    );
-  }
-
-  /// Opens the operation of a start pressed on the planning screen, as a start from the start form opens its own.
-  void _openAPlannedStart(String id) {
-    if (!mounted) return;
-    _plannedStarts.add(id);
-    widget.shell.openOperation(id);
-  }
-
-  /// The operations of starts pressed on the planning screen, which *Planning* shows over its page.
-  final _plannedStarts = <String>{};
-
-  /// The planning screen, with the operation of a start pressed there over it while that is open. The screen stays
-  /// built beneath, so a dialog it opened, such as *Start work*, goes on waiting on its start.
-  Widget _planningWithItsStart() {
-    final page = _planningPage();
-    final start = switch (widget.shell.opened) {
-      OperationOpened(:final id) when _plannedStarts.contains(id) => _opened(),
-      _ => null,
-    };
-    return _beneath(start, page);
+  /// A start on [machine] refused because [agent] is not signed in there: its sign-in is offered under
+  /// *Needs you*, asked of the machine as after a failed start, until the machine says it is signed in.
+  bool _offerTheSignInAStartNeeded(Machine machine, FleetBackend on, String agent, String label) {
+    if (!mounted || !widget.machines.all.contains(machine)) return false;
+    return _signInsNeeded.need(machine.name, agent, () {
+      final signIn = _signInOn(SigningIn(), machine);
+      unawaited(signIn.ask(on, agent: agent, label: label));
+      return signIn;
+    });
   }
 
   /// [page] staying built beneath [start], where one is open.
@@ -868,31 +734,6 @@ class _ShellState extends State<Shell> {
       ],
     );
   }
-
-  /// A planned start on [machine] refused because [agent] is not signed in there: its sign-in is offered under
-  /// *Needs you*, asked of the machine as after a failed start, until the machine says it is signed in.
-  bool _offerTheSignInAStartNeeded(Machine machine, FleetBackend on, String agent, String label) {
-    if (!mounted || !widget.machines.all.contains(machine)) return false;
-    return _signInsNeeded.need(machine.name, agent, () {
-      final signIn = _signInOn(SigningIn(), machine);
-      unawaited(signIn.ask(on, agent: agent, label: label));
-      return signIn;
-    });
-  }
-
-  /// A discussion the person started is shown at once: its session open under *Running*, as a task started by hand.
-  void _discussionStarted(Machine machine, Task task) {
-    if (!mounted || !widget.machines.all.contains(machine)) return;
-    _workView.rememberStarted(machine.name, [task], observed: widget.machines.watching(machine)?.tasks ?? const []);
-    _workView.showNewTerminal(machine.name, task);
-    _openSession(task, on: machine);
-  }
-
-  /// The watched machine that provides [source], if one still is.
-  Machine? _planningMachine(PlanningSource source, {String? project}) => switch (widget.planning) {
-    final planning? => planningMachineOf(widget.machines, planning.client, source, project: project),
-    null => null,
-  };
 
   void _machineChanged() {
     _dropForgottenTools();
@@ -1039,12 +880,7 @@ class _ShellState extends State<Shell> {
         setState(() => _organizationPageRefresh++);
       },
       askForgeRecordsAgain: _forgeRecords.askAgain,
-      reachPlanning: () {
-        if (widget.planning?.client case final PlanningReach planning when planning.notReached != null) {
-          unawaited(planning.reach());
-        }
-        unawaited(_blocks?.refresh());
-      },
+      readBlocks: () => unawaited(_blocks?.refresh()),
       readIdentitiesHere: () => unawaited(_hostRuns.readIdentitiesHere()),
       readHostAccessAgain: () async => widget.hostAccess?.readAgain(),
       actedOn: () => _fleet,
@@ -1075,10 +911,35 @@ class _ShellState extends State<Shell> {
     widget.shell.goTo(Section.attention);
   }
 
+  void _blocksSaid() {
+    if (mounted) setState(() {});
+  }
+
   Listenable? _blockRowsChanged;
 
   void _openBlockRows() {
-    if (mounted) widget.shell.openAtStart(_blocks?.openAtStart ?? const []);
+    if (!mounted) return;
+    widget.shell.openAtStart(_blocks?.openAtStart ?? const []);
+    _revealTheBlocksRow();
+  }
+
+  /// The block's place whose row was unfolded last.
+  String? _revealedBlockPlace;
+
+  /// Unfolds what the row of a block's place newly opened stands under, once it has a row; the fold the person makes
+  /// while there then stands.
+  void _revealTheBlocksRow() {
+    final place = widget.shell.place;
+    if (place.section != Section.block) {
+      _revealedBlockPlace = null;
+      return;
+    }
+    if (_revealedBlockPlace == place.key) return;
+    final blocks = _blocks;
+    final above = blocks?.rowsAbove(blocks.rowPlace(place));
+    if (above == null) return;
+    _revealedBlockPlace = place.key;
+    widget.shell.unfold(above);
   }
 
   late final _blocks = switch (widget.blocks) {
@@ -1103,7 +964,7 @@ class _ShellState extends State<Shell> {
       unawaited(_askTheBlock(blocks, here, resume));
       return false;
     }
-    return _beforePlanningNavigation(destination, resume);
+    return true;
   }
 
   Future<void> _askTheBlock(BlockShell blocks, ShellPlace here, VoidCallback resume) async {
@@ -1169,48 +1030,9 @@ class _ShellState extends State<Shell> {
     }
   }
 
-  bool _planningLeaveApproved = false;
-  bool _planningLeaveAsked = false;
-
-  bool _beforePlanningNavigation(Section destination, VoidCallback resume) {
-    if (_planningLeaveApproved ||
-        widget.shell.section != Section.planning ||
-        destination == Section.planning ||
-        !(_planning?.hasPendingMoves ?? false)) {
-      return true;
-    }
-    if (_planningLeaveAsked) return false;
-    _planningLeaveAsked = true;
-    unawaited(() async {
-      try {
-        if (await confirmPlanningLeave(context, _planning!.pendingBoards) && mounted) {
-          _planningLeaveApproved = true;
-          try {
-            resume();
-          } finally {
-            _planningLeaveApproved = false;
-          }
-        }
-      } finally {
-        _planningLeaveAsked = false;
-      }
-    }());
-    return false;
-  }
-
   /// Stops setup still renting, preserves remote work, and releases this window's forwards.
   Future<AppExitResponse> _letGo() async {
-    if (_planningLeaveAsked) return AppExitResponse.cancel;
     final leaves = await WindowLeaving(widget.machines).letGo(
-      confirmPlanning: () async {
-        _planningLeaveAsked = true;
-        try {
-          final planning = _planning;
-          return planning == null || await confirmPlanningLeave(context, planning.pendingBoards, quitting: true);
-        } finally {
-          _planningLeaveAsked = false;
-        }
-      },
       confirmBlocks: _confirmBlocks,
       confirmQuit: (running, waiting) => confirmQuit(
         context,
@@ -1255,17 +1077,14 @@ class _ShellState extends State<Shell> {
         : null;
   }
 
-  List<Command> _commands() {
+  /// The commands; those of blocks, of which there may be thousands, only where [ofBlocks] asks.
+  List<Command> _commands({bool ofBlocks = false}) {
     final machine = _machinePlaceOwner;
     final scoped = <String, Command>{
       if (machine != null)
         for (final command in [..._machineMenu(on: machine), _machinePanic(machine)]) command.id: command,
     };
-    final all = [
-      ..._unscopedCommands(),
-      if (_planning case final planning?) ...planningCommands(planning, _planningHost),
-      ...?_blocks?.commands,
-    ];
+    final all = [..._unscopedCommands(), if (ofBlocks) ...?_blocks?.commands];
     final ids = all.map((command) => command.id).toSet();
     return [
       for (final command in all) scoped[command.id] ?? _commandForItem(command).unless(_itemScopeProblem(command)),
@@ -1343,15 +1162,12 @@ class _ShellState extends State<Shell> {
         ),
       ...logCommands(
         windowsLog: windowLogFile(desk),
-        plannersLog: _plannersLog,
         open: (what, path) => unawaited(_openTheLog(what, path)),
         level: widget.settings.logLevel.value,
         choose: (level) {
           unawaited(widget.settings.setLogLevel(level));
           unawaited(_tellTheBlocksLevel(level));
         },
-        plannersLevel: _plannersLevel?.level,
-        plannersProblem: _plannersLevel?.problem,
       ),
     ],
     fleet: _fleet,
@@ -1435,60 +1251,20 @@ class _ShellState extends State<Shell> {
     makeTheVault: _canMakeHere ? () => unawaited(_makeTheVault()) : null,
   );
 
-  /// The planner's log as the planner names it now, which Options shows.
-  String? get _plannersLogNow => switch (widget.planning?.client) {
-    final NamesItsLog planner => planner.log,
-    _ => null,
-  };
-
-  String? _plannersLog;
-
-  /// The level the planner's log is at, as it answered the window's, and why it did not take it.
-  ({LogLevel? level, String? problem})? get _plannersLevelNow => switch (widget.planning?.client) {
-    final TakesTheLogLevel planner => (level: planner.plannerLevel, problem: planner.levelProblem),
-    _ => null,
-  };
-
-  ({LogLevel? level, String? problem})? _plannersLevel;
-
-  /// Builds Options anew once the planner names another log, as when it is found after the window started, or answers
-  /// another level.
-  /// The program of the planner the window started, as last seen; null while the planner that answers is not one.
-  String? _plannerStarted;
-
-  /// Opens Planning's info once for each start of a planner by the window, where it says so: a person who saw the
-  /// info before learns that the planner answering is not their own. Closed, it stays closed until the next start.
-  void _plannerStartChanged() {
-    final now = switch (widget.planning?.client) {
-      StartedItsPlanner(:final startedProgram) => startedProgram,
-      _ => null,
-    };
-    if (!mounted || now == _plannerStarted) return;
-    _plannerStarted = now;
-    if (now != null) widget.settings.setExplanationOpen('planning', open: true);
-  }
-
-  void _plannersLogChanged() {
-    final now = _plannersLogNow;
-    final level = _plannersLevelNow;
-    if (!mounted || (now == _plannersLog && level == _plannersLevel)) return;
-    setState(() {
-      _plannersLog = now;
-      _plannersLevel = level;
-    });
-  }
-
   /// Tells every block the level the person chose, and says where one keeps another.
   Future<void> _tellTheBlocksLevel(LogLevel level) async {
     for (final words in await _blocks?.chooseLevel(WindowBlockHost.levelOf(level)) ?? const <String>[]) {
-      if (mounted) _say(words);
+      if (mounted) _sayEverywhere(words);
     }
   }
 
   /// Opens a log and says what came of it where every page shows it, since not every page has a status line.
   Future<void> _openTheLog(String what, String? path) async {
     final words = await openTheLog(what, path);
-    if (!mounted) return;
+    if (mounted) _sayEverywhere(words);
+  }
+
+  void _sayEverywhere(String words) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -1942,8 +1718,6 @@ class _ShellState extends State<Shell> {
       final project = widget.deleting.project;
       _organization?.readAnswersAgain();
       await fleet.refresh();
-      // The planner keeps planning a project another watched machine still lists.
-      if (project != null && !plannedProjects(widget.machines).contains(project)) await _plannerForgets(project);
       if (project != null && on != null) await _blocksForget(on, project);
     }
   }
@@ -1952,14 +1726,6 @@ class _ShellState extends State<Shell> {
   Future<void> _blocksForget(Machine machine, String project) async {
     for (final words in await _blocks?.forget(machine.name, project) ?? const <String>[]) {
       if (mounted) _say(words, on: machine);
-    }
-  }
-
-  /// Tells the planner [project] is gone, and says in the status line what the person should know of it.
-  Future<void> _plannerForgets(String project) async {
-    if (widget.planning?.client case final ForgetsProjects planner) {
-      final said = await planner.forgetProject(project);
-      if (said != null && mounted) _say(said);
     }
   }
 
@@ -2831,12 +2597,8 @@ class _ShellState extends State<Shell> {
     );
   }
 
-  /// Says what this is, what every machine it watches runs and which planner answers the planning.
+  /// Says what this is, what every machine it watches runs and what each block says of itself.
   void _showAbout() {
-    final planner = switch (widget.planning?.client) {
-      final NamesItsBuild planner => planner.build(),
-      _ => Future<PlannerBuild?>.value(),
-    };
     showAboutDialog(
       context: context,
       applicationName: productName,
@@ -2853,13 +2615,6 @@ class _ShellState extends State<Shell> {
               null => 'not connected',
             }}',
           ),
-        FutureBuilder<PlannerBuild?>(
-          future: planner,
-          builder: (context, asked) => Text(
-            key: const Key('about-planner'),
-            asked.connectionState == ConnectionState.done ? plannerInAbout(asked.data) : 'planner: asking…',
-          ),
-        ),
         ?_blocks?.about,
       ],
     );
@@ -4501,7 +4256,7 @@ class _ShellState extends State<Shell> {
   /// Finds a command and opens its home.
   Future<void> _openFinder() async {
     final machine = _machinePlaceOwner ?? widget.machines.current;
-    final chosen = await showCommandFinder(context, _commands());
+    final chosen = await showCommandFinder(context, _commands(ofBlocks: true));
     if (chosen == null || !mounted) return;
     // Something with no single place on screen runs at once; everything else is shown where it
     // lives, so the next time it is found there.
@@ -4566,48 +4321,6 @@ class _ShellState extends State<Shell> {
     if (unfold && !widget.shell.foldedOpen.contains(place.key)) widget.shell.toggleFold(place.key);
     widget.shell.showOnItem(command);
   }
-
-  void _openPlanningTask(PlanningBoard board, String name) {
-    if (!_beforeNavigation(Section.work, () => _openPlanningTask(board, name))) return;
-    if (board.disposed) return;
-    final machine = _planningTaskMachine(board, name);
-    if (machine == null) return;
-    final fleet = widget.machines.watching(machine);
-    if (fleet == null) return _notWatchedYet(machine);
-    final task = _plannedTaskOn(fleet, board.project, name);
-    if (task == null) return;
-    widget.machines.select(machine);
-    fleet.selectProject(board.project);
-    fleet.selectTask(task.name);
-    widget.shell.goTo(Section.work);
-    _openWork();
-  }
-
-  String? _planningTaskUnavailable(PlanningBoard board, String name) {
-    final machine = _planningTaskMachine(board, name);
-    if (machine == null || board.disposed) return 'This window no longer knows the machine for $name.';
-    final fleet = widget.machines.watching(machine);
-    return fleet == null || _plannedTaskOn(fleet, board.project, name) == null
-        ? 'This window does not know task $name on ${machine.name}.'
-        : null;
-  }
-
-  /// The machine a planned task [name] of [board]'s project is looked up on: the one this window started it on, as its
-  /// kept offer names, the latest first; else the machine the board's planning stands for.
-  Machine? _planningTaskMachine(PlanningBoard board, String name) {
-    for (final kept in widget.settings.plannedOffers.reversed) {
-      if (kept.project != board.project || kept.task != name) continue;
-      if (widget.machines.all.where((machine) => machine.name == kept.machine).firstOrNull case final machine?) {
-        return machine;
-      }
-    }
-    return _planningMachine(board.backend, project: board.project);
-  }
-
-  /// The task the planner names [name] in [project] on [fleet]'s machine: by its name within the project, or by its
-  /// container where the planner names that.
-  static Task? _plannedTaskOn(FleetModel fleet, String project, String name) =>
-      fleet.tasks.where((task) => task.project == project && (task.task == name || task.name == name)).firstOrNull;
 
   void _openWork() {
     final fleet = _fleet;
@@ -4701,15 +4414,6 @@ class _ShellState extends State<Shell> {
                           child: switch (widget.shell.section) {
                             Section.work => _workArea(),
                             Section.attention => _needsYou(),
-                            // The screen draws Planning's head and a detail page's breadcrumb, with the i beside it
-                            // and the first-time words under it.
-                            Section.planning => _explained(
-                              'planning',
-                              Section.planning.label,
-                              pageWords['planning']!,
-                              _planningWithItsStart(),
-                              wordsInPage: true,
-                            ),
                             Section.block => _beneath(_opened(), _blockPage()),
                             Section.cards => _explained(
                               'cards',
@@ -4860,264 +4564,6 @@ class _ShellState extends State<Shell> {
 
   Widget _blockPage() =>
       _blocks?.page(widget.shell.place) ?? const Center(child: Text('This window has no such page.'));
-
-  /// The planning screen of the planning the window was given, or one line that none is reached, or why not yet.
-  Widget _planningPage() => switch ((widget.planning, _planning)) {
-    (final planning?, final boards?) => ListenableBuilder(
-      listenable: planning.client,
-      builder: (context, _) => switch (planning.client) {
-        PlanningReach(notReached: final words?) => _planningLine(
-          words,
-          start: switch (planning.client) {
-            final StartsWhenAsked planner when planner.startOffered => planner.startNow,
-            _ => null,
-          },
-          service: switch (planning.client) {
-            final OffersThePlannerService service => service,
-            _ => null,
-          },
-        ),
-        _ => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (planning.client case final OffersThePlannerService service)
-              if (service.restartOffered case final offered?) _plannerRestartOffer(service, offered),
-            Expanded(child: _planningScreen(planning, boards)),
-          ],
-        ),
-      },
-    ),
-    _ => _planningLine(planningNotReached),
-  };
-
-  /// The planning screen over [boards] of [planning], once its planner is reached.
-  Widget _planningScreen(EmbeddedPlanning planning, PlanningBoards boards) => PlanningScreen(
-    boards: boards,
-    host: _planningHost,
-    startTask: planning.startTask,
-    taskChanges: _planningTaskChanges,
-    agents: _planningAgents!,
-    wizards: const WindowPlanningWizards(),
-    chooseDirectory: (initial) => pickAPlanningDirectory(initialDirectory: initial),
-    pageButton: PageExplanationButton(id: 'planning', settings: widget.settings),
-    pageNote: _planningWords(
-      started: switch (planning.client) {
-        StartedItsPlanner(:final startedProgram) => startedProgram,
-        _ => null,
-      },
-    ),
-  );
-
-  /// The offer to restart the planner's service, where the planner that answers is an older build than the package
-  /// installed, as after an upgrade.
-  /// Where a restart from the window left the same build answering, the banner says so in place of offering the same
-  /// restart again.
-  Widget _plannerRestartOffer(OffersThePlannerService service, ({String running, String installed}) offered) =>
-      MaterialBanner(
-        key: const Key('planning-restart-offer'),
-        content: Text(
-          service.restartUnchanged
-              ? 'The planner service was restarted, but porelo-planner ${offered.running} still answers, not the '
-                    'package installed, ${offered.installed}: the restart did not change the running version. '
-                    '`journalctl --user -u porelo-planner` says which program the service ran.'
-              : 'The planner that answers is porelo-planner ${offered.running}; the package installed is '
-                    '${offered.installed}. Restart the planner service to run the installed one.',
-        ),
-        actions: [
-          if (service.restartUnchanged)
-            const SizedBox.shrink()
-          else
-            FilledButton(
-              key: const Key('planning-restart-service'),
-              onPressed: service.serviceBusy ? null : () => unawaited(_restartPlannerService(service)),
-              child: const Text('Restart the planner'),
-            ),
-        ],
-      );
-
-  Future<void> _restartPlannerService(OffersThePlannerService service) async {
-    final refused = await service.restartService();
-    if (!mounted || refused == null) return;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(refused)));
-  }
-
-  /// Asks the person before the planner's service is started for good, saying what then stays running and open, and
-  /// starts it on their yes; a refusal stays said in the planning place.
-  Future<void> _startPlannerService(OffersThePlannerService service) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        key: const Key('planning-service-confirm'),
-        title: const Text('Start the planner service?'),
-        content: SizedBox(
-          width: Sizes.dialog,
-          child: DialogScroll(child: Text(plannerServiceStartWords, key: const Key('planning-service-words'))),
-        ),
-        actions: [
-          TextButton(
-            key: const Key('planning-service-no'),
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Not now'),
-          ),
-          FilledButton(
-            key: const Key('planning-service-yes'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Start it and let the account linger'),
-          ),
-        ],
-      ),
-    );
-    // A start under way, or one made meanwhile from outside the window, is not asked of systemctl once more.
-    if (yes != true || !mounted || service.serviceBusy || service.serviceState is! PlannerServiceStopped) return;
-    await service.startService();
-  }
-
-  /// Opens a terminal of the window's own on this computer, in the person's shell, with [line] typed in and not run;
-  /// once it is closed, [service] looks for the planner again, which the install may have brought.
-  Future<void> _openInstallTerminal(OffersThePlannerService service, String line) async {
-    final shell = switch (Platform.environment['SHELL']) {
-      final given? when given.startsWith('/') && FileSystemEntity.isFileSync(given) => given,
-      _ => '/bin/sh',
-    };
-    await runInATerminal(
-      context,
-      key: const Key('planning-install-terminal'),
-      title: 'Install porelo-planner',
-      explanation:
-          'The install command is typed in below and not run. Read it, then press Enter to run it; sudo asks for '
-          'your password in the terminal, never here.',
-      machine: Machine.local(),
-      command: [shell],
-      open: widget.sessions.openTerminal,
-      typedIn: line,
-      showCommand: false,
-      stillWorking: 'The terminal stays open until you close it.',
-      cancel: 'Close the terminal',
-    );
-    if (mounted) await service.reach();
-  }
-
-  /// Whether the planning the window was given is reached, so its count can be said.
-  /// Opens the board filtered to the stories waiting for review: on the project shown when it has some, else on the
-  /// first project that has some, since the count covers every project and a board shows one. Stories wait as the
-  /// count takes them, in the state their workflow's last work ends in.
-  void _openReview() {
-    final planning = _planning;
-    final shown = planning?.selected;
-    // Only a live board is one the count was taken from; a stale one may still say reviews that are gone.
-    bool reviewing(PlanningBoard board) {
-      if (!board.live || board.unsupported) return false;
-      final waiting = planningStoryReviewState(board.snapshot);
-      return waiting != null && board.stories.any((story) => story.state == waiting);
-    }
-
-    final board = shown != null && reviewing(shown)
-        ? shown
-        : planning?.projects
-              .map((project) => planning.sources.where((each) => each.project == project))
-              .expand((boards) => boards.where(reviewing).take(1))
-              .firstOrNull;
-    widget.shell.choosePlace(
-      ShellPlace(
-        Section.planning,
-        project: board?.project,
-        planningSource: board == null ? null : planning?.sourceOf(board),
-        planningFilter: PlanningFilter.review,
-      ),
-    );
-  }
-
-  bool get _planningReached => switch (widget.planning?.client) {
-    null => false,
-    PlanningReach(notReached: _?) => false,
-    _ => true,
-  };
-
-  /// One line that planning is not reached, with a button that starts the planner where the person may start it.
-  /// Where no screen draws Planning's head, the window's own head over [words].
-  Widget _planningLine(String words, {Future<void> Function()? start, OffersThePlannerService? service}) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      PageHead(title: Section.planning.label, id: 'planning', settings: widget.settings),
-      _planningWords(),
-      Expanded(
-        child: _planningReason(words, start: start, service: service),
-      ),
-    ],
-  );
-
-  /// Planning's first-time words, standing under its head. The screen draws them in a different place on the board, a
-  /// detail page and its fallback, so one global key carries them across, opened and seen once.
-  ///
-  /// Where the window [started] the planner that answers, they say so: a person expecting a planner of their own finds
-  /// there that another one answers, and no lasting line stands above every page for it.
-  Widget _planningWords({String? started}) => PageExplanation(
-    key: _planningWordsKey,
-    id: 'planning',
-    settings: widget.settings,
-    parts: [
-      ...pageWords['planning']!,
-      if (started != null)
-        (title: 'Which planner answers?', words: 'No planner was serving, so the window started $started.'),
-    ],
-  );
-
-  Widget _planningReason(String words, {Future<void> Function()? start, OffersThePlannerService? service}) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(Space.loose),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            words,
-            key: const Key('planning-not-reached'),
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          if (start != null) ...[
-            const SizedBox(height: Space.loose),
-            FilledButton(
-              key: const Key('planning-start-planner'),
-              onPressed: () => unawaited(start()),
-              child: const Text('Start the planner'),
-            ),
-          ],
-          if (service != null) ...[
-            const SizedBox(height: Space.loose),
-            if (service.serviceBusy)
-              const CircularProgressIndicator(key: Key('planning-service-busy'))
-            else
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: Space.normal,
-                runSpacing: Space.normal,
-                children: [
-                  if (service.serviceState is PlannerServiceStopped)
-                    FilledButton(
-                      key: const Key('planning-start-service'),
-                      onPressed: () => unawaited(_startPlannerService(service)),
-                      child: const Text('Start the planner service'),
-                    ),
-                  if ((service.serviceState, service.installLine) case (PlannerServiceMissing(), final line?))
-                    FilledButton(
-                      key: const Key('planning-install-planner'),
-                      onPressed: () => unawaited(_openInstallTerminal(service, line)),
-                      child: const Text('Open a terminal with the install command'),
-                    ),
-                  // Beside every offer: the service may have been started, or the package installed, outside the
-                  // window.
-                  TextButton(
-                    key: const Key('planning-look-again'),
-                    onPressed: () => unawaited(service.reach()),
-                    child: const Text('Look again'),
-                  ),
-                ],
-              ),
-          ],
-        ],
-      ),
-    ),
-  );
 
   Widget _cardsPage() => switch (widget.identity) {
     final identity? => IdentityPage(model: identity),
@@ -6155,11 +5601,6 @@ class _ShellState extends State<Shell> {
             'Organization',
       Section.project =>
         '${(widget.shell.itemMachine ?? machine).name} › ${widget.shell.itemProject ?? project?.label ?? ''}',
-      // The menu row opened under Planning, so the title says which of its views is shown.
-      Section.planning => switch (widget.shell.place.planningView) {
-        PlanningView.board => 'Board',
-        PlanningView.openWork => 'Open work',
-      },
       Section.block => _blocks?.title(widget.shell.place) ?? '',
       final section => section.label,
     };
@@ -6233,10 +5674,10 @@ class _ShellState extends State<Shell> {
     );
   }
 
-  /// A log's entry by its file alone, never its folder; a planner that names none says so.
+  /// A log's entry by its file alone, never its folder.
   static String _logFileWords(Command command) {
     final at = command.label.indexOf(': ');
-    if (at < 0) return 'The planner’s log: not named yet';
+    if (at < 0) return command.label;
     final file = command.label.substring(at + 2).split(RegExp(r'[/\\]')).last;
     return file.isEmpty ? command.label : file;
   }
@@ -6270,9 +5711,8 @@ class _ShellState extends State<Shell> {
     final appearance = options.where((command) => startsWith(command, 'appearance.')).toList();
     final refresh = options.where((command) => startsWith(command, 'refresh.every/')).toList();
     final others = options.where((command) => !appearance.contains(command) && !refresh.contains(command));
-    final levels = logs.where((command) => startsWith(command, 'log.level.') && command.id != 'log.level.planner');
-    final files = logs.where((command) => command.id == 'log.window' || command.id == 'log.planner');
-    final levelNote = logs.where((command) => command.id == 'log.level.planner');
+    final levels = logs.where((command) => startsWith(command, 'log.level.'));
+    final files = logs.where((command) => command.id == 'log.window' || startsWith(command, 'log.block '));
 
     return MenuAnchor(
       menuChildren: [
@@ -6282,11 +5722,8 @@ class _ShellState extends State<Shell> {
         if (refresh.isNotEmpty)
           submenu('Refresh automatically', [for (final c in refresh) entry(c, after(c), mark: c.checked ?? false)]),
         for (final c in others) entry(c, c.label, mark: c.checked),
-        if (levels.isNotEmpty || levelNote.isNotEmpty)
-          submenu('Log level', [
-            for (final c in levels) entry(c, after(c), mark: c.checked ?? false),
-            for (final c in levelNote) MenuItemButton(key: Key(c.id), child: Text(c.label)),
-          ]),
+        if (levels.isNotEmpty)
+          submenu('Log level', [for (final c in levels) entry(c, after(c), mark: c.checked ?? false)]),
         if (files.isNotEmpty) submenu(logsGroup, [for (final c in files) entry(c, fileOf(c))]),
       ],
       // Opened from the keyboard, the arrows walk the menu from its button, never the page behind it.
@@ -6390,9 +5827,6 @@ class _ShellState extends State<Shell> {
       widget.machines,
       _hostRuns,
       _workView,
-      ?_planning,
-      ?_planning?.review,
-      ?_planning?.open,
       ?_blocks?.railChanges,
       ?_organization,
       _forgeRecords,
@@ -6407,7 +5841,7 @@ class _ShellState extends State<Shell> {
           _attention.machinesOnce.every((machine) => widget.machines.watching(machine)?.listRead ?? false);
       return ShellRail(
         section: widget.shell.section,
-        place: widget.shell.place,
+        place: _blocks?.rowPlace(widget.shell.place) ?? widget.shell.place,
         foldedOpen: widget.shell.foldedOpen,
         onFold: widget.shell.toggleFold,
         onPlace: _chooseTreePlace,
@@ -6440,11 +5874,7 @@ class _ShellState extends State<Shell> {
                   widget.machines.watching(machine)?.tasks.where((task) => task.runningWork).length ?? 0,
               ].fold<int>(0, (sum, each) => sum + each),
         work: _attention.workCount,
-        planningCounted: _planningReached,
         needing: _attention.needingCount,
-        reviewing: _planningReached ? _planning?.review.value : null,
-        onReviewing: _openReview,
-        openWork: _planningReached ? _planning?.open.value : null,
         blocks: _blocks?.rows ?? const [],
         badges: _blocks?.badges ?? const [],
         onBadge: (block, badge) =>
@@ -7991,7 +7421,6 @@ class _ShellState extends State<Shell> {
           handing: _handing,
           handIns: _handIns,
           machine: machine.name,
-          role: widget.settings.plannedOffer(machine.name, task.name)?.role,
           backend: fleet.backend,
           blockTasks: _blockTasks,
           onStoreTheBuildsCredential: reachesTheHostItself(machine)
@@ -8090,59 +7519,6 @@ class _ShellState extends State<Shell> {
     }
   }
 
-  /// Opens the terminal of the task started *With you* that its order marks to open one, on the machine it runs on:
-  /// as a session opens anywhere else in the window. An order that marks none opens none.
-  Future<void> _storyWorkStarted(
-    PlanningSource source,
-    String project,
-    String story,
-    List<(PlanningTaskOrder, PlanningTaskStarted)> tasks,
-  ) async {
-    // Only a task a person works with has a terminal to open, whatever an order marks.
-    final (order, started) =
-        tasks.where((each) => each.$1.mode == Mode.agent.name && each.$1.opensTerminal).firstOrNull ?? (null, null);
-    if (order == null || started == null || !mounted) return;
-    final machine = widget.planning?.startedOn(project, started.container);
-    if (machine == null || !widget.machines.all.contains(machine)) return;
-    final listed = widget.machines.watching(machine)?.tasks;
-    if (listed == null) return;
-    // Until the machine's list shows it, the task as Start answered it: the container is its name everywhere.
-    final task =
-        listed.where((each) => each.name == started.container).firstOrNull ??
-        Task.from({
-          'name': started.container,
-          'task': started.task,
-          'project': project,
-          'repository': order.repository,
-          'agent': order.agent,
-          'model': order.model,
-          'mode': order.mode,
-          'running': true,
-        });
-    _workView.rememberStarted(machine.name, [task], observed: listed);
-    _workView.showNewTerminal(machine.name, task);
-    _openSession(task, on: machine);
-  }
-
-  /// Stops the tasks of a stopped run on the machines they were started on, reporting the end of each one stopped.
-  Future<void> _storyWorkStopped(
-    PlanningSource source,
-    String project,
-    String story,
-    List<PlanningTaskStarted> tasks,
-  ) async => widget.planning?.reports?.stop(source, project, story, tasks);
-
-  /// A refused report of a planned task, or a refused follow-up start: on its project's board where the window shows
-  /// one, else where the window says what a machine answered.
-  void _planningReportProblem(String? provider, String? project, Object error) {
-    if (!mounted) return;
-    if (_planning?.at(provider, project) case final board?) {
-      board.reportActionProblem(error);
-    } else {
-      _say(planningFailureWords(error));
-    }
-  }
-
   /// Opens a session on [task] in its tab under *Running*, the one place a terminal is, leaving the one
   /// that was open: **one at a time**.
   void _openSession(Task task, {Machine? on}) {
@@ -8159,16 +7535,6 @@ class _ShellState extends State<Shell> {
     _optionsFocus.dispose();
     _firstChoiceFocus.dispose();
     _stopReadingOnceWatched();
-    if (widget.planning?.reports case final reports?) {
-      reports.onProblem = null;
-      reports.onFollowUps = null;
-    }
-    widget.planning?.starts
-      ?..chooseDiscussion = null
-      ..onDiscussionStarted = null
-      ..onSignInNeeded = null
-      ..operations = null
-      ..openOperation = null;
     _attention
       ..removeListener(_storeMissingForgeTokens)
       ..dispose();
@@ -8178,11 +7544,12 @@ class _ShellState extends State<Shell> {
     _needsYouLead.dispose();
     _signInsNeeded.dispose();
     _forgeTokens.dispose();
-    _planning?.dispose();
     widget.machines.pauseAutomaticRetries();
     widget.shell.removeListener(_followTreeTool);
     widget.shell.beforeNavigation = null;
     _blockRowsChanged?.removeListener(_openBlockRows);
+    _blocks?.aboutChanges.removeListener(_blocksSaid);
+    widget.shell.removeListener(_revealTheBlocksRow);
     widget.blocks?.frame = null;
     widget.shell.blockAbove = null;
     widget.shell.removeListener(_checkOrganizationPlace);
@@ -8191,10 +7558,6 @@ class _ShellState extends State<Shell> {
     widget.machines.removeListener(_forgeRecords.look);
     _forges.removeListener(_forgeRecords.look);
     _forgeRecords.dispose();
-    if (widget.planning?.client case final Listenable planner) {
-      planner.removeListener(_plannersLogChanged);
-      planner.removeListener(_plannerStartChanged);
-    }
     for (final tools in _machineTools.values) {
       _releaseTools(tools);
     }
@@ -8593,16 +7956,8 @@ class _ShellBlockFrame implements BlockFrame {
   }
 
   @override
-  Future<bool> unlockVaultHere() async {
-    try {
-      await _shell._unlockMachine(Machine.local());
-    } on Object catch (error) {
-      windowLog.warn('This computer\'s vault was not opened for a building block: $error');
-      return false;
-    }
-    // Never from the terminal's end alone: only this computer's own answer says it stands open.
-    return isThisComputersVaultOpen();
-  }
+  Future<bool> unlockVaultHere() =>
+      openedVaultHere(() => _shell._unlockMachine(Machine.local()), isThisComputersVaultOpen);
 
   @override
   Future<bool> handOnForgeTokenHere(String origin) async {
@@ -8610,13 +7965,13 @@ class _ShellBlockFrame implements BlockFrame {
     if (!shell.mounted) return false;
     final String host;
     try {
-      host = planningForgeHost(origin);
+      host = blockForgeHost(origin);
     } on OrganizationRefused catch (refused) {
       windowLog.warn('No forge token was handed on: ${refused.words}');
       return false;
     }
     try {
-      await prepareForgeForPlanning(
+      await prepareForgeForBlock(
         shell.context,
         'https://$host',
         shell._forges,
@@ -8680,7 +8035,7 @@ class _ShellBlockFrame implements BlockFrame {
   }
 
   @override
-  Future<String?> chooseDirectory(String? initial) => pickAPlanningDirectory(initialDirectory: initial);
+  Future<String?> chooseDirectory(String? initial) => pickABlocksDirectory(initialDirectory: initial);
 
   @override
   Future<void> openLink(Uri address) => links.openLink(address);
