@@ -120,7 +120,9 @@ void main() {
     expect(opened, hasLength(1), reason: 'a double click opens one viewer');
     expect(machine.reads, <int>[1], reason: 'and reads the bytes once');
     expect(filesHere(), <String>['porelo-checkout-shell-1.png'], reason: 'no half-written copy is left beside it');
-    expect(File(opened.single).statSync().mode & 0x1ff, 0x180, reason: 'the copy is this account\'s alone');
+    if (!Platform.isWindows) {
+      expect(File(opened.single).statSync().mode & 0x1ff, 0x180, reason: 'the copy is this account\'s alone');
+    }
   });
 
   test('a draft pushed out while it is read is neither kept nor opened', () async {

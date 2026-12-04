@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_block/porelo_block.dart';
@@ -344,7 +345,7 @@ void main() {
     frame.handings.single.$2.complete(true);
     expect(await Future.wait([first, same]), [true, true]);
     await expectLater(host.handOnForgeToken('there', 'https://github.com'), throwsA(isA<BlockRefusal>()));
-  });
+  }, skip: Platform.isWindows ? 'this computer is a WSL distribution there, which this fleet does not list' : null);
 
   // Harm: two tasks work the same order.
   test('one key starts once while its call runs, and on another machine apart', () async {

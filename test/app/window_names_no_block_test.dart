@@ -17,7 +17,7 @@ void main() {
       if (!file.path.endsWith('.dart')) continue;
       final lines = naming(file.readAsStringSync());
       read++;
-      if (file.path == 'lib/src/blocks.dart') {
+      if (file.path.replaceAll(r'\', '/') == 'lib/src/blocks.dart') {
         expect(lines, isNotEmpty, reason: 'the list of blocks is where the search must find a known line');
         continue;
       }
