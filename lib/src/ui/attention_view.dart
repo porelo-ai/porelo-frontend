@@ -1112,7 +1112,7 @@ class _CauseFacts extends StatelessWidget {
   }
 }
 
-/// A building block's panel, held to its height; once resolved, as the block draws it then, or its title alone.
+/// A building block's panel, as tall as its content up to most of the window; once resolved, as the block draws it then, or its title alone.
 class _BlockPanelEntry extends StatelessWidget {
   const _BlockPanelEntry({required this.row, required this.panels, required this.resolved, super.key});
 
@@ -1136,7 +1136,10 @@ class _BlockPanelEntry extends StatelessWidget {
               explicitChildNodes: true,
               label: row.title,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: Sizes.blockPanel),
+                key: ValueKey('block-panel-box ${row.id}'),
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * Sizes.blockPanelHeightFraction,
+                ),
                 child: BlockElement(
                   blocks: panels.blocks,
                   block: row.block,

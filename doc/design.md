@@ -519,8 +519,8 @@ interfaces, plain types and stand-ins;
   nothing to say (`lib/src/app/window_blocks.dart`); an answer out of bounds is cut and said. An error in layout or
   paint is not contained, nor a call that never ends, except the leave question: a second try to close the window asks
   the person whether to close all the same.
-- **Panels** (`lib/src/app/block_panels.dart`) are whole rows of *Needs you*, drawn by the block within a bounded height
-  and counted like any row. One that waits stands under *Decide soon*, any other under *Also needs you*, before the
+- **Panels** (`lib/src/app/block_panels.dart`) are whole rows of *Needs you*, drawn by the block as tall as their content,
+  up to most of the window's height, in which one that scrolls itself scrolls, and counted like any row. One that waits stands under *Decide soon*, any other under *Also needs you*, before the
   first of the window's own rows that waits since later, or as long on a machine named after; one that finished well
   comes last, and a question with a deadline or a row that says no time is passed by none. The filter asks the panel
   and, where that fails, its title. Put away and seen are the block's own. A notification carries title and urgency

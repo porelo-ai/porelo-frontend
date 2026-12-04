@@ -320,6 +320,38 @@ void main() {
     expect(tester.getRect(open('drawn 39')).bottom, lessThanOrEqualTo(800));
   });
 
+  // Harm: an open part of a panel is cut off inside it and the page offers no way to it.
+  testWidgets('a panel taller than a fixed height stands whole and the page scrolls to its end', (tester) async {
+    await start(tester);
+    block.panels.value = [
+      panel(
+        'long',
+        builder: (_) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [for (var n = 0; n < 30; n++) SizedBox(height: 20, child: Text('row $n'))],
+        ),
+      ),
+    ];
+    await World.settle(tester);
+    expect(tester.takeException(), isNull);
+    final panelBox = tester.getRect(
+      find.byWidgetPredicate(
+        (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('block-panel-box '),
+      ),
+    );
+    await tester.ensureVisible(find.text('row 29'));
+    await World.settle(tester);
+    final last = tester.getRect(find.text('row 29'));
+    final box = tester.getRect(
+      find.byWidgetPredicate(
+        (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('block-panel-box '),
+      ),
+    );
+    expect(panelBox.height, greaterThanOrEqualTo(600), reason: 'the panel is as tall as its content');
+    expect(last.bottom, lessThanOrEqualTo(box.bottom), reason: 'its last row is drawn, not cut off');
+    expect(last.bottom, lessThanOrEqualTo(800), reason: 'and the page scrolls to it');
+  });
+
   for (final dark in [false, true]) {
     // Harm: a panel pushes the window's rows off the page, or a person without a pointer cannot decide.
     testWidgets('at 390 wide nothing is clipped, and Tab walks every button, ${dark ? 'dark' : 'light'}', (

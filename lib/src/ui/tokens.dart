@@ -351,8 +351,9 @@ abstract final class Sizes {
   /// A leaf head may scroll in a short window, leaving room for its content.
   static const double leafHeadHeightFraction = 0.65;
 
-  /// The tallest a building block's panel may stand in *Needs you*, so it leaves the rows beside it in reach.
-  static const blockPanel = 420.0;
+  /// The share of the window's height a building block's panel may take in *Needs you*: it grows with its content,
+  /// and the bound only gives a panel that is a scroll list of its own a height to scroll in.
+  static const blockPanelHeightFraction = 0.9;
 
   /// The tallest an element of a building block may stand on a task's row or page.
   static const blockLine = 160.0;
