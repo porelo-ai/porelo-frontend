@@ -40,9 +40,9 @@ if ! has; then
   echo "$sha256  $d/stub" | sha256sum -c --status - ||
     refuse "$version: its porelo-agent-stub does not match the SHA-256 $sha256 its porelo-agent-stub.sha256 names"
   echo "stub agent: taking $version, SHA-256 $sha256" >&2
-  install -D -m 755 "$d/stub" "$HOME/.local/lib/porelo-agent-stub/stub"
-  mkdir -p "$HOME/.local/share/porelo/agents.d"
-  printf 'executable: %s\n' "$HOME/.local/lib/porelo-agent-stub/stub" >"$HOME/.local/share/porelo/agents.d/stub.yaml"
+  # Porelo runs an adapter only as adapters/<name>/adapter, in folders nobody else may write, and asks the file
+  # itself what it is.
+  (umask 022 && install -D -m 755 "$d/stub" "${XDG_DATA_HOME:-$HOME/.local/share}/porelo/adapters/stub/adapter")
 fi
 has || { echo "no agent called stub after installing it" >&2; exit 1; }
 ''';

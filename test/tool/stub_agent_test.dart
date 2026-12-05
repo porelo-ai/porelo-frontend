@@ -45,14 +45,14 @@ path=\${url#$base}
 [ -f "${serve.path}/\$path" ] || exit 22
 if [ -n "\$out" ]; then cp -- "${serve.path}/\$path" "\$out"; else cat -- "${serve.path}/\$path"; fi
 ''');
-    // Names the stub only once its yaml is in place, as Porelo reads agents.d.
+    // Names the stub only once its adapter is in place, as Porelo finds adapters/<name>/adapter.
     final porelo = File('${bin.path}/porelo')
       ..writeAsStringSync(r'''
 #!/usr/bin/env bash
 [ "$1" = agents ] || exit 2
 echo 'NAME   EXECUTABLE'
 echo 'codex  /usr/bin/codex'
-if [ -f "$HOME/.local/share/porelo/agents.d/stub.yaml" ]; then echo 'stub   stub'; fi
+if [ -x "$HOME/.local/share/porelo/adapters/stub/adapter" ]; then echo 'stub   stub'; fi
 ''');
     Process.runSync('chmod', <String>['755', curl.path, porelo.path]);
   });
@@ -91,8 +91,7 @@ if [ -f "$HOME/.local/share/porelo/agents.d/stub.yaml" ]; then echo 'stub   stub
     );
   }
 
-  File installed() => File('${home.path}/.local/lib/porelo-agent-stub/stub');
-  File yaml() => File('${home.path}/.local/share/porelo/agents.d/stub.yaml');
+  File installed() => File('${home.path}/.local/share/porelo/adapters/stub/adapter');
 
   // Harm: a fixed pin falls out of a folder that keeps the newest 20 versions, and the scenarios that need the stub go
   // red on a fresh machine; or the newest is chosen by its letters, so snapshot.999 wins over snapshot.1000.
@@ -106,7 +105,6 @@ if [ -f "$HOME/.local/share/porelo/agents.d/stub.yaml" ]; then echo 'stub   stub
 
     expect(ran.exitCode, 0, reason: '${ran.stderr}');
     expect(installed().readAsStringSync(), 'stub 1000');
-    expect(yaml().readAsStringSync(), 'executable: ${installed().path}\n');
     final digest = sha256.convert(utf8.encode('stub 1000')).toString();
     expect((ran.stderr as String).trim().split('\n'), <Matcher>[
       allOf(contains('0.5.1~snapshot.1000'), contains(digest)),
@@ -130,7 +128,6 @@ if [ -f "$HOME/.local/share/porelo/agents.d/stub.yaml" ]; then echo 'stub   stub
     expect(ran.exitCode, isNot(0));
     expect(ran.stderr, allOf(contains('0.5.1~snapshot.536'), contains('does not match')));
     expect(installed().existsSync(), isFalse);
-    expect(yaml().existsSync(), isFalse);
   });
 
   // Harm: a .sha256 that holds no digest is taken as nothing to check, and an unchecked binary is installed.
