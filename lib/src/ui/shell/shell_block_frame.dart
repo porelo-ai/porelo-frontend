@@ -1,0 +1,238 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:porelo_block/porelo_block.dart' show BlockAgents, BlockRefusal, BlockTask, BlockWizardStep;
+import 'package:porelo_frontend/client.dart';
+
+import '../../app/block_host.dart' show BlockFrame;
+import '../../app/block_panels.dart';
+import '../../app/fleet_backend.dart';
+import '../../app/fleet_model.dart';
+import '../../app/forge_connection.dart';
+import '../../app/links.dart' as links;
+import '../../app/machines.dart';
+import '../../app/operations.dart';
+import '../../app/organization_source.dart';
+import '../../app/shell_model.dart';
+import '../../app/this_computer.dart';
+import '../../app/window_log.dart' show windowLog;
+import '../block_shell.dart';
+import '../organization_access_dialogs.dart';
+import '../shell_services.dart';
+import '../unlock_terminal.dart';
+import '../work_page.dart';
+
+/// What this frame does for the building blocks.
+class ShellBlockFrame implements BlockFrame {
+  /// Constructor taking the shell's work view and, each read when asked, whether it is mounted, its services and
+  /// context, its forges, and the things the blocks ask it to do.
+  ShellBlockFrame({
+    required this.mounted,
+    required this.services,
+    required this.context,
+    required this.forges,
+    required this.workView,
+    required this.openPageMachine,
+    required this.beforeNavigation,
+    required this.notWatchedYet,
+    required this.openWork,
+    required this.openSessionOn,
+    required this.offerTheSignIn,
+    required this.unlockMachine,
+    required this.openNeedsYouRow,
+    required this.sayOn,
+  });
+
+  /// Whether the shell is still mounted.
+  final bool Function() mounted;
+
+  /// The services the shell was given.
+  final ShellServices Function() services;
+
+  /// The shell's context.
+  final BuildContext Function() context;
+
+  /// The person's forge login.
+  final ForgeConnection Function() forges;
+
+  /// How the work page was left.
+  final WorkView workView;
+
+  /// Opens the page of a machine.
+  final void Function(Machine machine) openPageMachine;
+
+  /// Asks the block whose page is shown before anything but another place of it takes its place.
+  final bool Function(Section destination, VoidCallback resume) beforeNavigation;
+
+  /// Says that nothing was done on a machine because it is not watched yet.
+  final void Function(Machine machine) notWatchedYet;
+
+  /// Opens the work page.
+  final void Function() openWork;
+
+  /// Opens a session on a task.
+  final void Function(Task task, {Machine? on}) openSessionOn;
+
+  /// Offers the sign-in a start needed.
+  final bool Function(Machine machine, FleetBackend backend, String agent, String label) offerTheSignIn;
+
+  /// Unlocks the vault of a machine.
+  final Future<void> Function(Machine machine) unlockMachine;
+
+  /// Opens Needs you at a row.
+  final void Function(String? row) openNeedsYouRow;
+
+  /// Says words in the status line of a machine.
+  final void Function(String words, {Machine? on}) sayOn;
+
+  @override
+  void openMachine(Machine machine) => openPageMachine(machine);
+
+  @override
+  void openTask(Machine machine, BlockTask task) {
+    if (!beforeNavigation(Section.work, () => openTask(machine, task))) return;
+    final fleet = services().machines.watching(machine);
+    if (fleet == null) return notWatchedYet(machine);
+    services().machines.select(machine);
+    fleet
+      ..selectProject(task.project)
+      ..selectTask(task.name);
+    services().shell.goTo(Section.work);
+    openWork();
+  }
+
+  @override
+  void openTerminal(Machine machine, BlockTask task, {required bool startedNow}) {
+    if (!beforeNavigation(Section.work, () => openTerminal(machine, task, startedNow: startedNow))) return;
+    final fleet = services().machines.watching(machine);
+    if (fleet == null) return notWatchedYet(machine);
+    final listed = fleet.tasks.where((each) => each.project == task.project && each.name == task.name).firstOrNull;
+    if (listed == null) {
+      unawaited(_openOnceListed(machine, fleet, task));
+      return;
+    }
+    if (startedNow) {
+      workView.rememberStarted(machine.name, [listed], observed: fleet.tasks);
+      workView.showNewTerminal(machine.name, listed);
+    }
+    openSessionOn(listed, on: machine);
+  }
+
+  /// A task just started stands before the list is pushed: it is read once more, and one still missing is said.
+  Future<void> _openOnceListed(Machine machine, FleetModel fleet, BlockTask task) async {
+    try {
+      await fleet.refresh(quietly: true);
+    } on Exception catch (error) {
+      // Said below as not listed, with nothing opened.
+      windowLog.warn('The tasks could not be read to open a terminal: $error', machine: machine.name);
+    }
+    if (!mounted() || !identical(services().machines.watching(machine), fleet)) return;
+    if (!fleet.tasks.any((each) => each.project == task.project && each.name == task.name)) {
+      return sayOn('${machine.name} does not list ${task.name} yet, so its terminal was not opened.', on: machine);
+    }
+    openTerminal(machine, task, startedNow: true);
+  }
+
+  @override
+  Operations get operations => services().operations;
+
+  @override
+  void openOperation(String id) {
+    if (mounted()) services().shell.openOperation(id);
+  }
+
+  @override
+  bool offerSignIn(Machine machine, FleetBackend backend, String agent, String label) =>
+      offerTheSignIn(machine, backend, agent, label);
+
+  @override
+  Future<BlockAgents> agents(Machine machine) async {
+    final fleet = services().machines.watching(machine);
+    if (fleet == null) {
+      throw BlockRefusal('NotWatchedYet', '${machine.name} is not answering yet: it is being opened.');
+    }
+    return blockAgentsOn(fleet.backend, machine);
+  }
+
+  @override
+  Future<bool> unlockVaultHere() => openedVaultHere(() => unlockMachine(Machine.local()), isThisComputersVaultOpen);
+
+  @override
+  Future<bool> handOnForgeTokenHere(String origin) async {
+    if (!mounted()) return false;
+    final String host;
+    try {
+      host = blockForgeHost(origin);
+    } on OrganizationRefused catch (refused) {
+      windowLog.warn('No forge token was handed on: ${refused.words}');
+      return false;
+    }
+    try {
+      await prepareForgeForBlock(context(), 'https://$host', forges(), open: services().sessions.openTerminal);
+      return true;
+    } on OrganizationRefused catch (refused) {
+      windowLog.warn('No token for $host was handed on: ${refused.words}');
+      return false;
+    } on Exception {
+      windowLog.warn('No token for $host was handed on: the hand-on could not be confirmed.');
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> wizard(
+    String block,
+    BuildContext context, {
+    required String title,
+    required List<BlockWizardStep> steps,
+    required Listenable changes,
+    required String Function() startLabel,
+    required Future<bool> Function() start,
+    required bool Function() canCancel,
+  }) => showBlockWizard(
+    context,
+    blocks: services().blocks!.blocks,
+    id: block,
+    title: title,
+    steps: steps,
+    changes: changes,
+    startLabel: startLabel,
+    start: start,
+    canCancel: canCancel,
+  );
+
+  @override
+  Future<void> terminalHere(String? typedLine, {String? title, String? explanation}) async {
+    final shell = loginShell();
+    await runInATerminal(
+      context(),
+      key: const Key('block-terminal'),
+      title: title ?? 'Terminal on this computer',
+      explanation:
+          explanation ??
+          (typedLine == null
+              ? 'A terminal of your own account on this computer.'
+              : 'A command is typed in below and not run. Read it, then press Enter to run it.'),
+      machine: Machine.local(),
+      command: [shell],
+      open: services().sessions.openTerminal,
+      typedIn: typedLine,
+      showCommand: false,
+      stillWorking: 'The terminal stays open until you close it.',
+      cancel: 'Close the terminal',
+    );
+  }
+
+  @override
+  Future<String?> chooseDirectory(String? initial) => pickABlocksDirectory(initialDirectory: initial);
+
+  @override
+  Future<void> openLink(Uri address) => links.openLink(address);
+
+  @override
+  void openNeedsYou(String block, String? panel) =>
+      openNeedsYouRow(panel == null ? null : BlockPanels.rowId(block, panel));
+
+  @override
+  void say(String words, Machine? machine) => sayOn(words, on: machine);
+}

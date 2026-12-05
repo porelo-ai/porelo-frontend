@@ -4,12 +4,14 @@ import 'dart:io';
 import 'package:porelo_frontend/client.dart';
 
 import 'fleet_model.dart';
+import 'hand_in.dart';
 import 'machine_actions.dart';
 import 'machines.dart';
 import 'run_here.dart';
 import 'shell_model.dart';
 import 'start_work.dart';
 import 'task_certifying.dart';
+import 'work_held.dart';
 
 /// The use cases a person runs on work from the window, always on the machine acted on: starting work in a project
 /// from a machine's page or from what led to it, and certifying a task for another week. Each runs its steps, in their
@@ -40,6 +42,23 @@ class WorkActions {
   Future<String?> _takeIfCarried(String name, {FleetModel? on}) async {
     final fleet = on ?? _fleet;
     return fleet == null ? null : MachineActions.takeIfCarried(fleet, name);
+  }
+
+  /// Opens the detail of the task selected on the machine acted on, and asks what it holds and what has been handed
+  /// to it, for this one task: that runs git inside the container. [notWatchedYet] says the machine is not watched.
+  void openWork({
+    required WorkHeld held,
+    required HandInRecord handIns,
+    required void Function([Machine? machine]) notWatchedYet,
+  }) {
+    final fleet = _fleet;
+    if (fleet == null) return notWatchedYet();
+    final task = fleet.selectedTask;
+    if (task == null) return;
+    shell.openDetail();
+    // Asked when the detail opens, for this one task: it runs git inside the container.
+    unawaited(held.look(fleet.backend, task.name));
+    unawaited(handIns.look(fleet.backend, task.name));
   }
 
   /// Starts work in [project] from the page of the machine [host] names: the machine read again first, the project

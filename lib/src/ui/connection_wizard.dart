@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:guided_walk/guided_walk.dart';
 import 'package:porelo_frontend/client.dart';
 
+import '../app/this_computer.dart';
 import '../app/connections.dart';
 import '../app/credential_instances.dart' show SignInReadiness, credentialIdFor, signInReadiness;
 import '../app/new_connection.dart';
@@ -388,14 +388,16 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
     if (chosen == null || !mounted) return;
     try {
       // Whole and at once: a key is a few hundred bytes, and a widget test cannot wait on real I/O.
-      final read = File(chosen).readAsStringSync();
+      final read = readTextFileNow(chosen);
       _choose(() {
         _key.text = read;
         _keyRefused = notAPrivateKey(read);
         if (_keyRefused != null) _key.clear();
       });
-    } on FileSystemException catch (ex) {
-      setState(() => _keyRefused = 'That file could not be read: ${ex.osError?.message ?? ex.message}');
+    } on Object catch (error) {
+      final why = fileRefusal(error);
+      if (why == null) rethrow;
+      setState(() => _keyRefused = 'That file could not be read: $why');
     }
   }
 

@@ -1,9 +1,9 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../app/this_computer.dart';
 import '../app/machines.dart';
 import '../app/product.dart';
 import '../app/wsl.dart';
@@ -93,7 +93,7 @@ class _WslStepsState extends State<WslSteps> {
                 : (given ??
                       WslSetup(
                         distribution: name,
-                        operatingSystemVersion: Platform.operatingSystemVersion,
+                        operatingSystemVersion: operatingSystemVersion,
                         wsl: _wsl,
                         answers: _answers,
                         record: (line, said) => widget.record?.call(name, line, said),

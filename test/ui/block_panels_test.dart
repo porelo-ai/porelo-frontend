@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_block/porelo_block.dart';
 import 'package:porelo_block/testing.dart';
 import 'package:porelo_frontend/src/app/notifications.dart';
+import 'package:porelo_frontend/src/app/settings.dart' show Appearance;
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/window_blocks.dart';
 
@@ -358,7 +359,7 @@ void main() {
       tester,
     ) async {
       await start(tester, width: 390);
-      await World.settings.setAppearance(dark ? ThemeMode.dark : ThemeMode.light);
+      await World.settings.setAppearance(dark ? Appearance.dark : Appearance.light);
       block.panels.value = [
         panel('tall', builder: (_) => ListView(children: [for (var n = 0; n < 200; n++) Text('line $n')])),
         panel(

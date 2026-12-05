@@ -1,15 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:xterm/xterm.dart';
 
-import '../app/conpty.dart';
-import '../app/desk.dart';
-import '../app/pty.dart';
+import '../app/terminal_diagnosis_io.dart';
+import '../app/this_computer.dart';
 import '../app/wsl.dart';
 import 'tokens.dart';
 import 'terminal_look.dart';
@@ -41,7 +39,7 @@ class TerminalDiagnosis extends StatefulWidget {
   final ThroughWsl? throughWsl;
 
   /// Where the lines are written; null for `porelo-terminal-diagnose.txt` in the temporary folder.
-  final File? log;
+  final DiagnosisLog? log;
 
   @override
   State<TerminalDiagnosis> createState() => _TerminalDiagnosisState();
@@ -52,8 +50,7 @@ class _TerminalDiagnosisState extends State<TerminalDiagnosis> {
   final FocusNode _focus = FocusNode();
   final List<String> _lines = <String>[];
   final List<int> _sent = <int>[];
-  late final File _log =
-      widget.log ?? File(desk.join(<String>[Directory.systemTemp.path, 'porelo-terminal-diagnose.txt']));
+  late final DiagnosisLog _log = widget.log ?? DiagnosisLog.inTemporaryFolder();
   List<String> _distributions = const <String>[];
   String? _distribution;
   bool _keyEventsOnly = false;
@@ -69,7 +66,7 @@ class _TerminalDiagnosisState extends State<TerminalDiagnosis> {
     _terminal.write('Type here, turn the wheel over this pane, then send what was typed into WSL.\r\n');
     HardwareKeyboard.instance.addHandler(_keyEvent);
     _say(
-      'started on ${Platform.operatingSystem} ${Platform.operatingSystemVersion}, '
+      'started on $operatingSystem $operatingSystemVersion, '
       'logging to ${_log.path}',
     );
     unawaited(_readDistributions());
@@ -144,11 +141,7 @@ class _TerminalDiagnosisState extends State<TerminalDiagnosis> {
 
   void _say(String line) {
     final stamped = '${DateTime.now().toIso8601String()} $line';
-    try {
-      _log.writeAsStringSync('$stamped\n', mode: FileMode.append, flush: true);
-    } on FileSystemException {
-      // The screen still shows it.
-    }
+    _log.append(stamped);
     if (!mounted) {
       _lines.add(stamped);
       return;
@@ -262,45 +255,6 @@ class _TerminalDiagnosisState extends State<TerminalDiagnosis> {
       ),
     ),
   );
-}
-
-/// What `wsl.exe` carries, read back in the distribution: a raw terminal, so nothing is turned into
-/// something else on the way, and exactly as many bytes as were sent, so `od` ends by itself.
-Future<String> throughWslForReal(
-  String distribution,
-  List<int> bytes, {
-  required bool pseudoconsole,
-  @visibleForTesting String wslExe = 'wsl.exe',
-}) async {
-  final command = Wsl.runIn(distribution, <String>[
-    'sh',
-    '-c',
-    r'stty raw -echo 2>/dev/null; head -c "$1" | od -c',
-    'sh',
-    '${bytes.length}',
-  ]);
-  command[0] = wslExe;
-  if (!pseudoconsole) {
-    final process = await Process.start(command.first, command.sublist(1));
-    process.stdin.add(bytes);
-    await process.stdin.close();
-    final out = await process.stdout.transform(const Utf8Decoder(allowMalformed: true)).join();
-    final err = await process.stderr.transform(const Utf8Decoder(allowMalformed: true)).join();
-    await process.exitCode;
-    return '$out$err';
-  }
-  final SessionChannel channel = desk.isWindows
-      ? ConPty.start(command.first, command.sublist(1))
-      : Pty.start(command.first, command.sublist(1));
-  final read = StringBuffer();
-  final reading = channel.output.listen((chunk) => read.write(utf8.decode(chunk, allowMalformed: true)));
-  // Given a moment to set the terminal raw before anything arrives.
-  await Future<void>.delayed(const Duration(seconds: 2));
-  channel.send(String.fromCharCodes(bytes));
-  await channel.ended.timeout(machineWait(const Duration(seconds: 20)), onTimeout: () => -1);
-  await reading.cancel();
-  await channel.close();
-  return read.toString();
 }
 
 /// The diagnosis as a window of its own.

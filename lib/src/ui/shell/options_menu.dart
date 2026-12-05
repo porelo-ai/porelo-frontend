@@ -1,0 +1,178 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../app/commands.dart';
+import '../../app/settings.dart';
+import '../tokens.dart';
+
+/// A log's entry by its file alone, never its folder.
+String logFileWords(Command command) {
+  final at = command.label.indexOf(': ');
+  if (at < 0) return command.label;
+  final file = command.label.substring(at + 2).split(RegExp(r'[/\\]')).last;
+  return file.isEmpty ? command.label : file;
+}
+
+/// The zoom as a browser shows it: smaller, the size in force (pressed, the usual size), larger. The menu closes
+/// when the window is drawn at another size, as it does when the window is resized; the keys say how to go on
+/// without it: Ctrl+Minus, Ctrl+0 and Ctrl+Plus.
+class ZoomRow extends StatelessWidget {
+  /// Constructor taking the settings the zoom is kept in, and the focus the reset button takes where one is given.
+  const ZoomRow({required this.settings, this.focus, super.key});
+
+  /// What holds the zoom in force.
+  final Settings settings;
+
+  /// What the reset button takes the keyboard with, where the keyboard opened the menu.
+  final FocusNode? focus;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: settings,
+    builder: (context, _) {
+      final percent = settings.zoomPercent;
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.normal),
+        // Wraps rather than overflows where a narrow, zoomed window leaves it less room than its words and buttons.
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: Space.small,
+          children: [
+            const Text('Zoom'),
+            IconButton(
+              key: const Key('zoom-out'),
+              tooltip: 'Smaller (Ctrl+Minus)',
+              icon: const Icon(Icons.remove),
+              onPressed: percent > Settings.zoomSteps.first ? settings.zoomOut : null,
+            ),
+            Tooltip(
+              message: 'Usual size (Ctrl+0)',
+              child: TextButton(
+                key: const Key('zoom-reset'),
+                focusNode: focus,
+                onPressed: settings.zoomReset,
+                child: Text('$percent %'),
+              ),
+            ),
+            IconButton(
+              key: const Key('zoom-in'),
+              tooltip: 'Larger (Ctrl+Plus)',
+              icon: const Icon(Icons.add),
+              onPressed: percent < Settings.zoomSteps.last ? settings.zoomIn : null,
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+/// The settings menu, the tune icon: what has alternatives (appearance, refresh, log level, the logs) is one entry
+/// opening a submenu of them, the one in force checked; the rest are single entries. The commands keep their whole
+/// labels for the finder; the menu shows only the part after the group's name.
+class OptionsMenu extends StatefulWidget {
+  /// Constructor taking the commands the menu lists and the focus nodes the window owns for it.
+  const OptionsMenu({
+    required this.commands,
+    required this.settings,
+    required this.optionsFocus,
+    required this.firstChoiceFocus,
+    super.key,
+  });
+
+  /// Every command; the menu keeps those homed in the title bar.
+  final List<Command> commands;
+
+  /// What holds the zoom the menu's first entry shows.
+  final Settings settings;
+
+  /// The menu's button, which the menu leads the arrow keys from, and gives the keyboard back to once closed.
+  final FocusNode optionsFocus;
+
+  /// The menu's first entry, the zoom in force, which takes the keyboard when the keyboard opens the menu, as a popup's
+  /// first entry did; it is never disabled, and a submenu given the keyboard would open at once.
+  final FocusNode firstChoiceFocus;
+
+  @override
+  State<OptionsMenu> createState() => _OptionsMenuState();
+}
+
+class _OptionsMenuState extends State<OptionsMenu> {
+  /// Whether a pointer pressed the settings menu's button since the menu last opened.
+  var _byPointer = false;
+
+  /// Gives the menu's first entry the keyboard only where the keyboard opened it: a menu a pointer opened shows no
+  /// entry as focused, so Enter must not press one. Once the menu closes, its focus scope gives the keyboard back to
+  /// where it was.
+  void _opened() {
+    final byPointer = _byPointer;
+    _byPointer = false;
+    if (byPointer) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.firstChoiceFocus.context != null) widget.firstChoiceFocus.requestFocus();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    List<Command> inGroup(String group) => [
+      for (final command in widget.commands)
+        if (command.home == Home.appBar && command.group == group) command,
+    ];
+    final options = inGroup('Options');
+    final logs = inGroup(logsGroup);
+    bool startsWith(Command command, String prefix) => command.id.startsWith(prefix);
+
+    Widget entry(Command command, String label, {bool? mark}) => MenuItemButton(
+      key: Key(command.id),
+      leadingIcon: mark == null ? null : Icon(mark ? Icons.check : null),
+      onPressed: command.available ? command.run : null,
+      child: Text(label),
+    );
+    String after(Command command) {
+      final at = command.label.indexOf(': ');
+      return at < 0 ? command.label : command.label.substring(at + 2);
+    }
+
+    Widget submenu(String name, List<Widget> children) => SubmenuButton(menuChildren: children, child: Text(name));
+    String fileOf(Command command) => logFileWords(command);
+
+    final appearance = options.where((command) => startsWith(command, 'appearance.')).toList();
+    final refresh = options.where((command) => startsWith(command, 'refresh.every/')).toList();
+    final others = options.where((command) => !appearance.contains(command) && !refresh.contains(command));
+    final levels = logs.where((command) => startsWith(command, 'log.level.'));
+    final files = logs.where((command) => command.id == 'log.window' || startsWith(command, 'log.block '));
+
+    return MenuAnchor(
+      menuChildren: [
+        ZoomRow(settings: widget.settings, focus: widget.firstChoiceFocus),
+        if (appearance.isNotEmpty)
+          submenu('Appearance', [for (final c in appearance) entry(c, after(c), mark: c.checked ?? false)]),
+        if (refresh.isNotEmpty)
+          submenu('Refresh automatically', [for (final c in refresh) entry(c, after(c), mark: c.checked ?? false)]),
+        for (final c in others) entry(c, c.label, mark: c.checked),
+        if (levels.isNotEmpty)
+          submenu('Log level', [for (final c in levels) entry(c, after(c), mark: c.checked ?? false)]),
+        if (files.isNotEmpty) submenu(logsGroup, [for (final c in files) entry(c, fileOf(c))]),
+      ],
+      // Opened from the keyboard, the arrows walk the menu from its button, never the page behind it.
+      childFocusNode: widget.optionsFocus,
+      onOpen: _opened,
+      builder: (context, controller, _) => Listener(
+        onPointerDown: (_) => _byPointer = true,
+        // The press's tap, which opens the menu, runs right after its release; a press that opens nothing, as one slid
+        // off the button, leaves no mark for the keyboard's next opening.
+        onPointerUp: (_) => scheduleMicrotask(() => _byPointer = false),
+        onPointerCancel: (_) => _byPointer = false,
+        child: IconButton(
+          key: const Key('options-menu'),
+          focusNode: widget.optionsFocus,
+          tooltip: 'Options',
+          icon: const Icon(Icons.tune),
+          onPressed: () => controller.isOpen ? controller.close() : controller.open(),
+        ),
+      ),
+    );
+  }
+}

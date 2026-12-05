@@ -8,6 +8,20 @@ import 'machines.dart';
 import 'run_here.dart';
 import 'start_work.dart' show sameAddress;
 
+/// Runs [command] on [machine] in a terminal the person sees, titled [title] and explained by [explanation], with
+/// [stillWorking] and [cancel] as its words while it runs and when it is stopped; [lastLine] hears its last line, and
+/// [finish] says from its exit code whether it closes by itself. Answers whether it started and its exit code.
+typedef FetchTerminal = Future<({bool started, int? code})> Function({
+  required String title,
+  required String explanation,
+  required Machine machine,
+  required List<String> command,
+  required String stillWorking,
+  required String cancel,
+  required void Function(String line) lastLine,
+  required Future<bool> Function(int code) finish,
+});
+
 /// Why a waiting push is not fetched here, in words to show.
 class FetchRefused implements Exception {
   /// Constructor taking the words.
@@ -234,6 +248,72 @@ class FetchHere {
     if (there != commit) return '$folder holds ${fetch.lands} at $there, not the commit waiting, $commit.';
     _folders[repository] = folder;
     return '$folder now holds the push under ${fetch.lands}. Read it there; nothing was checked out.';
+  }
+
+  /// Fetches [push], waiting at the machine [on] (reached as [login] where through a tunnel), into a clone of this
+  /// computer the person chooses by [pickAFolder], run in the terminal [terminal] of the window's own so a host key or a
+  /// passphrase can be answered: only once the folder is a clone of the push's repository, and never through a shell.
+  /// [project] is the one the gate shows, read before the first wait, since the gate may be of another project by
+  /// the time the folder is chosen. What came of it, read from the clone; null where nothing was asked or [open] says
+  /// the window went.
+  Future<String?> fetchPush(
+    PendingPush push, {
+    required Machine on,
+    String? login,
+    required Project? project,
+    required Future<String?> Function({String? initialDirectory, String? title}) pickAFolder,
+    required FetchTerminal terminal,
+    required bool Function() open,
+  }) async {
+    final PushFetch fetch;
+    final List<String> ssh;
+    try {
+      fetch = PushFetch.parse(push.fetchFrom(login));
+      // Apart from the copied line: only the options the window itself reaches the machine with, or none at all.
+      ssh = sshOptionsFor(on, windows: _windows, environment: _environment);
+    } on FetchRefused catch (refused) {
+      return refused.words;
+    }
+    final repository = '${project?.name ?? ''}:${push.repository}';
+    final cloneOf = _cloneOf(project, push);
+    final folder = await pickAFolder(initialDirectory: folderOf(repository), title: 'Fetch into this clone');
+    if (folder == null || !open()) return null;
+    final why = await whyNot(folder, <String>[?cloneOf, fetch.url]);
+    if (!open()) return null;
+    if (why != null) return why;
+    final List<String> command;
+    try {
+      command = this.command(folder, fetch, ssh: ssh);
+    } on FetchRefused catch (refused) {
+      return refused.words;
+    }
+    var last = '';
+    final end = await terminal(
+      title: 'Fetch into $folder',
+      explanation:
+          'git fetches the push from ${on.name} into $folder. If ssh asks for a host key or a passphrase, answer it '
+          'here. Nothing is checked out or built.',
+      machine: on,
+      command: command,
+      stillWorking: 'git is fetching. It may print nothing for a while.',
+      cancel: 'Stop the fetch',
+      lastLine: (line) => last = line,
+      // Closed by itself only once git did its work; a failure stays open for git's words to be read.
+      finish: (code) async => code == 0,
+    );
+    if (!open() || !end.started) return null;
+    return after(folder, fetch, repository: repository, commit: push.commit, code: end.code, lastLine: last);
+  }
+
+  /// The address of the repository [push] waits in, as [project] names it, which a clone it is fetched into must name;
+  /// null where the machine names none.
+  static String? _cloneOf(Project? project, PendingPush push) {
+    final states = project?.repositoryStates ?? const <Repository>[];
+    final upstream = states
+        .where((each) => push.repository.isEmpty ? each.own : each.name == push.repository)
+        .firstOrNull
+        ?.upstream;
+    return upstream == null || upstream.isEmpty ? null : upstream;
   }
 
   Future<Ran> _ran(List<String> arguments, String folder) async {

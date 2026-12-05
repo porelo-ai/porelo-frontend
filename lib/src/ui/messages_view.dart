@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:guided_walk/guided_walk.dart';
 import 'package:porelo_frontend/client.dart';
 
+import '../app/this_computer.dart';
 import '../app/conversation.dart';
 import '../app/commands.dart';
 import '../app/desk.dart';
@@ -480,10 +480,9 @@ class _MessagesDialogState extends State<MessagesDialog> {
     String? problem;
     try {
       await _element.open(homeserver: homeserver, profile: profile);
-    } on FileSystemException catch (refused) {
-      problem = refused.osError == null ? refused.message : '${refused.message}: ${refused.osError!.message}';
-    } on ProcessException catch (refused) {
-      problem = refused.message.isEmpty ? '${refused.executable} did not start' : refused.message;
+    } on Object catch (refused) {
+      problem = startRefusal(refused);
+      if (problem == null) rethrow;
     }
     if (!mounted) return;
     setState(() => _elementProblem = problem);

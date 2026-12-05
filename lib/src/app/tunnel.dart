@@ -3,58 +3,26 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:porelo_frontend/client.dart' show PoreloClient;
 import 'package:porelo_host/porelo_host.dart' show HostCardSsh, HostFileWriter, HostFilesRefused, withEmptySshConfig;
 
-import 'connections.dart';
 import 'desk.dart';
 import 'machines.dart';
-import 'host_keys.dart';
 import 'own_sockets.dart';
 import 'fleet_backend.dart';
 import 'forward_records.dart';
 import 'loopback_carrier.dart';
 import 'person_only_relay.dart';
 import 'owned_process.dart';
-import 'ssh_words.dart';
 import 'windows_vault_unlock.dart' show hostUnlockerHere;
 import '../wire/limit_factors.dart';
+import 'tunnel/handshake.dart';
+import 'tunnel/process.dart';
+import 'tunnel/remote_control.dart';
+import 'tunnel/ssh_command.dart';
 
-/// What an attempt to start a daemon came back with.
-@immutable
-class Started {
-  /// Constructor taking whether it ran and what it said.
-  const Started({required this.went, required this.words});
-
-  /// Whether ssh ran the line and it came back without complaint.
-  ///
-  /// **Not whether a daemon is now serving.** Only connecting says that, which is why a start is
-  /// always followed by a trial: a line that ran cleanly and left nothing listening is exactly
-  /// what a missing binary or a socket already taken looks like from here.
-  final bool went;
-
-  /// What came back, as it came.
-  final String words;
-}
-
-/// Where a managed forward has got to.
-enum TunnelState {
-  /// Nothing has been asked of it yet.
-  idle,
-
-  /// `ssh` has been started and the socket is not there yet.
-  raising,
-
-  /// The owned transport answers, independently of the remote daemon's readiness.
-  up,
-
-  /// It could not be raised, or it went away and could not be raised again. [Tunnel.problem]
-  /// carries what the transport said.
-  down,
-
-  /// The local key is absent from the agent, or Core explicitly needs it unlocked.
-  waitingForKey,
-}
+export 'tunnel/process.dart' show ConnectToSocket, SocketProbe, TunnelState, connectToSocket, probeSocket;
+export 'tunnel/remote_control.dart' show Started;
+export 'tunnel/ssh_command.dart' show keySshWouldUse, whySshRefused;
 
 /// One supervised SSH connection this interface raised and owns.
 ///
@@ -213,79 +181,10 @@ class Tunnel {
   int raised = 0;
 
   /// The command that raises it.
-  ///
-  /// `-N` because nothing is run at the far end; `ExitOnForwardFailure` so a forward that cannot
-  /// bind fails the process rather than leaving `ssh` up with no socket under it, which would
-  /// read as connected.
-  List<String> get command => machine.hostCard != null
-      ? _cardCommand
-      : machine.host.startsWith('-')
-      ? throw ArgumentError('A machine’s ssh address must not start with a dash.')
-      : <String>[
-          openSsh('ssh'),
-          ...machine.loginSshOptions,
-          '-N',
-          if (machine.kind != 'host') ...<String>['-o', 'BatchMode=yes'],
-          '-o', 'ExitOnForwardFailure=yes',
-          '-o', 'ServerAliveInterval=${machineSeconds(15, machine: machine.name)}',
-          // A connection of its own, whatever the person's ssh config says: through their master the
-          // forward would live in the master, and letting go of this process would leave it running.
-          if (machine.kind != 'host') ...<String>['-o', 'ControlMaster=no', '-o', 'ControlPath=none'],
-          // Whatever the person's config says, ssh never removes what is at the socket path before it binds there.
-          '-o', 'StreamLocalBindUnlink=no',
-          '-L', '${machine.socketPath}:${machine.remoteSocket}',
-          machine.host,
-        ];
+  List<String> get command => sshCommand(machine, messengerSocket: messengerSocket);
 
-  List<String> get _cardCommand {
-    final card = machine.hostCard!;
-    return [
-      openSsh('ssh'),
-      '-F',
-      machine.sshConfig,
-      '-M',
-      '-N',
-      '-o',
-      'ExitOnForwardFailure=yes',
-      '-o',
-      'ServerAliveInterval=${machineSeconds(15, machine: machine.name)}',
-      '-o',
-      'ServerAliveCountMax=2',
-      for (final (port, socket) in card.forwards)
-        if (PersonOnlyRelay.here) ...[
-          '-L',
-          '${card.relaySocket(machine.sshConfig, port)}:$socket',
-        ] else
-          for (final spec in HostCardSsh.listenSpecs(port, socket)) ...['-L', spec],
-      // Whatever the card's config says, ssh never removes what is at the socket path before it binds there.
-      '-o',
-      'StreamLocalBindUnlink=no',
-      '-L',
-      '${machine.socketPath}:${card.daemonSocket}',
-      if (messengerSocket != null) ...['-R', '${card.returnSocket}:$messengerSocket'],
-      card.name,
-    ];
-  }
-
-  /// The command that carries one connection of [role] to [machine]'s card host on Windows: an ssh of its own through
-  /// the card's config, running the host's relay for that role alone. The host maps the role to its fixed socket and
-  /// refuses any other word, a path, an option or a second argument.
-  static List<String> carryCommand(Machine machine, CarriedRole role) => [
-    openSsh('ssh'),
-    '-F',
-    machine.sshConfig,
-    '-T',
-    '--',
-    machine.hostCard!.name,
-    inTheLoginShell('porelo service connect ${role.word}'),
-  ];
-
-  /// Each port of [card] with the role it carries to.
-  static Map<int, CarriedRole> _rolesOf(HostCardSsh card) => {
-    ?card.webPort: CarriedRole.forgeWeb,
-    ?card.gitPort: CarriedRole.forgeGit,
-    ?card.matrixPort: CarriedRole.homeserver,
-  };
+  /// The command that carries one connection of [role] to [machine]'s card host on Windows.
+  static List<String> carryCommand(Machine machine, CarriedRole role) => carryRoleCommand(machine, role);
 
   /// Raises it, and waits until the socket is there or the transport says why not.
   Future<void> raise() async {
@@ -609,7 +508,7 @@ class Tunnel {
     if (carrier == null) {
       late final LoopbackCarrier made;
       made = carrier = LoopbackCarrier(
-        _rolesOf(card),
+        rolesOf(card),
         carry: (role) => _launch(carryCommand(machine, role)),
         budget: _budget,
         bind: bindLoopback,
@@ -729,8 +628,8 @@ class Tunnel {
     unawaited(process.stdin.done.then<void>((_) {}, onError: (Object _) {}));
     try {
       process.stdin.add(utf8.encode('{"method":"org.varlink.service.GetInfo","parameters":{}}\x00'));
-      final frame = await _firstFrame(process.stdout).timeout(_untilItBinds);
-      if (_isPoreloInfo(frame)) return null;
+      final frame = await firstFrame(process.stdout).timeout(_untilItBinds);
+      if (isPoreloInfo(frame)) return null;
       return (
         words: 'Machine ${machine.hostCard!.name} answered, but not as a Porelo daemon this window speaks to.',
         turnedAway: false,
@@ -744,55 +643,12 @@ class Tunnel {
       return (
         words: code == -1 && lines.isEmpty
             ? 'The machine\'s daemon did not answer within ${_untilItBinds.inSeconds} seconds.'
-            : _cardStopped(lines, code),
+            : cardStopped(lines, code),
         turnedAway: words.contains('Permission denied'),
       );
     } finally {
       if (identical(_process, process)) await _stopWhatWeStarted();
     }
-  }
-
-  /// The first NUL-ended frame on [stdout], decoded; a frame past 64 KiB, or output that ends first, throws.
-  static Future<Object?> _firstFrame(Stream<List<int>> stdout) async {
-    final bytes = <int>[];
-    await for (final chunk in stdout) {
-      final end = chunk.indexOf(0);
-      bytes.addAll(end < 0 ? chunk : chunk.take(end));
-      if (bytes.length > 64 * 1024) throw const FormatException('The answer passed 64 KiB without ending.');
-      if (end >= 0) return jsonDecode(utf8.decode(bytes));
-    }
-    throw const FormatException('The relay ended before an answer.');
-  }
-
-  /// Whether [frame] is a complete, final GetInfo answer of a daemon serving an interface this window speaks: no
-  /// error, not one of several, and every field GetInfo promises.
-  static bool _isPoreloInfo(Object? frame) {
-    if (frame is! Map<String, dynamic> || frame.containsKey('error')) return false;
-    if (frame['continues'] != null && frame['continues'] != false) return false;
-    final info = frame['parameters'];
-    if (info is! Map<String, dynamic>) return false;
-    if (info['product'] is! String || info['version'] is! String || info['vendor'] is! String) return false;
-    final interfaces = info['interfaces'];
-    return interfaces is List &&
-        interfaces.every((each) => each is String) &&
-        interfaces.any(PoreloClient.supported.contains);
-  }
-
-  /// Why a card's ssh stopped, from its own words, for the person.
-  static String _cardStopped(List<String> said, int code) {
-    final words = said.join(' ');
-    return words.contains('Host key verification failed') || words.contains('REMOTE HOST IDENTIFICATION HAS CHANGED')
-        ? hostKeyPinRefusal
-        : words.contains('Permission denied')
-        ? 'The machine refused this account or its selected key. A machine makes your account only after it has read '
-              'the organization, up to five minutes after your project is on it, and a machine still waiting for a '
-              'token has made none yet.'
-        : words.contains('forwarding failed') || words.contains('Address already in use')
-        ? 'The machine connection could not use its required local port or socket.'
-        : switch (sshLastWords(said)) {
-            final reason? => 'The SSH connection stopped: $reason',
-            null => 'The SSH connection stopped (exit $code).',
-          };
   }
 
   /// Ends a master of this card that no tunnel of this program started, and the endpoints it left: its control socket
@@ -805,7 +661,7 @@ class Tunnel {
     if (FileSystemEntity.typeSync(control, followLinks: false) != FileSystemEntityType.unixDomainSock) return;
     if (_mastersHere.containsKey(control)) return;
     if (FileSystemEntity.typeSync(machine.sshConfig, followLinks: false) != FileSystemEntityType.notFound &&
-        !_namesLogin(machine.sshConfig, card.login)) {
+        !namesLogin(machine.sshConfig, card.login)) {
       return;
     }
     await withEmptySshConfig(
@@ -820,15 +676,6 @@ class Tunnel {
     }
     for (final endpoint in _cardEndpoints(card)) {
       await removeLeftover(endpoint);
-    }
-  }
-
-  /// Whether the card configuration at [config] names [login] as its `User`.
-  static bool _namesLogin(String config, String login) {
-    try {
-      return File(config).readAsLinesSync().any((line) => line.trim() == 'User $login');
-    } on FileSystemException {
-      return false;
     }
   }
 
@@ -947,7 +794,7 @@ class Tunnel {
     final words = said.join(' ');
     state = TunnelState.down;
     if (machine.hostCard != null) {
-      problem = _cardStopped(said, code);
+      problem = cardStopped(said, code);
       _turnedAway = words.contains('Permission denied');
       if (_turnedAway) onTurnedAway?.call();
       await _unlocker.cancel(machine.hostCard!.name);
@@ -959,7 +806,7 @@ class Tunnel {
     onChanged?.call();
     if (said.isEmpty) return;
     try {
-      final explained = await _explainSshRefusal(
+      final explained = await explainSshRefusal(
         words,
         machine.host,
         _tighten,
@@ -1349,91 +1196,24 @@ class Tunnels extends ChangeNotifier {
     );
   }
 
-  /// The line that would start a daemon on [machine].
-  ///
-  /// Shown to somebody before they agree to it and run unchanged afterwards, so that what was
-  /// agreed to is what happens.
-  ///
-  /// **A unit first, the binary only if there is none.** Socket activation is supervised, comes
-  /// back after a reboot and owns its socket; `setsid` is none of those and is here because the
-  /// package ships no unit yet. The fallback is deliberately loud about which one ran.
-  static List<String> startCommandFor(Machine machine) => machine.host.startsWith('-')
-      ? throw ArgumentError('A machine’s ssh address must not start with a dash.')
-      : machine.isThisComputer
-      // This computer's own daemon: the same lines, in this user's login shell, with no login.
-      ? <String>['sh', '-c', inTheLoginShell(startsIt)]
-      : <String>[
-          openSsh('ssh'),
-          ...machine.loginSshOptions,
-          '-n',
-          if (machine.kind != 'host') ...<String>['-o', 'BatchMode=yes'],
-          '-o',
-          'ConnectTimeout=${machineSeconds(10, machine: machine.name)}',
-          machine.host,
-          inTheLoginShell(startsIt),
-        ];
+  /// The line that would start a daemon on [machine], shown before anybody agrees and run unchanged after.
+  static List<String> startCommandFor(Machine machine) => startCommand(machine);
 
-  /// What is run at the far end. Held apart so a scenario can say what was asked of the machine.
-  ///
-  /// `porelod.service` is a user unit the package installs and does not enable, so starting it is
-  /// one call and a daemon that is restarted on failure. **Not `porelod.socket`**: there is none,
-  /// and there will not be one — the JDK offers no way to adopt a listening descriptor systemd
-  /// bound, which is Porelo's own note rather than a guess from here.
-  ///
-  /// The last line says nothing and changes nothing; it reports. A user service lives as long as
-  /// that user has a session on the machine, and with no lingering the daemon goes when the last
-  /// one ends. The forward this interface holds *is* such a session, so a machine being watched
-  /// keeps it alive — but only for as long as it is watched, which is worth saying rather than
-  /// finding out.
-  ///
-  /// **A unit that refuses is a failure, never a reason to run the binary behind systemd's back**,
-  /// and what systemd said is what the person reads. Only with no unit loaded does it start the
-  /// binary itself, and then it looks two seconds later: a daemon that ended at once is reported with
-  /// its exit code and the last it wrote, rather than as started. Two seconds is enough for one that
-  /// cannot read its configuration and short enough not to hold every start.
-  static const String startsIt =
-      'command -v porelod >/dev/null 2>&1 || { echo "no porelod is installed there" >&2; exit 127; }; '
-      r'if [ "$(systemctl --user show porelod -p LoadState --value 2>/dev/null)" = loaded ]; then '
-      r'said=$(systemctl --user start porelod 2>&1) || { rc=$?; '
-      r'echo "systemd refused to start porelod (exit $rc): $said" >&2; exit $rc; }; '
-      'echo "started by systemd"; '
-      r'else out=$(mktemp) || exit 1; setsid porelod >"$out" 2>&1 </dev/null & pid=$!; sleep 2; '
-      r'if kill -0 "$pid" 2>/dev/null; then rm -f "$out"; '
-      'echo "started porelod itself: there is no systemd unit for it"; '
-      r'else wait "$pid"; rc=$?; '
-      r'echo "porelod ended as soon as it started (exit $rc): $(tail -n 5 "$out")" >&2; '
-      r'rm -f "$out"; exit 1; fi; fi; '
-      r'loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null | grep -qx yes || '
-      r'echo "(it stops when the last session there ends: loginctl enable-linger $(id -un))"';
+  /// What is run at the far end to start a daemon, held apart so a scenario can say what was asked of the machine.
+  static const String startsIt = startScript;
 
-  /// The line that would stop the daemon on [machine]: shown before anybody agrees, run unchanged
-  /// after, like the start.
-  static List<String> stopCommandFor(Machine machine) => machine.host.startsWith('-')
-      ? throw ArgumentError('A machine’s ssh address must not start with a dash.')
-      : <String>[
-          openSsh('ssh'),
-          ...machine.loginSshOptions,
-          '-n',
-          if (machine.kind != 'host') ...<String>['-o', 'BatchMode=yes'],
-          '-o',
-          'ConnectTimeout=${machineSeconds(10, machine: machine.name)}',
-          machine.host,
-          inTheLoginShell(stopsIt),
-        ];
+  /// The line that would stop the daemon on [machine], shown before anybody agrees and run unchanged after.
+  static List<String> stopCommandFor(Machine machine) => stopCommand(machine);
 
   /// What is run at the far end to stop it: the mirror of [startsIt].
-  ///
-  /// **The unit first**, stopped through systemd, which is what started it. A daemon started
-  /// without a unit is stopped by its own pid, and only one of this account's. A machine where none
-  /// runs says so, and that is not a failure: what was asked for is true.
-  static const String stopsIt =
-      r'if systemctl --user is-active --quiet porelod 2>/dev/null; then '
-      r'said=$(systemctl --user stop porelod 2>&1) || { rc=$?; '
-      r'echo "systemd refused to stop porelod (exit $rc): $said" >&2; exit $rc; }; '
-      'echo "stopped by systemd"; '
-      r'elif pids=$(pgrep -u "$(id -u)" -x porelod); then kill $pids && '
-      'echo "stopped porelod itself: no systemd unit was running it"; '
-      'else echo "no porelod was running there"; fi';
+  static const String stopsIt = stopScript;
+
+  /// The line that asks a machine which uid its login account has.
+  static List<String> loginUidCommandFor(Machine machine) => loginUidCommand(machine);
+
+  /// The same line for a login known only by where it is, before there is a machine to describe.
+  static List<String> loginUidCommandAt(String host, {List<String> options = const <String>[]}) =>
+      loginUidCommandAtHost(host, options: options);
 
   /// Stops the daemon on [machine], for somebody who has been asked and said yes.
   ///
@@ -1494,27 +1274,6 @@ class Tunnels extends ChangeNotifier {
     }
   }
 
-  /// The line that asks a machine which uid its login account has.
-  ///
-  /// A constant, like the start line: the host travels as its own argument and nothing of the
-  /// machine reaches the command run there.
-  static List<String> loginUidCommandFor(Machine machine) =>
-      loginUidCommandAt(machine.host, options: machine.loginSshOptions);
-
-  /// The same line for a login known only by where it is, before there is a machine to describe.
-  static List<String> loginUidCommandAt(String host, {List<String> options = const <String>[]}) => host.startsWith('-')
-      ? throw ArgumentError('A machine’s ssh address must not start with a dash.')
-      : <String>[
-          openSsh('ssh'),
-          ...options,
-          '-n',
-          if (options.isEmpty) ...<String>['-o', 'BatchMode=yes'],
-          '-o',
-          'ConnectTimeout=${machineSeconds(10)}',
-          host,
-          'id -u',
-        ];
-
   /// The uid of the account this interface logs in as on [machine], or null when it cannot say.
   ///
   /// **Read-only, and asked without a question**. `id -u`
@@ -1540,7 +1299,7 @@ class Tunnels extends ChangeNotifier {
     try {
       final result = await _run(loginUidCommandAt(host, options: options));
       if (result.exitCode != 0) {
-        lastLoginRefusal = await _explainSshRefusal('${result.stderr}', host, _run, options: options);
+        lastLoginRefusal = await explainSshRefusal('${result.stderr}', host, _run, options: options);
         return null;
       }
       return int.tryParse('${result.stdout}'.trim());
@@ -1577,7 +1336,7 @@ class Tunnels extends ChangeNotifier {
 
   /// Explains ssh's own failure using the configuration of the same login.
   Future<String?> explainRefusal(String said, String host, {List<String> options = const <String>[]}) =>
-      _explainSshRefusal(said, host, _run, options: options);
+      explainSshRefusal(said, host, _run, options: options);
 
   /// Takes down the forward for one machine, if this interface raised it.
   Future<void> dropFor(Machine machine) async {
@@ -1748,140 +1507,3 @@ class HostTunnelTrial {
   /// Releases this consumer once, preserving watched masters and other probes.
   Future<void> release() => _released ??= _release();
 }
-
-/// [said] explained for [host], naming the key ssh would use where it refused every key offered.
-Future<String?> _explainSshRefusal(
-  String said,
-  String host,
-  Future<ProcessResult> Function(List<String> command) run, {
-  List<String> options = const <String>[],
-}) async {
-  if (options.isNotEmpty && said.contains('Host key verification failed')) return hostKeyPinRefusal;
-  final needKey = said.contains('Permission denied') && said.contains('publickey');
-  final config = needKey ? await _sshConfigFor(host, run, options: options) : null;
-  return whySshRefused(said, host, sshConfig: config);
-}
-
-/// What `ssh -G` resolves for [host], or null where it cannot say: an empty answer would read as
-/// "no key is named", which is not what a failed `ssh -G` knows.
-Future<String?> _sshConfigFor(
-  String host,
-  Future<ProcessResult> Function(List<String> command) run, {
-  List<String> options = const <String>[],
-}) async {
-  if (host.isEmpty || host.startsWith('-')) return null;
-  try {
-    final result = await run(<String>[openSsh('ssh'), ...options, '-G', host]);
-    return result.exitCode == 0 ? '${result.stdout}' : null;
-  } on ProcessException {
-    return null;
-  }
-}
-
-/// What ssh's refusal to log into [host] means for the person, from its own words on stderr; null
-/// where they do not tell. Measured on the walk VM: an agent holding nine keys was cut
-/// off with "Too many authentication failures" before it offered the right one.
-String? whySshRefused(String said, String host, {String? sshConfig}) {
-  if (said.contains('Too many authentication failures')) {
-    return '$host stopped listening after the first few keys your ssh agent offered, before the one it '
-        'accepts. Name that key for $host in ~/.ssh/config (IdentityFile …, and IdentitiesOnly yes), '
-        'or hold fewer keys in the agent.';
-  }
-  if (said.contains('Permission denied') && said.contains('publickey')) {
-    final key = sshConfig == null ? null : keySshWouldUse(sshConfig, host);
-    return '$host accepted none of the keys your ssh agent offered. The account there needs your public '
-        'key in its ~/.ssh/authorized_keys, or the account does not exist yet.'
-        '${key == null ? '' : ' $key'}';
-  }
-  if (said.contains('Host key verification failed')) {
-    return 'This computer does not know $host’s SSH host key yet, or it changed. Log in once with ssh $host in a '
-        'terminal and compare the key it shows.';
-  }
-  if (said.contains('Could not resolve hostname')) return '$host is not a name this computer can find.';
-  if (said.contains('Connection refused') || said.contains('timed out') || said.contains('No route to host')) {
-    return '$host does not answer on ssh’s port.';
-  }
-  return null;
-}
-
-/// The identity files ssh tries for every host, which `ssh -G` lists when nothing names one.
-const Set<String> _defaultSshKeys = <String>{
-  '~/.ssh/id_rsa',
-  '~/.ssh/id_dsa',
-  '~/.ssh/id_ecdsa',
-  '~/.ssh/id_ecdsa_sk',
-  '~/.ssh/id_ed25519',
-  '~/.ssh/id_ed25519_sk',
-  '~/.ssh/id_xmss',
-};
-
-/// The sentence naming the key `ssh -G` resolved in [sshConfig], or saying none is named when only
-/// ssh's default identity files are listed.
-String keySshWouldUse(String sshConfig, [String? host]) {
-  for (final line in sshConfig.split('\n')) {
-    final trimmed = line.trim();
-    if (!trimmed.startsWith('identityfile ')) continue;
-    final file = trimmed.substring('identityfile '.length).trim().replaceFirst(RegExp(r'^.*/\.ssh/'), '~/.ssh/');
-    if (file.isNotEmpty && !_defaultSshKeys.contains(file)) {
-      return "It would log in with $file; that key's public half must be in the account's authorized_keys.";
-    }
-  }
-  return host == null || host.isEmpty
-      ? 'No key is named for the machine in ~/.ssh/config.'
-      : 'No key is named for $host in ~/.ssh/config.';
-}
-
-/// What a connection to a unix socket found.
-enum SocketProbe {
-  /// Something accepted it.
-  answers,
-
-  /// Nothing listens there: the connection was refused, or there is no such path.
-  nobody,
-
-  /// It could not be told: no answer in time, or a failure that proves nothing about the endpoint (such as too many
-  /// open files here). Counted as answering, so the endpoint is never removed on it.
-  unknown,
-}
-
-/// Starts a connection to the unix socket at [path]. Injectable, so a test can make a probe fail or hang.
-typedef ConnectToSocket = Future<ConnectionTask<Socket>> Function(String path);
-
-/// Starts a real connection.
-Future<ConnectionTask<Socket>> connectToSocket(String path) =>
-    Socket.startConnect(InternetAddress(path, type: InternetAddressType.unix), 0);
-
-/// Connects to [path] within [within], and cancels a connection that did not finish in time, so no probe is left
-/// pending.
-Future<SocketProbe> probeSocket(String path, ConnectToSocket connect, {Duration? within}) async {
-  within ??= machineWait(const Duration(seconds: 1));
-  ConnectionTask<Socket>? task;
-  Future<ConnectionTask<Socket>>? pending;
-  try {
-    final waited = Stopwatch()..start();
-    pending = connect(path);
-    task = await pending.timeout(within);
-    final left = within - waited.elapsed;
-    (await task.socket.timeout(left > Duration.zero ? left : Duration.zero)).destroy();
-    return SocketProbe.answers;
-  } on TimeoutException {
-    if (task != null) {
-      task.cancel();
-    } else {
-      // A connection that starts after the probe gave up is cancelled once it does, never left pending.
-      // Its socket fails once it is cancelled, and nothing else waits for it.
-      pending?.then((late) {
-        late.socket.ignore();
-        late.cancel();
-      }, onError: (Object _) {}).ignore();
-    }
-    return SocketProbe.unknown;
-  } on SocketException catch (failure) {
-    return _nobodyThere(failure.osError?.errorCode) ? SocketProbe.nobody : SocketProbe.unknown;
-  } on OSError catch (failure) {
-    return _nobodyThere(failure.errorCode) ? SocketProbe.nobody : SocketProbe.unknown;
-  }
-}
-
-// ECONNREFUSED and ENOENT on Linux, WSAECONNREFUSED on Windows: the only answers that prove nothing listens there.
-bool _nobodyThere(int? errno) => errno == 111 || errno == 2 || errno == 10061;

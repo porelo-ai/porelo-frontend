@@ -3,7 +3,9 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'package:porelo_host/porelo_host.dart'
-    show HostFileWriter, Remote, RemoteResult, isProvidersRootRefusal, pinnedHostSshPolicy;
+    show HostFileWriter, OpenSsh, Remote, RemoteResult, isProvidersRootRefusal, pinnedHostSshPolicy;
+
+import '../wire/limit_factors.dart';
 
 import 'machines.dart' show openSsh;
 
@@ -115,6 +117,20 @@ Future<RootLogin> tryRootLogin(Remote remote, String address) async {
   }
   return readRootLogin(result.exitCode, '$out', result.stderr);
 }
+
+/// Logs in as root at [address] with the card key [cardKey] alone, offered from the agent and never from a file
+/// here, and the host key pinned in the known-hosts file [pin].
+Future<RootLogin> tryRootLoginWithCard({required String address, required String pin, required String cardKey}) =>
+    tryRootLogin(
+      OpenSsh(
+        knownHosts: File(pin),
+        identity: '',
+        agentOnly: true,
+        agentPublicKey: cardKey,
+        deadline: machineWait(const Duration(seconds: 30)),
+      ),
+      address,
+    );
 
 /// A machine's last word, one short line with nothing that could move a terminal.
 String _lastLine(String words) {

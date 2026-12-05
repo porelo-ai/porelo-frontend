@@ -7,6 +7,7 @@ import 'package:porelo_block/porelo_block.dart';
 import 'package:porelo_block/testing.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
+import 'package:porelo_frontend/src/app/settings.dart' show Appearance;
 import 'package:porelo_frontend/src/app/shell_model.dart';
 
 import '../features/support/world.dart';
@@ -304,7 +305,7 @@ void main() {
     testWidgets('decorated and undecorated at 390 wide, nothing clipped, Tab walks every button, '
         '${dark ? 'dark' : 'light'}', (tester) async {
       await start(tester, width: 390);
-      await World.settings.setAppearance(dark ? ThemeMode.dark : ThemeMode.light);
+      await World.settings.setAppearance(dark ? Appearance.dark : Appearance.light);
       block.decorations[task(name)] = {
         BlockSlot.rowLine: (_) => Wrap(
           children: [

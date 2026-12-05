@@ -89,7 +89,7 @@ class NewCredential {
   final String? key;
 
   /// Declares it on [backend]'s machine, or only asks what the machine would answer with [dryRun].
-  Future<CredentialDeclared> declareOn(FleetBackend backend, {bool? dryRun}) => backend.credentialDeclare(
+  Future<CredentialDeclared> declareOn(ManagesConnections backend, {bool? dryRun}) => backend.credentialDeclare(
     id: id,
     instance: instance,
     exception: exception,

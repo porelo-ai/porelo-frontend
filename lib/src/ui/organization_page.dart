@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/material.dart';
 import 'package:porelo_host/porelo_host.dart' show checkHostName;
 
+import '../app/this_computer.dart';
 import '../app/host_runs.dart' show HostPreparation;
 import '../app/commands.dart';
 import '../app/identity.dart';
@@ -1524,12 +1524,14 @@ class _AcceptCardDialogState extends State<_AcceptCardDialog> {
     String? fingerprint;
     String? unread;
     try {
-      fingerprint = fingerprintOfCard(await File(file).readAsString());
+      fingerprint = fingerprintOfCard(await readTextFile(file));
       if (fingerprint == null) unread = 'This is no card: it names no key.';
-    } on FileSystemException catch (error) {
-      unread = 'It could not be read: ${error.osError?.message ?? error.message}.';
     } on FormatException {
       unread = 'This is no card: it names no key.';
+    } on Object catch (error) {
+      final why = fileRefusal(error);
+      if (why == null) rethrow;
+      unread = 'It could not be read: $why.';
     }
     if (!mounted) return;
     _file = file;

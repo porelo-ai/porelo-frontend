@@ -485,6 +485,19 @@ class ForgeConnection extends ChangeNotifier with QuietAfterDispose {
     return (forge: _forgeFor(token, entry.address), token: token);
   }
 
+  /// The host key fingerprints the first forge kept here publishes for itself; none where none answers.
+  Future<List<String>> publishedHostKeys() async {
+    for (final entry in entries) {
+      try {
+        final reached = await reach(entry);
+        if (reached != null) return await reached.forge.hostKeyFingerprints();
+      } on Object {
+        continue;
+      }
+    }
+    return const <String>[];
+  }
+
   /// The working folder for [repository] with [token]: a project's own tools clone with the
   /// forge's token they reached it with.
   ProjectWorkspace workspaceWith(ForgeRepository repository, String token) => _workspaceFor(repository, token);

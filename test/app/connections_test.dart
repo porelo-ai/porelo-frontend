@@ -4,12 +4,30 @@ import 'package:porelo_frontend/src/app/connections.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 
 /// A machine whose socket has not answered yet, as a backend refuses every call until then.
-class _NotOpenYet implements FleetBackend {
+class _NotOpenYet implements ManagesConnections {
   @override
   Future<VaultState> credentials() async => throw StateError('open() has not answered yet');
 
   @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  Future<List<AdapterInfo>> adapters() async => throw StateError('open() has not answered yet');
+
+  @override
+  Future<CredentialForgotten> credentialForget(String id) async => throw StateError('open() has not answered yet');
+
+  @override
+  Future<CredentialDeclared> credentialDeclare({
+    required String id,
+    required CredentialInstance instance,
+    CredentialException? exception,
+    CredentialHolder holder = CredentialHolder.person,
+    String? account,
+    required String kind,
+    Map<String, String>? parameters,
+    String? source,
+    String? location,
+    String? fromFile,
+    bool? dryRun,
+  }) async => throw StateError('open() has not answered yet');
 }
 
 void main() {

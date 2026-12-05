@@ -8,7 +8,7 @@ import 'package:porelo_frontend/src/app/machines.dart' show Machine;
 import 'package:porelo_frontend/src/app/vault_devices.dart';
 
 /// A node with Porelo's keyslots, as proposed: a share it has seen opens its slot, nothing else.
-class _Node implements FleetBackend {
+class _Node implements HoldsKeyslots {
   _Node({this.nodeId = 'node-a'});
 
   final String nodeId;
@@ -77,9 +77,6 @@ class _Node implements FleetBackend {
         ? const UnlockedWithShare(outcome: KeyslotOutcome.shareRejected, until: '', slot: null, detail: '')
         : UnlockedWithShare(outcome: KeyslotOutcome.unlocked, until: '08:30', slot: opens.slot, detail: '');
   }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// A node that takes an enrollment only when told to, so the machine can change in between.

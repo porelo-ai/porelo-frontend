@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_frontend/src/ui/shell.dart';
+import 'package:porelo_frontend/src/ui/shell_services.dart' show pickABlocksDirectory;
 
 import '../features/support/planning.dart';
 import '../features/support/world.dart';

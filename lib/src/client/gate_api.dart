@@ -1,0 +1,483 @@
+import 'dart:async';
+import 'dart:convert';
+
+import '../wire/varlink_exception.dart';
+import 'models.dart';
+import 'porelo_session.dart';
+import 'refusals.dart';
+
+/// A reading no longer wanted: its watch was cancelled or ended meanwhile.
+class _Overtaken implements Exception {
+  const _Overtaken();
+}
+
+/// The gate: the pull requests of a host's forge, and the pushes a task waits to make, reviewed, approved or rejected.
+///
+/// Every call goes over the one [PoreloSession] it was given, and none opens a session of its own.
+class GateApi {
+  /// Constructor taking the session its calls go over.
+  GateApi(this._session);
+
+  final PoreloSession _session;
+
+  /// What is waiting at a project's gate.
+  ///
+  /// [repository] is one of `Project.repositories`; without one a Porelo answers the project's own
+  /// and an older one knows no other.
+  Future<GateState> gate(String project, {String? upstream, String? repository}) async => GateState.from(
+    await _session.call('Pending', {'project': project, 'upstream': ?upstream, 'repository': ?repository}),
+  );
+
+  /// The pull requests open on the forge of the host that carries [project], read with the person's forge token.
+  /// Refused with [MissingHostForgeToken] or [HostPullRequestsRefused]. A list in pages is read whole; one the machine
+  /// let go of meanwhile is refused with `PullRequestsReadingGone`, and the caller asks again.
+  Future<PullRequestsSeen> pullRequests(String project) async {
+    try {
+      return await _wholePullRequests(project, await _session.call('PullRequests', {'project': project}));
+    } on VarlinkException catch (refusal) {
+      throw HostPullRequestsRefused.typed(refusal);
+    }
+  }
+
+  /// The same, then each change: the whole open list again, with those seen to end. It ends only on an error, after
+  /// which what it said is stale and is asked for again.
+  ///
+  /// A snapshot too large for one message is read whole with `PullRequestsPage` before it is given. One is read at a
+  /// time, to its end, so a list that keeps changing still reaches the window; of those that come meanwhile only the
+  /// newest waits, and it is read next. A reading the machine let go of goes over to that newest one; with none
+  /// waiting, it ends the stream, as a page the machine refused and pages that do not fit together do: an unchanged
+  /// list is not sent again, so waiting for the next snapshot could leave an old list unmarked. The ends a skipped
+  /// snapshot confirmed go with the next one given, so a pull request that ended is not kept as open.
+  Stream<PullRequestsSeen> watchPullRequests(String project) {
+    final whole = StreamController<PullRequestsSeen>();
+    StreamSubscription<Map<String, dynamic>>? raw;
+    Map<String, dynamic>? waiting;
+    var reading = false;
+    var rawDone = false;
+    var cancelled = false;
+    bool wanted() => !cancelled && !whole.isClosed;
+    // The ends confirmed by snapshots skipped for the one waiting, as far as their first rows hold them: they go with
+    // that one, never with the one read meanwhile, which came before them.
+    var carried = <String, HostPullRequest>{};
+    void carry(Map<String, dynamic> skipped, [Map<String, HostPullRequest> also = const {}]) {
+      carried.addAll(also);
+      try {
+        for (final each in PullRequestsSeen.from(skipped).ended) {
+          carried[each.key] = each;
+        }
+      } on Object {
+        // A skipped snapshot that cannot be read carries nothing.
+      }
+    }
+
+    void end(Object error, [StackTrace? stack]) {
+      if (whole.isClosed) return;
+      whole.addError(HostPullRequestsRefused.typed(error), stack);
+      unawaited(raw?.cancel());
+      unawaited(whole.close());
+    }
+
+    Future<void> readOn() async {
+      reading = true;
+      while (waiting != null && wanted()) {
+        final reply = waiting!;
+        waiting = null;
+        final withIt = carried;
+        carried = <String, HostPullRequest>{};
+        final PullRequestsSeen seen;
+        try {
+          seen = await _wholePullRequests(project, reply, wanted: wanted);
+        } on _Overtaken {
+          break;
+        } on VarlinkException catch (gone, stack) {
+          // A reading the machine let go of, or a page it no longer takes, while a newer snapshot waits: that one is
+          // read instead.
+          if (waiting != null && const {'PullRequestsReadingGone', 'InvalidParameter'}.contains(gone.simpleName)) {
+            carry(reply, withIt);
+            continue;
+          }
+          end(gone, stack);
+          break;
+        } on Object catch (error, stack) {
+          end(error, stack);
+          break;
+        }
+        if (!wanted()) break;
+        final open = {for (final each in seen.open) each.key};
+        final ends = {for (final each in seen.ended) each.key};
+        final also = [
+          for (final MapEntry(:key, :value) in withIt.entries)
+            if (!open.contains(key) && !ends.contains(key)) value,
+        ];
+        whole.add(
+          also.isEmpty
+              ? seen
+              : PullRequestsSeen(open: seen.open, ended: [...seen.ended, ...also], refused: seen.refused),
+        );
+      }
+      reading = false;
+      if (rawDone && !whole.isClosed) unawaited(whole.close());
+    }
+
+    whole
+      ..onListen = () {
+        raw = _session
+            .callMore('WatchPullRequests', {'project': project})
+            .listen(
+              (reply) {
+                if (waiting case final skipped?) carry(skipped);
+                waiting = reply;
+                if (!reading) unawaited(readOn());
+              },
+              onError: end,
+              onDone: () {
+                rawDone = true;
+                if (!reading && !whole.isClosed) unawaited(whole.close());
+              },
+              cancelOnError: true,
+            );
+      }
+      ..onCancel = () async {
+        cancelled = true;
+        waiting = null;
+        await raw?.cancel();
+      };
+    return whole.stream;
+  }
+
+  /// At most this many pages are asked for one reading: past it, its pages are taken for ones that never end.
+  static const pullRequestPagesAtMost = 10000;
+
+  /// At most this many rows are taken from one reading: a count above it is refused before any page is asked.
+  static const pullRequestRowsAtMost = 100000;
+
+  /// [reply] as the whole reading: as it came where it is whole, else with every page `PullRequestsPage` gives after
+  /// it, checked to fit together. Throws [PullRequestsPagingBroken] where they do not, and [_Overtaken] once [wanted]
+  /// says the reading is no longer wanted.
+  Future<PullRequestsSeen> _wholePullRequests(
+    String project,
+    Map<String, dynamic> reply, {
+    bool Function()? wanted,
+  }) async {
+    final paged = reply['paged'];
+    if (paged == null) return PullRequestsSeen.from(reply);
+    Never broken(String what) => throw PullRequestsPagingBroken(project, what);
+    final first = PullRequestsSeen.from(reply);
+    if (paged is! Map) broken('it named its pages in a form this window cannot read');
+    final reading = paged['reading'];
+    final counted = paged['pullRequests'];
+    final countedEnded = paged['ended'];
+    var next = paged['next'];
+    if (reading is! String || !RegExp(r'^[0-9a-f]{32}$').hasMatch(reading)) broken('it named no reading');
+    if (counted is! int || countedEnded is! int || next is! int || counted < 0 || countedEnded < 0) {
+      broken('it named no counts or no next page');
+    }
+    final open = [...first.open];
+    final ended = [...first.ended];
+    final all = counted + countedEnded;
+    if (all > pullRequestRowsAtMost) broken('it counted $all rows, more than the $pullRequestRowsAtMost read at most');
+    // The rows so far must be the first of the reading, open ones before ended ones, and [at] must follow them.
+    void fits(int at) {
+      if (open.length > counted || ended.length > countedEnded) broken('it gave more rows than it counted');
+      if (ended.isNotEmpty && open.length < counted) broken('it gave ended pull requests before every open one');
+      final held = open.length + ended.length;
+      if (at != held) broken('it named row $at as next after $held rows');
+      if (held >= all) broken('it named a next page after all $all rows');
+    }
+
+    fits(next);
+    for (var pages = 0; ; pages++) {
+      if (pages >= pullRequestPagesAtMost) broken('it gave more than $pullRequestPagesAtMost pages');
+      if (wanted != null && !wanted()) throw const _Overtaken();
+      final Map<String, dynamic> page;
+      try {
+        page = await _session.call('PullRequestsPage', {'project': project, 'reading': reading, 'from': next});
+      } on FeatureNotSupported {
+        // It named pages it cannot give: not a machine older than pull requests, whose list would then go unsaid.
+        broken('it named pages but gives none');
+      }
+      if (wanted != null && !wanted()) throw const _Overtaken();
+      final rows = PullRequestsSeen.from(page);
+      if (rows.open.isEmpty && rows.ended.isEmpty) broken('a page held no row');
+      open.addAll(rows.open);
+      ended.addAll(rows.ended);
+      final after = page['next'];
+      if (after == null) {
+        if (open.length != counted || ended.length != countedEnded) {
+          broken('its pages ended with ${open.length} open and ${ended.length} ended of $counted and $countedEnded');
+        }
+        if ({for (final each in open) each.key}.length != open.length ||
+            {for (final each in ended) each.key}.length != ended.length) {
+          broken('its pages gave a pull request twice');
+        }
+        return PullRequestsSeen(open: open, ended: ended, refused: first.refused);
+      }
+      if (after is! int) broken('a page named its next in a form this window cannot read');
+      fits(after);
+      next = after;
+    }
+  }
+
+  /// Brings the host's approved `main` of [project]'s [repositories] (all its push configuration names, where null)
+  /// to the central forge, stage by stage; it ends on the reply naming what was pushed, or on a [CentralPushRefusal].
+  /// Streamed, as a push takes as long as it takes, and a single call's deadline would cut it short.
+  Stream<CentralPushProgress> pushToCentral(String project, {List<String>? repositories}) => _session
+      .callMore('PushToCentral', {'project': project, 'repositories': ?repositories})
+      .map(CentralPushProgress.from)
+      .handleError(
+        (Object refusal) => throw CentralPushRefusal.typed(refusal),
+        test: (error) => error is VarlinkException,
+      );
+
+  /// What a pending push contains: a diff and a log, and, from a Porelo that ranks the review, its
+  /// files in the order to show them and what the task that pushed was asked.
+  ///
+  /// `asked` is null where the machine does not say, an empty string where the task was started
+  /// without an instruction; `files` is empty from a Porelo older than the ranked review; `commits`,
+  /// newest first with who made each, is null from a Porelo older than that field. With
+  /// [ignoreLineEndings] `true` the diff leaves out what changed at line ends; only a machine whose
+  /// `Review` declares it may be sent it.
+  ///
+  /// A `paged` that does not match what the answer holds of its files, commits or diff - a next where a
+  /// part is already whole, none where it is not, or more held than its size - is refused as a
+  /// [FormatException]. The log is not checked: it is never shown, and its pages are not read.
+  Future<PushReview> review(
+    String project,
+    String name, {
+    String? upstream,
+    String? against,
+    String? repository,
+    bool? ignoreLineEndings,
+  }) async {
+    final reply = await _session.call('Review', {
+      'project': project,
+      'name': name,
+      'upstream': ?upstream,
+      'against': ?against,
+      'repository': ?repository,
+      // Sent only when asked: a machine older than the switch refuses a parameter it does not know.
+      if (ignoreLineEndings == true) 'ignoreLineEndings': true,
+    });
+    final diff = reply['diff'];
+    final log = reply['log'];
+    final files = reply['files'];
+    final asked = reply['asked'];
+    final commit = reply['commit'];
+    final review = PushReview(
+      diff: diff is String ? diff : '',
+      log: log is String ? log : '',
+      files: files is List
+          ? files.whereType<Map<String, dynamic>>().map(ReviewFile.from).toList()
+          : const <ReviewFile>[],
+      asked: asked is String ? asked : null,
+      commits: ReviewCommit.allIn(reply['commits']),
+      commit: commit is String && commit.isNotEmpty ? commit : null,
+      cut: reply['cut'] == null ? null : ReviewCut.from(reply['cut']),
+      paged: reply['paged'] == null ? null : ReviewPaged.from(reply['paged']),
+    );
+    final paged = review.paged;
+    if (paged != null) {
+      void held(String part, int count, int size, int? next) {
+        if (count > size) throw FormatException('Review holds more $part than paged says there are');
+        if ((next == null) != (count == size)) {
+          throw FormatException('Review.paged names a next page of $part that does not match what it holds');
+        }
+      }
+
+      held('files', review.files.length, paged.files, paged.filesNext);
+      held('commits', review.commits?.length ?? 0, paged.commits, paged.commitsNext);
+      // A cut diff says itself that it is not whole, and its size is not the one the pages count.
+      if (review.cut == null) held('diff', utf8.encode(review.diff).length, paged.diffBytes, paged.diffNext);
+    }
+    return review;
+  }
+
+  /// How many findings and review threads are open on the waiting push [name] at [commit], and how far each check
+  /// run got.
+  ///
+  /// Refused, as [review] is, with `NoSuchPush` or `MovedSinceReview`; a machine without it answers
+  /// [FeatureNotSupported], and an answer without its counts is a [FormatException], never zeros.
+  Future<ReviewSummary> reviewSummary(
+    String project,
+    String name, {
+    String? repository,
+    required String commit,
+  }) async => ReviewSummary.from(
+    await _session.call('ReviewSummary', {
+      'project': project,
+      'repository': ?repository,
+      'name': name,
+      'commit': commit,
+    }),
+  );
+
+  /// One more page of a part of [name]'s review, for [commit], read [against] as `Review.paged.base` names it,
+  /// from [from]: a position the machine gave. [part] is `files`, `commits`, `log` or `diff`.
+  ///
+  /// An answer without the part asked for, or with a next that is no whole number, is refused as a
+  /// [FormatException]. A machine without `ReviewPage` answers [FeatureNotSupported].
+  Future<ReviewPage> reviewPage(
+    String project,
+    String name, {
+    String? upstream,
+    String? repository,
+    required String commit,
+    required String against,
+    required bool ignoreLineEndings,
+    required String part,
+    required int from,
+  }) async {
+    final reply = await _session.call('ReviewPage', {
+      'project': project,
+      'upstream': ?upstream,
+      'repository': ?repository,
+      'name': name,
+      'commit': commit,
+      'against': against,
+      'ignoreLineEndings': ignoreLineEndings,
+      'part': part,
+      'from': from,
+    });
+    final next = reply['next'];
+    if (next != null && next is! int) throw const FormatException('ReviewPage.next is not a position');
+    switch (part) {
+      case 'files':
+        final files = reply['files'];
+        if (files is! List || files.any((each) => each is! Map<String, dynamic>)) {
+          throw const FormatException('ReviewPage holds no files');
+        }
+        return (
+          files: files.cast<Map<String, dynamic>>().map(ReviewFile.from).toList(),
+          commits: null,
+          text: null,
+          next: next as int?,
+        );
+      case 'commits':
+        final commits = ReviewCommit.allIn(reply['commits']);
+        if (commits == null) throw const FormatException('ReviewPage holds no commits');
+        return (files: null, commits: commits, text: null, next: next as int?);
+      default:
+        final text = reply['text'];
+        if (text is! String) throw FormatException('ReviewPage holds no text of $part');
+        return (files: null, commits: null, text: text, next: next as int?);
+    }
+  }
+
+  /// Forwards a pending push upstream.
+  ///
+  /// The only call that sends anything anywhere, and it makes the caller name the branch.
+  Future<ForwardedPush> approve(
+    String project,
+    String name,
+    String branch, {
+    String? upstream,
+    String? repository,
+    String? commit,
+  }) async => ForwardedPush.from(
+    await _session.call('Approve', {
+      'project': project,
+      'name': name,
+      'branch': branch,
+      'upstream': ?upstream,
+      'repository': ?repository,
+      'commit': ?commit,
+    }),
+  );
+
+  /// Tries [refspec] with one ssh key alone, as a dry run: nothing is pushed and nothing is kept.
+  /// [source] is `AGENT` (with [id] a fingerprint) or `FILE` (with [id] a path on the machine).
+  Future<TriedPush> credentialTryPush(
+    String project, {
+    String? repository,
+    required String refspec,
+    required String source,
+    required String id,
+  }) async => TriedPush.from(
+    await _session.call('CredentialTryPush', {
+      'project': project,
+      'repository': ?repository,
+      'refspec': refspec,
+      'source': source,
+      'id': id,
+    }),
+  );
+
+  /// Drops a pending push. The work stays in the mirror; only the request is gone.
+  ///
+  /// The task the work came from is told in its inbox, with [reason] when a person gave one. `told`
+  /// is false when no task of that name has a mailbox any more, and null from a Porelo that does not
+  /// say. `endUnkept` is the machine's sentence when the push's end could not be kept in its task's record.
+  Future<({bool? told, String? endUnkept})> reject(
+    String project,
+    String name, {
+    String? upstream,
+    String? repository,
+    String? reason,
+  }) async {
+    final reply = await _session.call('Reject', {
+      'project': project,
+      'name': name,
+      'upstream': ?upstream,
+      'repository': ?repository,
+      if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+    });
+    final told = reply['told'];
+    return (told: told is bool ? told : null, endUnkept: endUnkeptOf(reply));
+  }
+
+  /// How the gate's record of the push at [place] stands: its decision, and the task that rejected it, if one did.
+  ///
+  /// Asked once a push has left the list of waiting ones. The task is left to the machine, which at a gate
+  /// push takes the one that pushed.
+  Future<PushEnd> reviewOpen(String project, RunPlace place) async =>
+      PushEnd.from(await _session.call('ReviewOpen', {'project': project, 'place': place.toWire()}));
+
+  /// Pending work [name] at [project]'s gate as a git bundle: what is on the pending ref and not on
+  /// [branch]. Refused as `BundleTooLarge` above what one reply may carry.
+  Future<({List<int> bundle, int bytes})> pendingBundle(
+    String project,
+    String name, {
+    String? repository,
+    String? branch,
+  }) async {
+    final reply = await _session.call('PendingBundle', <String, dynamic>{
+      'project': project,
+      'repository': ?repository,
+      'name': name,
+      'branch': ?branch,
+    });
+    final List<int> bundle;
+    try {
+      bundle = base64.decode(reply['bundle'] is String ? reply['bundle'] as String : '');
+    } on FormatException {
+      // Said as the machine answering wrongly, which a review shows, rather than thrown past it.
+      throw const VarlinkException('org.fuin.porelo.Tasks1.PendingBundle', <String, dynamic>{
+        'message': 'the bundle it sent is not base64',
+      });
+    }
+    return (bundle: bundle, bytes: reply['bytes'] is int ? reply['bytes'] as int : 0);
+  }
+
+  /// Clears pending work [name] once [branch] on the upstream holds its commit, fetched with the
+  /// machine's own key. Not landed changes nothing, and `detail` says why. `endUnkept` is the machine's sentence when
+  /// the push's end could not be kept in its task's record.
+  Future<({bool landed, String commit, String detail, String? endUnkept})> landed(
+    String project,
+    String name, {
+    String? repository,
+    required String branch,
+  }) async {
+    final reply = await _session.call('Landed', <String, dynamic>{
+      'project': project,
+      'repository': ?repository,
+      'name': name,
+      'branch': branch,
+    });
+    return (
+      landed: reply['landed'] == true,
+      commit: reply['commit'] is String ? reply['commit'] as String : '',
+      detail: reply['detail'] is String ? reply['detail'] as String : '',
+      endUnkept: endUnkeptOf(reply),
+    );
+  }
+}

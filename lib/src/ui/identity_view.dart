@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:async';
-import 'dart:io' show File, FileSystemException;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../app/this_computer.dart';
 import '../app/commands.dart';
 import '../app/identity.dart';
 import '../app/key_recovery.dart' show BackupScope;
@@ -21,7 +21,7 @@ import 'wizard.dart';
 typedef WriteCard = Future<void> Function(String file, String card);
 
 /// Writes the card to a file of this computer.
-Future<void> writeCardFile(String file, String card) => File(file).writeAsString(card);
+Future<void> writeCardFile(String file, String card) => writeTextFile(file, card);
 
 /// Runs [command] in a terminal the person sees on this computer; answers its exit code and last line.
 Future<({int code, String last})> _keyTerminal(
@@ -964,8 +964,10 @@ class _NewCardState extends State<_NewCard> {
     try {
       await widget.writeCard(file, widget.card);
       said = 'Saved to $file.';
-    } on FileSystemException catch (error) {
-      said = 'It could not be saved to $file: ${error.osError?.message ?? error.message}.';
+    } on Object catch (error) {
+      final why = fileRefusal(error);
+      if (why == null) rethrow;
+      said = 'It could not be saved to $file: $why.';
     }
     if (mounted) setState(() => _said = said);
   }

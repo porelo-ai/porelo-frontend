@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 
+import '../app/this_computer.dart';
 import '../app/backup_key_attempt.dart';
 import '../app/identity.dart';
 import '../app/key_recovery.dart';
@@ -23,7 +23,7 @@ class KeyCommands {
     this.writeCard = writeCardFile,
     this.model,
     Map<String, String>? environment,
-  }) : environment = environment ?? Platform.environment;
+  }) : environment = environment ?? localEnvironment;
 
   /// Where a request is kept for a retry.
   final RecoveryReceipts receipts;

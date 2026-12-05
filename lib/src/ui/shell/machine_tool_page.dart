@@ -1,0 +1,170 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../app/commands.dart';
+import '../../app/fleet_backend.dart';
+import '../../app/fleet_model.dart';
+import '../../app/machine_tools.dart';
+import '../../app/machines.dart';
+import '../../app/shell_model.dart';
+import '../agents_view.dart';
+import '../authentication_view.dart';
+import '../connections_view.dart';
+import '../destinations_view.dart';
+import '../filtered_list_section.dart';
+import '../host_readiness_view.dart';
+import '../pick_a_file.dart';
+
+import 'package:porelo_frontend/client.dart';
+
+import '../../app/connections.dart';
+
+/// One of [machine]'s tool pages, as [fleet], which watches it, reads it.
+class MachineToolPage extends StatelessWidget {
+  /// The page of [section] of [machine] under [head], with the cards [destinationsKey] and [providersKey] the page
+  /// scrolls to, and the actions it hands back.
+  const MachineToolPage({
+    required this.machine,
+    required this.fleet,
+    required this.section,
+    required this.tools,
+    required this.head,
+    required this.destinationsKey,
+    required this.providersKey,
+    required this.readAgain,
+    required this.keysAt,
+    required this.pick,
+    required this.onAddConnection,
+    required this.onStoreInATerminal,
+    required this.onSendAKey,
+    required this.onRevealProviders,
+    required this.onImport,
+    required this.onCarry,
+    required this.onCheckAgain,
+    super.key,
+  });
+
+  /// The machine whose page is shown.
+  final Machine machine;
+
+  /// What watches the machine.
+  final FleetModel fleet;
+
+  /// Which of the machine's pages is shown.
+  final MachineSection section;
+
+  /// The machine's tools.
+  final MachineTools tools;
+
+  /// The page's head.
+  final LeafHead head;
+
+  /// Where the destinations card stands, made where none is yet.
+  final GlobalKey Function() destinationsKey;
+
+  /// Where the providers' cards stand, so the page can be scrolled to them, made where none is yet.
+  final GlobalKey Function() providersKey;
+
+  /// How often the destinations were asked to be read again.
+  final int readAgain;
+
+  /// The folder of this computer's SSH keys.
+  final String keysAt;
+
+  /// Picks a file on this computer.
+  final PickAFile pick;
+
+  /// Adds a connection on the machine.
+  final VoidCallback onAddConnection;
+
+  /// Stores a connection's credential in a terminal on the machine; offered only where `porelo` runs there.
+  final VoidCallback onStoreInATerminal;
+
+  /// Sends a key to the machine; offered only where `porelo` runs there.
+  final Future<String?> Function({String? file, String? pasted}) onSendAKey;
+
+  /// Scrolls to the providers' cards.
+  final VoidCallback onRevealProviders;
+
+  /// Imports the credential of `agent` (every agent where null) from this computer's own.
+  final void Function(String? agent) onImport;
+
+  /// Carries a provider's credential from this computer to the machine.
+  final void Function(Provider provider) onCarry;
+
+  /// Reads the machine's readiness again.
+  final VoidCallback onCheckAgain;
+
+  @override
+  Widget build(BuildContext context) {
+    final backend = fleet.backend;
+    switch (section) {
+      case MachineSection.credentials:
+        final storesHere = onTheMachine(machine, const ['porelo'], terminal: false) != null;
+        return ConnectionsView(
+          head: head,
+          connections: tools.connections,
+          onAdd: onAddConnection,
+          onForget: (id) => unawaited(tools.run(() => tools.connections.forget(backend, id))),
+          onStoreInATerminal: storesHere ? onStoreInATerminal : null,
+          onSendAKey: storesHere ? onSendAKey : null,
+          keysAt: keysAt,
+          pick: pick,
+          destinations: KeyedSubtree(
+            key: destinationsKey(),
+            child: DestinationsDialog(
+              key: ObjectKey(backend),
+              backend: backend,
+              embedded: true,
+              filter: head.filter,
+              answering: fleet.reachability == Reachability.connected,
+              readAgain: readAgain,
+            ),
+          ),
+        );
+      case MachineSection.agents:
+        return AgentsView(
+          head: head,
+          inventory: tools.inventory,
+          subtitle:
+              '${AgentsView.countWords(tools.inventory)} · ${AuthenticationView.countWords(tools.authentication)}',
+          providers: Command(
+            id: 'machine.providers',
+            label: 'Providers on this machine',
+            group: 'Machine',
+            run: onRevealProviders,
+          ),
+          providerRows: KeyedSubtree(
+            key: providersKey(),
+            child: AuthenticationView(
+              authentication: tools.authentication,
+              filter: head.filter,
+              reads: machine.isThisComputer
+                  ? ImportReads.thisComputer
+                  : machine.kind == 'wsl'
+                  ? ImportReads.wsl
+                  : ImportReads.host,
+              onImport: onImport,
+              onCarry: machine.isThisComputer || machine.kind == 'wsl' || backend is! CarriesCredentials
+                  ? null
+                  : onCarry,
+            ),
+          ),
+        );
+      case MachineSection.health:
+        return HostReadinessView(
+          head: head,
+          readiness: tools.readiness,
+          machine: machine.name,
+          onCheckAgain: onCheckAgain,
+        );
+      case MachineSection.vault:
+      case MachineSection.tasks:
+      case MachineSection.projects:
+      case MachineSection.managing:
+      case MachineSection.console:
+        return const SizedBox.shrink();
+    }
+  }
+}

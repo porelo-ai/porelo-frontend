@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/src/app/terminal_diagnosis_io.dart';
 import 'package:porelo_frontend/src/app/wsl.dart';
 import 'package:porelo_frontend/src/ui/terminal_diagnosis.dart';
 
@@ -33,7 +34,7 @@ void main() {
   testWidgets('a key, the bytes for it, and a wheel turn are shown and written to the log', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: TerminalDiagnosis(wsl: wsl, log: log),
+        home: TerminalDiagnosis(wsl: wsl, log: DiagnosisLog(log.path)),
       ),
     );
     await tester.pumpAndSettle();
@@ -69,7 +70,7 @@ void main() {
       MaterialApp(
         home: TerminalDiagnosis(
           wsl: wsl,
-          log: log,
+          log: DiagnosisLog(log.path),
           throughWsl: (distribution, bytes, {required pseudoconsole}) async {
             sent.add((distribution: distribution, bytes: bytes, pseudoconsole: pseudoconsole));
             return '0000000   a  \\r\n0000002\n';

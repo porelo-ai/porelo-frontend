@@ -47,7 +47,7 @@ class Clearance extends ChangeNotifier {
   );
 
   /// Starts watching. Safe to call again; it replaces what was watching before.
-  void watch(FleetBackend backend) {
+  void watch(ControlsReach backend) {
     _listening?.cancel();
     problem = null;
     _listening = backend.prompts().listen(
@@ -64,7 +64,7 @@ class Clearance extends ChangeNotifier {
   ///
   /// Not removed optimistically: the answer is only real once whatever asked has taken it, and a
   /// row that vanished on the press would claim something nobody had confirmed.
-  Future<void> decide(FleetBackend backend, Prompt prompt, {required bool allow}) async {
+  Future<void> decide(ControlsReach backend, Prompt prompt, {required bool allow}) async {
     _answering.add(prompt.identity);
     _notify();
     try {

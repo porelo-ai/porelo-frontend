@@ -44,6 +44,12 @@ Future<void> unlockInATerminal(
 /// that arrived while the terminal closed; no code when none was seen.
 typedef TerminalEnd = ({bool started, int? code});
 
+/// What a terminal says while its program prints nothing, unless the caller says more.
+const stillRunningWords = 'Still running on the machine. It may print nothing for a while.';
+
+/// The terminal's button that stops its program, unless the caller names it otherwise.
+const cancelItWords = 'Cancel it';
+
 /// Runs [command] on [machine] in a terminal a person types into, for a value this program must
 /// never hold. Returns once the dialog is put away, with what its program did; what came of it is
 /// asked of the machine then.
@@ -60,8 +66,8 @@ Future<TerminalEnd> runInATerminal(
   required List<String> command,
   OpenTerminal? open,
   bool forwardsALoginReply = false,
-  String stillWorking = 'Still running on the machine. It may print nothing for a while.',
-  String cancel = 'Cancel it',
+  String stillWorking = stillRunningWords,
+  String cancel = cancelItWords,
   Future<String?> Function()? whatCameOfIt,
   ValueChanged<int>? onExit,
   String? shownCommand,

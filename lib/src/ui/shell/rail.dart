@@ -1,0 +1,198 @@
+import 'package:flutter/material.dart';
+import 'package:porelo_frontend/client.dart';
+
+import '../../app/attention.dart';
+import '../../app/fleet_model.dart';
+import '../../app/forge_connection.dart';
+import '../../app/forge_records.dart';
+import '../../app/host_runs.dart';
+import '../../app/machines.dart';
+import '../../app/organization_source.dart';
+import '../../app/shell_model.dart';
+import '../block_shell.dart';
+import '../machines_page.dart';
+import '../organization_project_pages.dart';
+import '../shell_rail.dart';
+import '../shell_services.dart';
+import '../work_page.dart';
+
+/// The daily work, what needs a person, and setting up apart under them: the rail, drawn from what the window knows.
+class RailPanel extends StatelessWidget {
+  /// Constructor taking what the rail reads and the places and actions it leads to.
+  const RailPanel({
+    required this.width,
+    required this.services,
+    required this.attention,
+    required this.forges,
+    required this.forgeRecords,
+    required this.hostRuns,
+    required this.workView,
+    required this.blocks,
+    required this.organization,
+    required this.heldConnections,
+    required this.watchedNames,
+    required this.hasMachineAdmins,
+    required this.onPlace,
+    required this.onGo,
+    required this.onRefresh,
+    required this.onStopEverywhere,
+    super.key,
+  });
+
+  /// The width reserved for the tree.
+  final double width;
+
+  /// What the rail renders: the place, the machines.
+  final ShellServices services;
+
+  /// What waits on a person, and the counts of work.
+  final Attention attention;
+
+  /// The forges set up here.
+  final ForgeConnection forges;
+
+  /// The forges the machines keep, as known here.
+  final ForgeRecords forgeRecords;
+
+  /// The hosts being prepared.
+  final HostRuns hostRuns;
+
+  /// How the work page was left.
+  final WorkView workView;
+
+  /// The building blocks' rows and counts, where blocks are used.
+  final BlockShell? blocks;
+
+  /// The organization this computer reads, or null where there is none.
+  final Organization? organization;
+
+  /// The credentials the machine shown holds, read when the rail is drawn.
+  final List<CredentialRecord> Function() heldConnections;
+
+  /// The names of the machines watched now, read when the rail is drawn.
+  final List<String> Function() watchedNames;
+
+  /// Whether a machine is one an organization's card names.
+  final bool Function(Machine machine) hasMachineAdmins;
+
+  /// Chooses a place, keeping parents open in a phone drawer.
+  final void Function(ShellPlace place, bool branch) onPlace;
+
+  /// Navigates to a top-level page.
+  final ValueChanged<Section> onGo;
+
+  /// Asks every machine again.
+  final VoidCallback onRefresh;
+
+  /// Opens the global stop confirmation.
+  final VoidCallback onStopEverywhere;
+
+  String? _machineState(Machine machine) {
+    if (!services.machines.all.contains(machine)) return 'Not connected yet';
+    if (machine.serverOnly) return noProjectYet;
+    final tunnel = services.machines.tunnels.of(machine);
+    return railMachineState(
+      reach: services.machines.watching(machine)?.reachability ?? Reachability.unreachable,
+      problem: tunnel?.problem,
+      admitting: tunnel?.admitting ?? false,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge(<Listenable>[
+      attention,
+      services.shell,
+      forges,
+      services.machines,
+      hostRuns,
+      workView,
+      ?blocks?.railChanges,
+      ?organization,
+      forgeRecords,
+      for (final machine in services.machines.all) ?services.machines.watching(machine),
+    ]),
+    builder: (context, _) {
+      final organization = this.organization;
+      final rows = machinesPageRows(services.machines, hostRuns);
+      final projectsRead =
+          services.machines.all.any(
+            (machine) => services.machines.watching(machine)?.reachability == Reachability.connected,
+          ) &&
+          attention.machinesOnce.every((machine) => services.machines.watching(machine)?.listRead ?? false);
+      return ShellRail(
+        section: services.shell.section,
+        place: blocks?.rowPlace(services.shell.place) ?? services.shell.place,
+        foldedOpen: services.shell.foldedOpen,
+        onFold: services.shell.toggleFold,
+        onPlace: onPlace,
+        organizations: [?organization?.view],
+        organizationsKnown: organization == null || organization.view != null || organization.noOrganization,
+        machinesWithSections: {
+          for (final machine in services.machines.all)
+            if (!rows.preparations.any((run) => run.name == machine.name)) machine.name,
+        },
+        machinesWithAdmins: {
+          for (final machine in services.machines.all)
+            if (hasMachineAdmins(machine)) machine.name,
+        },
+        machineEntries: [
+          for (final run in rows.preparations)
+            (
+              machine:
+                  services.machines.all.where((machine) => machine.name == run.name).firstOrNull ??
+                  Machine(name: run.name, socketPath: ''),
+              state: hostPreparationWords(run),
+            ),
+          for (final machine in listedMachines(services.machines))
+            if (!rows.preparations.any((run) => run.name == machine.name))
+              (machine: machine, state: _machineState(machine)),
+        ],
+        running: !attention.workRead()
+            ? null
+            : <int>[
+                for (final machine in attention.machinesOnce)
+                  services.machines.watching(machine)?.tasks.where((task) => task.runningWork).length ?? 0,
+              ].fold<int>(0, (sum, each) => sum + each),
+        work: attention.workCount,
+        needing: attention.needingCount,
+        blocks: blocks?.rows ?? const [],
+        badges: blocks?.badges ?? const [],
+        onBadge: (block, badge) => onPlace(ShellPlace(Section.block, block: block, blockPlace: badge.place), false),
+        machines:
+            rows.preparations.length +
+            listedMachines(services.machines)
+                .where((row) => !rows.preparations.any((run) => run.name == row.name))
+                .length,
+        projects: organization != null && organization.view == null || organization == null && !projectsRead
+            ? null
+            : projectsInRail(
+                organization?.view,
+                fromOrganization: organization != null,
+                onMachines: organization?.view != null
+                    ? myMachineProjects(organization!.view!, services.machines).length
+                    : listedMachines(
+                        services.machines,
+                      ).fold<int>(0, (count, machine) => count + projectsOnMachine(services.machines, machine).length),
+              ),
+        forges: !forges.loaded || forges.busy ? null : listedForges(forges.allEntries, heldConnections()).length,
+        machineForges: !forges.loaded || forges.busy
+            ? null
+            : forgesOnlyMachinesKeep(
+                forgesKeptByMachines(forgeRecords.kept, watchedNames()),
+                listedForges(forges.allEntries, heldConnections()),
+              ),
+        machinesNotRead: machinesNotRead(forgeRecords.kept, watchedNames()),
+        width: width,
+        onGo: onGo,
+        onRefresh: onRefresh,
+        onStopEverywhere:
+            services.machines.all.any(
+              (each) => services.machines.watching(each)?.reachability == Reachability.connected,
+            )
+            ? onStopEverywhere
+            : null,
+      );
+    },
+  );
+}

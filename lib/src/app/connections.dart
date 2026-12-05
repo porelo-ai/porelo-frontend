@@ -63,7 +63,7 @@ class Connections extends ChangeNotifier {
   String? problem;
 
   /// Reads what [backend]'s machine connects out with.
-  Future<void> lookAt(FleetBackend backend, String machine) async {
+  Future<void> lookAt(ManagesConnections backend, String machine) async {
     prepareFor(machine);
     final asked = ++_asked;
     declared = null;
@@ -72,7 +72,7 @@ class Connections extends ChangeNotifier {
   }
 
   /// Reads the adapters [backend]'s machine has, for the wizard to offer their instances and services.
-  Future<void> lookAtAdapters(FleetBackend backend) async {
+  Future<void> lookAtAdapters(ManagesConnections backend) async {
     final asked = _asked;
     await _asking(() async {
       final answer = await backend.adapters();
@@ -82,7 +82,7 @@ class Connections extends ChangeNotifier {
   }
 
   /// Declares a credential; its value, if it has one to store, is stored next by the command the answer names.
-  Future<void> declare(FleetBackend backend, NewCredential credential) async {
+  Future<void> declare(ManagesConnections backend, NewCredential credential) async {
     final asked = _asked;
     forgotten = null;
     await _asking(() async {
@@ -94,7 +94,7 @@ class Connections extends ChangeNotifier {
   }
 
   /// Forgets the credential [id]. The secret stays where it is, and the answer says where.
-  Future<void> forget(FleetBackend backend, String id) async {
+  Future<void> forget(ManagesConnections backend, String id) async {
     final asked = _asked;
     declared = null;
     await _asking(() async {
@@ -123,7 +123,7 @@ class Connections extends ChangeNotifier {
               'it should go too.';
   }
 
-  Future<void> _read(FleetBackend backend, int asked) async {
+  Future<void> _read(ManagesConnections backend, int asked) async {
     final store = await backend.credentials();
     if (asked != _asked) return;
     all = store.records;

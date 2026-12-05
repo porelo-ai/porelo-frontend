@@ -26,7 +26,7 @@ class WorkHeld extends ChangeNotifier {
   int _asked = 0;
 
   /// Asks what one task holds.
-  Future<void> look(FleetBackend backend, String name) async {
+  Future<void> look(ListsWork backend, String name) async {
     final mine = ++_asked;
     task = name;
     answer = null;

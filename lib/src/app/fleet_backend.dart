@@ -187,7 +187,30 @@ class CoreHostUnlocker implements HostUnlocker {
 ///
 /// It is deliberately no wider than what the frame asks for. Anything that grows it is probably a
 /// screen reaching past the frame for something it should be asking the client for directly.
-abstract class FleetBackend {
+abstract class FleetBackend
+    implements
+        KnowsTheMachine,
+        ListsWork,
+        StartsWork,
+        SignsAgentsIn,
+        HandsFilesIn,
+        HoldsKeyslots,
+        LocksTheVault,
+        ManagesConnections,
+        ChecksCredentials,
+        JudgesPushes,
+        ControlsReach,
+        KeepsMirrors,
+        Converses,
+        GrantsAuthorizations,
+        KeepsDefaultRepositories,
+        ReadsTaskOutput,
+        ChecksProjectFiles {}
+
+/// What a machine says about itself and what it is fit for.
+///
+/// A role of [FleetBackend], apart so a consumer or a stand-in that needs only this says so by taking only this.
+abstract interface class KnowsTheMachine {
   /// What to call this machine. An action must never be ambiguous about where it acts.
   String get label;
 
@@ -197,20 +220,22 @@ abstract class FleetBackend {
   /// no interface this build understands.
   Future<ServiceInfo> open();
 
+  /// The limits line of this machine: the four factors its time limits follow.
+  Future<String> limitsLine();
+
+  /// Whether this machine can run a task, and what it is short of.
+  Future<Health> doctor();
+
+  /// The person's account settings on the machine.
+  Future<AccountSettings> accountSettings();
+}
+
+/// The projects and tasks of a machine, and what a task has produced.
+///
+/// A role of [FleetBackend], apart so a consumer or a stand-in that needs only this says so by taking only this.
+abstract interface class ListsWork {
   /// Every task on it, running or stopped.
   Future<List<Task>> tasks();
-
-  /// What the machine has to run agents with.
-  ///
-  /// Asked rather than assumed: what is installed is a property of the machine, and a name this
-  /// build knew would be one that was never going to exist somewhere else. Three answers, and the
-  /// third is the one nobody would go looking for — a binary installed and permanently hidden by
-  /// another copy.
-  Future<AgentsOnTheMachine> agentsOn();
-
-  /// The models [provider] offers the machine, for [agent] where the provider is its own sign-in. Throws
-  /// [FeatureNotSupported] from a Porelo older than the list.
-  Future<OfferedModels> modelsOn(String provider, {String? agent});
 
   /// Every project on it.
   ///
@@ -226,6 +251,53 @@ abstract class FleetBackend {
   /// Errors with [FeatureNotSupported] against a backend too old to have `Watch`, which is a
   /// reason to stop expecting changes rather than a reason to stop.
   Stream<List<Task>> watch();
+
+  /// Sets or clears the caption a task reads by. **Nothing about its identity moves.**
+  Future<Labelled> labelTask(String task, {String? label});
+
+  /// The result file [task] handed back at its end, with its content.
+  Future<TaskResult> taskResult(String task);
+
+  /// The reports [task] made after the one numbered [after]; see [PoreloClient.reports].
+  Future<TaskReports> taskReports(String task, {int? after});
+
+  /// The drafts [task] showed its person, as they come; see [PoreloClient.shown].
+  Stream<ShownChange> shown(String task);
+
+  /// [draft]'s bytes, checked against what `Shown` named; see [PoreloClient.shownContent].
+  Future<Uint8List> shownContent(String task, ShownDraft draft);
+
+  /// What a task holds that never reached the gate. Asked for one task, never on a listing.
+  Future<HeldWork> workHeld(String task);
+}
+
+/// Starting, stopping and removing tasks, and what has to be known before a start.
+///
+/// A role of [FleetBackend], apart so a consumer or a stand-in that needs only this says so by taking only this.
+abstract interface class StartsWork {
+  /// What the machine has to run agents with.
+  ///
+  /// Asked rather than assumed: what is installed is a property of the machine, and a name this
+  /// build knew would be one that was never going to exist somewhere else. Three answers, and the
+  /// third is the one nobody would go looking for — a binary installed and permanently hidden by
+  /// another copy.
+  Future<AgentsOnTheMachine> agentsOn();
+
+  /// The models [provider] offers the machine, for [agent] where the provider is its own sign-in. Throws
+  /// [FeatureNotSupported] from a Porelo older than the list.
+  Future<OfferedModels> modelsOn(String provider, {String? agent});
+
+  /// The model a start on [project] (and [repository]) would run on for each provider, when it names none.
+  Future<List<ProviderModel>> providerModels(String project, {String? repository});
+
+  /// Whether work can start, asked before anything is created.
+  Future<Readiness> canStart({
+    String? project,
+    String? agent,
+    String? task,
+    String? repository,
+    Map<String, String>? credentials,
+  });
 
   /// Starts a task, streaming what it prints, one line per event.
   ///
@@ -254,33 +326,6 @@ abstract class FleetBackend {
     bool? now,
     String? from,
   });
-
-  /// Stops a task, keeping it and its workspace.
-  Future<Stopped> stopTask(String task);
-
-  /// Each installed agent's sign-in state on the machine, read once for all of them.
-  ///
-  /// Errors with [FeatureNotSupported] against a machine older than its sign-in, where a start goes as before.
-  Future<List<AgentSignIn>> agentSignIns();
-
-  /// Starts [agent]'s own login on the machine, or answers the one that runs already: never a second. [force] is
-  /// the person's second decision after `ALREADY_SIGNED_IN`; [remote] says the person reaches the machine from
-  /// another one. Once [abandoned] completes, this window stops waiting for the answer and frees what it held for it;
-  /// the machine's own login goes on.
-  Future<SignInStarted> agentSignInStart(String agent, {bool? force, bool? remote, Future<void>? abandoned});
-
-  /// Waits until [agent]'s sign-in ends, at most 30 minutes, and answers once; at once where none runs. **On a
-  /// connection of its own**, closed when the subscription is canceled, which does not end the sign-in.
-  Stream<SignInWaited> agentSignInWait(String agent);
-
-  /// The model a start on [project] (and [repository]) would run on for each provider, when it names none.
-  Future<List<ProviderModel>> providerModels(String project, {String? repository});
-
-  /// Removes a task, or refuses and says why.
-  ///
-  /// Refusing is the interesting answer: a task holding commits that never reached the gate comes
-  /// back as `HOLDS_WORK`, untouched, and the caller decides what that work is worth.
-  Future<Removed> removeTask(String task, {bool? rescue, bool? force});
 
   /// Starts a listed task by its project file and its name within the project, and answers what
   /// Start did. Without waiting for a build, which `Tail` reads.
@@ -336,21 +381,67 @@ abstract class FleetBackend {
   /// Why this machine cannot start a discussion ([startDiscussion]), in words, or null where it can.
   Future<String?> whyNoDiscussion();
 
-  /// The result file [task] handed back at its end, with its content.
-  Future<TaskResult> taskResult(String task);
+  /// Stops a task, keeping it and its workspace.
+  Future<Stopped> stopTask(String task);
 
-  /// The reports [task] made after the one numbered [after]; see [PoreloClient.reports].
-  Future<TaskReports> taskReports(String task, {int? after});
+  /// Removes a task, or refuses and says why.
+  ///
+  /// Refusing is the interesting answer: a task holding commits that never reached the gate comes
+  /// back as `HOLDS_WORK`, untouched, and the caller decides what that work is worth.
+  Future<Removed> removeTask(String task, {bool? rescue, bool? force});
 
-  /// The drafts [task] showed its person, as they come; see [PoreloClient.shown].
-  Stream<ShownChange> shown(String task);
+  /// Stops every running task and its helpers at once, or says what it would stop.
+  ///
+  /// **Stops and never removes.** What comes back is what survived, not what was cleared away.
+  Future<Panicked> panic({bool? dryRun});
 
-  /// [draft]'s bytes, checked against what `Shown` named; see [PoreloClient.shownContent].
-  Future<Uint8List> shownContent(String task, ShownDraft draft);
+  /// Brings a task's repository at the gate up to its source, and tells its agent what moved.
+  Future<TaskRefreshed> refreshTask(String task);
 
-  /// Sets or clears the caption a task reads by. **Nothing about its identity moves.**
-  Future<Labelled> labelTask(String task, {String? label});
+  /// Builds a project's task image without starting anything. Streamed: a build takes minutes.
+  Stream<PrepareProgress> prepare(String project, {String? agent, String? rebuild, bool? dryRun});
 
+  /// A person's own words into [task]'s inbox, where its agent reads them. Answers the file written.
+  Future<String> tell(String task, String text);
+
+  /// What a first start in [checkout] is to do; call it only for the window's own computer.
+  /// [FeatureNotSupported] from a Porelo without `FirstStart`.
+  Future<FirstStart> firstStart(String checkout);
+
+  /// A person's yes to the text [hash] names; answers the project a start then names.
+  Future<String> confirmFirstStart(String checkout, String hash);
+}
+
+/// The agents' sign-ins on a machine and the providers behind them.
+///
+/// A role of [FleetBackend], apart so a consumer or a stand-in that needs only this says so by taking only this.
+abstract interface class SignsAgentsIn {
+  /// Each installed agent's sign-in state on the machine, read once for all of them.
+  ///
+  /// Errors with [FeatureNotSupported] against a machine older than its sign-in, where a start goes as before.
+  Future<List<AgentSignIn>> agentSignIns();
+
+  /// Starts [agent]'s own login on the machine, or answers the one that runs already: never a second. [force] is
+  /// the person's second decision after `ALREADY_SIGNED_IN`; [remote] says the person reaches the machine from
+  /// another one. Once [abandoned] completes, this window stops waiting for the answer and frees what it held for it;
+  /// the machine's own login goes on.
+  Future<SignInStarted> agentSignInStart(String agent, {bool? force, bool? remote, Future<void>? abandoned});
+
+  /// Waits until [agent]'s sign-in ends, at most 30 minutes, and answers once; at once where none runs. **On a
+  /// connection of its own**, closed when the subscription is canceled, which does not end the sign-in.
+  Stream<SignInWaited> agentSignInWait(String agent);
+
+  /// Which providers this machine has, and where a credential for each belongs.
+  Future<Providers> providers();
+
+  /// Imports a credential an agent already holds on the machine. Moves no secret through here.
+  Future<Imported> importCredential({String? agent, String? configDirectory});
+}
+
+/// Files a person hands to a running task.
+///
+/// A role of [FleetBackend], apart so a consumer or a stand-in that needs only this says so by taking only this.
+abstract interface class HandsFilesIn {
   /// Sends one part of a file handed to a running task; see [PoreloClient.handIn].
   Future<HandInPart> handIn(
     String task, {
@@ -366,12 +457,17 @@ abstract class FleetBackend {
 
   /// The hand-in record under a task's name, of every run that carried it.
   Future<List<HandInEvent>> handIns(String task);
+}
 
-  /// What the vault holds, by name. **Never a value.**
-  Future<VaultState> credentials();
-
-  /// Shuts the vault. There is no `Unlock`: a daemon has no terminal for a passphrase.
-  Future<Locked> lock();
+/// The keyslots of a machine's vault, which belong to one node.
+///
+/// A role of [FleetBackend], apart so a consumer or a stand-in that needs only this says so by taking only this.
+abstract interface class HoldsKeyslots {
+  /// Which node this is, or empty from a daemon that does not answer.
+  ///
+  /// Only ever compared with another one. **Empty is never equal to empty here** — see
+  /// `Machines`.
+  Future<String> node();
 
   /// Enrolls this device as a keyslot. Proposed for Porelo's keyslots.
   Future<Enrolled> enrollDevice({required String name, required String share, required KeyslotStorage storage});
@@ -384,77 +480,22 @@ abstract class FleetBackend {
 
   /// Opens the vault with this device's share. Proposed for Porelo's keyslots.
   Future<UnlockedWithShare> unlockWithShare({required String share, int? minutes});
+}
 
-  /// Whether work can start, asked before anything is created.
-  Future<Readiness> canStart({
-    String? project,
-    String? agent,
-    String? task,
-    String? repository,
-    Map<String, String>? credentials,
-  });
+/// Shutting the vault.
+///
+/// A role of [FleetBackend], apart so a consumer or a stand-in that needs only this says so by taking only this.
+abstract interface class LocksTheVault {
+  /// Shuts the vault. There is no `Unlock`: a daemon has no terminal for a passphrase.
+  Future<Locked> lock();
+}
 
-  /// Stops every running task and its helpers at once, or says what it would stop.
-  ///
-  /// **Stops and never removes.** What comes back is what survived, not what was cleared away.
-  Future<Panicked> panic({bool? dryRun});
-
-  /// Turns enforcement on or off on a task that is already running.
-  Future<ClearanceSet> setClearance(String task, String mode, {bool? dryRun});
-
-  /// Takes names back from a running task, and optionally from its project file.
-  Future<Narrowed> narrowTask(String task, List<String> domains, {required Scope scope, bool? dryRun});
-
-  /// What backups have been taken of a project's mirror. Newest first.
-  Future<List<Backup>> backups(String project, {String? repository});
-
-  /// What a task holds that never reached the gate. Asked for one task, never on a listing.
-  Future<HeldWork> workHeld(String task);
-
-  /// Asks the upstream how far behind a project's mirror is, now.
-  Future<Synced> syncUpstream(String project, {String? repository});
-
-  /// Brings a task's repository at the gate up to its source, and tells its agent what moved.
-  Future<TaskRefreshed> refreshTask(String task);
-
-  /// Restores a mirror from a backup, or says what restoring would take.
-  Future<Restored> restoreBackup(String project, String bundle, {bool? dryRun, bool? force, String? repository});
-
-  /// Removes a backup, or says what removing it would take.
-  Future<BackupDeleted> deleteBackup(String project, String bundle, {bool? dryRun});
-
-  /// Builds a project's task image without starting anything. Streamed: a build takes minutes.
-  Stream<PrepareProgress> prepare(String project, {String? agent, String? rebuild, bool? dryRun});
-
-  /// Whether this machine can run a task, and what it is short of.
-  Future<Health> doctor();
-
-  /// Which providers this machine has, and where a credential for each belongs.
-  Future<Providers> providers();
-
-  /// Imports a credential an agent already holds on the machine. Moves no secret through here.
-  Future<Imported> importCredential({String? agent, String? configDirectory});
-
-  /// Which node this is, or empty from a daemon that does not answer.
-  ///
-  /// Only ever compared with another one. **Empty is never equal to empty here** — see
-  /// `Machines`.
-  Future<String> node();
-
-  /// The limits line of this machine: the four factors its time limits follow.
-  Future<String> limitsLine();
-
-  /// The person's account settings on the machine.
-  Future<AccountSettings> accountSettings();
-
-  /// Removes what Porelo built for a project, or says what it would remove.
-  ///
-  /// **Never the project file, the checkout or the upstream**: those are the operator's, and
-  /// `Deletion.keeps` names them so a confirmation can say so.
-  Future<Deletion> removeProject(String project, {bool? dryRun, bool? force});
-
-  /// Clears this machine of [project], or of everything with none; a dry run says what would go.
-  Future<Cleared> clear({String? project, bool? dryRun, bool? force});
+/// What the vault holds by name, and the credentials declared on a machine for the adapters it has.
+///
+/// A role of [FleetBackend], apart so a consumer or a stand-in that needs only this says so by taking only this.
+abstract interface class ManagesConnections {
+  /// What the vault holds, by name. **Never a value.**
+  Future<VaultState> credentials();
 
   /// Records a credential this machine may use; the value is stored on the machine, never here.
   Future<CredentialDeclared> credentialDeclare({
@@ -474,167 +515,31 @@ abstract class FleetBackend {
   /// Forgets the credential [id], leaving the secret where it is.
   Future<CredentialForgotten> credentialForget(String id);
 
-  /// Which credential [need] would use and whether it would work, without touching the network.
-  Future<CredentialChecked> credentialCheck(CredentialNeed need);
-
   /// The adapters the machine has, with their services and the instances its project files name.
   Future<List<AdapterInfo>> adapters();
+}
+
+/// Which credential would serve, and the ssh keys and host keys they involve.
+///
+/// A role of [FleetBackend], apart so a consumer or a stand-in that needs only this says so by taking only this.
+abstract interface class ChecksCredentials {
+  /// Which credential [need] would use and whether it would work, without touching the network.
+  Future<CredentialChecked> credentialCheck(CredentialNeed need);
 
   /// The ssh keys the machine's account already has, described without their values.
   Future<List<SshKey>> sshKeys();
 
   /// Records the one key of [host] a person confirmed, if the host still offers it.
   Future<HostKeyTrusted> trustHostKey(String host, String fingerprint);
+}
 
-  /// Allows what [repository]'s `porelo.yml` sets in `default`, and only the text [hash] names.
-  Future<SettingsAllowed> allowSettings(String repository, String hash);
-
-  /// Blocked connections from every task on this machine, as they happen.
-  ///
-  /// Streaming only, and one subscription covers tasks started after the call.
-  Stream<Prompt> prompts();
-
-  /// Every message waiting for a person, or in one task's mailbox.
-  Future<List<HeldMessage>> messagesHeld({String? task});
-
-  /// One such message, in full.
-  Future<HeldMessageRead> readHeld(String task, String id);
-
-  /// Releases or refuses one; delivers a refused one after all, or keeps it refused.
-  Future<MessageRelease> release(String task, String id, {bool refuse = false, String? reason});
-
-  /// What happens to messages from now on.
-  Stream<TalkEvent> talk();
-
-  /// Grants the authorization vault entry [name] names, once, streaming until it is settled.
-  Stream<AuthorizeProgress> authorize(String name);
-
-  /// What a person has to authorize before work can use it: what is open, then what changes.
-  Stream<AuthorizationNeeded> authorizations();
-
-  /// The pull requests open on the forge of the host that carries [project], then each change; it ends only on an
-  /// error, [MissingHostForgeToken] and [HostPullRequestsRefused] among them.
-  Stream<PullRequestsSeen> watchPullRequests(String project);
-
-  /// Brings the host's approved `main` of [project]'s [repositories] to the central forge, stage by stage, ending on
-  /// what was pushed or on a [CentralPushRefusal]; [FeatureNotSupported] from a machine without it.
-  Stream<CentralPushProgress> pushToCentral(String project, {List<String>? repositories});
-
-  /// Lets [person] into [project]'s conversation, or gives their account a new password with [reset].
-  Future<MessagesJoined> joinMessages(String project, String person, {bool reset = false});
-
-  /// Who has joined [project]'s conversation.
-  Future<List<MessageMember>> messageMembers(String project);
-
-  /// Removes a joined person and reports any account the transport kept.
-  Future<MessageMemberRemoved> removeMessageMember(String project, String person);
-
-  /// The repositories worked on in the Default project, in `default`.
-  Future<List<DefaultRepository>> defaultRepositories();
-
-  /// The repositories of `default` a project of the organization names; a Porelo without it throws
-  /// `FeatureNotSupported`.
-  Future<List<NamedDefaultRepository>> namedDefaultRepositories();
-
-  /// Adds the repository at [upstream] to `default`, under [name] where one is given.
-  Future<DefaultRepository> addToDefault(String upstream, {String? name});
-
-  /// Takes [name] out of `default`; its mirror stays, and the key the machine forgot is answered.
-  Future<({bool removed, List<MachineDeployKey> keys})> removeFromDefault(String name);
-
-  /// Takes [name], which a project of the organization names now, out of `default` on the person's word: refused with
-  /// `DefaultRepositoryInUse` while a task of `default` works on it. A Porelo without it takes it out as
-  /// [removeFromDefault] does.
-  Future<({bool removed, List<MachineDeployKey> keys})> leaveDefault(String name);
-
+/// The gate: pushes that wait for a person, and what happens to them.
+///
+/// A role of [FleetBackend], apart so a consumer or a stand-in that needs only this says so by taking only this.
+abstract interface class JudgesPushes {
   /// The contract, as the machine serves it: what it can be asked, read before a step that needs a
   /// newer Porelo rather than found out in the middle of it.
   Future<String> contract();
-
-  /// Pending work at a project's gate as a git bundle, for a person to merge on their own computer.
-  Future<({List<int> bundle, int bytes})> pendingBundle(
-    String project,
-    String name, {
-    String? repository,
-    String? branch,
-  });
-
-  /// Clears pending work once the upstream's [branch] holds it.
-  Future<({bool landed, String commit, String detail, String? endUnkept})> landed(
-    String project,
-    String name, {
-    String? repository,
-    required String branch,
-  });
-
-  /// The keys a project file may hold, as this machine's Porelo knows them.
-  Future<ProjectFileSchema> projectFileSchema();
-
-  /// Checks a draft `project.yml` against this machine.
-  Future<ProjectFileCheck> checkProjectFile(String text);
-
-  /// Every destination declared on the machine, the one in force for each name first.
-  Future<List<Destination>> destinations();
-
-  /// Declares a destination in the user's own directory; with [dryRun] only says what would be.
-  Future<({Destination destination, bool written})> writeDestination({
-    required String name,
-    required String upstream,
-    String? label,
-    String? authHeader,
-    String? authPrefix,
-    String? authQuery,
-    bool dryRun = false,
-  });
-
-  /// Removes the user's own declaration of a destination.
-  Future<({bool removed, String file})> removeDestination(String name);
-
-  /// The peers a task may address, by its project's name.
-  Future<List<TalkPeer>> peers(String task, String project);
-
-  /// Holds or releases a peer, or changes its mode.
-  Future<TalkPeer> moderate(String task, String project, String name, {bool? held, String? mode});
-
-  /// Writes a person's own message to a task's peer.
-  Future<Said> say(String task, String peer, String text, {String kind = 'question'});
-
-  /// A person's own words into [task]'s inbox, where its agent reads them. Answers the file written.
-  Future<String> tell(String task, String text);
-
-  /// Answers one blocked connection.
-  ///
-  /// A task that is not running has no watcher to tell, and that is refused with `NoClearance`
-  /// rather than accepted and dropped.
-  Future<void> decide(Prompt prompt, {required bool allow});
-
-  /// What a project's work may reach, and what is asked for and deliberately not given.
-  ///
-  /// With [repository], what that repository adds as well — grants a repository declares are added
-  /// to the project's, never in place of them.
-  Future<(List<EgressHost>, List<String>, List<RemovedSetting>)> egressOf(String projectFile, {String? repository});
-
-  /// The destination sets installed on this machine, and where they were found.
-  Future<(List<EgressSet>, List<String>)> egressSets();
-
-  /// Changes what a project's work may reach, or says what the change would do.
-  ///
-  /// **Nothing here reaches a running task**: a container's ruleset is built when it starts.
-  Future<EgressChange> changeEgress(
-    String projectFile, {
-    List<String>? addSets,
-    List<String>? removeSets,
-    List<String>? addDomains,
-    List<String>? removeDomains,
-    bool? dryRun,
-    String? repository,
-  });
-
-  /// Lets a **running** task reach names it could not reach before.
-  ///
-  /// The counterpart to [changeEgress], which reaches the next task and not this one. [scope] is
-  /// required and has no default: this run, or this run and the project file.
-  Future<Widened> widenTask(String task, List<String> domains, {required Scope scope, bool? dryRun});
 
   /// What is waiting at a project's gate.
   ///
@@ -699,6 +604,200 @@ abstract class FleetBackend {
   /// How the gate's record of a push stands, asked for one that is no longer waiting; see [PoreloClient.reviewOpen].
   Future<PushEnd> pushEnd(String projectFile, String name, {String? repository});
 
+  /// Pending work at a project's gate as a git bundle, for a person to merge on their own computer.
+  Future<({List<int> bundle, int bytes})> pendingBundle(
+    String project,
+    String name, {
+    String? repository,
+    String? branch,
+  });
+
+  /// Clears pending work once the upstream's [branch] holds it.
+  Future<({bool landed, String commit, String detail, String? endUnkept})> landed(
+    String project,
+    String name, {
+    String? repository,
+    required String branch,
+  });
+
+  /// Allows what [repository]'s `porelo.yml` sets in `default`, and only the text [hash] names.
+  Future<SettingsAllowed> allowSettings(String repository, String hash);
+
+  /// Brings the host's approved `main` of [project]'s [repositories] to the central forge, stage by stage, ending on
+  /// what was pushed or on a [CentralPushRefusal]; [FeatureNotSupported] from a machine without it.
+  Stream<CentralPushProgress> pushToCentral(String project, {List<String>? repositories});
+
+  /// The pull requests open on the forge of the host that carries [project], then each change; it ends only on an
+  /// error, [MissingHostForgeToken] and [HostPullRequestsRefused] among them.
+  Stream<PullRequestsSeen> watchPullRequests(String project);
+}
+
+/// What tasks may reach, and the connections a person is asked about.
+///
+/// A role of [FleetBackend], apart so a consumer or a stand-in that needs only this says so by taking only this.
+abstract interface class ControlsReach {
+  /// What a project's work may reach, and what is asked for and deliberately not given.
+  ///
+  /// With [repository], what that repository adds as well — grants a repository declares are added
+  /// to the project's, never in place of them.
+  Future<(List<EgressHost>, List<String>, List<RemovedSetting>)> egressOf(String projectFile, {String? repository});
+
+  /// The destination sets installed on this machine, and where they were found.
+  Future<(List<EgressSet>, List<String>)> egressSets();
+
+  /// Changes what a project's work may reach, or says what the change would do.
+  ///
+  /// **Nothing here reaches a running task**: a container's ruleset is built when it starts.
+  Future<EgressChange> changeEgress(
+    String projectFile, {
+    List<String>? addSets,
+    List<String>? removeSets,
+    List<String>? addDomains,
+    List<String>? removeDomains,
+    bool? dryRun,
+    String? repository,
+  });
+
+  /// Lets a **running** task reach names it could not reach before.
+  ///
+  /// The counterpart to [changeEgress], which reaches the next task and not this one. [scope] is
+  /// required and has no default: this run, or this run and the project file.
+  Future<Widened> widenTask(String task, List<String> domains, {required Scope scope, bool? dryRun});
+
+  /// Takes names back from a running task, and optionally from its project file.
+  Future<Narrowed> narrowTask(String task, List<String> domains, {required Scope scope, bool? dryRun});
+
+  /// Turns enforcement on or off on a task that is already running.
+  Future<ClearanceSet> setClearance(String task, String mode, {bool? dryRun});
+
+  /// Blocked connections from every task on this machine, as they happen.
+  ///
+  /// Streaming only, and one subscription covers tasks started after the call.
+  Stream<Prompt> prompts();
+
+  /// Answers one blocked connection.
+  ///
+  /// A task that is not running has no watcher to tell, and that is refused with `NoClearance`
+  /// rather than accepted and dropped.
+  Future<void> decide(Prompt prompt, {required bool allow});
+
+  /// Every destination declared on the machine, the one in force for each name first.
+  Future<List<Destination>> destinations();
+
+  /// Declares a destination in the user's own directory; with [dryRun] only says what would be.
+  Future<({Destination destination, bool written})> writeDestination({
+    required String name,
+    required String upstream,
+    String? label,
+    String? authHeader,
+    String? authPrefix,
+    String? authQuery,
+    bool dryRun = false,
+  });
+
+  /// Removes the user's own declaration of a destination.
+  Future<({bool removed, String file})> removeDestination(String name);
+}
+
+/// Backups, upstream sync and clearing of what Porelo built.
+///
+/// A role of [FleetBackend], apart so a consumer or a stand-in that needs only this says so by taking only this.
+abstract interface class KeepsMirrors {
+  /// What backups have been taken of a project's mirror. Newest first.
+  Future<List<Backup>> backups(String project, {String? repository});
+
+  /// Asks the upstream how far behind a project's mirror is, now.
+  Future<Synced> syncUpstream(String project, {String? repository});
+
+  /// Restores a mirror from a backup, or says what restoring would take.
+  Future<Restored> restoreBackup(String project, String bundle, {bool? dryRun, bool? force, String? repository});
+
+  /// Removes a backup, or says what removing it would take.
+  Future<BackupDeleted> deleteBackup(String project, String bundle, {bool? dryRun});
+
+  /// Removes what Porelo built for a project, or says what it would remove.
+  ///
+  /// **Never the project file, the checkout or the upstream**: those are the operator's, and
+  /// `Deletion.keeps` names them so a confirmation can say so.
+  Future<Deletion> removeProject(String project, {bool? dryRun, bool? force});
+
+  /// Clears this machine of [project], or of everything with none; a dry run says what would go.
+  Future<Cleared> clear({String? project, bool? dryRun, bool? force});
+}
+
+/// Messages held for a person, a project's conversation and a task's peers.
+///
+/// A role of [FleetBackend], apart so a consumer or a stand-in that needs only this says so by taking only this.
+abstract interface class Converses {
+  /// Every message waiting for a person, or in one task's mailbox.
+  Future<List<HeldMessage>> messagesHeld({String? task});
+
+  /// One such message, in full.
+  Future<HeldMessageRead> readHeld(String task, String id);
+
+  /// Releases or refuses one; delivers a refused one after all, or keeps it refused.
+  Future<MessageRelease> release(String task, String id, {bool refuse = false, String? reason});
+
+  /// What happens to messages from now on.
+  Stream<TalkEvent> talk();
+
+  /// Lets [person] into [project]'s conversation, or gives their account a new password with [reset].
+  Future<MessagesJoined> joinMessages(String project, String person, {bool reset = false});
+
+  /// Who has joined [project]'s conversation.
+  Future<List<MessageMember>> messageMembers(String project);
+
+  /// Removes a joined person and reports any account the transport kept.
+  Future<MessageMemberRemoved> removeMessageMember(String project, String person);
+
+  /// The peers a task may address, by its project's name.
+  Future<List<TalkPeer>> peers(String task, String project);
+
+  /// Holds or releases a peer, or changes its mode.
+  Future<TalkPeer> moderate(String task, String project, String name, {bool? held, String? mode});
+
+  /// Writes a person's own message to a task's peer.
+  Future<Said> say(String task, String peer, String text, {String kind = 'question'});
+}
+
+/// What a person authorizes before work can use it.
+///
+/// A role of [FleetBackend], apart so a consumer or a stand-in that needs only this says so by taking only this.
+abstract interface class GrantsAuthorizations {
+  /// Grants the authorization vault entry [name] names, once, streaming until it is settled.
+  Stream<AuthorizeProgress> authorize(String name);
+
+  /// What a person has to authorize before work can use it: what is open, then what changes.
+  Stream<AuthorizationNeeded> authorizations();
+}
+
+/// The repositories worked on in the Default project.
+///
+/// A role of [FleetBackend], apart so a consumer or a stand-in that needs only this says so by taking only this.
+abstract interface class KeepsDefaultRepositories {
+  /// The repositories worked on in the Default project, in `default`.
+  Future<List<DefaultRepository>> defaultRepositories();
+
+  /// The repositories of `default` a project of the organization names; a Porelo without it throws
+  /// `FeatureNotSupported`.
+  Future<List<NamedDefaultRepository>> namedDefaultRepositories();
+
+  /// Adds the repository at [upstream] to `default`, under [name] where one is given.
+  Future<DefaultRepository> addToDefault(String upstream, {String? name});
+
+  /// Takes [name] out of `default`; its mirror stays, and the key the machine forgot is answered.
+  Future<({bool removed, List<MachineDeployKey> keys})> removeFromDefault(String name);
+
+  /// Takes [name], which a project of the organization names now, out of `default` on the person's word: refused with
+  /// `DefaultRepositoryInUse` while a task of `default` works on it. A Porelo without it takes it out as
+  /// [removeFromDefault] does.
+  Future<({bool removed, List<MachineDeployKey> keys})> leaveDefault(String name);
+}
+
+/// What a task prints, shows and used.
+///
+/// A role of [FleetBackend], apart so a consumer or a stand-in that needs only this says so by taking only this.
+abstract interface class ReadsTaskOutput {
   /// Which logs a task has, asked rather than assumed.
   ///
   /// An empty list is a normal answer: a task whose state directory is gone has none.
@@ -740,13 +839,17 @@ abstract class FleetBackend {
 
   /// What [task]'s image was built with; [FeatureNotSupported] from a Porelo without `ImageSettings`.
   Future<ImageSettings> imageSettings(String task);
+}
 
-  /// What a first start in [checkout] is to do; call it only for the window's own computer.
-  /// [FeatureNotSupported] from a Porelo without `FirstStart`.
-  Future<FirstStart> firstStart(String checkout);
+/// A project file as this machine understands it.
+///
+/// A role of [FleetBackend], apart so a consumer or a stand-in that needs only this says so by taking only this.
+abstract interface class ChecksProjectFiles {
+  /// The keys a project file may hold, as this machine's Porelo knows them.
+  Future<ProjectFileSchema> projectFileSchema();
 
-  /// A person's yes to the text [hash] names; answers the project a start then names.
-  Future<String> confirmFirstStart(String checkout, String hash);
+  /// Checks a draft `project.yml` against this machine.
+  Future<ProjectFileCheck> checkProjectFile(String text);
 }
 
 /// A machine that can carry a credential to another, porelo to porelo: the value is sealed to the receiving host's

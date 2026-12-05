@@ -48,7 +48,7 @@ class VaultDevices extends ChangeNotifier {
   bool get enrolledHere => mine != null && slots.any((each) => each.id == mine!.slot);
 
   /// Reads the machine's keyslots and this device's key for it.
-  Future<void> look(FleetBackend backend) => _ask((mine) async {
+  Future<void> look(HoldsKeyslots backend) => _ask((mine) async {
     final node = await backend.node();
     final slots = await backend.keyslots();
     final key = node.isEmpty ? null : await store.read(node);
@@ -75,7 +75,7 @@ class VaultDevices extends ChangeNotifier {
   /// **The key is kept before it is sent**, so a machine that accepted it while the answer was lost
   /// still has a device that holds it; a refusal removes it again. A second try sends the same share,
   /// which the node recognizes as already enrolled rather than making a second keyslot.
-  Future<void> enroll(FleetBackend backend, String name) => _ask((mine) async {
+  Future<void> enroll(HoldsKeyslots backend, String name) => _ask((mine) async {
     final node = await backend.node();
     if (node.isEmpty) {
       problem =
@@ -110,7 +110,7 @@ class VaultDevices extends ChangeNotifier {
   });
 
   /// Opens the vault with this device's key for [minutes], or until it is shut when null.
-  Future<void> unlock(FleetBackend backend, {required int? minutes}) => _ask((mine) async {
+  Future<void> unlock(HoldsKeyslots backend, {required int? minutes}) => _ask((mine) async {
     final node = await backend.node();
     final key = node.isEmpty ? null : await store.read(node);
     if (key == null) {
@@ -125,7 +125,7 @@ class VaultDevices extends ChangeNotifier {
   });
 
   /// Revokes [slot]. **Revoking this device forgets its key here too**, since it opens nothing now.
-  Future<void> revoke(FleetBackend backend, Keyslot slot) => _ask((mine) async {
+  Future<void> revoke(HoldsKeyslots backend, Keyslot slot) => _ask((mine) async {
     final node = await backend.node();
     final answer = await backend.revokeKeyslot(slot.id);
     if (answer.outcome == KeyslotOutcome.revoked && node.isNotEmpty) {
@@ -139,7 +139,7 @@ class VaultDevices extends ChangeNotifier {
     this.mine = node.isEmpty ? null : await store.read(node);
   });
 
-  Future<void> _reread(FleetBackend backend, String node, int asked) async {
+  Future<void> _reread(HoldsKeyslots backend, String node, int asked) async {
     final now = await backend.keyslots();
     final kept = await store.read(node);
     if (asked != _asked) return;

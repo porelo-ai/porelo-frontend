@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/src/app/settings.dart' show Appearance;
 
 import '../features/step/i_open_the_command_finder.dart';
 import '../features/support/world.dart';
@@ -201,7 +202,7 @@ void main() {
     await World.settle(tester);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await World.settle(tester);
-    expect(World.settings.appearance, isNot(ThemeMode.system), reason: 'a choice in the submenu is taken by Enter');
+    expect(World.settings.appearance, isNot(Appearance.system), reason: 'a choice in the submenu is taken by Enter');
     expect(onTheButton(), isTrue, reason: 'after a choice the keyboard is back on the menu\'s button');
   });
 
