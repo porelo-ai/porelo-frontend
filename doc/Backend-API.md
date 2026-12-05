@@ -223,10 +223,10 @@ unchanged:
 | `readOnly`, `allRepositories`, `noGate` | Only where named. |
 | `place`, `readLanded`, `projectServices` | As the order names. |
 | `rights` | Always: an order naming no right as `[]`, never left out, since Porelo gives an absent list its default set. |
-| `writeAs` | At a pull request. |
 | `credentials`, `clearance`, `upstream` | Never: an order has no member for them. |
+| `writeAs` | Never: Porelo refuses it, and an order naming it starts nothing. At a pull request a task writes as the forge instance's account. |
 
-- A machine whose `Start` declares none of `rights`, `place`, `readLanded`, `writeAs`, `projectServices` or `noGate`
+- A machine whose `Start` declares none of `rights`, `place`, `readLanded`, `projectServices` or `noGate`
   that the order names is not asked and said as needing a newer Porelo.
 - A start Porelo refuses with `StartRuleBroken` or `RightsChanged` is answered to the block in words with its
   parameters; no call answers a missing right, which a task meets in its own mailbox and at its gate.

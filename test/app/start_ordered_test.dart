@@ -12,7 +12,7 @@ import 'package:porelo_frontend/src/mock/mock_daemon.dart';
 
 /// The parts of a start, as a machine's Start declares them.
 const _parts =
-    'place: ?Place, rights: ?[]Right, readLanded: ?[]string, writeAs: ?(author, review), projectServices: ?bool, '
+    'place: ?Place, rights: ?[]Right, readLanded: ?[]string, projectServices: ?bool, '
     'noGate: ?bool';
 
 /// Own work with the project's services, as an order for a builder names it.
@@ -546,18 +546,18 @@ void main() {
       expect(asked.single['noGate'], isTrue);
     });
 
-    test('a reviewer at a pull request is started with the account its order names', () async {
+    // Harm: Porelo refuses a start that names an account to write as, so a reviewer at a pull request never starts.
+    test('a reviewer at a pull request is started with no account to write as', () async {
       final asked = await asking(
-        StartParts(
+        const StartParts(
           rights: ['reply', 'openThreads'],
           projectServices: false,
           place: {'pullRequest': 'https://git.example.org/acme/api/pull/12'},
-          writeAs: 'review',
         ),
       );
 
       expect(asked.single['place'], {'pullRequest': 'https://git.example.org/acme/api/pull/12'});
-      expect(asked.single['writeAs'], 'review');
+      expect(asked.single.containsKey('writeAs'), isFalse);
     });
 
     test('a machine whose Start lacks one part the order names is never asked to start it', () async {
@@ -566,7 +566,6 @@ void main() {
         'noGate': 'noGate: ?bool',
         'place': 'place: ?Place',
         'readLanded': 'readLanded: ?[]string',
-        'writeAs': 'writeAs: ?(author, review)',
         'projectServices': 'projectServices: ?bool',
       };
       for (final missing in declared.keys) {
@@ -598,7 +597,6 @@ void main() {
               projectServices: false,
               noGate: true,
               readLanded: ['mend'],
-              writeAs: 'review',
               place: {'pullRequest': 'https://git.example.org/acme/api/pull/12'},
             ),
           ),

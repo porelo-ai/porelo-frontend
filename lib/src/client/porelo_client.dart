@@ -827,7 +827,6 @@ class PoreloClient {
     Map<String, Object?>? place,
     List<String>? rights,
     List<String>? readLanded,
-    String? writeAs,
     bool? projectServices,
   }) async* {
     // Never dropped where the machine lacks them: without its rights a start would take the machine's default
@@ -838,7 +837,6 @@ class PoreloClient {
       ('noGate', noGate != null && rights != null),
       ('place', place != null),
       ('readLanded', readLanded != null),
-      ('writeAs', writeAs != null),
       ('projectServices', projectServices != null),
     ]) {
       if (named && !await _startDeclares(input)) throw FeatureNotSupported('Start($input)');
@@ -904,7 +902,6 @@ class PoreloClient {
       // An empty list is sent as one: left out, the machine would give the task its default set.
       'rights': ?rights,
       'readLanded': ?readLanded,
-      'writeAs': ?writeAs,
       'projectServices': ?projectServices,
       // Only a help to find the task again: a machine that keeps none starts the same task without it.
       if (callerKey != null && await _startDeclares('callerKey')) 'callerKey': callerKey,

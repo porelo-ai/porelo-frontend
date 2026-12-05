@@ -104,8 +104,6 @@ String startRefusalWords(Object error, {required String machine}) {
             '' => '',
             final part => ' What breaks it: $part.',
           }}',
-    VarlinkException(simpleName: 'InvalidParameter', :final parameters) when parameters['parameter'] == 'writeAs' =>
-      '$machine refused the start: an account to write as is chosen only for a pull request.',
     VarlinkException(isMethodNotFound: true) => '$machine does not offer this; it needs a newer Porelo.',
     VarlinkException(:final simpleName, :final parameters) => switch ([
       text('detail'),

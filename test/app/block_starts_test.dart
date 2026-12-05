@@ -374,6 +374,8 @@ void main() {
       },
       const {'rights': <String>[], 'projectServices': true, 'later': true},
       const {'rights': <String>[], 'projectServices': 'yes'},
+      // An account to write as is no part of a start any more: Porelo refuses it, so the window starts nothing.
+      const {'rights': <String>[], 'projectServices': true, 'writeAs': 'review'},
     ]) {
       expect((await _refused(host.startTask('there', _order(parts: parts)))).name, 'UnknownOrder', reason: '$parts');
     }

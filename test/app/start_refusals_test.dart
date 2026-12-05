@@ -154,13 +154,7 @@ void main() {
       );
     });
 
-    test('an account named where there is no pull request says where one is chosen', () {
-      final words = startRefusalWords(
-        const VarlinkException('org.varlink.service.InvalidParameter', <String, dynamic>{'parameter': 'writeAs'}),
-        machine: 'build-host',
-      );
-      expect(words, 'build-host refused the start: an account to write as is chosen only for a pull request.');
-      // Any other refused parameter keeps the generic words: it is no start's refusal.
+    test('a refused parameter keeps the generic words, since it is no refusal of a start', () {
       expect(
         startRefusalWords(
           const VarlinkException('org.varlink.service.InvalidParameter', <String, dynamic>{'parameter': 'task'}),

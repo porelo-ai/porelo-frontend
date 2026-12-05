@@ -35,7 +35,6 @@ class _Machine extends FakeBackend {
     'noGate': parts.noGate,
     'place': parts.place,
     'readLanded': parts.readLanded,
-    'writeAs': parts.writeAs,
   };
 
   @override
@@ -263,7 +262,6 @@ void main() {
             'gatePush': {'name': 'fix'},
           },
           'readLanded': <String>['p-author'],
-          'writeAs': 'review',
         },
         title: 'Start it',
         pressed: false,
@@ -295,7 +293,6 @@ void main() {
           'gatePush': {'name': 'fix'},
         },
         'readLanded': ['p-author'],
-        'writeAs': 'review',
       },
     });
   });
@@ -332,7 +329,6 @@ void main() {
         'noGate': false,
         'place': null,
         'readLanded': <String>[],
-        'writeAs': null,
       },
     });
   });

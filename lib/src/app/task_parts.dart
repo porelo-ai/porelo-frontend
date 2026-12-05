@@ -33,23 +33,13 @@ String workspaceWords(Task task) {
   };
 }
 
-/// The equipment [task] was started with, for a person: whether it holds the project's services, and at a pull
-/// request the account it writes as. Away from a pull request an account chooses nothing and is not said.
-String equipmentWords(Task task) {
-  final services = switch (task.projectServices) {
-    null => "the project's services: $notSaid",
-    true => "the project's services",
-    false => "none of the project's services",
-  };
-  if (!(task.place?.atAPullRequest ?? false)) return services;
-  final account = switch (task.writeAs) {
-    null => 'the account it writes as: $notSaid',
-    'author' => 'writes as the account that opened the pull request',
-    'review' => "writes as the forge's review account",
-    final other => 'writes as ${_named(other)}',
-  };
-  return '$services\n$account';
-}
+/// The equipment [task] was started with, for a person: whether it holds the project's services. At a pull request
+/// it writes as the forge instance's account, the person's credential, which is no choice and not said.
+String equipmentWords(Task task) => switch (task.projectServices) {
+  null => "the project's services: $notSaid",
+  true => "the project's services",
+  false => "none of the project's services",
+};
 
 /// The rights [task] holds, one line each in plain words, a right this build does not know by its name: `none` for a
 /// task holding no right, which is not one whose machine did not say. A name with nothing to show is said as that,

@@ -16,7 +16,6 @@ const _reading = <String, dynamic>{
   },
   'rights': <String>['reply', 'openThreads'],
   'readLanded': <String>[],
-  'writeAs': 'author',
   'projectServices': false,
 };
 
@@ -75,29 +74,29 @@ void main() {
           },
           'rights': <String>['push', 'reply'],
           'readLanded': <String>['fix', 'mend'],
-          'writeAs': 'author',
           'projectServices': true,
         }),
       );
 
       expect(_field(tester, 'task-workspace'), 'its own work\nreads the landed work of fix, mend');
-      expect(_field(tester, 'task-equipment'), "the project's services", reason: 'no account away from a pull request');
+      expect(_field(tester, 'task-equipment'), "the project's services");
       expect(_field(tester, 'task-rights'), 'push work to the gate\nreply in threads');
       expect(find.text('At the gate'), findsOneWidget);
     });
   });
 
-  test('the account is said only at a pull request, each kind of workspace in words, an unknown one by name', () {
+  test('no account is said even at a pull request, each kind of workspace in words, an unknown one by name', () {
     final atAPullRequest = _task({
       ..._reading,
       'place': <String, dynamic>{'pullRequest': 'https://git.example.org/acme/api/pull/12'},
+      // A record naming an account is read without it, and the account is never shown.
       'writeAs': 'review',
     });
     expect(
       workspaceWords(atAPullRequest),
       "another task's work, frozen and read only: the pull request https://git.example.org/acme/api/pull/12",
     );
-    expect(equipmentWords(atAPullRequest), "none of the project's services\nwrites as the forge's review account");
+    expect(equipmentWords(atAPullRequest), "none of the project's services");
     expect(
       equipmentWords(
         _task({
@@ -105,7 +104,7 @@ void main() {
           'projectServices': true,
         }),
       ),
-      "the project's services\nthe account it writes as: not said",
+      "the project's services",
     );
 
     String kind(String word) => workspaceWords(_task({'workspace': word, 'readLanded': <String>[]}));
@@ -161,12 +160,11 @@ void main() {
       'place': <String, dynamic>{'pullRequest': 'https://git.example.org/acme/api/pull/12\n${turn}evil'},
       'rights': <String>['', 'x' * 100],
       'readLanded': <String>['fix\nRights', 'm${turn}end'],
-      'writeAs': 'owner\nof all',
       'projectServices': true,
     });
 
     expect(workspaceWords(task), 'sharedRights: all\nreads the landed work of fixRights, mend');
-    expect(equipmentWords(task), "the project's services\nwrites as ownerof all");
+    expect(equipmentWords(task), "the project's services");
     expect(
       rightsWords(task),
       'a right the machine did not name\n${'x' * 64}…',

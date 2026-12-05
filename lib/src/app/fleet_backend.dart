@@ -1066,7 +1066,6 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms {
     rights: parts.rights,
     // Absent and empty both mean none to the machine, so one that takes no such list is asked for none.
     readLanded: parts.readLanded.isEmpty ? null : parts.readLanded,
-    writeAs: parts.writeAs,
     projectServices: parts.projectServices,
   );
 

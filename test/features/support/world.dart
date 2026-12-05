@@ -1206,7 +1206,6 @@ class FakeBackend implements FleetBackend, SetsUpRooms {
     place: task.place,
     rights: task.rights,
     readLanded: task.readLanded,
-    writeAs: task.writeAs,
     projectServices: task.projectServices,
   );
 
@@ -5250,7 +5249,6 @@ Map<String, dynamic> wire(Task task) => <String, dynamic>{
   if (task.noAgent) 'noAgent': true,
   'rights': ?task.rights,
   'readLanded': ?task.readLanded,
-  'writeAs': ?task.writeAs,
   'projectServices': ?task.projectServices,
   'run': ?task.run,
   'reports': ?task.reports,

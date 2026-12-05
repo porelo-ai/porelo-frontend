@@ -88,16 +88,7 @@ class BlockStarts {
       return List.unmodifiable(given.cast<String>());
     }
 
-    const known = {
-      'rights',
-      'projectServices',
-      'readOnly',
-      'allRepositories',
-      'noGate',
-      'place',
-      'readLanded',
-      'writeAs',
-    };
+    const known = {'rights', 'projectServices', 'readOnly', 'allRepositories', 'noGate', 'place', 'readLanded'};
     final unknown = parts.keys.where((each) => !known.contains(each));
     if (unknown.isNotEmpty) refuse('this window knows no ${unknown.map(shownName).join(', ')}');
     return StartParts(
@@ -108,7 +99,6 @@ class BlockStarts {
       noGate: part<bool>('noGate') ?? false,
       place: part<Map<String, Object?>>('place'),
       readLanded: list('readLanded') ?? const [],
-      writeAs: part<String>('writeAs'),
     );
   }
 

@@ -639,7 +639,6 @@ class Task {
     this.workspace,
     this.rights,
     this.readLanded,
-    this.writeAs,
     this.projectServices,
     this.handInLimit,
     this.files,
@@ -694,10 +693,6 @@ class Task {
 
   /// The tasks whose landed work it reads beside its own workspace; null where the machine did not say.
   final List<String>? readLanded;
-
-  /// The account its start recorded for a pull request, `author` or `review` or a word kept as it came, written
-  /// also for a task at no pull request, where it chooses nothing; null where the machine did not say.
-  final String? writeAs;
 
   /// Whether it holds the project's services; null where the machine did not say.
   final bool? projectServices;
@@ -786,7 +781,6 @@ class Task {
     workspace: map['workspace'] is String ? map['workspace'] as String : null,
     rights: _namesOrNull(map['rights']),
     readLanded: _namesOrNull(map['readLanded']),
-    writeAs: map['writeAs'] is String ? map['writeAs'] as String : null,
     projectServices: map['projectServices'] is bool ? map['projectServices'] as bool : null,
     handInLimit: map['handInLimit'] is num ? (map['handInLimit'] as num).toInt() : null,
     files: map['files'] is List
@@ -868,9 +862,6 @@ class RunPlace {
     return 'its own pull request';
   }
 
-  /// Whether a forge holds it, so that an account to write as can be chosen for it.
-  bool get atAPullRequest => pullRequest != null || ownPullRequest;
-
   /// As `Start` takes it.
   Map<String, dynamic> toWire() => <String, dynamic>{
     if (gatePush case final push?)
@@ -904,7 +895,6 @@ class StartParts {
     this.noGate = false,
     this.place,
     this.readLanded = const <String>[],
-    this.writeAs,
   });
 
   /// The rights the task holds, in the machine's words, actions and judgments in one list.
@@ -928,9 +918,6 @@ class StartParts {
 
   /// The tasks whose landed work it reads.
   final List<String> readLanded;
-
-  /// The account it writes as, `author` or `review`; named only where [place] is a pull request.
-  final String? writeAs;
 }
 
 /// One installed agent's sign-in on a machine, as `AgentSignIns` answers it.
