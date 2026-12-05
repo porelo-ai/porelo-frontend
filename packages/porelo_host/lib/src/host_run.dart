@@ -1187,7 +1187,6 @@ chmod 0600 "$file"
       'porelo_host_project': plan.project,
     } else ...{
       'porelo_host_name': plan.hostName!,
-      'porelo_host_network': 0,
       ...plan.preparationSettings.roleSettings,
     },
     'porelo_host_distribution': plan.distribution,

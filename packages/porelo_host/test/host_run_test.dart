@@ -658,7 +658,6 @@ void main() {
     expect(setup.receivedInventory!.keys.toSet(), {
       'porelo_host_inventory_version',
       'porelo_host_name',
-      'porelo_host_network',
       'porelo_host_distribution',
       'porelo_host_forge',
       'porelo_host_kvm',

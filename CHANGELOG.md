@@ -20,6 +20,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The inventory written for a host's setup no longer names a host network.
 - What a host lacks beside the agent is named by the need the machine gives: a credential for the service at its adapter and address, held by whom, as in "holds no credential for build at github https://github.com/, held by you". Two instances of one service are two entries. The forge and the vault entry's name are no longer read; an entry without a need is named by no name.
 - A project's page lists its git, reviews and builds, one row each with the adapter and address serving it, as the machine names them; it says so where the machine names none. Another service is not shown there, and one with a word that is not plain text is shown nowhere.
 - Where an agent's provider holds no credential, the start form offers the agent's own sign-in into the vault (`porelo vault login`) first, as the machine names it. Copying the sign-in found on the machine (`porelo vault import`) comes after it, as the other way. A provider the machine says cannot sign in here, such as one granted by `vault authorize`, gets no sign-in.

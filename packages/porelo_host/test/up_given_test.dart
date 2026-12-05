@@ -214,7 +214,6 @@ void main() {
         'vars': {
           'porelo_host_inventory_version': 2,
           'porelo_host_name': 'orchard',
-          'porelo_host_network': 0,
           'porelo_host_distribution': 'snapshots',
           'porelo_host_forge': true,
           'porelo_host_kvm': false,
@@ -390,7 +389,6 @@ void main() {
     expect((inventory['all']['vars'] as Map).keys.toSet(), {
       'porelo_host_inventory_version',
       'porelo_host_name',
-      'porelo_host_network',
       'porelo_host_distribution',
       'porelo_host_forge',
       'porelo_host_kvm',
