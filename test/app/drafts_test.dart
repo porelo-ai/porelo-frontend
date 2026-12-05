@@ -10,6 +10,8 @@ import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/drafts.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 
+import '../support/kept_private.dart';
+
 /// A one-pixel PNG.
 final _png = base64.decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -67,9 +69,8 @@ void main() {
     cache = Directory.systemTemp.createTempSync('drafts-model');
     addTearDown(() => cache.deleteSync(recursive: true));
     opened = <String>[];
-    onDesk = LinuxDesk(
-      <String, String>{'HOME': cache.path, 'XDG_CACHE_HOME': cache.path},
-      run: Process.run,
+    onDesk = deskUnder(
+      cache,
       openAndWait: (executable, arguments) async {
         opened.add(arguments.last);
         return ProcessResult(0, 0, '', '');
@@ -120,9 +121,7 @@ void main() {
     expect(opened, hasLength(1), reason: 'a double click opens one viewer');
     expect(machine.reads, <int>[1], reason: 'and reads the bytes once');
     expect(filesHere(), <String>['porelo-checkout-shell-1.png'], reason: 'no half-written copy is left beside it');
-    if (!Platform.isWindows) {
-      expect(File(opened.single).statSync().mode & 0x1ff, 0x180, reason: 'the copy is this account\'s alone');
-    }
+    expectTheOwnersAlone(File(opened.single), mode: 0x180);
   });
 
   test('a draft pushed out while it is read is neither kept nor opened', () async {

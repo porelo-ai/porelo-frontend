@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/server_first_login.dart';
 
+import '../support/kept_private.dart';
+
 const _key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl';
 
 void main() {
@@ -11,7 +13,7 @@ void main() {
     final pin = await ComparedKeyPin.make('192.0.2.7', _key);
     addTearDown(pin.dispose);
     expect(await pin.file.readAsString(), '192.0.2.7 $_key\n');
-    await _expectTheOwnersAlone(pin.file.parent);
+    expectTheOwnersAlone(pin.file.parent, mode: 0x1c0);
     final command = firstLoginCommand(pin: pin.file.path, user: 'ubuntu', address: '192.0.2.7');
     final options = <String>[
       for (var at = 0; at < command.length - 1; at++)
@@ -85,51 +87,4 @@ void main() {
       expect(login.words, contains('another SSH host key'));
     });
   });
-}
-
-/// Linux keeps the folder at `0700`; Windows reports no POSIX mode, and keeps it by an ACL cut from inheritance.
-Future<void> _expectTheOwnersAlone(Directory folder) async {
-  if (!Platform.isWindows) {
-    expect((await folder.stat()).mode & 0x1ff, 0x1c0, reason: 'the pin folder is the owner\'s alone');
-    return;
-  }
-  final who = await Process.run('whoami', ['/user', '/fo', 'csv', '/nh']);
-  final me = RegExp(r'"(S-1-[0-9-]+)"').firstMatch('${who.stdout}')?.group(1);
-  expect(me, isNotNull, reason: 'whoami names the current account: ${who.stdout} ${who.stderr}');
-  final saved = File(
-    '${folder.parent.path}${Platform.pathSeparator}${folder.uri.pathSegments.lastWhere((each) => each.isNotEmpty)}.acl',
-  );
-  addTearDown(() async {
-    if (await saved.exists()) await saved.delete();
-  });
-  final save = await Process.run('icacls', [folder.path, '/save', saved.path]);
-  expect(save.exitCode, 0, reason: 'icacls saves the pin folder\'s ACL: ${save.stdout} ${save.stderr}');
-  // icacls saves its name and its SDDL in UTF-16LE.
-  final bytes = await saved.readAsBytes();
-  final sddl = String.fromCharCodes([for (var at = 0; at + 1 < bytes.length; at += 2) bytes[at] | bytes[at + 1] << 8]);
-  expect(foreignToWindowsPin(sddl, me!), isEmpty, reason: 'the pin folder\'s ACL, for $me: $sddl');
-}
-
-/// SYSTEM and the Administrators group, who can take any file of the account anyway.
-const _windowsAboveTheAccount = {'SY', 'S-1-5-18', 'BA', 'S-1-5-32-544'};
-
-/// What in a Windows ACL, as `icacls /save` writes its SDDL, lets anyone but the account [me] at the pin: inheritance not
-/// cut, inherited rules, and rules for any other account, such as Users or Everyone. `LA` is the machine's own
-/// Administrator account, so it is [me] where [me] is that account.
-List<String> foreignToWindowsPin(String sddl, String me) {
-  final dacl = RegExp(r'D:([A-Z]*)((?:\([^)]*\))*)').firstMatch(sddl);
-  if (dacl == null) return ['no DACL read'];
-  final rules = [for (final each in RegExp(r'\(([^)]*)\)').allMatches(dacl.group(2)!)) each.group(1)!.split(';')];
-  bool isMe(String sid) => sid == me || (sid == 'LA' && me.endsWith('-500'));
-  return [
-    if (!dacl.group(1)!.contains('P')) 'inheritance not cut',
-    if (!rules.any((rule) => rule.length > 5 && rule[0] == 'A' && isMe(rule[5]))) 'no rule for the current account',
-    for (final rule in rules)
-      if (rule.length < 6)
-        'unreadable rule: ${rule.join(';')}'
-      else if (rule[1].contains('ID'))
-        'inherited: ${rule[5]}'
-      else if (!isMe(rule[5]) && !_windowsAboveTheAccount.contains(rule[5]))
-        'another account: ${rule[5]}',
-  ];
 }

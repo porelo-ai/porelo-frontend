@@ -43,7 +43,7 @@ ShownDraft draftNamed(int number, String kind, List<int> bytes, String name) => 
 /// The desktop a scenario's drafts are kept and opened on: a cache folder of its own, a real `chmod`, and an opener
 /// that only records what it was asked to open.
 abstract final class DraftsDesk {
-  /// Where the copies go, under `porelo/drafts`.
+  /// The folder the desk's cache lies under.
   static late Directory cache;
 
   /// Every path the opener was asked to open.
@@ -54,6 +54,8 @@ abstract final class DraftsDesk {
     final before = desk;
     cache = Directory.systemTemp.createTempSync('drafts');
     opened.clear();
+    // Linux's desk on every system: the frame under test runs as on Linux wherever it runs, and a Windows desk here
+    // makes the whole window wait on the WSL machine it would be.
     desk = LinuxDesk(
       <String, String>{'HOME': cache.path, 'XDG_CACHE_HOME': cache.path},
       run: (executable, arguments) async => Process.runSync(executable, arguments),
@@ -69,5 +71,5 @@ abstract final class DraftsDesk {
   }
 
   /// The folder every copy of the scenario lies under.
-  static Directory get drafts => Directory('${cache.path}/porelo/drafts');
+  static Directory get drafts => Directory(desk.join(<String>[desk.cache, 'drafts']));
 }
