@@ -49,11 +49,11 @@ jobs:
                   path: ~/.pub-cache
                   key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'packages/porelo_host/pubspec.lock', 'packages/porelo_mock/pubspec.lock') }}
 
-            - name: Run the tests that read a document
+            - name: Run the repository's own checks
               run: |
                   set -eu
                   bash tool/pub_get.sh
-                  flutter test --no-pub --tags documents
+                  flutter test --no-pub --tags repo test/repo
 
             # A pull request's own commits held to the shared rule on commit messages. One from outside - from another
             # repository, or opened by someone not a member - also carries its author's Signed-off-by: on each commit,
