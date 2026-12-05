@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
@@ -129,7 +130,8 @@ void main() {
       expect(await host.handOnForgeToken(World.machines.current.name, origin), isFalse, reason: origin);
     }
     expect(World.backend.storeAsked, isEmpty);
-  });
+    // Held on Windows: this computer is a WSL distribution there, which this fleet does not list.
+  }, skip: Platform.isWindows);
 
   // Harm: a vault still shut reads as open because its terminal ended.
   test('a vault stands open only where this computer says so once the unlock ended', () async {
