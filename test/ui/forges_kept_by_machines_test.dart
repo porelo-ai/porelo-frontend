@@ -13,27 +13,28 @@ import '../features/support/world.dart';
 
 const _github = ForgeEntry(id: 'github.com', kind: 'github', name: 'GitHub', address: 'github.com');
 
-class _Keeps implements KnowsForges {
+/// A review instance of the github adapter at [host], its comments read as [comments].
+AdapterInstance _at(String host, {String comments = 'EXTENDED'}) =>
+    AdapterInstance(service: 'review', address: 'https://$host/', comments: comments);
+
+class _Keeps extends Fake implements FleetBackend {
   _Keeps(this.kept, {this.older = false, this.refusal, this.neverAnswers = false});
-  final List<ForgeInstance> kept;
+  final List<AdapterInstance> kept;
   final bool older, neverAnswers;
   final VarlinkException? refusal;
 
   @override
-  Future<MachineForges> forges() async {
+  Future<List<AdapterInfo>> adapters() async {
     if (neverAnswers) throw const VarlinkDisconnected('the tunnel is down');
-    if (older) throw const FeatureNotSupported('Forges');
+    if (older) throw const FeatureNotSupported('Adapters');
     if (refusal case final refused?) throw refused;
-    return MachineForges(forges: kept, adapters: const ['github']);
+    return [AdapterInfo(adapter: 'github', instances: kept)];
   }
-
-  @override
-  Future<void> forgeSet(String host, String adapter, {String? comments}) async {}
 }
 
 void main() {
   late ForgeConnection forges;
-  late Map<String, KnowsForges> machines;
+  late Map<String, FleetBackend> machines;
   late ForgeRecords records;
 
   final stored = MemoryForgeEntries();
@@ -85,12 +86,10 @@ void main() {
     tester,
   ) async {
     machines = {
-      'a-machine-with-a-long-name': _Keeps(const [
-        ForgeInstance(host: 'forge.example.org', adapter: 'github', comments: 'TRUSTED'),
-      ]),
-      'older': _Keeps(const [], older: true),
-      'refused': _Keeps(const [], refusal: VarlinkException('x.ForgeFileUnreadable', {'reason': 'permission denied'})),
-      'silent': _Keeps(const [], neverAnswers: true),
+      'a-machine-with-a-long-name': _Keeps([_at('forge.example.org', comments: 'TRUSTED')]),
+      'older': _Keeps([], older: true),
+      'refused': _Keeps([], refusal: VarlinkException('x.SomethingNew', {'reason': 'permission denied'})),
+      'silent': _Keeps([], neverAnswers: true),
     };
     await show(tester, width: 1280);
 
@@ -100,7 +99,7 @@ void main() {
     expect(find.descendant(of: row, matching: find.textContaining('comments trusted')), findsOneWidget);
     expect(find.descendant(of: row, matching: find.textContaining('github')), findsWidgets);
     expect(find.descendant(of: row, matching: find.byType(PopupMenuButton)), findsNothing);
-    expect(find.textContaining('cannot list its forges'), findsWidgets);
+    expect(find.textContaining('cannot list its adapters'), findsWidgets);
     expect(find.textContaining('permission denied'), findsOneWidget);
     expect(find.textContaining('was not reached'), findsOneWidget);
     expect(find.byKey(const ValueKey('forges-row machine unasked')), findsOneWidget);
@@ -114,7 +113,7 @@ void main() {
     await stored.write([_github.toJson()]);
     await forges.readList();
     machines = {
-      'a-machine-with-a-long-name': _Keeps(const [ForgeInstance(host: 'github.com', adapter: 'github')]),
+      'a-machine-with-a-long-name': _Keeps([_at('github.com')]),
     };
     await show(tester, width: 1280);
 
@@ -135,9 +134,7 @@ void main() {
   // Harm: a long machine name and a host are cut off on a phone, so the person cannot tell which machine keeps what.
   testWidgets('at 390 wide the machine and the host stay whole', (tester) async {
     machines = {
-      'a-machine-with-a-long-name': _Keeps(const [
-        ForgeInstance(host: 'forge.example.org', adapter: 'github', comments: 'TRUSTED'),
-      ]),
+      'a-machine-with-a-long-name': _Keeps([_at('forge.example.org', comments: 'TRUSTED')]),
     };
     await show(tester, width: 390);
 
@@ -157,7 +154,7 @@ void main() {
   // set up here though only the machine holds it.
   testWidgets('a forge listed only through a machine\'s declared credential and also kept shows once', (tester) async {
     machines = {
-      'a-machine-with-a-long-name': _Keeps(const [ForgeInstance(host: 'github.com', adapter: 'github')]),
+      'a-machine-with-a-long-name': _Keeps([_at('github.com')]),
     };
     await show(
       tester,
@@ -191,8 +188,8 @@ void main() {
     const host = 'git.eu-central.production.example.org';
     const name = 'a-machine-with-a-long-name';
     machines = {
-      name: _Keeps(const [ForgeInstance(host: host, adapter: 'github')]),
-      'older': _Keeps(const [], older: true),
+      name: _Keeps([_at(host)]),
+      'older': _Keeps([], older: true),
     };
     await show(tester, width: 390, watched: const [name, 'older']);
 
@@ -202,7 +199,7 @@ void main() {
     expect(tester.widget<Text>(words).maxLines, isNull);
     final older = find.descendant(
       of: find.byKey(const ValueKey('forges-row machine older')),
-      matching: find.textContaining('older cannot list its forges'),
+      matching: find.textContaining('older cannot list its adapters'),
     );
     expect(older, findsOneWidget);
     expect(tester.widget<Text>(older).maxLines, isNull);

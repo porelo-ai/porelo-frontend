@@ -187,7 +187,12 @@ void main() {
     await World.startBackend(World.work);
     final answer = Completer<void>();
     final machine = _SlowForges(World.work, answer.future)
-      ..forgesKnown['kept.example.org'] = const ForgeInstance(host: 'kept.example.org', adapter: 'github');
+      ..theAdapters = const [
+        AdapterInfo(
+          adapter: 'github',
+          instances: [AdapterInstance(service: 'review', address: 'https://kept.example.org/')],
+        ),
+      ];
     World.backend = machine;
     addTearDown(machine.stop);
     await World.startApp(tester);
@@ -203,7 +208,7 @@ void main() {
   // Harm: a machine whose forges are not known is counted as keeping none, so the side bar says a plain 0.
   testWidgets('the side bar says unknown, never a plain 0, while a machine\'s forges are not read', (tester) async {
     await World.startBackend(World.work);
-    final machine = CarryingFakeBackend(World.work)..forgeFailure = const FeatureNotSupported('Forges');
+    final machine = CarryingFakeBackend(World.work)..adaptersAreMissing = true;
     World.backend = machine;
     addTearDown(machine.stop);
     await World.startApp(tester);
@@ -418,14 +423,14 @@ class _WaitingCredentials extends FakeBackend {
   Future<VaultState> credentials() => reply.future;
 }
 
-/// A machine whose `Forges` answers only when told.
+/// A machine whose `Adapters` answers only when told.
 class _SlowForges extends CarryingFakeBackend {
   _SlowForges(super.tasks, this._answer);
   final Future<void> _answer;
 
   @override
-  Future<MachineForges> forges() async {
+  Future<List<AdapterInfo>> adapters() async {
     await _answer;
-    return super.forges();
+    return super.adapters();
   }
 }

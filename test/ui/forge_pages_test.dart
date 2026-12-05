@@ -470,9 +470,9 @@ void main() {
     expect(terminals, isEmpty);
   });
 
-  // Harm: a forge's comments are trusted without the person's choice, or the page hides how they are read and which
-  // machine cannot know the forge.
-  testWidgets("a forge's comments are read as extended until the person trusts them", (tester) async {
+  // Harm: the page offers to trust a forge's comments, a choice that no longer reaches any machine, or hides that each
+  // project's file decides it and which machine cannot reach the forge.
+  testWidgets("a forge's comments are each project's choice, and the page offers none", (tester) async {
     tester.view
       ..physicalSize = const Size(1280, 800)
       ..devicePixelRatio = 1;
@@ -488,24 +488,22 @@ void main() {
             forges: forges,
             usedBy: (_) => [],
             usedOn: (_) => [],
-            notKnown: (host) => ['fedora has no forge adapter for github installed, so its tasks cannot reach $host.'],
+            notKnown: (host) => ["fedora's adapters serve no forge at $host, so its tasks cannot reach it."],
           ),
         ),
       ),
     );
     await World.settle(tester);
+    expect(tester.widget<Text>(find.byKey(const Key('forge-comments'))).data, contains("each project's choice"));
     expect(
-      tester.widget<Text>(find.byKey(const Key('forge-comments'))).data,
-      contains('as extended, not trusted, unless'),
+      tester.widget<Text>(find.byKey(const Key('forge-not-known'))).data,
+      contains('no forge at forge.example.org'),
     );
-    expect(tester.widget<Text>(find.byKey(const Key('forge-not-known'))).data, contains('reach forge.example.org.'));
 
     await World.tapInView(tester, 'forges-menu Central');
-    await World.tapInView(tester, 'forge.comments');
     await World.settle(tester);
-
-    expect(forges.entries.single.trusted, isTrue);
-    expect(tester.widget<Text>(find.byKey(const Key('forge-comments'))).data, "Tasks trust this forge's comments.");
+    expect(find.byKey(const Key('forge.checkAccess')), findsOneWidget, reason: 'the menu is open');
+    expect(find.byKey(const Key('forge.comments')), findsNothing);
   });
 
   late OpenLink previousOpenLink;

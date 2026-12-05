@@ -71,7 +71,7 @@ void main() {
       'removed': true,
       'keys': <Map<String, dynamic>>[
         <String, dynamic>{
-          'entry': 'deploy/default/api',
+          'credential': 'deploy/default/api',
           'repository': 'api',
           'upstream': 'git@github.com:acme/api.git',
           'publicKey': 'ssh-ed25519 AAAAapi porelo@vm',
@@ -88,6 +88,7 @@ void main() {
     expect(asked, <String, dynamic>{'name': 'api'});
     expect(done.removed, isTrue);
     expect(done.keys.single.title, 'porelo vm default/api');
+    expect(done.keys.single.credential, 'deploy/default/api', reason: 'the key is named by its credential id');
   });
 
   test('one that was not there any more is said as not taken out, with no key', () async {

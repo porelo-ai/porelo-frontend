@@ -357,17 +357,15 @@ unchanged:
   newest of those that came meanwhile next; refused with `MissingHostForgeToken(credential, storeCommand)`,
   `HostPullRequestsRefused(reason, message)`, or on a page `PullRequestsReadingGone(project, reading)`
 
-### The forges a machine knows
+### The forges a machine serves
 
-- `Forges()` answers each `ForgeInstance` (`host`, `adapter`, `comments` `EXTENDED` or `TRUSTED`, `unreadable`) and the
-  installed `adapters`, whose names are the forge kinds they serve; `ForgeSet(host, adapter, comments?)` adds or changes
-  one, `comments` absent setting `EXTENDED`, also on a host that was `TRUSTED`.
-- Each forge set up under *My forges* is sent to every watched machine once its list of work is read, again when a forge
-  is added or its reading chosen, never to a machine that knows it alike, and `TRUSTED` only on the person's choice or
-  where the machine held it and the person chose nothing.
-- A machine without the kind's adapter is told nothing and the forge's page says so; `AdapterNotInstalled(adapter)`,
-  `ForgeFileUnreadable(reason)` and `InvalidParameter` are said there too; a missing method tells that machine nothing
-  more
+- A watched machine's forges are the `review` instances `Adapters()` names, each with its adapter, its address and
+  `comments` (`TRUSTED` or `EXTENDED`, as its project file chose or by default); absent `comments` is said as not said.
+  A `git` instance is no forge, and an address's port is part of its host.
+- Each watched machine is read once for each connection to it, again on a refresh, and a minute after it could not be
+  read; a missing method marks it older, never as serving no forge.
+- A forge set up under *My forges* that a read machine serves at no review instance is said on the forge's page. A
+  project file on the machine names its forges and how their comments are read: the window writes neither.
 
 ### A host's main brought to central
 

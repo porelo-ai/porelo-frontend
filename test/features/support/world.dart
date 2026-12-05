@@ -2467,7 +2467,7 @@ class FakeBackend implements FleetBackend, SetsUpRooms {
   }) async {
     final own = repository == null;
     final made = MachineDeployKey(
-      entry: 'deploy/$project/${repository ?? project}',
+      credential: 'deploy/$project/${repository ?? project}',
       repository: repository ?? project,
       upstream: upstream ?? workUpstreams[repository] ?? '',
       publicKey: 'ssh-ed25519 AAAAmachine-${repository ?? project} porelo@vm',
@@ -2575,7 +2575,7 @@ class FakeBackend implements FleetBackend, SetsUpRooms {
     // The key the machine made for it, as Porelo b08d211 answers it once it is forgotten.
     final forgotten = <MachineDeployKey>[
       for (final each in deployKeysMade)
-        if (each.entry == 'deploy/$defaultProject/$name') each,
+        if (each.credential == 'deploy/$defaultProject/$name') each,
     ];
     return (removed: inDefault.length != before, keys: forgotten);
   }

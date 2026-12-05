@@ -244,14 +244,14 @@ class _ForgesPageState extends State<ForgesPage> {
                     title: name,
                     state: switch (standing?.standing) {
                       KeptStanding.unreadable => 'not readable',
-                      KeptStanding.older => 'cannot list its forges',
+                      KeptStanding.older => 'cannot list its adapters',
                       _ => 'not read yet',
                     },
                     subtitle: switch (standing?.standing) {
-                      KeptStanding.unreadable => standing!.words ?? '$name cannot read the forges it keeps.',
-                      KeptStanding.older => '$name cannot list its forges: its Porelo is older.',
+                      KeptStanding.unreadable => standing!.words ?? '$name refused to list its adapters.',
+                      KeptStanding.older => '$name cannot list its adapters: its Porelo is older.',
                       KeptStanding.notReached => standing!.words ?? '$name was not reached yet.',
-                      _ => 'The forges $name keeps were not read yet.',
+                      _ => 'The forges $name serves were not read yet.',
                     },
                     subtitleMaxLines: null,
                     leading: const Icon(Icons.dns_outlined),
@@ -308,15 +308,6 @@ Widget forgeMenu(
       run: () => unawaited(forges.choose(entry)),
       unavailable: forges.busy ? 'Still checking access.' : null,
     ),
-    if (!entry.isHost)
-      Command(
-        id: 'forge.comments',
-        label: entry.trusted ? 'Read its comments as extended' : 'Trust its comments',
-        group: 'Forges',
-        home: Home.forgeRow,
-        run: () => unawaited(forges.readComments(entry, entry.trusted ? 'EXTENDED' : 'TRUSTED')),
-        unavailable: forges.busy ? 'Still checking access.' : null,
-      ),
     if (entry.isHost) ...[
       Command(
         id: 'forge.browser',
@@ -685,13 +676,11 @@ class _ForgePageState extends State<ForgePage> {
                   key: const Key('forge-account'),
                 ),
               if (entry != null && !entry.isHost)
-                Text(switch (entry.comments) {
-                  'TRUSTED' => "Tasks trust this forge's comments.",
-                  'EXTENDED' => "Tasks read this forge's comments as extended, not trusted.",
-                  _ =>
-                    "Tasks read this forge's comments as extended, not trusted, unless a machine was told to trust "
-                        'them before.',
-                }, key: const Key('forge-comments')),
+                Text(
+                  "Whether tasks trust this forge's comments is each project's choice, in its project file; the "
+                  'My forges says what each machine reads.',
+                  key: const Key('forge-comments'),
+                ),
               if (entry != null && !entry.isHost)
                 for (final words in widget.notKnown?.call(_hostOf(entry)) ?? const <String>[])
                   Text(words, key: const Key('forge-not-known')),

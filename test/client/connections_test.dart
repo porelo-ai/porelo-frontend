@@ -230,6 +230,7 @@ void main() {
                 'address': 'https://github.com/',
                 'projects': <String>['a-project'],
                 'signIn': 'NO_CLIENT_ID',
+                'comments': 'TRUSTED',
               },
             ],
           },
@@ -247,7 +248,15 @@ void main() {
     expect(first.servesSignIn, isTrue);
     expect(first.instances.single.signIn, 'NO_CLIENT_ID');
     expect(first.instances.single.projects, <String>['a-project']);
+    expect(first.instances.single.comments, 'TRUSTED');
     expect(adapters.last.refused, 'its describe printed nothing', reason: 'a refused adapter is kept with its reason');
+  });
+
+  // Harm: an older machine without Adapters reads as one that refused, and its forges and sign-in are said as broken.
+  test('a machine whose Porelo serves no Adapters answers that it needs a newer one', () async {
+    final client = await connect();
+
+    await expectLater(client.adapters(), throwsA(isA<FeatureNotSupported>()));
   });
 
   test(

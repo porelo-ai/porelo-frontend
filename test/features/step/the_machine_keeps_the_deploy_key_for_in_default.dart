@@ -7,7 +7,7 @@ import '../support/world.dart';
 Future<void> theMachineKeepsTheDeployKeyForInDefault(WidgetTester tester, String title, String repository) async {
   World.backend.deployKeysMade.add(
     MachineDeployKey(
-      entry: 'deploy/$defaultProject/$repository',
+      credential: 'deploy/$defaultProject/$repository',
       repository: repository,
       upstream: '',
       publicKey: 'ssh-ed25519 AAAA porelo@vm',
