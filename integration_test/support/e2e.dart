@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/client.dart' show CredentialRecord;
 import 'package:porelo_frontend/main.dart' as app;
 import 'package:porelo_frontend/src/ui/porelo_app.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
@@ -214,10 +215,30 @@ Future<void> openTheConnectionWizard(WidgetTester tester) async {
   await tapInTheConnectionsMenu(tester, 'add-connection');
   await pumpUntil(
     tester,
-    () => find.byKey(const Key('connection-match')).evaluate().isNotEmpty,
-    what: 'the wizard asking what connection to add',
+    () => find.byKey(const Key('connection-instance')).evaluate().isNotEmpty,
+    what: 'the wizard asking what credential to add',
   );
 }
+
+/// Names the instance [match] belongs to in the open wizard: Porelo's own git, at its scheme and host, and the path
+/// below it where [match] has one. Every machine has the git adapter, so it is the one these runs name.
+Future<void> enterTheInstance(WidgetTester tester, String match) async {
+  final uri = Uri.parse(match);
+  await choose(tester, 'connection-instance', 'instance-other');
+  await choose(tester, 'connection-adapter', 'adapter-git');
+  await tester.enterText(
+    find.byKey(const Key('connection-address')),
+    '${uri.scheme}://${uri.host}${uri.hasPort ? ':${uri.port}' : ''}/',
+  );
+  await tester.pump();
+  final path = uri.path.replaceAll(RegExp(r'^/+'), '');
+  if (path.isNotEmpty) await tester.enterText(find.byKey(const Key('connection-path')), path);
+  await tester.pump();
+}
+
+/// The record of [kind] the machine lists for [match], an instance's address with its path, or null.
+CredentialRecord? recordFor(List<CredentialRecord> records, String match, String kind) =>
+    records.where((each) => each.instance.where == match && each.kind == kind).firstOrNull;
 
 /// Opens the menu of the connections on screen and runs its entry [id], where adding and forgetting stand.
 ///

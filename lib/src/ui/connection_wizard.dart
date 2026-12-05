@@ -6,6 +6,7 @@ import 'package:guided_walk/guided_walk.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../app/connections.dart';
+import '../app/credential_instances.dart' show SignInReadiness, credentialIdFor, signInReadiness;
 import '../app/new_connection.dart';
 import 'choice_field.dart';
 import 'pick_a_file.dart';
@@ -17,32 +18,51 @@ const notInTheVault =
     'Not in the vault: it is kept in plain form on the machine, where anyone who '
     "can read this account's files can read it, and shutting the vault does not protect it.";
 
-/// The purposes a machine accepts, from Porelo's own list: only `git` is read today.
-const _purposes = <Choice<String>>[
-  Choice('git', 'git — fetching and pushing repositories', id: 'purpose-git'),
-  Choice('any', 'any use', id: 'purpose-any'),
+/// Whose a credential made here can be: a task's credentials are made by the machine for the task, never here.
+const _holders = <Choice<String>>[
+  Choice('PERSON', 'You', id: 'holder-PERSON', means: 'Used for what you do and what your tasks do in your name.'),
+  Choice('HOST', 'This machine as a host', id: 'holder-HOST'),
+  Choice('ORGANIZATION', 'The organization', id: 'holder-ORGANIZATION'),
 ];
 
-/// Where the value comes from, by kind. A key, a token and a password each have their own ways.
-enum _Way { onTheMachine, ofThisComputer, variable, vault, variables }
+/// The kinds a machine knows, offered where an adapter takes them; one it names that is not here is offered by name.
+const _kindWords = <String, String>{
+  'token': 'A token',
+  'ssh-key': 'An ssh key',
+  'basic': 'A login and password',
+  'header': 'A value sent in a header',
+  'api-key': 'An API key',
+};
 
-/// Asks, step by step, for a connection to declare: what it is, where its value comes from, and
+/// The kinds offered where the machine names no adapter that takes any.
+const _anyKinds = <String>['token', 'ssh-key', 'basic'];
+
+/// The instance chosen as "another address", rather than one the machine's project files name.
+const _another = '';
+
+/// Where the value comes from, by kind. A key, a token and a password each have their own ways.
+enum _Way { signIn, onTheMachine, ofThisComputer, variable, vault }
+
+/// Asks, step by step, for a credential to declare: what it is, where its value comes from, and
 /// — asked of the machine without writing anything — whether it would work.
 ///
-/// [keys] lists the machine's own ssh keys; [check] is a dry run of the declaration.
-Future<NewConnection?> askForAConnection(
+/// [adapters] are the machine's adapters with the instances its project files name; [keys] lists the machine's own
+/// ssh keys; [check] is a dry run of the declaration; [address] fills in an address the person came from.
+Future<NewCredential?> askForAConnection(
   BuildContext context, {
-  String match = '',
+  String address = '',
+  List<AdapterInfo> adapters = const <AdapterInfo>[],
   required Future<List<SshKey>> Function() keys,
-  required Future<CredentialDeclared> Function(NewConnection asked) check,
+  required Future<CredentialDeclared> Function(NewCredential asked) check,
   required PickAFile pick,
   String keysAt = '',
   Future<void> Function()? makeTheVault,
   Future<void> Function()? openTheVault,
-}) => showDialog<NewConnection>(
+}) => showDialog<NewCredential>(
   context: context,
   builder: (context) => _ConnectionWizard(
-    match: match,
+    address: address,
+    adapters: adapters,
     keys: keys,
     check: check,
     pick: pick,
@@ -54,7 +74,8 @@ Future<NewConnection?> askForAConnection(
 
 class _ConnectionWizard extends StatefulWidget {
   const _ConnectionWizard({
-    required this.match,
+    required this.address,
+    required this.adapters,
     required this.keys,
     required this.check,
     required this.pick,
@@ -69,10 +90,11 @@ class _ConnectionWizard extends StatefulWidget {
   /// Opens the machine's vault in a terminal there, or null likewise.
   final Future<void> Function()? openTheVault;
 
-  /// The destination it is for, as the machine matches it.
-  final String match;
+  /// An address the person came from, or empty.
+  final String address;
+  final List<AdapterInfo> adapters;
   final Future<List<SshKey>> Function() keys;
-  final Future<CredentialDeclared> Function(NewConnection asked) check;
+  final Future<CredentialDeclared> Function(NewCredential asked) check;
   final PickAFile pick;
   final String keysAt;
 
@@ -80,12 +102,27 @@ class _ConnectionWizard extends StatefulWidget {
   State<_ConnectionWizard> createState() => _ConnectionWizardState();
 }
 
+/// One instance the wizard offers: an adapter at an address.
+typedef _Offered = ({String adapter, String address, List<String> services});
+
 class _ConnectionWizardState extends State<_ConnectionWizard> {
   int _step = 0;
 
-  late final _match = TextEditingController(text: widget.match);
+  /// The offered instance chosen, by its key, [_another] for one typed, or null before a choice.
+  String? _instance;
+  String? _adapter;
+  late final _address = TextEditingController(text: widget.address);
+  final _path = TextEditingController();
+
+  /// The one service chosen as the exception, or empty for every service of the instance.
+  String _service = '';
+  final Set<String> _functions = <String>{};
+  String _holder = 'PERSON';
+  final _account = TextEditingController();
   String? _kind;
-  String _purpose = 'git';
+  final _header = TextEditingController();
+  final _id = TextEditingController();
+  bool _idTyped = false;
 
   _Way? _way;
   String _keyPath = '';
@@ -93,108 +130,214 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
   final _key = TextEditingController();
   String? _keyRefused;
   final _variable = TextEditingController();
-  final _user = TextEditingController();
-  final _userVariable = TextEditingController();
   Future<List<SshKey>>? _keys;
 
   CredentialDeclared? _checked;
   String? _checkFailed;
 
   @override
+  void initState() {
+    super.initState();
+    final from = _normalized(widget.address);
+    final known = _offered.where((each) => from.isNotEmpty && from.startsWith(each.address)).firstOrNull;
+    _instance = known == null ? (from.isEmpty ? null : _another) : _keyOf(known);
+    _suggestAnId();
+  }
+
+  @override
   void dispose() {
-    for (final each in <TextEditingController>[_match, _key, _variable, _user, _userVariable]) {
+    for (final each in <TextEditingController>[_address, _path, _account, _header, _id, _key, _variable]) {
       each.dispose();
     }
     super.dispose();
   }
 
+  static String _keyOf(_Offered offered) => '${offered.adapter} ${offered.address}';
+
+  /// The address as the machine names an instance: scheme, host and port, ending in `/`; empty where it is none.
+  static String _normalized(String typed) {
+    final text = typed.trim();
+    final uri = Uri.tryParse(text);
+    if (uri == null || uri.scheme.isEmpty || uri.host.isEmpty || uri.userInfo.isNotEmpty) return '';
+    // A part below the server goes into Path, never dropped: dropped, the credential would cover the whole instance.
+    if (uri.path.isNotEmpty && uri.path != '/' || uri.hasQuery || uri.hasFragment) return '';
+    return '${uri.scheme}://${uri.host}${uri.hasPort ? ':${uri.port}' : ''}/';
+  }
+
+  /// The adapters whose describe was not refused.
+  List<AdapterInfo> get _usable => widget.adapters.where((each) => each.refused.isEmpty).toList();
+
+  /// Every instance the machine's project files name, once per adapter and address.
+  List<_Offered> get _offered {
+    final seen = <String, _Offered>{};
+    for (final adapter in _usable) {
+      for (final instance in adapter.instances) {
+        final key = '${adapter.adapter} ${instance.address}';
+        final had = seen[key];
+        seen[key] = (
+          adapter: adapter.adapter,
+          address: instance.address,
+          services: <String>{...?had?.services, instance.service}.toList(),
+        );
+      }
+    }
+    return seen.values.toList();
+  }
+
+  /// The instance the first step describes, or null while it is not one yet.
+  CredentialInstance? get _chosenInstance {
+    final chosen = _instance;
+    if (chosen == null) return null;
+    if (chosen != _another) {
+      final offered = _offered.where((each) => _keyOf(each) == chosen).firstOrNull;
+      if (offered == null) return null;
+      return CredentialInstance(adapter: offered.adapter, address: offered.address, path: _pathText);
+    }
+    final address = _normalized(_address.text);
+    if (_adapter == null || address.isEmpty) return null;
+    return CredentialInstance(adapter: _adapter!, address: address, path: _pathText);
+  }
+
+  String get _pathText => _path.text.trim().replaceAll(RegExp(r'^/+'), '');
+
+  AdapterInfo? get _chosenAdapter {
+    final name = _chosenInstance?.adapter ?? _adapter;
+    return widget.adapters.where((each) => each.adapter == name).firstOrNull;
+  }
+
+  /// The services a credential of the chosen instance can serve: its adapter's own, and for a forge also git, which
+  /// Porelo's built-in git adapter serves at every instance with git addresses, so an ssh key is one of them.
+  List<AdapterService> get _services {
+    final adapter = _chosenAdapter;
+    if (adapter == null) return const <AdapterService>[];
+    final builtIn = _usable.where((each) => each.builtIn).firstOrNull?.service('git');
+    final ownGit = adapter.service('git') != null;
+    return <AdapterService>[
+      ...adapter.services,
+      if (!adapter.builtIn && !ownGit && builtIn != null && adapter.gitAddresses.isNotEmpty) builtIn,
+    ];
+  }
+
+  /// The kinds the chosen instance takes: its one service's, or any of its services'.
+  List<String> get _kinds {
+    final all = _services;
+    if (all.isEmpty) return _anyKinds;
+    final services = _service.isEmpty ? all : all.where((each) => each.name == _service);
+    final kinds = <String>{for (final each in services) ...each.credentialKinds}.toList();
+    return kinds.isEmpty ? _anyKinds : kinds;
+  }
+
   List<Choice<_Way>> get _ways => switch (_kind) {
-    'SSH_KEY' => const <Choice<_Way>>[
+    'ssh-key' => const <Choice<_Way>>[
       Choice(_Way.onTheMachine, 'A key already on the machine', id: 'way-machine'),
       Choice(_Way.ofThisComputer, 'A key of this computer, sent into the vault', id: 'way-computer'),
       Choice(_Way.variable, 'A variable on the machine', id: 'way-variable'),
     ],
-    'TOKEN' => const <Choice<_Way>>[
-      Choice(_Way.vault, 'In the vault, typed at the machine', id: 'way-vault'),
-      Choice(_Way.variable, 'A variable on the machine', id: 'way-variable'),
-    ],
-    'BASIC' => const <Choice<_Way>>[
+    'basic' => const <Choice<_Way>>[
       Choice(_Way.vault, 'In the vault, the password typed at the machine', id: 'way-vault'),
-      Choice(_Way.variables, 'Two variables on the machine', id: 'way-variables'),
+      Choice(_Way.variable, 'A variable on the machine, holding the password', id: 'way-variable'),
     ],
-    _ => const <Choice<_Way>>[],
+    null => const <Choice<_Way>>[],
+    _ => <Choice<_Way>>[
+      if (_signInFits && (_signIn == SignInReadiness.ready || _signIn == SignInReadiness.unknown))
+        const Choice(
+          _Way.signIn,
+          'Sign in to the forge',
+          id: 'way-sign-in',
+          means:
+              'The forge shows an address and a code in a terminal on the machine; you confirm in your browser, '
+              'and no token is typed.',
+        ),
+      const Choice(_Way.vault, 'In the vault, typed at the machine', id: 'way-vault'),
+      const Choice(_Way.variable, 'A variable on the machine', id: 'way-variable'),
+    ],
   };
 
+  /// Whether a sign-in stores what was asked: it stores the person's token for the whole instance, with the account
+  /// the forge signs in, so a narrower or another holder's credential is never offered one.
+  bool get _signInFits =>
+      _kind == 'token' && _holder == 'PERSON' && _pathText.isEmpty && _service.isEmpty && _account.text.trim().isEmpty;
+
+  /// How the forge's sign-in stands for the chosen instance, as the machine's adapters answered.
+  SignInReadiness get _signIn {
+    final instance = _chosenInstance;
+    return instance == null ? SignInReadiness.notServed : signInReadiness(widget.adapters, instance);
+  }
+
   /// What the choices so far describe, the key's contents included only where it is sent.
-  NewConnection get _asked {
+  NewCredential get _asked {
+    final instance = _chosenInstance!;
     final kind = _kind!;
-    final match = _match.text.trim();
+    final exception = _service.isEmpty
+        ? null
+        : CredentialException(service: _service, functions: _functions.toList()..sort());
+    final holder = CredentialHolder(kind: _holder);
+    final account = _account.text.trim();
+    // The kind's values that are not secret, by the keys the daemon reads: a header's name, a basic login's user.
+    final parameters = <String, String>{
+      if (kind == 'header') 'header': _header.text.trim(),
+      if (kind == 'basic') 'user': account,
+    };
+    NewCredential made(String source, Storing storing, {String? location, String? fromFile, String? key}) =>
+        NewCredential(
+          id: _id.text.trim(),
+          instance: instance,
+          exception: exception,
+          holder: holder,
+          account: account.isEmpty ? null : account,
+          kind: kind,
+          parameters: parameters,
+          source: source,
+          storing: storing,
+          location: location,
+          fromFile: fromFile,
+          key: key,
+        );
     return switch (_way!) {
-      _Way.onTheMachine when _intoTheVault => NewConnection(
-        kind: kind,
-        match: match,
-        purpose: _purpose,
-        source: 'VAULT',
-        fromFile: _keyPath,
-        storing: Storing.onTheMachine,
-      ),
-      _Way.onTheMachine => NewConnection(
-        kind: kind,
-        match: match,
-        purpose: _purpose,
-        source: 'FILE',
-        id: _keyPath,
-        storing: Storing.nothing,
-      ),
-      _Way.ofThisComputer => NewConnection(
-        kind: kind,
-        match: match,
-        purpose: _purpose,
-        source: 'VAULT',
-        key: _key.text,
-        storing: Storing.sendTheKey,
-      ),
-      _Way.variable => NewConnection(
-        kind: kind,
-        match: match,
-        purpose: _purpose,
-        source: 'ENVIRONMENT',
-        id: _variable.text.trim(),
-        storing: Storing.nothing,
-      ),
-      _Way.vault => NewConnection(
-        kind: kind,
-        match: match,
-        purpose: _purpose,
-        source: 'VAULT',
-        user: _user.text.trim().isEmpty ? null : _user.text.trim(),
-        storing: Storing.inATerminal,
-      ),
-      _Way.variables => NewConnection(
-        kind: kind,
-        match: match,
-        purpose: _purpose,
-        source: 'ENVIRONMENT',
-        id: _variable.text.trim(),
-        user: '\$${_userVariable.text.trim()}',
-        storing: Storing.nothing,
-      ),
+      _Way.signIn => made('VAULT', Storing.signIn),
+      _Way.onTheMachine when _intoTheVault => made('VAULT', Storing.onTheMachine, fromFile: _keyPath),
+      _Way.onTheMachine => made('FILE', Storing.nothing, location: _keyPath),
+      _Way.ofThisComputer => made('VAULT', Storing.sendTheKey, key: _key.text),
+      _Way.variable => made('ENVIRONMENT', Storing.nothing, location: _variable.text.trim()),
+      _Way.vault => made('VAULT', Storing.inATerminal),
     };
   }
 
-  bool get _describedEnough => _match.text.trim().isNotEmpty && _kind != null;
+  String? get _idRefused => notACredentialId(_id.text.trim());
+
+  bool get _describedEnough =>
+      _chosenInstance != null &&
+      _kind != null &&
+      _kinds.contains(_kind) &&
+      _idRefused == null &&
+      (_kind != 'basic' || _account.text.trim().isNotEmpty) &&
+      (_kind != 'header' || _header.text.trim().isNotEmpty);
 
   bool get _valueEnough => switch (_way) {
     null => false,
     _Way.onTheMachine => _keyPath.isNotEmpty && !_keyPath.endsWith('.pub'),
     _Way.ofThisComputer => _key.text.trim().isNotEmpty,
     _Way.variable => _variable.text.trim().isNotEmpty,
-    _Way.vault => true,
-    _Way.variables => _variable.text.trim().isNotEmpty && _userVariable.text.trim().isNotEmpty,
+    _Way.vault || _Way.signIn => true,
   };
+
+  /// Fills the id from the instance, the account and the kind until the person types one of their own.
+  void _suggestAnId() {
+    if (_idTyped) return;
+    final instance = _chosenInstance;
+    _id.text = instance == null
+        ? ''
+        : credentialIdFor(instance, login: _account.text.trim(), prefix: _kind == null ? '' : _kind!);
+  }
 
   void _choose(void Function() change) => setState(() {
     change();
+    if (_kind != null && !_kinds.contains(_kind)) {
+      _kind = null;
+      _way = null;
+    }
+    if (_way == _Way.signIn && !_signInFits) _way = null;
+    _suggestAnId();
     _checks++;
     _checked = null;
     _checkFailed = null;
@@ -261,7 +404,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
     final steps = <String>['What it is', 'Where its value comes from', 'Whether it would work'];
     return AlertDialog(
       key: const Key('connection-wizard'),
-      title: Text('Add a connection — ${_step + 1} of 3: ${steps[_step]}'),
+      title: Text('Add a credential — ${_step + 1} of 3: ${steps[_step]}'),
       content: SizedBox(
         width: Sizes.dialog,
         child: DialogScroll(
@@ -271,7 +414,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
             // A floating label rises above its field, into one that touches it.
             spacing: Space.small,
             children: switch (_step) {
-              0 => _whatItIs(),
+              0 => _whatItIs(context),
               1 => _whereItsValueComesFrom(),
               _ => _whetherItWouldWork(context),
             },
@@ -301,42 +444,165 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
     );
   }
 
-  List<Widget> _whatItIs() => <Widget>[
-    TextField(
-      key: const Key('connection-match'),
-      controller: _match,
-      onChanged: (_) => _choose(() {}),
-      decoration: const InputDecoration(
-        labelText: 'Where it connects to — ssh://github.com, https://gitlab.example/acme/',
+  List<Widget> _whatItIs(BuildContext context) {
+    final small = Theme.of(context).textTheme.bodySmall;
+    final refused = widget.adapters.where((each) => each.refused.isNotEmpty).toList();
+    return <Widget>[
+      ChoiceField<String>(
+        id: 'connection-instance',
+        label: 'Where it is used',
+        value: _instance,
+        onChanged: (chosen) => _choose(() {
+          _instance = chosen;
+          _service = '';
+          _functions.clear();
+        }),
+        choices: <Choice<String>>[
+          for (final each in _offered)
+            Choice(
+              _keyOf(each),
+              '${each.address} (${each.adapter})',
+              id: 'instance ${each.address}',
+              means: 'Named by the machine\'s projects for ${each.services.join(', ')}.',
+            ),
+          const Choice(_another, 'Another address', id: 'instance-other'),
+        ],
       ),
-    ),
-    ChoiceField<String>(
-      id: 'connection-kind',
-      label: 'What it is',
-      value: _kind,
-      onChanged: (chosen) => _choose(() {
-        _kind = chosen;
-        _way = null;
-      }),
-      choices: const <Choice<String>>[
-        Choice('SSH_KEY', 'An ssh key', id: 'kind-SSH_KEY'),
-        Choice(
-          'TOKEN',
-          'A token',
-          id: 'kind-TOKEN',
-          means: 'A restricted, read-only token is enough to fetch a repository.',
+      if (_instance == _another) ...<Widget>[
+        ChoiceField<String>(
+          id: 'connection-adapter',
+          label: 'Which adapter serves it',
+          value: _adapter,
+          onChanged: (chosen) => _choose(() {
+            _adapter = chosen;
+            _service = '';
+            _functions.clear();
+          }),
+          choices: <Choice<String>>[
+            for (final each in _usable)
+              Choice(
+                each.adapter,
+                each.builtIn ? '${each.adapter} (Porelo\'s own)' : each.adapter,
+                id: 'adapter-${each.adapter}',
+                means: each.services.map((service) => service.name).join(', '),
+              ),
+          ],
         ),
-        Choice('BASIC', 'A user and password', id: 'kind-BASIC'),
+        TextField(
+          key: const Key('connection-address'),
+          controller: _address,
+          onChanged: (_) => _choose(() {}),
+          decoration: InputDecoration(
+            labelText: 'Its address — https://forge.example.org/',
+            errorText: _address.text.trim().isNotEmpty && _normalized(_address.text).isEmpty
+                ? 'The scheme and server alone, such as https://forge.example.org/; a part below goes into Path.'
+                : null,
+          ),
+        ),
       ],
-    ),
-    ChoiceField<String>(
-      id: 'connection-purpose',
-      label: 'What it is for',
-      value: _purpose,
-      onChanged: (chosen) => _choose(() => _purpose = chosen ?? 'git'),
-      choices: _purposes,
-    ),
-  ];
+      if (_instance != null)
+        TextField(
+          key: const Key('connection-path'),
+          controller: _path,
+          onChanged: (_) => _choose(() {}),
+          decoration: const InputDecoration(labelText: 'Only below this path there — optional, such as acme/'),
+        ),
+      for (final each in refused)
+        Text(
+          '${each.adapter} is not offered: ${each.refused}',
+          key: Key('adapter-refused ${each.adapter}'),
+          style: small,
+        ),
+      if (_services.isNotEmpty) ...<Widget>[
+        ChoiceField<String>(
+          id: 'connection-services',
+          label: 'What it serves',
+          value: _service,
+          onChanged: (chosen) => _choose(() {
+            _service = chosen ?? '';
+            _functions.clear();
+          }),
+          choices: <Choice<String>>[
+            const Choice('', 'Everything this instance offers', id: 'service-all'),
+            for (final service in _services)
+              Choice(service.name, 'Only ${service.name}', id: 'service-${service.name}'),
+          ],
+        ),
+        if (_services.where((each) => each.name == _service).firstOrNull case final service?)
+          Wrap(
+            spacing: Space.small,
+            children: <Widget>[
+              for (final function in service.functions)
+                FilterChip(
+                  key: Key('function-$function'),
+                  label: Text(function),
+                  selected: _functions.contains(function),
+                  onSelected: (on) => _choose(() => on ? _functions.add(function) : _functions.remove(function)),
+                ),
+            ],
+          ),
+        if (_service.isNotEmpty)
+          Text(
+            _functions.isEmpty
+                ? 'Every function of ${_service.isEmpty ? 'it' : _service}.'
+                : 'Only ${_functions.join(', ')}; a credential for the whole instance answers the rest.',
+            style: small,
+          ),
+      ],
+      ChoiceField<String>(
+        id: 'connection-holder',
+        label: 'Whose it is',
+        value: _holder,
+        onChanged: (chosen) => _choose(() => _holder = chosen ?? 'PERSON'),
+        choices: _holders,
+      ),
+      ChoiceField<String>(
+        id: 'connection-kind',
+        label: 'What it is',
+        value: _kind,
+        onChanged: (chosen) => _choose(() {
+          _kind = chosen;
+          _way = null;
+        }),
+        choices: <Choice<String>>[
+          for (final kind in _kinds)
+            Choice(
+              kind,
+              _kindWords[kind] ?? kind,
+              id: 'kind-$kind',
+              means: kind == 'token' ? 'A restricted, read-only token is enough to fetch a repository.' : '',
+            ),
+        ],
+      ),
+      if (_kind == 'header')
+        TextField(
+          key: const Key('connection-header'),
+          controller: _header,
+          onChanged: (_) => _choose(() {}),
+          decoration: const InputDecoration(labelText: 'The header it is sent in'),
+        ),
+      TextField(
+        key: const Key('connection-account'),
+        controller: _account,
+        onChanged: (_) => _choose(() {}),
+        decoration: InputDecoration(
+          labelText: _kind == 'basic' ? 'The login' : 'The account it logs in as — optional',
+          helperText: 'The machine asks the system whose it is where it can, and refuses one that differs.',
+          helperMaxLines: 2,
+        ),
+      ),
+      TextField(
+        key: const Key('connection-name'),
+        controller: _id,
+        onChanged: (_) => _choose(() => _idTyped = true),
+        decoration: InputDecoration(
+          labelText: 'Its id on the machine',
+          errorText: _id.text.isEmpty ? null : _idRefused,
+          errorMaxLines: 2,
+        ),
+      ),
+    ];
+  }
 
   List<Widget> _whereItsValueComesFrom() {
     final way = _way;
@@ -406,41 +672,27 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
           key: const Key('connection-variable'),
           controller: _variable,
           onChanged: (_) => _choose(() {}),
-          decoration: const InputDecoration(labelText: 'The variable, as it is set on the machine'),
+          decoration: InputDecoration(
+            labelText: _kind == 'basic'
+                ? 'The variable holding the password, as it is set on the machine'
+                : 'The variable, as it is set on the machine',
+          ),
         ),
-      if (way == _Way.vault && _kind == 'BASIC')
-        TextField(
-          key: const Key('connection-user'),
-          controller: _user,
-          onChanged: (_) => _choose(() {}),
-          decoration: const InputDecoration(labelText: 'The user'),
-        ),
-      if (way == _Way.variables) ...<Widget>[
-        TextField(
-          key: const Key('connection-user-variable'),
-          controller: _userVariable,
-          onChanged: (_) => _choose(() {}),
-          decoration: const InputDecoration(labelText: "The variable holding the user's name"),
-        ),
-        TextField(
-          key: const Key('connection-variable'),
-          controller: _variable,
-          onChanged: (_) => _choose(() {}),
-          decoration: const InputDecoration(labelText: 'The variable holding the password'),
-        ),
-      ],
       if (way != null)
         Text(_whereItLives(way), key: const Key('connection-lives'), style: Theme.of(context).textTheme.bodySmall),
     ];
   }
 
   String _whereItLives(_Way way) => switch (way) {
+    _Way.signIn =>
+      'Its value will live in the vault. After adding it, a terminal on the machine opens with the forge\'s '
+          'address and code; what the forge grants is stored there and never passes through this program.',
     _Way.onTheMachine when _intoTheVault => 'Its value will live in the vault.',
     _Way.onTheMachine => 'Its value lives in that file on the machine. $notInTheVault',
     _Way.ofThisComputer =>
       'Its value will live in the vault. The key is sent there once, and '
           'nothing of it is kept here.',
-    _Way.variable || _Way.variables => 'Its value lives in the environment on the machine. $notInTheVault',
+    _Way.variable => 'Its value lives in the environment on the machine. $notInTheVault',
     _Way.vault =>
       'Its value will live in the vault. After adding it, a terminal on the machine '
           'opens to type it there; it never passes through this program.',
@@ -468,6 +720,22 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
     ];
   }
 
+  /// What a refusal means, where the machine's own sentence leaves it unsaid.
+  static String _refusalWords(CredentialDeclared checked) => switch (checked.outcome) {
+    'COLLIDES' =>
+      'Another credential, ${checked.collidesWith.isEmpty ? 'already stored' : checked.collidesWith}, answers the same '
+          'need. Forget it first, or make this one narrower.',
+    'ACCOUNT_DIFFERS' =>
+      'The system says it logs in as ${checked.identity.isEmpty ? 'another account' : checked.identity}, not the '
+          'account named.',
+    'ID_INVALID' => 'The machine does not take that id.',
+    'ADAPTER_UNKNOWN' => 'The machine has no such adapter.',
+    'INSTANCE_UNKNOWN' => 'The adapter serves no instance at that address.',
+    'SERVICE_UNKNOWN' || 'FUNCTION_UNKNOWN' => 'The adapter does not name what it is to serve.',
+    'KIND_REFUSED' => 'What it serves does not take that kind of credential.',
+    _ => '',
+  };
+
   List<Widget> _whetherItWouldWork(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
@@ -479,27 +747,34 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
       return <Widget>[const Text('Asking the machine, without writing anything…')];
     }
     final asked = _asked;
+    final refusal = _refusalWords(checked);
     return <Widget>[
       Text(
         checked.canBeAdded ? 'Nothing stands in the way.' : 'This would not work as it is.',
         key: const Key('connection-check-says'),
         style: checked.canBeAdded ? null : text.bodyLarge?.copyWith(color: scheme.error),
       ),
+      if (refusal.isNotEmpty) Text(refusal, key: const Key('connection-check-refusal')),
       if (checked.detail.isNotEmpty) Text(checked.detail, key: const Key('connection-check-detail')),
-      if (checked.identity.isNotEmpty)
-        Text('The forge says this key logs in as: ${checked.identity}', key: const Key('connection-identity')),
+      if (checked.identity.isNotEmpty && checked.outcome != 'ACCOUNT_DIFFERS')
+        Text('The system says it logs in as: ${checked.identity}', key: const Key('connection-identity')),
       ..._aboutTheVault(checked.outcome),
       if (checked.canBeAdded)
         Text(
           switch (asked.storing) {
             Storing.nothing => 'Adding it writes the record; its value is already there.',
-            Storing.sendTheKey => 'Adding it writes the record and then sends the key into the vault.',
+            Storing.sendTheKey =>
+              'Adding it sends the key into the vault, and the machine writes the record with it. '
+                  'Nothing is recorded if the machine refuses it.',
             Storing.onTheMachine =>
-              'Adding it writes the record, and the machine then copies the key into '
-                  'its vault.',
+              'Adding it has the machine copy the key into its vault and write the record with it. '
+                  'Nothing is recorded if the machine refuses it.',
             Storing.inATerminal =>
-              'Adding it writes the record, and then a terminal on the machine opens '
-                  'to type its value.',
+              'Adding it opens a terminal on the machine to type its value; the machine writes the record '
+                  'with it. Nothing is recorded if the machine refuses it.',
+            Storing.signIn =>
+              'Adding it opens a terminal on the machine to sign in; the machine writes the record with what the '
+                  'forge grants. Nothing is recorded if the sign-in ends without it.',
           },
           key: const Key('connection-next'),
           style: text.bodySmall,

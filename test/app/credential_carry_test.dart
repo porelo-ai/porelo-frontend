@@ -158,7 +158,7 @@ void main() {
         Credential(name: 'anthropic', type: 'api-key', characters: 51, settings: <String, String>{}),
         Credential(name: 'git.example.org', type: 'token', characters: 40, settings: <String, String>{}),
       ],
-      connections: <Connection>[],
+      records: <CredentialRecord>[],
     );
     final sources = sourcesFor(
       _provider,
@@ -205,7 +205,7 @@ void main() {
       exists: true,
       readable: false,
       credentials: <Credential>[],
-      connections: <Connection>[],
+      records: <CredentialRecord>[],
     );
     final sources = sourcesFor(_provider, vault: shut, agents: const <Agent>[]);
     expect(sources.single.id, 'vault anthropic');

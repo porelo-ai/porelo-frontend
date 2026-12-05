@@ -7,6 +7,7 @@ import 'package:porelo_host/porelo_host.dart' show forgeAddress;
 import '../app/default_at_forge.dart';
 import '../app/commands.dart';
 import '../app/connections.dart' show onTheMachine;
+import '../app/credential_instances.dart';
 import 'expandable_list_row.dart';
 import '../app/fleet_backend.dart';
 import '../app/forge.dart';
@@ -29,13 +30,19 @@ import 'unlock_terminal.dart';
 @immutable
 class ForgeTokenVault {
   /// Constructor taking the machine, whether it answers and the terminal opener, a stand-in in tests.
-  const ForgeTokenVault({required this.machine, required this.answers, this.open});
+  const ForgeTokenVault({required this.machine, required this.answers, this.backend, this.open, this.afterStore});
+
+  /// Reads the machine's credentials again once the terminal a token was stored in closed.
+  final Future<void> Function()? afterStore;
 
   /// The machine selected now.
   final Machine machine;
 
   /// Whether its daemon answers.
   final bool answers;
+
+  /// Its daemon, which names the forge's instance there; null where it does not answer.
+  final FleetBackend? backend;
 
   /// Opens the terminal the token is typed in.
   final OpenTerminal? open;
@@ -51,7 +58,7 @@ class ForgesPage extends StatefulWidget {
     this.onMachine,
     this.keyCheck,
     this.tokenVault,
-    this.held = const <Connection>[],
+    this.held = const <CredentialRecord>[],
     this.heldOn = '',
     this.organizationForge = '',
     this.kept,
@@ -68,8 +75,8 @@ class ForgesPage extends StatefulWidget {
   /// The configured forges and current access state.
   final ForgeConnection forges;
 
-  /// What the machine [heldOn] declares it connects out with, each by name and source and never with a value.
-  final List<Connection> held;
+  /// The credentials the machine [heldOn] holds, each by id and source and never with a value.
+  final List<CredentialRecord> held;
 
   /// The machine whose declarations [held] are, by name.
   final String heldOn;
@@ -268,9 +275,9 @@ class _ForgesPageState extends State<ForgesPage> {
   }
 
   /// Where the machine's credentials for a forge come from, by name and source, and whether each is there now.
-  String _heldWords(List<Connection> held) {
+  String _heldWords(List<CredentialRecord> held) {
     final on = widget.heldOn.isEmpty ? 'the machine' : widget.heldOn;
-    return 'declared on $on: ${[for (final each in held) '${each.kindWords} ${each.sourceWords}${each.present ? '' : ' (not there now)'}'].join(', ')}';
+    return 'held on $on: ${[for (final each in held) '${each.id}, ${each.kindWords} for ${each.accountWords} ${each.sourceWords}${each.present ? '' : ' (not there now)'}'].join('; ')}';
   }
 
   /// Marks the Porelo organization's forge, or null on any other.
@@ -372,38 +379,161 @@ Widget forgeMenu(
   );
 }
 
-List<String>? _storeTokenCommand(ForgeEntry entry, Machine machine) => switch (entry.vaultTokenEntry) {
-  final name? => onTheMachine(machine, <String>['porelo', 'vault', 'put', name], terminal: true),
-  null => null,
-};
+/// The command that stores the person's token for [instance] on [machine], typed at Porelo's prompt there.
+List<String>? _storeTokenCommand(CredentialInstance instance, Machine machine) => onTheMachine(machine, <String>[
+  'porelo',
+  'credentials',
+  'declare',
+  '--id=${credentialIdFor(instance, prefix: 'token')}',
+  '--instance=${instance.adapter}@${instance.address}',
+  '--holder=PERSON',
+  '--kind=token',
+], terminal: true);
 
 String? _whyNoTokenStored(ForgeEntry entry, ForgeTokenVault? vault) {
-  if (entry.vaultTokenEntry == null) {
-    return '“${entry.address}” is no plain server name, so no vault entry can be named for it.';
+  if (entry.instanceAddress == null) {
+    return '“${entry.address}” is no plain server name, so no machine can name its instance.';
   }
   if (vault == null) return 'No machine answers here.';
-  if (!vault.answers) return '${vault.machine.name} does not answer.';
-  if (_storeTokenCommand(entry, vault.machine) == null) {
+  if (!vault.answers || vault.backend == null) return '${vault.machine.name} does not answer.';
+  if (onTheMachine(vault.machine, const <String>['porelo'], terminal: true) == null) {
     return 'No terminal can be opened on ${vault.machine.name} from here.';
   }
   return null;
 }
 
-/// Stores the forge's token on the selected machine: typed in a terminal there, and never in a form of this interface.
+/// Stores the forge's token on the selected machine as the person's credential of the forge's instance there: typed
+/// in a terminal there, and never in a form of this interface.
 Future<void> _storeToken(BuildContext context, ForgeEntry entry, ForgeTokenVault? vault) async {
   if (vault == null || _whyNoTokenStored(entry, vault) != null) return;
-  final command = _storeTokenCommand(entry, vault.machine);
-  if (command == null) return;
-  await runInATerminal(
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final InstanceAnswer mapped;
+  try {
+    mapped = await instanceOf(vault.backend!, entry.instanceAddress!);
+  } on Exception catch (ex) {
+    messenger?.showSnackBar(SnackBar(content: Text('${vault.machine.name} could not be asked: $ex')));
+    return;
+  }
+  final instance = mapped.instance;
+  if (instance == null) {
+    messenger?.showSnackBar(SnackBar(content: Text(mapped.problem ?? 'No instance is known for ${entry.name}.')));
+    return;
+  }
+  var readiness = SignInReadiness.notServed;
+  try {
+    readiness = signInReadiness(await vault.backend!.adapters(), instance);
+  } on FeatureNotSupported {
+    // A machine that cannot list its adapters offers no sign-in; the token is pasted, as there.
+  } on Exception catch (ex) {
+    messenger?.showSnackBar(SnackBar(content: Text('${vault.machine.name} could not say how to sign in: $ex')));
+    return;
+  }
+  if (!context.mounted) return;
+  final signIn = switch (readiness) {
+    SignInReadiness.ready => true,
+    SignInReadiness.unknown => await askSignInOrPaste(context, entry.name),
+    SignInReadiness.noClientId || SignInReadiness.notServed => false,
+  };
+  if (signIn == null || !context.mounted) return;
+  if (signIn) {
+    await _signInOnTheMachine(context, entry, instance, vault);
+  } else {
+    final command = _storeTokenCommand(instance, vault.machine);
+    if (command == null) return;
+    await runInATerminal(
+      context,
+      title: 'Store the token of ${entry.name} on ${vault.machine.name}',
+      explanation:
+          '${readiness == SignInReadiness.noClientId ? 'No client id is entered for ${entry.name}, so its sign-in '
+                    'cannot run until its administrator enters one. ' : ''}'
+          'Enter your own forge token at Porelo’s prompt in this terminal. It goes straight to the vault on '
+          '${vault.machine.name}, for opening a project and for Git transfers, and never through this program.',
+      machine: vault.machine,
+      command: command,
+      open: vault.open,
+    );
+  }
+  await vault.afterStore?.call();
+}
+
+/// Asks whether to sign in at [forge] or paste a token, where the machine cannot say yet whether the forge's sign-in
+/// has its client there: true to sign in, false to paste, null where the person left it.
+Future<bool?> askSignInOrPaste(BuildContext context, String forge) => showDialog<bool>(
+  context: context,
+  builder: (dialog) => AlertDialog(
+    key: const Key('forge-sign-in-or-paste'),
+    title: Text('Store a credential for $forge'),
+    content: const Text(
+      'Signing in needs no token: the forge shows an address and a code, and you confirm in your browser. '
+      'It works where the forge has a client for Porelo; otherwise, paste a token you made at the forge.',
+    ),
+    actions: <Widget>[
+      TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+      TextButton(
+        key: const Key('forge-paste-instead'),
+        onPressed: () => Navigator.pop(dialog, false),
+        child: const Text('Paste a token'),
+      ),
+      FilledButton(
+        key: const Key('forge-sign-in'),
+        onPressed: () => Navigator.pop(dialog, true),
+        child: Text('Sign in to $forge'),
+      ),
+    ],
+  ),
+);
+
+/// Signs the person in at [instance] on the selected machine, in a terminal there: the forge's address and code
+/// show there, the person confirms in the browser, and Porelo stores what the forge grants. No token passes here.
+Future<void> _signInOnTheMachine(
+  BuildContext context,
+  ForgeEntry entry,
+  CredentialInstance instance,
+  ForgeTokenVault vault,
+) async {
+  final command = onTheMachine(vault.machine, forgeSignInCommand(instance), terminal: true);
+  final backend = vault.backend;
+  if (command == null || backend == null) return;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  // The ids before it tell the record the sign-in made from one that was there; without them nothing is named.
+  final Set<String> before;
+  try {
+    before = <String>{for (final each in (await backend.credentials()).records) each.id};
+  } on Exception catch (ex) {
+    messenger?.showSnackBar(SnackBar(content: Text('${vault.machine.name} could not list its credentials: $ex')));
+    return;
+  }
+  if (!context.mounted) return;
+  final end = await runInATerminal(
     context,
-    title: 'Store the token of ${entry.name} on ${vault.machine.name}',
+    title: 'Sign in to ${entry.name} on ${vault.machine.name}',
     explanation:
-        'Enter your own forge token at Porelo’s prompt in this terminal. It goes straight to the vault on '
-        '${vault.machine.name}, for opening a project and for Git transfers, and never through this program.',
+        'Follow the address the terminal shows and confirm there, in your browser. ${vault.machine.name} stores '
+        'what ${entry.name} grants as your credential; no token is typed, and none passes through this program.',
     machine: vault.machine,
     command: command,
     open: vault.open,
+    forwardsALoginReply: true,
   );
+  if (!context.mounted) return;
+  if (end.code != 0) {
+    if (end.started) {
+      messenger?.showSnackBar(
+        SnackBar(content: Text('The sign-in to ${entry.name} ended without a credential, so nothing was stored.')),
+      );
+    }
+    return;
+  }
+  String said;
+  try {
+    said =
+        signedInWords((await backend.credentials()).records, instance, before: before) ??
+        '${vault.machine.name} names no new credential of yours for ${entry.name}.';
+  } on Exception catch (ex) {
+    said = '${vault.machine.name} could not say what the sign-in stored: $ex';
+  }
+  if (!context.mounted) return;
+  messenger?.showSnackBar(SnackBar(content: Text(said)));
 }
 
 /// Sets up a forge, or changes [editing], in a dialog of its own; answers what happened, or null.

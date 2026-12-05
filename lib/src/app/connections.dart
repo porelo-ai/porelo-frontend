@@ -6,6 +6,7 @@ import 'package:porelo_frontend/client.dart';
 import 'fleet_backend.dart';
 import 'desk.dart';
 import 'machines.dart';
+import 'new_connection.dart';
 import 'wsl.dart';
 
 export 'package:porelo_host/porelo_host.dart' show inTheLoginShell, quoteForAShell;
@@ -24,6 +25,7 @@ class Connections extends ChangeNotifier {
     _asked++;
     this.machine = machine;
     all = const [];
+    adapters = const [];
     read = false;
     vaultOpen = false;
     declared = null;
@@ -36,8 +38,11 @@ class Connections extends ChangeNotifier {
   /// Which machine, by name, once looked at.
   String machine = '';
 
-  /// What it is configured with. Read with the vault shut too.
-  List<Connection> all = const <Connection>[];
+  /// The credentials it holds, by their records. Read with the vault shut too.
+  List<CredentialRecord> all = const <CredentialRecord>[];
+
+  /// The adapters it has and the instances its project files name, which the wizard offers.
+  List<AdapterInfo> adapters = const <AdapterInfo>[];
 
   /// Whether [all] is an answer of this machine, and not merely nothing asked yet.
   bool read = false;
@@ -66,41 +71,34 @@ class Connections extends ChangeNotifier {
     await _asking(() => _read(backend, asked), asked: asked);
   }
 
-  /// Declares a connection; its value, if it has one to store, is stored next.
-  Future<void> declare(
-    FleetBackend backend, {
-    required String kind,
-    required String match,
-    String? id,
-    String? user,
-    String? purpose,
-    String? source,
-    String? fromFile,
-  }) async {
+  /// Reads the adapters [backend]'s machine has, for the wizard to offer their instances and services.
+  Future<void> lookAtAdapters(FleetBackend backend) async {
+    final asked = _asked;
+    await _asking(() async {
+      final answer = await backend.adapters();
+      if (asked != _asked) return;
+      adapters = answer;
+    }, asked: asked);
+  }
+
+  /// Declares a credential; its value, if it has one to store, is stored next by the command the answer names.
+  Future<void> declare(FleetBackend backend, NewCredential credential) async {
     final asked = _asked;
     forgotten = null;
     await _asking(() async {
-      final answer = await backend.credentialDeclare(
-        kind: kind,
-        match: match,
-        id: id,
-        user: user,
-        purpose: purpose,
-        source: source,
-        fromFile: fromFile,
-      );
+      final answer = await credential.declareOn(backend);
       if (asked != _asked) return;
       declared = answer;
       await _read(backend, asked);
     }, asked: asked);
   }
 
-  /// Forgets the record for [match]. The secret stays where it is, and the answer says where.
-  Future<void> forget(FleetBackend backend, String match) async {
+  /// Forgets the credential [id]. The secret stays where it is, and the answer says where.
+  Future<void> forget(FleetBackend backend, String id) async {
     final asked = _asked;
     declared = null;
     await _asking(() async {
-      final answer = await backend.credentialForget(match);
+      final answer = await backend.credentialForget(id);
       if (asked != _asked) return;
       forgotten = answer;
       await _read(backend, asked);
@@ -118,7 +116,7 @@ class Connections extends ChangeNotifier {
   String get forgottenWords {
     final said = forgotten;
     if (said == null) return '';
-    if (!said.forgotten) return 'Nothing was recorded for that address.';
+    if (!said.forgotten) return 'Nothing was recorded under that id.';
     return said.leftBehind.isEmpty
         ? 'Forgotten. Nothing else held its value.'
         : 'Forgotten. Its value is still there: ${said.leftBehind}. Remove that at the machine if '
@@ -128,7 +126,7 @@ class Connections extends ChangeNotifier {
   Future<void> _read(FleetBackend backend, int asked) async {
     final store = await backend.credentials();
     if (asked != _asked) return;
-    all = store.connections;
+    all = store.records;
     read = true;
     vaultOpen = store.readable;
   }

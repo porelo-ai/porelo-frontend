@@ -45,11 +45,11 @@ const _repository = ForgeRepository(
 );
 
 /// A token declared on the machine for the organization's address and kept in its vault, as `Credentials` answers it.
-const _declared = Connection(
-  id: 'git.token.github.com',
-  kind: 'TOKEN',
-  match: 'https://github.com/porelo-ai/',
-  purpose: 'git',
+const _declared = CredentialRecord(
+  id: 'token-github-com',
+  instance: CredentialInstance(adapter: 'github', address: 'https://github.com/', path: 'porelo-ai/'),
+  holder: CredentialHolder.person,
+  kind: 'token',
   source: 'VAULT',
   present: true,
 );
@@ -111,11 +111,12 @@ void main() {
   group('what the machine already holds', () {
     test('a forge declared on the machine is listed once, beside one set up here for the same host', () {
       const setUp = ForgeEntry(id: 'github.com', kind: 'github', name: 'GitHub', address: 'github.com');
-      const registry = Connection(
-        id: 'registry.token',
-        kind: 'TOKEN',
-        match: 'https://ghcr.io/',
-        purpose: 'registry',
+      const registry = CredentialRecord(
+        id: 'registry-token',
+        instance: CredentialInstance(adapter: 'ghcr', address: 'https://ghcr.io/'),
+        holder: CredentialHolder.person,
+        exception: CredentialException(service: 'registry'),
+        kind: 'token',
         source: 'VAULT',
       );
       final alone = listedForges(const [], const [_declared, registry]);
@@ -153,7 +154,7 @@ void main() {
       final row = find.byKey(const ValueKey('forges-row held github.com'));
       expect(row, findsOneWidget);
       expect(
-        find.descendant(of: row, matching: find.textContaining('declared on build: a token in the vault as git.token')),
+        find.descendant(of: row, matching: find.textContaining('held on build: token-github-com, a token for')),
         findsOneWidget,
       );
       expect(find.descendant(of: row, matching: find.textContaining("organization's forge")), findsOneWidget);
@@ -201,6 +202,20 @@ void main() {
   });
 
   group('a forge\'s token in the machine\'s vault', () {
+    /// What the machine named for the forge's address: the instance its adapter serves there.
+    late FakeBackend named;
+    late int refreshes;
+    FakeTerminal? terminal;
+    setUp(() {
+      refreshes = 0;
+      terminal = null;
+      named = FakeBackend([])
+        ..nextCheck = const CredentialChecked(
+          outcome: 'NO_CREDENTIAL',
+          instance: CredentialInstance(adapter: 'github', address: 'https://forge.example.org/'),
+        );
+    });
+
     Future<List<List<String>>> pump(WidgetTester tester, String address, {ForgeTokenVault? vault}) async {
       tester.view
         ..physicalSize = const Size(1280, 1200)
@@ -224,9 +239,11 @@ void main() {
                     ForgeTokenVault(
                       machine: Machine.local(),
                       answers: true,
+                      backend: named,
+                      afterStore: () async => refreshes++,
                       open: (executable, arguments, {int columns = 80, int rows = 24}) {
                         terminals.add([executable, ...arguments]);
-                        return FakeTerminal([]);
+                        return terminal = FakeTerminal([]);
                       },
                     ),
               ),
@@ -242,14 +259,90 @@ void main() {
     MenuItemButton item(WidgetTester tester) =>
         tester.widget<MenuItemButton>(find.byKey(const ValueKey<String>('forge.storeToken')));
 
-    // Harm: the token entered in a form of this interface, or stored under a name no Git transfer finds.
-    testWidgets('is typed in a terminal on the machine, under the forge\'s own entry', (tester) async {
+    // Harm: the token entered in a form of this interface, or stored by a vault name no credential record names.
+    testWidgets('is typed in a terminal on the machine, as a credential of the forge\'s instance', (tester) async {
       final terminals = await pump(tester, 'Forge.Example.org');
       await World.tapInView(tester, 'forge.storeToken');
       expect(terminals, [
-        ['porelo', 'vault', 'put', 'git.token.forge.example.org'],
+        [
+          'porelo',
+          'credentials',
+          'declare',
+          '--id=token-forge-example-org',
+          '--instance=github@https://forge.example.org/',
+          '--holder=PERSON',
+          '--kind=token',
+        ],
       ]);
+      expect(terminals.expand((each) => each), isNot(contains('vault')), reason: 'no vault put: the record is the way');
+      expect(named.checkedNeeds.single.address, 'https://forge.example.org/', reason: 'the machine maps the address');
       expect(find.byType(TextField), findsNothing);
+    });
+
+    // Harm: the page keeps saying the machine holds no token after one was typed, until a refresh by hand.
+    testWidgets('is read again once the terminal is put away, and not before', (tester) async {
+      await pump(tester, 'forge.example.org');
+      await World.tapInView(tester, 'forge.storeToken');
+      expect(refreshes, 0, reason: 'the terminal is still open');
+
+      terminal!.endsWith(0);
+      await World.settle(tester);
+      expect(refreshes, 0, reason: 'ended is not put away');
+      await World.tapInView(tester, 'unlock-done');
+
+      expect(refreshes, 1);
+    });
+
+    group('with a forge that signs in', () {
+      void signsIn(String readiness) => named.theAdapters = <AdapterInfo>[
+        AdapterInfo(
+          adapter: 'github',
+          services: const <AdapterService>[
+            AdapterService(
+              name: 'review',
+              contract: 'Review',
+              version: 2,
+              functions: <String>['read', 'sign-in'],
+              credentialKinds: <String>['token'],
+            ),
+          ],
+          instances: <AdapterInstance>[
+            AdapterInstance(service: 'review', address: 'https://forge.example.org/', signIn: readiness),
+          ],
+        ),
+      ];
+      const signIn = ['porelo', 'credentials', 'sign-in', '--instance=github@https://forge.example.org/'];
+
+      // Harm: a person is made to make and paste a token where the forge would sign them in.
+      testWidgets('a ready sign-in runs in the terminal, and no token is typed', (tester) async {
+        signsIn('READY');
+        final terminals = await pump(tester, 'forge.example.org');
+        await World.tapInView(tester, 'forge.storeToken');
+        expect(terminals, [signIn]);
+        expect(find.byKey(const Key('forge-sign-in-or-paste')), findsNothing);
+      });
+
+      // Harm: a sign-in is started where the forge has no client for Porelo, and fails in the browser.
+      testWidgets('without a client id the token is pasted, and the page says why', (tester) async {
+        signsIn('NO_CLIENT_ID');
+        final terminals = await pump(tester, 'forge.example.org');
+        await World.tapInView(tester, 'forge.storeToken');
+        expect(terminals.single, contains('declare'));
+        expect(find.textContaining('No client id is entered'), findsOneWidget);
+      });
+
+      // Harm: where the machine cannot say yet, the person is given one way only and stuck when it fails.
+      for (final (choice, word) in [('forge-sign-in', 'sign-in'), ('forge-paste-instead', 'declare')]) {
+        testWidgets('a sign-in not named yet lets the person choose, and $choice runs $word', (tester) async {
+          signsIn('');
+          final terminals = await pump(tester, 'forge.example.org');
+          await World.tapInView(tester, 'forge.storeToken');
+          expect(find.byKey(const Key('forge-sign-in-or-paste')), findsOneWidget);
+          expect(terminals, isEmpty);
+          await World.tapInView(tester, choice);
+          expect(terminals.single, contains(word));
+        });
+      }
     });
 
     // Harm: a hostile address becomes an option of the command, or names another forge's entry.
@@ -262,8 +355,8 @@ void main() {
       'forge.example.org\nother',
       'forge.example.org:3000',
       'user@forge.example.org',
-      'forge.example.org;reboot',
-      r'$(reboot).example.org',
+      'forge.example.org;echo marker',
+      r'$(echo marker).example.org',
       '',
       'nodots',
     ]) {
@@ -278,7 +371,11 @@ void main() {
     }
 
     testWidgets('says why when the selected machine does not answer', (tester) async {
-      await pump(tester, 'forge.example.org', vault: ForgeTokenVault(machine: Machine.local(), answers: false));
+      await pump(
+        tester,
+        'forge.example.org',
+        vault: ForgeTokenVault(machine: Machine.local(), answers: false, backend: named),
+      );
       expect(item(tester).enabled, isFalse);
       expect(find.textContaining('does not answer'), findsOneWidget);
     });

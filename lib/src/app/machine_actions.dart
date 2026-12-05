@@ -5,6 +5,7 @@ import 'package:porelo_frontend/client.dart';
 import 'package:porelo_host/porelo_host.dart' show HostFilesRefused;
 
 import 'connections.dart';
+import 'credential_instances.dart' show forgeSignInCommand, signedInWords;
 import 'fleet_model.dart';
 import 'machine_tools.dart';
 import 'machines.dart';
@@ -29,11 +30,14 @@ abstract interface class MachineWindow {
   void say(String words, Machine machine);
 
   /// Runs [command] on [machine] in a terminal, with [title] and [explanation] above it, until it is closed.
-  Future<void> inATerminal(
+  /// [forwardsALoginReply] lets a sign-in's browser reach the machine's own address for its answer. Answers the
+  /// program's exit code, or null where none was seen.
+  Future<int?> inATerminal(
     Machine machine, {
     required String title,
     required String explanation,
     required List<String> command,
+    bool forwardsALoginReply = false,
   });
 }
 
@@ -145,36 +149,53 @@ class MachineActions {
     required FleetModel fleet,
     required MachineTools tools,
     required bool Function() stillWatching,
-    required Future<NewConnection?> Function(Future<CredentialDeclared> Function(NewConnection asked) check) ask,
+    required Future<NewCredential?> Function(Future<CredentialDeclared> Function(NewCredential asked) check) ask,
   }) async {
     final connections = tools.connections;
     final backend = fleet.backend;
-    final asked = await ask(
-      (asked) => backend.credentialDeclare(
-        kind: asked.kind,
-        match: asked.match,
-        id: asked.id,
-        user: asked.user,
-        purpose: asked.purpose,
-        source: asked.source,
-        fromFile: asked.fromFile,
-        dryRun: true,
-      ),
-    );
+    await tools.run(() => connections.lookAtAdapters(backend));
+    if (!stillWatching()) return;
+    final asked = await ask((asked) => asked.declareOn(backend, dryRun: true));
     if (asked == null || !stillWatching()) return;
-    await tools.run(
-      () => connections.declare(
-        backend,
-        kind: asked.kind,
-        match: asked.match,
-        id: asked.id,
-        user: asked.user,
-        purpose: asked.purpose,
-        source: asked.source,
-        fromFile: asked.fromFile,
-      ),
-    );
-    if (!stillWatching() || connections.declared == null) return;
+    if (asked.storing == Storing.signIn) {
+      final command = onTheMachine(machine, forgeSignInCommand(asked.instance, id: asked.id), terminal: true);
+      if (command == null) return fleet.say('No terminal can be opened on ${machine.name} from here.');
+      final code = await window.inATerminal(
+        machine,
+        title: 'Sign in at ${asked.instance.address} on ${machine.name}',
+        explanation:
+            'Follow the address the terminal shows and confirm there, in your browser. ${machine.name} stores what '
+            'the forge grants as ${asked.id}; no token is typed, and none passes through this program.',
+        command: command,
+        forwardsALoginReply: true,
+      );
+      if (!stillWatching()) return;
+      await tools.run(() => connections.lookAt(backend, machine.name));
+      if (!stillWatching()) return;
+      if (code != 0) {
+        return fleet.say('The sign-in on ${machine.name} ended without a credential, so nothing was stored.');
+      }
+      if (connections.problem case final problem?) {
+        return fleet.say('${machine.name} could not say what the sign-in stored: $problem');
+      }
+      // The id the wizard gave names the record; an earlier one of that id was replaced by the sign-in's exit 0.
+      fleet.say(
+        signedInWords(connections.all, asked.instance, before: const <String>{}, id: asked.id) ??
+            '${machine.name} holds no credential ${asked.id} after that sign-in.',
+      );
+      return;
+    }
+    await tools.run(() => connections.declare(backend, asked));
+    final declared = connections.declared;
+    if (!stillWatching() || declared == null) return;
+    // A value still to be stored is MISSING_VALUE by design; any other refusal stores nothing and says why.
+    if (declared.outcome != 'READY' && declared.outcome != 'MISSING_VALUE') {
+      return fleet.say(
+        declared.detail.isNotEmpty
+            ? declared.detail
+            : '${machine.name} refused ${asked.id}: ${declared.outcome.isEmpty ? 'it gave no outcome' : declared.outcome}.',
+      );
+    }
     switch (asked.storing) {
       case Storing.nothing:
         break;
@@ -191,6 +212,8 @@ class MachineActions {
         await storeOnTheMachine(machine, fleet: fleet, tools: tools, stillWatching: stillWatching);
       case Storing.inATerminal:
         await storeInATerminal(machine, fleet: fleet, tools: tools, stillWatching: stillWatching);
+      case Storing.signIn:
+        break;
     }
   }
 
@@ -209,7 +232,7 @@ class MachineActions {
     if (!stillWatching()) return;
     fleet.say(
       failed == null
-          ? 'The key for ${declared!.connection.match} is in the vault on ${machine.name}.'
+          ? 'The key ${declared!.record.id} is in the vault on ${machine.name}.'
           : 'Copying the key into the vault did not work: $failed',
     );
     if (failed == null) await tools.run(() => connections.lookAt(fleet.backend, machine.name));
@@ -228,7 +251,7 @@ class MachineActions {
     if (command == null) return;
     await window.inATerminal(
       machine,
-      title: 'Store ${declared!.connection.match} on ${machine.name}',
+      title: 'Store ${declared!.record.id} on ${machine.name}',
       explanation:
           'Type or paste the value into the terminal. It goes straight to the machine '
           'and never through this program, and nothing here keeps it.',
@@ -260,7 +283,7 @@ class MachineActions {
     } on FileSystemException catch (ex) {
       return 'That key could not be read: ${ex.osError?.message ?? ex.message}';
     }
-    if (declared!.connection.kind == 'SSH_KEY') {
+    if (declared!.record.kind == 'ssh-key') {
       final wrong = notAPrivateKey(value);
       if (wrong != null) return wrong;
     } else if (value.trim().isEmpty) {
@@ -272,7 +295,7 @@ class MachineActions {
       fleet.say('Storing the key did not work: $failed');
       return 'Storing the key did not work: $failed';
     }
-    fleet.say('The key for ${declared.connection.match} is stored on ${machine.name}.');
+    fleet.say('The key ${declared.record.id} is stored on ${machine.name}.');
     await tools.run(() => connections.lookAt(fleet.backend, machine.name));
     return null;
   }

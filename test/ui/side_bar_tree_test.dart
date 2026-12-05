@@ -27,12 +27,20 @@ Future<void> _tap(WidgetTester tester, String key) => World.tapInView(tester, ke
 String _machineKey([String? name]) => 'rail ${ShellPlace.machineKey(name ?? World.machines.current.name)}';
 String _leafKey(String leaf, [String? name]) => '${_machineKey(name)} $leaf';
 
+CredentialRecord _record(String id, String host) => CredentialRecord(
+  id: id,
+  instance: CredentialInstance(adapter: 'git', address: 'https://$host/'),
+  kind: 'token',
+);
+
+final _first = _record('first-credential', 'first.example.org');
+
 void main() {
   // Harm: a credential shown from one machine can be removed from another while its read waits.
   test('changing the connections owner clears old rows before the new read answers', () async {
     final connections = Connections();
     addTearDown(connections.dispose);
-    final first = FakeBackend([])..theConnections = [const Connection(match: 'first.example.org')];
+    final first = FakeBackend([])..theRecords = [_record('first-credential', 'first.example.org')];
     await connections.lookAt(first, 'first');
     final second = _WaitingCredentials();
     final read = connections.lookAt(second, 'second');
@@ -49,19 +57,11 @@ void main() {
     addTearDown(connections.dispose);
     final first = _WaitingCredentials();
     final oldRead = connections.lookAt(first, 'first');
-    final second = FakeBackend([])..theConnections = [const Connection(match: 'second.example.org')];
+    final second = FakeBackend([])..theRecords = [_record('second-credential', 'second.example.org')];
     await connections.lookAt(second, 'second');
-    first.reply.complete(
-      const VaultState(
-        vault: '',
-        exists: true,
-        readable: true,
-        credentials: [],
-        connections: [Connection(match: 'first.example.org')],
-      ),
-    );
+    first.reply.complete(VaultState(vault: '', exists: true, readable: true, credentials: [], records: [_first]));
     await oldRead;
-    expect(connections.all.map((row) => row.match), ['second.example.org']);
+    expect(connections.all.map((row) => row.id), ['second-credential']);
     expect(connections.machine, 'second');
     await first.stop();
     await second.stop();

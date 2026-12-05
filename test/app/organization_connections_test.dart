@@ -8,7 +8,7 @@ import 'dart:io';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
-import 'package:porelo_frontend/client.dart' show Connection, Project;
+import 'package:porelo_frontend/client.dart' show CredentialHolder, CredentialInstance, CredentialRecord, Project;
 import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/host_follow.dart';
@@ -25,6 +25,7 @@ import 'package:porelo_host/porelo_host.dart';
 
 import '../features/support/world.dart' show FakeBackend;
 import '../support/organization_fixtures.dart';
+import '../features/support/credentials.dart' show checkingAmong;
 
 const _key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
 const _otherHostKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD';
@@ -1775,7 +1776,7 @@ void main() {
           forge: 'GitHub',
           repository: 'https://forge.example.org/acme/porelo.git',
           address: 'forge.example.org',
-          declarations: () async => [_declaredToken],
+          check: checkingAmong(() async => [_declaredToken]),
           hasKept: (_) async => false,
           secrets: () => null,
         ),
@@ -1969,11 +1970,11 @@ const _elsewhere = OrganizationHost(name: 'elsewhere', admins: ['hana']);
 /// Build as the organization names it with its address taken away.
 const _buildWithoutAddress = OrganizationHost(name: 'build', admins: ['hana'], projects: ['demo']);
 
-const _declaredToken = Connection(
+const _declaredToken = CredentialRecord(
   id: 'org-token',
-  kind: 'TOKEN',
-  match: 'https://forge.example.org/acme/',
-  purpose: 'git',
+  kind: 'token',
+  holder: CredentialHolder.person,
+  instance: CredentialInstance(adapter: 'github', address: 'https://forge.example.org/', path: 'acme/'),
   source: 'VAULT',
   present: true,
 );

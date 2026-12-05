@@ -439,24 +439,29 @@ class _Wedged implements FleetBackend {
 
   @override
   Future<CredentialDeclared> credentialDeclare({
+    required String id,
+    required CredentialInstance instance,
+    CredentialException? exception,
+    CredentialHolder holder = CredentialHolder.person,
+    String? account,
     required String kind,
-    required String match,
-    String? id,
-    String? user,
-    String? purpose,
+    Map<String, String>? parameters,
     String? source,
+    String? location,
     String? fromFile,
     bool? dryRun,
   }) async => CredentialDeclared(
-    connection: Connection(kind: kind, match: match),
+    record: CredentialRecord(id: id, instance: instance, kind: kind),
   );
 
   @override
-  Future<CredentialForgotten> credentialForget(String match) async => const CredentialForgotten(forgotten: true);
+  Future<CredentialForgotten> credentialForget(String id) async => const CredentialForgotten(forgotten: true);
 
   @override
-  Future<CredentialChecked> credentialCheck(String url, {String? purpose}) async =>
-      const CredentialChecked(outcome: 'READY');
+  Future<CredentialChecked> credentialCheck(CredentialNeed need) async => const CredentialChecked(outcome: 'READY');
+
+  @override
+  Future<List<AdapterInfo>> adapters() async => const <AdapterInfo>[];
 
   @override
   Future<List<SshKey>> sshKeys() async => const <SshKey>[];
@@ -984,24 +989,29 @@ class _Machine implements FleetBackend {
 
   @override
   Future<CredentialDeclared> credentialDeclare({
+    required String id,
+    required CredentialInstance instance,
+    CredentialException? exception,
+    CredentialHolder holder = CredentialHolder.person,
+    String? account,
     required String kind,
-    required String match,
-    String? id,
-    String? user,
-    String? purpose,
+    Map<String, String>? parameters,
     String? source,
+    String? location,
     String? fromFile,
     bool? dryRun,
   }) async => CredentialDeclared(
-    connection: Connection(kind: kind, match: match),
+    record: CredentialRecord(id: id, instance: instance, kind: kind),
   );
 
   @override
-  Future<CredentialForgotten> credentialForget(String match) async => const CredentialForgotten(forgotten: true);
+  Future<CredentialForgotten> credentialForget(String id) async => const CredentialForgotten(forgotten: true);
 
   @override
-  Future<CredentialChecked> credentialCheck(String url, {String? purpose}) async =>
-      const CredentialChecked(outcome: 'READY');
+  Future<CredentialChecked> credentialCheck(CredentialNeed need) async => const CredentialChecked(outcome: 'READY');
+
+  @override
+  Future<List<AdapterInfo>> adapters() async => const <AdapterInfo>[];
 
   @override
   Future<List<SshKey>> sshKeys() async => const <SshKey>[];

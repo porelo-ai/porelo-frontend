@@ -517,17 +517,19 @@ store. The interface reads the same entry for its forge API calls, sending the t
 Authorization header. The local working clone reaches git through its environment. No form takes
 a token, and no token enters a command line, the settings or an operation record.
 
-Binding a machine opens a terminal there running `porelo vault put git.token.<host>`. Porelo's own
-prompt reads the person's token into that machine's vault for git over https. The interface checks
-the vault listing by name; no token value crosses the daemon socket. Git over ssh continues to use
-the person's ssh key. The interface makes, lists, checks and removes no deploy keys, and the token
-needs no right to administer them. Device-code login can use the same terminals when the forge's
-OAuth application is available.
+Binding a machine stores the person's credential of the forge's instance there, in a terminal on that
+machine: the forge's sign-in (`porelo credentials sign-in`) where the machine's adapter serves it and
+the instance has its client, otherwise `porelo credentials declare`, whose own prompt reads a pasted
+token into that machine's vault. The machine names the instance and the window checks the record by
+the need it serves; no token value crosses the daemon socket. Git over ssh continues to use the
+person's ssh key. The interface makes, lists, checks and removes no deploy keys, and the token needs
+no right to administer them.
 
 For `porelo org create` and `porelo project open`, a forge token missing from Core's local vault goes there from the system
-secret store by `porelo vault put git.token.<address>`, on standard input alone, with the vault opened first. Where the
-secret store has none, it is asked for in the `porelo-host key set` terminal, as above. A forge reached by ssh on a port of
-its own is lent no token this way. A machine, which has no account at the forge, takes its Machine Admin's token once, on
+secret store by `porelo credentials declare --kind token`, on standard input alone, with the vault opened first, at the
+instance the machine names for the repository's address and under the login the forge answers for it. Where the secret
+store has none, the forge's sign-in runs on this computer when it is ready, and otherwise the token is asked for in the
+`porelo-host key set` terminal, as above. A machine, which has no account at the forge, takes its Machine Admin's token once, on
 its own command's standard input. With it, the machine adds its own read-only key to the organization's repository and to
 each waiting project's, and copies the project's repository to its own forge. It holds the token in memory for that run
 alone, which is read on one host and not checked against the token itself. For that, the token needs the repository's

@@ -458,21 +458,27 @@ abstract class FleetBackend {
 
   /// Records a credential this machine may use; the value is stored on the machine, never here.
   Future<CredentialDeclared> credentialDeclare({
+    required String id,
+    required CredentialInstance instance,
+    CredentialException? exception,
+    CredentialHolder holder = CredentialHolder.person,
+    String? account,
     required String kind,
-    required String match,
-    String? id,
-    String? user,
-    String? purpose,
+    Map<String, String>? parameters,
     String? source,
+    String? location,
     String? fromFile,
     bool? dryRun,
   });
 
-  /// Forgets a credential record, leaving the secret where it is.
-  Future<CredentialForgotten> credentialForget(String match);
+  /// Forgets the credential [id], leaving the secret where it is.
+  Future<CredentialForgotten> credentialForget(String id);
 
-  /// Which credential [url] would use and whether it would work, without touching the network.
-  Future<CredentialChecked> credentialCheck(String url, {String? purpose});
+  /// Which credential [need] would use and whether it would work, without touching the network.
+  Future<CredentialChecked> credentialCheck(CredentialNeed need);
+
+  /// The adapters the machine has, with their services and the instances its project files name.
+  Future<List<AdapterInfo>> adapters();
 
   /// The ssh keys the machine's account already has, described without their values.
   Future<List<SshKey>> sshKeys();
@@ -1372,31 +1378,39 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms {
 
   @override
   Future<CredentialDeclared> credentialDeclare({
+    required String id,
+    required CredentialInstance instance,
+    CredentialException? exception,
+    CredentialHolder holder = CredentialHolder.person,
+    String? account,
     required String kind,
-    required String match,
-    String? id,
-    String? user,
-    String? purpose,
+    Map<String, String>? parameters,
     String? source,
+    String? location,
     String? fromFile,
     bool? dryRun,
   }) => _opened().credentialDeclare(
-    kind: kind,
-    match: match,
     id: id,
-    user: user,
-    purpose: purpose,
+    instance: instance,
+    exception: exception,
+    holder: holder,
+    account: account,
+    kind: kind,
+    parameters: parameters,
     source: source,
+    location: location,
     fromFile: fromFile,
     dryRun: dryRun,
   );
 
   @override
-  Future<CredentialForgotten> credentialForget(String match) => _opened().credentialForget(match);
+  Future<CredentialForgotten> credentialForget(String id) => _opened().credentialForget(id);
 
   @override
-  Future<CredentialChecked> credentialCheck(String url, {String? purpose}) =>
-      _opened().credentialCheck(url, purpose: purpose);
+  Future<CredentialChecked> credentialCheck(CredentialNeed need) => _opened().credentialCheck(need);
+
+  @override
+  Future<List<AdapterInfo>> adapters() => _opened().adapters();
 
   @override
   Future<List<SshKey>> sshKeys() => _opened().sshKeys();

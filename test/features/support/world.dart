@@ -100,6 +100,19 @@ class EveryProjectLocal implements OrganizationSource {
   Future<void> apply(OrganizationWrite write) async {}
 }
 
+/// A credential declaration as the backend was asked it.
+typedef AskedDeclaration = ({
+  String id,
+  CredentialInstance instance,
+  CredentialException? exception,
+  CredentialHolder holder,
+  String? account,
+  String kind,
+  String? source,
+  String? location,
+  String? fromFile,
+});
+
 class FakeBackend implements FleetBackend, SetsUpRooms {
   /// Constructor taking what the machine has on it.
   FakeBackend(this._tasks);
@@ -1232,98 +1245,162 @@ class FakeBackend implements FleetBackend, SetsUpRooms {
     storeAsked.add('credentials');
     if (credentialsTake > Duration.zero) await Future<void>.delayed(credentialsTake);
     final store = theStoreIs;
-    // The connections come beside what the store holds, and are read even with it shut.
+    // The records come beside what the store holds, and are read even with it shut.
     return VaultState(
       vault: store.vault,
       exists: store.exists,
       credentials: store.credentials,
       readable: store.readable,
-      connections: theConnections,
+      records: theRecords,
     );
   }
 
-  /// What this machine is configured to connect out with.
-  List<Connection> theConnections = <Connection>[];
+  /// The adapters the machine has: Porelo's own git, and one whose review service takes only a token.
+  List<AdapterInfo> theAdapters = const <AdapterInfo>[
+    AdapterInfo(
+      adapter: 'git',
+      builtIn: true,
+      services: <AdapterService>[
+        AdapterService(
+          name: 'git',
+          contract: 'Git',
+          version: 1,
+          functions: <String>['fetch', 'push'],
+          credentialKinds: <String>['token', 'ssh-key', 'basic'],
+        ),
+      ],
+    ),
+    AdapterInfo(
+      adapter: 'github',
+      services: <AdapterService>[
+        AdapterService(
+          name: 'review',
+          contract: 'Review',
+          version: 2,
+          functions: <String>['read', 'open', 'comment'],
+          credentialKinds: <String>['token'],
+        ),
+      ],
+      instances: <AdapterInstance>[
+        AdapterInstance(service: 'review', address: 'https://github.com/', projects: <String>['a-project']),
+      ],
+    ),
+  ];
 
-  /// Files that exist on the machine, which a connection kept in a file finds.
+  /// Whether the machine is a Porelo older than the adapters listing.
+  bool adaptersAreMissing = false;
+
+  @override
+  Future<List<AdapterInfo>> adapters() async {
+    if (adaptersAreMissing) throw const FeatureNotSupported('Adapters');
+    return theAdapters;
+  }
+
+  /// The credentials this machine holds.
+  List<CredentialRecord> theRecords = <CredentialRecord>[];
+
+  /// Files that exist on the machine, which a credential kept in a file finds.
   Set<String> filesOnTheMachine = <String>{};
 
-  /// Every connection declared, as it was asked.
-  final List<({String kind, String match, String? id, String? user, String? purpose, String? source})> declared =
-      <({String kind, String match, String? id, String? user, String? purpose, String? source})>[];
+  /// Every credential declared, as it was asked.
+  final List<AskedDeclaration> declared = <AskedDeclaration>[];
 
-  /// Every address forgotten.
-  final List<String> forgottenMatches = <String>[];
+  /// Every id forgotten.
+  final List<String> forgottenIds = <String>[];
 
-  /// Every address a credential check was asked about.
-  final List<String> checkedUrls = <String>[];
+  /// Every need a credential check was asked about.
+  final List<CredentialNeed> checkedNeeds = <CredentialNeed>[];
 
-  /// What the next credential check answers. Ready by default.
-  CredentialChecked nextCheck = const CredentialChecked(outcome: 'READY');
+  /// What the next credential check answers; null answers ready, with the instance the need's address maps to.
+  CredentialChecked? nextCheck;
 
   /// Whether a check is answered only when the scenario says so, and the checks waiting.
   bool holdingChecks = false;
   final List<Completer<void>> heldChecks = <Completer<void>>[];
 
-  /// Acts like Porelo: the record is kept, a vault entry needs storing, and the same address and
-  /// purpose declared again replaces the first.
+  /// Acts like Porelo: a record of a value already there is kept at once, a vault entry needs storing first, and
+  /// the same id declared again replaces the first.
   @override
   Future<CredentialDeclared> credentialDeclare({
+    required String id,
+    required CredentialInstance instance,
+    CredentialException? exception,
+    CredentialHolder holder = CredentialHolder.person,
+    String? account,
     required String kind,
-    required String match,
-    String? id,
-    String? user,
-    String? purpose,
+    Map<String, String>? parameters,
     String? source,
+    String? location,
     String? fromFile,
     bool? dryRun,
   }) async {
     final where = source ?? 'VAULT';
-    final name = id ?? (kind == 'SSH_KEY' ? 'git.ssh.example' : 'git.token.example');
+    final asked = (
+      id: id,
+      instance: instance,
+      exception: exception,
+      holder: holder,
+      account: account,
+      kind: kind,
+      source: source,
+      location: location,
+      fromFile: fromFile,
+    );
     if (dryRun == true && holdingChecks) {
       final held = Completer<void>();
       heldChecks.add(held);
       await held.future;
     }
     if (dryRun == true) {
-      dryRuns.add((kind: kind, match: match, id: id, user: user, purpose: purpose, source: source, fromFile: fromFile));
-      return _wouldDeclare(kind, match, where, name, user, purpose, fromFile);
+      dryRuns.add(asked);
+      return _wouldDeclare(asked, where);
     }
-    declared.add((kind: kind, match: match, id: id, user: user, purpose: purpose, source: source));
+    declared.add(asked);
     fromFiles.add(fromFile);
-    final connection = Connection(
-      id: where == 'AGENT' ? '' : name,
-      kind: kind,
-      match: match,
-      user: user ?? '',
-      purpose: purpose ?? 'git',
-      source: where,
-      protected: where == 'VAULT',
-      present: where == 'FILE' && _onTheMachine(name),
-    );
-    final replaced = theConnections.any((each) => each.match == match && each.purpose == connection.purpose);
-    theConnections = <Connection>[
-      for (final each in theConnections)
-        if (!(each.match == match && each.purpose == connection.purpose)) each,
-      connection,
-    ];
+    if (nextDeclare case final fixed?) return fixed;
+    final record = _recordOf(asked, where, present: where == 'FILE' && _onTheMachine(location ?? ''));
+    final replaced = theRecords.any((each) => each.id == id);
+    // A value still to be stored is recorded by the command that stores it, as Porelo does.
+    if (where != 'VAULT') {
+      theRecords = <CredentialRecord>[
+        for (final each in theRecords)
+          if (each.id != id) each,
+        record,
+      ];
+    }
     return CredentialDeclared(
-      connection: connection,
-      storeCommand: _storeCommand(kind, where, name, fromFile),
-      storeStdin: where == 'VAULT' && kind == 'SSH_KEY' && fromFile == null ? 'the private key file' : '',
+      record: record,
+      storeCommand: _storeCommand(asked, where),
+      storeStdin: where == 'VAULT' && kind == 'ssh-key' && fromFile == null ? 'the private key file' : '',
       replaced: replaced,
-      recorded: true,
+      recorded: where != 'VAULT',
+      outcome: where == 'VAULT' ? 'MISSING_VALUE' : 'READY',
     );
   }
 
+  CredentialRecord _recordOf(AskedDeclaration asked, String where, {required bool present}) => CredentialRecord(
+    id: asked.id,
+    instance: asked.instance,
+    exception: asked.exception,
+    holder: asked.holder,
+    account: (asked.account ?? '').isEmpty ? null : CredentialAccount(login: asked.account!),
+    kind: asked.kind,
+    source: where,
+    location: asked.location ?? '',
+    protected: where == 'VAULT',
+    present: present,
+  );
+
   /// What a dry run asked, in order; nothing of it is recorded.
-  final dryRuns =
-      <({String kind, String match, String? id, String? user, String? purpose, String? source, String? fromFile})>[];
+  final dryRuns = <AskedDeclaration>[];
+
+  /// What the next real declaration answers, in place of what this machine would; it records nothing then.
+  CredentialDeclared? nextDeclare;
 
   /// The `fromFile` of each real declaration, in order.
   final fromFiles = <String?>[];
 
-  /// Variables set on the machine, which a connection kept in one finds.
+  /// Variables set on the machine, which a credential kept in one finds.
   Set<String> variablesOnTheMachine = <String>{};
 
   /// Who the forge says a key logs in as, by its path, as a dry run answers it.
@@ -1333,99 +1410,89 @@ class FakeBackend implements FleetBackend, SetsUpRooms {
   bool _onTheMachine(String path) =>
       filesOnTheMachine.contains(path) || (keysOnTheMachine ?? const <SshKey>[]).any((each) => each.path == path);
 
-  List<String> _storeCommand(String kind, String where, String name, String? fromFile) => where != 'VAULT'
+  List<String> _storeCommand(AskedDeclaration asked, String where) => where != 'VAULT'
       ? const <String>[]
       : <String>[
           'porelo',
-          'vault',
-          'put',
-          name,
-          if (kind == 'TOKEN') ...<String>['--type', 'token'],
-          if (fromFile != null) ...<String>['--from-file', fromFile],
+          'credentials',
+          'declare',
+          '--id=${asked.id}',
+          '--instance=${asked.instance.adapter}@${asked.instance.where}',
+          '--holder=${asked.holder.kind}',
+          if ((asked.account ?? '').isNotEmpty) '--account=${asked.account}',
+          '--kind=${asked.kind}',
+          if (asked.fromFile != null) '--from-file=${asked.fromFile}',
         ];
 
   /// Answers a dry run as the machine does: the refusals a declaration owes, a value
   /// that is not there, and for a key the forge's greeting — nothing written.
-  CredentialDeclared _wouldDeclare(
-    String kind,
-    String match,
-    String where,
-    String name,
-    String? user,
-    String? purpose,
-    String? fromFile,
-  ) {
-    final overHttps = match.startsWith('https://') || match.startsWith('http://');
+  CredentialDeclared _wouldDeclare(AskedDeclaration asked, String where) {
+    final name = asked.location ?? '';
     final present = switch (where) {
       'FILE' => _onTheMachine(name),
       'ENVIRONMENT' => variablesOnTheMachine.contains(name),
       'AGENT' => true,
       _ => false,
     };
-    final connection = Connection(
-      id: where == 'AGENT' ? '' : name,
-      kind: kind,
-      match: match,
-      user: user ?? '',
-      purpose: purpose ?? 'any',
-      source: where,
-      protected: where == 'VAULT',
-      present: present,
-    );
-    if (kind == 'SSH_KEY' && overHttps) {
+    final record = _recordOf(asked, where, present: present);
+    final at = asked.instance.where;
+    if (!RegExp(r'^[a-z][a-z0-9-]{0,62}$').hasMatch(asked.id)) {
+      return CredentialDeclared(record: record, outcome: 'ID_INVALID', detail: 'that id is not one Porelo takes');
+    }
+    // As the daemon refuses a kind: no service of the instance's adapter takes it, git at a forge's git addresses too.
+    final adapter = theAdapters.where((each) => each.adapter == asked.instance.adapter).firstOrNull;
+    final serves = <AdapterService>[
+      ...?adapter?.services,
+      if (adapter != null && adapter.gitAddresses.isNotEmpty)
+        ...?theAdapters.where((each) => each.builtIn).firstOrNull?.services,
+    ];
+    if (serves.isNotEmpty && !serves.any((each) => each.credentialKinds.contains(asked.kind))) {
       return CredentialDeclared(
-        connection: const Connection(),
-        outcome: 'NO_CREDENTIAL',
-        detail:
-            "'$match' is reached over https, which asks for a token or a username and password "
-            'and never for an ssh key. Declare it as token, basic or oauth, or name an ssh address.',
+        record: record,
+        outcome: 'KIND_REFUSED',
+        detail: "no service of ${asked.instance.adapter} at '$at' takes ${asked.kind}",
       );
     }
     if (where == 'VAULT' && !theStoreIs.exists) {
       return CredentialDeclared(
-        connection: connection,
-        storeCommand: _storeCommand(kind, where, name, fromFile),
+        record: record,
+        storeCommand: _storeCommand(asked, where),
         outcome: 'NO_VAULT',
-        detail: "this account has no vault yet, so there is nowhere to put '$name'",
+        detail: "this account has no vault yet, so there is nowhere to put '${asked.id}'",
       );
     }
     if (where == 'VAULT' && !theStoreIs.readable) {
       return CredentialDeclared(
-        connection: connection,
-        storeCommand: _storeCommand(kind, where, name, fromFile),
+        record: record,
+        storeCommand: _storeCommand(asked, where),
         outcome: 'VAULT_LOCKED',
         detail: 'the vault is shut, so nothing can be put in it',
       );
     }
-    if (kind != 'SSH_KEY' && !overHttps) {
-      return CredentialDeclared(
-        connection: const Connection(),
-        outcome: 'NO_CREDENTIAL',
-        detail:
-            "'$match' is reached over ssh, which asks for a key and never for a token or a "
-            'password. Declare it as ssh-key, or name an https address.',
-      );
-    }
     return CredentialDeclared(
-      connection: connection,
-      storeCommand: _storeCommand(kind, where, name, fromFile),
-      outcome: present ? 'READY' : 'MISSING_VALUE',
+      record: record,
+      storeCommand: _storeCommand(asked, where),
+      outcome: where != 'VAULT' && present ? 'READY' : 'MISSING_VALUE',
       identity: where == 'FILE' ? identities[name] ?? '' : '',
-      detail: present ? 'it would be used for $match' : 'nothing holds its value yet',
+      detail: present ? 'it would be used for $at' : 'nothing holds its value yet',
     );
   }
 
   @override
-  Future<CredentialForgotten> credentialForget(String match) async {
-    forgottenMatches.add(match);
-    final gone = theConnections.where((each) => each.match == match).firstOrNull;
-    theConnections = <Connection>[
-      for (final each in theConnections)
-        if (each.match != match) each,
+  Future<CredentialForgotten> credentialForget(String id) async {
+    forgottenIds.add(id);
+    final gone = theRecords.where((each) => each.id == id).firstOrNull;
+    theRecords = <CredentialRecord>[
+      for (final each in theRecords)
+        if (each.id != id) each,
     ];
     return CredentialForgotten(
       forgotten: gone != null,
-      leftBehind: gone == null || gone.source == 'AGENT' ? '' : 'the ${gone.source.toLowerCase()} entry ${gone.id}',
+      leftBehind: gone == null || gone.source == 'AGENT'
+          ? ''
+          : gone.source == 'VAULT'
+          ? 'the vault entry credential/$id'
+          : 'the ${gone.source.toLowerCase()} ${gone.location}',
     );
   }
 
@@ -1474,10 +1541,38 @@ class FakeBackend implements FleetBackend, SetsUpRooms {
   }
 
   @override
-  Future<CredentialChecked> credentialCheck(String url, {String? purpose}) async {
+  Future<CredentialChecked> credentialCheck(CredentialNeed need) async {
     if (checkIsMissing) throw const FeatureNotSupported('CredentialCheck');
-    checkedUrls.add(url);
-    return nextCheck;
+    checkedNeeds.add(need);
+    if (nextCheck case final fixed?) return fixed;
+    // The records this machine holds that answer the need, as Porelo picks among them; with none, a need is READY.
+    final where = (need.address.isEmpty ? need.instance.where : need.address).toLowerCase();
+    final answering = theRecords
+        .where(
+          (each) =>
+              each.holder.kind == need.holder.kind &&
+              (need.kind.isEmpty || each.kind == need.kind) &&
+              where.startsWith(each.instance.where.toLowerCase()),
+        )
+        .toList();
+    if (answering.length > 1) {
+      return CredentialChecked(outcome: 'COLLIDES', collidesWith: [for (final each in answering) each.id]);
+    }
+    if (answering.length == 1) {
+      final one = answering.single;
+      return CredentialChecked(outcome: one.present ? 'READY' : 'MISSING_VALUE', record: one, instance: one.instance);
+    }
+    return CredentialChecked(
+      outcome: 'READY',
+      instance: need.address.isEmpty ? need.instance : _instanceOf(need.address),
+    );
+  }
+
+  /// The instance a repository's address belongs to: Porelo's own git at its host.
+  static CredentialInstance? _instanceOf(String address) {
+    final scp = RegExp(r'^[^@/]+@([^:/]+):').firstMatch(address);
+    final host = scp?.group(1) ?? Uri.tryParse(address)?.host ?? '';
+    return host.isEmpty ? null : CredentialInstance(adapter: 'git', address: 'https://$host/');
   }
 
   @override
@@ -3253,7 +3348,11 @@ diff --git a/lib/money.dart b/lib/money.dart
     // As Porelo answers it: refused before the forge is reached, until a single key is declared for the address.
     final address = refuseTheKeyFor;
     if (address != null &&
-        !declared.any((each) => each.match == address && (each.source == 'AGENT' || each.source == 'FILE'))) {
+        !declared.any(
+          (each) =>
+              each.instance.address == _instanceOf(address)?.address &&
+              (each.source == 'AGENT' || each.source == 'FILE'),
+        )) {
       throw VarlinkException('org.fuin.porelo.Tasks1.PushRefused', theKeyRefusal);
     }
     approvals.add((name: name, branch: branch, repository: repository));

@@ -1950,7 +1950,7 @@ class _ShellState extends State<Shell> {
 
   /// Asks step by step what to declare, declares it, and brings its value to the machine the way
   /// the wizard settled on. What stays on the view afterwards is the way to try the value again.
-  Future<void> _addAConnection({String match = '', Machine? on}) async {
+  Future<void> _addAConnection({Machine? on}) async {
     final machine = on ?? widget.machines.current;
     if (!mounted || !widget.machines.all.contains(machine)) return;
     final fleet = widget.machines.watching(machine);
@@ -1963,7 +1963,7 @@ class _ShellState extends State<Shell> {
       stillWatching: () => _stillWatching(machine, tools),
       ask: (check) => askForAConnection(
         context,
-        match: match,
+        adapters: tools.connections.adapters,
         keys: fleet.backend.sshKeys,
         check: check,
         pick: widget.pickAFile,
@@ -2265,13 +2265,21 @@ class _ShellState extends State<Shell> {
   ForgeTokenVault get _forgeTokenVault => ForgeTokenVault(
     machine: widget.machines.current,
     answers: _fleet?.reachability == Reachability.connected,
+    backend: _fleet?.reachability == Reachability.connected ? _fleet?.backend : null,
     open: widget.sessions.openTerminal,
+    afterStore: () async {
+      final machine = widget.machines.current;
+      final fleet = widget.machines.watching(machine);
+      final tools = _toolsFor(machine);
+      if (fleet == null || !_stillWatching(machine, tools)) return;
+      await tools.run(() => tools.vault.lookAt(fleet.backend, machine.name));
+    },
   );
 
-  /// What the machine shown declares it connects out with, read with its vault; another machine's never.
-  List<Connection> get _heldConnections => _vault.about == widget.machines.current.name
-      ? _vault.state?.connections ?? const <Connection>[]
-      : const <Connection>[];
+  /// The credentials the machine shown holds, read with its vault; another machine's never.
+  List<CredentialRecord> get _heldConnections => _vault.about == widget.machines.current.name
+      ? _vault.state?.records ?? const <CredentialRecord>[]
+      : const <CredentialRecord>[];
 
   /// Every forge set up here, as a page beside Machines and Projects. The machine's vault is read for it too, since
   /// the forges it already holds are listed from it.
@@ -4984,7 +4992,7 @@ class _ShellState extends State<Shell> {
           head: head,
           connections: tools.connections,
           onAdd: () => unawaited(_addAConnection(on: machine)),
-          onForget: (match) => unawaited(tools.run(() => tools.connections.forget(backend, match))),
+          onForget: (id) => unawaited(tools.run(() => tools.connections.forget(backend, id))),
           onStoreInATerminal: storesHere ? () => unawaited(_storeInATerminal(on: machine)) : null,
           onSendAKey: storesHere
               ? ({String? file, String? pasted}) => _sendAKey(file: file, pasted: pasted, on: machine)
@@ -6566,7 +6574,7 @@ class _ShellState extends State<Shell> {
         forge: organizationForgeName(view),
         repository: view?.address,
         address: organizationKeptTokenAddress(view),
-        declarations: () => readThisComputersDeclarations(localBackend: widget.thisComputer()),
+        check: (need) => checkThisComputersNeed(need, localBackend: widget.thisComputer()),
         hasKept: _forges.hasToken,
         secrets: () => centralToken(widget.settings.secretsFile, desk.environment),
       ),
@@ -7736,21 +7744,24 @@ class _ShellWindow implements MachineWindow {
   void say(String words, Machine machine) => _shell._say(words, on: machine);
 
   @override
-  Future<void> inATerminal(
+  Future<int?> inATerminal(
     Machine machine, {
     required String title,
     required String explanation,
     required List<String> command,
+    bool forwardsALoginReply = false,
   }) async {
-    if (!_shell.mounted) return;
-    await runInATerminal(
+    if (!_shell.mounted) return null;
+    final end = await runInATerminal(
       _shell.context,
       title: title,
       explanation: explanation,
       machine: machine,
       command: command,
       open: _shell.widget.sessions.openTerminal,
+      forwardsALoginReply: forwardsALoginReply,
     );
+    return end.code;
   }
 }
 

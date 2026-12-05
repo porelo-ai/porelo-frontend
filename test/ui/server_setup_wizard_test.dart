@@ -23,6 +23,7 @@ import '../support/host_process.dart';
 import '../support/host_rental.dart';
 import '../support/host_organization.dart';
 import '../support/signed_host.dart';
+import '../features/support/credentials.dart' show checkingAmong;
 
 const _serverKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl';
 const _changedKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI';
@@ -656,7 +657,9 @@ void main() {
         forge: 'GitHub',
         repository: 'https://github.com/acme/porelo.git',
         address: 'github.com',
-        declarations: () async => throw const DeclarationsUnread("This computer's Porelo (porelod) did not answer."),
+        check: checkingAmong(
+          () async => throw const DeclarationsUnread("This computer's Porelo (porelod) did not answer."),
+        ),
         hasKept: (_) async => true,
         secrets: () => null,
       ),
@@ -702,7 +705,7 @@ void main() {
         forge: 'GitHub',
         repository: 'https://github.com/acme/porelo.git',
         address: 'github.com',
-        declarations: () async => const [],
+        check: checkingAmong(() async => const []),
         hasKept: (_) async => true,
         secrets: () => null,
       ),
@@ -1247,7 +1250,7 @@ void main() {
           forge: 'GitHub',
           repository: 'https://github.com/acme/porelo.git',
           address: 'github.com',
-          declarations: () async => const [],
+          check: checkingAmong(() async => const []),
           hasKept: (_) async => false,
           secrets: () => null,
         ),

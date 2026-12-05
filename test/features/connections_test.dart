@@ -8,24 +8,24 @@ import './step/a_backend_with_work_on_it.dart';
 import './step/the_app_is_running.dart';
 import './step/i_go_to_the_work.dart';
 import './step/the_store_is_shut.dart';
-import './step/the_machine_connects_to_with_a_key_in_the_vault.dart';
-import './step/the_machine_connects_to_with_a_token_in_a_file.dart';
+import './step/the_machine_holds_for_as_a_key_in_the_vault.dart';
+import './step/the_machine_holds_for_as_a_token_in_a_file.dart';
 import './step/i_choose_the_command.dart';
 import './step/it_says.dart';
-import './step/the_connection_is_marked_not_protected.dart';
-import './step/the_connection_is_not_marked_not_protected.dart';
+import './step/the_credential_is_marked_not_protected.dart';
+import './step/the_credential_is_not_marked_not_protected.dart';
 import './step/i_open_the_menu.dart';
 import './step/the_menu_offers.dart';
 import './step/i_choose_the_menu_entry.dart';
 import './step/the_connections_of_the_machine_are_open.dart';
 import './step/i_add_a_connection_to.dart';
 import './step/going_on_is_not_offered_yet.dart';
+import './step/the_dialog_shows_its_scrollbar_and_its_first_label_whole.dart';
 import './step/the_dialog_offers.dart';
 import './step/the_dialog_does_not_offer.dart';
 import './step/i_choose_it_to_be.dart';
 import './step/going_on_is_offered.dart';
 import './step/no_two_fields_of_the_dialog_overlap.dart';
-import './step/the_dialog_shows_its_scrollbar_and_its_first_label_whole.dart';
 import './step/i_go_on.dart';
 import './step/i_choose.dart';
 import './step/nothing_was_declared.dart';
@@ -51,15 +51,13 @@ import './step/it_was_declared_with_the_key.dart';
 import './step/it_was_declared_into_the_vault_from_the_file.dart';
 import './step/the_machine_ran_with_nothing_on_its_standard_input.dart';
 import './step/the_forge_says_logs_in_as.dart';
-import './step/adding_it_is_not_offered_yet.dart';
 import './step/the_machine_cannot_list_its_keys.dart';
 import './step/it_is_kept_in_the_file_on_the_machine.dart';
 import './step/i_name_the_variable.dart';
+import './step/adding_it_is_not_offered_yet.dart';
 import './step/the_machine_has_the_variable.dart';
 import './step/the_machine_answers_each_check_only_when_told.dart';
 import './step/the_machine_answers_the_later_check_then_the_earlier_one.dart';
-import './step/i_name_the_variable_of_the_user.dart';
-import './step/it_was_declared_with_the_user_taken_from_the_variable.dart';
 import './step/i_name_the_user.dart';
 import './step/the_machine_has_no_store_yet.dart';
 import './step/the_machine_is_reached_over_ssh_as.dart';
@@ -68,7 +66,7 @@ import './step/the_unlock_terminal_ends_and_is_put_away.dart';
 import './step/the_machine_was_asked_again_whether_it_would_work.dart';
 import './step/i_open_the_vault_from_the_check.dart';
 import './step/adding_and_forgetting_stand_only_in_the_menu_of_the_connections.dart';
-import './step/i_forget_the_connection.dart';
+import './step/i_forget_the_credential.dart';
 import './step/storing_on_the_machine_will_fail.dart';
 import './step/the_way_to_store_it_is_still_offered.dart';
 import './step/nothing_pasted_is_left_on_screen.dart';
@@ -91,13 +89,13 @@ void main() {
     testWidgets('''connections are listed with the vault shut, one outside it marked not protected''', (tester) async {
       await bddSetUp(tester);
       await theStoreIsShut(tester);
-      await theMachineConnectsToWithAKeyInTheVault(tester, 'ssh://github.com');
-      await theMachineConnectsToWithATokenInAFile(tester, 'https://gitlab.example/acme/');
+      await theMachineHoldsForAsAKeyInTheVault(tester, 'key-github', 'ssh://github.com');
+      await theMachineHoldsForAsATokenInAFile(tester, 'token-gitlab', 'https://gitlab.example/acme/');
       await iChooseTheCommand(tester, 'Connections — how this machine connects out');
       await itSays(tester, 'ssh://github.com');
       await itSays(tester, 'the vault is shut, so nothing can say whether its value is there');
-      await theConnectionIsMarkedNotProtected(tester, 'https://gitlab.example/acme/');
-      await theConnectionIsNotMarkedNotProtected(tester, 'ssh://github.com');
+      await theCredentialIsMarkedNotProtected(tester, 'token-gitlab');
+      await theCredentialIsNotMarkedNotProtected(tester, 'key-github');
     });
     testWidgets('''the machine's menu opens its connections''', (tester) async {
       await bddSetUp(tester);
@@ -112,17 +110,17 @@ void main() {
       await iChooseTheMenuEntry(tester, 'Connections — how this machine connects out');
       await theConnectionsOfTheMachineAreOpen(tester);
     });
-    testWidgets('''what a connection is, is chosen and never read off its address''', (tester) async {
+    testWidgets('''what a credential is, is chosen and never read off its address''', (tester) async {
       await bddSetUp(tester);
       await iChooseTheCommand(tester, 'Connections — how this machine connects out');
       await iAddAConnectionTo(tester, 'https://gitlab.example/acme/');
       await goingOnIsNotOfferedYet(tester);
-      await theDialogOffers(tester, 'any use');
+      await theDialogShowsItsScrollbarAndItsFirstLabelWhole(tester);
+      await theDialogOffers(tester, 'A token');
       await theDialogDoesNotOffer(tester, 'An OAuth token');
       await iChooseItToBe(tester, 'TOKEN');
       await goingOnIsOffered(tester);
       await noTwoFieldsOfTheDialogOverlap(tester);
-      await theDialogShowsItsScrollbarAndItsFirstLabelWhole(tester);
     });
     testWidgets('''a token in the vault is typed into a terminal on the machine, after the check''', (tester) async {
       await bddSetUp(tester);
@@ -137,7 +135,10 @@ void main() {
       await nothingWasDeclared(tester);
       await iAddIt(tester);
       await itWasDeclaredAsForKeptIn(tester, 'TOKEN', 'https://gitlab.example/acme/', 'VAULT');
-      await aTerminalRunsOnTheMachine(tester, 'porelo vault put git.token.example --type token');
+      await aTerminalRunsOnTheMachine(
+        tester,
+        'porelo credentials declare --id=token-gitlab-example --instance=git@https://gitlab.example/acme/ --holder=PERSON --kind=token',
+      );
     });
     testWidgets('''an ssh key of this computer is filled from its file and sent into the vault''', (tester) async {
       await bddSetUp(tester);
@@ -151,7 +152,10 @@ void main() {
       await iFillTheKeyFromAFile(tester);
       await iGoOn(tester);
       await iAddIt(tester);
-      await theMachineWasGivenAKeyBy(tester, 'porelo vault put git.ssh.example');
+      await theMachineWasGivenAKeyBy(
+        tester,
+        'porelo credentials declare --id=ssh-key-gitlab-example --instance=git@ssh://gitlab.example/ --holder=PERSON --kind=ssh-key',
+      );
       await theStatusLineMentions(tester, 'is stored on');
     });
     testWidgets('''the public half chosen from this computer is refused before anything is sent''', (tester) async {
@@ -233,7 +237,7 @@ void main() {
       await itWasDeclaredIntoTheVaultFromTheFile(tester, '/home/me/.ssh/id_ed25519');
       await theMachineRanWithNothingOnItsStandardInput(
         tester,
-        'porelo vault put git.ssh.example --from-file /home/me/.ssh/id_ed25519',
+        'porelo credentials declare --id=ssh-key-gitlab-example --instance=git@ssh://gitlab.example/ --holder=PERSON --kind=ssh-key --from-file=/home/me/.ssh/id_ed25519',
       );
     });
     testWidgets('''the check says who a key logs in as''', (tester) async {
@@ -248,22 +252,6 @@ void main() {
       await iChoose(tester, '/home/me/.ssh/id_ed25519');
       await iGoOn(tester);
       await itSays(tester, 'logs in as: Hi fuinorg/utils4j!');
-    });
-    testWidgets('''an ssh key for an https address is refused by the check, and cannot be added''', (tester) async {
-      await bddSetUp(tester);
-      await theMachineHasTheKey(tester, '/home/me/.ssh/id_ed25519');
-      await iChooseTheCommand(tester, 'Connections — how this machine connects out');
-      await iAddAConnectionTo(tester, 'https://github.com/acme/');
-      await iChooseItToBe(tester, 'SSH_KEY');
-      await iGoOn(tester);
-      await iChoose(tester, 'A key already on the machine');
-      await iChoose(tester, '/home/me/.ssh/id_ed25519');
-      await iGoOn(tester);
-      await itSays(tester, 'This would not work as it is');
-      await itSays(tester, 'never for an ssh key');
-      await addingItIsNotOfferedYet(tester);
-      await iGoBack(tester);
-      await theWizardIsAtStep(tester, '2');
     });
     testWidgets('''a machine without a private key says so, rather than showing an empty list''', (tester) async {
       await bddSetUp(tester);
@@ -329,32 +317,20 @@ void main() {
       await iAddIt(tester);
       await itWasDeclaredAsForKeptIn(tester, 'TOKEN', 'https://gitlab.example/acme/', 'ENVIRONMENT');
     });
-    testWidgets('''a user and password from two variables are declared by their names''', (tester) async {
-      await bddSetUp(tester);
-      await theMachineHasTheVariable(tester, 'GITLAB_PASSWORD');
-      await iChooseTheCommand(tester, 'Connections — how this machine connects out');
-      await iAddAConnectionTo(tester, 'https://gitlab.example/acme/');
-      await iChooseItToBe(tester, 'BASIC');
-      await iGoOn(tester);
-      await iChoose(tester, 'Two variables on the machine');
-      await iNameTheVariableOfTheUser(tester, 'GITLAB_USER');
-      await iNameTheVariable(tester, 'GITLAB_PASSWORD');
-      await iGoOn(tester);
-      await iAddIt(tester);
-      await itWasDeclaredWithTheUserTakenFromTheVariable(tester, 'GITLAB_USER');
-      await itWasDeclaredAsForKeptIn(tester, 'BASIC', 'https://gitlab.example/acme/', 'ENVIRONMENT');
-    });
-    testWidgets('''a user and password in the vault have the password typed at the machine''', (tester) async {
+    testWidgets('''a login and password in the vault have the password typed at the machine''', (tester) async {
       await bddSetUp(tester);
       await iChooseTheCommand(tester, 'Connections — how this machine connects out');
       await iAddAConnectionTo(tester, 'https://gitlab.example/acme/');
       await iChooseItToBe(tester, 'BASIC');
-      await iGoOn(tester);
-      await iChoose(tester, 'In the vault, the password typed at the machine');
       await iNameTheUser(tester, 'me');
       await iGoOn(tester);
+      await iChoose(tester, 'In the vault, the password typed at the machine');
+      await iGoOn(tester);
       await iAddIt(tester);
-      await aTerminalRunsOnTheMachine(tester, 'porelo vault put git.token.example');
+      await aTerminalRunsOnTheMachine(
+        tester,
+        'porelo credentials declare --id=basic-me-gitlab-example --instance=git@https://gitlab.example/acme/ --holder=PERSON --account=me --kind=basic',
+      );
     });
     testWidgets('''an account without a vault is sent to make one, and checked again''', (tester) async {
       await bddSetUp(tester);
@@ -402,19 +378,19 @@ void main() {
     });
     testWidgets('''adding and forgetting stand in the menu of the connections, not in the view''', (tester) async {
       await bddSetUp(tester);
-      await theMachineConnectsToWithAKeyInTheVault(tester, 'ssh://github.com');
+      await theMachineHoldsForAsAKeyInTheVault(tester, 'key-github', 'ssh://github.com');
       await iChooseTheCommand(tester, 'Connections — how this machine connects out');
       await addingAndForgettingStandOnlyInTheMenuOfTheConnections(tester);
-      await iForgetTheConnection(tester, 'ssh://github.com');
+      await iForgetTheCredential(tester, 'key-github');
       await itSays(tester, 'Its value is still there');
       await iAddAConnectionTo(tester, 'https://gitlab.example/acme/');
-      await theDialogOffers(tester, 'any use');
+      await theDialogOffers(tester, 'A token');
     });
-    testWidgets('''forgetting a connection says the value is still there''', (tester) async {
+    testWidgets('''forgetting a credential says the value is still there''', (tester) async {
       await bddSetUp(tester);
-      await theMachineConnectsToWithAKeyInTheVault(tester, 'ssh://github.com');
+      await theMachineHoldsForAsAKeyInTheVault(tester, 'key-github', 'ssh://github.com');
       await iChooseTheCommand(tester, 'Connections — how this machine connects out');
-      await iForgetTheConnection(tester, 'ssh://github.com');
+      await iForgetTheCredential(tester, 'key-github');
       await itSays(tester, 'Its value is still there');
       await itSays(tester, 'Remove that at the machine');
     });

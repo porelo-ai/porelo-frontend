@@ -386,8 +386,30 @@ Worth knowing before designing around them:
 - It carries the key used by fingerprint, `forge` `DEPLOY_KEY` only where the forge said so, and the next command as
   arguments; never the forge's own line.
 - The window lists `SshKeys` (an agent's with `found: AGENT`), tries one with `CredentialTryPush`, which writes nothing,
-  and keeps one with `CredentialDeclare` (`SSH_KEY`, the refused address, `AGENT` by fingerprint or `FILE` by path)
-  before it calls `Approve` again.
+  and keeps one with `CredentialDeclare` before it calls `Approve` again: kind `ssh-key` at the instance
+  `CredentialCheck` names for the refused address, the exception `git` `push`, and `location` the fingerprint
+  (`AGENT`) or the path (`FILE`).
+
+### Credentials and adapters
+
+- **A credential is one `CredentialRecord`, named by an `id` the person chooses**: its `instance` (adapter, address,
+  optional path), an optional `exception` (one service and some of its functions), its `holder`, the forge `account`
+  where one is known, its `kind` (`token`, `ssh-key`, `basic`, `header`, ...), `source` and `location`, and whether
+  the forge `confirmed` the account. `Credentials` lists them as `records`.
+- **`CredentialCheck` takes a `need`** (an instance or an address, a service, a function, the holder, the account and
+  the kind) and answers the `instance` the machine mapped it to, the record that would serve, or `COLLIDES` with
+  `collidesWith`, `INSTANCE_UNKNOWN` or `INSTANCE_AMBIGUOUS`. The window never maps an address to an instance itself.
+- **`CredentialDeclare` records only a value that is already somewhere**; for one still to be stored it records
+  nothing, answers `MISSING_VALUE`, and its `storeCommand` (`porelo credentials declare ...`) writes record and value
+  together in a terminal on the machine. `CredentialForget` takes the id.
+- **A token this computer keeps goes to Core by `porelo credentials declare --id --instance ADAPTER@ADDRESS --holder
+  PERSON --account LOGIN --kind token --json`**, the token on standard input alone; a refusal exits non-zero with its
+  outcome and detail as JSON on standard output, and a detail that repeats the token is not shown.
+- **`Adapters` lists each adapter's services with their functions and credential kinds, the git addresses it covers,
+  its instances with `signIn` (`READY`, `NO_CLIENT_ID`) and why one was refused.** The wizard offers only what it
+  lists, and a forge's sign-in (`porelo credentials sign-in --instance ADAPTER@ADDRESS`, in a terminal with the login
+  reply forwarded) where the instance's sign-in is `READY` or not named yet; with `NO_CLIENT_ID` the token is
+  pasted.
 
 ### Review line-ending counts
 

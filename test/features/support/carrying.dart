@@ -113,7 +113,7 @@ class CarryingFakeBackend extends FakeBackend implements CarryingBackend {
         Credential(name: name, type: kind, characters: 40),
       ],
       readable: store.readable,
-      connections: store.connections,
+      records: store.records,
     );
     final providers = theProvidersItHas;
     theProvidersItHas = Providers(

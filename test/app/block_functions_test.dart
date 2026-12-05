@@ -193,7 +193,7 @@ void main() {
   // Harm: a vault that is missing, locked or not answering is told to a block as open.
   test('this computer\'s vault stands open only where Porelo says it exists and can be read', () async {
     VaultState vault({required bool exists, required bool readable}) =>
-        VaultState(vault: '/v', exists: exists, credentials: const [], readable: readable, connections: const []);
+        VaultState(vault: '/v', exists: exists, credentials: const [], readable: readable, records: const []);
     Future<bool> open(VaultState? state) => isThisComputersVaultOpen(localBackend: _Vault(state));
     expect(await open(vault(exists: true, readable: true)), isTrue);
     expect(await open(vault(exists: true, readable: false)), isFalse);

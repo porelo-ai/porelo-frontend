@@ -4,6 +4,7 @@ import 'package:porelo_frontend/client.dart';
 import 'package:porelo_host/porelo_host.dart' show forgeAddress;
 
 import 'core_credentials.dart';
+import 'credential_instances.dart' show SignInReadiness, forgeSignInCommand, signInReadiness;
 import 'desk.dart';
 import 'device_key.dart';
 import 'fleet_backend.dart';
@@ -36,7 +37,25 @@ String blockForgeHost(String origin) {
 /// Hands tokens on using the existing vault and host steps, with questions supplied by the caller.
 class TokenHandOns {
   /// Uses this computer's vault; injected dependencies remain owned by the caller.
-  TokenHandOns({this.localBackend, this.deviceKeys, this.core});
+  TokenHandOns({this.localBackend, this.deviceKeys, this.core, this.signIn, this.said});
+
+  /// Says to the person what they should know of a hand-on that went through, such as an account the forge did
+  /// not confirm.
+  final void Function(String words)? said;
+
+  /// Runs a forge's sign-in on this computer's machine in a terminal, answering whether it ended well, or null where
+  /// the person chose to paste a token instead, which `askFirst` lets them; null as a whole where no terminal can be
+  /// shown, and the kept or a typed token is the only way.
+  final Future<bool?> Function(Machine machine, List<String> command, {required bool askFirst})? signIn;
+
+  /// How this computer's adapters serve the forge's sign-in at [instance]; none from a Porelo that cannot say.
+  static Future<SignInReadiness> _signInAt(FleetBackend backend, CredentialInstance instance) async {
+    try {
+      return signInReadiness(await backend.adapters(), instance);
+    } on FeatureNotSupported {
+      return SignInReadiness.notServed;
+    }
+  }
 
   /// This computer's backend, where supplied.
   final FleetBackend? localBackend;
@@ -47,19 +66,16 @@ class TokenHandOns {
   /// How the kept forge token reaches Core's vault.
   final CoreCredentials? core;
 
-  /// Prepares the token for the organization's repository, allowing a confirmed declaration change.
+  /// Prepares the person's token for the organization's repository: a credential of its instance serving git.
   Future<void> prepareOrganizationForge(
     String repository,
     ForgeConnection forges, {
     required bool Function() stillHere,
     required Future<bool?> Function(Vault, FleetBackend, Machine) openVault,
-    required Future<bool?> Function(String words, String name) confirmDeclaration,
     required Future<bool> Function(String address) askForToken,
   }) async {
     final String address;
     final String destination;
-    final int? namedPort;
-    final bool bySsh;
     try {
       final scp = RegExp(r'^git@([^:]+):[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$').firstMatch(repository);
       final uri = scp == null ? Uri.tryParse(repository) : null;
@@ -74,11 +90,8 @@ class TokenHandOns {
         throw const FormatException();
       }
       address = forgeAddress(scp?.group(1) ?? uri!.host);
-      namedPort = uri != null && uri.hasPort ? uri.port : null;
-      bySsh = uri?.scheme == 'ssh';
-      final api = '$address${uri?.scheme == 'https' && namedPort != null ? ':$namedPort' : ''}';
-      final path = scp == null ? uri!.path.substring(1).replaceAll(RegExp(r'/+$'), '') : repository.split(':').last;
-      destination = 'https://$api/$path';
+      // The machine maps the repository's own address to its instance, its port and scheme included.
+      destination = scp == null ? repository : 'ssh://git@$address/${repository.split(':').last}';
     } on FormatException {
       throw const OrganizationRefused(
         'Porelo cannot tell which forge this address is on, so no token was handed over. '
@@ -89,23 +102,18 @@ class TokenHandOns {
       forges,
       address: address,
       destination: destination,
-      namedPort: namedPort,
-      bySsh: bySsh,
-      mayDeclare: true,
       stillHere: stillHere,
       openVault: openVault,
-      confirmDeclaration: confirmDeclaration,
       askForToken: askForToken,
     );
   }
 
-  /// Follows this computer's existing declaration for a block's forge origin without changing it.
+  /// Hands on the person's token for a block's forge origin, by the same need.
   Future<void> prepareForgeForBlock(
     String origin,
     ForgeConnection forges, {
     required bool Function() stillHere,
     required Future<bool?> Function(Vault, FleetBackend, Machine) openVault,
-    required Future<bool?> Function(String words, String name) confirmDeclaration,
     required Future<bool> Function(String address) askForToken,
   }) async {
     final host = blockForgeHost(origin);
@@ -113,12 +121,8 @@ class TokenHandOns {
       forges,
       address: host,
       destination: 'https://$host/',
-      namedPort: null,
-      bySsh: false,
-      mayDeclare: false,
       stillHere: stillHere,
       openVault: openVault,
-      confirmDeclaration: confirmDeclaration,
       askForToken: askForToken,
     );
   }
@@ -127,12 +131,8 @@ class TokenHandOns {
     ForgeConnection forges, {
     required String address,
     required String destination,
-    required int? namedPort,
-    required bool bySsh,
-    required bool mayDeclare,
     required bool Function() stillHere,
     required Future<bool?> Function(Vault, FleetBackend, Machine) openVault,
-    required Future<bool?> Function(String words, String name) confirmDeclaration,
     required Future<bool> Function(String address) askForToken,
   }) async {
     // Organization commands run here, regardless of which machine happens to be selected in the window.
@@ -157,62 +157,52 @@ class TokenHandOns {
           throw const OrganizationRefused('The vault must be open before the forge token can be handed over.');
         }
       }
-      final name = 'git.token.$address';
-      Connection? declared;
-      for (final entry in vault.state!.connections) {
-        final match = entry.match;
-        if (match.isEmpty || (entry.purpose != 'git' && entry.purpose != 'any') || !destination.startsWith(match)) {
-          continue;
-        }
-        final boundary =
-            destination.length == match.length ||
-            match.endsWith('/') ||
-            match.endsWith(':') ||
-            '/:?#'.contains(destination[match.length]);
-        if (boundary && (declared == null || match.length > declared.match.length)) declared = entry;
-      }
-      if (declared != null && declared.kind == 'TOKEN') {
-        final authority = Uri.tryParse(declared.match)?.authority.toLowerCase();
-        if (namedPort != null && authority != '$address:$namedPort') {
-          throw OrganizationRefused(_noEntryForThePortWords(address, namedPort, ssh: bySsh));
-        }
-        if (declared.present) return;
-        if (declared.source != 'VAULT' || declared.id != name || namedPort != null) {
-          final words = _noTokenThereWords(declared);
-          // A token in the vault is lent by the host's name, so a forge on its own port cannot take that way; and the
-          // block's ask names only the forge, too little to turn a declaration of the person's to the vault.
-          if (namedPort != null || !mayDeclare) throw OrganizationRefused(words);
-          final instead = await confirmDeclaration(words, name);
-          if (instead != true) throw OrganizationRefused(words);
-          _checkHere(stillHere);
-          await backend.credentialDeclare(
-            kind: declared.kind,
-            match: declared.match,
-            id: name,
-            user: declared.user.isEmpty ? null : declared.user,
-            purpose: declared.purpose,
-            source: 'VAULT',
-          );
-          if (!stillHere()) throw const OrganizationRefused('The forge token handoff was canceled.');
+      // A token: an ssh key also serves git, but a forge's API and a host's setup take only a token.
+      final need = CredentialNeed(address: destination, service: 'git', kind: 'token');
+      final checked = await backend.credentialCheck(need);
+      _checkHere(stillHere);
+      final instance = _instanceOrRefuse(checked, destination);
+      if (checked.outcome == 'READY') return;
+      final held = checked.record;
+      if (held != null && held.source != 'VAULT') throw OrganizationRefused(_noTokenThereWords(held));
+      final kept = await forges.hasToken(address);
+      final readiness = kept || signIn == null ? SignInReadiness.notServed : await _signInAt(backend, instance);
+      bool? signedIn;
+      if (readiness == SignInReadiness.ready || readiness == SignInReadiness.unknown) {
+        // Signed in on this computer's Porelo: the forge's grant goes to the vault, and no token to this window.
+        if (!stillHere()) throw const OrganizationRefused('No forge token was handed over.');
+        signedIn = await signIn!(machine, forgeSignInCommand(instance), askFirst: readiness == SignInReadiness.unknown);
+        if (signedIn == false) {
+          throw const OrganizationRefused('The sign-in ended without a credential, so nothing was handed over.');
         }
       }
-      if (namedPort != null) {
-        throw OrganizationRefused(_noEntryForThePortWords(address, namedPort, ssh: bySsh));
-      }
-      if (vault.credentials.any((entry) => entry.name == name && entry.characters > 0)) return;
-      if (!await forges.hasToken(address)) {
-        if (!stillHere() || !await askForToken(address)) {
+      if (signedIn == null) {
+        if (!kept && (!stillHere() || !await askForToken(address))) {
           throw const OrganizationRefused('No forge token was handed over.');
         }
+        _checkHere(stillHere);
+        // Once handed on, the token is in the vault: what the vault says of it is answered, whoever still looks.
+        final confirmed = await forges.handTokenToVault(
+          address,
+          instance,
+          core: core,
+          id: held != null && held.source == 'VAULT' && held.holder.kind == 'PERSON' ? held.id : null,
+        );
+        if (!confirmed) {
+          said?.call(
+            'Porelo stored the token for ${instance.where}, but the forge did not confirm whose account it acts as. '
+            'It is used as it is; look under Credentials if a push is refused.',
+          );
+        }
       }
-      if (!stillHere()) throw const OrganizationRefused('The forge token handoff was canceled.');
-      // Once handed on, the token is in the vault: what the vault says of it is answered, whoever still looks.
-      await forges.handTokenToVault(address, core: core);
-      await vault.look(backend);
-      if (vault.problem != null ||
-          !vault.readable ||
-          !vault.credentials.any((entry) => entry.name == name && entry.characters > 0)) {
-        throw const OrganizationRefused('Porelo did not confirm the forge token in the local vault.', answered: false);
+      final after = await backend.credentialCheck(need);
+      if (after.outcome != 'READY') {
+        throw OrganizationRefused(
+          after.detail.isEmpty
+              ? 'Porelo did not confirm the forge token in the local vault.'
+              : 'Porelo did not confirm the forge token in the local vault: ${after.detail}',
+          answered: false,
+        );
       }
     } on WorkspaceRefused catch (refused) {
       throw OrganizationRefused(refused.words, answered: false);
@@ -252,31 +242,45 @@ void _checkHere(bool Function() stillHere) {
   if (!stillHere()) throw const OrganizationRefused('The forge token handoff was canceled.');
 }
 
-/// Says which entry names a token that is not there, where it should come from, and what can be done.
-String _noTokenThereWords(Connection entry) {
-  final (from, missing, fix) = switch (entry.source) {
-    'ENVIRONMENT' => (
-      'the variable ${entry.id}',
-      'the porelod service, which looks for it, does not have that variable',
-      'Set ${entry.id} for the porelod service and for this window, which runs the command, and start both again',
-    ),
-    'FILE' => ('the file ${entry.id}', 'nothing is there', 'Put the token in ${entry.id}'),
-    'VAULT' => (
-      'the vault entry ${entry.id}',
-      'the vault does not hold it',
-      'Store the token in the vault as ${entry.id}',
-    ),
-    _ => (entry.sourceWords, 'nothing is there', 'Put the token there'),
-  };
-  return '$_theFile says the token for ${entry.match} comes from $from, and $missing. No token was handed over.\n\n'
-      '$fix, or change or forget that entry in the file or under Connections, on this machine\'s menu.';
+/// The instance the machine mapped [destination] to, or a refusal in its words where none, two, or two equal
+/// credentials answer.
+CredentialInstance _instanceOrRefuse(CredentialChecked checked, String destination) {
+  final instance = checked.instance;
+  switch (checked.outcome) {
+    case 'COLLIDES':
+      throw OrganizationRefused(
+        'Two credentials on this machine answer for the forge of $destination equally: '
+        '${checked.collidesWith.join(' and ')}. No token was handed over. Forget one of them under Credentials, '
+        "on this machine's menu.",
+      );
+    case 'INSTANCE_UNKNOWN' || 'INSTANCE_AMBIGUOUS':
+      throw OrganizationRefused(
+        '${checked.detail.isEmpty ? 'Porelo cannot tell which forge $destination belongs to.' : checked.detail} '
+        'No token was handed over.',
+      );
+  }
+  if (instance == null) {
+    throw OrganizationRefused(
+      '${checked.detail.isEmpty ? 'Porelo named no forge for $destination.' : checked.detail} '
+      'No token was handed over.',
+    );
+  }
+  return instance;
 }
 
-/// Says which address on its own port has no token of its own, and where to give it one.
-String _noEntryForThePortWords(String address, int port, {required bool ssh}) => ssh
-    ? 'Porelo lends no token to a forge reached by ssh on its own port, here $address:$port. '
-          'No token was handed over. Use its https address for the Porelo organization instead.'
-    : 'A token is lent to one port only, and https://$address:$port has no entry of its own in $_theFile. '
-          'No token was handed over. Add a token for that address under Connections, on this machine\'s menu.';
-
-const _theFile = "credentials.yml in Porelo's configuration folder";
+/// Says which credential names a token that is not there, where it should come from, and what can be done.
+String _noTokenThereWords(CredentialRecord held) {
+  final (from, missing, fix) = switch (held.source) {
+    'ENVIRONMENT' => (
+      'the variable ${held.location}',
+      'the porelod service, which looks for it, does not have that variable',
+      'Set ${held.location} for the porelod service and for this window, which runs the command, and start both '
+          'again',
+    ),
+    'FILE' => ('the file ${held.location}', 'nothing is there', 'Put the token in ${held.location}'),
+    _ => (held.sourceWords, 'nothing is there', 'Put the token there'),
+  };
+  return 'The credential ${held.id} for ${held.instance.where} takes its token from $from, and $missing. '
+      'No token was handed over.\n\n'
+      "$fix, or forget ${held.id} under Credentials, on this machine's menu.";
+}

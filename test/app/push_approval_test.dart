@@ -335,13 +335,79 @@ void main() {
 
         final answer = await o.approval.keepKey(o.owner, fleet: o.fleet, key: key, say: said.add);
 
-        expect(o.backend.declared.single.match, address);
+        // As the machine mapped the refused address: a push-only exception on the instance, pointing at the key.
+        final declared = o.backend.declared.single;
+        expect(declared.instance, const CredentialInstance(adapter: 'git', address: 'https://github.com/'));
+        expect(declared.kind, 'ssh-key');
+        expect(declared.exception?.service, 'git');
+        expect(declared.exception?.functions, <String>['push']);
+        expect((declared.source, declared.location), ('FILE', '/home/person/.ssh/id_ed25519'));
+        expect(o.backend.checkedNeeds.single.address, address);
+        expect(o.backend.checkedNeeds.single.function, 'push');
         expect(o.backend.approvals.single.branch, 'porelo/migrate');
         expect(_kept(o), 'porelo/migrate');
         expect(answer, contains('was forwarded to porelo/migrate'));
         expect(said, isEmpty);
       },
     );
+
+    // Harm: a key of the agent is kept by a path that is none, so the machine cannot find it again.
+    test('a key from the ssh agent is kept by its fingerprint', () async {
+      final o = await _open();
+      await refused(o);
+      const agentKey = SshKey(
+        path: '',
+        type: 'ssh-ed25519',
+        fingerprint: 'SHA256:agentKeyOfThePerson',
+        usable: true,
+        found: 'AGENT',
+      );
+
+      await o.approval.keepKey(o.owner, fleet: o.fleet, key: agentKey, say: (_) {});
+
+      final declared = o.backend.declared.single;
+      expect((declared.source, declared.location), ('AGENT', 'SHA256:agentKeyOfThePerson'));
+      expect(declared.exception?.functions, <String>['push']);
+    });
+
+    // Harm: a key the machine refused, or answered for without an outcome, is taken as kept and the push forwarded.
+    for (final answer in [
+      const CredentialDeclared(
+        record: CredentialRecord(id: 'push-key'),
+        outcome: 'KIND_REFUSED',
+        detail: 'not here',
+      ),
+      const CredentialDeclared(record: CredentialRecord(id: 'push-key'), recorded: true),
+      const CredentialDeclared(
+        record: CredentialRecord(id: 'push-key'),
+        outcome: 'READY',
+      ),
+    ]) {
+      test('a declaration answered ${answer.outcome.isEmpty ? 'without an outcome' : answer.outcome}'
+          '${answer.recorded ? '' : ', not recorded,'} keeps nothing and forwards nothing', () async {
+        final o = await _open();
+        await refused(o);
+        o.backend.nextDeclare = answer;
+
+        final said = await o.approval.keepKey(o.owner, fleet: o.fleet, key: key, say: (_) {});
+
+        expect(o.backend.approvals, isEmpty);
+        expect(said, answer.detail.isEmpty ? contains('did not keep the key') : contains('not here'));
+      });
+    }
+
+    // Harm: a key is kept at an instance nobody named, because the machine could not map the address.
+    test('where the machine names no instance for the address, nothing is kept', () async {
+      final o = await _open();
+      await refused(o);
+      o.backend.nextCheck = const CredentialChecked(outcome: 'INSTANCE_UNKNOWN', detail: 'no adapter covers it');
+
+      final answer = await o.approval.keepKey(o.owner, fleet: o.fleet, key: key, say: (_) {});
+
+      expect(o.backend.declared, isEmpty);
+      expect(o.backend.approvals, isEmpty);
+      expect(answer, contains('no adapter covers it'));
+    });
 
     // Harm: a branch kept as forwarded to that the daemon never forwarded to, offered first next time.
     test('a forward refused again keeps no branch, and its words are answered', () async {

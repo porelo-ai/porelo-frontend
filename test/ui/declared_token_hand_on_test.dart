@@ -40,13 +40,14 @@ Future<(FixtureOrganization, FixtureConnections)> _waiting(
   prepare?.call(source, connections);
   await World.startApp(tester, organizationSource: source, hostConnections: connections);
   // Before the host is heard: what this computer's Porelo-Vault declares.
-  World.here.theConnections = [
+  World.here.theRecords = [
     if (declared)
-      const Connection(
+      const CredentialRecord(
         id: 'acme-token',
-        kind: 'TOKEN',
-        match: 'https://forge.example.org/acme',
-        purpose: 'git',
+        instance: CredentialInstance(adapter: 'github', address: 'https://forge.example.org/', path: 'acme/'),
+        holder: CredentialHolder.person,
+        kind: 'token',
+        source: 'VAULT',
         present: true,
       ),
   ];

@@ -999,72 +999,221 @@ method Start(
     // An unlocked store holding nothing answers true; only a shut one answers false.
     'readable': _open && situation != 'vault-locked',
     // Read with the store shut too: the list holds no secret.
-    'connections': _connections.values.toList(),
+    'records': _records.values.toList(),
   };
 
-  /// What this machine is configured to connect out with, by address and purpose.
-  final Map<String, Map<String, dynamic>> _connections = <String, Map<String, dynamic>>{
-    'ssh://github.com|git': <String, dynamic>{
-      'id': 'git.ssh.github.com',
-      'kind': 'SSH_KEY',
-      'match': 'ssh://github.com',
-      'user': '',
-      'purpose': 'git',
+  /// The adapters this stand-in has: Porelo's own `git`, and a GitHub adapter whose instance a project names.
+  static const List<Map<String, dynamic>> _adapters = <Map<String, dynamic>>[
+    <String, dynamic>{
+      'adapter': 'git',
+      'builtIn': true,
+      'services': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'name': 'git',
+          'contract': 'Git',
+          'version': 1,
+          'functions': <String>['fetch', 'push'],
+          'credentialKinds': <String>['token', 'ssh-key', 'basic'],
+        },
+      ],
+      'gitAddresses': <String>[],
+      'instances': <Map<String, dynamic>>[],
+    },
+    <String, dynamic>{
+      'adapter': 'github',
+      'builtIn': false,
+      'services': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'name': 'review',
+          'contract': 'Review',
+          'version': 2,
+          'functions': <String>['read', 'open', 'comment', 'thread-open', 'thread-resolve', 'account', 'sign-in'],
+          'credentialKinds': <String>['token'],
+        },
+        <String, dynamic>{
+          'name': 'build',
+          'contract': 'Build',
+          'version': 3,
+          'functions': <String>['read-status', 'read-log'],
+          'credentialKinds': <String>['token'],
+        },
+      ],
+      'gitAddresses': <String>['https://github.com/', 'ssh://git@github.com/'],
+      'instances': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'service': 'review',
+          'address': 'https://github.com/',
+          'projects': <String>['a-project'],
+          'signIn': 'READY',
+        },
+      ],
+    },
+  ];
+
+  /// The credentials this machine holds, by id.
+  final Map<String, Map<String, dynamic>> _records = <String, Map<String, dynamic>>{
+    'key-github-com': <String, dynamic>{
+      'id': 'key-github-com',
+      'instance': <String, dynamic>{'adapter': 'github', 'address': 'https://github.com/'},
+      'holder': <String, dynamic>{'kind': 'PERSON'},
+      'account': <String, dynamic>{'id': '1', 'login': 'somebody'},
+      'kind': 'ssh-key',
+      'parameters': <String, String>{},
+      'carried': <String>[],
       'source': 'VAULT',
       'protected': true,
       'present': true,
-      'expires': '',
+      'confirmed': true,
     },
   };
 
-  /// `git@host:path` as `ssh://host/path`, the way the daemon matches it.
-  static String _normalised(String address) {
-    final scp = RegExp(r'^([^@/]+)@([^:/]+):(.*)$').firstMatch(address);
-    return scp == null ? address : 'ssh://${scp.group(2)}/${scp.group(3)}';
+  /// Records a value still to be stored would make once its store command ran, by id.
+  final Map<String, Map<String, dynamic>> _toStore = <String, Map<String, dynamic>>{};
+
+  /// What a store command the machine named did once it ran: the waiting record [id] is written with its value, as
+  /// the daemon writes record and secret together. Answers whether one was waiting.
+  bool storeCommandRan(String id) {
+    final record = _toStore.remove(id);
+    if (record == null) return false;
+    _records[id] = <String, dynamic>{...record, 'present': true};
+    return true;
   }
 
-  /// Records a connection, replacing one for the same address and purpose. No value arrives here.
+  /// The instance [address] belongs to, by the adapters' git addresses and their instances; null where none does.
+  static Map<String, dynamic>? _instanceOf(String address) {
+    final scp = RegExp(r'^([^@/]+)@([^:/]+):(.*)$').firstMatch(address);
+    final normal = scp == null ? address : 'ssh://${scp.group(1)}@${scp.group(2)}/${scp.group(3)}';
+    for (final adapter in _adapters) {
+      final covers = <String>[
+        ...(adapter['gitAddresses'] as List<String>),
+        for (final instance in adapter['instances'] as List<Map<String, dynamic>>) instance['address'] as String,
+      ];
+      if (covers.any(normal.startsWith)) {
+        final host = Uri.tryParse(normal)?.host ?? '';
+        return <String, dynamic>{'adapter': adapter['adapter'], 'address': 'https://$host/'};
+      }
+    }
+    return null;
+  }
+
+  static const _wireMembers = <String>{
+    'id',
+    'instance',
+    'exception',
+    'holder',
+    'account',
+    'kind',
+    'parameters',
+    'source',
+    'location',
+    'fromFile',
+    'dryRun',
+  };
+
+  /// Records a credential whose value is already somewhere; for one still to be stored it records nothing and names
+  /// the command that stores record and value together. No value arrives here. A member the daemon does not know is
+  /// refused, as the daemon refuses it.
   Map<String, dynamic> _credentialDeclare(Map<String, dynamic> parameters) {
+    final unknown = parameters.keys.where((each) => !_wireMembers.contains(each)).firstOrNull;
+    if (unknown != null) {
+      throw MockRefusal('org.varlink.service.InvalidParameter', <String, dynamic>{'parameter': unknown});
+    }
+    final id = parameters['id'] as String? ?? '';
+    final instance = (parameters['instance'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
     final kind = parameters['kind'] as String? ?? '';
-    final match = _normalised(parameters['match'] as String? ?? '');
-    final purpose = parameters['purpose'] as String? ?? 'git';
     final source = parameters['source'] as String? ?? 'VAULT';
-    final host = Uri.tryParse(match)?.host ?? 'somewhere';
-    final id =
-        parameters['id'] as String? ??
-        (source == 'AGENT' ? '' : '${kind == 'SSH_KEY' ? 'git.ssh' : 'git.token'}.$host');
-    final key = '$match|$purpose';
-    final replaced = _connections.containsKey(key);
-    final connection = <String, dynamic>{
+    final dryRun = parameters['dryRun'] == true;
+    final record = <String, dynamic>{
       'id': id,
+      'instance': instance,
+      'exception': ?parameters['exception'],
+      'holder': parameters['holder'] ?? <String, dynamic>{'kind': 'PERSON'},
+      if (parameters['account'] case final String login) 'account': <String, dynamic>{'login': login},
       'kind': kind,
-      'match': match,
-      'user': parameters['user'] as String? ?? '',
-      'purpose': purpose,
+      'parameters': parameters['parameters'] ?? <String, String>{},
+      'carried': <String>[],
       'source': source,
+      'location': ?parameters['location'],
       'protected': source == 'VAULT',
       'present': source != 'VAULT',
-      'expires': '',
+      'confirmed': false,
     };
-    _connections[key] = connection;
+    Map<String, dynamic> refused(String outcome, String detail, {String collidesWith = ''}) => <String, dynamic>{
+      'record': record,
+      'recorded': false,
+      'outcome': outcome,
+      'collidesWith': collidesWith,
+      'detail': detail,
+    };
+    if (!RegExp(r'^[a-z][a-z0-9-]{0,62}$').hasMatch(id)) {
+      return refused('ID_INVALID', 'that id is not one Porelo takes');
+    }
+    final adapter = _adapters.where((each) => each['adapter'] == instance['adapter']).firstOrNull;
+    if (adapter == null) return refused('ADAPTER_UNKNOWN', "this machine has no adapter '${instance['adapter']}'");
+    final same = _records.values
+        .where(
+          (each) =>
+              each['id'] != id &&
+              (each['instance'] as Map)['address'] == instance['address'] &&
+              (each['instance'] as Map)['path'] == instance['path'] &&
+              each['kind'] == kind &&
+              (each['holder'] as Map)['kind'] == (record['holder'] as Map)['kind'] &&
+              '${each['exception']}' == '${record['exception']}',
+        )
+        .firstOrNull;
+    if (same != null) {
+      return refused(
+        'COLLIDES',
+        '${same['id']} already answers the same need as $id',
+        collidesWith: same['id'] as String,
+      );
+    }
+    final replaced = _records.containsKey(id);
+    if (source == 'VAULT') {
+      if (!dryRun) _toStore[id] = record;
+      return <String, dynamic>{
+        'record': record,
+        'storeCommand': <String>[
+          'porelo',
+          'credentials',
+          'declare',
+          '--id=$id',
+          '--instance=${instance['adapter']}@${instance['address']}${instance['path'] ?? ''}',
+          '--holder=${(record['holder'] as Map)['kind']}',
+          if (record['account'] case final Map<String, dynamic> account) '--account=${account['login']}',
+          '--kind=$kind',
+          if (parameters['fromFile'] case final String file) '--from-file=$file',
+        ],
+        'storeStdin': kind == 'ssh-key' && parameters['fromFile'] == null ? 'the private key file' : '',
+        'replaced': replaced,
+        'recorded': false,
+        'outcome': 'MISSING_VALUE',
+        'detail': '',
+      };
+    }
+    if (!dryRun) _records[id] = record;
     return <String, dynamic>{
-      'connection': connection,
-      'storeCommand': source == 'VAULT' ? <String>['porelo', 'vault', 'put', id] : <String>[],
-      'storeStdin': source == 'VAULT' && kind == 'SSH_KEY' ? 'the private key file' : '',
+      'record': record,
+      'storeCommand': <String>[],
+      'storeStdin': '',
       'replaced': replaced,
+      'recorded': !dryRun,
+      'outcome': 'READY',
+      'detail': '',
     };
   }
 
-  /// Forgets a record; its value stays where it is, and the answer says where.
+  /// Forgets a record by id; its value stays where it is, and the answer says where.
   Map<String, dynamic> _credentialForget(Map<String, dynamic> parameters) {
-    final match = parameters['match'] as String? ?? '';
-    final key = _connections.keys.where((each) => each.startsWith('$match|')).firstOrNull;
-    final gone = key == null ? null : _connections.remove(key);
+    final id = parameters['id'] as String? ?? '';
+    final gone = _records.remove(id);
     return <String, dynamic>{
       'forgotten': gone != null,
       'leftBehind': gone == null || gone['source'] == 'AGENT'
           ? ''
-          : "the ${(gone['source'] as String).toLowerCase()} entry ${gone['id']}",
+          : gone['source'] == 'VAULT'
+          ? 'the vault entry credential/$id'
+          : "the ${(gone['source'] as String).toLowerCase()} ${gone['location'] ?? ''}".trim(),
     };
   }
 
@@ -1121,25 +1270,56 @@ method Start(
     },
   ];
 
-  /// Which record an address would use, the longest match winning, and whether it would work.
+  /// Which record a need would use, and whether it would work: the credentials of the need's instance with its
+  /// holder, of the kind asked where one is, serving its service; two are a collision, as the daemon refuses them.
   Map<String, dynamic> _credentialCheck(Map<String, dynamic> parameters) {
-    final url = _normalised(parameters['url'] as String? ?? '');
-    if (url.startsWith('/') || url.startsWith('file://')) {
+    final need = (parameters['need'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
+    final address = need['address'] as String? ?? '';
+    if (address.startsWith('/') || address.startsWith('file://')) {
       return <String, dynamic>{'outcome': 'NOT_NEEDED', 'detail': 'a local path needs nothing'};
     }
-    final candidates = _connections.values.where((each) => url.startsWith(each['match'] as String)).toList()
-      ..sort((a, b) => (b['match'] as String).length - (a['match'] as String).length);
-    if (candidates.isEmpty) {
-      return <String, dynamic>{'outcome': 'NO_CREDENTIAL', 'detail': 'nothing here is set up to reach $url'};
+    final instance = (need['instance'] as Map?)?.cast<String, dynamic>() ?? _instanceOf(address);
+    if (instance == null) {
+      return <String, dynamic>{'outcome': 'INSTANCE_UNKNOWN', 'detail': 'no adapter here covers $address'};
     }
-    final connection = candidates.first;
-    final vaultShut = connection['source'] == 'VAULT' && !(_open && situation != 'vault-locked');
+    final service = need['service'] as String? ?? '';
+    final holder = ((need['holder'] as Map?) ?? const <String, dynamic>{})['kind'] ?? 'PERSON';
+    final kind = need['kind'] as String?;
+    final candidates = _records.values.where((each) {
+      final exception = each['exception'] as Map?;
+      return (each['instance'] as Map)['address'] == instance['address'] &&
+          (each['holder'] as Map)['kind'] == holder &&
+          (kind == null || each['kind'] == kind) &&
+          (exception == null || exception['service'] == service);
+    }).toList();
+    if (candidates.isEmpty) {
+      return <String, dynamic>{
+        'outcome': 'NO_CREDENTIAL',
+        'instance': instance,
+        'detail': 'no credential here answers $service at ${instance['address']}',
+      };
+    }
+    if (candidates.length > 1) {
+      return <String, dynamic>{
+        'outcome': 'COLLIDES',
+        'instance': instance,
+        'collidesWith': <String>[for (final each in candidates) each['id'] as String],
+        'detail': '${candidates.map((each) => each['id']).join(' and ')} answer equally',
+      };
+    }
+    final record = candidates.single;
+    final vaultShut = record['source'] == 'VAULT' && !(_open && situation != 'vault-locked');
     return <String, dynamic>{
-      'outcome': vaultShut ? 'VAULT_LOCKED' : 'READY',
-      'connection': connection,
+      'outcome': vaultShut
+          ? 'VAULT_LOCKED'
+          : record['present'] == true
+          ? 'READY'
+          : 'MISSING_VALUE',
+      'record': record,
+      'instance': instance,
       'storeCommand': <String>[],
       'storeStdin': '',
-      'detail': vaultShut ? 'the vault is shut' : 'it would use ${connection['id']}',
+      'detail': vaultShut ? 'the vault is shut' : 'it would use ${record['id']}',
     };
   }
 

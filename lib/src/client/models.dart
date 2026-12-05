@@ -5798,11 +5798,9 @@ class VaultState {
   /// things, and an interface must not show them the same way.
   final bool readable;
 
-  /// What this machine is configured to connect out with. **Readable with the vault shut**, because
-  /// it holds no secret — which is what tells *"configured, open the vault"* from *"nothing here"*.
-  /// Empty from a Porelo that has no connections, and never read as *no credential*: an undeclared
-  /// git host still falls back to vault entries named after it.
-  final List<Connection> connections;
+  /// The credentials this machine may use, by their records. **Readable with the vault shut**, because
+  /// they hold no secret — which is what tells *"stored, open the vault"* from *"nothing here"*.
+  final List<CredentialRecord> records;
 
   /// Constructor taking every field.
   const VaultState({
@@ -5810,7 +5808,7 @@ class VaultState {
     required this.exists,
     required this.credentials,
     required this.readable,
-    this.connections = const <Connection>[],
+    this.records = const <CredentialRecord>[],
   });
 
   /// Reads one from a reply.
@@ -5819,7 +5817,7 @@ class VaultState {
     exists: map['exists'] == true,
     credentials: _list(map, 'credentials').map(Credential.from).toList(),
     readable: map['readable'] == true,
-    connections: _list(map, 'connections').map(Connection.from).toList(),
+    records: _list(map, 'records').map(CredentialRecord.from).toList(),
   );
 }
 
@@ -6206,27 +6204,157 @@ class ResolvedLimits {
   bool get anyOfItsOwn => memoryFrom == 'repository' || cpusFrom == 'repository' || pidsFrom == 'repository';
 }
 
-/// One credential a machine may use to reach somewhere, described without its secret.
-///
-/// **The description is not secret**, so it may be written over the socket; the value never is.
-class Connection {
-  /// What the secret is called: a vault entry, a file path or a variable, by [source].
-  final String id;
+/// Where a credential is used: an adapter's instance at an address, optionally below a path there.
+class CredentialInstance {
+  /// The adapter's name, as its describe answers it; `git` is Porelo's own.
+  final String adapter;
 
-  /// `SSH_KEY`, `TOKEN`, `BASIC` or `OAUTH`. Said, never inferred from an address.
+  /// Scheme, host and port, ending in `/`.
+  final String address;
+
+  /// A path below [address] without a leading `/`, or empty for the whole instance.
+  final String path;
+
+  /// Constructor taking every field.
+  const CredentialInstance({this.adapter = '', this.address = '', this.path = ''});
+
+  /// Reads one from a reply.
+  factory CredentialInstance.from(Map<String, dynamic> map) => CredentialInstance(
+    adapter: _string(map, 'adapter'),
+    address: _string(map, 'address'),
+    path: _string(map, 'path'),
+  );
+
+  /// As the wire takes it.
+  Map<String, dynamic> toWire() => <String, dynamic>{
+    'adapter': adapter,
+    'address': address,
+    if (path.isNotEmpty) 'path': path,
+  };
+
+  /// The address with its path, for a person.
+  String get where => path.isEmpty ? address : '$address$path';
+
+  /// Whether this names no instance at all.
+  bool get isEmpty => adapter.isEmpty && address.isEmpty;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CredentialInstance && other.adapter == adapter && other.address == address && other.path == path;
+
+  @override
+  int get hashCode => Object.hash(adapter, address, path);
+}
+
+/// The one service, and some of its functions, a credential serves in place of every service of its instance.
+class CredentialException {
+  /// The service's name, lower case: `review`, `build`, `git`, …
+  final String service;
+
+  /// The functions of [service] it serves.
+  final List<String> functions;
+
+  /// Constructor taking every field.
+  const CredentialException({required this.service, this.functions = const <String>[]});
+
+  /// Reads one from a reply.
+  factory CredentialException.from(Map<String, dynamic> map) =>
+      CredentialException(service: _string(map, 'service'), functions: _strings(map, 'functions'));
+
+  /// As the wire takes it.
+  Map<String, dynamic> toWire() => <String, dynamic>{'service': service, 'functions': functions};
+
+  /// For a person: `review: comment, open`.
+  String get words => functions.isEmpty ? service : '$service: ${functions.join(', ')}';
+}
+
+/// Whose a credential is: `PERSON`, `TASK`, `PROJECT`, `HOST` or `ORGANIZATION`, with the task's id or the
+/// project's name where the kind needs one. A kind this build does not know is shown, never refused.
+class CredentialHolder {
+  /// The holder's kind.
   final String kind;
 
-  /// The destinations it covers, as a prefix of the normalized address. The longest match wins.
-  final String match;
+  /// The task's id or the project's name, or empty.
+  final String identity;
 
-  /// A username, for `BASIC` and a token that needs one; empty when the default is fine.
-  final String user;
+  /// Constructor taking every field.
+  const CredentialHolder({this.kind = '', this.identity = ''});
 
-  /// What it may be used for: `git`, `registry`, … or `any`.
-  final String purpose;
+  /// The person themselves, as every credential the window stores for a person is held.
+  static const CredentialHolder person = CredentialHolder(kind: 'PERSON');
+
+  /// Reads one from a reply.
+  factory CredentialHolder.from(Map<String, dynamic> map) =>
+      CredentialHolder(kind: _string(map, 'kind'), identity: _string(map, 'identity'));
+
+  /// As the wire takes it.
+  Map<String, dynamic> toWire() => <String, dynamic>{'kind': kind, if (identity.isNotEmpty) 'identity': identity};
+
+  /// For a person.
+  String get words {
+    final base = switch (kind) {
+      'PERSON' => 'you',
+      'TASK' => 'the task',
+      'PROJECT' => 'the project',
+      'HOST' => 'the host',
+      'ORGANIZATION' => 'the organization',
+      _ => kind.toLowerCase(),
+    };
+    return identity.isEmpty ? base : '$base $identity';
+  }
+}
+
+/// The account a credential logs in as at its instance: the system's id once it answered, and the login.
+class CredentialAccount {
+  /// The system's own id of the account, or empty until the system answered it.
+  final String id;
+
+  /// The login.
+  final String login;
+
+  /// Constructor taking every field.
+  const CredentialAccount({this.id = '', required this.login});
+
+  /// Reads one from a reply.
+  factory CredentialAccount.from(Map<String, dynamic> map) =>
+      CredentialAccount(id: _string(map, 'id'), login: _string(map, 'login'));
+}
+
+/// One credential a machine may use, described without its secret: its instance, the services it serves, whose it
+/// is, the account and the kind.
+///
+/// **The description is not secret**, so it may be written over the socket; the value never is.
+class CredentialRecord {
+  /// The id the person gave it, `[a-z][a-z0-9-]{0,62}`.
+  final String id;
+
+  /// Where it is used.
+  final CredentialInstance instance;
+
+  /// The one service it serves in place of all the instance's, or null for all of them.
+  final CredentialException? exception;
+
+  /// Whose it is.
+  final CredentialHolder holder;
+
+  /// The account it logs in as, or null where it has none.
+  final CredentialAccount? account;
+
+  /// As adapters spell it in their `credentialKinds`: `token`, `ssh-key`, `basic`, `header`, … Read as a string.
+  final String kind;
+
+  /// The kind's values that are no secret, by name.
+  final Map<String, String> parameters;
+
+  /// The names of the values a call carries beside the secret.
+  final List<String> carried;
 
   /// `VAULT`, `FILE`, `ENVIRONMENT` or `AGENT`.
   final String source;
+
+  /// Where a value outside the vault lies: the path for `FILE`, the variable for `ENVIRONMENT`, the key's
+  /// fingerprint for `AGENT`; empty for `VAULT`.
+  final String location;
 
   /// Whether the secret is somewhere the machine encrypts and can shut. **Shown, never refused.**
   final bool protected;
@@ -6234,58 +6362,251 @@ class Connection {
   /// Whether the secret is there right now. With a shut vault this only says the vault is shut.
   final bool present;
 
-  /// When an OAuth token stops working, RFC 3339, or empty.
+  /// When it stops working, RFC 3339, or empty.
   final String expires;
 
+  /// Whether the system said the account is the one named.
+  final bool confirmed;
+
   /// Constructor taking every field.
-  const Connection({
+  const CredentialRecord({
     this.id = '',
+    this.instance = const CredentialInstance(),
+    this.exception,
+    this.holder = const CredentialHolder(),
+    this.account,
     this.kind = '',
-    this.match = '',
-    this.user = '',
-    this.purpose = '',
+    this.parameters = const <String, String>{},
+    this.carried = const <String>[],
     this.source = '',
+    this.location = '',
     this.protected = false,
     this.present = false,
     this.expires = '',
+    this.confirmed = false,
   });
 
   /// Reads one from a reply.
-  factory Connection.from(Map<String, dynamic> map) => Connection(
+  factory CredentialRecord.from(Map<String, dynamic> map) => CredentialRecord(
     id: _string(map, 'id'),
+    instance: CredentialInstance.from(_object(map, 'instance')),
+    exception: map['exception'] is Map ? CredentialException.from(_object(map, 'exception')) : null,
+    holder: CredentialHolder.from(_object(map, 'holder')),
+    account: map['account'] is Map ? CredentialAccount.from(_object(map, 'account')) : null,
     kind: _string(map, 'kind'),
-    match: _string(map, 'match'),
-    user: _string(map, 'user'),
-    purpose: _string(map, 'purpose'),
+    parameters: _stringMap(map, 'parameters'),
+    carried: _strings(map, 'carried'),
     source: _string(map, 'source'),
+    location: _string(map, 'location'),
     protected: map['protected'] == true,
     present: map['present'] == true,
     expires: _string(map, 'expires'),
+    confirmed: map['confirmed'] == true,
   );
+
+  /// Whether it serves [service], all of the instance's or as its exception.
+  bool serves(String service) => exception == null || exception!.service == service;
 
   /// The kind, for a person.
   String get kindWords => switch (kind) {
-    'SSH_KEY' => 'an ssh key',
-    'TOKEN' => 'a token',
-    'BASIC' => 'a user and password',
-    'OAUTH' => 'an OAuth token',
-    _ => kind.toLowerCase().replaceAll('_', ' '),
+    'ssh-key' => 'an ssh key',
+    'token' => 'a token',
+    'basic' => 'a login and password',
+    'header' => 'a header',
+    'oauth' => 'an OAuth token',
+    'api-key' => 'an API key',
+    _ => kind.replaceAll('-', ' '),
   };
+
+  /// The services it serves, for a person.
+  String get servicesWords => exception == null ? 'every service' : exception!.words;
+
+  /// The account and whether the system confirmed it, for a person.
+  String get accountWords {
+    final login = account?.login ?? '';
+    if (login.isEmpty) return 'no account';
+    return confirmed ? '$login, confirmed' : '$login, not confirmed';
+  }
 
   /// Where the value is, for a person.
   String get sourceWords => switch (source) {
-    'VAULT' => 'in the vault as $id',
-    'FILE' => 'in the file $id',
-    'ENVIRONMENT' => 'in the variable $id',
+    'VAULT' => 'in the vault',
+    'FILE' => location.isEmpty ? 'in a file' : 'in the file $location',
+    'ENVIRONMENT' => location.isEmpty ? 'in a variable' : 'in the variable $location',
     'AGENT' => "from the account's own ssh agent",
     _ => source.toLowerCase(),
   };
 }
 
-/// What declaring a connection wrote, and how its value is stored.
+/// What a use of a credential needs: the instance (or an address the daemon maps to it), the service and
+/// function, the holder, and the account and kind where they matter.
+class CredentialNeed {
+  /// The instance, or empty where [address] is given.
+  final CredentialInstance instance;
+
+  /// A repository's address, for the daemon to map to its instance, or empty where [instance] is given.
+  final String address;
+
+  /// The service, lower case.
+  final String service;
+
+  /// The function, or empty for the whole service.
+  final String function;
+
+  /// Whose use it is.
+  final CredentialHolder holder;
+
+  /// The login the use depends on, or empty.
+  final String account;
+
+  /// The kind asked for, or empty for any the service takes.
+  final String kind;
+
+  /// Constructor taking every field; exactly one of [instance] and [address] is given.
+  const CredentialNeed({
+    this.instance = const CredentialInstance(),
+    this.address = '',
+    required this.service,
+    this.function = '',
+    this.holder = CredentialHolder.person,
+    this.account = '',
+    this.kind = '',
+  }) : assert((address == '') != (instance == const CredentialInstance()), 'exactly one of an instance and an address');
+
+  /// As the wire takes it.
+  Map<String, dynamic> toWire() => <String, dynamic>{
+    if (!instance.isEmpty) 'instance': instance.toWire(),
+    if (address.isNotEmpty) 'address': address,
+    'service': service,
+    if (function.isNotEmpty) 'function': function,
+    'holder': holder.toWire(),
+    if (account.isNotEmpty) 'account': account,
+    if (kind.isNotEmpty) 'kind': kind,
+  };
+}
+
+/// One service an adapter offers, as its describe names it.
+class AdapterService {
+  /// The service's name, lower case: `review`, `build`, `git`.
+  final String name;
+
+  /// The contract's name: `Review`, `Build`, …
+  final String contract;
+
+  /// The contract's version.
+  final int version;
+
+  /// Every function it serves, mandatory and optional.
+  final List<String> functions;
+
+  /// The kinds of credential it takes, as a record's [CredentialRecord.kind] spells them.
+  final List<String> credentialKinds;
+
+  /// Constructor taking every field.
+  const AdapterService({
+    required this.name,
+    this.contract = '',
+    this.version = 0,
+    this.functions = const <String>[],
+    this.credentialKinds = const <String>[],
+  });
+
+  /// Reads one from a reply.
+  factory AdapterService.from(Map<String, dynamic> map) => AdapterService(
+    name: _string(map, 'name'),
+    contract: _string(map, 'contract'),
+    version: _int(map, 'version'),
+    functions: _strings(map, 'functions'),
+    credentialKinds: _strings(map, 'credentialKinds'),
+  );
+}
+
+/// An instance of an adapter's service that a project file on the machine names.
+class AdapterInstance {
+  /// The service it is named for.
+  final String service;
+
+  /// Its address.
+  final String address;
+
+  /// The projects that name it.
+  final List<String> projects;
+
+  /// Where the adapter serves the sign-in: `READY`, or `NO_CLIENT_ID` while the instance has no client id; empty
+  /// where it serves none.
+  final String signIn;
+
+  /// Constructor taking every field.
+  const AdapterInstance({
+    required this.service,
+    required this.address,
+    this.projects = const <String>[],
+    this.signIn = '',
+  });
+
+  /// Reads one from a reply.
+  factory AdapterInstance.from(Map<String, dynamic> map) => AdapterInstance(
+    service: _string(map, 'service'),
+    address: _string(map, 'address'),
+    projects: _strings(map, 'projects'),
+    signIn: _string(map, 'signIn'),
+  );
+}
+
+/// One adapter the machine has, as its describe answered, with the instances its project files name.
+class AdapterInfo {
+  /// Its name.
+  final String adapter;
+
+  /// Whether it is Porelo's own (`git`), with no executable.
+  final bool builtIn;
+
+  /// What it serves.
+  final List<AdapterService> services;
+
+  /// The address forms under which its instances host git.
+  final List<String> gitAddresses;
+
+  /// The instances the machine's project files name.
+  final List<AdapterInstance> instances;
+
+  /// Why its describe was refused, in the daemon's words, or empty.
+  final String refused;
+
+  /// Constructor taking every field.
+  const AdapterInfo({
+    required this.adapter,
+    this.builtIn = false,
+    this.services = const <AdapterService>[],
+    this.gitAddresses = const <String>[],
+    this.instances = const <AdapterInstance>[],
+    this.refused = '',
+  });
+
+  /// Reads one from a reply.
+  factory AdapterInfo.from(Map<String, dynamic> map) => AdapterInfo(
+    adapter: _string(map, 'adapter'),
+    builtIn: map['builtIn'] == true,
+    services: _list(map, 'services').map(AdapterService.from).toList(),
+    gitAddresses: _strings(map, 'gitAddresses'),
+    instances: _list(map, 'instances').map(AdapterInstance.from).toList(),
+    refused: _string(map, 'refused'),
+  );
+
+  /// Every adapter an `Adapters` reply lists.
+  static List<AdapterInfo> allIn(Map<String, dynamic> reply) => _list(reply, 'adapters').map(AdapterInfo.from).toList();
+
+  /// The service of that name, or null.
+  AdapterService? service(String name) => services.where((each) => each.name == name).firstOrNull;
+
+  /// Whether its review service serves the forge's sign-in.
+  bool get servesSignIn => service('review')?.functions.contains('sign-in') ?? false;
+}
+
+/// What declaring a credential wrote, and how its value is stored.
 class CredentialDeclared {
-  /// The record as it was written, its address normalized.
-  final Connection connection;
+  /// The record as it was written, or would be.
+  final CredentialRecord record;
 
   /// What to run on that machine to store the value, as arguments; empty when there is nothing to
   /// store because the value is already somewhere.
@@ -6295,29 +6616,35 @@ class CredentialDeclared {
   /// itself. An ssh key is a file and cannot be typed at a prompt.
   final String storeStdin;
 
-  /// Whether it replaced a record for the same address and purpose — *updated* rather than *added*.
+  /// Whether it replaced a record of the same id — *updated* rather than *added*.
   final bool replaced;
 
-  /// Whether anything was written: false for a dry run.
+  /// Whether anything was written: false for a dry run, and for a value still to be stored, which
+  /// [storeCommand] writes together with its record.
   final bool recorded;
 
-  /// For a dry run, `READY` or why it would not work; empty for a real declaration. Not an enum.
+  /// `READY`, `MISSING_VALUE`, `ACCOUNT_DIFFERS`, `COLLIDES`, `ADAPTER_UNKNOWN`, `SERVICE_UNKNOWN`,
+  /// `FUNCTION_UNKNOWN`, `KIND_REFUSED` or `ID_INVALID`. Not an enum: a value added later is shown, never thrown on.
   final String outcome;
 
-  /// For a dry run of an ssh key, who the forge says the key logs in as, or empty. The machine's words.
+  /// The id of the credential that already answers the same need, for `COLLIDES`, or empty.
+  final String collidesWith;
+
+  /// The account the system found, for `ACCOUNT_DIFFERS` and a dry run of an ssh key, or empty. The machine's words.
   final String identity;
 
-  /// For a dry run, one sentence for a person. The machine's; never parsed.
+  /// One sentence for a person. The machine's; never parsed.
   final String detail;
 
   /// Constructor taking every field.
   const CredentialDeclared({
-    required this.connection,
+    required this.record,
     this.storeCommand = const <String>[],
     this.storeStdin = '',
     this.replaced = false,
     this.recorded = false,
     this.outcome = '',
+    this.collidesWith = '',
     this.identity = '',
     this.detail = '',
   });
@@ -6328,14 +6655,13 @@ class CredentialDeclared {
 
   /// Reads one from a reply.
   factory CredentialDeclared.from(Map<String, dynamic> map) => CredentialDeclared(
-    connection: map['connection'] is Map<String, dynamic>
-        ? Connection.from(map['connection']! as Map<String, dynamic>)
-        : const Connection(),
+    record: CredentialRecord.from(_object(map, 'record')),
     storeCommand: _strings(map, 'storeCommand'),
     storeStdin: _string(map, 'storeStdin'),
     replaced: map['replaced'] == true,
     recorded: map['recorded'] == true,
     outcome: _string(map, 'outcome'),
+    collidesWith: _string(map, 'collidesWith'),
     identity: _string(map, 'identity'),
     detail: _string(map, 'detail'),
   );
@@ -6545,15 +6871,22 @@ class TriedPush {
   );
 }
 
-/// Which credential a destination would use, and whether it would work — asked before anything is
-/// tried, without touching the network.
+/// Which credential a need would use, and whether it would work — asked before anything is tried, without
+/// touching the network.
 class CredentialChecked {
-  /// `READY`, `NO_CREDENTIAL`, `VAULT_LOCKED`, `MISSING_VALUE`, `EXPIRED` or `NOT_NEEDED`. Not an enum:
-  /// a value added later is rendered, never thrown on.
+  /// `READY`, `NO_CREDENTIAL`, `COLLIDES`, `INSTANCE_UNKNOWN`, `INSTANCE_AMBIGUOUS`, `VAULT_LOCKED`,
+  /// `MISSING_VALUE`, `EXPIRED`, `FIELDS_CHANGED` or `NOT_NEEDED`. Not an enum: a value added later is rendered,
+  /// never thrown on.
   final String outcome;
 
-  /// The record that would be used, or an empty one.
-  final Connection connection;
+  /// The record that would be used, or null.
+  final CredentialRecord? record;
+
+  /// The instance the need's address mapped to, or null where none or two did.
+  final CredentialInstance? instance;
+
+  /// For `COLLIDES`, the ids of the credentials that answer the need equally.
+  final List<String> collidesWith;
 
   /// What to run on that machine to fix it, as arguments; empty when nothing here would help.
   final List<String> storeCommand;
@@ -6567,7 +6900,9 @@ class CredentialChecked {
   /// Constructor taking every field.
   const CredentialChecked({
     required this.outcome,
-    this.connection = const Connection(),
+    this.record,
+    this.instance,
+    this.collidesWith = const <String>[],
     this.storeCommand = const <String>[],
     this.storeStdin = '',
     this.detail = '',
@@ -6576,9 +6911,9 @@ class CredentialChecked {
   /// Reads one from a reply.
   factory CredentialChecked.from(Map<String, dynamic> map) => CredentialChecked(
     outcome: _string(map, 'outcome'),
-    connection: map['connection'] is Map<String, dynamic>
-        ? Connection.from(map['connection']! as Map<String, dynamic>)
-        : const Connection(),
+    record: map['record'] is Map ? CredentialRecord.from(_object(map, 'record')) : null,
+    instance: map['instance'] is Map ? CredentialInstance.from(_object(map, 'instance')) : null,
+    collidesWith: _strings(map, 'collidesWith'),
     storeCommand: _strings(map, 'storeCommand'),
     storeStdin: _string(map, 'storeStdin'),
     detail: _string(map, 'detail'),

@@ -54,7 +54,13 @@ Future<Machine> _start(WidgetTester tester, {FakeBackend? secondBackend, Organiz
       {'name': 'second-entry', 'type': 'api-key', 'characters': 24, 'value': 'never-render-this-value'},
     ],
   });
-  World.elsewhere.theConnections = [const Connection(match: 'second.example.org')];
+  World.elsewhere.theRecords = [
+    const CredentialRecord(
+      id: 'second-credential',
+      instance: CredentialInstance(adapter: 'git', address: 'https://second.example.org/'),
+      kind: 'token',
+    ),
+  ];
   World.elsewhere.theAgentsItHas = [
     Agent.from(const {'name': 'second-agent', 'label': 'Second agent'}),
   ];
@@ -513,10 +519,10 @@ void main() {
     World.machines.select(first);
     await World.settle(tester);
     final connections = tester.widget<ConnectionsView>(find.byType(ConnectionsView));
-    connections.onForget('second.example.org');
+    connections.onForget('second-credential');
     await World.settle(tester);
-    expect(World.elsewhere.forgottenMatches, ['second.example.org']);
-    expect(World.backend.forgottenMatches, isEmpty);
+    expect(World.elsewhere.forgottenIds, ['second-credential']);
+    expect(World.backend.forgottenIds, isEmpty);
     await _open(tester, MachineSection.agents);
     World.machines.select(first);
     await World.settle(tester);
@@ -565,7 +571,7 @@ void main() {
         case MachineSection.credentials:
           final view = tester.widget<ConnectionsView>(find.byType(ConnectionsView));
           expect(view.connections.machine, _second.name);
-          expect(find.text('second.example.org'), findsOneWidget);
+          expect(find.text('second-credential'), findsOneWidget);
           expect(tester.widget<DestinationsDialog>(find.byType(DestinationsDialog)).backend, World.elsewhere);
         case MachineSection.agents:
           expect(find.text('Second agent'), findsOneWidget);
@@ -702,7 +708,7 @@ void main() {
           case MachineSection.health:
             expectRow('second-probe');
           case MachineSection.credentials:
-            expectRow('second.example.org');
+            expectRow('second-credential');
           case MachineSection.agents:
             expectRow('Second agent');
             expectRow('Second provider');

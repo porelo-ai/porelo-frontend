@@ -1,5 +1,8 @@
 import 'dart:convert';
 
+import 'package:porelo_frontend/client.dart';
+
+import 'new_connection.dart' show credentialIdForm;
 import 'run_here.dart';
 import 'run_porelo.dart';
 
@@ -78,14 +81,68 @@ class CoreCredentials {
     }
   }
 
-  /// Hands a token to the vault through standard input alone; unchanged is also a confirmed put.
-  Future<void> putToken(String name, String token) async {
-    if (!RegExp(r'^git\.token\.[a-zA-Z0-9.-]+$').hasMatch(name) || token.trim().isEmpty) {
+  /// Stores a forge [token] as the person's credential [id] of [instance] for [login], through standard input alone.
+  /// Porelo asks the forge whose the token is before it writes anything; a refusal says why in Porelo's words and
+  /// stores nothing. Answers whether the forge confirmed the account.
+  Future<bool> declareToken({
+    required String id,
+    required CredentialInstance instance,
+    required String login,
+    required String token,
+  }) async {
+    if (!credentialIdForm.hasMatch(id) ||
+        !RegExp(r'^[a-z][a-z0-9-]*$').hasMatch(instance.adapter) ||
+        !RegExp(r'^https?://[^\s/@]+/$').hasMatch(instance.address) ||
+        !RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*$').hasMatch(login) ||
+        token.trim().isEmpty) {
       throw const WorkspaceRefused('No forge token can be handed to the vault.');
     }
-    final answer = await _call(['vault', 'put', name], input: token);
-    if (answer['name'] != name || answer['stored'] is! bool) {
+    final answer = await _declare([
+      'credentials',
+      'declare',
+      '--id=$id',
+      '--instance=${instance.adapter}@${instance.address}',
+      '--holder=PERSON',
+      '--account=$login',
+      '--kind=token',
+    ], input: token);
+    if (answer['id'] != id || answer['stored'] != true) {
       throw const WorkspaceRefused('Porelo did not confirm storing the forge token.');
     }
+    return answer['confirmed'] == true;
+  }
+
+  // A declare's refusal is an answer with Porelo's own words, read from standard output alone: standard error may
+  // echo what was typed.
+  Future<Map<String, dynamic>> _declare(List<String> arguments, {required String input}) async {
+    final Ran ran;
+    try {
+      ran = await _run('porelo', [...arguments, '--json'], input: input);
+    } on PoreloNotStarted {
+      rethrow;
+    } on Exception {
+      throw const WorkspaceRefused('Porelo could not be asked. Its result is unconfirmed.');
+    }
+    Map<String, dynamic>? answer;
+    try {
+      final read = jsonDecode(ran.out);
+      if (read is Map<String, dynamic>) answer = read;
+    } on FormatException {
+      // Read below as an answer that says nothing.
+    }
+    if (ran.code == 0 && answer != null) return answer;
+    final detail = answer?['detail'];
+    final outcome = answer?['outcome'];
+    // A detail that repeats the token, plain or base64 as a header carries it, is not shown.
+    final secret = input.trim();
+    final repeats =
+        detail is String && (detail.contains(secret) || detail.contains(base64.encode(utf8.encode(secret))));
+    if (detail is String && detail.trim().isNotEmpty && !repeats) {
+      throw WorkspaceRefused('Porelo refused the token: ${detail.trim()}');
+    }
+    if (outcome is String && RegExp(r'^[A-Z_]+$').hasMatch(outcome)) {
+      throw WorkspaceRefused('Porelo refused the token ($outcome). Nothing was stored.');
+    }
+    throw const WorkspaceRefused('Porelo did not confirm this change. Ask again before continuing.');
   }
 }

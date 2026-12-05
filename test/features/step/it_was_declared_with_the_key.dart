@@ -6,5 +6,5 @@ import '../support/world.dart';
 Future<void> itWasDeclaredWithTheKey(WidgetTester tester, String path) async {
   final sent = World.backend.declared.single;
   expect(sent.source, 'FILE');
-  expect(sent.id, path);
+  expect(sent.location, path);
 }

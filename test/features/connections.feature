@@ -11,13 +11,13 @@ Feature: How a machine connects out, and giving it a credential
     # open the vault" from "nothing here".
     Scenario: connections are listed with the vault shut, one outside it marked not protected
         Given the store is shut
-        And the machine connects to {'ssh://github.com'} with a key in the vault
-        And the machine connects to {'https://gitlab.example/acme/'} with a token in a file
+        And the machine holds {'key-github'} for {'ssh://github.com'} as a key in the vault
+        And the machine holds {'token-gitlab'} for {'https://gitlab.example/acme/'} as a token in a file
         When I choose the command {'Connections — how this machine connects out'}
         Then it says {'ssh://github.com'}
         And it says {'the vault is shut, so nothing can say whether its value is there'}
-        And the connection {'https://gitlab.example/acme/'} is marked not protected
-        And the connection {'ssh://github.com'} is not marked not protected
+        And the credential {'token-gitlab'} is marked not protected
+        And the credential {'key-github'} is not marked not protected
 
     # Where somebody looks for them without the finder: the machine's own menu, under the word itself.
     Scenario: the machine's menu opens its connections
@@ -32,18 +32,19 @@ Feature: How a machine connects out, and giving it a credential
         And I choose the menu entry {'Connections — how this machine connects out'}
         Then the connections of the machine are open
 
-    # https may be a token or a user and password, so the address cannot decide it. Only the purposes
-    # the machine reads are offered, and OAuth is not: nothing would ever renew its token.
-    Scenario: what a connection is, is chosen and never read off its address
+    # https may be a token or a login and password, so the address cannot decide it. Only the kinds the
+    # adapter takes are offered, and OAuth is not: nothing would ever renew its token.
+    Scenario: what a credential is, is chosen and never read off its address
         When I choose the command {'Connections — how this machine connects out'}
         And I add a connection to {'https://gitlab.example/acme/'}
         Then going on is not offered yet
-        And the dialog offers {'any use'}
+        # Before a field lower in the dialog is chosen, which scrolls it.
+        And the dialog shows its scrollbar and its first label whole
+        And the dialog offers {'A token'}
         And the dialog does not offer {'An OAuth token'}
         When I choose it to be {'TOKEN'}
         Then going on is offered
         And no two fields of the dialog overlap
-        And the dialog shows its scrollbar and its first label whole
 
     Scenario: a token in the vault is typed into a terminal on the machine, after the check
         When I choose the command {'Connections — how this machine connects out'}
@@ -57,7 +58,7 @@ Feature: How a machine connects out, and giving it a credential
         And nothing was declared
         When I add it
         Then it was declared as {'TOKEN'} for {'https://gitlab.example/acme/'}, kept in {'VAULT'}
-        And a terminal runs {'porelo vault put git.token.example --type token'} on the machine
+        And a terminal runs {'porelo credentials declare --id=token-gitlab-example --instance=git@https://gitlab.example/acme/ --holder=PERSON --kind=token'} on the machine
 
     # The one secret this interface carries: a private key of this computer, sent once into the vault.
     Scenario: an ssh key of this computer is filled from its file and sent into the vault
@@ -71,7 +72,7 @@ Feature: How a machine connects out, and giving it a credential
         And I fill the key from a file
         And I go on
         And I add it
-        Then the machine was given a key by {'porelo vault put git.ssh.example'}
+        Then the machine was given a key by {'porelo credentials declare --id=ssh-key-gitlab-example --instance=git@ssh://gitlab.example/ --holder=PERSON --kind=ssh-key'}
         And the status line mentions {'is stored on'}
 
     # Only the private key is sent: the machine works out the public half, and a public one stored in
@@ -152,7 +153,7 @@ Feature: How a machine connects out, and giving it a credential
         And I go on
         And I add it
         Then it was declared into the vault from the file {'/home/me/.ssh/id_ed25519'}
-        And the machine ran {'porelo vault put git.ssh.example --from-file /home/me/.ssh/id_ed25519'} with nothing on its standard input
+        And the machine ran {'porelo credentials declare --id=ssh-key-gitlab-example --instance=git@ssh://gitlab.example/ --holder=PERSON --kind=ssh-key --from-file=/home/me/.ssh/id_ed25519'} with nothing on its standard input
 
     # A key for another account or another repository looks good until the first fetch; only the
     # machine can ask the forge, and what the forge says is put beside the key.
@@ -167,22 +168,6 @@ Feature: How a machine connects out, and giving it a credential
         And I choose {'/home/me/.ssh/id_ed25519'}
         And I go on
         Then it says {'logs in as: Hi fuinorg/utils4j!'}
-
-    # The machine refuses what could only fail, and the check shows that before anything is written.
-    Scenario: an ssh key for an https address is refused by the check, and cannot be added
-        Given the machine has the key {'/home/me/.ssh/id_ed25519'}
-        When I choose the command {'Connections — how this machine connects out'}
-        And I add a connection to {'https://github.com/acme/'}
-        And I choose it to be {'SSH_KEY'}
-        And I go on
-        And I choose {'A key already on the machine'}
-        And I choose {'/home/me/.ssh/id_ed25519'}
-        And I go on
-        Then it says {'This would not work as it is'}
-        And it says {'never for an ssh key'}
-        And adding it is not offered yet
-        When I go back
-        Then the wizard is at step {'2'}
 
     Scenario: a machine without a private key says so, rather than showing an empty list
         Given the machine has only the public half of {'/home/me/.ssh/company_key'}
@@ -246,30 +231,16 @@ Feature: How a machine connects out, and giving it a credential
         And I add it
         Then it was declared as {'TOKEN'} for {'https://gitlab.example/acme/'}, kept in {'ENVIRONMENT'}
 
-    Scenario: a user and password from two variables are declared by their names
-        Given the machine has the variable {'GITLAB_PASSWORD'}
+    Scenario: a login and password in the vault have the password typed at the machine
         When I choose the command {'Connections — how this machine connects out'}
         And I add a connection to {'https://gitlab.example/acme/'}
         And I choose it to be {'BASIC'}
-        And I go on
-        And I choose {'Two variables on the machine'}
-        And I name the variable of the user {'GITLAB_USER'}
-        And I name the variable {'GITLAB_PASSWORD'}
-        And I go on
-        And I add it
-        Then it was declared with the user taken from the variable {'GITLAB_USER'}
-        And it was declared as {'BASIC'} for {'https://gitlab.example/acme/'}, kept in {'ENVIRONMENT'}
-
-    Scenario: a user and password in the vault have the password typed at the machine
-        When I choose the command {'Connections — how this machine connects out'}
-        And I add a connection to {'https://gitlab.example/acme/'}
-        And I choose it to be {'BASIC'}
-        And I go on
-        And I choose {'In the vault, the password typed at the machine'}
         And I name the user {'me'}
         And I go on
+        And I choose {'In the vault, the password typed at the machine'}
+        And I go on
         And I add it
-        Then a terminal runs {'porelo vault put git.token.example'} on the machine
+        Then a terminal runs {'porelo credentials declare --id=basic-me-gitlab-example --instance=git@https://gitlab.example/acme/ --holder=PERSON --account=me --kind=basic'} on the machine
 
     # A vault that is not there is made at the machine, from the check, and then asked about again.
     Scenario: an account without a vault is sent to make one, and checked again
@@ -316,18 +287,18 @@ Feature: How a machine connects out, and giving it a credential
 
     # Adding and forgetting are rarely needed, so the everyday view keeps them in its menu.
     Scenario: adding and forgetting stand in the menu of the connections, not in the view
-        Given the machine connects to {'ssh://github.com'} with a key in the vault
+        Given the machine holds {'key-github'} for {'ssh://github.com'} as a key in the vault
         When I choose the command {'Connections — how this machine connects out'}
         Then adding and forgetting stand only in the menu of the connections
-        When I forget the connection {'ssh://github.com'}
+        When I forget the credential {'key-github'}
         Then it says {'Its value is still there'}
         When I add a connection to {'https://gitlab.example/acme/'}
-        Then the dialog offers {'any use'}
+        Then the dialog offers {'A token'}
 
-    Scenario: forgetting a connection says the value is still there
-        Given the machine connects to {'ssh://github.com'} with a key in the vault
+    Scenario: forgetting a credential says the value is still there
+        Given the machine holds {'key-github'} for {'ssh://github.com'} as a key in the vault
         When I choose the command {'Connections — how this machine connects out'}
-        And I forget the connection {'ssh://github.com'}
+        And I forget the credential {'key-github'}
         Then it says {'Its value is still there'}
         And it says {'Remove that at the machine'}
 

@@ -7,8 +7,8 @@ import '../support/e2e.dart';
 /// Usage: I store a token for {'https://e2e-typed.invalid/'} by typing it into a terminal on the machine
 Future<void> iStoreATokenForByTypingItIntoATerminalOnTheMachine(WidgetTester tester, String match) async {
   await openTheConnectionWizard(tester);
-  await tester.enterText(find.byKey(const Key('connection-match')), match);
-  await choose(tester, 'connection-kind', 'kind-TOKEN');
+  await enterTheInstance(tester, match);
+  await choose(tester, 'connection-kind', 'kind-token');
   await tester.tap(find.byKey(const Key('wizard-next')));
   await pumpUntilShown(tester, const Key('connection-way'));
   await choose(tester, 'connection-way', 'way-vault');

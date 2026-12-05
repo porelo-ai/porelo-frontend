@@ -40,7 +40,7 @@ class ConnectionsView extends StatelessWidget {
   /// Asks what to declare, and declares it.
   final VoidCallback onAdd;
 
-  /// Forgets the record for one address.
+  /// Forgets one credential, by its id.
   final ValueChanged<String> onForget;
 
   /// Where the page sits and what its head says beside the connections' own words.
@@ -81,41 +81,41 @@ class ConnectionsView extends StatelessWidget {
           path: head.path,
           pathKey: head.pathKey,
           search: head.filter,
-          searchHint: 'Filter the connections and destinations',
+          searchHint: 'Filter the credentials and destinations',
           read: connections.read,
           busy: connections.busy,
           problem: connections.problem,
           staleRows: head.stale,
-          subtitle: counted(connections.all.length, 'connection', 'connections'),
+          subtitle: counted(connections.all.length, 'credential', 'credentials'),
           // Rarely needed — a repository on no forge set up here, or a key a machine must stop using — so
           // kept out of the everyday view.
           actions: <Widget>[
             CommandMenu(
               key: const Key('connections-menu'),
-              tooltip: 'Add or forget a connection',
+              tooltip: 'Add or forget a credential',
               commands: <Command>[
                 Command(
                   id: 'add-connection',
-                  label: 'Add a connection',
+                  label: 'Add a credential',
                   group: 'Connections',
                   home: Home.openedView,
-                  unavailable: connections.busy ? 'Still reading or changing the connections.' : null,
+                  unavailable: connections.busy ? 'Still reading or changing the credentials.' : null,
                   run: onAdd,
                 ),
                 for (final each in connections.all)
                   Command(
-                    id: 'forget ${each.match}',
-                    label: 'Forget ${each.match} — its value stays where it is',
+                    id: 'forget ${each.id}',
+                    label: 'Forget ${each.id} — its value stays where it is',
                     group: 'Connections',
                     home: Home.openedView,
                     danger: true,
                     // As greyed out as the rows it stands for, while they are only the last ones read.
                     unavailable: head.stale
-                        ? 'The machine does not answer; these are the connections it last listed.'
+                        ? 'The machine does not answer; these are the credentials it last listed.'
                         : connections.busy
-                        ? 'Still reading or changing the connections.'
+                        ? 'Still reading or changing the credentials.'
                         : null,
-                    run: () => onForget(each.match),
+                    run: () => onForget(each.id),
                   ),
               ],
             ),
@@ -150,19 +150,19 @@ class ConnectionsView extends StatelessWidget {
                 spacing: Space.small,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: <Widget>[
-                  Text('Connections', style: text.titleMedium),
+                  Text('Credentials', style: text.titleMedium),
                   Text(read ? '${connections.all.length}' : 'not read', style: text.bodySmall),
                 ],
               ),
             ),
           ],
-          emptyWords:
-              'Nothing is declared. A git address still uses a vault entry named after its '
-              'server when there is one.',
+          emptyWords: 'This machine holds no credential.',
           rows: <FilteredRow>[
             for (final each in connections.all)
               (
-                words: '${each.match} ${each.kindWords} ${each.purpose}',
+                words:
+                    '${each.id} ${each.instance.where} ${each.instance.adapter} ${each.kindWords} '
+                    '${each.servicesWords} ${each.holder.words} ${each.account?.login ?? ''}',
                 child: _ConnectionRow(connection: each, vaultOpen: connections.vaultOpen),
               ),
           ],
@@ -176,7 +176,7 @@ class ConnectionsView extends StatelessWidget {
 class _ConnectionRow extends StatelessWidget {
   const _ConnectionRow({required this.connection, required this.vaultOpen});
 
-  final Connection connection;
+  final CredentialRecord connection;
   final bool vaultOpen;
 
   @override
@@ -190,10 +190,11 @@ class _ConnectionRow extends StatelessWidget {
         : c.source == 'VAULT' && !vaultOpen
         ? 'the vault is shut, so nothing can say whether its value is there'
         : 'its value is missing';
+    final unconfirmed = (c.account?.login ?? '').isNotEmpty && !c.confirmed;
     return LeafListRow(
-      key: ValueKey<String>('connection ${c.match}'),
-      leading: Icon(c.kind == 'SSH_KEY' ? Icons.key_outlined : Icons.password_outlined, size: Sizes.rowIcon),
-      title: c.match,
+      key: ValueKey<String>('connection ${c.id}'),
+      leading: Icon(c.kind == 'ssh-key' ? Icons.key_outlined : Icons.password_outlined, size: Sizes.rowIcon),
+      title: c.id,
       state: c.present
           ? 'stored'
           : c.source == 'VAULT' && !vaultOpen
@@ -204,21 +205,27 @@ class _ConnectionRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
-            '${c.kindWords} for ${c.purpose.isEmpty ? 'any use' : c.purpose}, '
-            '${c.sourceWords}${c.user.isEmpty ? '' : ', as ${c.user}'} · $there',
+            '${c.instance.where} (${c.instance.adapter}), ${c.servicesWords}',
+            key: ValueKey<String>('instance ${c.id}'),
           ),
+          Text(
+            '${c.kindWords} of ${c.holder.words}, ${c.accountWords}, ${c.sourceWords} · $there',
+            key: ValueKey<String>('described ${c.id}'),
+          ),
+          if (unconfirmed)
+            Text(
+              'The system could not say whose it is, so ${c.account!.login} is the account as it was named.',
+              key: ValueKey<String>('unconfirmed ${c.id}'),
+              style: text.bodySmall,
+            ),
           if (!c.protected)
             Text(
               notInTheVault,
-              key: ValueKey<String>('not-protected ${c.match}'),
+              key: ValueKey<String>('not-protected ${c.id}'),
               style: text.bodySmall?.copyWith(color: scheme.error),
             ),
           if (c.expires.isNotEmpty)
-            Text(
-              'Stops working at ${c.expires}. Nothing renews it without a person yet.',
-              key: ValueKey<String>('expires ${c.match}'),
-              style: text.bodySmall,
-            ),
+            Text('Stops working at ${c.expires}.', key: ValueKey<String>('expires ${c.id}'), style: text.bodySmall),
         ],
       ),
     );
@@ -286,15 +293,26 @@ class _StoringState extends State<_Storing> {
   Widget build(BuildContext context) {
     final declared = widget.declared;
     final scheme = Theme.of(context).colorScheme;
-    final what = '${declared.replaced ? 'Updated' : 'Added'}: ${declared.connection.match}.';
+    final record = declared.record;
+    final what = '${declared.replaced ? 'Updated' : 'Added'}: ${record.id}.';
     if (declared.storeCommand.isEmpty) {
-      if (!declared.connection.present) {
+      if (!declared.recorded && declared.outcome.isNotEmpty && declared.outcome != 'READY') {
         return _Box(
           color: scheme.surfaceContainerLow,
           child: Text(
-            '$what Nothing is there yet: it is read ${declared.connection.sourceWords} on the '
+            'The machine kept nothing of ${record.id}: '
+            '${declared.detail.isEmpty ? declared.outcome : declared.detail}',
+            key: const Key('connection-declared'),
+          ),
+        );
+      }
+      if (!record.present) {
+        return _Box(
+          color: scheme.surfaceContainerLow,
+          child: Text(
+            '$what Nothing is there yet: it is read ${record.sourceWords} on the '
             'machine, and a file of this computer is not on that machine. To send a key from '
-            'here, forget this record and add it again with its value “In the vault”.',
+            'here, forget it and add it again with its value “In the vault”.',
             key: const Key('connection-declared'),
           ),
         );
@@ -313,7 +331,10 @@ class _StoringState extends State<_Storing> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text('$what Its value is stored on the machine, with:', key: const Key('connection-declared')),
+          Text(
+            'Nothing of ${record.id} is recorded yet: the machine records it together with its value, with:',
+            key: const Key('connection-declared'),
+          ),
           const SizedBox(height: Space.tight),
           SelectableText(
             declared.storeCommand.join(' '),

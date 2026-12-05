@@ -2,11 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:porelo_frontend/client.dart' show Connection;
+import 'package:porelo_frontend/client.dart' show CredentialInstance, CredentialRecord;
 import 'package:porelo_host/porelo_host.dart' show forgeAddress;
 
 import 'session.dart';
 import 'core_credentials.dart';
+import 'credential_instances.dart' show credentialIdFor;
 
 import 'desk.dart';
 import 'forge.dart';
@@ -64,10 +65,10 @@ class ForgeEntry {
   /// The transport-confirmed HTTP Git endpoint, using its separate forwarded port.
   final Uri? gitAddress;
 
-  /// The vault entry a machine finds this forge's token under, or null where its address names no plain host.
-  String? get vaultTokenEntry {
+  /// The address a machine maps to this forge's instance, or null where its address names no plain host.
+  String? get instanceAddress {
     try {
-      return 'git.token.${forgeAddress(address)}';
+      return 'https://${forgeAddress(address)}/';
     } on FormatException {
       return null;
     }
@@ -474,14 +475,39 @@ class ForgeConnection extends ChangeNotifier with QuietAfterDispose {
     return (code: ran.code, out: clean(ran.out), err: clean(ran.err));
   }
 
-  /// Copies the kept token into Core's vault without exposing its value to a widget.
-  Future<void> handTokenToVault(String address, {CoreCredentials? core}) async {
+  /// Stores the token kept for [address] in Core's vault as the person's credential of [instance], for the account
+  /// the forge names, without exposing its value to a widget; under [id] where a record of the person's already
+  /// names it, else under one made of the login and host. Answers whether the forge confirmed the account.
+  Future<bool> handTokenToVault(
+    String address,
+    CredentialInstance instance, {
+    CoreCredentials? core,
+    String? id,
+  }) async {
     final host = forgeAddress(address);
+    // The token was kept for the forge at https://host/ alone: another port, scheme or host is another service.
+    if (instance.address != 'https://$host/' || instance.path.isNotEmpty) {
+      throw WorkspaceRefused(
+        'The machine names ${instance.where} for this repository, not https://$host/, which the kept token is '
+        'for. No token was sent.',
+      );
+    }
     final token = await _tokens.read(host);
     if (token == null || token.trim().isEmpty) {
       throw const WorkspaceRefused('No token is kept for this forge on this computer.');
     }
-    await (core ?? CoreCredentials()).putToken('git.token.$host', token);
+    final String login;
+    try {
+      login = (await _forgeFor(token, host).whoAmI()).login;
+    } on ForgeRefused catch (refused) {
+      throw WorkspaceRefused('The forge did not say whose the kept token is: ${refused.words}');
+    }
+    return (core ?? CoreCredentials()).declareToken(
+      id: id ?? credentialIdFor(instance, login: login),
+      instance: instance,
+      login: login,
+      token: token,
+    );
   }
 
   /// Removes [entry] here: its token out of the keychain. **Nothing at the forge is touched**: the
@@ -655,7 +681,7 @@ class ForgeConnection extends ChangeNotifier with QuietAfterDispose {
 @immutable
 class ListedForge {
   /// Constructor taking the forge's host and where it comes from.
-  const ListedForge({required this.address, this.entry, this.held = const <Connection>[]});
+  const ListedForge({required this.address, this.entry, this.held = const <CredentialRecord>[]});
 
   /// The forge's host, as a forge entry's address is written.
   final String address;
@@ -663,20 +689,21 @@ class ListedForge {
   /// The forge as it was set up in this window, or null where only a machine holds a credential for it.
   final ForgeEntry? entry;
 
-  /// What the machine declares for this forge's git, each by name, kind and source; never with a value.
-  final List<Connection> held;
+  /// The person's credentials the machine holds for this forge's git, each by id, kind and source; never with a
+  /// value.
+  final List<CredentialRecord> held;
 }
 
-/// The forges of [entries], each with what [held] - a machine's declared connections - names for its host's git,
-/// then one forge per host only the machine holds a credential for, in the order declared. A forge both set up here
-/// and declared there is one forge with both sources.
-List<ListedForge> listedForges(List<ForgeEntry> entries, List<Connection> held) {
-  final forGit = <(String, Connection)>[
+/// The forges of [entries], each with the person's credentials in [held] - a machine's records - that serve git at
+/// its host, then one forge per host only the machine holds a credential for, in the order recorded. A forge both
+/// set up here and recorded there is one forge with both sources.
+List<ListedForge> listedForges(List<ForgeEntry> entries, List<CredentialRecord> held) {
+  final forGit = <(String, CredentialRecord)>[
     for (final each in held)
-      if (each.purpose == 'git' || each.purpose == 'any')
-        if (_hostOfMatch(each.match) case final host?) (host, each),
+      if (each.serves('git') && each.holder.kind == 'PERSON')
+        if (hostOf(each.instance.address) case final host?) (host, each),
   ];
-  List<Connection> heldFor(String host) => [
+  List<CredentialRecord> heldFor(String host) => [
     for (final (at, each) in forGit)
       if (at == host) each,
   ];
@@ -692,17 +719,6 @@ List<ListedForge> listedForges(List<ForgeEntry> entries, List<Connection> held) 
     if (hosts.add(host)) listed.add(ListedForge(address: host, held: heldFor(host)));
   }
   return listed;
-}
-
-/// The host a declared connection's match names: an address prefix such as `https://github.com/acme/`,
-/// `git@github.com:acme/` or `github.com/acme`. Null where it names none.
-String? _hostOfMatch(String match) {
-  final said = match.trim();
-  if (said.isEmpty) return null;
-  final host = said.contains('://') || RegExp(r'^[^@/:]+@[^:/]+:').hasMatch(said)
-      ? hostOf(said)
-      : said.split('/').first.split('@').last.split(':').first.toLowerCase();
-  return host == null || host.isEmpty ? null : host;
 }
 
 /// The host a repository's address names, as a forge entry's address is written: `github.com` for

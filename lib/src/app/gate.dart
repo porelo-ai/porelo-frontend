@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_host/porelo_host.dart' show quoteForAShell;
 
+import 'credential_instances.dart';
 import 'diff.dart';
 import 'fleet_backend.dart';
 import 'hand_in.dart' show HandingIn;
@@ -817,13 +818,27 @@ class Gate extends ChangeNotifier {
     if (refusal == null || looking == null) return (forwarded: false, said: '');
     var kept = false;
     await _asking(() async {
-      await backend.credentialDeclare(
-        kind: 'SSH_KEY',
-        match: refusal.refused.address,
-        purpose: 'git',
+      final mapped = await instanceOf(backend, refusal.refused.address, function: 'push');
+      final instance = mapped.instance;
+      if (instance == null) {
+        problem = mapped.problem;
+        return;
+      }
+      final declared = await backend.credentialDeclare(
+        id: credentialIdFor(instance, prefix: 'push-key'),
+        instance: instance,
+        exception: const CredentialException(service: 'git', functions: <String>['push']),
+        kind: 'ssh-key',
         source: _source(key),
-        id: keyId(key),
+        location: keyId(key),
       );
+      // Kept only as the machine says it wrote it: a missing or unknown outcome is no record.
+      if (declared.outcome != 'READY' || !declared.recorded) {
+        problem = declared.detail.isNotEmpty
+            ? declared.detail
+            : 'The machine did not keep the key: ${declared.outcome.isEmpty ? 'it gave no outcome' : declared.outcome}.';
+        return;
+      }
       kept = true;
     });
     if (!kept) return (forwarded: false, said: problem ?? '');

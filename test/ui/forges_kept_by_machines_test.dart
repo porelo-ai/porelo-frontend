@@ -53,7 +53,7 @@ void main() {
   Future<void> show(
     WidgetTester tester, {
     required double width,
-    List<Connection> held = const <Connection>[],
+    List<CredentialRecord> held = const <CredentialRecord>[],
     List<String> watched = const ['a-machine-with-a-long-name', 'older', 'refused', 'silent', 'unasked'],
   }) async {
     tester.view
@@ -155,7 +155,7 @@ void main() {
 
   // Harm: a forge a machine declares a credential for and also keeps is listed twice and counted twice, or is called
   // set up here though only the machine holds it.
-  testWidgets('a forge listed only through a machine\'s declared connection and also kept shows once', (tester) async {
+  testWidgets('a forge listed only through a machine\'s declared credential and also kept shows once', (tester) async {
     machines = {
       'a-machine-with-a-long-name': _Keeps(const [ForgeInstance(host: 'github.com', adapter: 'github')]),
     };
@@ -164,11 +164,11 @@ void main() {
       width: 1280,
       watched: const ['a-machine-with-a-long-name'],
       held: const [
-        Connection(
-          id: 'git.token.github.com',
-          kind: 'TOKEN',
-          match: 'https://github.com/porelo-ai/',
-          purpose: 'git',
+        CredentialRecord(
+          id: 'token-github-com',
+          instance: CredentialInstance(adapter: 'github', address: 'https://github.com/', path: 'porelo-ai/'),
+          holder: CredentialHolder.person,
+          kind: 'token',
           source: 'VAULT',
           present: true,
         ),

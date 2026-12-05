@@ -1,28 +1,31 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:porelo_frontend/client.dart' show Connection;
+import 'package:porelo_frontend/client.dart'
+    show CredentialChecked, CredentialHolder, CredentialInstance, CredentialNeed, CredentialRecord;
 import 'package:porelo_frontend/src/app/declared_hand_on.dart' show HandOverStep;
 import 'package:porelo_frontend/src/app/host_token_sources.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart' show OrganizationRefused, hostFilesInTheWay;
 
-const _declared = Connection(
+import '../features/support/credentials.dart' show checkingAmong;
+
+const _declared = CredentialRecord(
   id: 'org-token',
-  kind: 'TOKEN',
-  match: 'https://forge.example.org/acme/',
-  purpose: 'git',
+  kind: 'token',
+  holder: CredentialHolder.person,
+  instance: CredentialInstance(adapter: 'github', address: 'https://forge.example.org/', path: 'acme/'),
   source: 'VAULT',
   present: true,
 );
 
 HostTokenSources _sources({
-  required Future<List<Connection>> Function() declarations,
+  required Future<List<CredentialRecord>> Function() declarations,
   Future<bool> Function(String address)? hasKept,
 }) => HostTokenSources(
   forge: 'GitHub',
   repository: 'https://forge.example.org/acme/porelo.git',
   address: 'forge.example.org',
-  declarations: declarations,
+  check: checkingAmong(declarations),
   hasKept: hasKept ?? (_) async => false,
   secrets: () => null,
 );
@@ -139,7 +142,7 @@ void main() {
   // or gives a token at once from a source the person did not see.
   test('the declared vault entry is given at once; with none found here, the page is the way', () async {
     final gave = <TokenSource>[];
-    HostTokenStep step(Future<List<Connection>> Function() declarations, {bool kept = false}) => HostTokenStep(
+    HostTokenStep step(Future<List<CredentialRecord>> Function() declarations, {bool kept = false}) => HostTokenStep(
       host: 'orchard',
       sources: _sources(declarations: declarations, hasKept: (_) async => kept),
       connect: () async {},
@@ -267,22 +270,61 @@ void main() {
     expect(answers[1].state, TokenSourceState.found);
   });
 
+  // Harm: the window picks a token by its own rule, and hands on one Porelo would not use for the organization.
+  test("Porelo is asked which token answers the repository's git, and its answer is taken", () async {
+    final asked = <CredentialNeed>[];
+    final sources = HostTokenSources(
+      forge: 'GitHub',
+      repository: 'https://forge.example.org/acme/porelo.git',
+      address: 'forge.example.org',
+      check: (need) async {
+        asked.add(need);
+        return const CredentialChecked(outcome: 'READY', record: _declared);
+      },
+      hasKept: (_) async => false,
+      secrets: () => null,
+    );
+    final declared = await sources.askDeclared();
+    expect(declared.declared?.id, 'org-token');
+    expect(
+      (asked.single.address, asked.single.service, asked.single.kind, asked.single.holder.kind),
+      ('https://forge.example.org/acme/porelo.git', 'git', 'token', 'PERSON'),
+    );
+  });
+
+  // Harm: a shut vault or an address no adapter covers reads as no token, and the person is sent to sign in.
+  for (final outcome in ['VAULT_LOCKED', 'INSTANCE_UNKNOWN', 'SOMETHING_NEW']) {
+    test('$outcome is said as not answered, with Porelo\'s words, never as no token', () async {
+      final sources = HostTokenSources(
+        forge: 'GitHub',
+        repository: 'https://forge.example.org/acme/porelo.git',
+        address: 'forge.example.org',
+        check: (_) async => CredentialChecked(outcome: outcome, detail: 'as Porelo says it'),
+        hasKept: (_) async => false,
+        secrets: () => null,
+      );
+      final declared = await sources.askDeclared();
+      expect(declared.state, TokenSourceState.failed);
+      expect(declared.words, allOf(contains(outcome), contains('as Porelo says it')));
+    });
+  }
+
   // Harm: an entry declared but absent reads as no declaration, and the person is not told which one to fill.
   test('an entry declared but not there is named as that', () async {
     final answers = await _sources(
       declarations: () async => [
-        const Connection(
+        const CredentialRecord(
           id: 'org-token',
-          kind: 'TOKEN',
-          match: 'https://forge.example.org/acme/',
-          purpose: 'git',
+          kind: 'token',
+          holder: CredentialHolder.person,
+          instance: CredentialInstance(adapter: 'github', address: 'https://forge.example.org/', path: 'acme/'),
           source: 'VAULT',
           present: false,
         ),
       ],
     ).ask();
     expect(answers[0].state, TokenSourceState.none);
-    expect(answers[0].words, contains('org-token is declared but not there'));
+    expect(answers[0].words, contains('org-token is recorded'));
   });
 
   // Harm: the kept token is looked up under the repository's address, where none is ever kept, or the declared entry is

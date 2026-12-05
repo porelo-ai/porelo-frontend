@@ -9,11 +9,11 @@ import '../support/remote.dart';
 Future<void> theMachineListsTheConnectionAsTheKeyItHas(WidgetTester tester, String match) async {
   final client = await PoreloClient.connect(Backend(socketPath: Machine.endpointFor(E2e.name), label: E2e.name));
   final store = await client.credentials();
-  final connection = store.connections.where((each) => each.match == match).firstOrNull;
-  expect(connection, isNotNull, reason: 'connections are ${store.connections.map((each) => each.match).toList()}');
-  expect(connection!.kind, 'SSH_KEY');
+  final connection = recordFor(store.records, match, 'ssh-key');
+  expect(connection, isNotNull, reason: 'credentials are ${store.records.map((each) => each.instance.where).toList()}');
+  expect(connection!.kind, 'ssh-key');
   expect(connection.source, 'FILE');
-  expect(connection.id, theKey, reason: 'the key picked, by its path on the machine');
+  expect(connection.location, theKey, reason: 'the key picked, by its path on the machine');
   expect(connection.present, isTrue, reason: 'it is there, so it is found');
   expect(connection.protected, isFalse, reason: 'where it lies is outside the vault');
 }

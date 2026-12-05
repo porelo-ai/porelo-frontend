@@ -717,35 +717,48 @@ class PoreloClient {
 
   /// Records a credential this machine may use. **No secret crosses this socket**: the answer says
   /// what to run on the machine to store the value.
+  ///
+  /// A value already somewhere ([source] `AGENT`, `FILE`, `ENVIRONMENT`, or a vault entry already present) is
+  /// recorded here; a value still to be stored records nothing and answers `MISSING_VALUE` with the command that
+  /// writes record and secret together, so an account the system refuses leaves nothing behind.
   Future<CredentialDeclared> credentialDeclare({
+    required String id,
+    required CredentialInstance instance,
+    CredentialException? exception,
+    CredentialHolder holder = CredentialHolder.person,
+    String? account,
     required String kind,
-    required String match,
-    String? id,
-    String? user,
-    String? purpose,
+    Map<String, String>? parameters,
     String? source,
+    String? location,
     String? fromFile,
     bool? dryRun,
   }) async => CredentialDeclared.from(
     await _call('CredentialDeclare', {
-      'id': ?id,
+      'id': id,
+      'instance': instance.toWire(),
+      'exception': ?exception?.toWire(),
+      'holder': holder.toWire(),
+      'account': ?account,
       'kind': kind,
-      'match': match,
-      'user': ?user,
-      'purpose': ?purpose,
+      'parameters': ?parameters,
       'source': ?source,
+      'location': ?location,
       'fromFile': ?fromFile,
       'dryRun': ?dryRun,
     }),
   );
 
-  /// Forgets a credential record. The secret stays where it is; the answer says what still holds it.
-  Future<CredentialForgotten> credentialForget(String match) async =>
-      CredentialForgotten.from(await _call('CredentialForget', {'match': match}));
+  /// Forgets the credential [id]. The secret stays where it is; the answer says what still holds it.
+  Future<CredentialForgotten> credentialForget(String id) async =>
+      CredentialForgotten.from(await _call('CredentialForget', {'id': id}));
 
-  /// Which credential [url] would use, and whether it would work, without touching the network.
-  Future<CredentialChecked> credentialCheck(String url, {String? purpose}) async =>
-      CredentialChecked.from(await _call('CredentialCheck', {'url': url, 'purpose': ?purpose}));
+  /// Which credential [need] would use, and whether it would work, without touching the network.
+  Future<CredentialChecked> credentialCheck(CredentialNeed need) async =>
+      CredentialChecked.from(await _call('CredentialCheck', {'need': need.toWire()}));
+
+  /// The adapters this machine has, each as its describe answered, with the instances its project files name.
+  Future<List<AdapterInfo>> adapters() async => AdapterInfo.allIn(await _call('Adapters', const <String, dynamic>{}));
 
   /// Records the one key of [host] a person confirmed, and only if the host still offers it.
   Future<HostKeyTrusted> trustHostKey(String host, String fingerprint) async =>

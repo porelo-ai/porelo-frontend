@@ -17,7 +17,7 @@ Future<void> addingAndForgettingStandOnlyInTheMenuOfTheConnections(WidgetTester 
   );
   await openTheConnectionsMenu(tester);
   expect(tester.widget<MenuItemButton>(connectionsMenuEntry('add-connection')).enabled, isTrue);
-  expect(tester.widget<MenuItemButton>(connectionsMenuEntry('forget ssh://github.com')).enabled, isTrue);
+  expect(tester.widget<MenuItemButton>(connectionsMenuEntry('forget key-github')).enabled, isTrue);
   await tester.sendKeyEvent(LogicalKeyboardKey.escape);
   await World.settle(tester);
 }

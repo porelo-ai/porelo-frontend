@@ -7,8 +7,8 @@ import '../support/remote.dart';
 /// Usage: I check the machine's own key for {'https://e2e.invalid/'} in the wizard
 Future<void> iCheckTheMachinesOwnKeyForInTheWizard(WidgetTester tester, String match) async {
   await openTheConnectionWizard(tester);
-  await tester.enterText(find.byKey(const Key('connection-match')), match);
-  await choose(tester, 'connection-kind', 'kind-SSH_KEY');
+  await enterTheInstance(tester, match);
+  await choose(tester, 'connection-kind', 'kind-ssh-key');
   await tester.tap(find.byKey(const Key('wizard-next')));
   await pumpUntilShown(tester, const Key('connection-way'));
   await choose(tester, 'connection-way', 'way-machine');

@@ -29,47 +29,248 @@ void main() {
     await daemon.stop();
   });
 
-  test('declaring a key in the vault answers the command that stores it, and what it reads', () async {
+  const github = CredentialInstance(adapter: 'github', address: 'https://github.com/');
+
+  test(
+    'declaring a token sends its instance, holder and kind and no match, and a value to store records nothing',
+    () async {
+      final seen = <Map<String, dynamic>>[];
+      daemon.method('CredentialDeclare', (parameters) {
+        seen.add(parameters);
+        return <String, dynamic>{
+          'record': <String, dynamic>{'id': 'token-gitlab', 'kind': 'token'},
+          'storeCommand': <String>['porelo', 'credentials', 'declare', '--id=token-gitlab'],
+          'outcome': 'MISSING_VALUE',
+        };
+      });
+      final client = await connect();
+
+      final declared = await client.credentialDeclare(
+        id: 'token-gitlab',
+        instance: const CredentialInstance(adapter: 'gitlab', address: 'https://gitlab.example/', path: 'acme/'),
+        kind: 'token',
+        account: 'ada',
+      );
+
+      final sent = seen.single;
+      expect(sent['instance'], <String, dynamic>{
+        'adapter': 'gitlab',
+        'address': 'https://gitlab.example/',
+        'path': 'acme/',
+      });
+      expect(sent['holder'], <String, dynamic>{'kind': 'PERSON'});
+      expect((sent['kind'], sent['id'], sent['account']), ('token', 'token-gitlab', 'ada'));
+      expect(sent.containsKey('match'), isFalse, reason: 'the old address prefix is gone from the wire');
+      expect(declared.record.id, 'token-gitlab');
+      expect(declared.outcome, 'MISSING_VALUE');
+      expect(declared.storeCommand, contains('--id=token-gitlab'));
+    },
+  );
+
+  test('declaring an ssh key in the vault answers the command that stores it, and a record only once it ran', () async {
     final client = await connect();
 
-    final declared = await client.credentialDeclare(kind: 'SSH_KEY', match: 'git@gitlab.example:acme/x.git');
+    const gitlab = CredentialInstance(adapter: 'github', address: 'https://gitlab.example/');
+    final declared = await client.credentialDeclare(id: 'key-example', instance: gitlab, kind: 'ssh-key');
 
-    expect(declared.connection.match, 'ssh://gitlab.example/acme/x.git', reason: 'normalized by the machine');
-    expect(declared.storeCommand, <String>['porelo', 'vault', 'put', 'git.ssh.gitlab.example']);
+    expect(declared.record.kind, 'ssh-key');
+    expect(declared.storeCommand, contains('--id=key-example'));
+    expect(declared.storeCommand, contains('--instance=github@https://gitlab.example/'));
     expect(declared.storeStdin, 'the private key file', reason: 'a key is a file, not a prompt');
-    expect(declared.replaced, isFalse);
+    expect(declared.recorded, isFalse);
+    expect((await client.credentials()).records.map((each) => each.id), isNot(contains('key-example')));
+
+    expect(machine.storeCommandRan('key-example'), isTrue);
+    final held = (await client.credentials()).records.firstWhere((each) => each.id == 'key-example');
+    expect((held.present, held.source), (true, 'VAULT'));
   });
 
-  test('declaring the same address and purpose again replaces it, and says so', () async {
+  test(
+    'Credentials reads each record with its instance, holder, account and whether the system confirmed it',
+    () async {
+      final client = await connect();
+
+      final record = (await client.credentials()).records.single;
+
+      expect(record.id, 'key-github-com');
+      expect(record.instance, github);
+      expect((record.holder.kind, record.kind, record.source), ('PERSON', 'ssh-key', 'VAULT'));
+      expect((record.account?.login, record.account?.id, record.confirmed), ('somebody', '1', true));
+      expect(record.exception, isNull, reason: 'none means every service of the instance');
+    },
+  );
+
+  test('declaring a value that is already there records it at once, and the same id again replaces it', () async {
     final client = await connect();
-    await client.credentialDeclare(kind: 'TOKEN', match: 'https://gitlab.example/acme/');
 
-    final again = await client.credentialDeclare(kind: 'TOKEN', match: 'https://gitlab.example/acme/');
+    final first = await client.credentialDeclare(
+      id: 'token-gitlab',
+      instance: const CredentialInstance(adapter: 'github', address: 'https://gitlab.example/'),
+      kind: 'token',
+      source: 'FILE',
+      location: '/home/somebody/token',
+    );
+    final again = await client.credentialDeclare(
+      id: 'token-gitlab',
+      instance: const CredentialInstance(adapter: 'github', address: 'https://gitlab.example/'),
+      kind: 'token',
+      source: 'FILE',
+      location: '/home/somebody/token',
+    );
 
+    expect((first.recorded, first.replaced, first.outcome), (true, false, 'READY'));
     expect(again.replaced, isTrue);
-    expect(again.storeStdin, isEmpty, reason: 'a token is asked for at the prompt');
+    final held = (await client.credentials()).records.firstWhere((each) => each.id == 'token-gitlab');
+    expect(held.location, '/home/somebody/token');
   });
 
-  test('connections are listed with the store shut, and forgetting says what still holds the value', () async {
+  test('an id that is no id and an adapter the machine lacks are refused in its words, nothing recorded', () async {
     final client = await connect();
-    await client.credentialDeclare(kind: 'TOKEN', match: 'https://gitlab.example/acme/');
 
-    final store = await client.credentials();
-    expect(store.connections.map((each) => each.match), contains('https://gitlab.example/acme/'));
+    final bad = await client.credentialDeclare(id: 'Bad.Id', instance: github, kind: 'token', source: 'FILE');
+    final unknown = await client.credentialDeclare(
+      id: 'token-x',
+      instance: const CredentialInstance(adapter: 'nowhere', address: 'https://x.example/'),
+      kind: 'token',
+      source: 'FILE',
+    );
 
-    final forgotten = await client.credentialForget('https://gitlab.example/acme/');
+    expect((bad.outcome, bad.recorded), ('ID_INVALID', false));
+    expect((unknown.outcome, unknown.recorded), ('ADAPTER_UNKNOWN', false));
+    expect((await client.credentials()).records, hasLength(1));
+  });
+
+  test('forgetting sends the id and says what still holds the value', () async {
+    final seen = <Map<String, dynamic>>[];
+    daemon.method('CredentialForget', (parameters) {
+      seen.add(parameters);
+      return <String, dynamic>{'forgotten': true, 'leftBehind': 'the vault entry credential/token-gitlab'};
+    });
+    final client = await connect();
+
+    final forgotten = await client.credentialForget('token-gitlab');
+
+    expect(seen.single, <String, dynamic>{'id': 'token-gitlab'});
     expect(forgotten.forgotten, isTrue);
-    expect(forgotten.leftBehind, contains('git.token.gitlab.example'));
+    expect(forgotten.leftBehind, contains('token-gitlab'));
   });
 
-  test('a check answers without following: a local path needs nothing, an unknown host has nothing', () async {
+  test('a check sends a need and reads the instance and the credentials that collide', () async {
+    final seen = <Map<String, dynamic>>[];
+    daemon.method('CredentialCheck', (parameters) {
+      seen.add(parameters);
+      return <String, dynamic>{
+        'outcome': 'COLLIDES',
+        'instance': <String, dynamic>{'adapter': 'github', 'address': 'https://github.com/'},
+        'collidesWith': <String>['token-a', 'token-b'],
+        'detail': 'token-a and token-b answer equally',
+      };
+    });
     final client = await connect();
 
-    expect((await client.credentialCheck('/home/somebody/repo')).outcome, 'NOT_NEEDED');
-    expect((await client.credentialCheck('git@nowhere.example:a/b.git')).outcome, 'NO_CREDENTIAL');
-    final github = await client.credentialCheck('git@github.com:porelo-ai/porelo-project.git');
-    expect(github.connection.id, 'git.ssh.github.com', reason: 'the longest match it has');
+    final checked = await client.credentialCheck(
+      CredentialNeed(address: 'git@github.com:acme/api.git', service: 'git', function: 'push', kind: 'token'),
+    );
+
+    expect(seen.single['need'], <String, dynamic>{
+      'address': 'git@github.com:acme/api.git',
+      'service': 'git',
+      'function': 'push',
+      'holder': <String, dynamic>{'kind': 'PERSON'},
+      'kind': 'token',
+    });
+    expect(seen.single.containsKey('url'), isFalse, reason: 'the old address question is gone from the wire');
+    expect(checked.outcome, 'COLLIDES');
+    expect(checked.instance, github);
+    expect(checked.collidesWith, <String>['token-a', 'token-b']);
+    expect(checked.record, isNull, reason: 'two answer, so none is named');
   });
+
+  test(
+    'the mock check maps an address to its instance: a local path needs nothing, an unknown host has no instance',
+    () async {
+      final client = await connect();
+
+      final local = CredentialNeed(address: '/home/somebody/repo', service: 'git');
+      expect((await client.credentialCheck(local)).outcome, 'NOT_NEEDED');
+      final nowhere = CredentialNeed(address: 'git@nowhere.example:a/b.git', service: 'git');
+      expect((await client.credentialCheck(nowhere)).outcome, 'INSTANCE_UNKNOWN');
+      final known = CredentialNeed(address: 'https://github.com/porelo-ai/porelo-project.git', service: 'git');
+      final any = await client.credentialCheck(known);
+      expect(any.instance?.adapter, 'github');
+      expect((any.outcome, any.record?.id), ('READY', 'key-github-com'), reason: 'an ssh key also serves git');
+      final token = await client.credentialCheck(
+        CredentialNeed(address: 'https://github.com/porelo-ai/porelo-project.git', service: 'git', kind: 'token'),
+      );
+      expect(token.outcome, 'NO_CREDENTIAL', reason: 'the only record is an ssh key, which is no token');
+    },
+  );
+
+  test('Adapters reads each adapter with its services, the instances its projects name and their sign-in', () async {
+    daemon.method(
+      'Adapters',
+      (_) => <String, dynamic>{
+        'adapters': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'adapter': 'github',
+            'builtIn': false,
+            'services': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'name': 'review',
+                'contract': 'Review',
+                'version': 2,
+                'functions': <String>['read', 'sign-in'],
+                'credentialKinds': <String>['token'],
+              },
+            ],
+            'gitAddresses': <String>['https://github.com/'],
+            'instances': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'service': 'review',
+                'address': 'https://github.com/',
+                'projects': <String>['a-project'],
+                'signIn': 'NO_CLIENT_ID',
+              },
+            ],
+          },
+          <String, dynamic>{'adapter': 'broken', 'refused': 'its describe printed nothing'},
+        ],
+      },
+    );
+    final client = await connect();
+
+    final adapters = await client.adapters();
+
+    final first = adapters.first;
+    expect((first.adapter, first.builtIn, first.refused), ('github', false, ''));
+    expect(first.service('review')?.credentialKinds, <String>['token']);
+    expect(first.servesSignIn, isTrue);
+    expect(first.instances.single.signIn, 'NO_CLIENT_ID');
+    expect(first.instances.single.projects, <String>['a-project']);
+    expect(adapters.last.refused, 'its describe printed nothing', reason: 'a refused adapter is kept with its reason');
+  });
+
+  test(
+    'the mock refuses a declaration that carries a match, as the daemon refuses a member it does not know',
+    () async {
+      final connection = await VarlinkConnection.open(daemon.socketPath);
+
+      await expectLater(
+        connection.call('org.fuin.porelo.Tasks1.CredentialDeclare', <String, dynamic>{
+          'id': 'token-old',
+          'instance': <String, dynamic>{'adapter': 'github', 'address': 'https://github.com/'},
+          'kind': 'token',
+          'match': 'https://github.com/',
+        }),
+        throwsA(
+          isA<VarlinkException>()
+              .having((each) => each.name, 'name', 'org.varlink.service.InvalidParameter')
+              .having((each) => each.parameters['parameter'], 'parameter', 'match'),
+        ),
+      );
+      await connection.close();
+    },
+  );
 
   test('the keys a machine has are described, never read out, each saying what stands in its way', () async {
     final client = await connect();

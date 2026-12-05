@@ -23,6 +23,12 @@ class _Window implements MachineWindow {
   final asked = <String>[];
   bool there = true;
 
+  /// What each terminal's program exits with.
+  int? exitCode = 0;
+
+  /// The terminals whose login reply was forwarded to the machine.
+  final forwarded = <String>[];
+
   /// How many more times it answers that it is still there before it goes, where set.
   int? goesAfter;
 
@@ -45,14 +51,17 @@ class _Window implements MachineWindow {
   void say(String words, Machine machine) => asked.add('say $words');
 
   @override
-  Future<void> inATerminal(
+  Future<int?> inATerminal(
     Machine machine, {
     required String title,
     required String explanation,
     required List<String> command,
+    bool forwardsALoginReply = false,
   }) async {
     asked.add('terminal $title: ${command.join(' ')}');
+    if (forwardsALoginReply) forwarded.add(command.join(' '));
     onTerminal?.call();
+    return exitCode;
   }
 }
 
@@ -192,6 +201,8 @@ const _tunnelled = Machine(
 bool _listed(Machines machines, Machine machine) => machines.all.any((each) => each.name == machine.name);
 
 const _privateKey = '-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----';
+
+const _forge = CredentialInstance(adapter: 'github', address: 'https://forge.example.test/');
 
 void main() {
   group('forgetting a machine', () {
@@ -385,10 +396,10 @@ void main() {
       return (o, o.machines.watching(o.machines.current)!, tools);
     }
 
-    NewConnection asked(Storing storing, {String kind = 'TOKEN', String? key}) => NewConnection(
+    NewCredential asked(Storing storing, {String kind = 'token', String? key}) => NewCredential(
+      id: 'cred-forge-example-test',
+      instance: _forge,
       kind: kind,
-      match: 'forge.example.test',
-      purpose: 'git',
       source: 'VAULT',
       storing: storing,
       key: key,
@@ -408,7 +419,7 @@ void main() {
         },
       );
 
-      expect(o.backend.dryRuns.single.match, 'forge.example.test');
+      expect(o.backend.dryRuns.single.instance, _forge);
       expect(o.backend.declared, isEmpty);
     });
 
@@ -428,6 +439,69 @@ void main() {
       expect(o.window.asked, isEmpty);
     });
 
+    // Harm: a sign-in declares a record before the forge granted anything, or its browser cannot answer the machine.
+    test(
+      'a sign-in runs at the machine with its reply forwarded, declares nothing itself, and names what it stored',
+      () async {
+        final (o, fleet, tools) = await openTools();
+        o.window.onTerminal = () => o.backend.theRecords = [
+          const CredentialRecord(
+            id: 'cred-forge-example-test',
+            instance: _forge,
+            holder: CredentialHolder.person,
+            account: CredentialAccount(login: 'ada'),
+            kind: 'token',
+            source: 'VAULT',
+            present: true,
+          ),
+        ];
+
+        await o.actions.addAConnection(
+          o.machines.current,
+          fleet: fleet,
+          tools: tools,
+          stillWatching: () => true,
+          ask: (_) async => asked(Storing.signIn),
+        );
+
+        expect(o.backend.declared, isEmpty);
+        expect(
+          o.window.forwarded.single,
+          endsWith(
+            'porelo credentials sign-in --instance=github@https://forge.example.test/ --id=cred-forge-example-test',
+          ),
+        );
+        expect(fleet.status, allOf(contains('Stored cred-forge-example-test'), contains('ada')));
+      },
+    );
+
+    // Harm: a sign-in that failed is reported as stored, naming a credential that was there before.
+    test('a sign-in that exits non-zero says nothing was stored, whatever the machine already held', () async {
+      final (o, fleet, tools) = await openTools();
+      o.backend.theRecords = [
+        const CredentialRecord(
+          id: 'cred-forge-example-test',
+          instance: _forge,
+          holder: CredentialHolder.person,
+          kind: 'token',
+          source: 'VAULT',
+          present: true,
+        ),
+      ];
+      o.window.exitCode = 1;
+
+      await o.actions.addAConnection(
+        o.machines.current,
+        fleet: fleet,
+        tools: tools,
+        stillWatching: () => true,
+        ask: (_) async => asked(Storing.signIn),
+      );
+
+      expect(fleet.status, contains('ended without a credential'));
+      expect(fleet.status, isNot(contains('Stored')));
+    });
+
     test('a value typed in a terminal is stored there by the declared command, then read again', () async {
       final (o, fleet, tools) = await openTools();
 
@@ -439,9 +513,9 @@ void main() {
         ask: (_) async => asked(Storing.inATerminal),
       );
 
-      expect(o.backend.declared.single.match, 'forge.example.test');
-      expect(o.window.asked.single, startsWith('terminal Store forge.example.test on '));
-      expect(o.window.asked.single, contains('porelo vault'));
+      expect(o.backend.declared.single.instance, _forge);
+      expect(o.window.asked.single, startsWith('terminal Store cred-forge-example-test on '));
+      expect(o.window.asked.single, contains('porelo credentials declare --id=cred-forge-example-test'));
     });
 
     test('a value declared to need nothing stored opens nothing', () async {
@@ -469,7 +543,7 @@ void main() {
         fleet: fleet,
         tools: tools,
         stillWatching: () => true,
-        ask: (_) async => asked(Storing.sendTheKey, kind: 'SSH_KEY', key: 'ssh-ed25519 AAAA person@here'),
+        ask: (_) async => asked(Storing.sendTheKey, kind: 'ssh-key', key: 'ssh-ed25519 AAAA person@here'),
       );
 
       expect(o.setup.stored, isEmpty);
@@ -484,17 +558,17 @@ void main() {
         fleet: fleet,
         tools: tools,
         stillWatching: () => true,
-        ask: (_) async => asked(Storing.sendTheKey, kind: 'SSH_KEY', key: _privateKey),
+        ask: (_) async => asked(Storing.sendTheKey, kind: 'ssh-key', key: _privateKey),
       );
 
       expect(o.setup.stored.single.$2, '$_privateKey\n');
       expect(o.setup.stored.single.$1, contains('porelo'));
-      expect(fleet.status, 'The key for forge.example.test is stored on ${o.machines.current.name}.');
+      expect(fleet.status, 'The key cred-forge-example-test is stored on ${o.machines.current.name}.');
     });
 
     test('a key the machine would not store is said, and answered', () async {
       final (o, fleet, tools) = await openTools(storeFails: 'vault is shut');
-      await tools.connections.declare(fleet.backend, kind: 'SSH_KEY', match: 'forge.example.test');
+      await tools.connections.declare(fleet.backend, asked(Storing.sendTheKey, kind: 'ssh-key'));
 
       final why = await o.actions.sendAKey(
         o.machines.current,
@@ -510,7 +584,7 @@ void main() {
 
     test('a key file that cannot be read is answered before anything is sent', () async {
       final (o, fleet, tools) = await openTools();
-      await tools.connections.declare(fleet.backend, kind: 'SSH_KEY', match: 'forge.example.test');
+      await tools.connections.declare(fleet.backend, asked(Storing.sendTheKey, kind: 'ssh-key'));
 
       final why = await o.actions.sendAKey(
         o.machines.current,

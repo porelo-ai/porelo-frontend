@@ -1,10 +1,9 @@
 import 'package:flutter/foundation.dart';
-import 'package:porelo_frontend/client.dart' show Connection;
+import 'package:porelo_frontend/client.dart' show CredentialChecked, CredentialNeed, CredentialRecord;
 
 import 'package:porelo_host/porelo_host.dart' show CentralToken;
 
 import 'declared_hand_on.dart' show HandOverStep;
-import 'host_token.dart' show declaredOrganizationToken;
 import 'organization_source.dart' show OrganizationRefused, hostFilesInTheWay;
 import 'quiet_after_dispose.dart';
 
@@ -61,8 +60,8 @@ class TokenSourceAnswer {
   /// What it answered, in the person's words.
   final String words;
 
-  /// The declared entry, where [source] is [TokenSource.declared] and it was found.
-  final Connection? declared;
+  /// The person's token the vault holds, where [source] is [TokenSource.declared] and it was found.
+  final CredentialRecord? declared;
 
   /// The secrets source, where [source] is [TokenSource.secretsFile] and it was found.
   final CentralToken? secrets;
@@ -89,14 +88,14 @@ class DeclarationsUnread implements Exception {
 
 /// Asks every source of a forge token for a host, in order, and says what each answered.
 class HostTokenSources {
-  /// Asks [declarations] for this computer's vault entries matching [repository] (throwing [DeclarationsUnread] where
+  /// Asks [check] which of this computer's credentials answers [repository]'s git (throwing [DeclarationsUnread] where
   /// it cannot say), [hasKept] whether a token is kept for the forge at [address], and [secrets] for the secrets file
   /// or variable.
   HostTokenSources({
     required this.forge,
     required this.repository,
     required this.address,
-    required this.declarations,
+    required this.check,
     required this.hasKept,
     required this.secrets,
   });
@@ -110,8 +109,8 @@ class HostTokenSources {
   /// The organization's forge address, which a kept token is kept under; null where none can be kept for it.
   final String? address;
 
-  /// This computer's vault entries.
-  final Future<List<Connection>> Function() declarations;
+  /// What this computer's Porelo answers for a need: which credential would serve it, as Porelo alone chooses.
+  final Future<CredentialChecked> Function(CredentialNeed need) check;
 
   /// Whether a token is kept for an address.
   final Future<bool> Function(String address) hasKept;
@@ -141,24 +140,42 @@ class HostTokenSources {
       );
     }
     try {
-      final held = await declarations();
-      if (declaredOrganizationToken(organization, held) case final found?) {
-        return TokenSourceAnswer(
+      // A host's setup reads and copies the repository: the person's token for its git, whole.
+      final checked = await check(CredentialNeed(address: organization, service: 'git', kind: 'token'));
+      final record = checked.record;
+      final said = checked.detail.isEmpty ? '' : ' ${checked.detail}';
+      return switch (checked.outcome) {
+        'READY' when record != null => TokenSourceAnswer(
           TokenSource.declared,
           TokenSourceState.found,
-          'It declares ${found.id} for ${found.match}. Porelo hands it on itself; this window never reads it.',
-          declared: found,
-        );
-      }
-      final absent = held.where((each) => each.kind == 'TOKEN' && !each.present).map((each) => each.id).toList();
-      return TokenSourceAnswer(
-        TokenSource.declared,
-        TokenSourceState.none,
-        absent.isEmpty
-            ? 'It declares no token for $organization.'
-            : 'It declares no token for $organization that is there now; ${absent.join(', ')} '
-                  '${absent.length == 1 ? 'is' : 'are'} declared but not there.',
-      );
+          'It holds your token ${record.id} for ${record.instance.where}. Porelo hands it on itself; this window '
+          'never reads it.',
+          declared: record,
+        ),
+        'COLLIDES' => TokenSourceAnswer(
+          TokenSource.declared,
+          TokenSourceState.none,
+          'It holds tokens that answer for $organization equally: ${checked.collidesWith.join(' and ')}. Porelo '
+          'refuses to choose; forget one of them.',
+        ),
+        'NO_CREDENTIAL' => TokenSourceAnswer(
+          TokenSource.declared,
+          TokenSourceState.none,
+          'It holds no token of yours for $organization.',
+        ),
+        'MISSING_VALUE' || 'EXPIRED' || 'FIELDS_CHANGED' when record != null => TokenSourceAnswer(
+          TokenSource.declared,
+          TokenSourceState.none,
+          'It holds no token of yours for $organization that works now: ${record.id} is recorded, and Porelo says '
+          '${checked.outcome}.$said',
+        ),
+        // Anything else is no answer about the token: a shut vault, an address no adapter covers, a new outcome.
+        _ => TokenSourceAnswer(
+          TokenSource.declared,
+          TokenSourceState.failed,
+          "This computer's Porelo cannot say which token answers for $organization (${checked.outcome}).$said",
+        ),
+      };
     } on DeclarationsUnread catch (unread) {
       return TokenSourceAnswer(TokenSource.declared, TokenSourceState.failed, unread.words);
     } on Exception catch (error) {

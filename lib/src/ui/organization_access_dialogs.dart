@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../app/host_token_sources.dart' show DeclarationsUnread;
+import '../app/connections.dart' show onTheMachine;
 import '../app/core_credentials.dart';
 import '../app/desk.dart';
 import '../app/device_key.dart';
@@ -14,6 +15,7 @@ import '../app/vault.dart';
 import '../app/token_hand_on.dart';
 
 import '../app/vault_unlock.dart';
+import 'forges_page.dart' show askSignInOrPaste;
 import 'forges_view.dart';
 import 'tokens.dart';
 import 'unlock_terminal.dart';
@@ -168,7 +170,14 @@ Future<void> prepareOrganizationForge(
   DeviceKeyStore? deviceKeys,
   CoreCredentials? core,
 }) async {
-  await TokenHandOns(localBackend: localBackend, deviceKeys: deviceKeys, core: core).prepareOrganizationForge(
+  await TokenHandOns(
+    localBackend: localBackend,
+    deviceKeys: deviceKeys,
+    core: core,
+    signIn: (machine, command, {required askFirst}) =>
+        _signInHere(context, machine, command, askFirst: askFirst, open: open),
+    said: (words) => _sayAfter(context, words),
+  ).prepareOrganizationForge(
     repository,
     forges,
     stillHere: () => context.mounted,
@@ -176,12 +185,11 @@ Future<void> prepareOrganizationForge(
       context: context,
       builder: (_) => _OrganizationVaultDialog(vault: vault, backend: backend, machine: machine, open: open),
     ),
-    confirmDeclaration: (words, name) => _confirmVaultDeclaration(context, words, name),
     askForToken: (address) => askForForgeToken(context, address, open: open),
   );
 }
 
-/// Puts a block's forge token into this computer's vault, following its existing declaration.
+/// Puts a block's forge token into this computer's vault, as the person's credential of the forge's instance.
 Future<void> prepareForgeForBlock(
   BuildContext context,
   String origin,
@@ -191,7 +199,14 @@ Future<void> prepareForgeForBlock(
   DeviceKeyStore? deviceKeys,
   CoreCredentials? core,
 }) async {
-  await TokenHandOns(localBackend: localBackend, deviceKeys: deviceKeys, core: core).prepareForgeForBlock(
+  await TokenHandOns(
+    localBackend: localBackend,
+    deviceKeys: deviceKeys,
+    core: core,
+    signIn: (machine, command, {required askFirst}) =>
+        _signInHere(context, machine, command, askFirst: askFirst, open: open),
+    said: (words) => _sayAfter(context, words),
+  ).prepareForgeForBlock(
     origin,
     forges,
     stillHere: () => context.mounted,
@@ -199,36 +214,65 @@ Future<void> prepareForgeForBlock(
       context: context,
       builder: (_) => _OrganizationVaultDialog(vault: vault, backend: backend, machine: machine, open: open),
     ),
-    confirmDeclaration: (words, name) => _confirmVaultDeclaration(context, words, name),
     askForToken: (address) => askForForgeToken(context, address, open: open),
   );
 }
 
-Future<bool?> _confirmVaultDeclaration(BuildContext context, String words, String name) => showDialog<bool>(
-  context: context,
-  builder: (dialog) => AlertDialog(
-    title: const Text('The forge token is not there'),
-    content: Text(
-      '$words\n\nOr take it from the vault: the entry then says the vault entry $name, and Porelo asks '
-      'for the token if the vault does not hold it yet.',
-    ),
-    actions: [
-      TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
-      FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Take it from the vault')),
-    ],
-  ),
-);
+/// Shows [words] where the window shows what happened, while [context] is still there.
+void _sayAfter(BuildContext context, String words) {
+  if (context.mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(words)));
+}
 
-/// Reads what this computer's Porelo-Vault declares, asked by `Credentials` alone; throws [DeclarationsUnread] with why
-/// where it cannot be asked, so that a daemon not answering is never read as a vault without a token.
-Future<List<Connection>> readThisComputersDeclarations({FleetBackend? localBackend}) async {
+/// Runs a forge's sign-in on this computer's Porelo in a terminal, answering whether it ended well: the forge's
+/// address and code show there, and what it grants goes to the vault, never through this window. With [askFirst] the
+/// person may choose to paste a token instead, answered as null.
+Future<bool?> _signInHere(
+  BuildContext context,
+  Machine machine,
+  List<String> command, {
+  required bool askFirst,
+  OpenTerminal? open,
+}) async {
+  if (!context.mounted) return false;
+  if (askFirst) {
+    final choice = await askSignInOrPaste(context, 'the forge');
+    if (choice != true || !context.mounted) return choice == null ? false : null;
+  }
+  // Through the account's login shell, as every command this window runs here, so it meets the account's own porelo.
+  final run = onTheMachine(machine, command, terminal: true);
+  if (run == null) return false;
+  final end = await runInATerminal(
+    context,
+    title: 'Sign in to the forge',
+    explanation:
+        'Follow the address the terminal shows and confirm there, in your browser. Porelo stores what the forge '
+        'grants in this computer’s vault; no token is typed, and none passes through this program.',
+    machine: machine,
+    command: run,
+    open: open,
+    forwardsALoginReply: true,
+  );
+  return end.code == 0;
+}
+
+/// Reads the credentials this computer's Porelo-Vault holds, asked by `Credentials` alone; throws [DeclarationsUnread]
+/// with why where it cannot be asked, so that a daemon not answering is never read as a vault without a token.
+Future<List<CredentialRecord>> readThisComputersDeclarations({FleetBackend? localBackend}) =>
+    _askThisComputer((backend) async => (await backend.credentials()).records, localBackend: localBackend);
+
+/// Asks this computer's Porelo which credential would serve [need], as `CredentialCheck` answers; throws
+/// [DeclarationsUnread] with why where it cannot be asked.
+Future<CredentialChecked> checkThisComputersNeed(CredentialNeed need, {FleetBackend? localBackend}) =>
+    _askThisComputer((backend) => backend.credentialCheck(need), localBackend: localBackend);
+
+Future<T> _askThisComputer<T>(Future<T> Function(FleetBackend backend) ask, {FleetBackend? localBackend}) async {
   final machine = desk.isWindows
       ? Machine.local()
       : Machine(name: 'this machine', socketPath: Backend.local().socketPath);
   final backend = localBackend ?? PoreloBackend(Machines.backendFor(machine), machine: machine.name);
   try {
     await backend.open();
-    return (await backend.credentials()).connections;
+    return await ask(backend);
   } on VarlinkDisconnected catch (lost) {
     throw DeclarationsUnread("This computer's Porelo (porelod) did not answer: ${lost.message}");
   } on VarlinkException catch (refused) {
