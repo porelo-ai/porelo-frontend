@@ -99,7 +99,21 @@ class EmergencyStopDialog extends StatelessWidget {
                       color: scheme.errorContainer,
                       borderRadius: BorderRadius.circular(Radii.small),
                     ),
-                    child: Text(stopping.problem!, key: const Key('stop-problem')),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(stopping.problem!, key: const Key('stop-problem')),
+                        // The stop needs no preview: it stops whatever runs there, which nobody could say beforehand.
+                        if (stopping.previewFailed) ...<Widget>[
+                          const SizedBox(height: Space.small),
+                          const Text(
+                            'What would stop is not known. Stop everything still stops every piece of work that runs '
+                            'there; nothing is removed.',
+                            key: Key('stop-unknown'),
+                          ),
+                        ],
+                      ],
+                    ),
                   )
                 else if (done != null) ...<Widget>[
                   Text(stopping.words, key: const Key('stop-result'), style: Theme.of(context).textTheme.titleSmall),
@@ -198,7 +212,7 @@ class EmergencyStopDialog extends StatelessWidget {
           ),
         ),
         actions: <Widget>[
-          if (done != null || stopping.problem != null)
+          if (done != null || stopping.unsupported)
             FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Right'))
           else ...<Widget>[
             // The default, and the primary button: a stray Return leaves rather than stops a
@@ -211,7 +225,7 @@ class EmergencyStopDialog extends StatelessWidget {
             ),
             TextButton(
               key: const Key('stop-it-all'),
-              onPressed: stopping.busy ? null : onStopEverything,
+              onPressed: stopping.canStop ? onStopEverything : null,
               style: TextButton.styleFrom(foregroundColor: scheme.error),
               child: const Text('Stop everything'),
             ),

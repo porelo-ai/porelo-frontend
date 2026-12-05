@@ -137,6 +137,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Where a machine's emergency stop cannot say beforehand what it would stop, because the machine refused or contact was lost, the dialog says that what would stop is not known and still offers Stop everything, with Leave it running as the default. A stop that failed can be pressed again in the same dialog, and a preview that answers after the stop changes nothing. A machine without the call says so and offers no stop.
 - A joined homeserver whose forward resets the connection while the window tries it counts as not answering and is raised again; the reset no longer escapes the window's periodic look as an error.
 - Work whose agent has ended reads as done, not "running" or "Running for …", also while its container is still up. A task started again no longer shows its previous run's end or last answer, and reads as running.
 - On Windows, a server's identity is read over the key its record pins, also where this computer has no ssh configuration folder. Wherever ssh must ignore the person's configuration, it is given an empty configuration file of its own, since Windows has no `/dev/null`.

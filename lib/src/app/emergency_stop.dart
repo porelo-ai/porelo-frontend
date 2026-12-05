@@ -27,6 +27,18 @@ class EmergencyStop extends ChangeNotifier {
   /// Why it could not be done, in words.
   String? problem;
 
+  /// Whether the last question was the preview and it failed: what would stop is not known, and the stop stays open.
+  bool previewFailed = false;
+
+  /// Whether the machine lacks the call: nothing here can stop it.
+  bool unsupported = false;
+
+  /// Whether the stop can be pressed: not while the machine is asked, not after its answer, not where it lacks the call.
+  bool get canStop => !busy && done == null && !unsupported;
+
+  /// Counts the stops asked for and the times it was put away, so a preview that answers after either changes nothing.
+  int _stops = 0;
+
   /// Whether anything is on screen about it.
   bool get open => preview != null || done != null || problem != null;
 
@@ -39,14 +51,17 @@ class EmergencyStop extends ChangeNotifier {
   /// the thing they agree to.
   Future<void> consider(FleetBackend backend) async {
     done = null;
-    await _asking(() async {
-      preview = await backend.panic(dryRun: true);
+    final stopsBefore = _stops;
+    await _asking(preview: true, stopsBefore: stopsBefore, () async {
+      final answer = await backend.panic(dryRun: true);
+      if (_stops == stopsBefore) preview = answer;
     });
   }
 
   /// Stops everything.
   Future<void> stopEverything(FleetBackend backend) async {
-    await _asking(() async {
+    _stops++;
+    await _asking(preview: false, stopsBefore: _stops, () async {
       done = await backend.panic();
       preview = null;
     });
@@ -54,9 +69,13 @@ class EmergencyStop extends ChangeNotifier {
 
   /// Puts what is on screen away.
   void letItBe() {
+    _stops++;
+    busy = false;
     preview = null;
     done = null;
     problem = null;
+    previewFailed = false;
+    unsupported = false;
     notifyListeners();
   }
 
@@ -83,24 +102,39 @@ class EmergencyStop extends ChangeNotifier {
     'Anything that was waiting at the gate is still waiting there.',
   ];
 
-  Future<void> _asking(Future<void> Function() ask) async {
+  /// Asks the machine; [preview] says which question it is, and a failure of one asked before a later stop is dropped.
+  Future<void> _asking(Future<void> Function() ask, {required bool preview, required int stopsBefore}) async {
     busy = true;
     problem = null;
+    previewFailed = false;
+    unsupported = false;
     notifyListeners();
+    String? failed;
+    var lacks = false;
     try {
       await ask();
     } on VarlinkException catch (refusal) {
-      problem = 'Refused: ${refusal.simpleName}.';
+      failed = 'Refused: ${refusal.simpleName}.';
     } on VarlinkDisconnected catch (ex) {
-      problem =
-          'Lost contact with the machine: ${ex.message}. '
-          'Nothing was stopped, and work is still running.';
+      failed = preview
+          ? 'Lost contact with the machine: ${ex.message}. Nothing was asked to stop.'
+          : 'Lost contact with the machine: ${ex.message}. Nothing was stopped, and work is still running.';
     } on FeatureNotSupported catch (ex) {
       // A backend older than `Panic`. Saying so beats a button that quietly does nothing at the
       // one moment somebody needs it to do everything.
-      problem = '$ex';
+      lacks = true;
+      failed = '$ex';
     } finally {
-      busy = false;
+      // A preview's answer after a stop was asked, or after it was put away, changes nothing: the stop still out
+      // keeps it waiting, and what the stop said stands.
+      if (_stops == stopsBefore) {
+        if (failed != null) {
+          problem = failed;
+          unsupported = lacks;
+          previewFailed = preview && !lacks;
+        }
+        busy = false;
+      }
       // A dialog put away while a slow machine was still answering has already disposed this.
       if (!_disposed) notifyListeners();
     }
