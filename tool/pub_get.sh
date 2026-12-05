@@ -20,6 +20,7 @@ get() { # <what> <command>...
 }
 
 pinned_retry --attempt 300 "the git pins" bash tool/fetch_pinned_git.sh
+pinned_retry --attempt 300 "the machine list's schema" bash tool/fetch_machine_schema.sh
 get "the interface's dependencies" flutter pub get
 get "porelo-host's dependencies" dart pub get --directory=packages/porelo_host
 get "the mock's dependencies" dart pub get --directory=packages/porelo_mock

@@ -647,6 +647,12 @@ The interface keeps its machines in `frontend.json` (`$XDG_CONFIG_HOME/porelo/` 
 `porelo-intellij` reads the same file, so a new kind of entry is a contract between the two
 repositories, changed only after agreement in both.
 
+The contract is the versioned schema `machines-1.schema.json` and its cases file `machines-1-cases.json`, which the
+daemon's repository publishes in `wire`. `tool/pins/machines-schema` pins both by address and sha256,
+`tool/fetch_machine_schema.sh` fetches them into `build/machines-schema/`, and `test/app/machine_list_contract_test.dart`
+holds what the window stores and reads to them. `machines` stays the bare array; `machinesVersion` beside it is absent
+for version 1, and the window does not write it.
+
 - **Without `kind`:** a plain `socket`, or a machine behind ssh when `host` and `remoteSocket` are set.
 - **A WSL entry:** `{"name": "<label>", "kind": "wsl", "distribution": "<WSL distribution name>"}`,
   with no `socket`: the socket inside the distribution is found on each connection, from the

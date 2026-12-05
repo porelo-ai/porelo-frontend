@@ -168,6 +168,7 @@ jobs:
               shell: bash
               run: |
                   bash tool/fetch_pinned_git.sh
+                  bash tool/fetch_machine_schema.sh
                   flutter pub get
                   dart pub get --directory=packages/porelo_host
                   dart pub get --directory=packages/porelo_mock
