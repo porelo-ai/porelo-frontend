@@ -925,26 +925,26 @@ void main() {
       tester,
     ) async {
       await bddSetUp(tester);
-      await startingSaysTheHostLacksForBuildsStoredBy(tester, 'host-builds', 'porelo host forge-token');
+      await startingSaysTheHostLacksForBuildsStoredBy(tester, 'https://ci.example.org/', 'porelo host forge-token');
       await theMachineIsReachedOverSshAs(tester, 'alice@vm');
       await iGoToTheWork(tester);
       await iSelectTheProject(tester, 'checkout');
       await iStartWorkInThisProject(tester);
       await iChooseTheAgent(tester, 'An Agent');
-      await itSays(tester, 'holds no host-builds of yours');
+      await itSays(tester, 'holds no credential for build at forgejo https://ci.example.org/, held by you');
       await startingIsOffered(tester);
-      await iStoreOnTheHostFromTheStart(tester, 'host-builds');
+      await iStoreOnTheHostFromTheStart(tester, 'https://ci.example.org/');
       await aTerminalRunsOnTheMachine(tester, 'ssh -t alice@vm porelo host forge-token');
       await theUnlockTerminalEndsAndIsPutAway(tester);
       await whetherWorkCanStartIsAskedAgain(tester);
     });
     testWidgets('''what this computer's own daemon lacks for builds is never run here''', (tester) async {
       await bddSetUp(tester);
-      await startingSaysTheHostLacksForBuildsStoredBy(tester, 'host-builds', 'porelo host forge-token');
+      await startingSaysTheHostLacksForBuildsStoredBy(tester, 'https://ci.example.org/', 'porelo host forge-token');
       await iStartWorkInThisProject(tester);
       await iChooseTheAgent(tester, 'An Agent');
-      await itSays(tester, 'holds no host-builds of yours');
-      await storingOnTheHostIsNotOffered(tester, 'host-builds');
+      await itSays(tester, 'holds no credential for build at forgejo https://ci.example.org/, held by you');
+      await storingOnTheHostIsNotOffered(tester, 'https://ci.example.org/');
     });
   });
 }

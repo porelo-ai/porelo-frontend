@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
+import 'package:porelo_frontend/src/app/missing_credentials.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
 import 'package:porelo_frontend/src/app/work_held.dart';
 import 'package:porelo_frontend/src/ui/panes.dart';
@@ -10,14 +11,39 @@ import 'package:porelo_frontend/src/ui/start_work_view.dart';
 
 import '../features/support/world.dart';
 
-const _missing = MissingCredential(
-  purpose: 'builds',
-  credential: 'forge.person',
-  storeCommand: <String>['porelo', 'host', 'forge-token'],
-  afterStore: 'ask-again',
+CredentialNeed _buildsAt(String adapter, String address) => CredentialNeed(
+  instance: CredentialInstance(adapter: adapter, address: address),
+  service: 'build',
+  function: 'read-status',
 );
 
-const _ready = Readiness(
+final _forgejo = _buildsAt('forgejo', 'https://ci.example.org/');
+final _github = _buildsAt('github', 'https://github.com/');
+
+MissingCredential _lacking(CredentialNeed? need, {String afterStore = 'ask-again'}) => MissingCredential(
+  purpose: 'builds',
+  need: need,
+  storeCommand: const <String>['porelo', 'host', 'forge-token'],
+  afterStore: afterStore,
+);
+
+final _missing = _lacking(_forgejo);
+
+/// A box's key part, as the view gives it: what it is for and its need.
+String _named(MissingCredential missing) =>
+    missing.need == null ? missing.purpose : '${missing.purpose} ${missing.need!.key}';
+
+Readiness _readyWith(List<MissingCredential> missing) => Readiness(
+  ready: true,
+  outcome: StartOutcome.ready,
+  agent: 'an-agent',
+  provider: 'a-provider',
+  credential: 'a-provider',
+  detail: '',
+  missing: missing,
+);
+
+final _ready = Readiness(
   ready: true,
   outcome: StartOutcome.ready,
   agent: 'an-agent',
@@ -69,8 +95,7 @@ Task _task({MissingCredential? waitingFor, String name = 'porelo-checkout-fix'})
   if (waitingFor != null)
     'buildsCredential': <String, dynamic>{
       'for': waitingFor.purpose,
-      'credential': waitingFor.credential,
-      'forge': waitingFor.forge,
+      if (waitingFor.need case final need?) 'need': need.toWire(),
       'storeCommand': waitingFor.storeCommand,
       'afterStore': waitingFor.afterStore,
     },
@@ -102,98 +127,79 @@ Future<void> _detail(
   await tester.pumpAndSettle();
 }
 
-const _restart = MissingCredential(
-  purpose: 'builds',
-  credential: 'forge.person',
-  storeCommand: <String>['porelo', 'host', 'forge-token'],
-  afterStore: 'restart',
-);
+final _restart = _lacking(_forgejo, afterStore: 'restart');
 
 void main() {
   // Harm: work held back over a token only its builds need, or the host's ask never seen.
   testWidgets('a start names what the host lacks beside it, and is not held back', (tester) async {
     await _start(tester, _ready, onStoreTheMissing: (_) async {});
-    final box = find.byKey(const ValueKey<String>('missing-credential builds forge.person'));
+    final box = find.byKey(ValueKey<String>('missing-credential ${_named(_missing)}'));
     expect(box, findsOneWidget);
-    expect(find.descendant(of: box, matching: find.textContaining("build's vault holds no forge.person")), findsOne);
     expect(
-      find.descendant(of: box, matching: find.textContaining('for github')),
-      findsNothing,
-      reason: 'none named',
+      find.descendant(
+        of: box,
+        matching: find.textContaining(
+          "build's vault holds no credential for build at forgejo https://ci.example.org/, held by you",
+        ),
+      ),
+      findsOne,
     );
     expect(tester.widget<FilledButton>(find.byKey(const Key('start-go'))).onPressed, isNotNull);
   });
 
-  // Harm: the person makes a token for another forge than the one the host's builds read.
-  testWidgets('a start names the host and the forge it lacks a token for', (tester) async {
-    await _start(
-      tester,
-      const Readiness(
-        ready: true,
-        outcome: StartOutcome.ready,
-        agent: 'an-agent',
-        provider: 'a-provider',
-        credential: 'a-provider',
-        detail: '',
-        missing: <MissingCredential>[
-          MissingCredential(
-            purpose: 'builds',
-            credential: 'forge.person',
-            forge: 'github',
-            storeCommand: <String>['porelo', 'host', 'forge-token'],
-            afterStore: 'ask-again',
-          ),
-        ],
-      ),
-      onStoreTheMissing: (_) async {},
-    );
-    final box = find.byKey(const ValueKey<String>('missing-credential builds forge.person github'));
+  // Harm: the person makes a credential for another instance than the one the host's builds read.
+  testWidgets('a start names the service, the instance and the holder it lacks a credential for', (tester) async {
+    final github = _lacking(_github);
+    await _start(tester, _readyWith([github]), onStoreTheMissing: (_) async {});
+    final box = find.byKey(ValueKey<String>('missing-credential ${_named(github)}'));
     expect(
-      find.descendant(of: box, matching: find.textContaining("build's vault holds no token of yours for github")),
+      find.descendant(
+        of: box,
+        matching: find.textContaining('holds no credential for build at github https://github.com/, held by you'),
+      ),
       findsOne,
     );
-    expect(find.descendant(of: box, matching: find.textContaining('forge.person')), findsNothing);
     expect(
-      find.descendant(of: box, matching: find.text('Store your github token on build, in a terminal there')),
+      find.descendant(of: box, matching: find.text('Store the build credential on build, in a terminal there')),
       findsOne,
       reason: 'the press names what the sentence names',
     );
   });
 
-  // Harm: one forge's ask dropped as a repeat of another's, so its token is never made.
-  testWidgets('entries that differ only by forge are each shown', (tester) async {
-    await _start(
-      tester,
-      const Readiness(
-        ready: true,
-        outcome: StartOutcome.ready,
-        agent: 'an-agent',
-        provider: 'a-provider',
-        credential: 'a-provider',
-        detail: '',
-        missing: <MissingCredential>[
-          _missing,
-          MissingCredential(
-            purpose: 'builds',
-            credential: 'forge.person',
-            forge: 'github',
-            storeCommand: <String>['porelo', 'host', 'forge-token'],
-            afterStore: 'ask-again',
-          ),
-        ],
-      ),
-      onStoreTheMissing: (_) async {},
-    );
+  // Harm: a reply of before the need shows a forge's or a vault entry's name as what is needed.
+  testWidgets('an entry that names no need shows no forge and no entry name', (tester) async {
+    final older = MissingCredential.from(const <String, dynamic>{
+      'for': 'builds',
+      'credential': 'forge.person',
+      'forge': 'github',
+      'storeCommand': <String>['porelo', 'host', 'forge-token'],
+      'afterStore': 'ask-again',
+    });
+    await _start(tester, _readyWith([older]), onStoreTheMissing: (_) async {});
+    final box = find.byKey(const ValueKey<String>('missing-credential builds'));
+    expect(find.descendant(of: box, matching: find.textContaining('holds no credential it looks for')), findsOne);
+    for (final name in ['forge.person', 'github']) {
+      expect(
+        find.descendant(of: box, matching: find.textContaining(name)),
+        findsNothing,
+        reason: name,
+      );
+    }
+  });
+
+  // Harm: one instance's ask dropped as a repeat of another's, so its credential is never made.
+  testWidgets('entries that differ only by instance are each shown', (tester) async {
+    await _start(tester, _readyWith([_missing, _lacking(_github)]), onStoreTheMissing: (_) async {});
     expect(tester.takeException(), isNull);
-    expect(find.textContaining('holds no forge.person of yours'), findsOne);
-    expect(find.textContaining('holds no token of yours for github'), findsOne);
+    expect(find.textContaining('at forgejo https://ci.example.org/'), findsOne);
+    expect(find.textContaining('at github https://github.com/'), findsOne);
   });
 
   // Harm: the host's command run for another entry than the one the machine named.
   testWidgets('its press hands the entry the machine named to be stored on the host', (tester) async {
     final stored = <MissingCredential>[];
     await _start(tester, _ready, onStoreTheMissing: (missing) async => stored.add(missing));
-    final press = find.byKey(const ValueKey<String>('store-missing builds forge.person'));
+    final press = find.byKey(ValueKey<String>('store-missing ${_named(_missing)}'));
     await tester.ensureVisible(press);
     await tester.pumpAndSettle();
     await tester.tap(press);
@@ -204,26 +210,20 @@ void main() {
   // Harm: a press that would run the host's command where this window does not reach the host itself.
   testWidgets('where the window does not reach the host itself, nothing is offered to run', (tester) async {
     await _start(tester, _ready);
-    expect(find.byKey(const ValueKey<String>('missing-credential builds forge.person')), findsOneWidget);
-    expect(find.byKey(const ValueKey<String>('store-missing builds forge.person')), findsNothing);
+    expect(find.byKey(ValueKey<String>('missing-credential ${_named(_missing)}')), findsOneWidget);
+    expect(find.byKey(ValueKey<String>('store-missing ${_named(_missing)}')), findsNothing);
     expect(find.text('porelo host forge-token'), findsOneWidget, reason: 'shown to run there by hand');
   });
 
   // Harm: a person believes the running task follows its builds once the token is stored.
-  // Harm: the press on a task makes a token for another forge than the one its builds read.
-  testWidgets("a task's press names the forge its builds wait for", (tester) async {
-    const waiting = MissingCredential(
-      purpose: 'builds',
-      credential: 'forge.person',
-      forge: 'github',
-      storeCommand: <String>['porelo', 'host', 'forge-token'],
-      afterStore: 'restart',
-    );
+  // Harm: the press on a task makes a credential for another service than the one its builds wait for.
+  testWidgets("a task's press names the service its builds wait for", (tester) async {
+    final waiting = _lacking(_github, afterStore: 'restart');
     await _detail(tester, _task(waitingFor: waiting), onStore: (_) async => true);
     expect(
       find.descendant(
         of: find.byKey(const Key('store-builds-credential')),
-        matching: find.text('Store your github token on build, in a terminal there'),
+        matching: find.text('Store the build credential on build, in a terminal there'),
       ),
       findsOne,
     );
@@ -231,12 +231,7 @@ void main() {
 
   testWidgets("a task's builds offer the host's command, and say only its next start follows them", (tester) async {
     final stored = <MissingCredential>[];
-    const waiting = MissingCredential(
-      purpose: 'builds',
-      credential: 'forge.person',
-      storeCommand: <String>['porelo', 'host', 'forge-token'],
-      afterStore: 'restart',
-    );
+    final waiting = _restart;
     await _detail(
       tester,
       _task(waitingFor: waiting),
@@ -249,7 +244,7 @@ void main() {
     expect(find.byKey(const Key('builds-credential-stored')), findsNothing);
     await tester.tap(find.byKey(const Key('store-builds-credential')));
     await tester.pumpAndSettle();
-    expect(stored.single.credential, 'forge.person');
+    expect(stored.single.need?.key, _forgejo.key);
     expect(
       tester.widget<Text>(find.byKey(const Key('builds-credential-stored'))).data,
       contains('only from its next start'),
@@ -261,10 +256,10 @@ void main() {
     await _detail(
       tester,
       _task(
-        waitingFor: const MissingCredential(
+        waitingFor: MissingCredential(
           purpose: 'builds',
-          credential: 'forge.person',
-          storeCommand: ['porelo'],
+          need: _forgejo,
+          storeCommand: const ['porelo'],
           afterStore: 'restart',
         ),
       ),
@@ -341,7 +336,7 @@ void main() {
   testWidgets('a start says what the machine names for after the store, where it is no ask again', (tester) async {
     await _start(
       tester,
-      const Readiness(
+      Readiness(
         ready: true,
         outcome: StartOutcome.ready,
         agent: 'an-agent',
@@ -356,26 +351,18 @@ void main() {
   });
 
   // Harm: two entries under one key throw, and the start's form shows nothing at all.
-  testWidgets('entries that share a vault key are each shown, and the same one once', (tester) async {
+  testWidgets('entries that share a need are each shown by purpose, and the same one once', (tester) async {
     await _start(
       tester,
-      const Readiness(
-        ready: true,
-        outcome: StartOutcome.ready,
-        agent: 'an-agent',
-        provider: 'a-provider',
-        credential: 'a-provider',
-        detail: '',
-        missing: <MissingCredential>[
-          _missing,
-          _missing,
-          MissingCredential(purpose: 'mirrors', credential: 'forge.person', afterStore: 'ask-again'),
-        ],
-      ),
+      _readyWith([
+        _missing,
+        _lacking(_forgejo),
+        MissingCredential(purpose: 'mirrors', need: _forgejo, afterStore: 'ask-again'),
+      ]),
       onStoreTheMissing: (_) async {},
     );
     expect(tester.takeException(), isNull);
-    expect(find.textContaining('holds no forge.person'), findsNWidgets(2));
+    expect(find.textContaining('at forgejo https://ci.example.org/'), findsNWidgets(2));
   });
 
   // Harm: a button that runs a command a task from an older daemon never named, read out of its sentence.

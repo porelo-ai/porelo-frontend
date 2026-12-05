@@ -385,14 +385,14 @@ void main() {
       tester,
     ) async {
       await bddSetUp(tester);
-      await startingSaysTheHostLacksForBuildsStoredBy(tester, 'host-builds', 'porelo host forge-token');
+      await startingSaysTheHostLacksForBuildsStoredBy(tester, 'https://ci.example.org/', 'porelo host forge-token');
       await theMachineIsReachedOverSshAs(tester, 'alice@vm');
       await iGoToTheWork(tester);
       await iChooseFromTheMenuOfTheProject(tester, 'Start an agent for each repository…', 'checkout');
       await iGoOn(tester);
-      await itSays(tester, 'holds no host-builds of yours');
+      await itSays(tester, 'holds no credential for build at forgejo https://ci.example.org/, held by you');
       await goingOnIsOffered(tester);
-      await iStoreOnTheHostFromTheStart(tester, 'host-builds');
+      await iStoreOnTheHostFromTheStart(tester, 'https://ci.example.org/');
       await aTerminalRunsOnTheMachine(tester, 'ssh -t alice@vm porelo host forge-token');
       await theUnlockTerminalEndsAndIsPutAway(tester);
       await whetherWorkCanStartIsAskedAgain(tester);

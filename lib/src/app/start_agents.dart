@@ -338,7 +338,7 @@ class StartAgents extends ChangeNotifier with QuietAfterDispose {
   /// What the machine's vault lacks beside the agents, from the answers for the rows to start, each once: **it
   /// holds no start back**, and is said beside them.
   List<MissingCredential> get missing {
-    final seen = <(String, String, String)>{};
+    final seen = <(String, String)>{};
     return <MissingCredential>[
       for (final row in toStart)
         for (final each in row.readiness?.missing ?? const <MissingCredential>[])

@@ -55,9 +55,9 @@ class MissingCredentials extends StatelessWidget {
     ],
   );
 
-  /// Each entry once, by what it is for, its vault key and its forge: the same twice would be two boxes under one key.
+  /// Each entry once, by what it is for and its need: the same twice would be two boxes under one key.
   static List<MissingCredential> _once(List<MissingCredential> all) {
-    final seen = <(String, String, String)>{};
+    final seen = <(String, String)>{};
     return <MissingCredential>[
       for (final each in all)
         if (seen.add(each.identity)) each,
@@ -175,9 +175,9 @@ class _StoreTheBuildsCredentialState extends State<StoreTheBuildsCredential> {
 }
 
 extension on MissingCredential {
-  /// Its keys' part: what it is for and its vault key, and its forge where it names one.
+  /// Its keys' part: what it is for, and its need where it names one.
   String get _named {
-    final (purpose, credential, forge) = identity;
-    return forge.isEmpty ? '$purpose $credential' : '$purpose $credential $forge';
+    final (purpose, need) = identity;
+    return need.isEmpty ? purpose : '$purpose $need';
   }
 }

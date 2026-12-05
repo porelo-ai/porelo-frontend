@@ -2989,12 +2989,17 @@ class Project {
     this.repositoryStates = const <Repository>[],
     this.credentials = const <String, String>{},
     this.credentialsAnswered = false,
+    this.services = const <ProjectService>[],
     this.messages,
     this.lastUsed,
     this.carried = false,
     this.hostState,
     this.hostWhy,
   });
+
+  /// The services the project file names, each with its instance, as the machine answered them; empty where it
+  /// named none, and from a Porelo older than the member.
+  final List<ProjectService> services;
 
   /// Reads one from a reply.
   factory Project.from(Map<String, dynamic> map) => Project(
@@ -3016,6 +3021,7 @@ class Project {
     repositoryStates: Repository.allIn(map),
     credentials: _stringMap(map, 'credentials'),
     credentialsAnswered: map.containsKey('credentials'),
+    services: ProjectService.allIn(map['services']),
     messages: ProjectMessages.of(map['messages']),
     lastUsed: switch (map['lastUsed']) {
       String value => value,
@@ -4573,14 +4579,45 @@ class StartOutcome {
   String toString() => name;
 }
 
+/// One service a project file names, with the instance serving it: `Projects`' `services`.
+class ProjectService {
+  /// Constructor taking both.
+  const ProjectService({required this.service, required this.instance});
+
+  /// The service: `git`, `review`, `build`, or a newer one as it comes.
+  final String service;
+
+  /// The instance serving it: its adapter and address.
+  final CredentialInstance instance;
+
+  /// Those of [wire] that name a service and an instance in plain words; one with a word that is no plain text is
+  /// dropped, never shown raw.
+  static List<ProjectService> allIn(Object? wire) => <ProjectService>[
+    if (wire is List<dynamic>)
+      for (final each in wire) ?_of(each),
+  ];
+
+  static ProjectService? _of(Object? each) {
+    if (each is! Map<String, dynamic>) return null;
+    final instance = each['instance'];
+    if (instance is! Map<String, dynamic>) return null;
+    final words = <Object?>[each['service'], instance['adapter'], instance['address'], instance['path'] ?? ''];
+    if (words.any((word) => word is! String || word != MissingCredential.plainWord(word))) return null;
+    final at = CredentialInstance.from(instance);
+    final service = each['service'] as String;
+    return service.isEmpty || at.adapter.isEmpty || at.address.isEmpty
+        ? null
+        : ProjectService(service: service, instance: at);
+  }
+}
+
 /// A credential a machine's vault lacks for something beside the agent, and what to run **on that machine** to
 /// make it: `CanStart`'s `missing`, and a task's `buildsCredential`.
 class MissingCredential {
   /// Constructor taking every field.
   const MissingCredential({
     required this.purpose,
-    required this.credential,
-    this.forge = '',
+    this.need,
     this.storeCommand = const <String>[],
     this.afterStore = '',
   });
@@ -4588,12 +4625,9 @@ class MissingCredential {
   /// What it is for, the wire's `for`: `builds`, or one this build does not know, shown as it comes.
   final String purpose;
 
-  /// The vault key looked for; a name, never a value.
-  final String credential;
-
-  /// The forge whose builds it reads, by the name the project's `builds.forge` gives it (`github` for one); empty
-  /// where the machine named none, as an older daemon and a task kept before it was named do.
-  final String forge;
+  /// What is needed: the service, its instance and the holder, as a credential is found by; null where the machine
+  /// named none, or one with a word that is no plain text (see [CredentialNeed.fromWire]).
+  final CredentialNeed? need;
 
   /// What to run on the machine to make it, as arguments, reading nothing on standard input; empty where the
   /// machine named none, or one this window would not run (see [plainWords]).
@@ -4606,8 +4640,7 @@ class MissingCredential {
   /// Reads one from a reply.
   factory MissingCredential.from(Map<String, dynamic> map) => MissingCredential(
     purpose: _string(map, 'for'),
-    credential: _string(map, 'credential'),
-    forge: plainWord(map['forge']),
+    need: CredentialNeed.fromWire(map['need']),
     storeCommand: plainWords(map['storeCommand']),
     afterStore: _string(map, 'afterStore'),
   );
@@ -6467,6 +6500,49 @@ class CredentialNeed {
     this.account = '',
     this.kind = '',
   }) : assert((address == '') != (instance == const CredentialInstance()), 'exactly one of an instance and an address');
+
+  /// One from a reply, or null where it is no map, names no service, names neither an instance nor an address, or
+  /// holds a word that is no plain text: a need is shown in words, and such a word is never shown.
+  static CredentialNeed? fromWire(Object? wire) {
+    if (wire is! Map<String, dynamic>) return null;
+    String? plain(Object? word) => switch (word) {
+      null => '',
+      final String text when text == MissingCredential.plainWord(text) => text,
+      _ => null,
+    };
+    final instance = wire['instance'];
+    final holder = wire['holder'];
+    final words = <String?>[
+      plain(wire['address']),
+      plain(wire['service']),
+      plain(wire['function']),
+      plain(wire['account']),
+      plain(wire['kind']),
+      if (instance is Map<String, dynamic>) ...[
+        plain(instance['adapter']),
+        plain(instance['address']),
+        plain(instance['path']),
+      ],
+      if (holder is Map<String, dynamic>) ...[plain(holder['kind']), plain(holder['identity'])],
+    ];
+    if (words.contains(null)) return null;
+    final at = instance is Map<String, dynamic> ? CredentialInstance.from(instance) : const CredentialInstance();
+    final address = words[0]!;
+    final service = words[1]!;
+    // Exactly one of an instance, with its adapter and address both, and a repository's address; and a holder named.
+    final named = at.adapter.isNotEmpty && at.address.isNotEmpty;
+    if (service.isEmpty || holder is! Map<String, dynamic> || _string(holder, 'kind').isEmpty) return null;
+    if (named == address.isNotEmpty || (!named && at != const CredentialInstance())) return null;
+    return CredentialNeed(
+      instance: at,
+      address: address,
+      service: service,
+      function: words[2]!,
+      holder: CredentialHolder.from(holder),
+      account: words[3]!,
+      kind: words[4]!,
+    );
+  }
 
   /// As the wire takes it.
   Map<String, dynamic> toWire() => <String, dynamic>{

@@ -3,13 +3,15 @@ import 'package:porelo_frontend/client.dart';
 
 /// A credential a host's vault lacks beside the agent, as `CanStart` and a task carry it.
 void main() {
+  const need = <String, dynamic>{
+    'instance': {'adapter': 'github', 'address': 'https://github.com/'},
+    'service': 'build',
+    'function': 'read-status',
+    'holder': {'kind': 'PERSON'},
+  };
+
   Map<String, dynamic> entry({Object? storeCommand = const <String>['porelo', 'host', 'forge-token']}) =>
-      <String, dynamic>{
-        'for': 'builds',
-        'credential': 'forge.person',
-        'storeCommand': storeCommand,
-        'afterStore': 'ask-again',
-      };
+      <String, dynamic>{'for': 'builds', 'need': need, 'storeCommand': storeCommand, 'afterStore': 'ask-again'};
 
   Map<String, dynamic> ready(Map<String, dynamic> more) => <String, dynamic>{
     'ready': true,
@@ -37,7 +39,7 @@ void main() {
     );
     expect(answer.ready, isTrue, reason: 'what is missing beside the agent holds nothing back');
     final only = answer.missing.single;
-    expect((only.purpose, only.credential, only.afterStore), ('builds', 'forge.person', 'ask-again'));
+    expect((only.purpose, only.need?.service, only.afterStore), ('builds', 'build', 'ask-again'));
     expect(only.storeCommand, <String>['porelo', 'host', 'forge-token']);
   });
 
@@ -54,7 +56,7 @@ void main() {
   // Harm: a word the window cannot show as it is, or that ends the line, runs something else in the host's shell.
   test('a store command with a word that is no plain text is never offered to run', () {
     for (final words in <Object?>[
-      <Object?>['porelo', 'host', 'forge-token\nrm -rf ~'],
+      <Object?>['porelo', 'host', 'forge-token\necho marker'],
       <Object?>['porelo', '', 'forge-token'],
       <Object?>['porelo', 7, 'forge-token'],
       <Object?>['porelo', 'host\u2028forge-token'],
@@ -67,7 +69,7 @@ void main() {
         }),
       ).missing;
       expect(missing.single.storeCommand, isEmpty, reason: '$words');
-      expect(missing.single.credential, 'forge.person', reason: 'what is missing is still said');
+      expect(missing.single.need?.service, 'build', reason: 'what is missing is still said');
     }
   });
 
@@ -76,49 +78,84 @@ void main() {
     final waiting = task(<String, dynamic>{
       'buildsCredential': <String, dynamic>{...entry(), 'for': 'mirrors', 'afterStore': 'reboot'},
     }).buildsCredential!;
-    expect((waiting.purpose, waiting.credential, waiting.afterStore), ('mirrors', 'forge.person', 'reboot'));
+    expect((waiting.purpose, waiting.need?.service, waiting.afterStore), ('mirrors', 'build', 'reboot'));
     expect(waiting.storeCommand, <String>['porelo', 'host', 'forge-token']);
   });
 
-  // Harm: a start that names no forge, or the wrong one, sends the person to make a token for another forge.
-  test('an entry names the forge whose builds it reads, and an older daemon names none', () {
-    final named = Readiness.from(
-      ready(<String, dynamic>{
-        'missing': <Object?>[
-          <String, dynamic>{...entry(), 'forge': 'github'},
-        ],
-      }),
-    ).missing.single;
-    expect(named.forge, 'github');
-    final older = Readiness.from(
+  // Harm: a start that names no need, or the wrong one, sends the person to make a credential for another service.
+  test('an entry names its need: service, instance and holder', () {
+    final read = Readiness.from(
       ready(<String, dynamic>{
         'missing': <Object?>[entry()],
       }),
-    ).missing.single;
-    expect(older.forge, '', reason: 'a daemon before the field names no forge');
-    final odd = task(<String, dynamic>{
-      'buildsCredential': <String, dynamic>{...entry(), 'forge': 7},
-    }).buildsCredential!;
-    expect(odd.forge, '', reason: 'a forge that is no text is none');
+    ).missing.single.need!;
+    expect(
+      (read.service, read.function, read.instance.adapter, read.instance.address, read.holder.kind),
+      ('build', 'read-status', 'github', 'https://github.com/', 'PERSON'),
+    );
   });
 
-  // Harm: a forge named with a line break or a control shows the person words the machine did not mean, or none.
-  test('a forge that is no plain word names none, and a task names its forge', () {
-    for (final odd in <Object?>['   ', 'github\nrm -rf ~', 'git\u2028hub', 'github\x00', '\x1b[31mgithub']) {
-      final read = Readiness.from(
-        ready(<String, dynamic>{
-          'missing': <Object?>[
-            <String, dynamic>{...entry(), 'forge': odd},
-          ],
-        }),
-      ).missing.single;
-      expect(read.forge, '', reason: '$odd');
+  // Harm: a reply of before the need shows a forge or a vault entry's name as what is needed.
+  test('a reply with only a forge and a vault entry names no need', () {
+    final older = Readiness.from(
+      ready(<String, dynamic>{
+        'missing': <Object?>[
+          <String, dynamic>{
+            'for': 'builds',
+            'credential': 'forge.person',
+            'forge': 'github',
+            'afterStore': 'ask-again',
+          },
+        ],
+      }),
+    ).missing.single;
+    expect(older.need, isNull);
+  });
+
+  // Harm: a need named with a line break or a control shows the person words the machine did not mean.
+  test('a need with a word that is no plain text, or that names nothing, is none', () {
+    for (final odd in <Map<String, dynamic>>[
+      {...need, 'service': 'build\necho marker'},
+      {...need, 'service': ''},
+      {
+        ...need,
+        'instance': {'adapter': 'git\u2028hub', 'address': 'https://github.com/'},
+      },
+      {
+        ...need,
+        'instance': {'adapter': 'github', 'address': '\x1b[31mhttps://github.com/'},
+      },
+      {
+        ...need,
+        'holder': {'kind': 'PERSON\x00'},
+      },
+      {...need, 'service': 7},
+      {'service': 'build', 'holder': need['holder']},
+      {...need, 'address': 'https://github.com/acme/x.git'},
+      {
+        ...need,
+        'address': 'https://github.com/acme/x.git',
+        'instance': {'path': 'acme/'},
+      },
+      {
+        ...need,
+        'instance': {'adapter': 'github'},
+      },
+      {...need, 'holder': null},
+      {...need, 'holder': <String, dynamic>{}},
+    ]) {
+      final read = task(<String, dynamic>{
+        'buildsCredential': <String, dynamic>{...entry(), 'need': odd},
+      }).buildsCredential!;
+      expect(read.need, isNull, reason: '$odd');
     }
-    expect(
-      task(<String, dynamic>{
-        'buildsCredential': <String, dynamic>{...entry(), 'forge': ' github '},
-      }).buildsCredential!.forge,
-      'github',
-    );
+    for (final odd in <Object?>[null, 'build', 7]) {
+      expect(
+        task(<String, dynamic>{
+          'buildsCredential': <String, dynamic>{...entry(), 'need': odd},
+        }).buildsCredential!.need,
+        isNull,
+      );
+    }
   });
 }

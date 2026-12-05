@@ -140,6 +140,7 @@ class ProjectDetailsPage extends StatelessWidget {
         if (machineNote case final note?)
           Text(note, key: const Key('project-machine-note'), style: Theme.of(context).textTheme.bodySmall),
         ?details,
+        _Services(project.project.services),
         if (!fromMachine)
           FilteredListSection(
             title: 'Machines',
@@ -175,6 +176,45 @@ class ProjectDetailsPage extends StatelessWidget {
             rows: jobs,
           ),
       ],
+    );
+  }
+}
+
+/// The services a project page shows, in this order: the rest a machine may name are not shown there.
+const _shown = <String, String>{'git': 'Git', 'review': 'Reviews', 'build': 'Builds'};
+
+/// Git, reviews and builds of a project, one row each with its adapter and address, as the machine named them.
+class _Services extends StatelessWidget {
+  const _Services(this.services);
+
+  final List<ProjectService> services;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = [for (final service in _shown.keys) ...services.where((each) => each.service == service)];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.small),
+      child: Column(
+        key: const Key('project-services'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Services', style: Theme.of(context).textTheme.titleSmall),
+          if (shown.isEmpty)
+            const Text(
+              'The machine names no git, review or build service for this project.',
+              key: Key('project-services-none'),
+            )
+          else
+            for (final each in shown)
+              ListTile(
+                key: ValueKey<String>('project-service ${each.service} ${each.instance.where}'),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(_shown[each.service]!),
+                subtitle: Text('${each.instance.adapter} at ${each.instance.where}'),
+              ),
+        ],
+      ),
     );
   }
 }

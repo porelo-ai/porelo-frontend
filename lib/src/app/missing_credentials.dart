@@ -18,25 +18,21 @@ List<String>? storedOnTheHost(Machine machine, MissingCredential missing) =>
 /// Words about a credential a machine lacks beside the agent, in the machine's own names; nothing derived that the
 /// machine did not say.
 extension MissingCredentialWords on MissingCredential {
-  /// The forge the machine named, or empty where it named none in plain words.
-  String get _forge => MissingCredential.plainWord(forge);
-
-  /// What the vault lacks: a token for the forge the machine named, or else its vault key alone.
-  String get _lacked => _forge.isNotEmpty
-      ? 'token of yours for $_forge'
-      : credential.isEmpty
-      ? 'entry of yours it looks for'
-      : '$credential of yours';
+  /// What the vault lacks: a credential for the need the machine named, or, where it named none, the credential it
+  /// looks for, by no name.
+  String get _lacked => switch (need) {
+    final need? => 'credential for ${need.service} at ${need.where}, held by ${need.holder.words}',
+    null => 'credential it looks for',
+  };
 
   /// What a press stores, named as the sentence about it names it.
-  String get toStore => _forge.isNotEmpty
-      ? 'your $_forge token'
-      : credential.isEmpty
-      ? 'it'
-      : credential;
+  String get toStore => switch (need) {
+    final need? => 'the ${need.service} credential',
+    null => 'it',
+  };
 
-  /// Tells entries apart: what it is for, its vault key and its forge.
-  (String, String, String) get identity => (purpose, credential, _forge);
+  /// Tells entries apart: what it is for and the need, so two instances of one service are two entries.
+  (String, String) get identity => (purpose, need?.key ?? '');
 
   /// What [machine] lacks and what that costs a start there, which goes on all the same.
   String atTheStart(String machine) => switch (purpose) {
@@ -66,4 +62,23 @@ extension MissingCredentialWords on MissingCredential {
       ? "Store it on $machine with Porelo's own command for it, in a terminal there; the machine named none that "
             'can be shown here.'
       : 'Run this in a terminal on $machine itself: this window reaches $machine by no ssh of its own.';
+}
+
+/// A need in words and as a key.
+extension CredentialNeedWords on CredentialNeed {
+  /// Where it is needed: the adapter at its instance, or the repository's address.
+  String get where => address.isNotEmpty ? address : '${instance.adapter} ${instance.where}';
+
+  /// Tells needs apart, every member in it, apart by a character no plain word holds.
+  String get key => [
+    service,
+    function,
+    instance.adapter,
+    instance.where,
+    address,
+    holder.kind,
+    holder.identity,
+    account,
+    kind,
+  ].join(String.fromCharCode(0x1f));
 }

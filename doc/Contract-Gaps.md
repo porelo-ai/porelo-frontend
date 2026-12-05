@@ -20,6 +20,13 @@ to be added, not a workaround waiting to be found.
 
 ## Not on the wire yet
 
+### A project's services
+
+`Projects` names no `services` yet: they come with the porelo change after its current line, in the form agreed for
+it (`services: []ProjectService`, each a `service` and its `instance`). Until then the project's page says the machine
+names no git, review or build service, and until the daemon sends a missing credential's `need`, the window names
+what is missing by no name.
+
 ### Where a host's forge keeps a repository
 
 `HostPullRequest` names its repository by its name in the project's file, and nothing names the path of the host forge's

@@ -9,10 +9,15 @@ import '../features/support/world.dart';
 
 /// Where a host's command for a credential it lacks is run: on that host, and nowhere else.
 void main() {
-  const missing = MissingCredential(
+  final forgejo = CredentialNeed(
+    instance: const CredentialInstance(adapter: 'forgejo', address: 'https://ci.example.org/'),
+    service: 'build',
+    function: 'read-status',
+  );
+  final missing = MissingCredential(
     purpose: 'builds',
-    credential: 'forge.person',
-    storeCommand: <String>['porelo', 'host', 'forge-token'],
+    need: forgejo,
+    storeCommand: const <String>['porelo', 'host', 'forge-token'],
     afterStore: 'ask-again',
   );
 
@@ -59,30 +64,50 @@ void main() {
   // Harm: a command the machine never named, or one cut down to nothing, run on the host.
   test('nothing runs where the machine named no command', () {
     const host = Machine(name: 'build', socketPath: '/tmp/b.sock', host: 'alice@build', remoteSocket: '/run/p.sock');
-    expect(storedOnTheHost(host, const MissingCredential(purpose: 'builds', credential: 'forge.person')), isNull);
+    expect(storedOnTheHost(host, MissingCredential(purpose: 'builds', need: forgejo)), isNull);
   });
 
-  // Harm: a forge made of blanks or a line break read as named, so the start names no forge and no vault key either.
-  test('a forge that is no plain word gives the words of none', () {
-    for (final odd in <String>['   ', 'github\nmore', '\u2028']) {
-      final words = MissingCredential(purpose: 'builds', credential: 'forge.person', forge: odd).atTheStart('build');
-      expect(words, contains('holds no forge.person of yours'), reason: odd);
-    }
+  // Harm: a person told to make a credential for the wrong service, instance or holder.
+  test('the words name the service, the instance and the holder', () {
+    final words = missing.atTheStart('build');
+    expect(
+      words,
+      contains("build's vault holds no credential for build at forgejo https://ci.example.org/, held by you"),
+    );
+    expect(missing.toStore, 'the build credential');
   });
 
-  test('an entry that names neither forge nor key still reads as a sentence', () {
-    final words = const MissingCredential(purpose: 'builds', credential: '').atTheStart('build');
-    expect(words, isNot(contains('no the')));
-    expect(words, contains("build's vault holds no entry"));
-  });
-
-  // Harm: one forge's ask dropped as a repeat of another's, so its token is never made.
-  test('the start of the agents keeps entries that differ only by forge', () async {
-    const plain = MissingCredential(purpose: 'builds', credential: 'forge.person', afterStore: 'ask-again');
-    const github = MissingCredential(
+  test('a need by a repository address names the address', () {
+    final byAddress = MissingCredential(
       purpose: 'builds',
-      credential: 'forge.person',
-      forge: 'github',
+      need: CredentialNeed(
+        address: 'https://ci.example.org/acme/checkout.git',
+        service: 'build',
+        holder: const CredentialHolder(kind: 'PROJECT', identity: 'checkout'),
+      ),
+    );
+    expect(
+      byAddress.atTheStart('build'),
+      contains('credential for build at https://ci.example.org/acme/checkout.git, held by the project checkout'),
+    );
+  });
+
+  test('an entry that names no need still reads as a sentence, naming nothing', () {
+    final words = const MissingCredential(purpose: 'builds').atTheStart('build');
+    expect(words, isNot(contains('no the')));
+    expect(words, contains("build's vault holds no credential it looks for"));
+  });
+
+  // Harm: one instance's ask dropped as a repeat of another's, so its credential is never made.
+  test('the start of the agents keeps entries that differ only by instance', () async {
+    final plain = MissingCredential(purpose: 'builds', need: forgejo, afterStore: 'ask-again');
+    final github = MissingCredential(
+      purpose: 'builds',
+      need: CredentialNeed(
+        instance: const CredentialInstance(adapter: 'github', address: 'https://github.com/'),
+        service: 'build',
+        function: 'read-status',
+      ),
       afterStore: 'ask-again',
     );
     final project = Project.from(const <String, dynamic>{
@@ -96,7 +121,7 @@ void main() {
     });
     final machine = FakeBackend(const <Task>[])
       ..theProjectsItHas = <Project>[project]
-      ..nextReadiness = const Readiness(
+      ..nextReadiness = Readiness(
         ready: true,
         outcome: StartOutcome.ready,
         agent: 'an-agent',
@@ -110,6 +135,6 @@ void main() {
     await starting.open(machine, project);
     await pumpEventQueue();
     expect(starting.toStart, isNotEmpty, reason: 'a row is to start, so its answer is read');
-    expect(starting.missing.map((each) => each.forge), <String>['', 'github']);
+    expect(starting.missing.map((each) => each.need?.instance.adapter), <String>['forgejo', 'github']);
   });
 }

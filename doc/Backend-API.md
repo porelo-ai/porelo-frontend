@@ -161,6 +161,14 @@ The IDL carries the detail, a comment per method and per field. The shape of it:
   here.
 - `TakeProject` takes it, once, at a person's act, and answers `{file}` or `{reason, words}`; a list never takes
 
+### A project's services
+
+- A row of `Projects` names its `services`: each a `service` (`git`, `review`, `build`, or a newer one) with the
+  `instance` serving it (`adapter`, `address`, `path`), as the project file names them after its defaults.
+- The project's page shows git, reviews and builds, one row each with its adapter and address, and no other service.
+  One with a word that is not plain text is dropped; a project naming none of the three, and a machine older than the
+  member, are said to name none.
+
 ### A repository on its machine
 
 - A `Repository` of `Projects` says `carriedHere` (whether this machine, a host of the project, carries it; absent on a
@@ -551,10 +559,12 @@ Worth knowing before designing around them:
 ### Missing host credentials
 
 - **What a host's vault lacks beside the agent is a `MissingCredential`**: `for` (`builds`, or one shown as it comes),
-  the vault key `credential`, the `forge` whose builds it reads (by the name the project's `builds.forge` gives it;
-  empty from an older daemon and on a task kept before it, and then the window names the vault key alone), the host's
-  `storeCommand`, which reads nothing on standard input, and `afterStore` (`ask-again` or `restart`, or one shown as it
-  comes).
+  its `need` (the service, its instance as adapter and address or a repository's address, the function and the
+  holder, as a credential is found by), the host's `storeCommand`, which reads nothing on standard input, and
+  `afterStore` (`ask-again` or `restart`, or one shown as it comes).
+- The window names the need in its words: a credential for the service at the adapter and address, held by the holder.
+  It keys an entry by `for` and the need, so two instances of one service are two entries. A need with a word that is
+  not plain text, or none at all, is named by no name, never by a vault entry or a forge.
 - `CanStart`'s `missing` lists them; they hold no start back, and are empty off a host and with a shut vault.
 - A task's `buildsCredential` is the one its start found missing, with `afterStore` `restart`, while `buildProblem`
   keeps the sentence.

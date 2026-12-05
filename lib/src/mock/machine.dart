@@ -2180,6 +2180,21 @@ method Start(
       'securityClass': 'guarded',
       'file': '/srv/checkout/project.yml',
       'mirror': '/srv/checkout/.porelo/mirror',
+      'services': <Map<String, dynamic>>[
+        for (final service in <String>['git', 'review'])
+          <String, dynamic>{
+            'service': service,
+            'instance': <String, dynamic>{
+              'adapter': 'forgejo',
+              'address': 'https://code.example.org/',
+              'path': 'acme/',
+            },
+          },
+        <String, dynamic>{
+          'service': 'build',
+          'instance': <String, dynamic>{'adapter': 'jenkins', 'address': 'https://ci.example.org/'},
+        },
+      ],
       'messages': <String, dynamic>{
         'transport': 'matrix',
         'conversation': '!checkout:localhost',

@@ -8,6 +8,7 @@ import '../app/fleet_backend.dart';
 import '../app/hand_in.dart';
 import '../app/task_parts.dart';
 import '../app/work_held.dart';
+import '../app/missing_credentials.dart' show MissingCredentialWords;
 import 'block_task_elements.dart';
 import 'how_long.dart';
 import 'missing_credentials_view.dart';
@@ -221,13 +222,8 @@ class WorkDetail extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsetsDirectional.only(start: Sizes.fieldName, bottom: Space.tight),
                   child: StoreTheBuildsCredential(
-                    // Its own for each task, machine and entry: what the command did for one is never another's.
-                    key: ValueKey<(String, String, String, String)>((
-                      machine,
-                      task.name,
-                      missing.purpose,
-                      missing.credential,
-                    )),
+                    // Its own for each task, machine and need: what the command did for one is never another's.
+                    key: ValueKey<(String, String, (String, String))>((machine, task.name, missing.identity)),
                     missing: missing,
                     machine: machine.isEmpty ? 'the machine' : machine,
                     onStore: onStoreTheBuildsCredential,
