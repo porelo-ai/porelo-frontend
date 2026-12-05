@@ -18,28 +18,16 @@ typedef OpenServerTerminal = Future<void> Function(BuildContext context, List<St
 /// The line that prints the server's own host key fingerprint, run on the server to compare.
 const compareCommand = 'ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub';
 
-/// Shows [ServerSetupWizard] as the one dialog it is; [onSignIn] closes it first.
+/// Shows [ServerSetupWizard] as the one dialog it is.
 Future<void> showServerSetupWizard(
   BuildContext context, {
   required ServerSetup setup,
   required OpenServerTerminal openTerminal,
   HostTokenStep Function(String host)? token,
-  VoidCallback? onSignIn,
   VoidCallback? onUnlock,
 }) => showDialog<void>(
   context: context,
-  builder: (context) => ServerSetupWizard(
-    setup: setup,
-    openTerminal: openTerminal,
-    token: token,
-    onSignIn: onSignIn == null
-        ? null
-        : () {
-            Navigator.of(context).pop();
-            onSignIn();
-          },
-    onUnlock: onUnlock,
-  ),
+  builder: (context) => ServerSetupWizard(setup: setup, openTerminal: openTerminal, token: token, onUnlock: onUnlock),
 );
 
 /// Sets a server up as a machine of the organization, one question per page.
@@ -48,17 +36,7 @@ Future<void> showServerSetupWizard(
 /// token to the machine's row.
 class ServerSetupWizard extends StatefulWidget {
   /// Asks what [setup] needs, opening a terminal on the server by [openTerminal].
-  const ServerSetupWizard({
-    required this.setup,
-    required this.openTerminal,
-    this.token,
-    this.onSignIn,
-    this.onUnlock,
-    super.key,
-  });
-
-  /// Leads to signing in under *My forges*, from the token's page.
-  final VoidCallback? onSignIn;
+  const ServerSetupWizard({required this.setup, required this.openTerminal, this.token, this.onUnlock, super.key});
 
   /// Opens this computer's Porelo-Vault in a terminal, from the token's page.
   final VoidCallback? onUnlock;
@@ -624,7 +602,7 @@ class _ServerSetupWizardState extends State<ServerSetupWizard> {
                 'forge token. It does not keep the token.',
             panel: (context) => _tokenStep == null
                 ? const SizedBox.shrink()
-                : HostTokenPanel(step: _tokenStep!, onSignIn: widget.onSignIn, onUnlock: widget.onUnlock),
+                : HostTokenPanel(step: _tokenStep!, onUnlock: widget.onUnlock),
             run: () async => _tokenStep?.ask(),
             state: () => switch (_tokenStep) {
               null => WizardActionState.refused,
@@ -641,13 +619,10 @@ class _ServerSetupWizardState extends State<ServerSetupWizard> {
 /// What each source of a forge token answered for a host, and the way on from each.
 class HostTokenPanel extends StatelessWidget {
   /// Shows [step].
-  const HostTokenPanel({required this.step, this.onSignIn, this.onUnlock, super.key});
+  const HostTokenPanel({required this.step, this.onUnlock, super.key});
 
   /// The step shown.
   final HostTokenStep step;
-
-  /// Leads to signing in under *My forges*, where this computer offers it.
-  final VoidCallback? onSignIn;
 
   /// Opens this computer's Porelo-Vault in a terminal, where this computer offers it.
   final VoidCallback? onUnlock;
@@ -712,10 +687,6 @@ class HostTokenPanel extends StatelessWidget {
                   answers?.any((each) => each.source == TokenSource.declared && each.state != TokenSourceState.found) ==
                       true)
                 OutlinedButton(onPressed: onUnlock, child: const Text("Open this computer's Porelo-Vault")),
-              if (onSignIn != null &&
-                  answers?.any((each) => each.source == TokenSource.kept && each.state == TokenSourceState.none) ==
-                      true)
-                OutlinedButton(onPressed: onSignIn, child: const Text('Sign in under My forges')),
             ],
           ),
         ],

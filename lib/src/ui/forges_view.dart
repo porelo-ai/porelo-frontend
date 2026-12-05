@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import 'package:porelo_host/porelo_host.dart' show forgeAddress;
+import 'package:porelo_host/porelo_host.dart' show forgeAddress, poreloGitHubAppClientId, signInClientId;
 
 import '../app/host_session.dart';
 import '../app/machines.dart';
@@ -25,18 +25,40 @@ String tokenRightsWords(String forge) =>
 /// Where a person makes a token at [address].
 Uri tokenPage(String address) => Uri.parse('https://$address/settings/personal-access-tokens/new');
 
-/// Asks for a token in the existing helper terminal, which keeps it in the system secret store.
-Future<bool> askForForgeToken(BuildContext context, String address, {OpenTerminal? open}) async {
+/// Keeps a token for [address] in this computer's system secret store through the existing helper terminal: by the
+/// forge's own sign-in where an app's client id is known for it ([clientId], or Porelo's app at github.com), else, or
+/// with [byToken], by a token typed at the prompt.
+Future<bool> askForForgeToken(
+  BuildContext context,
+  String address, {
+  String? clientId,
+  bool byToken = false,
+  OpenTerminal? open,
+}) async {
   address = forgeAddress(address);
+  final app = byToken ? null : signInClientId(address, entered: clientId);
+  final arguments = app == null
+      ? ['key', 'set', address]
+      : [
+          'key',
+          'sign-in',
+          address,
+          if (app != poreloGitHubAppClientId) ...['--client-id', app],
+        ];
   final end = await runInATerminal(
     context,
-    title: 'Connect $address',
-    explanation: 'Enter your own token at the terminal prompt. It is not echoed and goes into this computer’s system secret store.',
+    title: app == null ? 'Connect $address' : 'Sign in to $address',
+    explanation: app == null
+        ? 'Enter your own token at the terminal prompt. It is not echoed and goes into this computer’s system secret store.'
+        : 'Open the address the terminal shows and enter its code there. The token $address grants goes into this '
+              'computer’s system secret store.',
     machine: Machine.local(),
-    command: poreloHostCommandLine(['key', 'set', address]),
-    shownCommand: 'porelo-host key set $address',
+    command: poreloHostCommandLine(arguments),
+    shownCommand: 'porelo-host ${arguments.join(' ')}',
     open: open,
-    stillWorking: 'Waiting for the token in this terminal on this computer.',
+    stillWorking: app == null
+        ? 'Waiting for the token in this terminal on this computer.'
+        : 'Waiting for the sign-in to be confirmed at $address.',
   );
   return end.code == 0;
 }
@@ -259,21 +281,41 @@ class ForgeForm extends StatefulWidget {
 class _ForgeFormState extends State<ForgeForm> {
   late final TextEditingController _name = TextEditingController(text: widget.editing?.name ?? 'GitHub');
   late final TextEditingController _address = TextEditingController(text: widget.editing?.address ?? 'github.com');
+  final TextEditingController _clientId = TextEditingController();
 
   @override
   void dispose() {
     _name.dispose();
     _address.dispose();
+    _clientId.dispose();
     super.dispose();
   }
 
-  Future<void> _save() async {
+  /// The client id entered for [address]; none at github.com, where the field is hidden and Porelo's app signs in.
+  String? _enteredFor(String address) => _isGitHubCom(address) ? null : _clientId.text;
+
+  /// Whether the forge at [address] can be signed in to: Porelo's app at github.com, or the client id entered.
+  bool _signsIn(String address) {
+    try {
+      return signInClientId(forgeAddress(address), entered: _enteredFor(address)) != null;
+    } on FormatException {
+      return false;
+    }
+  }
+
+  Future<void> _save({bool byToken = false}) async {
     final saved = await ForgeSaving(widget.forges).save(
       editing: widget.editing,
       name: _name.text,
       address: _address.text,
       useToken: widget.useToken,
-      askForToken: (address) => askForForgeToken(context, address, open: widget.forges.openTerminal),
+      askForToken: (address) => askForForgeToken(
+        context,
+        address,
+        clientId: _enteredFor(address),
+        byToken: byToken,
+        open: widget.forges.openTerminal,
+      ),
       stillHere: () => mounted,
     );
     if (!mounted) return;
@@ -313,6 +355,15 @@ class _ForgeFormState extends State<ForgeForm> {
                 decoration: const InputDecoration(labelText: 'Where it is: github.com, or your own GitHub’s address'),
                 onChanged: (_) => setState(() {}),
               ),
+            if (widget.useToken && editing == null && !_isGitHubCom(address))
+              TextField(
+                key: const Key('forge-client-id'),
+                controller: _clientId,
+                decoration: const InputDecoration(
+                  labelText: 'Its sign-in app’s client id, if its administrator registered one',
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
             const SizedBox(height: Space.tight),
             Text(
               widget.useToken
@@ -341,8 +392,20 @@ class _ForgeFormState extends State<ForgeForm> {
                 FilledButton(
                   key: const Key('forge-connect'),
                   onPressed: widget.forges.busy ? null : () => unawaited(_save()),
-                  child: Text(editing == null ? 'Connect it' : 'Keep the change'),
+                  child: Text(
+                    widget.useToken && _signsIn(address)
+                        ? 'Sign in to $address'
+                        : editing != null
+                        ? 'Keep the change'
+                        : 'Connect it',
+                  ),
                 ),
+                if (widget.useToken && _signsIn(address))
+                  TextButton(
+                    key: const Key('forge-enter-token'),
+                    onPressed: widget.forges.busy ? null : () => unawaited(_save(byToken: true)),
+                    child: const Text('Enter a token instead'),
+                  ),
                 if (widget.cancels)
                   TextButton(
                     key: const Key('forge-cancel'),
@@ -356,4 +419,12 @@ class _ForgeFormState extends State<ForgeForm> {
       );
     },
   );
+}
+
+bool _isGitHubCom(String address) {
+  try {
+    return forgeAddress(address) == 'github.com';
+  } on FormatException {
+    return false;
+  }
 }

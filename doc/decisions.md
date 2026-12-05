@@ -511,10 +511,16 @@ does not have.
 
 ## A forge's token stays on this computer
 
-The person's own forge token is entered only at a terminal prompt. On this computer, *Connect a
-forge* opens `porelo-host key set <forge address>`, which reads without echo into the system secret
-store. The interface reads the same entry for its forge API calls, sending the token only in the
-Authorization header. The local working clone reaches git through its environment. No form takes
+The person's own forge token reaches this computer only through a terminal. *Connect a forge* first
+offers the forge's own sign-in, `porelo-host key sign-in <forge address>`: the forge's device grant
+shows an address and a code to confirm there, and the token it grants is kept in the system secret
+store with the account the forge names for it and the app's client id. github.com takes Porelo's own
+GitHub App, whose tokens do not expire, since a copy handed on from here has nothing that renews it; a
+grant of an expiring token is refused. Another instance takes the client id of an app its
+administrator registered, entered in the form. *Enter a token instead*, and every forge without such
+an app, opens `porelo-host key set <forge address>`, which reads a typed token without echo into the
+same entry. The interface reads the token from that entry for its forge API calls, sending it only in
+the Authorization header. The local working clone reaches git through its environment. No form takes
 a token, and no token enters a command line, the settings or an operation record.
 
 Binding a machine stores the person's credential of the forge's instance there, in a terminal on that
@@ -529,13 +535,15 @@ For `porelo org create` and `porelo project open`, a forge token missing from Co
 secret store by `porelo credentials declare --kind token`, on standard input alone, with the vault opened first, at the
 instance the machine names for the repository's address and under the login the forge answers for it. Where the secret
 store has none, the forge's sign-in runs on this computer when it is ready, and otherwise the token is asked for in the
-`porelo-host key set` terminal, as above. A machine, which has no account at the forge, takes its Machine Admin's token once, on
-its own command's standard input. With it, the machine adds its own read-only key to the organization's repository and to
-each waiting project's, and copies the project's repository to its own forge. It holds the token in memory for that run
-alone, which is read on one host and not checked against the token itself. For that, the token needs the repository's
-Administration (write) and Contents (read).
+`porelo-host key set` terminal, as above. A machine, which has no account at the forge, takes the organization owner's
+admin token once, on its own command's standard input: the one this computer's Porelo-Vault declares for `git:admin`,
+handed on by Porelo, or one the owner types in a terminal here that pipes it to the machine's command. A sign-in's token
+is never handed to a machine, since Porelo's GitHub App grants no Administration. With the admin token, the machine adds
+its own read-only key to the organization's repository and to each waiting project's, and copies the project's
+repository to its own forge. It holds the token in memory for that run alone, which is read on one host and not checked
+against the token itself. For that, the token needs the repository's Administration (write) and Contents (read).
 
-**The exposure:** each machine holding the person's token can use its repository rights. Keep its
+**The exposure:** each machine holding the owner's admin token can use its repository rights for that run. Keep its
 scope to the repositories it needs, with Contents for git, and Administration only while a machine is given it to add
 its read key. **What would change the answer:** a forge
 login that grants narrower access without requiring repository administration.

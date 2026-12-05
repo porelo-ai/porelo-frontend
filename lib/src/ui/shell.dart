@@ -109,9 +109,9 @@ import 'package:porelo_host/porelo_host.dart'
         HostCardSsh,
         HostFilesRefused,
         OpenSsh,
-        organizationRefreshArguments,
         organizationRefreshFeedCommand,
-        SecretsFile;
+        SecretsFile,
+        TypedCentralToken;
 
 import '../app/host_keys.dart' show SshHostKeys;
 import '../app/host_token_sources.dart';
@@ -6573,9 +6573,7 @@ class _ShellState extends State<Shell> {
       sources: HostTokenSources(
         forge: organizationForgeName(view),
         repository: view?.address,
-        address: organizationKeptTokenAddress(view),
         check: (need) => checkThisComputersNeed(need, localBackend: widget.thisComputer()),
-        hasKept: _forges.hasToken,
         secrets: () => centralToken(widget.settings.secretsFile, desk.environment),
       ),
       connect: () => _connectHost(host),
@@ -6770,10 +6768,6 @@ class _ShellState extends State<Shell> {
                   children: [
                     HostTokenPanel(
                       step: step,
-                      onSignIn: () {
-                        Navigator.of(context).pop();
-                        _showTheForges();
-                      },
                       onUnlock: () async {
                         await _unlockMachine(Machine.local());
                         if (!mounted || !context.mounted) return;
@@ -6802,7 +6796,6 @@ class _ShellState extends State<Shell> {
   Future<String?> _giveTokenFrom(String host, TokenSourceAnswer answer) async {
     final view = _organization?.view;
     final forge = organizationForgeName(view);
-    final address = organizationKeptTokenAddress(view);
     final where = forge == 'central forge' ? 'the central forge' : forge;
     final machine = widget.machines.all.where((machine) => machine.hostCard?.name == host).firstOrNull;
     final card = machine?.hostCard;
@@ -6817,14 +6810,8 @@ class _ShellState extends State<Shell> {
             if (refused.exitCode == noTokenWaitedExit) return noTokenWaitedWords(host);
             return '$host was given no token: ${refused.words}';
           }
-        case TokenSourceAnswer(source: TokenSource.kept) when address != null:
-          final command = organizationRefreshArguments(
-            card: card,
-            config: machine.sshConfig,
-            environment: widget.machines.tunnels.configEnvironment ?? desk.environment,
-            windows: desk.isWindows,
-          );
-          return tokenGivenWords(host, forge, await _forges.feedKeptToken(address, command));
+        case TokenSourceAnswer(source: TokenSource.typed):
+          return await _feedSecrets(host, forge, where, machine, card, TypedCentralToken(forge));
         case TokenSourceAnswer(source: TokenSource.secretsFile, :final secrets?):
           return await _feedSecrets(host, forge, where, machine, card, secrets);
         default:
@@ -6887,6 +6874,9 @@ class _ShellState extends State<Shell> {
   String _centralTokenWords(CentralToken token, String target) => token is SecretsFile
       ? 'Type the master password of your secrets file into the terminal. The terminal reads the central forge token '
             'from that file and sends it to $target on its standard input; this window does not see or keep it.'
+      : token is TypedCentralToken
+      ? "Type the organization owner's admin token for ${token.forge} into the terminal. It is not echoed and goes to "
+            '$target on its standard input; this window does not see or keep it.'
       : 'The terminal sends the central forge token this instance was started with to $target on its standard input, '
             'and asks nothing.';
 
@@ -7246,7 +7236,6 @@ class _ShellState extends State<Shell> {
         setup: setup,
         openTerminal: _openServerTerminal,
         token: _hostTokenStep,
-        onSignIn: _showTheForges,
         onUnlock: () => unawaited(_unlockMachine(Machine.local())),
       );
     } finally {

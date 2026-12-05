@@ -13,8 +13,11 @@ Future<void> answerForgePrompt(WidgetTester tester, String token) async {
   String? name;
   final form = find.byKey(const Key('forge-name'));
   if (form.evaluate().isNotEmpty) name = tester.widget<TextField>(form).controller?.text.trim();
-  if (find.byKey(const Key('forge-connect')).evaluate().isNotEmpty) {
-    await tester.tap(find.byKey(const Key('forge-connect')));
+  // A token is typed: where the form offers the forge's sign-in first, the person takes the token instead.
+  final byToken = find.byKey(const Key('forge-enter-token'));
+  final connect = byToken.evaluate().isNotEmpty ? byToken : find.byKey(const Key('forge-connect'));
+  if (connect.evaluate().isNotEmpty) {
+    await tester.tap(connect);
     await World.settle(tester);
   }
   if (find.byKey(const Key('unlock-terminal')).evaluate().isEmpty) await _useATokenInstead(tester, name);
@@ -40,7 +43,8 @@ Future<void> _useATokenInstead(WidgetTester tester, String? name) async {
   await World.settle(tester);
   await tester.tap(find.byKey(const ValueKey<String>('forge.useToken')).last);
   await World.settle(tester);
-  await tester.tap(find.byKey(const Key('forge-connect')));
+  final byToken = find.byKey(const Key('forge-enter-token'));
+  await tester.tap(byToken.evaluate().isNotEmpty ? byToken : find.byKey(const Key('forge-connect')));
   await World.settle(tester);
 }
 

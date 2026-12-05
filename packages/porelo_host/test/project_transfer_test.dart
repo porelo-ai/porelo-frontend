@@ -243,6 +243,27 @@ esac
     });
   }
 
+  // Harm: the organization owner's admin token passes through the window or a file, or is echoed, on its way to the host.
+  test('an admin token typed at the terminal reaches the host on standard input, with the forge named', () async {
+    final fixture = await _Fixture.create();
+    final result = await fixture.run(
+      secrets: TypedCentralToken('GitHub'),
+      typed: String.fromCharCodes([102, 105, 120, 116, 117, 114, 101]),
+    );
+    expect(result.exitCode, 0, reason: '${result.stdout} ${result.stderr}');
+    expect(result.stderr, contains("Organization owner's admin token for GitHub"));
+    expect(result.stdout, contains('host answer'));
+  });
+
+  // Harm: ssh starts and the host waits on a token the person never typed.
+  test('an admin token typed empty stops before ssh', () async {
+    final fixture = await _Fixture.create();
+    final result = await fixture.run(secrets: TypedCentralToken('GitHub'), typed: '');
+    expect(result.exitCode, isNot(0));
+    expect(result.stdout, isNot(contains('ssh started')));
+    expect(result.stderr, contains('nothing was sent'));
+  });
+
   // Harm: a variable name that is shell text runs as code in the terminal.
   test('a variable that is no plain name is refused', () {
     expect(() => EnvironmentCentralToken(r'X;touch $HOME/y'), throwsFormatException);

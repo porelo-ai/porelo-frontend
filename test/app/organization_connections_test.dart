@@ -1775,9 +1775,7 @@ void main() {
         sources: HostTokenSources(
           forge: 'GitHub',
           repository: 'https://forge.example.org/acme/porelo.git',
-          address: 'forge.example.org',
           check: checkingAmong(() async => [_declaredToken]),
-          hasKept: (_) async => false,
           secrets: () => null,
         ),
         connect: () async {},

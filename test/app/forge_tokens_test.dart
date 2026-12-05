@@ -17,6 +17,17 @@ void main() {
     expect(store.closed, 3, reason: 'each API operation closes its own store connection');
   });
 
+  // Harm: a token the forge's sign-in kept is sent as its whole record and refused.
+  test('a token kept by the forge\'s sign-in is read as its token alone', () async {
+    final store = _Store();
+    await store.write(
+      providerKeyName('github.com'),
+      const KeptForgeToken('ghu_signed', account: 'ada', clientId: 'Iv1.client').encode(),
+    );
+    final tokens = PlatformForgeTokens(store: () => store);
+    expect(await tokens.read('github.com'), 'ghu_signed');
+  });
+
   // Harm: a forged settings entry must never send the Scaleway API key to a forge.
   test('a forge cannot read the reserved provider credential', () async {
     final store = _Store();

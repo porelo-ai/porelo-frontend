@@ -494,7 +494,7 @@ class _ImportTheSignIn extends StatelessWidget {
   final Future<void> Function() onImport;
 
   @override
-  Widget build(BuildContext context) => FilledButton.icon(
+  Widget build(BuildContext context) => OutlinedButton.icon(
     key: const Key('start-import'),
     onPressed: () => onImport(),
     icon: const Icon(Icons.download_outlined, size: Sizes.rowIcon),
@@ -982,7 +982,20 @@ class _NotReady extends StatelessWidget {
               label: Text('Grant ${answer.credential} now, in a browser'),
             ),
           ],
-          // Before storing a key: nothing has to be retyped. Only the machine's own command, never one composed here.
+          // The machine's login first, where it names one: the agent's own sign-in, kept in the vault.
+          if (onLogIn != null &&
+              starting.chosenAgent != null &&
+              answer.outcome.name == 'CREDENTIAL_MISSING' &&
+              answer.loginCommand.isNotEmpty) ...<Widget>[
+            const SizedBox(height: Space.small),
+            FilledButton.icon(
+              key: const Key('start-vault-login'),
+              onPressed: () => onLogIn!(starting.chosenAgent!),
+              icon: const Icon(Icons.login, size: Sizes.rowIcon),
+              label: Text('Sign in to ${_labelOf(starting.chosenAgent!)}'),
+            ),
+          ],
+          // Before storing a key, the other way: nothing has to be retyped. Only the machine's own command.
           if (onImportTheSignIn != null && answer.importCommand.isNotEmpty) ...<Widget>[
             const SizedBox(height: Space.small),
             _ImportTheSignIn(onImport: onImportTheSignIn!),
@@ -1069,14 +1082,15 @@ class _SignInFirst extends StatelessWidget {
             spacing: Space.small,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: <Widget>[
-              if (onImportTheSignIn != null && (starting.readiness?.importCommand.isNotEmpty ?? false))
-                _ImportTheSignIn(onImport: onImportTheSignIn!),
               FilledButton.icon(
                 key: const Key('log-in-with-the-agent'),
                 onPressed: () => onLogIn(agent),
                 icon: const Icon(Icons.login, size: Sizes.rowIcon),
                 label: Text('Sign in to $label'),
               ),
+              // The other way, after the sign-in: copy what the agent already holds on the machine.
+              if (onImportTheSignIn != null && (starting.readiness?.importCommand.isNotEmpty ?? false))
+                _ImportTheSignIn(onImport: onImportTheSignIn!),
               // The daemon's words: one that does not parse is not offered, rather than thrown on a press.
               if (Uri.tryParse(agent.loginDocumentation) case final page? when page.hasScheme)
                 TextButton.icon(

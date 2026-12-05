@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart' show CredentialInstance, CredentialRecord;
@@ -417,24 +416,6 @@ class ForgeConnection extends ChangeNotifier with QuietAfterDispose {
   Future<bool> hasToken(String address) async {
     final kept = await _tokens.read(forgeAddress(address));
     return kept != null && kept.trim().isNotEmpty;
-  }
-
-  /// Runs [command] with the token kept for [address] on its standard input, and answers what it said
-  /// with the token taken out: no value reaches a command line, a widget or a log.
-  Future<Ran> feedKeptToken(String address, List<String> command, {RunHere run = runHere}) async {
-    final token = await _tokens.read(forgeAddress(address));
-    if (token == null || token.trim().isEmpty) {
-      throw const WorkspaceRefused('No token is kept for this forge on this computer.');
-    }
-    final kept = token.trim();
-    // One line goes to the machine, so a token of more would leave the rest unsaid and unredacted.
-    if (RegExp(r'[\s\x00-\x1f\x7f]').hasMatch(kept)) {
-      throw const WorkspaceRefused('The token kept for this forge is not one word, so it was not sent. Sign in again.');
-    }
-    final ran = await run(command.first, command.sublist(1), input: '$kept\n');
-    final encoded = base64.encode(utf8.encode(kept));
-    String clean(String said) => said.replaceAll(kept, '[redacted]').replaceAll(encoded, '[redacted]');
-    return (code: ran.code, out: clean(ran.out), err: clean(ran.err));
   }
 
   /// Stores the token kept for [address] in Core's vault as the person's credential of [instance], for the account

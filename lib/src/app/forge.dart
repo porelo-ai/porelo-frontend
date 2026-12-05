@@ -4,23 +4,7 @@ import 'dart:io';
 
 import 'package:porelo_host/porelo_host.dart';
 
-import 'access_developers.dart' show checkForgeLogin;
 import '../wire/limit_factors.dart';
-
-/// Read access to the private access repository, reported by its forge.
-abstract interface class ForgeCollaborators {
-  /// Refuses a token or account without Administration on the access repository.
-  Future<void> checkAdministration(String repository);
-
-  /// Checks [login]'s permission before granting missing read access.
-  Future<String> grantRead(String repository, String login);
-
-  /// Revokes direct access and any pending invitation for [login].
-  Future<void> revokeRead(String repository, String login);
-
-  /// Reads pending invitations and effective repository permissions.
-  Future<Map<String, String>> readAccess(String repository, Iterable<String> logins);
-}
 
 /// A repository a person can reach on a forge, as the forge lists it for their login.
 class ForgeRepository {
@@ -137,7 +121,7 @@ abstract interface class Forge {
 ///
 /// **The token is sent to GitHub and nowhere else**: in a header, over https, never in a URL, a
 /// command line or a log.
-class GitHub implements Forge, ForgeCollaborators {
+class GitHub implements Forge {
   /// Constructor taking the token and, for a test or GitHub Enterprise, the API's address; a request
   /// over the network that is not answered within [answerWithin] is said as GitHub refusing it.
   GitHub(this._token, {Uri? api, ForgeHttp? http, Duration answerWithin = const Duration(seconds: 30)})
@@ -231,158 +215,6 @@ class GitHub implements Forge, ForgeCollaborators {
       for (final each in listed.whereType<Map<String, dynamic>>())
         if (each['key'] is String) ForgeSigningKey(title: '${each['title'] ?? ''}', key: each['key'] as String),
     ];
-  }
-
-  void _checkCollaborator(String repository, [String? login]) {
-    if (!isFullName(repository)) throw const ForgeRefused('Give the access repository as owner/name.');
-    if (login != null) checkForgeLogin(login);
-  }
-
-  Future<ForgeReply> _collaboratorCall(
-    String method,
-    String repository,
-    String suffix, {
-    String? body,
-    bool allow404 = false,
-  }) async {
-    try {
-      final parts = suffix.split('?');
-      return await _send(
-        method,
-        _at(
-          '/repos/$repository${suffix.isEmpty ? '' : '/${parts.first}'}',
-          queryParameters: parts.length == 2 ? Uri.splitQueryString(parts[1]) : null,
-        ),
-        body: body,
-        allow404: allow404,
-      );
-    } on ForgeRefused catch (refused) {
-      final call = '$method /repos/$repository${suffix.isEmpty ? '' : '/$suffix'}';
-      final words = _token.isEmpty ? refused.words : refused.words.replaceAll(_token, '[redacted]');
-      if (refused.status == 401 || refused.status == 403 || refused.status == 404) {
-        throw ForgeRefused(
-          '$call: $words The central token needs Administration: Read and write on the access repository $repository. Check its selected repositories and your admin access.',
-          status: refused.status,
-        );
-      }
-      throw ForgeRefused('$call: $words', status: refused.status);
-    }
-  }
-
-  @override
-  Future<void> checkAdministration(String repository) async {
-    _checkCollaborator(repository);
-    final reply = await _collaboratorCall('GET', repository, '');
-    final permissions = _mapOf(reply)['permissions'];
-    if (permissions is! Map || permissions['admin'] != true) {
-      throw ForgeRefused(
-        'The central token needs Administration: Read and write on the access repository $repository, and your account must administer it.',
-      );
-    }
-  }
-
-  Future<Map<String, int>> _invitations(String repository) async {
-    final invitations = <String, int>{};
-    var page = 1;
-    while (true) {
-      final suffix = 'invitations?per_page=100&page=$page';
-      final call = 'GET /repos/$repository/$suffix';
-      final reply = await _collaboratorCall('GET', repository, suffix);
-      final listed = _listOf(reply, call: call);
-      for (final item in listed) {
-        if (item is! Map ||
-            item['id'] is! int ||
-            (item['id'] as int) <= 0 ||
-            item['invitee'] is! Map ||
-            item['invitee']['login'] is! String) {
-          throw ForgeRefused('$call: GitHub returned a malformed repository invitation.');
-        }
-        final login = item['invitee']['login'] as String;
-        try {
-          checkForgeLogin(login);
-        } on FormatException {
-          throw ForgeRefused('$call: GitHub returned a malformed repository invitation.');
-        }
-        if (invitations.containsKey(login.toLowerCase())) {
-          throw ForgeRefused('$call: GitHub repeated a repository invitation page.');
-        }
-        invitations[login.toLowerCase()] = item['id'] as int;
-      }
-      if (listed.length < 100) return invitations;
-      page++;
-    }
-  }
-
-  @override
-  Future<String> grantRead(String repository, String login) async {
-    _checkCollaborator(repository, login);
-    final permissionCall = 'GET /repos/$repository/collaborators/$login/permission';
-    final permissionReply = await _collaboratorCall(
-      'GET',
-      repository,
-      'collaborators/$login/permission',
-      allow404: true,
-    );
-    if (permissionReply.status != 404) {
-      switch (_mapOf(permissionReply, call: permissionCall)['permission']) {
-        case 'read' || 'triage' || 'write' || 'maintain' || 'admin':
-          return 'already has read access';
-        case 'none':
-          break;
-        default:
-          throw ForgeRefused('$permissionCall: GitHub did not report a known repository permission.');
-      }
-    }
-    final reply = await _collaboratorCall(
-      'PUT',
-      repository,
-      'collaborators/$login',
-      body: jsonEncode({'permission': 'pull'}),
-    );
-    return switch (reply.status) {
-      201 => 'invited',
-      204 => 'can read',
-      _ => throw ForgeRefused(
-        'PUT /repos/$repository/collaborators/$login: GitHub did not confirm read access or an invitation.',
-      ),
-    };
-  }
-
-  @override
-  Future<void> revokeRead(String repository, String login) async {
-    _checkCollaborator(repository, login);
-    final pending = await _invitations(repository);
-    final invitation = pending[login.toLowerCase()];
-    if (invitation != null) await _collaboratorCall('DELETE', repository, 'invitations/$invitation');
-    await _collaboratorCall('DELETE', repository, 'collaborators/$login');
-  }
-
-  @override
-  Future<Map<String, String>> readAccess(String repository, Iterable<String> logins) async {
-    _checkCollaborator(repository);
-    final pending = await _invitations(repository);
-    final states = <String, String>{};
-    for (final login in logins.toSet()) {
-      _checkCollaborator(repository, login);
-      if (pending.containsKey(login.toLowerCase())) {
-        states[login] = 'invited';
-        continue;
-      }
-      final reply = await _collaboratorCall('GET', repository, 'collaborators/$login/permission', allow404: true);
-      if (reply.status == 404) {
-        states[login] = 'no read access';
-        continue;
-      }
-      final call = 'GET /repos/$repository/collaborators/$login/permission';
-      final permission = _mapOf(reply, call: call)['permission'];
-      if (permission is! String) throw ForgeRefused('$call: GitHub did not report repository permission.');
-      states[login] = switch (permission) {
-        'read' || 'triage' || 'write' || 'maintain' || 'admin' => 'can read',
-        'none' => 'no read access',
-        _ => 'unknown permission',
-      };
-    }
-    return states;
   }
 
   /// Whether [fullName] is `owner/name` and nothing else: it becomes a folder here and a path on
@@ -601,7 +433,11 @@ class PlatformForgeTokens implements ForgeTokens {
   }
 
   @override
-  Future<String?> read(String forge) => _using((store) => store.read(providerKeyName(forgeAddress(forge))));
+  Future<String?> read(String forge) => _using((store) async {
+    final kept = await store.read(providerKeyName(forgeAddress(forge)));
+    // The forge's sign-in keeps its token with the account and app; only the token goes out.
+    return kept == null ? null : KeptForgeToken.decode(kept).token;
+  });
 
   @override
   Future<void> write(String forge, String token) =>

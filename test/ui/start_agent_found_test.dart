@@ -203,6 +203,52 @@ void main() {
     expect(imported, 1);
   });
 
+  testWidgets('the sign-in comes first, and the import after it as the other way', (tester) async {
+    // Harm: a person copies an old sign-in where signing in afresh is what the machine offers first.
+    await _open(
+      tester,
+      _missing,
+      agents: <Map<String, dynamic>>[
+        <String, dynamic>{'name': 'an-agent', 'label': 'An Agent', 'canLogIn': true},
+      ],
+      onImport: () async {},
+      onLogIn: (_) async {},
+    );
+    final signIn = tester.getTopLeft(find.byKey(const Key('log-in-with-the-agent')));
+    final import = tester.getTopLeft(find.byKey(const Key('start-import')));
+    expect(signIn.dy < import.dy || (signIn.dy == import.dy && signIn.dx < import.dx), isTrue);
+  });
+
+  testWidgets('where the machine names its login for a missing credential, it is offered before the import', (
+    tester,
+  ) async {
+    // Harm: a person with no sign-in to copy is offered only the import, which the machine says cannot be all.
+    final loggedIn = <String>[];
+    await _open(
+      tester,
+      const Readiness(
+        ready: false,
+        outcome: StartOutcome.credentialMissing,
+        agent: 'an-agent',
+        provider: 'a-provider',
+        credential: 'a-provider',
+        detail: '',
+        agentSource: 'SIGNED_IN',
+        agentFoundIn: _path,
+        loginCommand: <String>['porelo', 'vault', 'login', 'an-agent'],
+        importCommand: <String>['porelo', 'vault', 'import', 'an-agent'],
+      ),
+      onImport: () async {},
+      onLogIn: (agent) async => loggedIn.add(agent.name),
+    );
+    final login = find.byKey(const Key('start-vault-login'));
+    expect(login, findsOneWidget);
+    expect(tester.getTopLeft(login).dy, lessThanOrEqualTo(tester.getTopLeft(find.byKey(const Key('start-import'))).dy));
+    await tester.tap(login);
+    await tester.pumpAndSettle();
+    expect(loggedIn, ['an-agent']);
+  });
+
   testWidgets('nothing composes an import the machine did not name', (tester) async {
     // Harm: an offer of a command the machine knows cannot take this route.
     await _open(

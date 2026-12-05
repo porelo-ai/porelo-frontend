@@ -491,6 +491,66 @@ void main() {
       expect(flow.calls, isNot(contains('ask')));
     });
 
+    // Harm: signing in again after a granted token ended makes a second credential beside the first, which Porelo
+    // refuses as answering the same need, so the person can never sign in again.
+    test('a token a sign-in granted that ended is signed in again under its own id', () async {
+      flow.backend.theAdapters = signingIn('READY');
+      const held = CredentialRecord(
+        id: 'my-forge-token',
+        instance: _instance,
+        holder: CredentialHolder.person,
+        kind: 'token',
+        source: 'VAULT',
+        protected: true,
+        present: true,
+      );
+      // The sign-in replaces the record under its id; the stand-in adds the one it makes.
+      flow.backend.nextCheck = const CredentialChecked(outcome: 'CREDENTIAL_ENDED', instance: _instance, record: held);
+      await flow.run();
+      expect(flow.signIns.single, [
+        'porelo',
+        'credentials',
+        'sign-in',
+        '--instance=github@https://$_host/',
+        '--id=my-forge-token',
+      ]);
+      expect(flow.puts, isEmpty);
+    });
+
+    // Harm: a renewal the forge could not make now is taken for a token that is gone, and the person is made to sign
+    // in or paste a token where waiting a moment would do.
+    test('a renewal that cannot be made now is said as that, and nothing is signed in or asked', () async {
+      flow.backend.theAdapters = signingIn('READY');
+      const held = CredentialRecord(
+        id: 'my-forge-token',
+        instance: _instance,
+        holder: CredentialHolder.person,
+        kind: 'token',
+        source: 'VAULT',
+        protected: true,
+      );
+      flow.backend.theRecords = [held];
+      flow.backend.nextCheck = const CredentialChecked(
+        outcome: 'CREDENTIAL_UNAVAILABLE',
+        instance: _instance,
+        record: held,
+        detail: 'the forge did not answer',
+      );
+      await expectLater(
+        flow.run(),
+        throwsA(
+          isA<OrganizationRefused>().having(
+            (e) => e.words,
+            'words',
+            allOf(contains('my-forge-token'), contains('try again'), contains('the forge did not answer')),
+          ),
+        ),
+      );
+      expect(flow.signIns, isEmpty);
+      expect(flow.calls, isNot(contains('ask')));
+      expect(flow.puts, isEmpty);
+    });
+
     // Harm: a sign-in is offered where the forge has no client for it, and can only fail.
     test('a sign-in without a client id for the instance asks for the token instead', () async {
       flow.backend.theAdapters = signingIn('NO_CLIENT_ID');
@@ -550,7 +610,7 @@ void main() {
           show: (_) async => calls.add('show'),
         );
         expect(result, why);
-        expect(calls, ['connect', 'declarations', 'kept', 'secrets', 'give', if (why == null) 'heard', 'dispose']);
+        expect(calls, ['connect', 'declarations', 'secrets', 'give', if (why == null) 'heard', 'dispose']);
       });
     }
     // Harm: a host with no declared token is reported as having received one when its page closes.
@@ -567,7 +627,7 @@ void main() {
           },
         );
         expect(result, atOnce ? 'No token was given. Give it when you are ready.' : null);
-        expect(calls.where((e) => e != 'show'), ['connect', 'declarations', 'kept', 'secrets', 'dispose']);
+        expect(calls.where((e) => e != 'show'), ['connect', 'declarations', 'secrets', 'dispose']);
         expect(calls.where((e) => e == 'show'), ['show']);
       });
     }
@@ -593,10 +653,10 @@ void main() {
         ),
         isNull,
       );
-      expect(calls, ['connect', 'declarations', 'kept', 'secrets', 'dispose']);
+      expect(calls, ['connect', 'declarations', 'secrets', 'dispose']);
     });
     // Harm: automatic giving starts after the window or its machine disappeared during a source read.
-    for (final stage in ['connect', 'declarations', 'kept', 'secrets']) {
+    for (final stage in ['connect', 'declarations', 'secrets']) {
       test('leaving during $stage stops automatic giving before another step', () async {
         var here = true;
         step.afterStage = (done) {
@@ -611,7 +671,7 @@ void main() {
           ),
           isNull,
         );
-        final stages = ['connect', 'declarations', 'kept', 'secrets'];
+        final stages = ['connect', 'declarations', 'secrets'];
         expect(calls, [...stages.take(stages.indexOf(stage) + 1), 'dispose']);
       });
     }
@@ -639,7 +699,7 @@ void main() {
               return value;
             });
         await pumpEventQueue();
-        expect(calls, ['connect', 'show', 'declarations', 'kept', 'secrets', 'give']);
+        expect(calls, ['connect', 'show', 'declarations', 'secrets', 'give']);
         expect(ended, false);
         giving.complete(why);
         await pumpEventQueue();
@@ -668,7 +728,7 @@ void main() {
         ),
         throwsException,
       );
-      expect(calls, ['connect', 'declarations', 'kept', 'secrets', 'show', 'dispose']);
+      expect(calls, ['connect', 'declarations', 'secrets', 'show', 'dispose']);
     });
   });
 }
@@ -880,17 +940,11 @@ class _HostStep extends HostTokenStep {
     final sources = HostTokenSources(
       forge: 'forge',
       repository: _repository,
-      address: _host,
       check: checkingAmong(() async {
         calls.add('declarations');
         step.afterStage?.call('declarations');
         return step.declared ? [_vaultToken] : [];
       }),
-      hasKept: (_) async {
-        calls.add('kept');
-        step.afterStage?.call('kept');
-        return false;
-      },
       secrets: () {
         calls.add('secrets');
         step.afterStage?.call('secrets');

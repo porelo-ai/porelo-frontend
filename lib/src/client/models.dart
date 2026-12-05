@@ -4666,6 +4666,11 @@ class Readiness {
   /// the machine to copy what it holds into the vault, as arguments; offered before [storeCommand].
   final List<String> importCommand;
 
+  /// With `CREDENTIAL_MISSING`, the agent's own sign-in into the vault (`porelo vault login`), as arguments; offered
+  /// first, before [importCommand]. Empty where it cannot run on this machine, as for a provider granted by
+  /// `vault authorize`, and from a Porelo older than the field.
+  final List<String> loginCommand;
+
   /// Where the agent was named: `FLAG`, `PROJECT`, `SIGNED_IN` or `ONLY_ONE`, and an unknown one as it
   /// comes. Empty when none was settled, and **from a Porelo older than the field, which is no choice of
   /// the machine's to rely on**.
@@ -4711,6 +4716,7 @@ class Readiness {
     required this.detail,
     this.storeCommand = const <String>[],
     this.importCommand = const <String>[],
+    this.loginCommand = const <String>[],
     this.agentSource = '',
     this.agentFoundIn = '',
     this.signedIn = const <String>[],
@@ -4736,6 +4742,7 @@ class Readiness {
           detail: detail,
           storeCommand: storeCommand,
           importCommand: importCommand,
+          loginCommand: loginCommand,
           agentSource: agentSource,
           agentFoundIn: agentFoundIn,
           signedIn: signedIn,
@@ -4758,6 +4765,7 @@ class Readiness {
     detail: _string(map, 'detail'),
     storeCommand: _strings(map, 'storeCommand'),
     importCommand: _strings(map, 'importCommand'),
+    loginCommand: _strings(map, 'loginCommand'),
     agentSource: _string(map, 'agentSource'),
     agentFoundIn: _string(map, 'agentFoundIn'),
     signedIn: _strings(map, 'signedIn'),

@@ -23,6 +23,7 @@ porelo-host find --project NAME --scaleway-project ID [--zone fr-par-1]
 porelo-host key set|forget PROVIDER
 porelo-host key set scaleway [--from-file FILE]
 porelo-host key check scaleway
+porelo-host key sign-in FORGE [--client-id ID]
 porelo-host --version
 porelo-host --collection-info
 
@@ -36,7 +37,10 @@ porelo-host --collection-info
           whether it is ready, or exits 69 when none is; it changes nothing
   key     checks and keeps Scaleway's secret key or keeps a forge token, or forgets it;
           set reads from a terminal without echo; Scaleway also accepts an owner-only regular file
-          check scaleway checks the stored secret without prompting or changing it
+          check scaleway checks the stored secret without prompting or changing it;
+          sign-in keeps a forge token from the forge's own sign-in: it shows an address and a code to confirm there,
+          and keeps the token with its account once confirmed; github.com takes Porelo's app, another instance the
+          client id of an app its administrator registered
 
 --limits LINE, before the verb, is this computer's limits line as its Porelo gives it
             (services=F,machines=F,polling=F,retries=F, each 0.1 to 100): how long ssh, a host's command, the
@@ -514,6 +518,7 @@ Future<int> runKeyCommand(
   SecretStore Function()? openStore,
   ScalewayApi Function(String)? exchange,
   String? Function()? readKey,
+  ForgeGrant Function(String host, String clientId)? grantFor,
   StringSink? output,
   StringSink? errors,
 }) async {
@@ -528,6 +533,9 @@ Future<int> runKeyCommand(
     return Exit.refused;
   }
 
+  if (arguments.isNotEmpty && arguments.first == 'sign-in') {
+    return _signIn(arguments.sublist(1), openStore: openStore, grantFor: grantFor, errors: err);
+  }
   if (arguments.length < 2 || !<String>{'set', 'forget', 'check'}.contains(arguments.first)) {
     return wrong('key set PROVIDER, key forget PROVIDER, or key check scaleway');
   }
@@ -626,6 +634,64 @@ Future<int> runKeyCommand(
   } on Exception {
     return refused('the key could not be read or kept; check the input and the system secret store');
   }
+}
+
+/// `key sign-in FORGE [--client-id ID]`: the forge's device grant, the code shown on standard error, and the token
+/// kept with its account only once the forge named the account. Nothing is kept on any other end.
+Future<int> _signIn(
+  List<String> arguments, {
+  SecretStore Function()? openStore,
+  ForgeGrant Function(String host, String clientId)? grantFor,
+  required StringSink errors,
+}) async {
+  if (!(arguments.length == 1 || (arguments.length == 3 && arguments[1] == '--client-id'))) {
+    return _wrong('key sign-in FORGE [--client-id ID]', errors: errors);
+  }
+  if (arguments.first == 'scaleway') {
+    return _wrong('scaleway takes a key, not a sign-in: key set scaleway', errors: errors);
+  }
+  final String host;
+  final String name;
+  try {
+    host = forgeAddress(arguments.first);
+    name = providerKeyName(host);
+  } on FormatException catch (error) {
+    return _wrong(error.message, errors: errors);
+  }
+  final clientId = signInClientId(host, entered: arguments.length == 3 ? arguments[2] : null);
+  if (clientId == null) {
+    errors.writeln(
+      'porelo-host: no app to sign in to $host with: its administrator registers one, and its client id is given '
+      'with --client-id; or keep a token with `porelo-host key set $host`',
+    );
+    return Exit.refused;
+  }
+  final grant = (grantFor ?? (host, clientId) => ForgeGrant(host, clientId, call: forgeOverHttps(limits: hostLimits)))(
+    host,
+    clientId,
+  );
+  final KeptForgeToken kept;
+  try {
+    kept = await grant.signIn((code) {
+      errors.writeln('Open ${code.verificationUri} and enter the code ${code.userCode}');
+      errors.writeln('Waiting for the sign-in at $host to be confirmed there.');
+    });
+  } on ForgeGrantEnded catch (ended) {
+    errors.writeln('porelo-host: ${ended.message}');
+    return ended.unreachable ? Exit.unreachable : Exit.refused;
+  }
+  SecretStore? store;
+  try {
+    store = (openStore ?? SecretStore.forThisSystem)();
+    await store.write(name, kept.encode());
+  } on Exception {
+    errors.writeln('porelo-host: the token could not be kept; check the system secret store');
+    return Exit.refused;
+  } finally {
+    await store?.close();
+  }
+  errors.writeln('porelo-host: signed in at $host as ${kept.account}; the token is kept in the system\'s store');
+  return Exit.done;
 }
 
 int _wrong(String why, {StringSink? errors}) {

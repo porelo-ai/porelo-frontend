@@ -154,6 +154,87 @@ void main() {
     expect(forges.entries, isEmpty);
   });
 
+  group('the forge\'s sign-in first', () {
+    Future<List<List<String>>> connect(
+      WidgetTester tester, {
+      String address = 'git.example.org',
+      String? clientId,
+      String? thenAddress,
+      bool byToken = false,
+    }) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final commands = <List<String>>[];
+      final forges = ForgeConnection(
+        MemoryForgeTokens(),
+        forgeFor: (_, _) => FakeForge(),
+        openTerminal: (executable, arguments, {int columns = 80, int rows = 24}) {
+          commands.add([executable, ...arguments]);
+          return FakeTerminal([]);
+        },
+      );
+      addTearDown(forges.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ForgeForm(useToken: true, forges: forges, onDone: (_) {}),
+          ),
+        ),
+      );
+      await tester.enterText(find.byKey(const Key('forge-address')), address);
+      await World.settle(tester);
+      if (clientId != null) await tester.enterText(find.byKey(const Key('forge-client-id')), clientId);
+      await World.settle(tester);
+      if (thenAddress != null) {
+        await tester.enterText(find.byKey(const Key('forge-address')), thenAddress);
+        await World.settle(tester);
+      }
+      final button = find.byKey(Key(byToken ? 'forge-enter-token' : 'forge-connect'));
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await World.settle(tester);
+      return commands;
+    }
+
+    // Harm: the person types a token where the forge's own sign-in could have kept one.
+    testWidgets('an instance with its app\'s client id is signed in to by the forge', (tester) async {
+      expect(await connect(tester, clientId: 'Iv1.theirs'), [
+        [poreloHost(), 'key', 'sign-in', 'git.example.org', '--client-id', 'Iv1.theirs'],
+      ]);
+    });
+
+    // Harm: a person whose forge offers no sign-in, or who wants a token, is left without a way to connect.
+    testWidgets('a token can still be entered instead', (tester) async {
+      expect(await connect(tester, clientId: 'Iv1.theirs', byToken: true), [
+        [poreloHost(), 'key', 'set', 'git.example.org'],
+      ]);
+    });
+
+    // Harm: github.com is connected by a typed token although Porelo's own app signs in there.
+    testWidgets('github.com is signed in to with Porelo\'s app', (tester) async {
+      expect(await connect(tester, address: 'github.com'), [
+        [poreloHost(), 'key', 'sign-in', 'github.com'],
+      ]);
+    });
+
+    // Harm: a client id typed for another instance, hidden once the address is github.com again, signs in to
+    // github.com with an app the person no longer sees.
+    testWidgets('a client id typed for another instance is not used once the address is github.com', (tester) async {
+      expect(await connect(tester, clientId: 'Iv1.theirs', thenAddress: 'github.com'), [
+        [poreloHost(), 'key', 'sign-in', 'github.com'],
+      ]);
+    });
+
+    // Harm: an instance without an app is sent to a sign-in that cannot work.
+    testWidgets('an instance without a client id asks for a token', (tester) async {
+      expect(await connect(tester), [
+        [poreloHost(), 'key', 'set', 'git.example.org'],
+      ]);
+      expect(find.byKey(const Key('forge-enter-token')), findsNothing);
+    });
+  });
+
   // Harm: clearing must not revoke forge access outside the machine being cleared.
   test('clearing leaves legacy deploy keys at the forge', () async {
     final backend = FakeBackend([]);

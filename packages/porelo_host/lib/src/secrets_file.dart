@@ -1,3 +1,4 @@
+import 'ssh.dart' show quoteForAShell;
 import 'host_file_name.dart' show HostFilesRefused;
 
 /// The person's `secrets.kdbx`, opened only by `keepassxc-cli` in a terminal on this desktop, and the validation
@@ -158,6 +159,30 @@ class EnvironmentCentralToken implements CentralToken {
       'transfer_token="\${$variable:-}"',
       'unset $variable',
       'if [ -z "\$transfer_token" ]; then echo "$variable is empty; nothing was sent." >&2; exit 1; fi',
+      ..._checkedToken,
+    ].join('\n'),
+    feed: r'''printf '%s
+' "$transfer_token"''',
+  );
+}
+
+/// The organization owner's admin token for [forge], typed at the terminal's prompt without echo and fed to the host;
+/// the window and every file stay without it.
+class TypedCentralToken implements CentralToken {
+  /// Names the forge the prompt asks for; any text, never put into the script as code.
+  TypedCentralToken(this.forge);
+
+  /// The forge's name as the person reads it.
+  final String forge;
+
+  @override
+  ({String check, String feed}) projectTransferScripts() => (
+    check: [
+      // The prompt goes to standard error, as the check's standard output is discarded.
+      "printf '%s' ${quoteForAShell("Organization owner's admin token for $forge (Administration: write): ")} >&2",
+      r'IFS= read -r transfer_token || true',
+      r'''printf '\n' >&2''',
+      r'''if [ -z "$transfer_token" ]; then echo "No token was typed; nothing was sent." >&2; exit 1; fi''',
       ..._checkedToken,
     ].join('\n'),
     feed: r'''printf '%s

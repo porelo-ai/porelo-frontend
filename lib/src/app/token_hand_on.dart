@@ -164,14 +164,28 @@ class TokenHandOns {
       final instance = _instanceOrRefuse(checked, destination);
       if (checked.outcome == 'READY') return;
       final held = checked.record;
+      if (checked.outcome == 'CREDENTIAL_UNAVAILABLE') {
+        // The credential is there; only its renewal failed now, so neither a sign-in nor a token would help.
+        throw OrganizationRefused(
+          'Porelo could not renew ${held == null ? 'the credential' : 'the credential ${held.id}'} for '
+          '${instance.where} now${checked.detail.isEmpty ? '' : ': ${checked.detail}'}. '
+          'Nothing was handed over; try again in a moment.',
+        );
+      }
       if (held != null && held.source != 'VAULT') throw OrganizationRefused(_noTokenThereWords(held));
+      // Signed in again under the person's own record, so the new grant replaces it rather than standing beside it.
+      final own = held != null && held.holder.kind == 'PERSON' ? held.id : null;
       final kept = await forges.hasToken(address);
       final readiness = kept || signIn == null ? SignInReadiness.notServed : await _signInAt(backend, instance);
       bool? signedIn;
       if (readiness == SignInReadiness.ready || readiness == SignInReadiness.unknown) {
         // Signed in on this computer's Porelo: the forge's grant goes to the vault, and no token to this window.
         if (!stillHere()) throw const OrganizationRefused('No forge token was handed over.');
-        signedIn = await signIn!(machine, forgeSignInCommand(instance), askFirst: readiness == SignInReadiness.unknown);
+        signedIn = await signIn!(
+          machine,
+          forgeSignInCommand(instance, id: own),
+          askFirst: readiness == SignInReadiness.unknown,
+        );
         if (signedIn == false) {
           throw const OrganizationRefused('The sign-in ended without a credential, so nothing was handed over.');
         }
@@ -182,12 +196,7 @@ class TokenHandOns {
         }
         _checkHere(stillHere);
         // Once handed on, the token is in the vault: what the vault says of it is answered, whoever still looks.
-        final confirmed = await forges.handTokenToVault(
-          address,
-          instance,
-          core: core,
-          id: held != null && held.source == 'VAULT' && held.holder.kind == 'PERSON' ? held.id : null,
-        );
+        final confirmed = await forges.handTokenToVault(address, instance, core: core, id: own);
         if (!confirmed) {
           said?.call(
             'Porelo stored the token for ${instance.where}, but the forge did not confirm whose account it acts as. '

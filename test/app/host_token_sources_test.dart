@@ -18,15 +18,10 @@ const _declared = CredentialRecord(
   present: true,
 );
 
-HostTokenSources _sources({
-  required Future<List<CredentialRecord>> Function() declarations,
-  Future<bool> Function(String address)? hasKept,
-}) => HostTokenSources(
+HostTokenSources _sources({required Future<List<CredentialRecord>> Function() declarations}) => HostTokenSources(
   forge: 'GitHub',
   repository: 'https://forge.example.org/acme/porelo.git',
-  address: 'forge.example.org',
   check: checkingAmong(declarations),
-  hasKept: hasKept ?? (_) async => false,
   secrets: () => null,
 );
 
@@ -142,9 +137,9 @@ void main() {
   // or gives a token at once from a source the person did not see.
   test('the declared vault entry is given at once; with none found here, the page is the way', () async {
     final gave = <TokenSource>[];
-    HostTokenStep step(Future<List<CredentialRecord>> Function() declarations, {bool kept = false}) => HostTokenStep(
+    HostTokenStep step(Future<List<CredentialRecord>> Function() declarations) => HostTokenStep(
       host: 'orchard',
-      sources: _sources(declarations: declarations, hasKept: (_) async => kept),
+      sources: _sources(declarations: declarations),
       connect: () async {},
       give: (answer) async {
         gave.add(answer.source);
@@ -156,9 +151,9 @@ void main() {
     expect(await declared.giveAtOnce(), isTrue);
     expect(declared.given, isTrue);
     expect(gave, [TokenSource.declared]);
-    final keptOnly = step(() async => const [], kept: true);
-    addTearDown(keptOnly.dispose);
-    expect(await keptOnly.giveAtOnce(), isFalse, reason: 'a kept token is given from its page, where it is named');
+    final typedOnly = step(() async => const []);
+    addTearDown(typedOnly.dispose);
+    expect(await typedOnly.giveAtOnce(), isFalse, reason: 'a typed token is given from its page, where it is named');
     expect(gave, [TokenSource.declared]);
   });
 
@@ -251,44 +246,45 @@ void main() {
   test('a source that throws is said as failed, with its words, never as none', () async {
     final answers = await _sources(
       declarations: () async => throw const DeclarationsUnread("This computer's Porelo (porelod) did not answer: gone"),
-      hasKept: (_) async => throw Exception('the secret store is locked'),
     ).ask();
-    expect(answers.map((each) => each.source), [TokenSource.declared, TokenSource.kept, TokenSource.secretsFile]);
+    expect(answers.map((each) => each.source), [TokenSource.declared, TokenSource.secretsFile, TokenSource.typed]);
     expect(answers[0].state, TokenSourceState.failed);
     expect(answers[0].words, contains('did not answer'));
-    expect(answers[1].state, TokenSourceState.failed);
-    expect(answers[1].words, contains('the secret store is locked'));
-    expect(answers[2].state, TokenSourceState.none);
+    expect(answers[1].state, TokenSourceState.none);
   });
 
-  // Harm: a token the vault declares is not offered, and the person is sent to sign in for one already there.
-  test('the declared entry is found by name, and the kept token beside it', () async {
-    final answers = await _sources(declarations: () async => [_declared], hasKept: (_) async => true).ask();
+  // Harm: a token the vault declares is not offered first, or the owner's typed admin token is not offered where
+  // nothing else is, so a machine waits for a read key with no way to give it.
+  test('the declared entry is offered first, and a typed admin token is always there after it', () async {
+    final answers = await _sources(declarations: () async => [_declared]).ask();
     expect(answers[0].state, TokenSourceState.found);
     expect(answers[0].declared?.id, 'org-token');
     expect(answers[0].words, contains('org-token'));
-    expect(answers[1].state, TokenSourceState.found);
+    expect(answers.last.source, TokenSource.typed);
+    expect(answers.last.state, TokenSourceState.found);
+    expect(answers.last.words, contains('Administration: write'));
+    final none = await _sources(declarations: () async => const []).ask();
+    expect(none.where((each) => each.state == TokenSourceState.found).single.source, TokenSource.typed);
   });
 
-  // Harm: the window picks a token by its own rule, and hands on one Porelo would not use for the organization.
-  test("Porelo is asked which token answers the repository's git, and its answer is taken", () async {
+  // Harm: the window picks a token by its own rule, and hands on one Porelo would not use for the organization, or a
+  // sign-in's token, which cannot add a machine's read key, is offered for it and refused on the machine.
+  test("Porelo is asked which admin token answers the repository's git, and its answer is taken", () async {
     final asked = <CredentialNeed>[];
     final sources = HostTokenSources(
       forge: 'GitHub',
       repository: 'https://forge.example.org/acme/porelo.git',
-      address: 'forge.example.org',
       check: (need) async {
         asked.add(need);
         return const CredentialChecked(outcome: 'READY', record: _declared);
       },
-      hasKept: (_) async => false,
       secrets: () => null,
     );
     final declared = await sources.askDeclared();
     expect(declared.declared?.id, 'org-token');
     expect(
-      (asked.single.address, asked.single.service, asked.single.kind, asked.single.holder.kind),
-      ('https://forge.example.org/acme/porelo.git', 'git', 'token', 'PERSON'),
+      (asked.single.address, asked.single.service, asked.single.function, asked.single.kind, asked.single.holder.kind),
+      ('https://forge.example.org/acme/porelo.git', 'git', 'admin', 'token', 'PERSON'),
     );
   });
 
@@ -298,9 +294,7 @@ void main() {
       final sources = HostTokenSources(
         forge: 'GitHub',
         repository: 'https://forge.example.org/acme/porelo.git',
-        address: 'forge.example.org',
         check: (_) async => CredentialChecked(outcome: outcome, detail: 'as Porelo says it'),
-        hasKept: (_) async => false,
         secrets: () => null,
       );
       final declared = await sources.askDeclared();
@@ -325,21 +319,5 @@ void main() {
     ).ask();
     expect(answers[0].state, TokenSourceState.none);
     expect(answers[0].words, contains('org-token is recorded'));
-  });
-
-  // Harm: the kept token is looked up under the repository's address, where none is ever kept, or the declared entry is
-  // matched against a bare host, which no declaration's prefix fits: a token that is there is said to be missing.
-  test('a declared entry is matched on the repository, a kept token asked for by its forge', () async {
-    final asked = <String>[];
-    final answers = await _sources(
-      declarations: () async => const [_declared],
-      hasKept: (address) async {
-        asked.add(address);
-        return address == 'forge.example.org';
-      },
-    ).ask();
-    expect(answers[0].state, TokenSourceState.found);
-    expect(asked, ['forge.example.org']);
-    expect(answers[1].state, TokenSourceState.found);
   });
 }

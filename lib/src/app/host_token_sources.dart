@@ -12,11 +12,11 @@ enum TokenSource {
   /// The entry this computer's Porelo-Vault declares for the organization's forge; handed on by Porelo, never read.
   declared,
 
-  /// The token this window keeps for the organization's forge, from signing in under *My forges*.
-  kept,
-
   /// The secrets file or the variable this window was started with, fed in a terminal.
   secretsFile,
+
+  /// The organization owner's admin token, typed at a terminal here and fed on; the window never sees it.
+  typed,
 }
 
 /// What asking one source came to.
@@ -69,8 +69,8 @@ class TokenSourceAnswer {
   /// The source's name as the person reads it.
   String get name => switch (source) {
     TokenSource.declared => "This computer's Porelo-Vault",
-    TokenSource.kept => 'The token kept under My forges',
     TokenSource.secretsFile => 'The secrets file',
+    TokenSource.typed => "The organization owner's admin token, typed here",
   };
 }
 
@@ -89,16 +89,8 @@ class DeclarationsUnread implements Exception {
 /// Asks every source of a forge token for a host, in order, and says what each answered.
 class HostTokenSources {
   /// Asks [check] which of this computer's credentials answers [repository]'s git (throwing [DeclarationsUnread] where
-  /// it cannot say), [hasKept] whether a token is kept for the forge at [address], and [secrets] for the secrets file
-  /// or variable.
-  HostTokenSources({
-    required this.forge,
-    required this.repository,
-    required this.address,
-    required this.check,
-    required this.hasKept,
-    required this.secrets,
-  });
+  /// it cannot say), and [secrets] for the secrets file or variable.
+  HostTokenSources({required this.forge, required this.repository, required this.check, required this.secrets});
 
   /// The organization's forge, as the person names it.
   final String forge;
@@ -106,14 +98,8 @@ class HostTokenSources {
   /// The organization's repository address, which a declared entry matches; null where the organization names none.
   final String? repository;
 
-  /// The organization's forge address, which a kept token is kept under; null where none can be kept for it.
-  final String? address;
-
   /// What this computer's Porelo answers for a need: which credential would serve it, as Porelo alone chooses.
   final Future<CredentialChecked> Function(CredentialNeed need) check;
-
-  /// Whether a token is kept for an address.
-  final Future<bool> Function(String address) hasKept;
 
   /// The secrets file or variable, or null where none was chosen.
   final CentralToken? Function() secrets;
@@ -122,9 +108,8 @@ class HostTokenSources {
   Future<List<TokenSourceAnswer>> ask({bool Function()? stillHere}) async {
     final declared = await _declared();
     if (stillHere != null && !stillHere()) return [declared];
-    final kept = await _kept();
-    if (stillHere != null && !stillHere()) return [declared, kept];
-    return [declared, kept, _secrets()];
+    // The typed token comes last: it is always there to be typed, so it is offered only where nothing else is found.
+    return [declared, _secrets(), _typed()];
   }
 
   /// Asks only this computer's Porelo-Vault for the entry it declares, the one source handed on without a choice.
@@ -140,8 +125,10 @@ class HostTokenSources {
       );
     }
     try {
-      // A host's setup reads and copies the repository: the person's token for its git, whole.
-      final checked = await check(CredentialNeed(address: organization, service: 'git', kind: 'token'));
+      // A host's setup adds its read keys to the repositories: the organization owner's admin token, never a sign-in's.
+      final checked = await check(
+        CredentialNeed(address: organization, service: 'git', function: 'admin', kind: 'token'),
+      );
       final record = checked.record;
       final said = checked.detail.isEmpty ? '' : ' ${checked.detail}';
       return switch (checked.outcome) {
@@ -161,13 +148,25 @@ class HostTokenSources {
         'NO_CREDENTIAL' => TokenSourceAnswer(
           TokenSource.declared,
           TokenSourceState.none,
-          'It holds no token of yours for $organization.',
+          'It holds no admin token of yours for $organization: the organization owner declares one with '
+          '`porelo credentials declare --service git:admin --kind token`.',
         ),
         'MISSING_VALUE' || 'EXPIRED' || 'FIELDS_CHANGED' when record != null => TokenSourceAnswer(
           TokenSource.declared,
           TokenSourceState.none,
           'It holds no token of yours for $organization that works now: ${record.id} is recorded, and Porelo says '
           '${checked.outcome}.$said',
+        ),
+        'CREDENTIAL_ENDED' => TokenSourceAnswer(
+          TokenSource.declared,
+          TokenSourceState.none,
+          'The token ${record?.id ?? 'a sign-in'} granted for $organization has ended: sign in again.$said',
+        ),
+        'CREDENTIAL_UNAVAILABLE' => TokenSourceAnswer(
+          TokenSource.declared,
+          TokenSourceState.failed,
+          'Porelo could not renew the token${record == null ? '' : ' ${record.id}'} for $organization now: try again in a '
+          'moment.$said',
         ),
         // Anything else is no answer about the token: a shut vault, an address no adapter covers, a new outcome.
         _ => TokenSourceAnswer(
@@ -183,32 +182,13 @@ class HostTokenSources {
     }
   }
 
-  Future<TokenSourceAnswer> _kept() async {
-    final organization = address;
-    if (organization == null) {
-      return const TokenSourceAnswer(
-        TokenSource.kept,
-        TokenSourceState.none,
-        'No token can be kept for this organization\'s forge on this computer: its address has a port of its own, or '
-        'none is named.',
-      );
-    }
-    try {
-      return await hasKept(organization)
-          ? TokenSourceAnswer(TokenSource.kept, TokenSourceState.found, 'A $forge token is kept on this computer.')
-          : TokenSourceAnswer(
-              TokenSource.kept,
-              TokenSourceState.none,
-              'No $forge token is kept on this computer. Sign in to $forge under My forges to keep one.',
-            );
-    } on Exception catch (error) {
-      return TokenSourceAnswer(
-        TokenSource.kept,
-        TokenSourceState.failed,
-        "This computer's secret store could not be read: $error",
-      );
-    }
-  }
+  // A sign-in's token cannot add a machine's read key, which needs Administration: the owner's admin token does.
+  TokenSourceAnswer _typed() => TokenSourceAnswer(
+    TokenSource.typed,
+    TokenSourceState.found,
+    "The organization owner types an admin token for $forge (Administration: write) at a terminal on this computer. "
+    'It goes to the machine on its standard input; this window does not see or keep it.',
+  );
 
   TokenSourceAnswer _secrets() {
     try {

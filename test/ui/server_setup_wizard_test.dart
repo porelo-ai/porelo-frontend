@@ -656,11 +656,9 @@ void main() {
       sources: HostTokenSources(
         forge: 'GitHub',
         repository: 'https://github.com/acme/porelo.git',
-        address: 'github.com',
         check: checkingAmong(
           () async => throw const DeclarationsUnread("This computer's Porelo (porelod) did not answer."),
         ),
-        hasKept: (_) async => true,
         secrets: () => null,
       ),
       connect: () async {},
@@ -684,11 +682,11 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.byKey(const Key('token-source-kept')), findsOneWidget);
+    expect(find.byKey(const Key('token-source-typed')), findsOneWidget);
     expect(find.byKey(const Key('token-source-secretsFile')), findsOneWidget);
     expect(given, isEmpty);
     await _tap(tester, find.byKey(const Key('token-give')));
-    expect(given, [TokenSource.kept]);
+    expect(given, [TokenSource.typed]);
     expect(find.byKey(const Key('token-given')), findsOneWidget);
   });
 
@@ -704,9 +702,7 @@ void main() {
       sources: HostTokenSources(
         forge: 'GitHub',
         repository: 'https://github.com/acme/porelo.git',
-        address: 'github.com',
         check: checkingAmong(() async => const []),
-        hasKept: (_) async => true,
         secrets: () => null,
       ),
       connect: () async {},
@@ -1249,9 +1245,7 @@ void main() {
         sources: HostTokenSources(
           forge: 'GitHub',
           repository: 'https://github.com/acme/porelo.git',
-          address: 'github.com',
           check: checkingAmong(() async => const []),
-          hasKept: (_) async => false,
           secrets: () => null,
         ),
         connect: () async {},

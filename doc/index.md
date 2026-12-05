@@ -116,7 +116,8 @@ You want an agent to work on one of your repositories, and to see what it did.
 1. **Start it**: open *Porelo Control Tower* among your applications. It shows this computer's Porelo, if
    one is installed, and every machine you added before.
 2. **Add a machine** with *Watch another machine…* in the title bar, as the next section shows.
-3. **Add your forge** under *My forges*, with a token, so you pick a repository instead of typing it.
+3. **Add your forge** under *My forges*: sign in at the forge, or enter a token, so you pick a repository instead
+   of typing it.
 4. **Start work** with *New work* on *Work*: pick a machine and a repository. Pick no agent, and the
    machine chooses one; the form says which and why. The first time, the agent asks you to sign in, and
    the machine keeps that sign-in in its vault.
