@@ -5,7 +5,7 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_frontend/src/mock/mock_daemon.dart';
+import 'package:porelo_mock/mock_daemon.dart';
 
 /// The keyslot methods proposed for Porelo, spoken over a real socket to a stand-in daemon.
 ///

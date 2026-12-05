@@ -5,7 +5,7 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_frontend/src/mock/mock_daemon.dart';
+import 'package:porelo_mock/mock_daemon.dart';
 
 /// A person's own words reaching a task's agent: why a push was dropped, why a message was refused,
 /// or anything said straight into its inbox. Sent only when there are words, so a Porelo that takes

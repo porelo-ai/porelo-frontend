@@ -3,7 +3,7 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_frontend/src/mock/mock_daemon.dart';
+import 'package:porelo_mock/mock_daemon.dart';
 
 /// The place a run works at and the rights it holds there, handed to Porelo's Start as the planner's order names them.
 void main() {

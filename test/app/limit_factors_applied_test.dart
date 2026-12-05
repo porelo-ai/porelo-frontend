@@ -10,7 +10,7 @@ import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/newer_version.dart';
 import 'package:porelo_frontend/src/app/pty.dart';
 import 'package:porelo_frontend/src/app/tunnel.dart';
-import 'package:porelo_frontend/src/mock/mock_daemon.dart';
+import 'package:porelo_mock/mock_daemon.dart';
 import 'package:porelo_frontend/src/wire/limit_factors.dart';
 
 /// A machine whose daemon never answers.

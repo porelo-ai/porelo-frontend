@@ -20,7 +20,7 @@ void main() {
 
   test('the tests that read a document are found', () {
     // Without this one the shapes below match nothing, and the next test passes by checking nothing.
-    expect(readers, contains('test/docs_test.dart'));
+    expect(readers, contains('test/repo/docs_test.dart'));
   });
 
   test('every test that reads a document carries the documents tag', () {

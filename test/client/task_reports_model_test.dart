@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
-import 'package:porelo_frontend/src/mock/mock_daemon.dart';
+import 'package:porelo_mock/mock_daemon.dart';
 
 /// A task's reports, as its row in `List` and `Watch` counts them and `Reports` answers them.
 void main() {

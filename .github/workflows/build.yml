@@ -48,7 +48,7 @@ permissions:
 
 # Every action is pinned to a commit, the version in a trailing comment: a tag is a name its owner
 # can repoint, and these jobs hold the publishing token. Dependabot keeps the pins current, and
-# test/packaging_test.dart rejects any action reference without a SHA.
+# test/repo/packaging_test.dart rejects any action reference without a SHA.
 #
 # The same file runs on the central forge and on a host's Forgejo; only the values of variables and secrets differ.
 # `vars.PORELO_PUBLISH` is `true` where this build goes out and `false` on a host, whose runner has no Windows, no
@@ -117,7 +117,7 @@ jobs:
             - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.pub-cache
-                  key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'packages/porelo_host/pubspec.lock') }}
+                  key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'packages/porelo_host/pubspec.lock', 'packages/porelo_mock/pubspec.lock') }}
 
             # Maven drives the build, so the runner needs a JDK as well as Flutter: the pinned one.
             - uses: ./.github/actions/pinned-jdk
@@ -430,7 +430,7 @@ jobs:
             - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.pub-cache
-                  key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'packages/porelo_host/pubspec.lock') }}
+                  key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'packages/porelo_host/pubspec.lock', 'packages/porelo_mock/pubspec.lock') }}
 
             - uses: ./.github/actions/pinned-jdk
 

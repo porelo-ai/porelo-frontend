@@ -1,0 +1,14 @@
+name: porelo_mock
+description: "A machine for tests and for opening the interface without one: a daemon stand-in that acts on what it is told."
+publish_to: 'none'
+version: 0.5.1-SNAPSHOT
+
+environment:
+    sdk: ^3.13.0
+
+# No Flutter and nothing of the interface: the interface's tests and `tool/mock_daemon.dart` take it, the app never.
+dependencies:
+    crypto: ^3.0.7
+
+dev_dependencies:
+    lints: ^6.0.0

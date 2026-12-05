@@ -8,8 +8,8 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/device_key.dart';
-import 'package:porelo_frontend/src/mock/machine.dart';
-import 'package:porelo_frontend/src/mock/mock_daemon.dart';
+import 'package:porelo_mock/machine.dart';
+import 'package:porelo_mock/mock_daemon.dart';
 
 /// Holds the stand-in to the behavior the interface is built on, over a real socket.
 ///

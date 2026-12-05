@@ -4,3 +4,11 @@ tags:
     # A test that needs what only Linux has: a pty, a unix socket, `chmod`, a Bash tool. The Windows
     # workflow leaves these out; each says why where it is marked.
     linux:
+    # A check of the repository itself, under test/repo: its documents, names and the files a package is built
+    # from. The build runs these in a step of their own, apart from the app's tests.
+    repo:
+    # A test of the build's and the packaging's scripts, under test/tool, in a step of its own.
+    tool:
+    # A test against a real daemon or planner, which skips itself unless the environment names one. The build
+    # leaves these out.
+    live:

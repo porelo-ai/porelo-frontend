@@ -1,5 +1,5 @@
 // Linux only: it runs the build's script in Bash, with a stand-in for `git`.
-@Tags(<String>['linux'])
+@Tags(<String>['linux', 'tool'])
 library;
 
 import 'dart:io';

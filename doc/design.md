@@ -101,8 +101,8 @@ the features.
   `test/features/step/the_app_is_running.dart` across every feature that uses it, and the generator
   scaffolds the file the first time. So step wording *is* the API: phrase a step the way you
   want to reuse it, and vary the data rather than the sentence.
-- **Names are checked, not maintained.** `test/features_named_test.dart` holds every `Feature`
-  line to one short sentence, unique, with no requirement id in it, and `test/docs_test.dart`
+- **Names are checked, not maintained.** `test/repo/features_named_test.dart` holds every `Feature`
+  line to one short sentence, unique, with no requirement id in it, and `test/repo/docs_test.dart`
   holds these documents to files that exist. A table nobody checks is a table that lies.
 
 A green row is not completeness: a feature with one shallow scenario shows as green as one
@@ -166,6 +166,9 @@ A mock daemon — a small Dart program binding a real unix socket and speaking r
 app's own client runs against it unchanged, because the socket path is the only thing that
 differs. That is the same property that makes a remote backend work, so the mock costs nothing
 extra to reach.
+
+It lives in `packages/porelo_mock`, a Dart package without Flutter that the app takes only as a dev
+dependency: the shipped app never carries it, and `tool/mock_daemon.dart` and the tests import it.
 
 **It is permanent, not scaffolding until the backend is ready.** It produces states a real
 daemon cannot be made to produce on demand, and those are the hard requirements:

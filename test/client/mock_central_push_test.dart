@@ -5,8 +5,8 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_frontend/src/mock/machine.dart';
-import 'package:porelo_frontend/src/mock/mock_daemon.dart';
+import 'package:porelo_mock/machine.dart';
+import 'package:porelo_mock/mock_daemon.dart';
 
 /// The stand-in's host whose main is ahead of central, over a real socket, as the window brings it there.
 void main() {

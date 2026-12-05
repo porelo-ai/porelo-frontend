@@ -10,7 +10,7 @@ import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/run_here.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/task_certifying.dart';
-import 'package:porelo_frontend/src/mock/mock_daemon.dart';
+import 'package:porelo_mock/mock_daemon.dart';
 import 'package:porelo_frontend/src/wire/limit_factors.dart';
 
 /// A host starts a task only with a key this computer certifies. A host is not trusted to ask for

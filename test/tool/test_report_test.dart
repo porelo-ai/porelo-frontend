@@ -1,3 +1,6 @@
+@Tags(<String>['tool'])
+library;
+
 import 'dart:convert';
 import 'dart:io';
 

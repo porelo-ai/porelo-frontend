@@ -1,3 +1,6 @@
+@Tags(<String>['repo'])
+library;
+
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -91,7 +94,7 @@ Iterable<File> _sources() {
       .split('\x00')
       .where((path) => path.isNotEmpty && !path.endsWith('.md'))
       .where((path) => _text.any(path.endsWith))
-      .where((path) => path != 'test/features_named_test.dart')
+      .where((path) => path != 'test/repo/features_named_test.dart')
       .map(File.new)
       .where((file) => file.existsSync());
 }

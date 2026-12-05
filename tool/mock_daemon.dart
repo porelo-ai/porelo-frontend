@@ -20,8 +20,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:porelo_frontend/src/mock/machine.dart';
-import 'package:porelo_frontend/src/mock/mock_daemon.dart';
+import 'package:porelo_mock/machine.dart';
+import 'package:porelo_mock/mock_daemon.dart';
 
 /// A name that does not move between runs, so the command to open the interface does not either.
 const _defaultSocket = '/tmp/porelo-mock.sock';

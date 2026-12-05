@@ -1,3 +1,6 @@
+@Tags(<String>['live'])
+library;
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';

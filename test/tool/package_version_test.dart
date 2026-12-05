@@ -1,5 +1,5 @@
 // Linux only: it runs tool/package.sh in Bash.
-@Tags(<String>['linux'])
+@Tags(<String>['linux', 'tool'])
 library;
 
 import 'dart:io';

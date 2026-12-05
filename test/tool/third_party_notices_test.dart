@@ -1,5 +1,5 @@
 // Linux only: it runs tool/third_party_notices.dart as tool/package.sh does, on Linux.
-@Tags(<String>['linux'])
+@Tags(<String>['linux', 'tool'])
 library;
 
 import 'dart:io';

@@ -1,5 +1,5 @@
 // Linux only: it runs the Linux packaging in Bash.
-@Tags(<String>['linux'])
+@Tags(<String>['linux', 'repo'])
 library;
 
 import 'dart:convert';

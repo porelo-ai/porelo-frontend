@@ -4,7 +4,7 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_frontend/src/mock/mock_daemon.dart';
+import 'package:porelo_mock/mock_daemon.dart';
 
 /// The four calls that carry a credential from this computer to a host, held to the parameters and fields of the
 /// daemon's interface, over a real unix socket.

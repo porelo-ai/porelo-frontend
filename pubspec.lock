@@ -718,6 +718,13 @@ packages:
       relative: true
     source: path
     version: "0.5.1-SNAPSHOT"
+  porelo_mock:
+    dependency: "direct dev"
+    description:
+      path: "packages/porelo_mock"
+      relative: true
+    source: path
+    version: "0.5.1-SNAPSHOT"
   porelo_planning:
     dependency: "direct main"
     description:

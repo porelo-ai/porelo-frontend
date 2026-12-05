@@ -170,6 +170,7 @@ jobs:
                   bash tool/fetch_pinned_git.sh
                   flutter pub get
                   dart pub get --directory=packages/porelo_host
+                  dart pub get --directory=packages/porelo_mock
 
             - name: Analyze
               if: env.PUBLISH_ONLY != 'true'

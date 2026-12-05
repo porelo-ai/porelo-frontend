@@ -14,7 +14,7 @@ import 'package:porelo_frontend/src/app/connection_trial.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/loopback_carrier.dart';
 import 'package:porelo_frontend/src/app/tunnel.dart';
-import 'package:porelo_frontend/src/mock/mock_daemon.dart';
+import 'package:porelo_mock/mock_daemon.dart';
 
 /// A daemon reached through a relay process, as a Porelo in WSL is reached from Windows through
 /// `wsl.exe -d <distribution> -- porelo daemon connect`: the same Varlink over the relay's standard

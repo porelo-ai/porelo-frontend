@@ -99,6 +99,7 @@
                                 <argument>tool</argument>
                                 <argument>integration_test</argument>
                                 <argument>packages/porelo_host</argument>
+                                <argument>packages/porelo_mock</argument>
                             </arguments>
                         </configuration>
                     </execution>
@@ -147,7 +148,9 @@
                             </arguments>
                         </configuration>
                     </execution>
-                    <!-- The file reporter feeds the build's summary; the console keeps its own output. -->
+                    <!-- The app's own tests. The file reporter feeds the build's summary; the console keeps its own
+                         output. Checks of the repository, of its tools and against a live daemon run apart; the two
+                         steps below report to the console alone, so a failure there is read in the Maven log. -->
                     <execution>
                         <id>flutter-test</id>
                         <phase>test</phase>
@@ -160,7 +163,44 @@
                             <arguments>
                                 <argument>test</argument>
                                 <argument>--no-pub</argument>
+                                <argument>--exclude-tags=repo || tool || live</argument>
                                 <argument>--file-reporter=json:build/test-results.json</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                    <!-- The repository's own checks: documents, names and the files a package is built from. -->
+                    <execution>
+                        <id>repo-test</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <skip>${skipTests}</skip>
+                            <executable>flutter</executable>
+                            <arguments>
+                                <argument>test</argument>
+                                <argument>--no-pub</argument>
+                                <argument>--tags=repo</argument>
+                                <argument>test/repo</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                    <!-- The build's and the packaging's own scripts under tool/. -->
+                    <execution>
+                        <id>tool-test</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <skip>${skipTests}</skip>
+                            <executable>flutter</executable>
+                            <arguments>
+                                <argument>test</argument>
+                                <argument>--no-pub</argument>
+                                <argument>--tags=tool</argument>
+                                <argument>test/tool</argument>
                             </arguments>
                         </configuration>
                     </execution>

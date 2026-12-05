@@ -5,7 +5,7 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_frontend/src/mock/mock_daemon.dart';
+import 'package:porelo_mock/mock_daemon.dart';
 
 /// A project names its repositories, and a start names the one it is in — sent only
 /// when named, so a daemon older than repositories per project never meets a parameter it does not know.

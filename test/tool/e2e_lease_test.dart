@@ -1,5 +1,5 @@
 // Linux only: it runs tool/e2e.sh in Bash.
-@Tags(<String>['linux'])
+@Tags(<String>['linux', 'tool'])
 library;
 
 import 'dart:io';

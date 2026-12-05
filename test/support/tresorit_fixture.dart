@@ -15,10 +15,18 @@ class TresoritFixture {
   final Directory scratch;
 
   /// Whether this computer can make them.
-  static String? get skip => File('/usr/bin/openssl').existsSync() ? null : 'needs /usr/bin/openssl';
+  static String? get skip => Platform.isWindows
+      ? 'Linux only: the certificates are made with the openssl Linux carries'
+      : _onPath
+      ? null
+      : 'needs openssl on the PATH';
+
+  static bool get _onPath => (Platform.environment['PATH'] ?? '')
+      .split(':')
+      .any((folder) => folder.isNotEmpty && File('$folder/openssl').existsSync());
 
   Future<void> openssl(List<String> arguments) async {
-    final result = await Process.run('/usr/bin/openssl', arguments, workingDirectory: scratch.path);
+    final result = await Process.run('openssl', arguments, workingDirectory: scratch.path);
     expect(result.exitCode, 0, reason: '${arguments.first}: ${result.stderr}');
   }
 

@@ -1,6 +1,6 @@
 // Linux only: porelo-planner is built for Linux, and its mock mode is started in a runtime directory set to mode
 // 700 with chmod.
-@Tags(<String>['linux'])
+@Tags(<String>['linux', 'live'])
 library;
 
 import 'dart:io';

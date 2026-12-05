@@ -9,7 +9,7 @@ description: porelo-frontend build and publishing rules. Use when building or pu
 
 - **Packages are `.deb` and `.rpm` from `tool/package.sh` with nfpm**, `type: tree`, dependencies
   derived from the ELF files and never written into the template; `recommends: porelo`, `amd64` only;
-  `test/packaging_test.dart` asserts the template with comments stripped.
+  `test/repo/packaging_test.dart` asserts the template with comments stripped.
 - **The job that packages the bundle runs on `ubuntu-22.04`**, because the bundle links the system
   GTK, so the build machine is the oldest one the package installs on; every other Linux job runs on
   `ubuntu-26.04`.

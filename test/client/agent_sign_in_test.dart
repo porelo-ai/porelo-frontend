@@ -7,7 +7,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_frontend/src/mock/mock_daemon.dart';
+import 'package:porelo_mock/mock_daemon.dart';
 
 /// Whether each agent is signed in on a machine, its own login started there and waited on, as a machine answers
 /// them and as one older than them answers.

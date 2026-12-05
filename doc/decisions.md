@@ -613,8 +613,8 @@ proved with the leased leg green, the build skips leasing again and names the ru
 proof from; a tag always runs the leg.
 
 **The cost is that CI does not check such a push**: the decisions index and dead links are held by
-`test/docs_test.dart` run before the commit, not after the push.
-`test/packaging_test.dart` fails if the filter goes or grows to cover anything but documentation.
+`test/repo/docs_test.dart` run before the commit, not after the push.
+`test/repo/packaging_test.dart` fails if the filter goes or grows to cover anything but documentation.
 
 ## Where a Dart or Flutter skill says otherwise
 

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,17 +5,7 @@ import 'package:porelo_frontend/src/app/shell_model.dart';
 
 import '../features/support/world.dart';
 import '../support/menu_entries.dart';
-
-const _removed = [
-  'Register the project',
-  'Add a developer',
-  'Project settings: Developers',
-  'Bring it to the host',
-  'Choose another registry',
-  'Create the registry',
-  'Registry publication',
-  'Take this project off',
-];
+import '../support/removed_flows.dart';
 
 Future<void> _find(WidgetTester tester, String words) async {
   await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
@@ -40,7 +28,7 @@ void main() {
     expect(find.widgetWithText(ListTile, 'Remove this project'), findsOneWidget, reason: 'the finder is asked');
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await World.settle(tester);
-    for (final words in _removed) {
+    for (final words in removedFlows) {
       await _find(tester, words);
       expect(
         find.descendant(of: find.byType(ListTile), matching: find.textContaining(words)),
@@ -53,21 +41,10 @@ void main() {
     await World.tapInView(tester, 'project-menu');
     // Each submenu opened in turn: an entry inside a closed one would pass unseen.
     final opened = await checkEverySubmenu(tester, () {
-      for (final words in _removed) {
+      for (final words in removedFlows) {
         expect(find.textContaining(words), findsNothing, reason: words);
       }
     });
     expect(opened, 3, reason: 'Upstream and forge, Messages and Look');
-  });
-
-  // Harm: a sentence tells a person to use a flow nothing offers any more.
-  test('no text in the interface names a removed flow', () {
-    final sources = Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'));
-    for (final source in sources) {
-      final text = source.readAsStringSync();
-      for (final words in _removed) {
-        expect(text, isNot(contains(words)), reason: '${source.path} names $words');
-      }
-    }
   });
 }

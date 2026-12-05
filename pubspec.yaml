@@ -93,6 +93,9 @@ dev_dependencies:
     bdd_widget_test: ^2.1.4
     build_runner: ^2.16.1
     fake_async: ^1.3.3
+    # The daemon stand-in the client tests and `tool/mock_daemon.dart` talk to, kept out of the shipped app.
+    porelo_mock:
+        path: packages/porelo_mock
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

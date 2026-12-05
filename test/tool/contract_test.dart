@@ -1,5 +1,5 @@
 // Linux only: it stands a daemon on a unix socket, which dart:io cannot open on Windows.
-@Tags(<String>['linux'])
+@Tags(<String>['linux', 'tool'])
 library;
 
 import 'dart:convert';

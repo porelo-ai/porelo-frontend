@@ -6,7 +6,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_frontend/src/mock/mock_daemon.dart';
+import 'package:porelo_mock/mock_daemon.dart';
 
 /// A host's identity as the daemon's interface shapes it; the private halves are stand-ins, never real keys.
 Map<String, dynamic> _identity({bool private = true}) => <String, dynamic>{

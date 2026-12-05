@@ -1,4 +1,4 @@
-@Tags(<String>['documents'])
+@Tags(<String>['documents', 'repo'])
 library;
 
 import 'dart:io';

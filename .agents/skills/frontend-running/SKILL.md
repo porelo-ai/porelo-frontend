@@ -11,7 +11,9 @@ description: porelo-frontend: running the interface. Use when starting or debugg
     PORELO_SOCKET=<that socket> flutter run -d linux
     dart run build_runner build && dart format test/features integration_test   # after editing a feature
     dart analyze                                # stays at "No issues found!"
-    flutter test                                # the whole suite
+    flutter test --exclude-tags 'repo || tool || live'   # the app's tests
+    flutter test --tags repo test/repo          # the repository's own checks
+    flutter test --tags tool test/tool          # the build's and the packaging's scripts
     flutter test --tags documents               # a change to documents alone
     tool/e2e.sh                                 # the integration leg, against PORELO_E2E_HOST
     tool/rehearse_window.sh check --vm …        # a move rehearsed in the window, in a VM, against a rented host
@@ -23,9 +25,10 @@ description: porelo-frontend: running the interface. Use when starting or debugg
 - **Dart is formatted with plain `dart format lib test integration_test tool`**, by the repository's own
   settings: never with `-l`, and never `packages/` (`packages/xterm` is not kept formatted). After
   `build_runner`, `dart format test/features integration_test` comes before the generated tests are compared.
-- **A new worktree runs `flutter pub get` and `dart pub get --directory=packages/porelo_host` before its
-  first `dart format` or `dart analyze`**: without resolved packages the include of `analysis_options.yaml`
-  fails, `dart format` rewraps about 1100 files at 80 columns and analyze reports thousands of errors.
+- **A new worktree runs `bash tool/pub_get.sh`, which gets the app's, `packages/porelo_host`'s and
+  `packages/porelo_mock`'s packages, before its first `dart format` or `dart analyze`**: without resolved
+  packages the include of `analysis_options.yaml` fails, `dart format` rewraps about 1100 files at 80 columns
+  and analyze reports thousands of errors.
 - **A development window beside a planner run from source needs nothing set**: the window's planning block starts
   no planner, uses whichever answers at the address file, and finds the one from source again once it writes its
   address after a restart.

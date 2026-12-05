@@ -14,8 +14,8 @@ import 'package:porelo_frontend/main.dart' as app;
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/ui/porelo_app.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
-import 'package:porelo_frontend/src/mock/machine.dart';
-import 'package:porelo_frontend/src/mock/mock_daemon.dart';
+import 'package:porelo_mock/machine.dart';
+import 'package:porelo_mock/mock_daemon.dart';
 
 /// The window sizes every screen is captured at: a phone, a small desktop window and a full screen.
 const _sizes = <Size>[Size(390, 844), Size(1024, 768), Size(1920, 1080)];

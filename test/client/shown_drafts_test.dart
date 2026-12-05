@@ -9,8 +9,8 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_frontend/src/mock/machine.dart';
-import 'package:porelo_frontend/src/mock/mock_daemon.dart';
+import 'package:porelo_mock/machine.dart';
+import 'package:porelo_mock/mock_daemon.dart';
 
 /// The drafts a task showed, as the window reads them over a real socket: the watch's first answer and its changes,
 /// and the bytes read in pieces and checked against what the watch named.
