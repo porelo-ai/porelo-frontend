@@ -15,6 +15,8 @@ description: porelo-frontend test rules. Use when writing or running frontend te
   `README.md` beside `pom.xml`; all three run on the host before every hand-over, and
   `shared-rules` once a day. A channel question number is kept out of the code by
   `test/repo/features_named_test.dart`.
+- **A test that reads the repository's own files (`pom.xml`, `doc/`, `tool/`, `.github/`, and the like) lives in
+  `test/repo/`**: `test/repo/tests_of_the_repository_test.dart` fails naming file and line for any other.
 - **Three levels**: the frame against `FakeBackend` in `testWidgets`; the client against `MockDaemon`
   over a real unix socket in plain `test()`; `test/client/live_daemon_test.dart` against a real
   `porelod` when `PORELO_SOCKET` is set (and `PORELO_VAULT_TEST=1` for the vault round trip).
