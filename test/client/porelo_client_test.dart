@@ -48,6 +48,39 @@ void main() {
     );
   });
 
+  test('a commit is sent as base64 of its bytes and the signer is read from the answer', () async {
+    Map<String, dynamic>? seen;
+    daemon.method('VerifyCommitSignature', (parameters) {
+      seen = parameters;
+      return <String, dynamic>{'fingerprint': 'SHA256:abc', 'principal': 'alice'};
+    });
+
+    final said = await (await connect()).verifyCommitSignature(<int>[0, 255, 10, 65], <String>['alice x']);
+
+    expect(seen!['commit'], 'AP8KQQ==');
+    expect(seen!['allowedSigners'], <String>['alice x']);
+    expect(said, (fingerprint: 'SHA256:abc', principal: 'alice'));
+  });
+
+  test('a refused signature is told with its reason and words; a daemon without the method is not supported', () async {
+    daemon.fails('VerifyCommitSignature', 'org.fuin.porelo.Tasks1.CommitSignatureRefused', <String, dynamic>{
+      'reason': 'signerNotAllowed',
+      'detail': 'the key is not allowed',
+    });
+    final client = await connect();
+    await expectLater(
+      client.verifyCommitSignature(<int>[1], const <String>[]),
+      throwsA(
+        isA<CommitSignatureRefused>()
+            .having((each) => each.reason, 'reason', 'signerNotAllowed')
+            .having((each) => each.detail, 'detail', 'the key is not allowed'),
+      ),
+    );
+
+    daemon.remove('VerifyCommitSignature');
+    await expectLater(client.verifyCommitSignature(<int>[1], const <String>[]), throwsA(isA<FeatureNotSupported>()));
+  });
+
   // Harm: the page would read one kind of token as another, call a count exact that replies left out, or say a number
   // for a task with no record.
   test('what a task used is read kind by kind, and an empty record says no number', () async {

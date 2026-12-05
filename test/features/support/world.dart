@@ -5104,8 +5104,13 @@ class _WorkspaceWithToken implements ProjectWorkspace {
   @override
   Future<String> takeBundle(List<int> bundle, String name) => _clone.takeBundle(bundle, name);
   @override
-  Future<String> mergeAndPush(String name, String message, SigningKey key, {required String login}) =>
-      _clone.mergeAndPush(name, message, key, login: login);
+  Future<String> mergeAndPush(
+    String name,
+    String message,
+    SigningKey key, {
+    required String login,
+    required CommitSignatureCheck check,
+  }) => _clone.mergeAndPush(name, message, key, login: login, check: check);
   @override
   Future<String?> readFile(String name) => _clone.readFile(name);
   @override
@@ -5115,6 +5120,7 @@ class _WorkspaceWithToken implements ProjectWorkspace {
     String message,
     SigningKey key, {
     required String login,
+    required CommitSignatureCheck check,
     List<String> files = const <String>['project.yml'],
   }) => _clone._commitAndPush(message, key, login: login, files: files, token: _token);
 }
@@ -5493,7 +5499,13 @@ class FakeWorkspace implements ProjectWorkspace {
   }
 
   @override
-  Future<String> mergeAndPush(String name, String message, SigningKey key, {required String login}) async {
+  Future<String> mergeAndPush(
+    String name,
+    String message,
+    SigningKey key, {
+    required String login,
+    required CommitSignatureCheck check,
+  }) async {
     merges.add((name: name, fingerprint: key.fingerprint));
     return 'c0ffee9';
   }
@@ -5512,6 +5524,7 @@ class FakeWorkspace implements ProjectWorkspace {
     String message,
     SigningKey key, {
     required String login,
+    required CommitSignatureCheck check,
     List<String> files = const <String>['project.yml'],
   }) => _commitAndPush(message, key, login: login, files: files, token: null);
 

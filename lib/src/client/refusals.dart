@@ -84,6 +84,22 @@ class HostPullRequestsRefused extends VarlinkException {
   final String message;
 }
 
+/// The machine says a commit's signature does not hold, as `VerifyCommitSignature` names it: [reason] (`unsigned`,
+/// `notASignature`, `badSignature`, `signerNotAllowed`, or one this build does not know) and [detail] in words.
+class CommitSignatureRefused extends VarlinkException {
+  /// Constructor taking the refusal as it came.
+  CommitSignatureRefused(VarlinkException refusal)
+    : reason = '${refusal.parameters['reason'] ?? ''}',
+      detail = '${refusal.parameters['detail'] ?? ''}',
+      super(refusal.name, refusal.parameters);
+
+  /// Why not, as the machine names it; empty where it gave none.
+  final String reason;
+
+  /// Why not, in the machine's words; empty where it gave none.
+  final String detail;
+}
+
 /// A pull request list the machine gave in pages that do not fit together, or never end: [what] says how. Its watch
 /// ends with it, and it is not asked for again until the person asks or the machine is reached anew.
 class PullRequestsPagingBroken implements Exception {

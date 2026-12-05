@@ -897,6 +897,13 @@ abstract interface class KeepsHostIdentities {
   Future<List<String>> hostIdentities();
 }
 
+/// A machine that checks a commit's SSH signature for the window, which then pushes only what it vouches for.
+abstract interface class ChecksCommitSignatures {
+  /// The key and principal that signed [commit], a raw commit object, in namespace `git` as [allowedSigners] accept
+  /// it now; a [CommitSignatureRefused] where none does. A Porelo without it throws [FeatureNotSupported].
+  Future<({String fingerprint, String principal})> verifyCommitSignature(List<int> commit, List<String> allowedSigners);
+}
+
 /// A machine's backend that carries credentials too: this computer's, where a carry reads its sources and seals, and
 /// whose vault keeps hosts' identities.
 abstract interface class CarryingBackend implements FleetBackend, CarriesCredentials, KeepsHostIdentities {}
@@ -910,7 +917,7 @@ abstract interface class SetsUpRooms {
 }
 
 /// A real Porelo daemon, local or forwarded.
-class PoreloBackend implements CarryingBackend, SetsUpRooms {
+class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatures {
   /// Constructor taking where the daemon is.
   PoreloBackend(this.backend, {this.certify = certifyHere, this.asksToCertify = true, this.machine});
 
@@ -1573,6 +1580,12 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms {
     String? repository,
     String? branch,
   }) => _opened().pendingBundle(project, name, repository: repository, branch: branch);
+
+  @override
+  Future<({String fingerprint, String principal})> verifyCommitSignature(
+    List<int> commit,
+    List<String> allowedSigners,
+  ) => _opened().verifyCommitSignature(commit, allowedSigners);
 
   @override
   Future<({bool landed, String commit, String detail, String? endUnkept})> landed(

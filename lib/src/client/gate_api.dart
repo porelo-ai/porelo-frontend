@@ -458,6 +458,30 @@ class GateApi {
     return (bundle: bundle, bytes: reply['bytes'] is int ? reply['bytes'] as int : 0);
   }
 
+  /// Asks the machine whether [commit], a raw commit object as `git cat-file commit` prints it, carries an SSH
+  /// signature in namespace `git` that [allowedSigners], git's allowed-signers lines, accept now: the key's
+  /// `fingerprint` and the `principal` that accepted it. Refused as [CommitSignatureRefused] where it does not;
+  /// `CheckImpossible` reaches the caller as it came, since nothing is known then.
+  Future<({String fingerprint, String principal})> verifyCommitSignature(
+    List<int> commit,
+    List<String> allowedSigners,
+  ) async {
+    final Map<String, dynamic> reply;
+    try {
+      reply = await _session.call('VerifyCommitSignature', <String, dynamic>{
+        'commit': base64.encode(commit),
+        'allowedSigners': allowedSigners,
+      });
+    } on VarlinkException catch (ex) {
+      if (ex.simpleName == 'CommitSignatureRefused') throw CommitSignatureRefused(ex);
+      rethrow;
+    }
+    return (
+      fingerprint: reply['fingerprint'] is String ? reply['fingerprint'] as String : '',
+      principal: reply['principal'] is String ? reply['principal'] as String : '',
+    );
+  }
+
   /// Clears pending work [name] once [branch] on the upstream holds its commit, fetched with the
   /// machine's own key. Not landed changes nothing, and `detail` says why. `endUnkept` is the machine's sentence when
   /// the push's end could not be kept in its task's record.

@@ -75,6 +75,15 @@ class MachineBinding extends ChangeNotifier with QuietAfterDispose {
   /// The forge login a signed commit is pushed with.
   final String login;
 
+  /// The machine's own check of a commit's signature; a machine that has none is the missing method.
+  Future<({String fingerprint, String principal})> _check(List<int> commit, List<String> allowedSigners) {
+    final FleetBackend machine = _machine;
+    if (machine case final ChecksCommitSignatures checking) {
+      return checking.verifyCommitSignature(commit, allowedSigners);
+    }
+    throw const FeatureNotSupported('VerifyCommitSignature');
+  }
+
   /// What was done, in order, in words.
   final List<String> done = <String>[];
 
@@ -121,7 +130,13 @@ class MachineBinding extends ChangeNotifier with QuietAfterDispose {
     await _doing(() async {
       final shape = ProjectShape.of(await workspace.read() ?? '');
       final branch = workspace.repository.defaultBranch;
-      await workspace.mergeAndPush(change.name, 'Take “${change.subject}” from $machineName', person, login: login);
+      await workspace.mergeAndPush(
+        change.name,
+        'Take “${change.subject}” from $machineName',
+        person,
+        login: login,
+        check: _check,
+      );
       final told = await _machine.landed(shape.name, change.name, branch: branch);
       _say(
         told.landed

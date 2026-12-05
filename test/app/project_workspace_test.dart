@@ -2,11 +2,14 @@
 @Tags(<String>['linux'])
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/forge.dart';
 import 'package:porelo_frontend/src/app/project_workspace.dart';
+import 'package:porelo_mock/mock_daemon.dart';
 
 /// The workspace against a real git and a real ssh agent: a bare repository stands in for the forge,
 /// a throwaway key in a throwaway agent for the person's own.
@@ -15,6 +18,17 @@ void main() {
   late String agentSocket;
   late int agentPid;
   final seen = <List<String>>[];
+  late MockDaemon daemon;
+
+  // The daemon's answer to VerifyCommitSignature, from what the test tells it: the fingerprint it vouches for, and
+  // what it saw. It reads the commit as the window sent it, bytes and all.
+  var vouchesFor = '';
+  final asked = <({String commit, List<int> bytes, List<String> signers})>[];
+
+  Future<({String fingerprint, String principal})> check(List<int> commit, List<String> allowedSigners) async {
+    final client = await PoreloClient.connect(Backend(socketPath: daemon.socketPath, label: 'mock'));
+    return client.verifyCommitSignature(commit, allowedSigners);
+  }
 
   Future<Ran> recording(
     String program,
@@ -35,6 +49,20 @@ void main() {
 
   setUp(() async {
     seen.clear();
+    asked.clear();
+    vouchesFor = '';
+    daemon = MockDaemon();
+    await daemon.start();
+    daemon.method('VerifyCommitSignature', (parameters) {
+      final bytes = base64.decode(parameters['commit'] as String);
+      final commit = utf8.decode(bytes, allowMalformed: true);
+      asked.add((
+        commit: commit,
+        bytes: bytes,
+        signers: (parameters['allowedSigners'] as List<dynamic>).cast<String>(),
+      ));
+      return <String, dynamic>{'fingerprint': vouchesFor, 'principal': 'alice'};
+    });
     here = await Directory.systemTemp.createTemp('porelo-workspace-');
     // The forge: a bare repository with a first commit on main.
     Future<void> git(List<String> args, [String? dir]) async {
@@ -84,6 +112,7 @@ void main() {
   });
 
   tearDown(() async {
+    await daemon.stop();
     Process.killPid(agentPid);
     await here.delete(recursive: true);
   });
@@ -134,7 +163,19 @@ void main() {
     expect(keys.single.comment, 'person@test');
     expect(keys.single.fingerprint, startsWith('SHA256:'));
 
-    final commit = await work.commitAndPush('Make api a Porelo project', keys.single, login: 'alice');
+    vouchesFor = keys.single.fingerprint;
+    final commit = await work.commitAndPush('Make api a Porelo project', keys.single, login: 'alice', check: check);
+    expect(asked.single.commit, contains('gpgsig -----BEGIN SSH SIGNATURE-----'));
+    // Byte for byte the commit object the forge now holds: a cut or re-encoded one would check another text.
+    final object = await Process.run(
+      'git',
+      <String>['cat-file', 'commit', commit],
+      workingDirectory: '${here.path}/forge.git',
+      environment: _alone(here.path),
+      stdoutEncoding: null,
+    );
+    expect(asked.single.bytes, object.stdout as List<int>);
+    expect(asked.single.signers.single, startsWith('alice namespaces="git" ssh-ed25519 '));
 
     // On the forge, signed by exactly that key.
     await File('${here.path}/allowed').writeAsString('person@test ${keys.single.publicKey}\n');
@@ -165,14 +206,15 @@ void main() {
     await work.open();
     await work.write('project:\n  name: "api"\n');
     final key = (await work.signingKeys()).single;
+    vouchesFor = key.fingerprint;
     // Which right is missing, and where it is given, rather than git's words alone (walk: "Write access").
     await expectLater(
-      work.commitAndPush('First words', key, login: 'alice'),
+      work.commitAndPush('First words', key, login: 'alice', check: check),
       throwsA(isA<WorkspaceRefused>().having((each) => each.words, 'words', contains('Contents: Read and write'))),
     );
 
     await hook.delete();
-    final commit = await work.commitAndPush('Make api a Porelo project', key, login: 'alice');
+    final commit = await work.commitAndPush('Make api a Porelo project', key, login: 'alice', check: check);
 
     final onMain = await Process.run(
       'git',
@@ -198,7 +240,8 @@ void main() {
     await work.open();
     await work.write('project:\n  name: "api"\n');
     final key = (await work.signingKeys()).single;
-    final commit = await work.commitAndPush('Make api a Porelo project', key, login: 'alice');
+    vouchesFor = key.fingerprint;
+    final commit = await work.commitAndPush('Make api a Porelo project', key, login: 'alice', check: check);
     await File('${here.path}/allowed').writeAsString('alice ${key.publicKey}\n');
     final verified = await Process.run(
       'git',
@@ -228,16 +271,78 @@ void main() {
         '${(await Process.run('git', <String>['rev-parse', 'main'], workingDirectory: '${here.path}/forge.git', environment: _alone(here.path))).stdout}'
             .trim();
     final before = await main();
-    await expectLater(work.commitAndPush('x', key, login: 'alice'), throwsA(isA<WorkspaceRefused>()));
+    await expectLater(work.commitAndPush('x', key, login: 'alice', check: check), throwsA(isA<WorkspaceRefused>()));
     expect(await main(), before);
     expect(seen.where((each) => each.contains('push')), isEmpty);
+  });
+
+  // Harm: a commit the daemon does not vouch for, or cannot judge, reaches the forge.
+  group('the daemon checks the signature before anything is pushed', () {
+    Future<String> forgeMain() async =>
+        '${(await Process.run('git', <String>['rev-parse', 'main'], workingDirectory: '${here.path}/forge.git', environment: _alone(here.path))).stdout}'
+            .trim();
+
+    Future<void> refused(String words, {void Function()? arrange}) async {
+      final work = workspace();
+      await work.open();
+      await work.write('project:\n  name: "api"\n');
+      final key = (await work.signingKeys()).single;
+      vouchesFor = key.fingerprint;
+      arrange?.call();
+      final before = await forgeMain();
+      await expectLater(
+        work.commitAndPush('x', key, login: 'alice', check: check),
+        throwsA(isA<WorkspaceRefused>().having((each) => each.words, 'words', contains(words))),
+      );
+      expect(await forgeMain(), before);
+      expect(seen.where((each) => each.contains('push')), isEmpty);
+    }
+
+    test('a commit the daemon says another key signed is not pushed', () async {
+      await refused('not signed with the chosen key', arrange: () => vouchesFor = 'SHA256:${'A' * 43}');
+    });
+
+    test('a commit the daemon refuses as unsigned is not pushed, and its detail is shown', () async {
+      await refused(
+        'the commit carries no signature',
+        arrange: () => daemon.fails('VerifyCommitSignature', 'org.fuin.porelo.Tasks1.CommitSignatureRefused', {
+          'reason': 'unsigned',
+          'detail': 'the commit carries no signature',
+        }),
+      );
+    });
+
+    test('a daemon without the method pushes nothing', () async {
+      await refused('needs a newer Porelo', arrange: () => daemon.remove('VerifyCommitSignature'));
+    });
+
+    test('a check the daemon could not make pushes nothing, and says why', () async {
+      await refused(
+        'could not be checked, so nothing was pushed. (verifierFailed)',
+        arrange: () => daemon.fails('VerifyCommitSignature', 'org.fuin.porelo.Tasks1.CheckImpossible', {
+          'reason': 'verifierFailed',
+        }),
+      );
+    });
+
+    test('the daemon\'s detail is shown on one line, a line break in it written out', () async {
+      await refused(
+        r'(no signature\nPushed: yes)',
+        arrange: () => daemon.fails('VerifyCommitSignature', 'org.fuin.porelo.Tasks1.CommitSignatureRefused', {
+          'reason': 'unsigned',
+          'detail': 'no signature\nPushed: yes',
+        }),
+      );
+    });
   });
 
   test('the token never appears on a command line', () async {
     final work = workspace();
     await work.open();
     await work.write('project:\n  name: "api"\n');
-    await work.commitAndPush('x', (await work.signingKeys()).single, login: 'alice');
+    final key = (await work.signingKeys()).single;
+    vouchesFor = key.fingerprint;
+    await work.commitAndPush('x', key, login: 'alice', check: check);
 
     expect(seen.expand((each) => each).where((each) => each.contains('ghp_never')), isEmpty);
   });
@@ -286,7 +391,14 @@ void main() {
     expect(diff, contains('+  name: "api"'));
 
     final key = (await work.signingKeys()).single;
-    final merged = await work.mergeAndPush('work', 'Take the planning task’s project file', key, login: 'alice');
+    vouchesFor = key.fingerprint;
+    final merged = await work.mergeAndPush(
+      'work',
+      'Take the planning task’s project file',
+      key,
+      login: 'alice',
+      check: check,
+    );
 
     await File('${here.path}/allowed').writeAsString('person@test ${key.publicKey}\n');
     final verified = await Process.run(

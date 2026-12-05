@@ -288,6 +288,10 @@ unchanged:
 
 - `Pending`, `Review`, `Approve`, `Reject`; `CredentialTryPush` tries a forward with one ssh key alone; `PendingBundle`
   and `Landed` take a configuration change into the person's checkout and clear it once merged.
+- `VerifyCommitSignature(commit, allowedSigners)` answers `fingerprint` and `principal` of the key that signed a commit in
+  namespace `git`: the window sends the base64 of the raw commit object and the allowed-signers lines before it pushes
+  a commit it made, and compares the fingerprint with the chosen key's. `CommitSignatureRefused` (`reason`, `detail`),
+  `CheckImpossible` and a missing method each refuse the push.
 - `Approve`, `Reject` and `Landed` answer `endUnkept`, the machine's sentence when the push's end could not be kept in
   its task's record: said verbatim after the action's result, on one line, its unsafe characters written out and then
   cut at 300 shown characters; absent or blank says nothing more

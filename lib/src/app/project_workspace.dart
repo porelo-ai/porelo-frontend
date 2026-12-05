@@ -1,12 +1,22 @@
 import 'dart:io';
 
+import 'package:porelo_frontend/client.dart' show CommitSignatureRefused, FeatureNotSupported, VarlinkException;
+import 'package:porelo_host/porelo_host.dart' show HostFiles;
+
 import 'machines.dart';
 import 'desk.dart';
 import 'forge.dart';
-import 'commit_signing.dart';
 import 'run_here.dart';
+import 'shown_text.dart';
 
 export 'run_here.dart';
+
+/// Asks the daemon of the machine the project is on whether [commit], a raw commit object, is signed in namespace `git`
+/// by a key [allowedSigners] accept; answers the key's fingerprint and the principal, else throws what the daemon said.
+typedef CommitSignatureCheck = Future<({String fingerprint, String principal})> Function(
+  List<int> commit,
+  List<String> allowedSigners,
+);
 
 /// A key in the person's ssh agent, which signs a commit to the project's configuration.
 class SigningKey {
@@ -185,7 +195,13 @@ class ProjectWorkspace {
 
   /// Merges pending work [name] onto the default branch as a commit **signed with [key]**, and
   /// pushes it: what a machine that only reads the project's repository cannot do itself.
-  Future<String> mergeAndPush(String name, String message, SigningKey key, {required String login}) async {
+  Future<String> mergeAndPush(
+    String name,
+    String message,
+    SigningKey key, {
+    required String login,
+    required CommitSignatureCheck check,
+  }) async {
     final named = await _run('git', <String>['config', 'user.email'], inDirectory: folder);
     await _git(<String>[
       ..._signingWith(key),
@@ -203,8 +219,9 @@ class ProjectWorkspace {
       'refs/porelo/incoming/$name',
     ]);
     final commit = (await _git(<String>['rev-parse', 'HEAD'])).out.trim();
-    await _signedBy(key, commit, login: login);
-    await _git(<String>['push', 'origin', 'HEAD:${repository.defaultBranch}'], withToken: true);
+    await _signedBy(key, commit, login: login, check: check);
+    // The commit checked, by its name: HEAD may have moved since.
+    await _git(<String>['push', 'origin', '$commit:refs/heads/${repository.defaultBranch}'], withToken: true);
     return commit;
   }
 
@@ -221,19 +238,66 @@ class ProjectWorkspace {
     'commit.gpgsign=true',
   ];
 
-  /// Refuses [commit] before it is pushed unless it is signed, in namespace `git`, by [key] alone.
-  Future<void> _signedBy(SigningKey key, String commit, {required String login}) async {
-    final plain = key.publicKey.trim().split(RegExp(r'\s+')).take(2).join(' ');
-    final signers = OwnSigner(key: plain, allowedSigners: ['$login namespaces="git" $plain']);
+  /// Refuses [commit] before it is pushed unless the daemon says it is signed, in namespace `git`, by [key] alone.
+  ///
+  /// Whatever is not a clear yes is a refusal: a daemon that cannot check, that lacks the method or that is not there
+  /// pushes nothing.
+  Future<void> _signedBy(
+    SigningKey key,
+    String commit, {
+    required String login,
+    required CommitSignatureCheck check,
+  }) async {
+    final plain = key.keyPart;
+    // The commit stays here, unpushed, where the next try makes it again over itself.
     try {
-      await CommitSigning(run: _run).checkOwn(folder, commit, signers, scratchIn: Directory(root));
-    } on WorkspaceRefused {
-      // The commit stays here, unpushed, where the next try makes it again over itself.
-      throw const WorkspaceRefused(
-        'The commit is not signed with the chosen key, so nothing was pushed. Check that your ssh agent holds it.',
+      final raw = await Process.run(
+        'git',
+        <String>['cat-file', 'commit', commit],
+        workingDirectory: folder,
+        stdoutEncoding: null,
+        environment: const <String, String>{
+          'GIT_CONFIG_GLOBAL': '/dev/null',
+          'GIT_CONFIG_NOSYSTEM': '1',
+          'GIT_TERMINAL_PROMPT': '0',
+        },
       );
+      if (raw.exitCode != 0) throw const WorkspaceRefused(_couldNotCheck);
+      final said = await check(raw.stdout as List<int>, <String>['$login namespaces="git" $plain']);
+      if (said.fingerprint != HostFiles.signingFingerprint(plain)) throw const WorkspaceRefused(_notChosenKey);
+    } on WorkspaceRefused {
+      rethrow;
+    } on CommitSignatureRefused catch (refused) {
+      final detail = _machineSaid(refused.detail);
+      throw WorkspaceRefused(
+        'The commit is not signed with the chosen key, so nothing was pushed${detail.isEmpty ? '' : ' ($detail)'}. '
+        'Check that your ssh agent holds it.',
+      );
+    } on FeatureNotSupported {
+      throw const WorkspaceRefused(
+        'This machine\'s Porelo cannot check a commit\'s signature; it needs a newer Porelo. Nothing was pushed.',
+      );
+    } on VarlinkException catch (refused) {
+      // CheckImpossible, InvalidParameter or any other answer: nothing is known, so nothing goes out.
+      final detail = _machineSaid('${refused.parameters['detail'] ?? refused.parameters['message'] ?? ''}');
+      final reason = '${refused.parameters['reason'] ?? ''}';
+      final said = [
+        if (refused.simpleName != 'CheckImpossible') refused.simpleName,
+        if (reason.isNotEmpty) _machineSaid(reason),
+        if (detail.isNotEmpty) detail,
+      ].join(': ');
+      throw WorkspaceRefused(said.isEmpty ? _couldNotCheck : '$_couldNotCheck ($said)');
+    } on Exception {
+      throw const WorkspaceRefused(_couldNotCheck);
     }
   }
+
+  /// What the machine said, as one bounded line a person is shown.
+  static String _machineSaid(String text) => text.trim().isEmpty ? '' : oneLineShown(text.trim(), most: 300);
+
+  static const _notChosenKey =
+      'The commit is not signed with the chosen key, so nothing was pushed. Check that your ssh agent holds it.';
+  static const _couldNotCheck = 'The signature of the commit could not be checked, so nothing was pushed.';
 
   /// What would be committed, as `git diff` shows it, against the last commit.
   Future<String> diff() async {
@@ -303,6 +367,7 @@ class ProjectWorkspace {
     String message,
     SigningKey key, {
     required String login,
+    required CommitSignatureCheck check,
     List<String> files = const <String>['project.yml'],
   }) async {
     await _git(<String>['add', ...files]);
@@ -328,8 +393,9 @@ class ProjectWorkspace {
       'commit', '-S', if (again) '--amend', '-m', message, if (!again) ...<String>['--', ...files],
     ]);
     final commit = (await _git(<String>['rev-parse', 'HEAD'])).out.trim();
-    await _signedBy(key, commit, login: login);
-    await _git(<String>['push', 'origin', 'HEAD:${repository.defaultBranch}'], withToken: true);
+    await _signedBy(key, commit, login: login, check: check);
+    // The commit checked, by its name: HEAD may have moved since.
+    await _git(<String>['push', 'origin', '$commit:refs/heads/${repository.defaultBranch}'], withToken: true);
     return commit;
   }
 
