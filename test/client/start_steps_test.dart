@@ -159,6 +159,54 @@ void main() {
     expect(lines.single, 'The work goes on from feature/x, the branch it started from.');
   });
 
+  // Harm: a person who started work finds it under another name, with nothing saying why.
+  group("a start that took another name says why, once, after the branch", () {
+    const note = 'name my-first is held by the task my-first; this task is my-first-2';
+    Future<List<String>> said(Map<String, dynamic> reply) async {
+      daemon.stream('Start', (_) async* {
+        yield <String, dynamic>{'line': 'starting', 'nameNote': 'not on a line that is no final reply'};
+        yield reply;
+      });
+      final backend = PoreloBackend(Backend(socketPath: daemon.socketPath, label: 'mock'));
+      await backend.open();
+      final lines = <String>[];
+      try {
+        await for (final event in backend.startTask()) {
+          if (event is StartLine) lines.add(event.line);
+        }
+      } on Exception {
+        // The failure is said by the operation; only the lines are read here.
+      }
+      return lines;
+    }
+
+    test('a start that worked', () async {
+      final lines = await said({'exitCode': 0, 'baseBranch': 'main', 'baseSource': 'DEFAULT', 'nameNote': note});
+      expect(lines, hasLength(3));
+      expect(lines[1], startsWith('The work starts from main'));
+      expect(lines.last, note);
+    });
+
+    test('written out where it holds what could forge a line', () async {
+      final forged = 'held${String.fromCharCode(0x0a)}fake line${String.fromCharCode(0x202e)}';
+      final lines = await said({'exitCode': 0, 'nameNote': forged});
+      expect(lines.last, r'held\nfake line\u{202e}');
+    });
+
+    test('a failed or refused start says none', () async {
+      expect(await said({'exitCode': 70, 'nameNote': note}), ['starting']);
+      expect(await said({'exitCode': 0, 'action': 'RUNNING', 'nameNote': note}), ['starting']);
+    });
+
+    test('a long one is cut', () async {
+      expect((await said({'exitCode': 0, 'nameNote': 'x' * 400})).last, '${'x' * 300} … cut');
+    });
+
+    test('an empty note says none', () async {
+      expect(await said({'exitCode': 0, 'nameNote': ''}), ['starting']);
+    });
+  });
+
   test('a machine that does not say the branch says nothing of it', () async {
     daemon.stream('Start', (_) async* {
       yield <String, dynamic>{'exitCode': 0};

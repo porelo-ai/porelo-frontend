@@ -10,6 +10,7 @@ import 'package:porelo_host/porelo_host.dart' show HostCardSsh, HostFilesRefused
 
 import 'outcome_words.dart' show resumedFromWords, startedFromWords;
 import 'owned_process.dart';
+import 'shown_text.dart' show oneLineShown;
 import 'start_refusals.dart' show startRefusalSaid;
 import 'task_certifying.dart';
 import '../wire/limit_factors.dart';
@@ -987,6 +988,7 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
     StartAction? action;
     // Said only once the start went through: the machine settles the branch before what can still stop it.
     StartProgress? base;
+    String? nameNote;
     final replies = _opened()
         .start(
           task: task,
@@ -1023,6 +1025,7 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
       if (progress.exitCode != null) exitCode = progress.exitCode!;
       if (progress.action != null) action = progress.action;
       if (progress.baseBranch != null) base = progress;
+      if (progress.isResult) nameNote = progress.nameNote;
     }
     // The machine's later lines say only that it stopped: why it stopped is said last.
     if (certifying.refused case final words?) yield StartLine(words);
@@ -1036,6 +1039,7 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
             : startedFromWords(branch, base.baseSource, sent: from),
       );
     }
+    if (nameNote case final note?) yield StartLine(_nameNoteShown(note));
   }
 
   /// Answers what a host asked to have certified, and says what was done. A refusal is answered to
@@ -1252,6 +1256,10 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
   @override
   Future<Uint8List> shownContent(String task, ShownDraft draft) => _opened().shownContent(task, draft);
 
+  /// Why a started task took another name than the one the person may look for, in the machine's words, kept to one
+  /// short line.
+  static String _nameNoteShown(String note) => oneLineShown(note, most: 300);
+
   /// Follows a start to its final reply, certifying what it asks, and answers that reply with what it printed.
   ///
   /// [agentRuns], where given, is asked for the container once Start says the agent runs, with the one the step names;
@@ -1291,6 +1299,10 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
           return StartProgress(container: made, exitCode: 0, action: StartAction.create, output: printed);
         }
       }
+    }
+    if ((last.nameNote, last.exitCode, last.action) case (final note?, 0, final action)
+        when action == null || !action.isKnown || action.starts) {
+      onEvent?.call(StartLine(_nameNoteShown(note)));
     }
     // The final reply carries only a code. What was printed before it is why, and dropping it left
     // "failed with exit code 70" where the machine had said which agent it wanted.

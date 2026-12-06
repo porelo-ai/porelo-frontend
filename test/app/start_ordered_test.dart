@@ -222,6 +222,45 @@ void main() {
   });
 
   // Harm: a refused start reads as a start, or loses the words the machine gave for it.
+  // Harm: a planned stage started without a task name finds its name held, takes another, and nothing says why.
+  test('a start that took another name tells why once, and a refused one does not', () async {
+    const note = 'name porelo is held by the task porelo; this task is porelo-2';
+    Future<List<String>> told(Map<String, dynamic> reply) async {
+      daemon.stream('Start', (_) async* {
+        yield <String, dynamic>{'line': 'starting'};
+        yield reply;
+      });
+      final backend = PoreloBackend(Backend(socketPath: daemon.socketPath, label: 'mock'), asksToCertify: false);
+      await backend.open();
+      final lines = <String>[];
+      await backend.startOrdered(
+        project: 'demo',
+        repository: 'porelo',
+        agent: 'claude',
+        model: 'opus',
+        mode: Mode.agent,
+        prompt: 'Read foo-1.',
+        parts: StartParts(rights: ['reply', 'report'], projectServices: true),
+        onEvent: (event) {
+          if (event is StartLine) lines.add(event.line);
+        },
+      );
+      return lines;
+    }
+
+    expect(await told({'container': 'porelo-demo-porelo-2', 'exitCode': 0, 'action': 'CREATE', 'nameNote': note}), [
+      'starting',
+      note,
+    ]);
+    expect(await told({'container': 'porelo-demo-porelo', 'exitCode': 1, 'action': 'RUNNING', 'nameNote': note}), [
+      'starting',
+    ]);
+    expect(
+      await told({'container': 'porelo-demo-porelo-2', 'exitCode': 0, 'action': 'CREATE', 'nameNote': 'x' * 400}),
+      ['starting', '${'x' * 300} … cut'],
+    );
+  });
+
   test('a refusal comes back with what the machine printed before it', () async {
     daemon.stream('Start', (_) async* {
       yield <String, dynamic>{'line': 'porelo: the task porelo-demo-porelo is already running'};

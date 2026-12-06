@@ -45,6 +45,10 @@ class StartProgress {
   /// Where [baseBranch] came from: `CHECKOUT`, `FROM`, `PROJECT` or `DEFAULT`, or another word a later Porelo adds.
   final String? baseSource;
 
+  /// Why a start without a task name took the repository's name with a number, in the machine's words; null where it
+  /// kept the first name, or named its task.
+  final String? nameNote;
+
   /// Constructor taking every field.
   const StartProgress({
     this.line,
@@ -61,6 +65,7 @@ class StartProgress {
     this.output = const <String>[],
     this.baseBranch,
     this.baseSource,
+    this.nameNote,
   });
 
   /// The same reply, carrying [lines] as what the launch printed.
@@ -79,6 +84,7 @@ class StartProgress {
     output: List<String>.unmodifiable(lines),
     baseBranch: baseBranch,
     baseSource: baseSource,
+    nameNote: nameNote,
   );
 
   /// Reads one from a reply.
@@ -97,6 +103,7 @@ class StartProgress {
     final output = map['output'];
     final baseBranch = map['baseBranch'];
     final baseSource = map['baseSource'];
+    final nameNote = map['nameNote'];
     return StartProgress(
       line: line is String ? line : null,
       step: step is Map<String, dynamic> ? StartStep.from(step) : null,
@@ -112,6 +119,7 @@ class StartProgress {
       output: output is List ? output.whereType<String>().toList() : const <String>[],
       baseBranch: baseBranch is String && baseBranch.isNotEmpty ? baseBranch : null,
       baseSource: baseSource is String && baseSource.isNotEmpty ? baseSource : null,
+      nameNote: nameNote is String && nameNote.isNotEmpty ? nameNote : null,
     );
   }
 
