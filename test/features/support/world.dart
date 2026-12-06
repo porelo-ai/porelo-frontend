@@ -113,7 +113,7 @@ typedef AskedDeclaration = ({
   String? fromFile,
 });
 
-class FakeBackend implements FleetBackend, SetsUpRooms {
+class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures {
   /// Constructor taking what the machine has on it.
   FakeBackend(this._tasks);
 
@@ -2593,6 +2593,27 @@ class FakeBackend implements FleetBackend, SetsUpRooms {
 
   /// The diff `Review` answers when line endings are left out.
   String theDiffWithoutLineEndings = '';
+
+  /// The principal every answer of a fake machine's signature check names, so that an answer of any other check
+  /// differs from it: the fake workspaces take a merge or a push only on this answer.
+  static const signedHere = 'checked by the fake machine';
+
+  /// The commits this machine was asked to check the signature of, with the signers it was told to allow.
+  final List<({List<int> commit, List<String> allowedSigners})> signatureChecks =
+      <({List<int> commit, List<String> allowedSigners})>[];
+
+  /// Where set, the check refuses with it: the commit is not signed as asked.
+  VarlinkException? signatureRefused;
+
+  @override
+  Future<({String fingerprint, String principal})> verifyCommitSignature(
+    List<int> commit,
+    List<String> allowedSigners,
+  ) async {
+    signatureChecks.add((commit: commit, allowedSigners: allowedSigners));
+    if (signatureRefused case final refusal?) throw CommitSignatureRefused(refusal);
+    return (fingerprint: 'the fake machine\'s fingerprint', principal: signedHere);
+  }
 
   /// Pending work handed out as a bundle, and what was asked whether it landed.
   final List<String> bundlesTaken = <String>[];
@@ -5122,7 +5143,10 @@ class _WorkspaceWithToken implements ProjectWorkspace {
     required String login,
     required CommitSignatureCheck check,
     List<String> files = const <String>['project.yml'],
-  }) => _clone._commitAndPush(message, key, login: login, files: files, token: _token);
+  }) async {
+    await _clone._checked(check, key, login, message);
+    return _clone._commitAndPush(message, key, login: login, files: files, token: _token);
+  }
 }
 
 class FakeTunnels extends Tunnels {
@@ -5506,8 +5530,25 @@ class FakeWorkspace implements ProjectWorkspace {
     required String login,
     required CommitSignatureCheck check,
   }) async {
+    await _checked(check, key, login, message);
     merges.add((name: name, fingerprint: key.fingerprint));
     return 'c0ffee9';
+  }
+
+  /// Asks [check] about a commit as the real workspace does before it pushes, and goes on only on the fake machine's
+  /// own answer: a binding that hands over any other check, or one that fails otherwise, turns the test red here. The
+  /// machine's refusal of the signature ends as the real one does, with nothing pushed; nothing else of the real rules
+  /// is copied.
+  Future<void> _checked(CommitSignatureCheck check, SigningKey key, String login, String message) async {
+    final ({String fingerprint, String principal}) said;
+    try {
+      said = await check(utf8.encode('commit: $message'), <String>['$login namespaces="git" ${key.keyPart}']);
+    } on CommitSignatureRefused {
+      throw const WorkspaceRefused('The commit is not signed with the chosen key, so nothing was pushed.');
+    }
+    if (said.principal != FakeBackend.signedHere) {
+      throw StateError('the signature check handed to the workspace is not the machine\'s own: it answered $said');
+    }
   }
 
   @override
@@ -5526,7 +5567,10 @@ class FakeWorkspace implements ProjectWorkspace {
     required String login,
     required CommitSignatureCheck check,
     List<String> files = const <String>['project.yml'],
-  }) => _commitAndPush(message, key, login: login, files: files, token: null);
+  }) async {
+    await _checked(check, key, login, message);
+    return _commitAndPush(message, key, login: login, files: files, token: null);
+  }
 
   Future<String> _commitAndPush(
     String message,
