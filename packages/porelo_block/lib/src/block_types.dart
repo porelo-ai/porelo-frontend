@@ -243,8 +243,11 @@ enum BlockCertifyKind {
 
 /// The check of a certify order that every window applies before it asks anyone.
 abstract final class BlockCertifyOrder {
-  // A key type of OpenSSH's, its base64 body, and an optional comment, on one line.
-  static final _publicKey = RegExp(r'^(ssh|ecdsa)-[A-Za-z0-9@.-]+ [A-Za-z0-9+/]+={0,2}( [^\n\r]*)?$');
+  // A key type of OpenSSH's, a security key's among them, its base64 body, and an optional comment, on one line.
+  static final _publicKey = RegExp(r'^(sk-)?(ssh|ecdsa)-[A-Za-z0-9@.-]+ [A-Za-z0-9+/]+={0,2}( [^\n\r]*)?$');
+
+  // A certificate's type, which names a key already certified, not one to certify.
+  static final _certificate = RegExp(r'^\S*-cert-v\d+@');
 
   /// Why an order of [publicKeys] for [kind] cannot hold, or null where it can.
   static BlockCertifyRefused? check(List<String> publicKeys, BlockCertifyKind kind) {
@@ -252,7 +255,11 @@ abstract final class BlockCertifyOrder {
     if (kind == BlockCertifyKind.service && publicKeys.length != 1) {
       return _wrong('A service is certified with exactly one key, not ${publicKeys.length}.');
     }
-    if (!publicKeys.every(_publicKey.hasMatch)) return _wrong('A key given to certify is no OpenSSH public key line.');
+    if (!publicKeys.every((key) => _publicKey.hasMatch(key) && !_certificate.hasMatch(key))) {
+      return _wrong('A key given to certify is no OpenSSH public key line.');
+    }
+    final bodies = {for (final key in publicKeys) key.split(' ').take(2).join(' ')};
+    if (bodies.length != publicKeys.length) return _wrong('A key was given twice to certify.');
     return null;
   }
 

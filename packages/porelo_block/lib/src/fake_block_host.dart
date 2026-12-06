@@ -180,8 +180,9 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
       return Stream.error(refusal);
     }
     // Recorded when asked, as a connect is, whether or not its stream is listened to.
-    certified.add((machine, project, purpose, List.unmodifiable(publicKeys), until, kind));
-    return certify(machine, project, purpose, publicKeys, until, kind);
+    final keys = List<String>.unmodifiable(publicKeys);
+    certified.add((machine, project, purpose, keys, until, kind));
+    return certify(machine, project, purpose, keys, until, kind);
   }
 
   /// Unlocks the vaults.

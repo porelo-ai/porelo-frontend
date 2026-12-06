@@ -184,6 +184,8 @@ void main() {
       ('no keys', const <String>[], BlockCertifyKind.block),
       ('a private key line', const ['-----BEGIN OPENSSH PRIVATE KEY-----'], BlockCertifyKind.block),
       ('a key of two lines', const ['$one\nssh-ed25519 AAAA'], BlockCertifyKind.block),
+      ('a certificate', const ['ssh-ed25519-cert-v01@openssh.com AAAAIGNlcnQ= cert'], BlockCertifyKind.block),
+      ('a key twice', const [one, '$one other comment'], BlockCertifyKind.block),
     ]) {
       test('$name is wrong use, refused before anyone is asked', () async {
         var asked = 0;
@@ -209,6 +211,13 @@ void main() {
     test('a service with its one key and keys of a block pass the order check', () {
       expect(BlockCertifyOrder.check(const [one], BlockCertifyKind.service), isNull);
       expect(BlockCertifyOrder.check(const [one, two], BlockCertifyKind.block), isNull);
+      expect(
+        BlockCertifyOrder.check(const [
+          'sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5 key',
+        ], BlockCertifyKind.service),
+        isNull,
+        reason: "a security key's public key is one to certify",
+      );
     });
 
     test("a word the window does not know is declined, in the machine's words", () {
