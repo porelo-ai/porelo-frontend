@@ -140,6 +140,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - A saved machine list of a version this window does not know (`machinesVersion` other than 1) is no longer read as this version's and saved back in its form: the window leaves the list and its version as they are in `frontend.json`, shows only this computer's own machine, and says under *Needs you* why, and to update Porelo or edit the file.
+- `tool/e2e.sh` gets a tree's dependencies itself where nobody got them yet, as in a fresh clone or a copied tree, and leaves a package configuration the build got as it is.
 - A machine whose adapters could not be read, because it was not reached or refused, is read again by itself a minute later, so the forges it serves show without a refresh.
 - A machine added while the saved machine list is of a version this window does not know says it is watched for this run only and not kept, and why: a host made ready says so where its setup is said, a machine added in the add-machine dialog says so on it, and the organization's *Connect*, which closes such a connection, names the version in its refusal.
 - Where a machine's emergency stop cannot say beforehand what it would stop, because the machine refused or contact was lost, the dialog says that what would stop is not known and still offers Stop everything, with Leave it running as the default. A stop that failed can be pressed again in the same dialog, and a preview that answers after the stop changes nothing. A machine without the call says so and offers no stop.

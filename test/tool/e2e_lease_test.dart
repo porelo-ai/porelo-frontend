@@ -30,6 +30,10 @@ void main() {
     File('${scratch.path}/tool/fetch_pinned_git.sh')
         .writeAsBytesSync(File('tool/fetch_pinned_git.sh').readAsBytesSync());
     File('${scratch.path}/pubspec.lock').writeAsStringSync('packages:\n');
+    // Dependencies got already, as the build's own step gets them: nothing is got again here.
+    File('${scratch.path}/.dart_tool/package_config.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('{}\n');
     Directory('${scratch.path}/build').createSync();
   });
 

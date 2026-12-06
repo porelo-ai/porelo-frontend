@@ -133,8 +133,10 @@ stop() {
     exit 130
 }
 trap stop INT TERM
-# The dependencies are the build's own step before this one: a `pub get` here would write the checkout's package
-# configuration with whatever cache this caller has.
+# The dependencies are the build's own step before this one where it ran: a `pub get` here would write the checkout's
+# package configuration again with whatever cache this caller has. A tree nobody got them for, a fresh clone or a
+# copied one, gets them here, since the test below runs with --no-pub.
+if [ ! -f .dart_tool/package_config.json ]; then bash tool/pub_get.sh >&2; fi
 bash tool/fetch_pinned_git.sh >&2
 setsid xvfb-run -a -s '-screen 0 1280x800x24' flutter test --no-pub -d linux "$@" $target &
 test_run=$!
