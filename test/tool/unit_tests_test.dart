@@ -134,10 +134,34 @@ void main() {
       expect(earlier.existsSync(), isFalse);
     });
 
-    test('runs nothing for an index outside the shares', () async {
-      final result = await run(['2', '2']);
-      expect(result.exitCode, 2);
-      expect(given().existsSync(), isFalse);
+    test('gives the options after -- in place of the filter and the report, and the share\'s files', () async {
+      final result = await run(['0', '2', '--', '--exclude-tags', 'linux || repo', '--concurrency', '1']);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(given().readAsLinesSync(), [
+        'test',
+        '--no-pub',
+        '--exclude-tags',
+        'linux || repo',
+        '--concurrency',
+        '1',
+        'test/a_test.dart',
+        'test/c_test.dart',
+      ]);
+    });
+
+    test('runs nothing for an index outside the shares, or a -- with no option, which would leave no filter', () async {
+      for (final arguments in [
+        ['2', '2'],
+        ['2', '2', '--', '--concurrency', '1'],
+        ['0', '2', '--'],
+        ['0', '--', '--concurrency', '1'],
+        ['--list', '0', '2', '--', '--concurrency', '1'],
+      ]) {
+        final result = await run(arguments);
+        expect(result.exitCode, 2, reason: 'refuses $arguments');
+        expect(result.stdout, isEmpty, reason: 'names no file for $arguments');
+        expect(given().existsSync(), isFalse, reason: 'runs no flutter for $arguments');
+      }
     });
 
     test('runs nothing when the listing fails part way, rather than the part it got', () async {

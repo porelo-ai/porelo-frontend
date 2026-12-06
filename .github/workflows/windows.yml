@@ -124,7 +124,7 @@ jobs:
         needs: gate
         if: needs.gate.outputs.build == 'true'
         runs-on: windows-2025
-        # Its steps' own limits add up to more than 75 minutes once Test may take 60.
+        # A bound for a hung job, below the sum of its steps' own limits, which each bound one step.
         timeout-minutes: 90
         env:
             PUBLISH_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main' }}
@@ -179,11 +179,21 @@ jobs:
 
             # A test marked `linux` needs what only Linux has, and says why; the repository's own checks are the
             # Linux job's. Each test has a minute, so one that would wait for ever ends the run and names itself.
-            # A slow runner has taken over 40 minutes for the suite, run one test at a time.
-            - name: Test
+            # In two halves by tool/unit_tests.sh, each bounded on its own, since one step for the whole suite met its
+            # bound on a slow runner; one tester, as two have not been measured against the runner's memory.
+            - name: Test, first half
+              id: first-half
               if: env.PUBLISH_ONLY != 'true'
-              timeout-minutes: 60
-              run: flutter test --exclude-tags "linux || repo" --timeout 60s --reporter expanded --concurrency 1
+              timeout-minutes: 45
+              shell: bash
+              run: bash tool/unit_tests.sh 0 2 -- --exclude-tags "linux || repo" --timeout 60s --reporter expanded --concurrency 1
+
+            # After a red first half too, so one run names every failing test; not after a step before it failed.
+            - name: Test, second half
+              if: ${{ !cancelled() && (steps.first-half.outcome == 'success' || steps.first-half.outcome == 'failure') }}
+              timeout-minutes: 45
+              shell: bash
+              run: bash tool/unit_tests.sh 1 2 -- --exclude-tags "linux || repo" --timeout 60s --reporter expanded --concurrency 1
 
             # The host package's own tests: the command `porelo-host` is built from it for Windows too; those
             # marked linux need what only Linux has, and the Linux job runs them.
