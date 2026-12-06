@@ -126,6 +126,7 @@ class AttentionView extends StatefulWidget {
 
 class _AttentionViewState extends State<AttentionView> {
   final _filter = TextEditingController();
+  final _filterFocus = FocusNode(debugLabel: 'needs-you filter');
 
   bool _matches(Widget row) {
     final words = switch (row) {
@@ -154,13 +155,38 @@ class _AttentionViewState extends State<AttentionView> {
     final id = widget.lead?.value;
     if (id == null) return;
     widget.lead!.value = null;
-    if (!widget.attention.openRows.any((row) => row.id == id)) return;
-    if (_filter.text.isNotEmpty) setState(_filter.clear);
+    final found = widget.attention.openRows.any((row) => row.id == id);
+    if (found && _filter.text.isNotEmpty) setState(_filter.clear);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final there = _panels[id]?.currentContext;
-      if (mounted && there != null && there.mounted) unawaited(Scrollable.ensureVisible(there));
+      if (!mounted) return;
+      final there = found ? _panels[id]?.currentContext : null;
+      if (there == null || !there.mounted) {
+        _filterFocus.requestFocus();
+        return;
+      }
+      unawaited(Scrollable.ensureVisible(there));
+      _focusIn(there);
     });
     WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// Puts the keyboard focus on the first thing in [row] that takes it, or on the filter where it has none.
+  void _focusIn(BuildContext row) {
+    final scope = FocusScope.of(row);
+    for (final node in scope.traversalDescendants) {
+      final context = node.context;
+      if (context == null || !node.canRequestFocus) continue;
+      var inside = false;
+      context.visitAncestorElements((each) {
+        inside = identical(each, row);
+        return !inside;
+      });
+      if (inside) {
+        node.requestFocus();
+        return;
+      }
+    }
+    _filterFocus.requestFocus();
   }
 
   @override
@@ -198,6 +224,7 @@ class _AttentionViewState extends State<AttentionView> {
     _ticker?.cancel();
     widget.lead?.removeListener(_followLead);
     _filter.dispose();
+    _filterFocus.dispose();
     super.dispose();
   }
 
@@ -255,6 +282,7 @@ class _AttentionViewState extends State<AttentionView> {
                   child: TextField(
                     key: const Key('needs-you-filter'),
                     controller: _filter,
+                    focusNode: _filterFocus,
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                       isDense: true,

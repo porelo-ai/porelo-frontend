@@ -321,6 +321,55 @@ void main() {
     expect(tester.getRect(open('drawn 39')).bottom, lessThanOrEqualTo(800));
   });
 
+  WidgetBuilder pressable(String id) =>
+      (_) => Column(
+        children: [
+          Text('drawn $id'),
+          TextButton(onPressed: () {}, child: Text('press $id')),
+        ],
+      );
+
+  // Harm: the page opens on a row but the keys still act on what stood before, so a person has to find it again.
+  testWidgets('opening Needs you from a block puts the focus in the row, and Tab goes on from there', (tester) async {
+    await start(tester);
+    block.panels.value = [for (var n = 0; n < 40; n++) panel('$n', builder: pressable('$n'))];
+    await World.settle(tester);
+    World.shell.goTo(Section.work);
+    await World.settle(tester);
+    host.openNeedsYou('39');
+    await World.settle(tester);
+    final primary = FocusManager.instance.primaryFocus!;
+    expect(Focus.of(tester.element(find.text('press 39'))).hasPrimaryFocus, isTrue);
+    expect(tester.widget<EditableText>(find.byType(EditableText).first).focusNode.hasFocus, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await World.settle(tester);
+    expect(FocusManager.instance.primaryFocus, isNot(same(primary)));
+  });
+
+  // Harm: a notice opens the page and the keys stay on the window it came from.
+  testWidgets('opening Needs you from a notice puts the focus in the row', (tester) async {
+    await start(tester);
+    block.panels.value = [for (var n = 0; n < 40; n++) panel('$n', builder: pressable('$n'))];
+    await World.settle(tester);
+    World.shell.goTo(Section.work);
+    await World.settle(tester);
+    World.notifier.opening[World.notifier.raised.firstWhere((each) => each.title == 'Title 39').id]!();
+    await World.settle(tester);
+    expect(Focus.of(tester.element(find.text('press 39'))).hasPrimaryFocus, isTrue);
+  });
+
+  // Harm: the row is gone and the keys stay behind the page.
+  testWidgets('a row no longer there leaves the focus on the page filter', (tester) async {
+    await start(tester);
+    block.panels.value = [panel('1', builder: pressable('1'))];
+    await World.settle(tester);
+    World.shell.goTo(Section.work);
+    await World.settle(tester);
+    host.openNeedsYou('gone');
+    await World.settle(tester);
+    expect(tester.widget<EditableText>(find.byType(EditableText).first).focusNode.hasFocus, isTrue);
+  });
+
   // Harm: an open part of a panel is cut off inside it and the page offers no way to it.
   testWidgets('a panel taller than a fixed height stands whole and the page scrolls to its end', (tester) async {
     await start(tester);

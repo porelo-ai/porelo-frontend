@@ -148,6 +148,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A window closed while another runs no longer stops that window's automatic reconnects.
 - A building block's rows for a machine added after the window started are unfolded and drawn anew like those of a machine known at the start.
 - A log level a building block refuses when the window starts is said once, and shown in *Options*, *Log level*, with the block's words until a later level is taken.
+- Opening Needs you from a building block or a notice moves the keyboard focus into that row, so Tab goes on from there; where the row is gone, the focus lands on the page's filter.
 - An opened Work row whose task has no terminal open says so once, not twice.
 - A rental's own waits follow the limits line given to porelo-host: how long it waits for the server and for ssh by the machines factor, how often it asks by the polling factor, and the Scaleway key check by the services factor.
 - A saved machine list of a version this window does not know (`machinesVersion` other than 1) is no longer read as this version's and saved back in its form: the window leaves the list and its version as they are in `frontend.json`, shows only this computer's own machine, and says under *Needs you* why, and to update Porelo or edit the file.
