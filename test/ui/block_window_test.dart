@@ -123,6 +123,14 @@ void main() {
     await World.settle(tester);
     expect(row('one', 'elsewhere', 'first'), findsOneWidget);
     expect(row('one', 'elsewhere', 'under'), findsOneWidget);
+    // The rail is drawn anew for a change of the added machine's rows, too.
+    expect(row('one', 'elsewhere', 'later'), findsNothing);
+    block.entries('elsewhere').value = [
+      ...block.entries('elsewhere').value,
+      const BlockEntry(id: 'l', place: 'later', label: 'Later row', icon: Icons.extension),
+    ];
+    await World.settle(tester);
+    expect(row('one', 'elsewhere', 'later'), findsOneWidget);
   });
 
   // Harm: the person opens a page whose row stands folded away, and the rail shows them nowhere.
