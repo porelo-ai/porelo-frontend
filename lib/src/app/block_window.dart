@@ -34,8 +34,14 @@ class BlockWindow {
 
   final Map<String, WindowBlockHost> _hosts;
 
+  BlockFrame? _frame;
+
+  /// The frame on screen every block is given, or null for none.
+  BlockFrame? get frame => _frame;
+
   /// Gives every block the frame on screen, or takes it away.
   set frame(BlockFrame? frame) {
+    _frame = frame;
     for (final host in _hosts.values) {
       host.frame = frame;
     }

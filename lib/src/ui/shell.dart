@@ -17,7 +17,6 @@ import '../app/central_release.dart';
 import '../app/desk.dart';
 import '../app/log_files.dart';
 import '../app/environment_tokens.dart';
-import '../app/homeserver_forwards.dart';
 import '../app/host_progress.dart' show HostProgress;
 import '../app/host_forge_token.dart';
 import '../app/host_pull_requests.dart' show PullRequestsRefusedRow;
@@ -38,8 +37,6 @@ import '../app/keyboard_home.dart';
 import 'shell/block_dialogs.dart';
 import 'shell/push_dialogs.dart';
 import '../app/machine_tools.dart';
-import '../app/machine_watch.dart';
-import '../app/window_refresh.dart';
 import '../app/machine_clearing.dart';
 import '../app/login_forward.dart';
 import '../app/attention.dart';
@@ -53,7 +50,6 @@ import '../app/porelo_organization_source.dart';
 import '../app/start_refusals.dart' show SignInsNeeded;
 import '../app/start_agents.dart';
 import '../app/start_work.dart';
-import '../app/templates.dart';
 import '../app/vault.dart';
 import '../app/window_log.dart' show LogLevel;
 import '../app/machines.dart';
@@ -63,7 +59,6 @@ import '../app/ssh_console.dart';
 import '../app/unattended_run.dart';
 import '../app/work_actions.dart';
 import '../app/running_work.dart';
-import '../app/start_run.dart';
 import '../app/default_project.dart';
 import '../app/machine_page_start.dart';
 import '../app/needs_you_acts.dart';
@@ -91,10 +86,9 @@ import '../app/settings.dart';
 import '../app/shell_command_ports.dart';
 import '../app/shell_commands.dart';
 import '../app/shell_model.dart';
+import '../app/shell_wiring.dart';
 
 import '../app/block_host.dart' show WindowBlockHost;
-import '../app/block_panels.dart';
-import '../app/block_tasks.dart';
 import 'block_shell.dart';
 
 import 'package:porelo_frontend/client.dart';
@@ -232,24 +226,15 @@ class _ShellState extends State<Shell> {
       ..showSnackBar(SnackBar(key: const Key('said-while-not-watched'), content: Text(words), showCloseIcon: true));
   }
 
-  /// What this window keeps of the machines it watches: their tools, the sections read, what follows a change.
-  late final MachineWatch _watch;
-
-  /// Asking every machine and the rest again, on a timer and by hand.
-  late final WindowRefresh _refresh;
-
-  Map<Machine, MachineTools> get _machineTools => _watch.tools;
-
-  MachineTools _toolsFor(Machine machine) => _watch.toolsFor(machine);
-
-  bool _stillWatching(Machine machine, MachineTools tools) => _watch.stillWatching(machine, tools);
+  /// The controllers this window builds once, and the listeners and hooks it sets on what it was given and holds.
+  late final ShellWiring _wiring;
 
   /// Forgets what the pages kept of [machine], which is no longer watched.
   void _forgetPagesOf(Machine machine) {
     _providerCards.remove(machine);
     _destinationCards.remove(machine);
     _sectionRetries.remove(machine);
-    _vaultAskedFor.remove(machine);
+    _machineActs.vaultAskedFor.remove(machine);
   }
 
   /// Forgets the project page open under *Projects* and what it was opened from.
@@ -287,8 +272,6 @@ class _ShellState extends State<Shell> {
     ),
   );
 
-  void _releaseTools(MachineTools tools) => _watch.release(tools);
-
   Machine get _toolMachine {
     final place = widget.services.shell.place;
     return place.section == Section.machine &&
@@ -298,7 +281,7 @@ class _ShellState extends State<Shell> {
         : widget.services.machines.current;
   }
 
-  Vault get _vault => _toolsFor(_toolMachine).vault;
+  Vault get _vault => _wiring.watch.toolsFor(_toolMachine).vault;
 
   final _openedFocus = FocusNode(debugLabel: 'opened');
   final _scaffold = GlobalKey<ScaffoldState>();
@@ -308,8 +291,6 @@ class _ShellState extends State<Shell> {
   // The frame's own focus, so the keyboard works the moment the window opens and after anything
   // open over it closes.
   final _frameFocus = FocusNode(debugLabel: 'frame');
-  late final Attention _attention;
-  late final HostRuns _hostRuns;
 
   /// Stores a forge token a host says is missing, by the command the host names; what it refused is asked again.
   late final _forgeTokens = HostForgeTokens(
@@ -317,11 +298,9 @@ class _ShellState extends State<Shell> {
     onStored: (machine) => widget.services.machines.watching(machine)?.pullRequests.askAgain(),
   );
 
-  VoidCallback? _openVaultForPullRequests(Machine machine) => _watch.openVaultForPullRequests(machine);
-
   /// A host that says the person's forge token is missing has it stored by itself, once in this window's run.
   void _storeMissingForgeTokens() {
-    for (final row in _attention.openRows) {
+    for (final row in _wiring.attention.openRows) {
       if (row.value case PullRequestsRefusedRow(:final machine, refusal: final MissingHostForgeToken missing)) {
         _forgeTokens.heard(machine, missing);
       }
@@ -337,17 +316,6 @@ class _ShellState extends State<Shell> {
   /// What the open work's name has been handed, asked when it opens.
   final _handIns = HandInRecord();
 
-  /// The homeservers joined from here, forwarded while the window runs.
-  late final HomeserverForwards _homeservers;
-  late final AppLifecycleListener _leaving;
-  late final StartRun _starts;
-
-  /// The unattended runs, by operation.
-  Map<String, UnattendedRun> get _runs => _starts.runs;
-
-  /// The sign-in offered on a start that failed while its agent read not signed in, by operation.
-  Map<String, SigningIn> get _signInsAfterAFailedStart => _starts.signInsAfterAFailedStart;
-
   /// The sign-ins a start was refused for, offered under *Needs you* until the machine says signed in.
   final _signInsNeeded = SignInsNeeded();
 
@@ -357,238 +325,138 @@ class _ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
-    _watch = MachineWatch(
-      machines: widget.services.machines,
-      shell: widget.services.shell,
+    final services = widget.services;
+    _wiring = ShellWiring(
+      machines: services.machines,
+      shell: services.shell,
+      settings: services.settings,
+      operations: services.operations,
+      starting: services.starting,
+      sessions: services.sessions,
+      notifications: services.notifications,
+      vault: services.vault,
+      connections: services.connections,
+      inventory: services.inventory,
+      authentication: services.authentication,
+      readiness: services.readiness,
+      hostAccess: services.hostAccess,
+      blocks: services.blocks,
+      organizationSource: services.organizationSource,
       keys: () => widget.services.vault.devices.store,
-      homeserversChanged: _homeserversChanged,
-      centralReleases: _centralReleases,
-      leaveSignIns: _leaveTheSignInsOfForgottenMachines,
-      forgetPages: _forgetPagesOf,
-      sectionReadAt: _sectionReadAt,
-      identitiesHere: () => _hostRuns.identitiesHere,
-      readIdentitiesHere: () => _hostRuns.readIdentitiesHere(),
-      hostConnections: () => _hostConnections,
-      organization: () => _organization,
-      dropOriginsNotOf: _dropOriginsNotOf,
-      leaveProjects: _leaveProjects,
-      leaveMachines: _leaveMachines,
-      changed: () => setState(() {}),
-      afterTheFrame: (run) => WidgetsBinding.instance.addPostFrameCallback((_) => run()),
-      daemonLife: () => _daemonLife,
-      goToHealth: () => _goToMachineSection(MachineSection.health),
-      notWatchedYet: _notWatchedYet,
-      unlock: _unlockMachine,
-      open: () => mounted,
-    );
-    _refresh = WindowRefresh(
-      machines: widget.services.machines,
-      shell: widget.services.shell,
       refreshSeconds: () => widget.services.settings.refreshSeconds,
-      quietly: (reads) => _forgeTrust.quietly(reads),
       identity: () => widget.services.identity,
-      refreshOrganization: () async => _organization?.refresh(),
-      askHostsAgain: () {
-        if (_organization?.view case final view?) _hostConnections?.askOnce(view, again: true);
-      },
-      askForgeRecordsAgain: () => _forgeRecords.askAgain(),
-      readBlocks: () => unawaited(_blocks?.refresh()),
-      readIdentitiesHere: () => unawaited(_hostRuns.readIdentitiesHere()),
       readHostAccessAgain: () async => widget.services.hostAccess?.readAgain(),
-      actedOn: () => _fleet,
-      toolMachine: () => _toolMachine,
-      toolsFor: _toolsFor,
-      changed: () => setState(() {}),
-      open: () => mounted,
-    );
-    _starts = StartRun(
-      machines: widget.services.machines,
-      operations: widget.services.operations,
-      starting: widget.services.starting,
-      shell: widget.services.shell,
-      sessions: widget.services.sessions,
-      signInOn: _signInOn,
-      notWatchedYet: _notWatchedYet,
-      showNewTerminal: _workView.showNewTerminal,
-      openSession: (task, machine) => _openSession(task, on: machine),
-      changed: () => setState(() {}),
-      open: () => mounted,
-    );
-    final initialTools = MachineTools.existing(
-      vault: widget.services.vault,
-      connections: widget.services.connections,
-      inventory: widget.services.inventory,
-      authentication: widget.services.authentication,
-      readiness: widget.services.readiness,
-    );
-    // A recreated frame can receive observations already owned by a different machine.
-    final vaultOwner = widget.services.vault.about;
-    final connectionOwner = widget.services.connections.machine;
-    final suppliedOwner = vaultOwner.isNotEmpty ? vaultOwner : connectionOwner;
-    final unread =
-        widget.services.vault.state == null &&
-        !widget.services.vault.busy &&
-        widget.services.vault.problem == null &&
-        widget.services.connections.all.isEmpty &&
-        !widget.services.connections.busy &&
-        widget.services.connections.problem == null &&
-        !widget.services.inventory.asked &&
-        !widget.services.inventory.busy &&
-        widget.services.inventory.problem == null &&
-        widget.services.authentication.answer == null &&
-        !widget.services.authentication.busy &&
-        widget.services.authentication.problem == null &&
-        widget.services.readiness.health == null &&
-        !widget.services.readiness.busy &&
-        widget.services.readiness.problem == null;
-    final owner = suppliedOwner.isEmpty
-        ? (unread ? widget.services.machines.current : null)
-        : widget.services.machines.all.where((machine) => machine.name == suppliedOwner).firstOrNull;
-    if (owner != null && (vaultOwner.isEmpty || connectionOwner.isEmpty || vaultOwner == connectionOwner)) {
-      _machineTools[owner] = initialTools;
-    }
-    widget.services.machines.resumeAutomaticRetries();
-    widget.services.shell.initializeNavigation(widget.services.machines.current);
-    widget.services.shell.addListener(_followTreeTool);
-    widget.services.shell.beforeNavigation = _beforeNavigation;
-    widget.services.blocks?.frame = ShellBlockFrame(
-      mounted: () => mounted,
-      services: () => widget.services,
-      context: () => context,
-      forges: () => _forges,
-      workView: _workView,
-      openPageMachine: _openPageMachine,
-      beforeNavigation: _beforeNavigation,
-      notWatchedYet: _notWatchedYet,
-      openWork: _openWork,
-      openSessionOn: _openSession,
-      offerTheSignIn: _offerTheSignInAStartNeeded,
-      unlockMachine: _unlockMachine,
-      openNeedsYouRow: _openNeedsYou,
-      sayOn: _say,
-    );
-    _blockRowsChanged = _blocks?.railChanges?..addListener(_openBlockRows);
-    if (_blocks != null) widget.services.shell.addListener(_revealTheBlocksRow);
-    _blocks?.aboutChanges.addListener(_blocksSaid);
-    // Not while this frame is built: whoever follows the model may stand above it.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _openBlockRows());
-    widget.services.shell.blockAbove = (place) => _blocks?.above(place);
-    widget.services.shell.addListener(_checkOrganizationPlace);
-    _organization?.addListener(_checkOrganizationPlace);
-    _observedMachine = widget.services.machines.current;
-    widget.services.machines.addListener(_machineChanged);
-    widget.services.machines.addListener(_forgeRecords.look);
-    _forges.addListener(_forgeRecords.look);
-    final source = widget.services.organizationSource;
-    if (source is PoreloOrganizationSource) {
-      source.prepareForgeWrite = (repository) =>
-          prepareOrganizationForge(context, repository, _forges, open: widget.services.sessions.openTerminal);
-      source.confirmForgeHost = _forgeTrust.ask;
-    }
-    if (widget.services.settingsDropped) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            key: Key('settings-dropped'),
-            content: Text(settingsDroppedWords),
-            duration: Duration(minutes: 1),
-            showCloseIcon: true,
-          ),
-        );
-      });
-    }
-    _hostRuns = HostRuns(
-      widget.services.machines,
-      hostAccess: widget.services.hostAccess,
-      onReady: _hostReady,
-      say: _say,
       // This computer's own daemon, asked afresh over its own socket for each run: its vault keeps hosts' identities.
       identities: () async {
         final here = widget.services.thisComputer();
         await here.open();
         return here;
       },
+      organization: () => _organization,
+      hostConnections: () => _hostConnections,
+      forges: () => _forges,
+      forgeRecords: () => _forgeRecords,
+      forgeTrustQuietly: (reads) => _forgeTrust.quietly(reads),
+      centralReleases: _centralReleases,
+      declaredHandOn: () => _declaredHandOn,
+      tokens: () => _tokens,
+      signInsNeeded: _signInsNeeded,
+      sectionReadAt: _sectionReadAt,
+      showNewTerminal: _workView.showNewTerminal,
+      workView: _workView,
+      railChanges: () => _blocks?.railChanges,
+      blockAbout: () => _blocks?.aboutChanges,
+      hasBlocks: () => _blocks != null,
+      readBlocks: () => unawaited(_blocks?.refresh()),
+      frame: () => ShellBlockFrame(
+        mounted: () => mounted,
+        services: () => widget.services,
+        context: () => context,
+        forges: () => _forges,
+        workView: _workView,
+        openPageMachine: _openPageMachine,
+        beforeNavigation: _blockNavigation.beforeNavigation,
+        notWatchedYet: _notWatchedYet,
+        openWork: _openWork,
+        openSessionOn: _openSession,
+        offerTheSignIn: _offerTheSignInAStartNeeded,
+        unlockMachine: _unlockMachine,
+        openNeedsYouRow: _openNeedsYou,
+        sayOn: _say,
+      ),
+      beforeNavigation: _blockNavigation.beforeNavigation,
+      blockAbove: (place) => _blocks?.above(place),
+      openBlockRows: _openBlockRows,
+      revealTheBlocksRow: _blockNavigation.revealTheBlocksRow,
+      blocksSaid: _blocksSaid,
+      prepareForgeWrite: (repository) =>
+          prepareOrganizationForge(context, repository, _forges, open: widget.services.sessions.openTerminal),
+      confirmForgeHost: _forgeTrust.ask,
+      sayTheSettingsWereDropped: services.settingsDropped ? _sayTheSettingsWereDropped : null,
+      afterWrite: _afterWrite,
+      listedOn: (host) => _hostTokenSteps.listedOn(host),
+      handOnDeclaredTokens: () =>
+          _hostTokens.handOnDeclaredTokens(stillHere: () => mounted, heardFrom: _hostTokenSteps.heardFrom),
+      askHostsOnce: _askHostsOnce,
+      homeserversChanged: _homeserversChanged,
+      storeMissingForgeTokens: _storeMissingForgeTokens,
+      leaveSignIns: () => _startForm.leaveTheSignInsOfForgottenMachines(),
+      forgetPages: _forgetPagesOf,
+      dropOriginsNotOf: _dropOriginsNotOf,
+      leaveProjects: _leaveProjects,
+      leaveMachines: _leaveMachines,
+      daemonLife: () => _daemonLife,
+      goToHealth: () => _treePlace.goToMachineSection(MachineSection.health),
+      unlock: _unlockMachine,
+      actedOn: () => _fleet,
+      toolMachine: () => _toolMachine,
+      signInOn: (signIn, machine) => _startTerminals.signInOn(signIn, machine),
+      openSession: (task, machine) => _openSession(task, on: machine),
+      onReady: (host) => _hostActions.hostReady(host, connect: _connectHost, say: _say),
+      say: _say,
+      openNeedsYou: _openNeedsYou,
+      moveKeyboard: _keyboardHome.move,
+      leaveTheSessionWithItsPage: _leaveTheSessionWithItsPage,
+      letGo: _letGo,
+      notWatchedYet: _notWatchedYet,
+      changed: () => setState(() {}),
+      afterTheFrame: (run) => WidgetsBinding.instance.addPostFrameCallback((_) => run()),
+      open: () => mounted,
     );
-    // What the finder offers to give up is known from the start, not only once the Vault page was shown.
-    unawaited(_hostRuns.readIdentitiesHere());
-    // A read of the organization or the proven identity changes what a host admin is offered at once.
-    widget.services.hostAccess?.addListener(_homeserversChanged);
-    // Made before the boards, which leave out what it marks seen.
-    _attention = Attention(widget.services.machines, widget.services.settings, widget.services.operations);
-    final blocks = widget.services.blocks?.blocks;
-    final panels = _blockPanels = blocks == null ? null : BlockPanels(blocks);
-    _blockTasks = blocks == null || panels == null ? null : BlockTasks(blocks, panels);
-    if (panels != null) _stopPanelNotices = widget.services.notifications.watchBlockPanels(panels, open: _openNeedsYou);
-    _attention
-      ..blockPanels = _blockPanels
-      ..blockTasks = _blockTasks
-      ..hostRuns = _hostRuns
-      ..signInsNeeded = _signInsNeeded
-      ..addListener(_storeMissingForgeTokens);
-    _homeservers = HomeserverForwards(widget.services.settings);
-    // One that cannot be raised is said under Needs you; the project's page says the address.
-    _attention.homeservers = _homeservers;
-    if (_organization case final organization?) {
-      _attention.watchOrganization(organization, _hostConnections);
-      // *Needs you* may be the first place looked at, and says nothing of an organization not read.
-      unawaited(organization.refresh());
-    }
-    // A person is never asked for the same token twice: what created the organization is the forge's access.
-    _organization?.afterWrite = (change, input) {
-      if (change == OrganizationChange.createOrganization && input['address'] != null) {
-        unawaited(_forges.enterForgeOf(input['address']!));
-      }
-      // A project the organization no longer has is nowhere in a block either.
-      if (change == OrganizationChange.removeProject && input['project'] != null) {
-        widget.services.blocks?.projectGone(input['project']!);
-        unawaited(_blocksForget(widget.services.machines.current, input['project']!));
-      }
-    };
-    _homeservers.addListener(_homeserversChanged);
-    _organization?.addListener(_homeserversChanged);
-    // What a machine says of a project waiting for its token is said wherever the project is shown, asked once per
-    // machine its Machine Admin is connected to.
-    _organization?.addListener(_askHostsOnce);
-    _hostConnections?.addListener(_askHostsOnce);
-    _hostConnections?.listedOn = _listedOn;
-    // What a host says it waits for is heard through its connection; the organization says whose host it is.
-    _hostConnections?.addListener(_handOnDeclaredTokens);
-    _organization?.addListener(_handOnDeclaredTokens);
-    _hostConnections
-      ?..handOnDeclared = _declaredHandOn.forWaits
-      ..handOnStage = _declaredHandOn.stageOf
-      ..handOnChanges = _declaredHandOn;
-    _declaredHandOn.addListener(_homeserversChanged);
-    _tokens.addListener(_homeserversChanged);
-    _centralReleases.addListener(_homeserversChanged);
-    if (_organization?.view case final view?) _hostConnections?.askOnce(view);
-    // What was joined before is reachable again from the start, at the same port.
-    unawaited(_homeservers.restore(widget.services.machines));
-    // Which forges are set up is read now, asking none of them anything, so a project's menu can say
-    // whether its repository's forge is one of them.
-    unawaited(_forges.readList());
-    // Closing the window is how the interface ends, so the forwards it raised end with it.
-    _leaving = AppLifecycleListener(onExitRequested: _letGo);
-    widget.services.shell.addListener(_moveKeyboard);
-    widget.services.sessions.addListener(_moveKeyboard);
-    widget.services.shell.addListener(_leaveTheSessionWithItsPage);
-    widget.services.shell.addListener(_leaveTheSignInsWithTheirView);
-    _workView.addListener(_leaveTheSessionWithItsPage);
-    _workView.addListener(_moveKeyboard);
-    widget.services.settings.addListener(_keepRefreshing);
-    _keepRefreshing();
-    _followTreeTool();
+    _wiring.start();
   }
 
-  set _observedMachine(Machine? machine) => _watch.observed = machine;
+  /// Says, once the frame is drawn, that the settings from before Porelo organizations were dropped.
+  void _sayTheSettingsWereDropped() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        key: Key('settings-dropped'),
+        content: Text(settingsDroppedWords),
+        duration: Duration(minutes: 1),
+        showCloseIcon: true,
+      ),
+    );
+  });
+
+  /// What follows a change the organization's store took. A person is never asked for the same token twice: what
+  /// created the organization is the forge's access; a project the organization no longer has is nowhere in a block.
+  void _afterWrite(OrganizationChange change, Map<String, String> input) {
+    if (change == OrganizationChange.createOrganization && input['address'] != null) {
+      unawaited(_forges.enterForgeOf(input['address']!));
+    }
+    if (change == OrganizationChange.removeProject && input['project'] != null) {
+      widget.services.blocks?.projectGone(input['project']!);
+      unawaited(_blocksForget(widget.services.machines.current, input['project']!));
+    }
+  }
 
   /// A start on [machine] refused because [agent] is not signed in there: its sign-in is offered under
   /// *Needs you*, asked of the machine as after a failed start, until the machine says it is signed in.
   bool _offerTheSignInAStartNeeded(Machine machine, FleetBackend on, String agent, String label) {
     if (!mounted || !widget.services.machines.all.contains(machine)) return false;
     return _signInsNeeded.need(machine.name, agent, () {
-      final signIn = _signInOn(SigningIn(), machine);
+      final signIn = _startTerminals.signInOn(SigningIn(), machine);
       unawaited(signIn.ask(on, agent: agent, label: label));
       return signIn;
     });
@@ -597,35 +465,14 @@ class _ShellState extends State<Shell> {
   /// [page] staying built beneath [start], where one is open.
   Widget _beneath(Widget? start, Widget page) => BeneathTheStart(start: start, page: page);
 
-  void _machineChanged() => _watch.machineChanged();
-
-  void _checkOrganizationPlace() => _watch.checkOrganizationPlace();
-
-  void _followTreeTool() => _watch.followTreeTool();
-
-  Future<void> _readMachineSection(Machine machine, MachineSection section) =>
-      _watch.readMachineSection(machine, section);
-
-  void _keepRefreshing() => _refresh.keepRefreshing();
-
-  int get _organizationPageRefresh => _refresh.organizationPageRefresh;
-
-  /// Asks every answering machine again. Only the one open says so, and only when asked by hand.
-  Future<void> _refreshAll({bool quietly = false}) => _refresh.refreshAll(quietly: quietly);
-
   late final _forgeTrust = ForgeTrustAsking((host) => trustOrganizationForge(context, host));
-
-  /// The blocks' panels and what they say of tasks, read by this frame; null in a window without blocks.
-  late final BlockPanels? _blockPanels;
-  late final BlockTasks? _blockTasks;
-  VoidCallback? _stopPanelNotices;
 
   /// The panel Needs you is asked to show, until it did.
   final _needsYouLead = ValueNotifier<String?>(null);
 
   /// Opens Needs you, at the row [row] where one is given.
   void _openNeedsYou(String? row) {
-    if (!mounted || !_beforeNavigation(Section.attention, () => _openNeedsYou(row))) return;
+    if (!mounted || !_blockNavigation.beforeNavigation(Section.attention, () => _openNeedsYou(row))) return;
     _needsYouLead.value = row;
     widget.services.shell.goTo(Section.attention);
   }
@@ -634,16 +481,11 @@ class _ShellState extends State<Shell> {
     if (mounted) setState(() {});
   }
 
-  Listenable? _blockRowsChanged;
-
   void _openBlockRows() {
     if (!mounted) return;
     widget.services.shell.openAtStart(_blocks?.openAtStart ?? const []);
-    _revealTheBlocksRow();
+    _blockNavigation.revealTheBlocksRow();
   }
-
-  /// Unfolds what the row of a block's place newly opened stands under, once it has a row.
-  void _revealTheBlocksRow() => _blockNavigation.revealTheBlocksRow();
 
   late final _blocks = switch (widget.services.blocks) {
     final blocks? => BlockShell(blocks, widget.services.machines, widget.services.settings),
@@ -664,10 +506,6 @@ class _ShellState extends State<Shell> {
     open: () => mounted,
   );
 
-  /// Asks the block whose page is shown before anything but another place of it takes its place.
-  bool _beforeNavigation(Section destination, VoidCallback resume, {String? block}) =>
-      _blockNavigation.beforeNavigation(destination, resume, block: block);
-
   /// Stops setup still renting, preserves remote work, and releases this window's forwards.
   Future<AppExitResponse> _letGo() async {
     final leaves = await WindowLeaving(widget.services.machines).letGo(
@@ -676,13 +514,13 @@ class _ShellState extends State<Shell> {
         context,
         running: running,
         waiting: waiting,
-        preparing: _hostRuns.preparing.map((run) => run.project).toList(),
+        preparing: _wiring.hostRuns.preparing.map((run) => run.project).toList(),
         continuingSetup: [
-          for (final run in _hostRuns.preparing)
+          for (final run in _wiring.hostRuns.preparing)
             if (run.running && !run.session.renting) run.project,
         ],
-        keepingIdentities: _hostRuns.keepingIdentities,
-        onLeave: _hostRuns.leave,
+        keepingIdentities: _wiring.hostRuns.keepingIdentities,
+        onLeave: _wiring.hostRuns.leave,
       ),
       letGoOfTheForwards: letGoOfTheForwards,
       stillThere: () => mounted,
@@ -700,23 +538,16 @@ class _ShellState extends State<Shell> {
     focusFrame: _frameFocus.requestFocus,
   );
 
-  void _moveKeyboard() => _keyboardHome.move();
-
   Machine? get _machinePlaceOwner {
     final place = widget.services.shell.place;
     final machine = place.machine;
     return place.section == Section.machine &&
             machine != null &&
             widget.services.machines.all.contains(machine) &&
-            !_hostRuns.preparing.any((run) => run.name == machine.name)
+            !_wiring.hostRuns.preparing.any((run) => run.name == machine.name)
         ? machine
         : null;
   }
-
-  /// The commands; those of blocks, of which there may be thousands, only where [ofBlocks] asks.
-  List<Command> _commands({bool ofBlocks = false}) => _commandBuilder.all(ofBlocks: ofBlocks);
-
-  String? _itemScopeProblem(Command command) => _commandBuilder.itemScopeProblem(command);
 
   /// Builds the commands of this moment: what they read is true when asked, and their actions call this shell's flows.
   ShellCommands get _commandBuilder => ShellCommands(
@@ -727,9 +558,9 @@ class _ShellState extends State<Shell> {
     operations: widget.services.operations,
     notifications: widget.services.notifications,
     templates: widget.services.templates,
-    hostRuns: _hostRuns,
-    runs: _runs,
-    signInsAfterAFailedStart: _signInsAfterAFailedStart,
+    hostRuns: _wiring.hostRuns,
+    runs: _wiring.starts.runs,
+    signInsAfterAFailedStart: _wiring.starts.signInsAfterAFailedStart,
     organization: _organization,
     centralReleases: _centralReleases,
   );
@@ -764,12 +595,12 @@ class _ShellState extends State<Shell> {
     blockCommands: () => _blocks?.commands ?? const <Command>[],
     blockLogFiles: () => _blocks?.logFiles ?? const <(String, String)>[],
     organizationFactsCommands: _organizationFactsCommands,
-    chooseTreePlace: _chooseTreePlace,
+    chooseTreePlace: _treePlace.choose,
     openTheLog: _openTheLog,
     tellTheBlocksLevel: _tellTheBlocksLevel,
     waitWhyNot: _waitWhyNot,
     restartTheRun: _restartTheRun,
-    toolsFor: _toolsFor,
+    toolsFor: _wiring.watch.toolsFor,
     vault: () => _vault,
     refreshMachine: _refreshMachine,
     unlockMachine: _unlockMachine,
@@ -780,38 +611,39 @@ class _ShellState extends State<Shell> {
     openTheTakeDownDialog: _openTheTakeDownDialog,
     actOn: _actOn,
     openFinder: _openFinder,
-    checkWorkCanStart: _checkWorkCanStart,
+    checkWorkCanStart: ({repository}) => _startForm.checkWorkCanStart(repository: repository),
     askToRemove: _askToRemove,
     askWhichLog: _askWhichLog,
     openSession: _openSession,
     openWork: _openWork,
-    continueTheWork: _continueTheWork,
+    continueTheWork: ([work]) => _startForm.continueTheWork(work),
     recreate: _recreate,
     nameTheWork: _nameTheWork,
-    widenTheWork: _widenTheWork,
-    enforceOnTheWork: _enforceOnTheWork,
-    narrowTheWork: _narrowTheWork,
-    talkForTheWork: _talkForTheWork,
-    roomOfTheWork: _roomOfTheWork,
-    tellTheWork: _tellTheWork,
-    handInTo: _handInTo,
-    takeBackFrom: _takeBackFrom,
-    refreshFromItsSource: _refreshFromItsSource,
-    certifyAgain: _certifyAgain,
+    widenTheWork: () => _runningWork.widen(),
+    enforceOnTheWork: () => _runningWork.enforce(),
+    narrowTheWork: () => _runningWork.narrow(),
+    talkForTheWork: (task) => _runningWork.talk(task),
+    roomOfTheWork: (task) => _runningWork.room(task),
+    tellTheWork: (task) => _runningWork.tell(task),
+    handInTo: (task) => _runningWork.handIn(task),
+    takeBackFrom: (task) => _runningWork.takeBack(task),
+    refreshFromItsSource: (task) => _runningWork.refreshFromItsSource(task),
+    certifyAgain: (task) => _workActions.certifyAgain(task, notWatchedYet: _notWatchedYet, stillThere: () => mounted),
     openTheGate: _openTheGate,
     openEgress: _openEgress,
     removeWhatWasBuilt: _removeWhatWasBuilt,
     whyNoRemoval: _whyNoRemoval,
     clearTheProject: _clearTheProject,
-    startTheAgents: _startTheAgents,
+    startTheAgents: (name) => _startForm.startTheAgents(name),
     checkTheMachine: _checkTheMachine,
     startThenCheck: _startThenCheck,
     showTheProviders: _showTheProviders,
     prepareTheProject: _prepareTheProject,
     showTheForges: _showTheForges,
     showTheBackups: _showTheBackups,
-    syncTheUpstream: _syncTheUpstream,
-    startWork: _startWork,
+    syncTheUpstream: _projectActs.syncTheUpstream,
+    startWork: ({repository, onChangeProject}) =>
+        _startForm.startWork(repository: repository, onChangeProject: onChangeProject),
     startInDefault: _startInDefault,
     showTheMessages: _showTheMessages,
     openItsForge: _openItsForge,
@@ -821,7 +653,7 @@ class _ShellState extends State<Shell> {
     showTheVault: _showTheVault,
     showConnections: _showConnections,
     showDestinations: _showDestinations,
-    startFromTemplate: _startFromTemplate,
+    startFromTemplate: (job) => _startForm.startFromTemplate(job),
     stopEverything: _stopEverything,
     stopEverywhere: _stopEverywhere,
     addAMachine: () => _addAMachine(),
@@ -831,17 +663,17 @@ class _ShellState extends State<Shell> {
     forget: _forget,
     clearTheMachine: _clearTheMachine,
     showAbout: _showAbout,
-    refreshAll: _refreshAll,
+    refreshAll: _wiring.refresh.refreshAll,
     actOnTheVault: _actOnTheVault,
     askKeepResolved: _askKeepResolved,
     askTheWorkUser: _askTheWorkUser,
     addAUser: _addAUser,
-    makeTheVault: _makeTheVault,
+    makeTheVault: _machineActs.makeTheVault,
     notWatchedYet: _notWatchedYet,
-    openPageProject: _openPageProject,
-    giveTokenFor: _giveTokenFor,
+    openPageProject: _pageProject.open,
+    giveTokenFor: _hostTokenSteps.giveTokenFor,
     showTheWorkOf: _showTheWorkOf,
-    heardFrom: _heardFrom,
+    heardFrom: _hostTokenSteps.heardFrom,
     onTheOrganizationsPage: _onTheOrganizationsPage,
     bringToCentral: _bringToCentral,
     storeCentralToken: _storeCentralToken,
@@ -873,34 +705,28 @@ class _ShellState extends State<Shell> {
       );
   }
 
-  Command _restartCommand(UnattendedRun run) => _commandBuilder.restartCommand(run);
-
   Future<void> _restartTheRun(UnattendedRun run) async {
     final task = run.task;
     final project = run.configuration;
     final fleet = run.fleet;
-    if (task == null || project == null || fleet == null || !_restartCommand(run).available) return;
+    if (task == null || project == null || fleet == null || !_commandBuilder.restartCommand(run).available) return;
     widget.services.machines.select(run.machine);
     fleet.selectProject(project.name);
-    widget.services.starting.publishedHostKeys = _publishedHostKeys;
-    widget.services.starting.runningElsewhere = _runningElsewhere(project.name);
+    widget.services.starting.publishedHostKeys = _forges.publishedHostKeys;
+    widget.services.starting.runningElsewhere = _startForm.runningElsewhere(project.name);
     unawaited(widget.services.starting.restartFrom(fleet.backend, project, task));
-    await _offerToStart();
+    await _startForm.offerToStart();
   }
-
-  List<Command> _machineMenu({Machine? on}) => _commandBuilder.machineMenu(on: on);
 
   Future<void> _refreshMachine(Machine machine) async {
     if (!mounted || !widget.services.machines.all.contains(machine)) return;
     final fleet = widget.services.machines.watching(machine);
     if (fleet == null) return _notWatchedYet(machine);
-    final tools = _toolsFor(machine);
+    final tools = _wiring.watch.toolsFor(machine);
     await fleet.refresh();
-    if (!_stillWatching(machine, tools) || fleet.reachability != Reachability.connected) return;
+    if (!_wiring.watch.stillWatching(machine, tools) || fleet.reachability != Reachability.connected) return;
     await tools.run(() => tools.vault.lookAt(fleet.backend, machine.name));
   }
-
-  Command _machinePanic(Machine machine) => _commandBuilder.machinePanic(machine);
 
   Widget _vaultButtonsFor(Machine machine, FleetModel fleet, Vault vault) => MachineVaultButtons(
     machine: machine,
@@ -908,12 +734,8 @@ class _ShellState extends State<Shell> {
     vault: vault,
     actOnTheVault: (act, on) => _actOnTheVault(act, on: on),
     unlock: _unlockMachine,
-    make: (on) => _makeTheVault(on: on),
+    make: (on) => _machineActs.makeTheVault(on: on),
   );
-
-  List<Command> _hostCommands(Machine machine) => _commandBuilder.hostCommands(machine);
-
-  List<Command> _preparationCommands(HostPreparation run) => _commandBuilder.preparationCommands(run);
 
   /// Asks to take Porelo off the machine [project] names, or, from [fromTheCard], off the one only its card names.
   Future<void> _openTheTakeDownDialog({required String project, HostUpRecord? fromTheCard}) => openHostTakeDownDialog(
@@ -921,7 +743,7 @@ class _ShellState extends State<Shell> {
     project: project,
     machines: widget.services.machines,
     settings: widget.services.settings,
-    hostRuns: _hostRuns,
+    hostRuns: _wiring.hostRuns,
     fromTheCard: fromTheCard,
     readHostProgress: _readHostProgress,
     openTerminal: widget.services.sessions.openTerminal,
@@ -936,8 +758,8 @@ class _ShellState extends State<Shell> {
     centralForge: () async => (await _organization?.source.read())?.address,
     openLink: (link) => unawaited(desk.open('$link')),
     open: widget.services.sessions.openTerminal,
-    begin: () => _hostRuns.beginGiveUp(host),
-    done: (outcome) => _hostRuns.endGiveUp(host, allGone: outcome.allGone),
+    begin: () => _wiring.hostRuns.beginGiveUp(host),
+    done: (outcome) => _wiring.hostRuns.endGiveUp(host, allGone: outcome.allGone),
   );
 
   /// What is done to a machine from its page or menu, asked of the use cases through this window.
@@ -945,8 +767,8 @@ class _ShellState extends State<Shell> {
     machines: widget.services.machines,
     stopping: widget.services.stopping,
     actions: () => _machineActions,
-    toolsFor: _toolsFor,
-    stillWatching: _stillWatching,
+    toolsFor: _wiring.watch.toolsFor,
+    stillWatching: _wiring.watch.stillWatching,
     notWatchedYet: _notWatchedYet,
     open: () => mounted,
     afterTheFrame: (run) => WidgetsBinding.instance.addPostFrameCallback((_) => run()),
@@ -973,23 +795,24 @@ class _ShellState extends State<Shell> {
     settings: widget.services.settings,
     machines: widget.services.machines,
     notifications: widget.services.notifications,
-    attention: _attention,
+    attention: _wiring.attention,
     identity: widget.services.identity,
     connections: _hostConnections,
-    hostRuns: _hostRuns,
+    hostRuns: _wiring.hostRuns,
     keys: _keys,
-    giveToken: _giveHostToken,
+    giveToken: _tokens.give,
     tokenBusy: _tokens.busy,
-    openPageProject: _openPageProject,
+    openPageProject: _pageProject.open,
     openPageMachine: _openPageMachine,
-    pageProjectCommands: _pageProjectCommands,
-    waitWords: _waitWords,
+    pageProjectCommands: (machine, project) => _commandBuilder.pageProjectCommands(machine, project),
+    waitWords: _hostTokenSteps.waitWords,
     onPrepare: () => _prepareThisMachine,
     preparing: _preparingFor,
     onProtocol: _openHostRun,
-    prepareMachine: () => _commands().where((command) => command.id == 'host.prepare' && command.visible).firstOrNull,
-    takeOff: _takeOffCommand,
-    chooseTreePlace: _chooseTreePlace,
+    prepareMachine: () =>
+        _commandBuilder.all().where((command) => command.id == 'host.prepare' && command.visible).firstOrNull,
+    takeOff: (host) => _commandBuilder.takeOffCommand(host),
+    chooseTreePlace: _treePlace.choose,
   );
 
   Future<void> _takeDown(Machine machine) => _projectActs.takeDown(
@@ -999,7 +822,7 @@ class _ShellState extends State<Shell> {
       project: project,
       machines: widget.services.machines,
       settings: widget.services.settings,
-      hostRuns: _hostRuns,
+      hostRuns: _wiring.hostRuns,
       readHostProgress: _readHostProgress,
       openTerminal: widget.services.sessions.openTerminal,
       removeFromOrganization: _removeFromOrganization,
@@ -1019,10 +842,6 @@ class _ShellState extends State<Shell> {
     }
     return connections.progress(host);
   }
-
-  Command _takeOffCommand(OrganizationHost host) => _commandBuilder.takeOffCommand(host);
-
-  List<Command> _tileActions(Tile tile) => _commandBuilder.tileActions(tile);
 
   /// Makes a tile's machine and work the ones being acted on, **and changes nothing about where
   /// somebody is**: acting on work from Running leaves Running on screen, and from a project that
@@ -1078,7 +897,7 @@ class _ShellState extends State<Shell> {
   Future<void> _openHostRun(HostPreparation run) => openHostRunDialog(
     context,
     run: run,
-    hostRuns: _hostRuns,
+    hostRuns: _wiring.hostRuns,
     machines: widget.services.machines,
     settings: widget.services.settings,
     openTerminal: widget.services.sessions.openTerminal,
@@ -1129,7 +948,7 @@ class _ShellState extends State<Shell> {
 
   /// Asks whether this machine can run anything, and shows what it said. Asked, never polled.
   Future<void> _checkTheMachine({Machine? on}) async {
-    _goToMachineSection(MachineSection.health, on: on);
+    _treePlace.goToMachineSection(MachineSection.health, on: on);
   }
 
   /// The person's forge login: the one the app was given, or the token this instance was started with, otherwise the
@@ -1213,7 +1032,7 @@ class _ShellState extends State<Shell> {
     currentFleet: () => _fleet,
     machines: widget.services.machines,
     organization: _organization,
-    forwards: _homeservers,
+    forwards: _wiring.homeservers,
     settings: widget.services.settings,
     notWatchedYet: _notWatchedYet,
     of: of,
@@ -1240,11 +1059,6 @@ class _ShellState extends State<Shell> {
     if (said.isNotEmpty) fleet.say(said);
   }
 
-  /// Asks the upstream how far behind this project is, now.
-  ///
-  /// [repository] is one of the project's; without one, the project's own.
-  Future<void> _syncTheUpstream({String? repository}) => _projectActs.syncTheUpstream(repository: repository);
-
   /// Removes the backup being considered, and says what that did.
   Future<void> _removeTheBackup({Machine? on}) async {
     final fleet = widget.services.machines.watching(on ?? widget.services.machines.current);
@@ -1256,12 +1070,12 @@ class _ShellState extends State<Shell> {
 
   /// Shows how the current machine connects out.
   Future<void> _showConnections({Machine? on}) async {
-    _goToMachineSection(MachineSection.credentials, on: on);
+    _treePlace.goToMachineSection(MachineSection.credentials, on: on);
   }
 
   void _showDestinations({Machine? on}) {
     final machine = on ?? widget.services.machines.current;
-    _goToMachineSection(MachineSection.credentials, on: machine);
+    _treePlace.goToMachineSection(MachineSection.credentials, on: machine);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final there = _destinationCards[machine]?.currentContext;
       if (there != null && there.mounted) unawaited(Scrollable.ensureVisible(there));
@@ -1279,22 +1093,10 @@ class _ShellState extends State<Shell> {
       check: check,
       pick: widget.services.pickAFile,
       keysAt: widget.services.machines.setup.sshDirectory,
-      makeTheVault: makeCommandFor(machine) != null ? () => _makeTheVault(on: machine) : null,
+      makeTheVault: makeCommandFor(machine) != null ? () => _machineActs.makeTheVault(on: machine) : null,
       openTheVault: unlockCommandFor(machine) != null ? () => _unlockMachine(machine) : null,
     ),
   );
-
-  /// Stores the declared value by typing it into a terminal on the machine, then reads again.
-  Future<void> _storeInATerminal({Machine? on}) => _machineActs.storeInATerminal(on: on);
-
-  /// Sends a key to the declared store command on its standard input: a file of this computer's,
-  /// read at the moment it is sent, or what was pasted. Answers why nothing was stored, or null once it was.
-  Future<String?> _sendAKey({String? file, String? pasted, Machine? on}) =>
-      _machineActs.sendAKey(file: file, pasted: pasted, on: on);
-
-  /// Makes the current machine's vault by a passphrase chosen in a terminal there, then asks the
-  /// machine whether it is there — the terminal's exit code is not the verdict.
-  Future<void> _makeTheVault({Machine? on}) => _machineActs.makeTheVault(on: on);
 
   /// Grants what [credential] names, then asks the vault again: the grant is kept there.
   Future<void> _grant(Credential credential, {Machine? on}) =>
@@ -1353,7 +1155,7 @@ class _ShellState extends State<Shell> {
   Widget _organizationProjects(Organization organization) => _organizationPages.projects(
     organization,
     project: _organizationProject,
-    refresh: _organizationPageRefresh,
+    refresh: _wiring.refresh.organizationPageRefresh,
     path: _organizationDetailPath(
       _organizationProjectFrom,
       const ShellPlace(Section.projects),
@@ -1407,8 +1209,8 @@ class _ShellState extends State<Shell> {
     machines: widget.services.machines,
     fleet: _fleet,
     open: widget.services.sessions.openTerminal,
-    toolsFor: _toolsFor,
-    stillWatching: _stillWatching,
+    toolsFor: _wiring.watch.toolsFor,
+    stillWatching: _wiring.watch.stillWatching,
   );
 
   /// The credentials the machine shown holds, read with its vault; another machine's never.
@@ -1419,7 +1221,7 @@ class _ShellState extends State<Shell> {
   /// Every forge set up here, as a page beside Machines and Projects. The machine's vault is read for it too, since
   /// the forges it already holds are listed from it.
   Widget _forgesPage() {
-    _keepTheVaultButtonTrue(widget.services.machines.current, _fleet);
+    _machineActs.keepTheVaultButtonTrue(widget.services.machines.current, _fleet);
     return _forgesPageItself();
   }
 
@@ -1459,7 +1261,7 @@ class _ShellState extends State<Shell> {
             fullName,
             machines: widget.services.machines,
             addressOf: _addressOf,
-            openPageProject: _openPageProject,
+            openPageProject: _pageProject.open,
           ),
         ),
         startInDefault: _startInDefault,
@@ -1486,7 +1288,7 @@ class _ShellState extends State<Shell> {
   /// Shows what this machine can authenticate against, and where each credential belongs.
   Future<void> _showTheProviders({Machine? on}) async {
     final machine = on ?? widget.services.machines.current;
-    _goToMachineSection(MachineSection.agents, on: machine);
+    _treePlace.goToMachineSection(MachineSection.agents, on: machine);
     WidgetsBinding.instance.addPostFrameCallback((_) => _revealProviders(machine));
   }
 
@@ -1526,22 +1328,14 @@ class _ShellState extends State<Shell> {
 
   /// Shows what the vault holds, asked every time it is opened.
   Future<void> _showTheVault({Machine? on}) async {
-    _goToMachineSection(MachineSection.vault, on: on);
+    _treePlace.goToMachineSection(MachineSection.vault, on: on);
   }
-
-  /// Which machine, and in which state, the vault's button was last asked about.
-  Map<Machine, Reachability> get _vaultAskedFor => _machineActs.vaultAskedFor;
-
-  /// Asks the machine in the title about its store whenever it becomes the one shown or answers
-  /// again, so the button beside the stop is never a guess.
-  void _keepTheVaultButtonTrue(Machine machine, FleetModel? fleet) =>
-      _machineActs.keepTheVaultButtonTrue(machine, fleet);
 
   /// Enrolls this device, opens the store with it, or shuts it: the button's act, or a menu's.
   Future<void> _actOnTheVault(VaultAct act, {Machine? on}) async {
     final machine = on ?? widget.services.machines.current;
     if (!mounted || !widget.services.machines.all.contains(machine)) return;
-    final tools = _toolsFor(machine);
+    final tools = _wiring.watch.toolsFor(machine);
     final backend = widget.services.machines.watching(machine)?.backend;
     if (backend == null) return _notWatchedYet(machine);
     await showVaultAct(
@@ -1551,14 +1345,14 @@ class _ShellState extends State<Shell> {
         machine: machine,
         tools: tools,
         backend: backend,
-        stillWatching: () => _stillWatching(machine, tools),
+        stillWatching: () => _wiring.watch.stillWatching(machine, tools),
       ),
     );
   }
 
   /// Shows what agents this machine has, asked every time it is opened.
   Future<void> _showAgents({Machine? on}) async {
-    _goToMachineSection(MachineSection.agents, on: on);
+    _treePlace.goToMachineSection(MachineSection.agents, on: on);
   }
 
   /// Stops watching the machine being acted on, and goes back to what needs a person.
@@ -1568,7 +1362,11 @@ class _ShellState extends State<Shell> {
     return _machineActions.forget(
       machine,
       warns: MachineActions.warnsOnForgetting(machine, _organization?.view, widget.services.settings),
-      asks: ForgetDialogs(context: () => context, hostCommands: _hostCommands, services: () => widget.services),
+      asks: ForgetDialogs(
+        context: () => context,
+        hostCommands: (machine) => _commandBuilder.hostCommands(machine),
+        services: () => widget.services,
+      ),
     );
   }
 
@@ -1583,34 +1381,24 @@ class _ShellState extends State<Shell> {
     templates: widget.services.templates,
     startingAgents: _startingAgents,
     signInsNeeded: _signInsNeeded,
-    signInsAfterAFailedStart: _signInsAfterAFailedStart,
+    signInsAfterAFailedStart: _wiring.starts.signInsAfterAFailedStart,
     actions: _machineActions,
     terminals: _startTerminals,
     operations: widget.services.operations,
     shell: widget.services.shell,
-    toolsFor: _toolsFor,
+    toolsFor: _wiring.watch.toolsFor,
     notWatchedYet: _notWatchedYet,
     say: _say,
     waitWhyNot: _waitWhyNot,
-    publishedHostKeys: _publishedHostKeys,
+    publishedHostKeys: _forges.publishedHostKeys,
     startInDefault: _startInDefault,
     projectOf: (task) => _projectOf(task)?.project,
-    begin: (machine) => _starts.begin(machine),
+    begin: (machine) => _wiring.starts.begin(machine),
     showForm: (handlers) => showTheStartForm(context, widget.services.starting, handlers),
     showAgents: (starting, {required onLogIn, required onStoreTheMissing}) =>
         openStartAgents(context, starting: starting, onLogIn: onLogIn, onStoreTheMissing: onStoreTheMissing),
     open: () => mounted,
   );
-
-  /// Starts work from a recurring job somebody named.
-  Future<void> _startFromTemplate(Template job) => _startForm.startFromTemplate(job);
-
-  /// Starts work in the selected project.
-  Future<void> _startWork({String? repository, VoidCallback? onChangeProject}) =>
-      _startForm.startWork(repository: repository, onChangeProject: onChangeProject);
-
-  /// The other machines where work of the project called [name] runs, as each last said.
-  List<String> _runningElsewhere(String name) => _startForm.runningElsewhere(name);
 
   /// Starts work in [project] from a machine's page: taken first if need be. Answers why it cannot start, or null.
   Future<String?> _startFromTheMachinePage(String host, String project) => _workActions.startFromTheMachinePage(
@@ -1638,18 +1426,15 @@ class _ShellState extends State<Shell> {
     notWatchedYet: _notWatchedYet,
     waitWhyNot: _waitWhyNot,
     stillThere: () => mounted,
-    publishedHostKeys: _publishedHostKeys,
-    runningElsewhere: _runningElsewhere,
-    offerWhatTheHostHas: _offerWhatTheHostHas,
-    offerToStart: _offerToStart,
+    publishedHostKeys: _forges.publishedHostKeys,
+    runningElsewhere: (name) => _startForm.runningElsewhere(name),
+    offerWhatTheHostHas: (project) => _startTerminals.offerWhatTheHostHas(project),
+    offerToStart: () => _startForm.offerToStart(),
   );
 
   /// The use cases of work on the machine acted on, asking this window.
   WorkActions get _workActions =>
       WorkActions(machines: widget.services.machines, shell: widget.services.shell, starting: widget.services.starting);
-
-  /// Continues a finished unattended run, with what it was asked to do last time in the box.
-  Future<void> _continueTheWork([Task? work]) => _startForm.continueTheWork(work);
 
   /// The start form's terminals and the host's offer, asking and showing through this window.
   StartTerminals get _startTerminals => StartTerminals(
@@ -1684,63 +1469,6 @@ class _ShellState extends State<Shell> {
     hostConnections: () => _hostConnections,
     organization: () => _organization?.view,
   );
-
-  /// Which repositories of [project] the start form offers, on an organization's machine.
-  Future<void> _offerWhatTheHostHas(String project) => _startTerminals.offerWhatTheHostHas(project);
-
-  /// Puts [signIn] on [machine], with its terminal there.
-  SigningIn _signInOn(SigningIn signIn, Machine machine) => _startTerminals.signInOn(signIn, machine);
-
-  /// Runs on [machine] the command it named for [missing], in a terminal there; answers whether it ended well.
-  Future<bool> _storeOnTheHost(Machine machine, MissingCredential missing) =>
-      _startTerminals.storeOnTheHost(machine, missing);
-
-  /// Shows the form, on the machine it was opened on and no other, and lets go of its sign-in once it is closed.
-  Future<void> _offerToStart({VoidCallback? onChangeProject}) =>
-      _startForm.offerToStart(onChangeProject: onChangeProject);
-
-  /// Leaves the waits on sign-ins of a machine no longer watched: their connections close, and the sign-ins go on
-  /// on the machine.
-  void _leaveTheSignInsOfForgottenMachines() => _startForm.leaveTheSignInsOfForgottenMachines();
-
-  /// Opens the wizard that starts the agent each repository of [name] names, on the machine acted on.
-  Future<void> _startTheAgents(String name) => _startForm.startTheAgents(name);
-
-  /// Changes what running work does with a blocked connection. **It opens nothing.**
-  Future<void> _enforceOnTheWork() => _runningWork.enforce();
-
-  /// The room of [task]'s own project on this machine.
-  void _roomOfTheWork(Task task) => _runningWork.room(task);
-
-  /// Shows whom the work may talk to, on its own machine, where each peer is moderated and a
-  /// person can write to one.
-  void _talkForTheWork(Task task) => _runningWork.talk(task);
-
-  /// Hands a file chosen on this computer to running work, in parts, and says what came of it.
-  Future<void> _handInTo(Task task) => _runningWork.handIn(task);
-
-  /// Brings [task]'s repository at the gate up to its source, and says what moved and whether its
-  /// agent was told.
-  Future<void> _refreshFromItsSource(Task task) => _runningWork.refreshFromItsSource(task);
-
-  /// Certifies a task for another week, by the command line, which asks this computer's agent.
-  Future<void> _certifyAgain(Task task) =>
-      _workActions.certifyAgain(task, notWatchedYet: _notWatchedYet, stillThere: () => mounted);
-
-  /// Takes back a file the work was handed, chosen from what it holds.
-  Future<void> _takeBackFrom(Task task) => _runningWork.takeBack(task);
-
-  /// A person's own words straight into the work's inbox, where its agent reads them.
-  Future<void> _tellTheWork(Task task) => _runningWork.tell(task);
-
-  /// Takes a name back from work that is already running, previewed every time.
-  Future<void> _narrowTheWork() => _runningWork.narrow();
-
-  /// Lets the selected work reach something it could not reach before.
-  Future<void> _widenTheWork() => _runningWork.widen();
-
-  /// Opens one waiting push, and reads what it contains.
-  Future<void> _look(PendingPush push, {Machine? on}) => _runningWork.look(push, on: on);
 
   /// What a person does with running work, asking and showing through this window.
   RunningWork get _runningWork => RunningWork(
@@ -1797,16 +1525,6 @@ class _ShellState extends State<Shell> {
     open: () => mounted,
   );
 
-  /// Forwards the push being judged, onto a branch somebody names.
-  Future<void> _approve({Machine? on}) => _pushApprovalActs.approve(on: on);
-
-  /// Keeps [key] for the refused forward's address, then forwards again onto the same branch.
-  Future<void> _keepKey(SshKey key, {Machine? on}) => _pushApprovalActs.keepKey(key, on: on);
-
-  /// Opens a terminal on the machine with what the refusal names to run, shown first and started only
-  /// when the person says so; then reads the keys again.
-  Future<void> _refusedKeyInATerminal({Machine? on}) => _runningWork.refusedKeyInATerminal(on: on);
-
   /// Whether [machine] is still the one this window shows the gate of, after an await.
   bool _stillShows(Machine machine) =>
       mounted &&
@@ -1848,22 +1566,9 @@ class _ShellState extends State<Shell> {
     open: () => mounted,
   );
 
-  /// Starts a trial of the push looked at, on [on], its own machine.
-  Future<void> _tryThePush({Machine? on}) => _pushTrials.tryThePush(on ?? widget.services.machines.current);
-
-  /// Opens the shell of the trial standing for the push looked at on [on].
-  Future<void> _openTheTrial({Machine? on}) => _pushTrials.openTheTrial(on ?? widget.services.machines.current);
-
-  /// Stops and removes the trial standing for the push looked at on [on].
-  Future<void> _endTheTrial({Machine? on}) => _pushTrials.endTheTrial(on ?? widget.services.machines.current);
-
   /// Says why the trial that stands is not used; answers whether to stop and remove it, offered only where [canEnd].
   Future<bool> _askToEndTheTrial(String words, {required bool canEnd}) =>
       askToEndTheTrial(context, words, canEnd: canEnd);
-
-  /// The host key fingerprints the first forge kept here publishes for itself; none where none
-  /// answers.
-  Future<List<String>> _publishedHostKeys() => _forges.publishedHostKeys();
 
   /// Fetches [push] into a clone of this computer the person chooses, in a terminal of the window's own so a host key
   /// or a passphrase can be answered: only once the folder is a clone of the push's repository, and never through a
@@ -1899,9 +1604,6 @@ class _ShellState extends State<Shell> {
         ),
     open: () => mounted,
   );
-
-  /// Drops the request being judged, with why in the person's words for the task it came from.
-  Future<void> _reject({Machine? on}) => _pushApprovalActs.reject(on: on);
 
   /// The second wizard: another user that runs work on a machine prepared before, watched as a
   /// machine of its own — its own daemon, tasks and vault.
@@ -1946,10 +1648,8 @@ class _ShellState extends State<Shell> {
     machine,
     stillHere: () => mounted,
     afterFrame: (callback) => WidgetsBinding.instance.addPostFrameCallback((_) => callback()),
-    check: _checkFirstTime,
+    check: _wiring.watch.checkFirstTime,
   );
-
-  Future<void> _checkFirstTime(Machine machine) => _watch.checkFirstTime(machine);
 
   /// Checks [machine] once it answers, if it is still the one shown. Waits half a minute at most.
   Future<void> _checkOnceItAnswers(Machine machine) => _daemonLife.checkOnceItAnswers(
@@ -2024,24 +1724,21 @@ class _ShellState extends State<Shell> {
   Future<void> _openFinder() => FinderRun(
     machines: widget.services.machines,
     shell: widget.services.shell,
-    hostRuns: _hostRuns,
+    hostRuns: _wiring.hostRuns,
     machinePlaceOwner: () => _machinePlaceOwner,
     organization: () => _organization?.view?.name,
-    commands: () => _commands(ofBlocks: true),
+    commands: () => _commandBuilder.all(ofBlocks: true),
     ask: (commands) => showCommandFinder(context, commands),
-    beforeNavigation: _beforeNavigation,
+    beforeNavigation: _blockNavigation.beforeNavigation,
     open: () => mounted,
   ).openFinder();
 
   void _openWork() =>
       _workActions.openWork(held: widget.services.held, handIns: _handIns, notWatchedYet: _notWatchedYet);
 
-  /// Reports what the project file opens, creating nothing.
-  void _checkWorkCanStart({String? repository}) => _startForm.checkWorkCanStart(repository: repository);
-
   @override
   Widget build(BuildContext context) {
-    final commands = _commands().where((command) => command.visible).toList();
+    final commands = _commandBuilder.all().where((command) => command.visible).toList();
     final shortcuts = <ShortcutActivator, Intent>{
       for (final command in commands)
         if (command.shortcut != null) command.shortcut!: RunCommand(command.id),
@@ -2122,7 +1819,7 @@ class _ShellState extends State<Shell> {
                                   : _organizationPage(),
                             Section.forge => _forgePage(),
                             Section.machine || Section.project => ListenableBuilder(
-                              listenable: _hostRuns,
+                              listenable: _wiring.hostRuns,
                               builder: (context, _) => widget.services.shell.section == Section.project
                                   ? _machineArea()
                                   : switch (widget.services.shell.place.machineSection) {
@@ -2156,11 +1853,11 @@ class _ShellState extends State<Shell> {
   };
 
   /// What moves the window to a place of the tree or to a section of a machine.
-  late final _treePlace = TreePlace(
+  late final TreePlace _treePlace = TreePlace(
     machines: widget.services.machines,
     shell: widget.services.shell,
-    beforeNavigation: _beforeNavigation,
-    isPreparing: (name) => _hostRuns.preparing.any((run) => run.name == name),
+    beforeNavigation: _blockNavigation.beforeNavigation,
+    isPreparing: (name) => _wiring.hostRuns.preparing.any((run) => run.name == name),
     leaveDrawer: _leaveDrawer,
     leaveDetails: () {
       setState(() {
@@ -2172,14 +1869,9 @@ class _ShellState extends State<Shell> {
       });
     },
     clearSearch: () => _workView.search.clear(),
-    readMachineSection: _readMachineSection,
+    readMachineSection: _wiring.watch.readMachineSection,
     open: () => mounted,
   );
-
-  void _chooseTreePlace(ShellPlace place, bool branch, {bool selectMachine = true}) =>
-      _treePlace.choose(place, branch, selectMachine: selectMachine);
-
-  void _goToMachineSection(MachineSection section, {Machine? on}) => _treePlace.goToMachineSection(section, on: on);
 
   /// Whether [machine] is one an organization's card names, so its managing is its Machine Admins' list.
   bool _hasMachineAdmins(Machine machine) =>
@@ -2191,14 +1883,14 @@ class _ShellState extends State<Shell> {
 
   /// The way back from one of [machine]'s sections: its machines, then the machine.
   List<LeafPathStep> _machineSectionPath(Machine machine) => [
-    (label: 'My machines', go: () => _chooseTreePlace(const ShellPlace(Section.machines), true)),
+    (label: 'My machines', go: () => _treePlace.choose(const ShellPlace(Section.machines), true)),
     (label: machine.name, go: () => widget.services.shell.openMachine(machine)),
   ];
 
   Widget _machineSection(MachineSection section) => MachineSectionPage(
     section: section,
     services: widget.services,
-    toolsFor: _toolsFor,
+    toolsFor: _wiring.watch.toolsFor,
     readAt: _sectionReadAt,
     filters: _sectionFilters,
     organizationView: () => _organization?.view,
@@ -2212,13 +1904,13 @@ class _ShellState extends State<Shell> {
     projectRows: (machine) => machineProjectRows(
       machine: machine,
       machines: widget.services.machines,
-      onProject: (project) => _openPageProject(
+      onProject: (project) => _pageProject.open(
         machine,
         project,
         from: ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.projects),
       ),
-      projectCommands: (project) => _pageProjectCommands(machine, project),
-      waits: (project) => _waitWords(machine, project.name),
+      projectCommands: (project) => _commandBuilder.pageProjectCommands(machine, project),
+      waits: (project) => _hostTokenSteps.waitWords(machine, project.name),
     ),
     hasMachineAdmins: _hasMachineAdmins,
     onePage: _machineOnePage,
@@ -2231,7 +1923,7 @@ class _ShellState extends State<Shell> {
     await fleet.refresh();
     if (mounted && widget.services.machines.all.contains(machine)) {
       setState(() => _sectionRetries[machine] = (_sectionRetries[machine] ?? 0) + 1);
-      await _readMachineSection(machine, section);
+      await _wiring.watch.readMachineSection(machine, section);
     }
   }
 
@@ -2250,12 +1942,12 @@ class _ShellState extends State<Shell> {
     fleet: fleet,
     tools: tools,
     head: head,
-    menu: _machineMenu(on: machine),
+    menu: _commandBuilder.machineMenu(on: machine),
     services: widget.services,
-    hostRuns: _hostRuns,
+    hostRuns: _wiring.hostRuns,
     onGiveUp: (host) => unawaited(_giveUpHost(host)),
     onUnlock: () => unawaited(_unlockMachine(machine)),
-    onMake: () => unawaited(_makeTheVault(on: machine)),
+    onMake: () => unawaited(_machineActs.makeTheVault(on: machine)),
     onGrant: (credential) => unawaited(_grant(credential, on: machine)),
   );
 
@@ -2278,14 +1970,14 @@ class _ShellState extends State<Shell> {
     provider: provider,
     machines: widget.services.machines,
     thisComputer: widget.services.thisComputer,
-    stillWatching: () => mounted && _stillWatching(machine, tools),
+    stillWatching: () => mounted && _wiring.watch.stillWatching(machine, tools),
     notWatchedYet: () => _notWatchedYet(machine),
   );
 
   late final _providerImport = ProviderImport(
     machines: widget.services.machines,
     shell: widget.services.shell,
-    stillWatching: _stillWatching,
+    stillWatching: _wiring.watch.stillWatching,
     notWatchedYet: _notWatchedYet,
     afterFrame: (callback) => WidgetsBinding.instance.addPostFrameCallback((_) => callback()),
     revealProviders: _revealProviders,
@@ -2311,41 +2003,41 @@ class _ShellState extends State<Shell> {
     keysAt: widget.services.machines.setup.sshDirectory,
     pick: widget.services.pickAFile,
     onAddConnection: () => unawaited(_addAConnection(on: machine)),
-    onStoreInATerminal: () => unawaited(_storeInATerminal(on: machine)),
-    onSendAKey: ({String? file, String? pasted}) => _sendAKey(file: file, pasted: pasted, on: machine),
+    onStoreInATerminal: () => unawaited(_machineActs.storeInATerminal(on: machine)),
+    onSendAKey: ({String? file, String? pasted}) => _machineActs.sendAKey(file: file, pasted: pasted, on: machine),
     onRevealProviders: () => _revealProviders(machine),
     onImport: (agent) => unawaited(_providerImport.run(machine, tools, agent)),
     onCarry: (provider) => unawaited(_carryCredential(machine, tools, provider)),
-    onCheckAgain: () => unawaited(_readMachineSection(machine, MachineSection.health)),
+    onCheckAgain: () => unawaited(_wiring.watch.readMachineSection(machine, MachineSection.health)),
   );
 
   Widget _machinesFacts() =>
       _opened() ??
       MachinesFacts(
         services: widget.services,
-        hostRuns: _hostRuns,
-        attention: _attention,
-        commands: _commands(),
+        hostRuns: _wiring.hostRuns,
+        attention: _wiring.attention,
+        commands: _commandBuilder.all(),
         inOrganization: _organization != null,
       );
 
   Widget _machineFacts({bool managing = false, LeafHead? head}) => MachineFacts(
     services: widget.services,
-    hostRuns: _hostRuns,
+    hostRuns: _wiring.hostRuns,
     managing: managing,
     head: head,
     pageMachine: _pageMachine,
     openedOver: _opened,
-    preparationCommands: _preparationCommands,
-    toolsFor: _toolsFor,
-    keepTheVaultButtonTrue: _keepTheVaultButtonTrue,
+    preparationCommands: (run) => _commandBuilder.preparationCommands(run),
+    toolsFor: _wiring.watch.toolsFor,
+    keepTheVaultButtonTrue: _machineActs.keepTheVaultButtonTrue,
     managingPage: _managingPage,
     onOrganizationsPage: _onTheOrganizationsPage,
-    menuOf: (machine) => _machineMenu(on: machine),
-    panicOf: _machinePanic,
+    menuOf: (machine) => _commandBuilder.machineMenu(on: machine),
+    panicOf: (machine) => _commandBuilder.machinePanic(machine),
     vaultButtons: _vaultButtonsFor,
     onePage: (host, {work, explanationId}) => _machineOnePage(host, work: work, explanationId: explanationId),
-    onMyMachines: () => _chooseTreePlace(const ShellPlace(Section.machines), true),
+    onMyMachines: () => _treePlace.choose(const ShellPlace(Section.machines), true),
   );
 
   /// A machine's managing page: its head once, its facts as four tiles, its actions with the
@@ -2358,8 +2050,8 @@ class _ShellState extends State<Shell> {
         vault: vault,
         head: head,
         services: widget.services,
-        menu: _machineMenu(on: machine),
-        panic: _machinePanic(machine),
+        menu: _commandBuilder.machineMenu(on: machine),
+        panic: _commandBuilder.machinePanic(machine),
         sectionReadAt: _sectionReadAt,
       );
 
@@ -2381,7 +2073,7 @@ class _ShellState extends State<Shell> {
     organization: _organization,
     opened: _opened,
     factsCommands: _organizationFactsCommands,
-    onPlace: _chooseTreePlace,
+    onPlace: _treePlace.choose,
     one: one,
   );
 
@@ -2413,24 +2105,24 @@ class _ShellState extends State<Shell> {
   Widget _rail(double width) => RailPanel(
     width: width,
     services: widget.services,
-    attention: _attention,
+    attention: _wiring.attention,
     forges: _forges,
     forgeRecords: _forgeRecords,
-    hostRuns: _hostRuns,
+    hostRuns: _wiring.hostRuns,
     workView: _workView,
     blocks: _blocks,
     organization: _organization,
     heldConnections: () => _heldConnections,
     watchedNames: () => _watchedNames,
     hasMachineAdmins: _hasMachineAdmins,
-    onPlace: _chooseTreePlace,
+    onPlace: _treePlace.choose,
     onGo: _goToSection,
-    onRefresh: () => unawaited(_refreshAll()),
+    onRefresh: () => unawaited(_wiring.refresh.refreshAll()),
     onStopEverywhere: () => unawaited(_stopEverywhere()),
   );
 
   void _goToSection(Section section) {
-    if (!_beforeNavigation(section, () => _goToSection(section))) return;
+    if (!_blockNavigation.beforeNavigation(section, () => _goToSection(section))) return;
     _leaveDrawer();
     setState(() {
       _organizationProject = null;
@@ -2478,14 +2170,14 @@ class _ShellState extends State<Shell> {
   /// Every project on every machine, and the ways to set one up: setting up, out of the daily way.
   Widget _projectsPage() => MyProjectsPage(
     services: widget.services,
-    attention: _attention,
+    attention: _wiring.attention,
     organization: _organization,
     organizationProjectOpen: _organizationProject != null,
     opened: _opened,
     organizationProjects: _organizationProjects,
-    onProject: _openPageProject,
-    menuFor: _pageProjectCommands,
-    waits: (machine, project) => _waitWords(machine, project.name),
+    onProject: _pageProject.open,
+    menuFor: (machine, project) => _commandBuilder.pageProjectCommands(machine, project),
+    waits: (machine, project) => _hostTokenSteps.waitWords(machine, project.name),
   );
 
   /// How the work page was left, kept here so it stays while something takes its place.
@@ -2494,22 +2186,20 @@ class _ShellState extends State<Shell> {
   /// Every piece of work on every machine, or what is open over it.
   Widget _workArea({Machine? onlyMachine}) => WorkArea(
     services: widget.services,
-    attention: _attention,
+    attention: _wiring.attention,
     workView: _workView,
     listFocus: _openedFocus,
-    blockTasks: _blockTasks,
+    blockTasks: _wiring.blockTasks,
     opened: (on) => _opened(on: on),
     onLeaveSession: _leaveTheSessionWithItsPage,
     machineSectionPath: _machineSectionPath,
     onNewWork: (on) => unawaited(_newWork(on: on)),
     onAddMachine: () => unawaited(_addAMachine()),
-    tileActions: _tileActions,
+    tileActions: (tile) => _commandBuilder.tileActions(tile),
     onActOn: _actOn,
-    onReadLog: _readLogOf,
+    onReadLog: _needsYouActs.readLogOf,
     onlyMachine: onlyMachine,
   );
-
-  void _readLogOf(Tile tile) => _needsYouActs.readLogOf(tile);
 
   /// Starts new work: where first, when there is more than one machine that answers.
   Future<void> _newWork({Machine? on, bool askTheProject = false}) => NewWork(widget.services.machines).start(
@@ -2520,7 +2210,7 @@ class _ShellState extends State<Shell> {
     takesNoWork: _takesNoWork,
     notWatchedYet: _notWatchedYet,
     startInDefault: _startInDefault,
-    startWork: ({onChangeProject}) => _startWork(onChangeProject: onChangeProject),
+    startWork: ({onChangeProject}) => _startForm.startWork(onChangeProject: onChangeProject),
     stillThere: () => mounted,
   );
 
@@ -2528,14 +2218,14 @@ class _ShellState extends State<Shell> {
   late final _needsYouActs = NeedsYouActs(
     machines: widget.services.machines,
     shell: widget.services.shell,
-    attention: _attention,
+    attention: _wiring.attention,
     actOn: _actOn,
     enlargeConsole: _enlargeConsole,
     askWhichLog: _askWhichLog,
     openTheGate: _openTheGate,
     openHostRun: _openHostRun,
     previewProjectRemoval: _previewProjectRemoval,
-    preparingFor: (project) => _hostRuns.of(project),
+    preparingFor: (project) => _wiring.hostRuns.of(project),
     showHostToGive: (host) {
       setState(() {
         _organizationHostFrom = const ShellPlace(Section.attention);
@@ -2548,16 +2238,16 @@ class _ShellState extends State<Shell> {
   /// What needs a person. A tile leads to where its work lives.
   Widget _needsYou() => NeedsYouPage(
     services: widget.services,
-    attention: _attention,
+    attention: _wiring.attention,
     organization: _organization,
     lead: _needsYouLead,
     listFocus: _openedFocus,
     forgeTokens: _forgeTokens,
     opened: _opened,
     unlockFor: _unlockFor,
-    openVaultFor: _openVaultForPullRequests,
+    openVaultFor: _wiring.watch.openVaultForPullRequests,
     whyNoRemoval: _whyNoRemoval,
-    tileActions: _tileActions,
+    tileActions: (tile) => _commandBuilder.tileActions(tile),
     onGiveToken: _needsYouActs.giveToken,
     onOpenHost: _needsYouActs.openHost,
     onRemoveProject: _needsYouActs.removeProject,
@@ -2580,15 +2270,12 @@ class _ShellState extends State<Shell> {
     if (widget.services.sessions.any && !_runningIsShown) unawaited(widget.services.sessions.leave());
   }
 
-  /// Leaves the wait on the sign-in a failed start offered once its view is no longer open.
-  void _leaveTheSignInsWithTheirView() => _starts.leaveTheSignInsWithTheirView(_say);
-
   /// One machine: its title and menu, then its projects and work, then what it ran.
   Widget _machineArea() => MachineArea(
     services: widget.services,
     fleet: _fleet,
     opened: _opened,
-    keepTheVaultButtonTrue: _keepTheVaultButtonTrue,
+    keepTheVaultButtonTrue: _machineActs.keepTheVaultButtonTrue,
     body: _machineBody,
   );
 
@@ -2601,12 +2288,12 @@ class _ShellState extends State<Shell> {
   }
 
   /// The project's page opened from a machine's: where it came from and where it is.
-  late final _pageProject = PageProject(
+  late final PageProject _pageProject = PageProject(
     machines: widget.services.machines,
     shell: widget.services.shell,
     pageMachine: _pageMachine,
     organizationLists: (project) => _organization?.view?.projects.any((each) => each.name == project) ?? false,
-    goToProjects: () => _chooseTreePlace(const ShellPlace(Section.projects), false),
+    goToProjects: () => _treePlace.choose(const ShellPlace(Section.projects), false),
     showOrganizationProject: (project) {
       setState(() {
         _organizationProjectFrom = const ShellPlace(Section.projects);
@@ -2627,25 +2314,11 @@ class _ShellState extends State<Shell> {
     open: () => mounted,
   );
 
-  void _openPageProject(Machine machine, String project, {ShellPlace? from}) =>
-      _pageProject.open(machine, project, from: from);
-
   Machine _pageMachine(Machine machine) =>
       widget.services.machines.all
           .where((watched) => watched.name == machine.name && watched.socketPath == machine.socketPath)
           .firstOrNull ??
       machine;
-
-  List<Command> _pageProjectCommands(Machine machine, ProjectOnScreen project) =>
-      _commandBuilder.pageProjectCommands(machine, project);
-
-  /// *Bring it to central…* for [project] on [machine], and the way to store a central token there.
-  List<Command> _centralCommands(
-    Machine machine,
-    ProjectOnScreen project, {
-    required bool answering,
-    HostProgress? heard,
-  }) => _commandBuilder.centralCommands(machine, project, answering: answering, heard: heard);
 
   /// Asks the person, naming the commits [ahead] brings, then brings [project]'s finished main on [machine] to
   /// central through its daemon, and reads the machine, and what the host says of it, again once it answered. A second
@@ -2659,10 +2332,6 @@ class _ShellState extends State<Shell> {
         notWatchedYet: _notWatchedYet,
         stillThere: () => mounted,
       );
-
-  /// A server just prepared: connects to it from its new card. Its token is a step of its own, on the wizard's last
-  /// page or its row, never a dialog that opens by itself.
-  Future<void> _hostReady(String host) => _hostActions.hostReady(host, connect: _connectHost, say: _say);
 
   /// The use cases of an organization's servers, asking this window.
   HostActions get _hostActions => HostActions(
@@ -2684,7 +2353,7 @@ class _ShellState extends State<Shell> {
   /// What the window says and does about the forge token of an organization's servers.
   late final HostTokenSteps _hostTokenSteps = HostTokenSteps(
     services: widget.services,
-    hostRuns: _hostRuns,
+    hostRuns: _wiring.hostRuns,
     readsOrganization: () => _organization != null,
     organizationView: () => _organization?.view,
     hostConnections: () => _hostConnections,
@@ -2693,7 +2362,7 @@ class _ShellState extends State<Shell> {
     hostTokens: () => _hostTokens,
     declaredRunning: (host) => _declaredHandOn.running(host),
     busy: (host) => _tokens.busy(host),
-    give: (host) => _giveHostToken(host),
+    give: (host) => _tokens.give(host),
     showPage: (step, {required host, required forge}) => showHostTokenPage(
       context,
       step,
@@ -2710,12 +2379,9 @@ class _ShellState extends State<Shell> {
   /// token's step, which every page showing it hears.
   late final TokenGiving _tokens = TokenGiving(_hostTokenSteps.giveHostTokenNow);
 
-  /// The row's *Give it your token…*, never twice at once to one machine: see [HostTokenSteps.giveHostTokenNow].
-  Future<String?> _giveHostToken(String host, {bool atOnce = false}) => _tokens.give(host, atOnce: atOnce);
-
   /// The token this computer's Porelo-Vault declares, handed on by itself where a host this person administers waits
   /// for it for a project, once per wait.
-  late final _declaredHandOn = DeclaredHandOn(_handOnDeclaredNow);
+  late final _declaredHandOn = DeclaredHandOn((host) => _hostTokens.handOnDeclaredNow(host));
 
   /// What is handed to the organization's servers as a token, asking this window.
   OrganizationHostTokens get _hostTokens => OrganizationHostTokens(
@@ -2727,14 +2393,6 @@ class _ShellState extends State<Shell> {
     stepFor: _hostTokenSteps.step,
   );
 
-  /// Hands [host] the declared token without the token's page, as one of [_tokens]: where none is declared, nothing
-  /// opens and the rows ask as before.
-  Future<HandOn> _handOnDeclaredNow(String host) => _hostTokens.handOnDeclaredNow(host);
-
-  /// Hands the declared token on by itself to each host this person administers that is heard waiting for it for a
-  /// project, once per wait.
-  void _handOnDeclaredTokens() => _hostTokens.handOnDeclaredTokens(stillHere: () => mounted, heardFrom: _heardFrom);
-
   /// Asks each connected machine its Machine Admin may ask how far it has come, once, and shows what it said.
   void _askHostsOnce() {
     final view = _organization?.view;
@@ -2742,28 +2400,16 @@ class _ShellState extends State<Shell> {
     if (mounted) setState(() {});
   }
 
-  /// What [machine] said last, where an organization's card names it; null for one no card names.
-  HostProgress? _heardFrom(Machine machine) => _hostTokenSteps.heardFrom(machine);
-
-  /// What the Porelo of the machine [host] names lists of its projects and when; null where it is not watched or read.
-  ({List<Project> projects, DateTime at})? _listedOn(String host) => _hostTokenSteps.listedOn(host);
-
-  /// What the project waits for on [machine] in words beside it, or null.
-  String? _waitWords(Machine machine, String project) => _hostTokenSteps.waitWords(machine, project);
-
   /// Why work cannot start in [project] on [machine] while it waits, or null: none where the machine has taken some
   /// of it, whose rows each say whether work starts in them.
   String? _waitWhyNot(Machine machine, String project) =>
       _onTheOrganizationsPage(machine) && _takesNoWork(machine, project)
-      ? waitsWhyNot(host: machine.hostCard!.name, project: project, waits: _waitWords(machine, project))
+      ? waitsWhyNot(host: machine.hostCard!.name, project: project, waits: _hostTokenSteps.waitWords(machine, project))
       : null;
 
   /// Whether [project] waits on [machine] with nothing of it taken there, so no work starts in it at all.
   bool _takesNoWork(Machine machine, String project) =>
       _hostTokenSteps.waitOn(machine, project)?.taken.isEmpty ?? false;
-
-  /// *Give it my … token…* for [project] on [machine], where it waits for the token; offered to its Machine Admin.
-  Command? _giveTokenFor(Machine machine, String project) => _hostTokenSteps.giveTokenFor(machine, project);
 
   /// One project's page on [machine]: under My projects, or, opened [from] the machine, what of it is on that machine,
   /// with the host's [progress] where it was read and why not where [notRead] says.
@@ -2788,23 +2434,24 @@ class _ShellState extends State<Shell> {
     homeserverWords: _homeserverWords,
     ports: ProjectPagePorts(
       asListedNow: _hostTokenSteps.asListedNow,
-      centralCommands: _centralCommands,
+      centralCommands: (machine, project, {required answering, heard}) =>
+          _commandBuilder.centralCommands(machine, project, answering: answering, heard: heard),
       waitOn: _hostTokenSteps.waitOn,
-      heardFrom: _heardFrom,
-      giveTokenFor: _giveTokenFor,
+      heardFrom: _hostTokenSteps.heardFrom,
+      giveTokenFor: _hostTokenSteps.giveTokenFor,
       inDefaultOn: _defaultProject.on,
       takeOutOfDefault: _defaultProject.takeOutOfDefault,
       machineSectionPath: _machineSectionPath,
-      goTo: (place) => _chooseTreePlace(place, false),
+      goTo: (place) => _treePlace.choose(place, false),
       openPageMachine: _openPageMachine,
       openGeneralProject: _pageProject.openGeneral,
-      openPageProject: _openPageProject,
-      syncTheUpstream: _syncTheUpstream,
+      openPageProject: _pageProject.open,
+      syncTheUpstream: _projectActs.syncTheUpstream,
       showTheBackups: _showTheBackups,
-      checkWorkCanStart: _checkWorkCanStart,
+      checkWorkCanStart: ({repository}) => _startForm.checkWorkCanStart(repository: repository),
       openEgress: _openEgress,
-      startWork: _startWork,
-      startFromTemplate: _startFromTemplate,
+      startWork: ({repository}) => _startForm.startWork(repository: repository),
+      startFromTemplate: (job) => _startForm.startFromTemplate(job),
     ),
     from: from,
     progress: progress,
@@ -2822,24 +2469,24 @@ class _ShellState extends State<Shell> {
     projectFrom: _pageProject.from,
     shellMounted: () => mounted,
     selectedProjectName: () => _fleet?.selectedProject?.name,
-    pageProjectCommands: _pageProjectCommands,
+    pageProjectCommands: (machine, project) => _commandBuilder.pageProjectCommands(machine, project),
     projectPage: _projectPage,
     onOrganizationsPage: _onTheOrganizationsPage,
-    keepTheVaultButtonTrue: _keepTheVaultButtonTrue,
-    allCommands: _commands,
-    menuOf: (machine) => _machineMenu(on: machine),
-    scopeProblem: _itemScopeProblem,
-    openPageProject: _openPageProject,
-    toolsFor: _toolsFor,
+    keepTheVaultButtonTrue: _machineActs.keepTheVaultButtonTrue,
+    allCommands: ({bool ofBlocks = false}) => _commandBuilder.all(ofBlocks: ofBlocks),
+    menuOf: (machine) => _commandBuilder.machineMenu(on: machine),
+    scopeProblem: (command) => _commandBuilder.itemScopeProblem(command),
+    openPageProject: _pageProject.open,
+    toolsFor: _wiring.watch.toolsFor,
     vaultButtons: _vaultButtonsFor,
     onePageOf: (host, {work, machineProjects}) => _machineOnePage(host, work: work, machineProjects: machineProjects),
-    waitWords: _waitWords,
+    waitWords: _hostTokenSteps.waitWords,
   );
 
   /// One server's one page, reached from either list: where a person stands, what they do there, and its managing.
   /// Opens *Set up a machine* through the one guard every way to it shares, so quick clicks open one wizard.
   Future<void> _prepareOnce({String? machineName, HostPreparation? startingOver}) async {
-    final access = _hostRuns.hostAccess;
+    final access = _wiring.hostRuns.hostAccess;
     Future<void> open() => _openPrepare(machineName: machineName, startingOver: startingOver);
     return access == null ? open() : access.prepare(open);
   }
@@ -2849,7 +2496,7 @@ class _ShellState extends State<Shell> {
   Future<void> _openPrepare({String? machineName, HostPreparation? startingOver}) => openPrepare(
     context,
     services: widget.services,
-    hostRuns: _hostRuns,
+    hostRuns: _wiring.hostRuns,
     token: _hostTokenSteps.step,
     onUnlock: () => unawaited(_unlockMachine(Machine.local())),
     machineName: machineName,
@@ -2858,13 +2505,13 @@ class _ShellState extends State<Shell> {
 
   /// Prepares the machine named, where this computer offers preparing at all.
   void Function(String)? get _prepareThisMachine =>
-      _commands().any((command) => command.id == 'host.prepare' && command.visible)
+      _commandBuilder.all().any((command) => command.id == 'host.prepare' && command.visible)
       ? (host) => unawaited(_prepareOnce(machineName: host))
       : null;
 
   /// The preparation running on this computer for the organization's machine [host], as *My machines* lists it.
   HostPreparation? _preparingFor(String host) =>
-      _hostRuns.preparing.where((run) => run.record.hostName == host).firstOrNull;
+      _wiring.hostRuns.preparing.where((run) => run.record.hostName == host).firstOrNull;
 
   ShellPlace _organizationDetailOrigin(ShellPlace? from, ShellPlace fallback) =>
       organizationDetailOrigin(from, fallback, _organization?.view?.name);
@@ -2875,17 +2522,17 @@ class _ShellState extends State<Shell> {
         fallback,
         back,
         organization: _organization?.view?.name,
-        choose: (place, branch) => _chooseTreePlace(place, branch),
+        choose: (place, branch) => _treePlace.choose(place, branch),
       );
 
   void _backFromOrganizationProject() {
     final origin = _organizationDetailOrigin(_organizationProjectFrom, const ShellPlace(Section.projects));
-    _chooseTreePlace(origin, false);
+    _treePlace.choose(origin, false);
   }
 
   void _backFromOrganizationHost() {
     final origin = _organizationDetailOrigin(_organizationHostFrom, const ShellPlace(Section.machines));
-    _chooseTreePlace(origin, false);
+    _treePlace.choose(origin, false);
   }
 
   Widget _machineOnePage(
@@ -2899,17 +2546,17 @@ class _ShellState extends State<Shell> {
   }) => MachineOnePage(
     host: host,
     services: widget.services,
-    hostRuns: _hostRuns,
+    hostRuns: _wiring.hostRuns,
     organization: _organization!,
     hostConnections: _hostConnections,
     keys: _keys,
-    refresh: _organizationPageRefresh,
+    refresh: _wiring.refresh.organizationPageRefresh,
     defaultPath: () =>
         _organizationDetailPath(_organizationHostFrom, const ShellPlace(Section.machines), _backFromOrganizationHost),
     prepareThisMachine: () => _prepareThisMachine,
     preparing: _preparingFor,
     onProtocol: (run) => unawaited(_openHostRun(run)),
-    onGiveToken: _giveHostToken,
+    onGiveToken: _tokens.give,
     onStartWork: _machinePageStart.start,
     onBack: _backFromOrganizationHost,
     work: work,
@@ -2939,9 +2586,9 @@ class _ShellState extends State<Shell> {
   /// Where a Matrix client here reaches [project]'s homeserver on [machine], or why it cannot; null
   /// where nobody joined its conversation from here.
   String? _homeserverWords(Machine machine, String project) {
-    final port = _homeservers.portOf(machine, project);
+    final port = _wiring.homeservers.portOf(machine, project);
     if (port != null) return 'A Matrix client here reaches its homeserver at http://127.0.0.1:$port.';
-    final problem = _homeservers.problemOf(machine, project);
+    final problem = _wiring.homeservers.problemOf(machine, project);
     return problem == null ? null : 'Its homeserver is not reachable from here: $problem';
   }
 
@@ -2960,24 +2607,24 @@ class _ShellState extends State<Shell> {
     OpenedViewPorts(
       handing: _handing,
       handIns: _handIns,
-      blockTasks: _blockTasks,
+      blockTasks: _wiring.blockTasks,
       focusNode: _openedFocus,
-      runs: _runs,
-      signInsAfterAFailedStart: _signInsAfterAFailedStart,
+      runs: _wiring.starts.runs,
+      signInsAfterAFailedStart: _wiring.starts.signInsAfterAFailedStart,
       notWatchedYet: _notWatchedYet,
-      storeOnTheHost: _storeOnTheHost,
+      storeOnTheHost: (machine, missing) => _startTerminals.storeOnTheHost(machine, missing),
       restoreTheMirror: _restoreTheMirror,
       removeTheBackup: _removeTheBackup,
-      look: _look,
-      approve: _approve,
-      reject: _reject,
+      look: (push, {on}) => _runningWork.look(push, on: on),
+      approve: _pushApprovalActs.approve,
+      reject: _pushApprovalActs.reject,
       fetchHere: _fetchHere,
-      keepKey: _keepKey,
-      refusedKeyInATerminal: _refusedKeyInATerminal,
-      tryThePush: _tryThePush,
-      openTheTrial: _openTheTrial,
-      endTheTrial: _endTheTrial,
-      restartCommand: _restartCommand,
+      keepKey: _pushApprovalActs.keepKey,
+      refusedKeyInATerminal: ({on}) => _runningWork.refusedKeyInATerminal(on: on),
+      tryThePush: ({on}) => _pushTrials.tryThePush(on ?? widget.services.machines.current),
+      openTheTrial: ({on}) => _pushTrials.openTheTrial(on ?? widget.services.machines.current),
+      endTheTrial: ({on}) => _pushTrials.endTheTrial(on ?? widget.services.machines.current),
+      restartCommand: (run) => _commandBuilder.restartCommand(run),
     ),
     on: on,
   );
@@ -2995,36 +2642,18 @@ class _ShellState extends State<Shell> {
 
   @override
   void dispose() {
+    // First: it removes its listeners from what this window holds before that is let go of below.
+    _wiring.dispose();
     _optionsFocus.dispose();
     _firstChoiceFocus.dispose();
-    _watch.dispose();
-    _attention
-      ..removeListener(_storeMissingForgeTokens)
-      ..dispose();
-    _stopPanelNotices?.call();
-    _blockTasks?.dispose();
-    _blockPanels?.dispose();
     _needsYouLead.dispose();
     _signInsNeeded.dispose();
     _forgeTokens.dispose();
-    widget.services.machines.pauseAutomaticRetries();
-    widget.services.shell.removeListener(_followTreeTool);
-    widget.services.shell.beforeNavigation = null;
-    _blockRowsChanged?.removeListener(_openBlockRows);
-    _blocks?.aboutChanges.removeListener(_blocksSaid);
-    widget.services.shell.removeListener(_revealTheBlocksRow);
-    widget.services.blocks?.frame = null;
-    widget.services.shell.blockAbove = null;
-    widget.services.shell.removeListener(_checkOrganizationPlace);
-    _organization?.removeListener(_checkOrganizationPlace);
-    widget.services.machines.removeListener(_machineChanged);
-    widget.services.machines.removeListener(_forgeRecords.look);
-    _forges.removeListener(_forgeRecords.look);
     _forgeRecords.dispose();
-    for (final tools in _machineTools.values) {
-      _releaseTools(tools);
+    for (final tools in _wiring.watch.tools.values) {
+      _wiring.watch.release(tools);
     }
-    _machineTools.clear();
+    _wiring.watch.tools.clear();
     _providerCards.clear();
     _destinationCards.clear();
     _sectionRetries.clear();
@@ -3033,45 +2662,14 @@ class _ShellState extends State<Shell> {
     }
     _sectionFilters.clear();
     _sectionReadAt.clear();
-    _vaultAskedFor.clear();
+    _machineActs.vaultAskedFor.clear();
     _menuFocus.dispose();
-    final source = widget.services.organizationSource;
-    if (source is PoreloOrganizationSource) {
-      source.prepareForgeWrite = null;
-      source.confirmForgeHost = null;
-    }
-    _organization?.removeListener(_askHostsOnce);
-    _hostConnections?.removeListener(_askHostsOnce);
-    _organization?.removeListener(_handOnDeclaredTokens);
-    _hostConnections?.removeListener(_handOnDeclaredTokens);
-    if (_hostConnections?.handOnDeclared == _declaredHandOn.forWaits) {
-      _hostConnections
-        ?..handOnDeclared = null
-        ..handOnStage = null
-        ..handOnChanges = null;
-    }
-    _declaredHandOn.removeListener(_homeserversChanged);
     _declaredHandOn.dispose();
     _tokens.dispose();
     if (widget.services.hostConnections == null) _hostConnections?.dispose();
     _organization?.dispose();
-    _centralReleases.removeListener(_homeserversChanged);
     _centralReleases.dispose();
-    _starts.dispose();
-    widget.services.shell.removeListener(_leaveTheSignInsWithTheirView);
-    widget.services.shell.removeListener(_moveKeyboard);
-    widget.services.sessions.removeListener(_moveKeyboard);
-    widget.services.shell.removeListener(_leaveTheSessionWithItsPage);
-    _workView.removeListener(_leaveTheSessionWithItsPage);
-    _workView.removeListener(_moveKeyboard);
-    widget.services.settings.removeListener(_keepRefreshing);
-    _refresh.dispose();
-    _leaving.dispose();
-    _homeservers.removeListener(_homeserversChanged);
-    widget.services.hostAccess?.removeListener(_homeserversChanged);
     _workView.dispose();
-    _hostRuns.dispose();
-    _homeservers.dispose();
     _openedFocus.dispose();
     _frameFocus.dispose();
     _handing.dispose();
