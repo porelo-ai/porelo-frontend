@@ -5,12 +5,14 @@ import 'package:flutter/services.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../app/attention.dart';
+import '../app/block_tasks.dart';
 import '../app/container_names.dart';
 import '../app/fleet_model.dart';
 import '../app/logs.dart';
 import '../app/machines.dart';
 import '../app/session.dart';
 import 'attention_view.dart';
+import 'block_task_elements.dart';
 import 'how_long.dart';
 import 'log_view.dart';
 import 'small_switch.dart';
@@ -38,8 +40,12 @@ class RunningView extends StatefulWidget {
     required this.onReadLog,
     this.onImageSettings,
     this.onlyMachine,
+    this.blockTasks,
     super.key,
   });
+
+  /// What the building blocks say of tasks, shown at the end of each tab.
+  final BlockTasks? blockTasks;
 
   /// Every machine watched.
   final Machines machines;
@@ -370,6 +376,7 @@ class _RunningViewState extends State<RunningView> {
                   chosen: identical(tile, chosen) || _idOf(tile) == _idOf(chosen),
                   background: console.background,
                   chosenText: console.strong,
+                  blockTasks: widget.blockTasks,
                   onTap: () => _view.moveToTab(_idOf(tile)),
                 ),
             ],
@@ -579,8 +586,12 @@ class _Tab extends StatelessWidget {
     this.apart,
     required this.chosenText,
     required this.onTap,
+    this.blockTasks,
     super.key,
   });
+
+  /// What the building blocks say of tasks; null where the window has none.
+  final BlockTasks? blockTasks;
 
   final String id;
   final Tile tile;
@@ -646,6 +657,31 @@ class _Tab extends StatelessWidget {
                     fontWeight: chosen ? FontWeight.w600 : null,
                   ),
                 ),
+                if (blockTasks case final tasks?)
+                  ListenableBuilder(
+                    listenable: tasks,
+                    builder: (context, _) {
+                      final task = tile.task;
+                      final trailing = blockTaskTrailing(
+                        tasks,
+                        task == null ? null : BlockTasks.named(tile.machine, task),
+                      );
+                      if (trailing == null) return const SizedBox.shrink();
+                      // The tab keeps its height: what the blocks bring is cut to it, never allowed to grow it.
+                      return Padding(
+                        padding: const EdgeInsets.only(left: Space.small),
+                        child: ClipRect(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxHeight: Sizes.runningTab - Sizes.selectedBorder),
+                            child: SingleChildScrollView(
+                              physics: const NeverScrollableScrollPhysics(),
+                              child: trailing,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
               ],
             ),
           ),

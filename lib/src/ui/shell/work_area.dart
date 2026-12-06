@@ -160,6 +160,7 @@ class WorkArea extends StatelessWidget {
             onAnswer: () => services.shell.goTo(Section.attention),
             onReadLog: onReadLog,
             onImageSettings: (tile) => showImageSettingsOf(context, tile),
+            blockTasks: blockTasks,
           ),
           tile: (tile) => WorkTile(
             tile: tile,

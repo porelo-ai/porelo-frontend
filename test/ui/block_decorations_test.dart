@@ -404,4 +404,23 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     expect(block.tasks.listenedTo, isFalse);
   });
+
+  // Harm: a running task's tab leaves out what a block says of it, or shows what a block says of another task.
+  testWidgets('a running tab shows what a block says of its task and of no other, at 390 wide', (tester) async {
+    await start(tester, width: 390);
+    block.decorations[task(name)] = all('tab');
+    block.say();
+    await World.settle(tester);
+    await tester.tap(find.byKey(const Key('work-view-running')));
+    await World.settle(tester);
+    final here = World.machines.current.name;
+    Finder inTab(String work) => find.descendant(
+      of: find.byKey(ValueKey<String>('running-tab $here/$work')),
+      matching: find.text('tab rowTrailing'),
+    );
+    expect(inTab(name), findsOneWidget);
+    expect(inTab('porelo-billing-shell'), findsNothing);
+    expect(find.text('tab rowTrailing'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
