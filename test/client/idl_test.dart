@@ -45,4 +45,19 @@ method ReadHeld(
   test('what is not there is null', () {
     expect(declarationIn(contract, 'type Missing ('), isNull);
   });
+
+  group('the client source the live checks read', () {
+    test('names every method the client calls, with the keys it writes in place', () {
+      final source = clientSource();
+      final sent = parametersSent(source);
+      expect(sent.length, greaterThan(40), reason: 'the client source was not read');
+      expect(sent['FirstStart'], contains('checkout'));
+      expect(sent['HandIn'], contains('sha256'));
+      expect(sent['Prepare'], contains('project'), reason: 'a call wrapped after its parenthesis was not read');
+    });
+
+    test('leaves no call without its method named in place', () {
+      expect(unnamedCall.allMatches(clientSource()), isEmpty);
+    });
+  });
 }

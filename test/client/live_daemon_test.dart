@@ -47,10 +47,7 @@ void main() {
       final contract = await client.contract();
 
       // Read from the client itself rather than listed here: a list beside it named 14 of 48.
-      final called = RegExp(r"_call(?:More)?\(\s*'([A-Za-z0-9]+)'")
-          .allMatches(File('lib/src/client/porelo_client.dart').readAsStringSync())
-          .map((match) => match.group(1)!)
-          .toSet();
+      final called = namedCall.allMatches(clientSource()).map((match) => match.group(1)!).toSet();
       expect(called, hasLength(greaterThan(40)), reason: 'the client source was not read');
 
       for (final method in called) {
@@ -66,10 +63,10 @@ void main() {
       // A parameter the far side never declared is refused there as something else, and the call fails in front of
       // somebody; read from the client's own calls, so a call added later is held too.
       final contract = await client.contract();
-      final source = File('lib/src/client/porelo_client.dart').readAsStringSync();
+      final source = clientSource();
       final sent = parametersSent(source);
-      // Every call names its method in place, so none is passed over unread: only the two definitions name none.
-      expect(RegExp(r"_call(?:More)?\((?!\s*')").allMatches(source), hasLength(2), reason: 'a call was not read');
+      // Every call names its method in place, so none is passed over unread.
+      expect(unnamedCall.allMatches(source), isEmpty, reason: 'a call was not read');
       expect(sent['FirstStart'], contains('checkout'), reason: 'the client source was not read');
       expect(sent['HandIn'], contains('sha256'), reason: 'a key with a digit was not read');
       expect(sent['Prepare'], contains('project'), reason: 'a call wrapped after its parenthesis was not read');
