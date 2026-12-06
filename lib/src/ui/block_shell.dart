@@ -226,34 +226,11 @@ class BlockShell {
         (_blocks.text(block, 'name', _blocks.ask(block, 'name', block.id, () => block.name)), path),
   ];
 
-  /// What each block that refused the last level it was told said, by block.
-  final _refusals = <String, String>{};
-
   /// The line for each block that keeps another level than the one chosen, until a later level is taken.
-  List<String> get levelRefusals => [..._refusals.values];
+  List<String> get levelRefusals => _window.levelRefusals.value;
 
   /// Tells every block the [level] the person chose; answers what to say of those that keep another.
-  Future<List<String>> chooseLevel(BlockLogLevel level) async {
-    final lines = <String>[];
-    for (final block in _blocks.all) {
-      final answer = await _blocks.askLater<BlockLevelAnswer>(
-        block,
-        'level',
-        const BlockLevelAnswer(null, whyNot: 'it could not be asked'),
-        () => block.level(level),
-      );
-      if (answer.whyNot case final whyNot?) {
-        final line =
-            '${_blocks.text(block, 'name', _blocks.ask(block, 'name', block.id, () => block.name))} keeps its own log level: '
-            '${_blocks.text(block, 'what it says', whyNot)}';
-        _refusals[block.id] = line;
-        lines.add(line);
-      } else {
-        _refusals.remove(block.id);
-      }
-    }
-    return lines;
-  }
+  Future<List<String>> chooseLevel(BlockLogLevel level) => _window.chooseLevel(level);
 
   /// Whether leaving [place] would ask; a block that cannot say is asked.
   bool asksToLeave(ShellPlace place) {

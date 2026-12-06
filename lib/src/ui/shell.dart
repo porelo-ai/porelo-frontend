@@ -432,7 +432,13 @@ class _ShellState extends State<Shell> {
     );
     _wiring.start();
     // A block that refuses the level the window starts with is said now, not only in the log.
-    unawaited(_tellTheBlocksLevel(widget.services.settings.logLevel.value));
+    widget.services.blocks?.levelRefusals.addListener(_levelRefusalsChanged);
+    unawaited(_tellTheBlocksLevel(widget.services.settings.logLevel.value, atStart: true));
+  }
+
+  // The menu names what a block refused, or no longer refuses, whichever window asked.
+  void _levelRefusalsChanged() {
+    if (mounted) setState(() {});
   }
 
   /// Says, once the frame is drawn, that the settings from before Porelo organizations were dropped.
@@ -690,11 +696,12 @@ class _ShellState extends State<Shell> {
   );
 
   /// Tells every block the level the person chose, and says where one keeps another.
-  Future<void> _tellTheBlocksLevel(LogLevel level) async {
-    final said = await _blocks?.chooseLevel(WindowBlockHost.levelOf(level)) ?? const <String>[];
+  Future<void> _tellTheBlocksLevel(LogLevel level, {bool atStart = false}) async {
+    final blockLevel = WindowBlockHost.levelOf(level);
+    final window = widget.services.blocks;
+    final said =
+        await (atStart ? window?.tellAtStart(blockLevel) : window?.chooseLevel(blockLevel)) ?? const <String>[];
     if (!mounted) return;
-    // The menu names what a block refused, or no longer refuses.
-    setState(() {});
     if (said.isNotEmpty) _sayEverywhere(said.join('\n'));
   }
 
@@ -2657,6 +2664,7 @@ class _ShellState extends State<Shell> {
   void dispose() {
     // First: it removes its listeners from what this window holds before that is let go of below.
     _wiring.dispose();
+    widget.services.blocks?.levelRefusals.removeListener(_levelRefusalsChanged);
     _optionsFocus.dispose();
     _firstChoiceFocus.dispose();
     _needsYouLead.dispose();

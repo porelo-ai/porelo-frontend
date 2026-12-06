@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:porelo_block/porelo_block.dart';
 
 import 'block_host.dart';
@@ -34,6 +35,50 @@ class BlockWindow {
 
   final Map<String, WindowBlockHost> _hosts;
 
+  final _refusals = <String, String>{};
+  final _levelRefusals = ValueNotifier<List<String>>(const []);
+  var _round = 0;
+  var _toldAtStart = false;
+
+  /// The line for each block that keeps another level than the one chosen, until a later level is taken; every
+  /// window of the application reads the same lines.
+  ValueListenable<List<String>> get levelRefusals => _levelRefusals;
+
+  /// Tells every block the [level] the application starts with, once however many windows start; answers what to say
+  /// of those that keep another, nothing for a start already told.
+  Future<List<String>> tellAtStart(BlockLogLevel level) {
+    if (_toldAtStart) return Future.value(const <String>[]);
+    _toldAtStart = true;
+    return chooseLevel(level);
+  }
+
+  /// Tells every block the [level] the person chose; answers what to say of those that keep another. Of two rounds
+  /// under way only the latest keeps its answers.
+  Future<List<String>> chooseLevel(BlockLogLevel level) async {
+    final round = ++_round;
+    final lines = <String>[];
+    for (final block in blocks.all) {
+      final answer = await blocks.askLater<BlockLevelAnswer>(
+        block,
+        'level',
+        const BlockLevelAnswer(null, whyNot: 'it could not be asked'),
+        () => block.level(level),
+      );
+      if (round != _round) return const <String>[];
+      if (answer.whyNot case final whyNot?) {
+        final line =
+            '${blocks.text(block, 'name', blocks.ask(block, 'name', block.id, () => block.name))} keeps its own log level: '
+            '${blocks.text(block, 'what it says', whyNot)}';
+        _refusals[block.id] = line;
+        lines.add(line);
+      } else {
+        _refusals.remove(block.id);
+      }
+      _levelRefusals.value = [..._refusals.values];
+    }
+    return lines;
+  }
+
   BlockFrame? _frame;
 
   /// The frame on screen every block is given, or null for none.
@@ -63,5 +108,6 @@ class BlockWindow {
     for (final host in _hosts.values) {
       host.dispose();
     }
+    _levelRefusals.dispose();
   }
 }
