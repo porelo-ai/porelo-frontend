@@ -8,7 +8,7 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_host/porelo_host.dart' show HostCardSsh, HostFilesRefused;
 
-import 'outcome_words.dart' show resumedFromWords, startedFromWords;
+import 'outcome_words.dart' show resumedFromWords, startReasonWords, startedFromWords;
 import 'owned_process.dart';
 import 'shown_text.dart' show oneLineShown;
 import 'start_refusals.dart' show startRefusalSaid;
@@ -985,6 +985,7 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
   }) async* {
     // Keep final output too, so a refusal returned without intermediate replies retains its words.
     var exitCode = 0;
+    String? reason;
     StartAction? action;
     // Said only once the start went through: the machine settles the branch before what can still stop it.
     StartProgress? base;
@@ -1023,6 +1024,7 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
         yield step;
       }
       if (progress.exitCode != null) exitCode = progress.exitCode!;
+      if (progress.reason != null) reason = progress.reason;
       if (progress.action != null) action = progress.action;
       if (progress.baseBranch != null) base = progress;
       if (progress.isResult) nameNote = progress.nameNote;
@@ -1031,7 +1033,9 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
     if (certifying.refused case final words?) yield StartLine(words);
     // A refusal is an ordinary final reply, and must not read as a start that worked.
     if (action != null && action.isKnown && !action.starts) throw StartRefused(action);
-    if (exitCode != 0) throw OperationFailed(exitCode, notCertified: certifying.refused != null && !certifying.signed);
+    if (exitCode != 0) {
+      throw OperationFailed(exitCode, notCertified: certifying.refused != null && !certifying.signed, reason: reason);
+    }
     if (base case StartProgress(baseBranch: final branch?) when certifying.refused == null) {
       yield StartLine(
         action == StartAction.resume || action == StartAction.rerun
@@ -1983,13 +1987,16 @@ class NoSuchDestination implements Exception {
 /// said in the same place a success would have been said.
 class OperationFailed implements Exception {
   /// Constructor taking what the launch returned.
-  const OperationFailed(this.exitCode, {this.notCertified = false});
+  const OperationFailed(this.exitCode, {this.notCertified = false, this.reason});
 
   /// What the launch returned. Never zero.
   final int exitCode;
 
   /// Whether this computer refused to certify the start, so the host stopped before any agent ran.
   final bool notCertified;
+
+  /// The machine's word for why the start ended without a task, from its final reply; null where it named none.
+  final String? reason;
 
   /// Whether there is a log worth offering.
   ///
@@ -2014,18 +2021,21 @@ class OperationFailed implements Exception {
   @override
   String toString() => notCertified
       ? 'It was not certified, so no agent ran. What to do is in the output above.'
-      : switch (exitCode) {
-          // Four bands, not two. Reading every non-zero code as "it failed" throws away the two
-          // that are not failures of the work at all.
-          124 =>
-            'It ran out of the time it was given and was stopped. What it managed to do is '
-                'in the log.',
-          // Not "no agent is installed": more than one refusal answers 69, and the daemon prints
-          // which. Naming one of them here would be wrong exactly when it was believed.
-          69 =>
-            'Nothing ran, and nothing was created. It was refused before it began; '
-                'what was refused is in the output above.',
-          _ => 'It ended with code $exitCode. What it said is in the output above.',
+      : switch ((startReasonWords(reason), exitCode)) {
+          (final cause?, _) => '$cause (exit code $exitCode). What it said is in the output above.',
+          (_, final code) => switch (code) {
+            // Four bands, not two. Reading every non-zero code as "it failed" throws away the two
+            // that are not failures of the work at all.
+            124 =>
+              'It ran out of the time it was given and was stopped. What it managed to do is '
+                  'in the log.',
+            // Not "no agent is installed": more than one refusal answers 69, and the daemon prints
+            // which. Naming one of them here would be wrong exactly when it was believed.
+            69 =>
+              'Nothing ran, and nothing was created. It was refused before it began; '
+                  'what was refused is in the output above.',
+            _ => 'It ended with code $exitCode. What it said is in the output above.',
+          },
         };
 }
 

@@ -1,5 +1,7 @@
 import 'package:porelo_frontend/client.dart';
 
+import 'shown_text.dart';
+
 /// What a `Stop` did, in words.
 ///
 /// Every action reports its outcome and nothing silently appears to succeed — so every value the
@@ -46,6 +48,70 @@ String removeWords(String task, Removed result) {
   };
 }
 
+/// What each word the machine gives as the cause of a start that ended without a task says, for a person: the contract's
+/// own explanation of it. A word not here is shown by itself ([startReasonWords]).
+const startReasonSentences = <String, String>{
+  'wrong_use': 'The options, names or values given cannot go together or are not allowed.',
+  'not_set_up': 'This machine is not set up for tasks yet.',
+  'project_refused': 'The project file cannot be read, or the project refuses the start.',
+  'central_behind': "A task given work needs central's newest main, and this copy is behind.",
+  'settings_refused': "The repository's own settings or its image cannot be used.",
+  'agent_refused': 'The agent or provider asked for cannot run this start.',
+  'machine_unsupported': 'Podman, OpenSSH or the commit hooks are below what a task needs.',
+  'tool_settings_refused': 'The tool repositories cannot be matched to a credential or set up.',
+  'name_taken': "Another task already holds the container's name.",
+  'leftover_not_deleted': 'What an earlier start left under the name could not be deleted.',
+  'vault_locked': 'The vault is shut and the start needs it open.',
+  'vault_needed': "The vault is shut and the task's messages or shell are not allowed without it.",
+  'sign_in_needed': "The agent's provider needs a sign-in first.",
+  'task_running': "The task is running, or its agent's run still goes.",
+  'task_kept_as_made': 'The task was made another way than this start asks, and stays so.',
+  'task_of_another_project': 'The task belongs to another project than the one named.',
+  'parts_broken': "What the task may do, as it recorded it, breaks a rule of Porelo's own.",
+  'rights_changed': "This start's parts or place are not the ones the task recorded.",
+  'last_run_not_kept': "What the task's last run left could not be kept.",
+  'last_run_just_ended': "The task's last run ended just now and how cannot be read yet.",
+  'run_place_not_reached': "The task's workspace could not be moved to where its run begins.",
+  'task_predates_restart': 'The machine restarted since the task ran, and it cannot come back.',
+  'helpers_not_up': "The task's helpers did not all come up.",
+  'credential_refused': 'A credential the task needs is missing, cannot be lent, or goes nowhere.',
+  'host_never_met': 'This machine has never met the host the repository is at.',
+  'upstream_unreadable': "The repository's upstream cannot be read, and no mirror stands in.",
+  'agent_missing': 'No agent is installed to attach to or to run the prompt.',
+  'agent_unavailable': "The task's agent cannot be chosen, asked or built.",
+  'branch_taken': "Another task of this machine works on the task's branch.",
+  'earlier_work': "Earlier work under the task's name waits at its gate.",
+  'secrets_found': 'What the task would be given holds a secret.',
+  'gate_not_open': 'The task needs its gate, and the gate did not open.',
+  'conversations_unreachable': "The task cannot take part in its project's conversations.",
+  'nothing_to_read': 'No repository the task was to read could be read.',
+  'host_refused': 'The Porelo host refused the task.',
+  'host_unreachable': "The Porelo host's helper could not be run.",
+  'certification_refused': 'The task would run without a certificate, and that is not allowed.',
+  'certificates_refused': 'The certificates the task is handed cannot be read or placed.',
+  'broker_down': 'The credential broker the task asked for did not come up.',
+  'mcp_missing': "The task's MCP endpoint needs something this machine does not have or reach.",
+  'mcp_failed': "The task's MCP endpoint did not come up.",
+  'profile_not_kept': 'The session end chosen for the task cannot be recorded.',
+  'command_failed': 'A command the start ran failed.',
+  'setup_failed': 'A file or helper the task needs could not be set up.',
+  'start_failed': 'The start failed for a reason no other word names.',
+  'no_prompt': 'The task was started without a prompt, so its agent has nothing to run.',
+  'binary_refused': "The agent's binary in the task cannot be trusted or checked.",
+  'run_not_begun': 'The run could not begin.',
+  'effort_gone': 'The task was started with an effort its agent no longer takes.',
+  'container_gone': "The task's container is gone, so there is nothing to bring back.",
+  'record_unreadable': "The task's record or the runtime's listing of it could not be read.",
+  'organization_refused': "The organization's project refused the start.",
+};
+
+/// The cause a start's final reply named, as one sentence; null where it named none. A word this window does not know
+/// is shown by itself on one line, never dropped and never read as another word's sentence.
+String? startReasonWords(String? reason) {
+  if (reason == null || reason.isEmpty) return null;
+  return startReasonSentences[reason] ?? 'The machine named the cause "${oneLineShown(reason, most: 60)}".';
+}
+
 /// What a `Start` did to a listed task, or the refusal it answered with.
 ///
 /// [afterARestart] is what the task said before it was started: a `RESUME` with a reason is one a
@@ -67,7 +133,10 @@ String startWords(String task, StartProgress result, {bool afterARestart = false
     null =>
       (result.exitCode ?? 0) == 0
           ? '$task was started.${_fromTheMirror(result.output)}'
-          : 'Starting $task failed with exit code ${result.exitCode}.${_reasonIn(result.output)}',
+          : switch (startReasonWords(result.reason)) {
+              null => 'Starting $task failed with exit code ${result.exitCode}.${_reasonIn(result.output)}',
+              final cause => 'Starting $task failed: $cause (exit code ${result.exitCode}).${_reasonIn(result.output)}',
+            },
     // Fewer started than recorded is a partial start, and saying "running again" would be a lie.
     StartAction.resume when started != null && recorded != null && started < recorded =>
       '$task is running again, but only $started of $recorded helpers came back.'

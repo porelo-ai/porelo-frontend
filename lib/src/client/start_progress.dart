@@ -49,6 +49,10 @@ class StartProgress {
   /// kept the first name, or named its task.
   final String? nameNote;
 
+  /// Why a start ended without a task, or without bringing back the one it named, as the machine's word; set on the
+  /// final reply of such a start and null otherwise. A word a later Porelo adds is kept as it came.
+  final String? reason;
+
   /// Constructor taking every field.
   const StartProgress({
     this.line,
@@ -66,6 +70,7 @@ class StartProgress {
     this.baseBranch,
     this.baseSource,
     this.nameNote,
+    this.reason,
   });
 
   /// The same reply, carrying [lines] as what the launch printed.
@@ -85,6 +90,7 @@ class StartProgress {
     baseBranch: baseBranch,
     baseSource: baseSource,
     nameNote: nameNote,
+    reason: reason,
   );
 
   /// Reads one from a reply.
@@ -104,6 +110,7 @@ class StartProgress {
     final baseBranch = map['baseBranch'];
     final baseSource = map['baseSource'];
     final nameNote = map['nameNote'];
+    final reason = map['reason'];
     return StartProgress(
       line: line is String ? line : null,
       step: step is Map<String, dynamic> ? StartStep.from(step) : null,
@@ -120,6 +127,7 @@ class StartProgress {
       baseBranch: baseBranch is String && baseBranch.isNotEmpty ? baseBranch : null,
       baseSource: baseSource is String && baseSource.isNotEmpty ? baseSource : null,
       nameNote: nameNote is String && nameNote.isNotEmpty ? nameNote : null,
+      reason: reason is String && reason.isNotEmpty ? reason : null,
     );
   }
 

@@ -63,6 +63,36 @@ void main() {
     });
   }
 
+  // Harm: the cause a start ended for is on the wire and never reaches the window.
+  test('the final reply carries the cause of a start that ended without its task', () async {
+    daemon.stream('Start', (_) async* {
+      yield <String, dynamic>{'line': 'refusing'};
+      yield <String, dynamic>{'exitCode': 69, 'reason': 'vault_locked'};
+    });
+    final replies = await (await connect()).start(task: 'work').toList();
+    expect(replies.last.reason, 'vault_locked');
+    expect(replies.first.reason, isNull);
+  });
+
+  test('a final reply without a cause has none', () async {
+    daemon.stream('Start', (_) async* {
+      yield <String, dynamic>{'exitCode': 70, 'reason': ''};
+    });
+    expect((await (await connect()).start(task: 'work').toList()).last.reason, isNull);
+  });
+
+  test('the stream path throws the failure with the cause the final reply named', () async {
+    daemon.stream('Start', (_) async* {
+      yield <String, dynamic>{'exitCode': 69, 'reason': 'vault_locked'};
+    });
+    final backend = PoreloBackend(Backend(socketPath: daemon.socketPath, label: 'mock'));
+    await backend.open();
+    await expectLater(
+      backend.startTask().toList(),
+      throwsA(isA<OperationFailed>().having((failed) => failed.reason, 'reason', 'vault_locked')),
+    );
+  });
+
   test('Start names no branch where none was given', () async {
     daemon.description = 'method Start(task: ?string, from: ?string) -> ()';
     Map<String, dynamic>? asked;
