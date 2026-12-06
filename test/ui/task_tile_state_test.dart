@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/attention.dart';
 import 'package:porelo_frontend/src/ui/attention_view.dart';
@@ -20,5 +21,34 @@ void main() {
     expect(said(Demand.gate), 'Its work waits for review');
     expect(said(Demand.ended), 'Its agent ended');
     expect(said(Demand.question), startsWith('Waiting on'));
+  });
+
+  // Harm: an opened row says twice that no terminal is open, so it reads as two things gone.
+  testWidgets('an opened row with no terminal says so once, and beside a person it waits on', (tester) async {
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    final machine = World.machines.current;
+    Future<int> said(Demand demand) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: WorkRow(
+              tile: Tile(machine: machine, fleet: World.machines.of(machine), demand: demand),
+              actions: const [],
+              terminalEnded: true,
+            ),
+          ),
+        ),
+      );
+      return find.textContaining('No terminal is open in it').evaluate().length;
+    }
+
+    expect(await said(Demand.quiet), 1);
+    expect(await said(Demand.working), 1);
+    expect(await said(Demand.gate), 1);
+    expect(find.text('Its work waits for review'), findsOneWidget);
+    expect(await said(Demand.ended), 1);
+    expect(find.text('Its agent ended'), findsOneWidget);
+    expect(await said(Demand.done), 1);
   });
 }

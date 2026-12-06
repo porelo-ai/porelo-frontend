@@ -1949,7 +1949,8 @@ class WorkRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    if (terminalEnded)
+                    // Said here only where the sentence below says something else.
+                    if (terminalEnded && !_terminalSays(tile, terminalEnded))
                       Text('No terminal is open in it.', key: const Key('tile-terminal-ended'), style: text.bodyMedium),
                     Padding(
                       padding: const EdgeInsets.only(bottom: Space.small),
