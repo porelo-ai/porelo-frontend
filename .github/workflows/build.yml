@@ -13,7 +13,7 @@ name: Build
 #
 # **A dispatch on main with `publish_only` publishes a snapshot without any test**: the Linux job
 # still builds and packages what Publish uploads, skipping its tests and checks, Maven with `-DskipTests`; the
-# install proofs and the leased leg do not run. On another branch, or without the input, the Build runs in full.
+# unit tests, the install proofs and the leased leg do not run. On another branch, or without the input, the Build runs in full.
 on:
     push:
         branches: [main]
@@ -227,24 +227,15 @@ jobs:
                     exit 1
                   }
 
-            # Maven runs pub get, analyze, the tests and the release build. `set +e` so a red run still
-            # reports; the report's exit code and Maven's both fail the job. Publishing alone, Maven skips the tests and
-            # there is no report.
+            # The app's own tests are the jobs Unit tests', run in parallel beside this one. Publishing alone skips every
+            # test.
             - name: Build and test
               timeout-minutes: 35
-              # Online here, so the fingerprint this build carries is held to the key the repository serves.
-              env:
-                  PORELO_PUBLISHED_KEY: '1'
               run: |
                   if [ "$PUBLISH_ONLY" = true ]; then
                     exec ./mvnw -B -s settings.xml verify -DskipTests
                   fi
-                  set +e
-                  ./mvnw -B -s settings.xml verify
-                  built=$?
-                  set -e
-                  dart tool/test_report.dart
-                  exit $built
+                  ./mvnw -B -s settings.xml verify -DskipUnitTests=true
 
             # A release carries the release porelo-host pins, a snapshot the newest snapshot collection, read once from
             # its pointer here and passed on. The collection is kept in the cache by its SHA-256 and checked against it
@@ -347,19 +338,81 @@ jobs:
                       build/linux/x64/release/bundle/*.tar.gz
                   if-no-files-found: error
 
-            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-              if: always() && vars.PORELO_PUBLISH == 'true' && env.PUBLISH_ONLY != 'true'
-              with:
-                  name: test-reports
-                  path: |
-                      build/test-results.xml
-                      build/test-report.html
-
             # Even after a failure, so what the job fetched is not asked of Central again.
             - if: always()
               uses: ./.github/actions/maven-cache-save
               with:
                   key: ${{ steps.pinned-jdk.outputs.maven-cache-key }}
+
+    # The app's own tests, the longest part of a build, as whole files dealt out over three parallel jobs by
+    # tool/unit_tests.sh, whose test proves that the shares together are every test file. Their own report each.
+    # The limits are a guess until the Builds on main measure them: about three times a third of the suite's longest
+    # measured time.
+    unit:
+        name: Unit tests ${{ matrix.shard }}
+        runs-on: ${{ vars.PORELO_PUBLISH == 'true' && 'ubuntu-26.04' || 'ubuntu-24.04' }}
+        timeout-minutes: 40
+        # Publishing alone runs no test.
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main') }}
+        strategy:
+            fail-fast: false
+            matrix:
+                shard: [0, 1, 2]
+        steps:
+            # Without the job's token in .git/config: nothing here pushes with git.
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - uses: ./.github/actions/flutter-sdk
+              with:
+                  pin: tool/pins/flutter-linux
+                  platform: linux
+
+            # What the lock files name, the git pins among it, so a warm run asks pub.dev nothing.
+            - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.pub-cache
+                  key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'packages/porelo_host/pubspec.lock', 'packages/porelo_mock/pubspec.lock') }}
+
+            - name: Get dependencies
+              run: bash tool/pub_get.sh
+
+            # A test whose program is missing skips itself, as one needing openssl does: here that would be a test the
+            # Build never runs, so a missing one stops the job.
+            - name: The programs the tests run
+              run: |
+                  missing=
+                  for program in python3 git ssh ssh-keygen ssh-agent ssh-add openssl curl gpg; do
+                    command -v "$program" >/dev/null || missing="$missing $program"
+                  done
+                  [ -z "$missing" ] || { echo "::error::this runner lacks$missing"; exit 1; }
+
+            # `set +e` so a red run still reports; the report's exit code and the tests' both fail the job.
+            - name: Test this job's share
+              timeout-minutes: 30
+              env:
+                  # The count is the matrix's own, so a share added or taken away there is never a file left out.
+                  SHARD: ${{ matrix.shard }}
+                  SHARES: ${{ strategy.job-total }}
+                  # Online here, so the fingerprint this build carries is held to the key the repository serves.
+                  PORELO_PUBLISHED_KEY: '1'
+              run: |
+                  set +e
+                  bash tool/unit_tests.sh "$SHARD" "$SHARES"
+                  tested=$?
+                  set -e
+                  dart tool/test_report.dart --heading="Scenarios, share $SHARD of $SHARES"
+                  exit $tested
+
+            # Only where the build goes out: the artifact actions refuse every forge but the central one.
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: always() && vars.PORELO_PUBLISH == 'true'
+              with:
+                  name: test-reports-${{ matrix.shard }}
+                  path: |
+                      build/test-results.xml
+                      build/test-report.html
 
     # Whether a run of this repository already proved this very tree with the leased leg green, from a
     # push, a dispatch or a schedule within a day: then that leg is not rented again, and the summary
@@ -465,7 +518,9 @@ jobs:
               timeout-minutes: 40
               run: |
                   set +e
-                  ./mvnw -B -s settings.xml verify -Pe2e,leased -DskipTests
+                  # The release build is the Linux job's, and the end-to-end tests build their own; format and
+                  # analysis stay, so a commit they refuse rents no machine.
+                  ./mvnw -B -s settings.xml verify -Pe2e,leased -DskipTests -DskipReleaseBuild=true
                   built=$?
                   set -e
                   dart tool/test_report.dart build/e2e-results.json build/e2e-report.html \
@@ -598,7 +653,7 @@ jobs:
 
     publish:
         name: Publish to Artifactory
-        needs: [build, installs, legs, integration]
+        needs: [build, unit, installs, legs, integration]
         runs-on: ubuntu-26.04
         # A fetch or a call may wait out a host by pinned.sh's rule, up to 15 minutes.
         timeout-minutes: 30
@@ -611,7 +666,7 @@ jobs:
             !cancelled() && vars.PORELO_PUBLISH == 'true' && github.event_name != 'pull_request'
             && ((github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main'
                 && needs.build.result == 'success')
-            || (needs.build.result == 'success' && needs.installs.result == 'success'
+            || (needs.build.result == 'success' && needs.unit.result == 'success' && needs.installs.result == 'success'
             && (needs.integration.result == 'success'
                 || (needs.integration.result == 'skipped' && needs.legs.outputs.proven == 'yes'
                     && !startsWith(github.ref, 'refs/tags/')))))

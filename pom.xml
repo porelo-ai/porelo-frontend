@@ -35,6 +35,13 @@
         <flutter.target>linux</flutter.target>
         <!-- Declared so -DskipTests resolves here as it does for surefire. -->
         <skipTests>false</skipTests>
+        <!-- The app's own tests, whole or one share of them: -DunitShard=1 -DunitShards=3 runs the second third. CI runs
+             the shares in parallel jobs of their own and skips them here with -DskipUnitTests=true. -->
+        <unitShard>0</unitShard>
+        <unitShards>1</unitShards>
+        <skipUnitTests>${skipTests}</skipUnitTests>
+        <!-- The release build: a leg that runs only the end-to-end tests beside a job that makes it skips it. -->
+        <skipReleaseBuild>false</skipReleaseBuild>
     </properties>
 
     <build>
@@ -158,13 +165,12 @@
                             <goal>exec</goal>
                         </goals>
                         <configuration>
-                            <skip>${skipTests}</skip>
-                            <executable>flutter</executable>
+                            <skip>${skipUnitTests}</skip>
+                            <executable>bash</executable>
                             <arguments>
-                                <argument>test</argument>
-                                <argument>--no-pub</argument>
-                                <argument>--exclude-tags=repo || tool || live</argument>
-                                <argument>--file-reporter=json:build/test-results.json</argument>
+                                <argument>tool/unit_tests.sh</argument>
+                                <argument>${unitShard}</argument>
+                                <argument>${unitShards}</argument>
                             </arguments>
                         </configuration>
                     </execution>
@@ -211,6 +217,7 @@
                             <goal>exec</goal>
                         </goals>
                         <configuration>
+                            <skip>${skipReleaseBuild}</skip>
                             <executable>flutter</executable>
                             <arguments>
                                 <argument>build</argument>

@@ -98,12 +98,15 @@ where `pubspec.yaml` says exactly that version, and a release published once is 
 ## On a build server
 
 ```bash
-flutter test --machine > build/test-results.json
-dart tool/test_report.dart                    # build/test-report.html
-tojunit < build/test-results.json > build/test-results.xml
+tool/unit_tests.sh 0 1                        # the app's tests, into build/test-results.json
+dart tool/test_report.dart                    # build/test-report.html and build/test-results.xml
 ```
 
-`tojunit` comes from `junitreport` (`dart pub global activate junitreport`). The HTML report is one
-self-contained file, and `dart tool/test_report.dart` exits non-zero when anything failed, so it can
-gate a build on its own. Each feature file's `Feature` line says in one sentence what it tests, and
+The Build runs the app's tests in three parallel jobs, *Unit tests 0* to *2*, each with
+`tool/unit_tests.sh <index> 3`: whole test files, dealt out in turn from the sorted list, so each job
+compiles only its own. Each job puts its scenario table on the run's summary page and its report in
+the artifact `test-reports-<index>`. The Linux job runs Maven with `-DskipUnitTests=true` and keeps
+the rest: analysis, the tests of `porelo-host`, of the repository and of the tools, the release build
+and the packages. The HTML report is one self-contained file, and `dart tool/test_report.dart` exits
+non-zero when anything failed, so it can gate a build on its own. Each feature file's `Feature` line says in one sentence what it tests, and
 becomes the report's group.
