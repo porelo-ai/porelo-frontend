@@ -52,15 +52,29 @@ final _ideaCards = find.descendant(
   ),
 );
 
-/// The wall time, in milliseconds, of a click on Planning until the board stands, and of folding and unfolding the
-/// lane of the workflow's first state on it. Only the click and its pumps are timed; that the lane folded and came back is checked
-/// between them, so a tap that missed cannot pass as a fast fold.
-Future<({int open, int fold})> _openAndFold(WidgetTester tester) async {
+/// The planning cards built, on screen or not: `planning-card-open ` and the like are parts of a card, not cards.
+int _cardsBuilt() => find
+    .byWidgetPredicate(
+      (widget) =>
+          widget.key is ValueKey<String> && (widget.key! as ValueKey<String>).value.startsWith('planning-card '),
+      skipOffstage: false,
+    )
+    .evaluate()
+    .length;
+
+/// One return to Planning: the wall time, in milliseconds, of a click on Planning until the board stands, and of
+/// folding and unfolding the lane of the workflow's first state on it, with the most cards built at any point between.
+/// Only the click and its pumps are timed; that the lane folded and came back is checked between them, so a tap that
+/// missed cannot pass as a fast fold.
+Future<({int open, int fold, int cards})> _openAndFold(WidgetTester tester) async {
+  World.shell.goTo(Section.work);
+  await World.settle(tester);
   final open = await _timed(() async {
     await tester.tap(World.planningRow());
     await World.settle(tester);
   });
   expect(find.byKey(const Key('planning-board')), findsOneWidget);
+  var cards = _cardsBuilt();
   final button = find.byKey(Key('planning-fold-state $_first'));
   expect(button.hitTestable(), findsOneWidget);
   expect(_ideaCards, findsWidgets, reason: 'the lane shows its cards before the fold');
@@ -74,56 +88,65 @@ Future<({int open, int fold})> _openAndFold(WidgetTester tester) async {
     await tester.pump();
   });
   expect(_ideaCards, findsWidgets, reason: 'the lane is unfolded again');
-  return (open: open, fold: fold);
+  if (_cardsBuilt() > cards) cards = _cardsBuilt();
+  return (open: open, fold: fold, cards: cards);
 }
 
-/// Three timed returns to Planning from Work, as their medians: one slow return on a busy host does not decide.
-Future<({int open, int fold})> _medianOfThree(WidgetTester tester) async {
-  final samples = <({int open, int fold})>[];
-  for (var i = 0; i < 3; i++) {
-    World.shell.goTo(Section.work);
-    await World.settle(tester);
-    samples.add(await _openAndFold(tester));
-  }
-  int median(Iterable<int> values) => (values.toList()..sort())[1];
-  return (open: median(samples.map((sample) => sample.open)), fold: median(samples.map((sample) => sample.fold)));
+/// Puts [board] in place of the one shown, away from Planning.
+Future<void> _show(WidgetTester tester, Map<String, dynamic> board) async {
+  World.shell.goTo(Section.work);
+  await World.settle(tester);
+  World.planning.boards['checkout'] = board;
+  World.planning.push('checkout', board);
+  await World.settle(tester);
 }
 
 void main() {
   // Harm: on a board of the porelo projects' size, opening Planning, again on every return to it, or folding a lane
   // holds the window's only thread for seconds, long enough that the desktop offers to end the window.
   //
-  // Wall time in debug under `flutter test`, where a pump costs only its building, layout and painting, measured
-  // against the stand-in's own board of 35 stories in the same run, after a first visit, so a busy host slows both
-  // alike; each side is the median of three returns. A board that built and laid out every card of every lane at once
-  // took 4.7 to 4.8 times as long to open as the small one (1613 against 338 ms) and 3.0 to 4.1 times as long to fold
-  // and unfold a lane (624 against 211 ms). With only four cards built per lane it took 1.8 to 2.1 and 1.1 to 2.4 times
-  // as long; the bounds stand between. The board that builds only what is in view takes 0.85 to 1.5 times as long to
-  // open and 0.77 to 1.3 times to fold (three runs, medians).
-  testWidgets('a board of 360 stories opens and folds a lane about as fast as a small one', (tester) async {
+  // Two guards. The first counts the cards built, which no load of the host moves: a board that builds only what is in
+  // view builds about as many for 360 stories as for 35, one that builds every card, or every card of a lane, ten
+  // times as many: at 1600 by 1000 the pinned screen builds 24 and 51, one that builds every card of a lane 39 and 360.
+  // The second, coarse, is wall time in debug under `flutter test`, the two boards returned to in turn
+  // five times each and each side taken as its fastest return, so a burst of load falls on both alike or is dropped.
+  // A board that built every card at once took 4.7 to 4.8 times as long to open as the small one and 3.0 to 4.1 times
+  // as long to fold and unfold a lane; one that builds only what is in view 0.85 to 1.5 and 0.77 to 1.3 times.
+  testWidgets('a board of 360 stories builds about as many cards, and opens and folds a lane as fast, as a small one', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(1600, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await aBackendWithPlanningDetails(tester);
     await World.startApp(tester);
-    // The first visit also pays for what any first build pays, such as compiling the screen's code.
+    final smallBoard = World.planning.boards['checkout']!;
+    final largeBoard = _largeBoard();
+    // Each board is visited once untimed first, which also pays for what any first build pays.
     await _openAndFold(tester);
-    final small = await _medianOfThree(tester);
-
-    World.shell.goTo(Section.work);
-    await World.settle(tester);
-    final large = _largeBoard();
-    World.planning.boards['checkout'] = large;
-    World.planning.push('checkout', large);
-    await World.settle(tester);
-    // The large board is visited once untimed too, so both are timed on a return, warm alike.
+    await _show(tester, largeBoard);
     await _openAndFold(tester);
-    final again = await _medianOfThree(tester);
     expect(find.byKey(const Key('planning-card ST1000')), findsOneWidget, reason: 'the large board is shown');
 
+    final small = <({int open, int fold, int cards})>[];
+    final large = <({int open, int fold, int cards})>[];
+    for (var i = 0; i < 5; i++) {
+      await _show(tester, smallBoard);
+      small.add(await _openAndFold(tester));
+      expect(find.byKey(const Key('planning-card ST1000'), skipOffstage: false), findsNothing, reason: 'small, $i');
+      await _show(tester, largeBoard);
+      large.add(await _openAndFold(tester));
+      expect(find.byKey(const Key('planning-card ST1000')), findsOneWidget, reason: 'the large board is shown, $i');
+    }
+    int best(List<({int open, int fold, int cards})> samples, int Function(({int open, int fold, int cards})) of) =>
+        samples.map(of).reduce((a, b) => a < b ? a : b);
+    int most(List<({int open, int fold, int cards})> samples) =>
+        samples.map((each) => each.cards).reduce((a, b) => a > b ? a : b);
     final said =
-        'small board: open ${small.open} ms, fold ${small.fold} ms; '
-        'large board: open ${again.open} ms, fold ${again.fold} ms';
-    expect(again.open, lessThan(small.open * 3), reason: said);
-    expect(again.fold, lessThan(small.fold * 2.75), reason: said);
+        'small board: ${most(small)} cards, open ${best(small, (each) => each.open)} ms, '
+        'fold ${best(small, (each) => each.fold)} ms; large board: ${most(large)} cards, '
+        'open ${best(large, (each) => each.open)} ms, fold ${best(large, (each) => each.fold)} ms';
+    expect(most(large), lessThanOrEqualTo(most(small) * 2.5), reason: said);
+    expect(best(large, (each) => each.open), lessThan(best(small, (each) => each.open) * 3), reason: said);
+    expect(best(large, (each) => each.fold), lessThan(best(small, (each) => each.fold) * 2.75), reason: said);
   });
 }
