@@ -1634,6 +1634,7 @@ class _ShellState extends State<Shell> {
     checkWhenShown: _checkWhenShown,
     openMachine: widget.services.shell.openMachine,
     showConnections: _showConnections,
+    say: (machine, words) => _say(words, on: machine),
   );
 
   /// Starts Porelo where it is not answering, then checks the machine once it answers.

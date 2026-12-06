@@ -674,6 +674,15 @@ class Machines extends ChangeNotifier {
   /// Every machine, in the order they were added.
   List<Machine> get all => List<Machine>.unmodifiable(_machines);
 
+  /// Why a machine added now is watched for this run only and not kept, or null where it is kept: the saved list is of
+  /// a version this window does not know, and the window leaves it unchanged.
+  String? get notKeptBecause => switch (_settings.machinesOfUnknownVersion) {
+    null => null,
+    final version =>
+      'The saved machine list is of version $version, which this version of Porelo does not know, so it is not '
+          'changed. Update Porelo, or edit frontend.json.',
+  };
+
   /// What is said of stored machines that are not watched and stay saved as they were: those whose host card did not
   /// read, or the whole list when it is of a version this window does not know.
   String? get setAside {

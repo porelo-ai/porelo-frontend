@@ -719,6 +719,9 @@ class HostRuns extends ChangeNotifier {
         hostProject: run.project,
       ),
     );
+    if (machines.notKeptBecause case final why?) {
+      say?.call('${run.name} is watched for this run only and not kept. $why');
+    }
     run.phase = HostPreparationPhase.reachable;
     // Its first follow makes the person's account, within five minutes: until then a turn-away is waited for.
     machines.tunnels.awaitAdmission(run.record.hostName, by: DateTime.now().add(Tunnel.admissionWait));

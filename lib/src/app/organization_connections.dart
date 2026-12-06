@@ -320,7 +320,10 @@ class CardHostConnections extends HostConnections {
       } on Exception {
         // The save failing again: the machine is out of the list, which is what this asked.
       }
-      throw OrganizationRefused('This computer could not save the connection to ${card.name}, so it was closed.');
+      final why = machines.notKeptBecause;
+      throw OrganizationRefused(
+        'This computer could not save the connection to ${card.name}, so it was closed.${why == null ? '' : ' $why'}',
+      );
     }
   }
 

@@ -244,6 +244,35 @@ void main() {
     ..line(Step('host', StepState.host, host: PreparedHost.read(sshCompletion())))
     ..end(0);
 
+  // Harm: a host made ready is watched and then gone at the next start, with nothing saying it was never kept.
+  test('a host made ready while the saved list is of another version says it is not kept, and why', () async {
+    final store = MemorySettingsStore(<String, Object?>{'machinesVersion': 2, 'machines': <Object?>[]});
+    final later = Settings(store);
+    addTearDown(later.dispose);
+    await later.load();
+    final watching = Machines(later, reach: (_) => FakeBackend(const []), tunnels: RecordingTunnels());
+    addTearDown(watching.dispose);
+    await watching.load();
+    final fixture = HostFixture();
+    final said = <String>[];
+    final owner = HostRuns(watching, hostAccess: await fixture.access(later), say: said.add);
+    addTearDown(owner.dispose);
+    final session = HostSession(
+      executable: 'fake',
+      arguments: const ['--host-name', 'orchard'],
+      start: (_, _) async {
+        final process = HostProcess();
+        confirmedUp(process);
+        return process;
+      },
+    );
+    final run = owner.start(project: 'orchard', record: signedSetup, session: session, settings: later);
+    await run.finished;
+    expect(run.ready, isTrue);
+    expect(said.single, allOf(contains('orchard'), contains('not kept'), contains('version 2')));
+    expect((await store.read())['machines'], isEmpty);
+  });
+
   // Harm: a stopped setup leaves a billed server nobody was told of.
   test("up's stop keeps the server, and it is said", () async {
     final (run, started, said) = await stopped(

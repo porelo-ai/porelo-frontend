@@ -125,18 +125,24 @@ class DaemonLife {
   /// Adds the machine [ask] gives, once the person named one, starts watching it, and goes there. [ask] is given what
   /// to call where the wizard's last step goes on to the machine's connections. A machine the wizard set up goes on
   /// to its connections, by [showConnections] once [stillHere] says the window is there; any other is checked by
-  /// [checkWhenShown] when it is the one shown.
+  /// [checkWhenShown] when it is the one shown. A machine this window cannot keep, since the saved list is of another
+  /// version, is said so on it by [say].
   Future<void> addAMachine({
     required Future<Machine?> Function(void Function() thenConnections) ask,
     required bool Function() stillHere,
     required void Function(Machine machine) checkWhenShown,
     required void Function(Machine machine) openMachine,
     required Future<void> Function() showConnections,
+    required void Function(Machine machine, String words) say,
   }) async {
     var thenConnections = false;
     final machine = await ask(() => thenConnections = true);
     if (machine == null) return;
     await machines.add(machine);
+    // A machine the list turned away, as one of a name already there, was not added: nothing is said of keeping it.
+    if (machines.notKeptBecause case final why? when machines.all.any((each) => identical(each, machine))) {
+      say(machine, '${machine.name} is watched for this run only and not kept. $why');
+    }
     // What the machine says about itself, read once it answers and is the one shown: a machine that
     // cannot run a task is said so before the first start. Adding it does not move what is being
     // acted on, so it is read when the person goes there. Added either way.

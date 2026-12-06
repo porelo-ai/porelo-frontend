@@ -1252,6 +1252,26 @@ void main() {
     expect(made.connected('build'), isTrue);
   });
 
+  // Harm: a connection closed as not saved, with nothing saying that the saved list is one this version does not keep.
+  test('a connection on a saved list of another version is closed, and says why it is not kept', () async {
+    await store.write(<String, Object?>{'machinesVersion': 2, 'machines': <Object?>[]});
+    await machines.settings.load();
+    await machines.load();
+    final made = await connections(_mia());
+    await expectLater(
+      made.connect('build'),
+      throwsA(
+        isA<OrganizationRefused>().having(
+          (refused) => refused.words,
+          'words',
+          allOf(contains('could not save the connection to build'), contains('version 2'), contains('frontend.json')),
+        ),
+      ),
+    );
+    expect(made.connected('build'), isFalse);
+    expect((await store.read())['machinesVersion'], 2);
+  });
+
   // Harm: a host forgotten here, as when its rental was given back, leaves its SSH files behind, and setting it up again
   // once rebuilt under the same name stops on them until the person deletes them by hand.
   test('a host forgotten here takes its files along, so its rebuilt self connects', () async {
