@@ -17,17 +17,18 @@ Future<void> workOfTheStubAgentWaitsForInputOnTheTestMachine(WidgetTester tester
       if (E2e.host != 'localhost') fail('the story plays on the test machine itself; PORELO_E2E_HOST is ${E2e.host}');
       const project = Played.project, entry = 'anthropic';
       final container = containerOf(project, Played.task);
-      final keyed = await onTheTestMachine(
-        'PATH="\$HOME/.local/bin:\$PATH"; porelo vault list | grep -c "^$entry " || true',
-      );
-      final ownKey = keyed.trim() != '0';
-      removeAfterwards(
-        remove:
-            '${removingTheWork(container, project)}'
-            '${ownKey ? '' : 'porelo vault remove --without-revoking $entry >/dev/null 2>&1 || true'}',
-        leftOver: '$listingTheWork${ownKey ? '' : '; porelo vault list 2>/dev/null | sed "s/^/ENTRY:/"'}',
-        names: <String>[project, if (!ownKey) 'ENTRY:$entry '],
-      );
+      final keyed = await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"; porelo vault list --json');
+      final ownKey = namesListedAsJson(keyed).contains(entry);
+      // Registered first, so it runs last: the work goes before the key it was started with.
+      if (!ownKey) {
+        removeAfterwards(
+          remove: 'porelo vault remove --without-revoking $entry >/dev/null 2>&1 || true',
+          leftOver: 'porelo vault list --json',
+          names: <String>[entry],
+          read: namesListedAsJson,
+        );
+      }
+      removeAfterwards(remove: removingTheWork(container, project), leftOver: listingTheWork, names: <String>[project]);
       await onTheTestMachine('''
 set -eu
 PATH="\$HOME/.local/bin:\$PATH"

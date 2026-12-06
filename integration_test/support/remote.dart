@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -88,18 +89,51 @@ String? theMessageRead;
 
 /// Removes what a step made on the test machine **when the scenario ends, passed or failed**:
 /// [remove] runs then, whatever came before it, and [leftOver] after it must print none of [names],
-/// or the scenario fails naming what it left. A scenario's own last step removes the same and checks
+/// or the scenario fails naming what it left. With [read], what [leftOver] printed is read into names first and
+/// [names] are matched whole, never as part of a longer one. A scenario's own last step removes the same and checks
 /// it; this is for one that went red before it got there.
-void removeAfterwards({required String remove, required String leftOver, required List<String> names}) =>
-    addTearDown(() async {
-      await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"\n$remove');
-      final left = await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"\n$leftOver');
-      final still = <String>[
-        for (final name in names)
-          if (left.contains(name)) name,
-      ];
-      if (still.isNotEmpty) throw StateError('left on the test machine: ${still.join(', ')}');
-    });
+void removeAfterwards({
+  required String remove,
+  required String leftOver,
+  required List<String> names,
+  List<String> Function(String printed)? read,
+}) => addTearDown(() async {
+  await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"\n$remove');
+  final left = await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"\n$leftOver');
+  final listed = read?.call(left);
+  final still = <String>[
+    for (final name in names)
+      if (listed == null ? left.contains(name) : listed.contains(name)) name,
+  ];
+  if (still.isNotEmpty) throw StateError('left on the test machine: ${still.join(', ')}');
+});
+
+/// Every credential record and vault entry the machine lists, as porelo's JSON, the two listings parted by a line
+/// `---`: a record is listed under its own name with its secret in its place, and a secret whose record is gone under
+/// its vault name, `credential/<id>`.
+const listingTheCredentials = 'porelo credentials list --json; echo; echo ---; porelo vault list --json';
+
+/// The names porelo's JSON listings in [printed] give, the listings parted by a line `---`. Anything but an array of
+/// objects that each carry a string `name` fails the step, naming what was printed: a listing that cannot be read
+/// never reads as one that lists nothing.
+List<String> namesListedAsJson(String printed) {
+  final names = <String>[];
+  for (final part in printed.split(RegExp(r'^---$', multiLine: true))) {
+    final Object? listing;
+    try {
+      listing = jsonDecode(part);
+    } on FormatException catch (error) {
+      throw StateError('porelo printed no JSON listing (${error.message}): $printed');
+    }
+    if (listing is! List) throw StateError('porelo printed no JSON array: $printed');
+    for (final entry in listing) {
+      final name = entry is Map ? entry['name'] : null;
+      if (name is! String) throw StateError('porelo listed an entry without its name: $entry');
+      names.add(name);
+    }
+  }
+  return names;
+}
 
 /// The container Porelo makes for a new task [task] of [project]: `porelo_<task>` in project `porelo`, otherwise
 /// `porelo-<project>_<task>`. The test projects set no short spelling.

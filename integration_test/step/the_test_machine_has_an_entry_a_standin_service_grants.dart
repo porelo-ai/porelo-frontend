@@ -24,9 +24,11 @@ Future<void> anEntryAStandInGrants(String entry, {bool lasting = false}) async {
         'pkill -f "stand_in_authorization.py $standInPort" 2>/dev/null || true\n'
         'rm -f "\$HOME/stand_in_authorization.py"',
     leftOver:
-        'porelo vault list 2>/dev/null | sed "s/^/ENTRY:/"\n'
-        'pgrep -f "stand_in_authorization.py $standInPort" >/dev/null && echo STANDIN; true',
-    names: <String>['ENTRY:$entry ', 'STANDIN'],
+        'porelo vault list --json; echo; echo ---\n'
+        'if pgrep -f "stand_in_authorization.py $standInPort" >/dev/null; then echo \'[{"name": "STANDIN"}]\'; '
+        'else echo \'[]\'; fi',
+    names: <String>[entry, 'STANDIN'],
+    read: namesListedAsJson,
   );
   await onTheTestMachine('''
 set -eu
@@ -42,6 +44,7 @@ u=http://127.0.0.1:$standInPort
 printf -- '-' | porelo vault put --type=oauth-device --setting=client_id=porelo-e2e \\
   --setting=device_authorization_url=\$u/device --setting=token_url=\$u/token --setting=scopes=read \\
   ${lasting ? '' : '--setting=revocation_url=\$u/revoke'} $entry >/dev/null 2>&1
-porelo vault list | grep -q '^$entry '
 ''');
+  final listed = await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"; porelo vault list --json');
+  expect(namesListedAsJson(listed), contains(entry), reason: listed);
 }

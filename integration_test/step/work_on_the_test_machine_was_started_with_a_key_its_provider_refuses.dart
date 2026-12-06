@@ -15,18 +15,24 @@ final refusedTask = containerOf(refusedByItsProvider, 'ended');
 /// its provider's entry. Its last act is one call to the provider, which refuses the key, and the
 /// stub reads that answer as its end.
 Future<void> workOnTheTestMachineWasStartedWithAKeyItsProviderRefuses(WidgetTester tester, String entry) async {
+  // Never over a key this account holds already: only the fake one this scenario puts there is removed.
+  final held = await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"; porelo vault list --json');
+  expect(namesListedAsJson(held), isNot(contains(entry)), reason: 'the account holds an entry $entry already');
+  // Registered first, so it runs last: the work goes before the key it was started with.
   removeAfterwards(
-    remove:
-        '${removingTheWork(refusedTask, refusedByItsProvider)}'
-        'porelo vault remove --without-revoking $entry >/dev/null 2>&1 || true',
-    leftOver: '$listingTheWork; porelo vault list 2>/dev/null | sed "s/^/ENTRY:/"',
-    names: <String>[refusedTask, 'ENTRY:$entry '],
+    remove: 'porelo vault remove --without-revoking $entry >/dev/null 2>&1 || true',
+    leftOver: 'porelo vault list --json',
+    names: <String>[entry],
+    read: namesListedAsJson,
+  );
+  removeAfterwards(
+    remove: removingTheWork(refusedTask, refusedByItsProvider),
+    leftOver: listingTheWork,
+    names: <String>[refusedTask],
   );
   await onTheTestMachine('''
 set -eu
 PATH="\$HOME/.local/bin:\$PATH"
-# Never over a key this account holds already: only the fake one this scenario puts there is removed.
-if porelo vault list | grep -q '^$entry '; then echo "the account holds an entry $entry already" >&2; exit 1; fi
 printf 'sk-ant-api03-%s' "\$(printf 'not-a-real-key-%.0s' 1 2 3 4 5 6)" | porelo vault put --type=api-key $entry >/dev/null || {
   # A put that complains may still have stored it: what this scenario put there goes again.
   porelo vault remove --without-revoking $entry >/dev/null 2>&1; exit 1; }
