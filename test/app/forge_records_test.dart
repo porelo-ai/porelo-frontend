@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
@@ -130,6 +131,119 @@ void main() {
     at = at.add(const Duration(minutes: 2));
     await look();
     expect(records.kept['laptop']!.standing, KeptStanding.read);
+  });
+
+  // Harm: a machine not reached stays unread until something else happens to ask it again.
+  group('a machine that could not be read', () {
+    /// Runs [body] on fake time, with the records made on it, so their timers run on it too.
+    var ended = false;
+
+    void onFakeTime(void Function(FakeAsync time, ForgeRecords records) body) => fakeAsync((time) {
+      ended = false;
+      final timed = ForgeRecords(
+        forges: forges,
+        machines: () => [for (final MapEntry(:key, :value) in watched.entries) (name: key, backend: value)],
+        now: () => at,
+      );
+      body(time, timed);
+      if (!ended) timed.dispose();
+      time.flushTimers();
+    });
+
+    void after(FakeAsync time, Duration elapsed) {
+      at = at.add(elapsed);
+      time.elapse(elapsed);
+    }
+
+    for (final (failure, fail) in <(String, void Function(_Machine))>[
+      ('not reached', (machine) => machine.unreached = true),
+      ('refused', (machine) => machine.refusal = const VarlinkException('io.porelo.VaultShut', {})),
+    ]) {
+      test('$failure is read again by itself a minute later, once', () {
+        onFakeTime((time, timed) {
+          fail(watched['laptop']!);
+          timed.look();
+          time.flushMicrotasks();
+          expect(watched['laptop']!.asked, 1);
+          watched['laptop']!
+            ..unreached = false
+            ..refusal = null;
+          after(time, const Duration(seconds: 59));
+          expect(watched['laptop']!.asked, 1, reason: 'not before the minute');
+          after(time, const Duration(seconds: 1));
+          expect(watched['laptop']!.asked, 2, reason: 'with no other look');
+          expect(timed.kept['laptop']!.standing, KeptStanding.read);
+          after(time, const Duration(minutes: 5));
+          expect(watched['laptop']!.asked, 2, reason: 'a machine read is not asked again');
+        });
+      });
+    }
+
+    test('failing again keeps one retry, not one per failure', () {
+      onFakeTime((time, timed) {
+        watched['laptop']!.unreached = true;
+        timed.look();
+        time.flushMicrotasks();
+        after(time, const Duration(minutes: 1));
+        expect(watched['laptop']!.asked, 2);
+        timed.askAgain();
+        time.flushMicrotasks();
+        expect(watched['laptop']!.asked, 3);
+        expect(time.pendingTimers, hasLength(1));
+        after(time, const Duration(minutes: 1));
+        expect(watched['laptop']!.asked, 4, reason: 'one retry a minute, however often it failed');
+      });
+    });
+
+    test('a retry that comes while the clock was set back waits for the rest of the minute', () {
+      onFakeTime((time, timed) {
+        watched['laptop']!.unreached = true;
+        timed.look();
+        time.flushMicrotasks();
+        watched['laptop']!.unreached = false;
+        // The timer's minute passes while the clock says only half of it did.
+        at = at.add(const Duration(seconds: 30));
+        time.elapse(const Duration(minutes: 1));
+        expect(watched['laptop']!.asked, 1);
+        expect(time.pendingTimers, hasLength(1), reason: 'it waits again, for the rest');
+        after(time, const Duration(seconds: 30));
+        expect(watched['laptop']!.asked, 2);
+      });
+    });
+
+    test('watched again under its name within the minute, it is read at once', () {
+      onFakeTime((time, timed) {
+        watched['laptop']!.unreached = true;
+        timed.look();
+        time.flushMicrotasks();
+        final laptop = watched.remove('laptop')!..unreached = false;
+        timed.look();
+        time.flushMicrotasks();
+        watched['laptop'] = laptop;
+        timed.look();
+        time.flushMicrotasks();
+        expect(laptop.asked, 2);
+      });
+    });
+
+    test('no longer watched, or after dispose, it is not asked again', () {
+      onFakeTime((time, timed) {
+        watched['laptop']!.unreached = true;
+        watched['other'] = _Machine()..unreached = true;
+        timed.look();
+        time.flushMicrotasks();
+        expect(time.pendingTimers, hasLength(2));
+        final other = watched.remove('other')!;
+        timed.look();
+        time.flushMicrotasks();
+        expect(time.pendingTimers, hasLength(1), reason: 'the retry of the machine no longer watched is gone');
+        timed.dispose();
+        ended = true;
+        expect(time.pendingTimers, isEmpty, reason: 'none outlives the records');
+        after(time, const Duration(minutes: 3));
+        expect((watched['laptop']!.asked, other.asked), (1, 1));
+      });
+    });
   });
 
   // Harm: a machine restarted or upgraded behind a new connection keeps showing what it served before.

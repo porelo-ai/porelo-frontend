@@ -39,6 +39,16 @@ void main() {
 
   final stored = MemoryForgeEntries();
 
+  var ended = false;
+
+  /// Ends the records once: a test whose machines were not read ends them itself, before the test's own end checks
+  /// that no retry of theirs is left waiting.
+  void end() {
+    if (ended) return;
+    ended = true;
+    records.dispose();
+  }
+
   setUp(() async {
     await stored.write(const []);
     forges = ForgeConnection(MemoryForgeTokens(), entries: stored)..loaded = true;
@@ -48,7 +58,8 @@ void main() {
       machines: () => [for (final MapEntry(:key, :value) in machines.entries) (name: key, backend: value)],
     );
     addTearDown(forges.dispose);
-    addTearDown(records.dispose);
+    ended = false;
+    addTearDown(end);
   });
 
   Future<void> show(
@@ -106,6 +117,7 @@ void main() {
     expect(find.text('not read yet'), findsNWidgets(2), reason: 'the machine never asked and the silent one say so');
     expect(find.text('0 forges'), findsNothing, reason: 'the head names its 0 as the window\'s own');
     expect(find.text('0 forges set up here · 1 more kept by machines · 4 machines not read'), findsOneWidget);
+    end();
   });
 
   // Harm: a host both here and on a machine is listed twice, or one of the two marks is lost.

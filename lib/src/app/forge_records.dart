@@ -107,6 +107,15 @@ class ForgeRecords extends ChangeNotifier with QuietAfterDispose {
   /// When a machine last could not be read, so it is asked again only after [_again].
   final _notDone = <String, DateTime>{};
 
+  /// The one look each machine not read waits for, so it is read again by itself once [_again] has passed.
+  final _retries = <String, Timer>{};
+
+  /// Sets [machine]'s one retry anew, or takes it away.
+  void _retry(String machine, {required bool again}) {
+    _retries.remove(machine)?.cancel();
+    if (again) _retries[machine] = Timer(pollEvery(_again), look);
+  }
+
   /// The machines a call goes to now, so none is asked twice at once.
   final _asking = <String>{};
 
@@ -143,6 +152,10 @@ class ForgeRecords extends ChangeNotifier with QuietAfterDispose {
   @override
   void dispose() {
     _gone = true;
+    for (final retry in _retries.values) {
+      retry.cancel();
+    }
+    _retries.clear();
     super.dispose();
   }
 
@@ -163,6 +176,13 @@ class ForgeRecords extends ChangeNotifier with QuietAfterDispose {
     for (final name in gone) {
       _kept.remove(name);
     }
+    // A machine watched again later starts afresh, not behind a failure of before.
+    for (final name in {..._retries.keys, ..._notDone.keys, ..._read.keys}) {
+      if (watched.any((each) => each.name == name)) continue;
+      _retry(name, again: false);
+      _notDone.remove(name);
+      _read.remove(name);
+    }
     // A forge set up or removed here changes what [problems] says.
     final hosts = forges.entries.map(keptHostOf).join(' ');
     if (gone.isNotEmpty || hosts != _hosts) {
@@ -173,7 +193,13 @@ class ForgeRecords extends ChangeNotifier with QuietAfterDispose {
       final backend = machine.backend;
       if (backend is! FleetBackend) continue;
       if (_read[machine.name] case final through? when identical(through, backend)) continue;
-      if (_notDone[machine.name] case final at? when now().difference(at) < pollEvery(_again)) continue;
+      if (_notDone[machine.name] case final at? when now().difference(at) < pollEvery(_again)) {
+        // A clock set back since the failure has its retry come early: it waits for the rest.
+        if (!(_retries[machine.name]?.isActive ?? false)) {
+          _retries[machine.name] = Timer(pollEvery(_again) - now().difference(at), look);
+        }
+        continue;
+      }
       if (!_asking.add(machine.name)) continue;
       unawaited(
         _readFrom(machine.name, backend).whenComplete(() {
@@ -191,20 +217,24 @@ class ForgeRecords extends ChangeNotifier with QuietAfterDispose {
       if (_gone) return;
       _read[machine] = backend;
       _notDone.remove(machine);
+      _retry(machine, again: false);
       _keep(machine, KeptForges(KeptStanding.read, forges: KeptForge.allIn(adapters)));
     } on FeatureNotSupported {
       if (_gone) return;
       // Nothing to read through this connection, and nothing wrong.
       _read[machine] = backend;
       _notDone.remove(machine);
+      _retry(machine, again: false);
       _keep(machine, const KeptForges(KeptStanding.older));
     } on VarlinkException catch (refusal) {
       if (_gone) return;
       _notDone[machine] = now();
+      _retry(machine, again: true);
       _keep(machine, KeptForges(KeptStanding.unreadable, words: '$machine refused to list its adapters: $refusal'));
     } on Object catch (error) {
       if (_gone) return;
       _notDone[machine] = now();
+      _retry(machine, again: true);
       windowLog.warn('The forges of $machine could not be read: $error', machine: machine);
       _keep(machine, KeptForges(KeptStanding.notReached, words: '$machine was not reached: $error'));
     }
