@@ -6,11 +6,15 @@ library;
 const mostReportCharacters = 65536;
 
 /// Control characters but a line break, the line and paragraph separators, lone surrogates, the marks that turn the
-/// order of text around, and the characters drawn as nothing (soft hyphens, joiners, word joiners, byte order marks,
-/// tags): each would forge a line or hide what the text says.
+/// order of text around, and the characters drawn as nothing (soft hyphens, joiners, word joiners, the deprecated
+/// format characters, byte order marks, the Hangul fillers, the Khmer inherent vowels, the Mongolian variation
+/// selectors, the interlinear annotation marks and the unassigned specials before them, the shorthand and musical
+/// format controls, tags and plane 14's variation selectors): each would forge a line or hide what the text says. The
+/// sixteen variation selectors of the basic plane stay drawn: they choose how the character before them looks, an
+/// emoji's color among them, and written out they would break every such emoji.
 final _unsafe = RegExp(
-  '[\x00-\x09\x0b-\x1f\x7f-\x9f\u00ad\u034f\u061c\u180e\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2069\ufeff]'
-  '|\udb40[\udc00-\udc7f]'
+  '[\x00-\x09\x0b-\x1f\x7f-\x9f\u00ad\u034f\u061c\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u206f\ufeff\u115f\u1160\u3164\uffa0\ufff0-\ufffb]'
+  '|[\udb40-\udb43][\udc00-\udfff]|\ud82f[\udca0-\udca3]|\ud834[\udd73-\udd7a]'
   '|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]',
 );
 

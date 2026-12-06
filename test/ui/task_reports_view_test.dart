@@ -142,6 +142,37 @@ void main() {
     expect(reportKindShown('  '), 'no kind');
   });
 
+  // Harm: text from outside hides words between characters drawn as nothing, which the person never sees.
+  test('the deprecated format characters, the Hangul fillers and the annotation marks are written out', () {
+    for (final code in [
+      for (var each = 0x206A; each <= 0x206F; each++) each,
+      0x115F,
+      0x1160,
+      0x3164,
+      0xFFA0,
+      0xFFF9,
+      0xFFFA,
+      0xFFFB,
+      0x17B4,
+      0x17B5,
+      0x180B,
+      0x180F,
+      0xFFF0,
+      0xFFF8,
+      0x1BCA0,
+      0x1D17A,
+      0xE0100,
+      0xE0FFF,
+    ]) {
+      final written = '\\u{${code.toRadixString(16).padLeft(4, '0')}}';
+      expect(reportShown('a${String.fromCharCode(code)}b'), 'a${written}b', reason: code.toRadixString(16));
+      expect(oneLineShown(String.fromCharCode(code), most: 10), written);
+    }
+    expect(reportShown('\u3163\uFFA1\uFFFC'), '\u3163\uFFA1\uFFFC', reason: 'their neighbours are drawn');
+    expect(reportShown('\u2764\uFE0F'), '\u2764\uFE0F', reason: 'an emoji keeps its color');
+    expect(reportShown(String.fromCharCode(0x1F600)), String.fromCharCode(0x1F600));
+  });
+
   // Harm: a refusal's own words forge a line of the window.
   test('a refusal\'s words are one line, its reason left out where it gives none', () {
     expect(
