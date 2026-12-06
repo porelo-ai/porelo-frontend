@@ -400,10 +400,13 @@ abstract interface class BlockPanel {
 
 /// Where a task takes a block's elements.
 enum BlockSlot {
-  /// A line of the task's row.
+  /// A line under the head of the task's row: each block's element on a line of its own, laid out at most 160 logical
+  /// pixels high.
   rowLine,
 
-  /// The end of the task's row.
+  /// The end of the task's row: every block's element stacked in one column, each laid out at most 160 logical pixels
+  /// high and the column at most 160 wide. On a Work row the column stands at the row's end, and under it in a narrow
+  /// window; on a Needs-you card it stands under the row's head, at its end in a wide window.
   rowTrailing,
 
   /// The fields of the task's page.
