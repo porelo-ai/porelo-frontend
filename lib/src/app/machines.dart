@@ -674,13 +674,19 @@ class Machines extends ChangeNotifier {
   /// Every machine, in the order they were added.
   List<Machine> get all => List<Machine>.unmodifiable(_machines);
 
-  /// What is said of stored machines whose host card did not read: they are kept in the file and not watched.
-  String? get setAside => switch (_settings.machinesSetAside) {
-    [] => null,
-    final names =>
-      'The saved machine card of ${names.join(', ')} does not read in this version, so it is not watched. '
-          'It stays saved as it was.',
-  };
+  /// What is said of stored machines that are not watched and stay saved as they were: those whose host card did not
+  /// read, or the whole list when it is of a version this window does not know.
+  String? get setAside {
+    final said = [
+      if (_settings.machinesOfUnknownVersion case final version?)
+        'The saved machine list is of version $version, which this version of Porelo does not know, so it is not read '
+            "and not changed; the machines shown are this computer's own. Update Porelo, or edit frontend.json.",
+      if (_settings.machinesSetAside case final names when names.isNotEmpty)
+        'The saved machine card of ${names.join(', ')} does not read in this version, so it is not watched. '
+            'It stays saved as it was.',
+    ];
+    return said.isEmpty ? null : said.join(' ');
+  }
 
   /// What is being acted on. There is always one.
   Machine get current => _machines.firstWhere((machine) => machine.name == _selected, orElse: () => _machines.first);

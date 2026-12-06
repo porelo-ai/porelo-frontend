@@ -651,7 +651,9 @@ The contract is the versioned schema `machines-1.schema.json` and its cases file
 daemon's repository publishes in `wire`. `tool/pins/machines-schema` pins both by address and sha256,
 `tool/fetch_machine_schema.sh` fetches them into `build/machines-schema/`, and `test/app/machine_list_contract_test.dart`
 holds what the window stores and reads to them. `machines` stays the bare array; `machinesVersion` beside it is absent
-for version 1, and the window does not write it.
+for version 1, and the window does not write it. The window reads version 1 alone: a list of any other version
+(`2`, `"1"`, `1.5`, `null`) is not read and not written, the file keeps it and its version as they are, only this
+computer's own machine is shown, and *Needs you* says why and to update Porelo or edit `frontend.json`.
 
 - **Without `kind`:** a plain `socket`, or a machine behind ssh when `host` and `remoteSocket` are set.
 - **A WSL entry:** `{"name": "<label>", "kind": "wsl", "distribution": "<WSL distribution name>"}`,

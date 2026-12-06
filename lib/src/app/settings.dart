@@ -378,6 +378,9 @@ class Settings extends ChangeNotifier {
   /// Whether the last [machines] read a card an older build saved, so the list is saved again in today's form.
   bool get olderMachines => _machines.olderMachines;
 
+  /// The stored machine list's version as the file writes it, when it is not the one this window reads, else null.
+  String? get machinesOfUnknownVersion => _machines.machinesOfUnknownVersion;
+
   /// Where somebody was when the interface last closed.
   Future<Map<String, String>> whereYouWere() => _look.whereYouWere();
 

@@ -14,7 +14,20 @@ class MachineSettings {
 
   /// The machines an earlier run was watching.
   Future<List<Machine>> machines() async {
-    final stored = (await _link.read())['machines'];
+    final file = await _link.read();
+    _unknownVersion = _versionNotRead(file);
+    if (_unknownVersion != null) {
+      // A list a later version wrote is not this version's to read: read as this one's and saved back, it would lose
+      // what that version keeps in it. It is left as it is, and only this computer's own machine is shown.
+      _setAside = const [];
+      _olderMachines = false;
+      _machinesRead = true;
+      return const <Machine>[];
+    }
+    final stored = file['machines'];
+    // The list as the file holds it now, so a save before the next remember writes it back unchanged: the file may have
+    // changed since it was loaded, from a list this window did not read to one it reads.
+    _machines = stored is List ? stored.whereType<Map<String, Object?>>().toList() : const <Map<String, Object?>>[];
     if (stored is! List) {
       // None stored is read whole too: nothing is set aside, and no mark of a notice can name what is.
       _setAside = const [];
@@ -73,11 +86,26 @@ class MachineSettings {
     for (final each in _setAside) each['name'] is String ? each['name'] as String : '(unnamed)',
   ];
 
+  /// The stored list's version as the file writes it, when it is not the one this window reads, else null: such a
+  /// list is neither read nor written.
+  String? get machinesOfUnknownVersion => _unknownVersion;
+  String? _unknownVersion;
+
+  /// The file's machinesVersion as it writes it when this window does not read that version, else null. Absent, or
+  /// the number 1 in any form JSON writes it (1, 1.0, 1e0), is the version this window reads.
+  static String? _versionNotRead(Map<String, Object?> file) {
+    if (!file.containsKey('machinesVersion')) return null;
+    final version = file['machinesVersion'];
+    return version is num && version == 1 ? null : jsonEncode(version);
+  }
+
   /// Whether the last [machines] read a card an older build saved, so the list is saved again in today's form.
   bool get olderMachines => _olderMachines;
 
   /// Remembers which machines to open next time.
   Future<void> rememberMachines(List<Machine> machines) async {
+    // A list of another version stays as it is: nothing about machines is saved over it.
+    if (_unknownVersion != null) return;
     final cards = <HostCardSsh>[];
     for (final machine in machines) {
       final card = machine.hostCard;
@@ -132,15 +160,17 @@ class MachineSettings {
             (machine: each['machine'] as String, project: each['project'] as String, port: each['port'] as int),
       ];
     }
+    _unknownVersion = _versionNotRead(stored);
     final machines = stored['machines'];
-    if (machines is List) {
+    if (_unknownVersion == null && machines is List) {
       _machines = machines.whereType<Map<String, Object?>>().toList();
     }
   }
 
   /// What this part adds to the settings file.
+  /// Without the machines while the file's list is of another version, so the write keeps the file's own.
   Map<String, Object?> get known => <String, Object?>{
-    'machines': _machines,
+    if (_unknownVersion == null) 'machines': _machines,
     'homeservers': <Map<String, Object?>>[
       for (final each in _homeservers)
         <String, Object?>{'machine': each.machine, 'project': each.project, 'port': each.port},

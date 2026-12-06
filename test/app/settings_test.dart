@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/src/app/machines.dart' show Machine;
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_host/porelo_host.dart' show PreparedHost;
 
@@ -240,5 +241,72 @@ void main() {
     final written = await store.read();
     expect(written['fromLater'], <String, Object?>{'kept': true});
     expect(written['refreshSeconds'], 30);
+  });
+
+  // The harm: a list a later version wrote, read as this version's and saved back in this version's form, which loses
+  // what the later version kept in it.
+  group('a machine list of a version this window does not know', () {
+    final stored = <Map<String, Object?>>[
+      <String, Object?>{'name': 'a', 'socket': '/tmp/a.sock', 'laterField': 1},
+      <String, Object?>{'name': 'b', 'host': 'b.example', 'login': 'person'},
+    ];
+    for (final version in <Object?>[2, '1', 1.5, null, true]) {
+      test('is not read and stays as it is through every save, as version $version', () async {
+        final store = MemorySettingsStore(<String, Object?>{'machinesVersion': version, 'machines': stored});
+        final settings = Settings(store);
+        await settings.load();
+
+        expect(await settings.machines(), isEmpty);
+        expect(settings.machinesRead, isTrue);
+        expect(
+          settings.machinesOfUnknownVersion,
+          version == null ? 'null' : '${version is String ? '"$version"' : version}',
+        );
+        await settings.rememberMachines(const [Machine(name: 'new', socketPath: '/tmp/new.sock')]);
+        await settings.setRefreshSeconds(30);
+
+        final written = await store.read();
+        expect(written['refreshSeconds'], 30, reason: 'the other save happened');
+        expect(written.containsKey('machinesVersion'), isTrue);
+        expect(written['machinesVersion'], version);
+        expect(written['machines'], stored);
+        expect(await settings.holdsMachine(const Machine(name: 'new', socketPath: '/tmp/new.sock')), isFalse);
+      });
+    }
+
+    for (final version in <Object?>[1, 1.0]) {
+      test('of version $version is read and written as this version', () async {
+        final store = MemorySettingsStore(<String, Object?>{'machinesVersion': version, 'machines': stored});
+        final settings = Settings(store);
+        await settings.load();
+
+        expect([for (final each in await settings.machines()) each.name], ['a', 'b']);
+        expect(settings.machinesOfUnknownVersion, isNull);
+        await settings.rememberMachines(const [Machine(name: 'new', socketPath: '/tmp/new.sock')]);
+
+        final written = await store.read();
+        expect([for (final each in written['machines']! as List) (each as Map)['name']], ['new']);
+        expect(written['machinesVersion'], version, reason: 'a key the window does not write is kept');
+      });
+    }
+
+    test('read after the file changed to this version is written back as the file holds it', () async {
+      final store = MemorySettingsStore(<String, Object?>{'machinesVersion': 2, 'machines': stored});
+      final settings = Settings(store);
+      await settings.load();
+      await store.write(<String, Object?>{'machinesVersion': 1, 'machines': stored});
+
+      expect([for (final each in await settings.machines()) each.name], ['a', 'b']);
+      await settings.setRefreshSeconds(30);
+
+      expect((await store.read())['machines'], stored);
+    });
+
+    test('with no version is read as this version', () async {
+      final settings = Settings(MemorySettingsStore(<String, Object?>{'machines': stored}));
+      await settings.load();
+      expect([for (final each in await settings.machines()) each.name], ['a', 'b']);
+      expect(settings.machinesOfUnknownVersion, isNull);
+    });
   });
 }

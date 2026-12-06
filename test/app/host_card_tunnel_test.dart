@@ -186,6 +186,31 @@ void main() {
     }
   });
 
+  // Harm: a list a later version wrote shown as no machines at all, with nothing saying why or that it is kept.
+  test('a machine list of a version this window does not know is said under Needs you, and kept', () async {
+    final list = [
+      {'name': 'later', 'socket': '${folder.path}/later', 'laterField': true},
+    ];
+    final store = MemorySettingsStore({'machinesVersion': 2, 'machines': list});
+    final settings = Settings(store);
+    await settings.load();
+    final machines = Machines(settings, reach: (_) => _StoppedBackend(), tunnels: tunnels);
+    addTearDown(machines.dispose);
+    addTearDown(settings.dispose);
+    await machines.load();
+    expect(machines.all.map((machine) => machine.name), isNot(contains('later')));
+    final attention = Attention(machines, settings);
+    addTearDown(attention.dispose);
+    expect(
+      attention.openRows.where((row) => row.kind == AttentionKind.setAside).single.value,
+      allOf(contains('version 2'), contains('not read and not changed'), contains('frontend.json')),
+    );
+    expect((await store.read())['machines'], list);
+    attention.setAsideSeen();
+    await pumpEventQueue();
+    expect(attention.openRows.where((row) => row.kind == AttentionKind.setAside), isEmpty, reason: 'seen');
+  });
+
   // Harm: a notice that only informs can never be put away, comes back at every start, or once seen hides machines
   // set aside later.
   test('the notice of machines set aside is seen until the machines set aside change', () async {

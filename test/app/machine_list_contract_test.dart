@@ -13,9 +13,10 @@ import 'package:porelo_frontend/src/app/settings.dart';
 /// The contract is the schema the daemon's repository publishes, fetched by `tool/fetch_machine_schema.sh` into
 /// `build/machines-schema/`. Of the schema this checks the machine entry's `required`, each property's `type` (a name
 /// or a list with `null`) and `minLength`; not `machinesVersion`, the `$ref` itself or any other keyword, which the
-/// schema does not use. The window does not read `machinesVersion`: a list of a later version is read as this one.
-/// Of the cases it holds the good ones, as the window reads an entry; the bad ones are the
-/// daemon's refusals, which the window does not make, since it reads an entry it cannot use as absent.
+/// schema does not use. The window reads version 1 alone (absent, or the number 1 however JSON writes it) and leaves a
+/// list of any other version as it is in the file, read as no machines and never written. Of the cases it holds the
+/// good ones, as the window reads an entry, and the bad ones of the version, through the settings; the other bad ones
+/// are the daemon's refusals, which the window does not make, since it reads an entry it cannot use as absent.
 const _folder = 'build/machines-schema';
 
 /// The fields the window keeps for itself beside the schema's: the schema allows more fields and its readers pass
@@ -150,6 +151,29 @@ void main() {
         }
       }
     });
+  });
+
+  // Harm: a list of a version this window does not know read as this version's and saved back in its form.
+  test('every bad case of the version is read as no machines and stays in the file through a save', () async {
+    final bad = (_json('machines-1-cases.json')['bad']! as List<Object?>).cast<Map<String, Object?>>();
+    var held = 0;
+    for (final each in bad) {
+      final document =
+          (each['text'] is String ? jsonDecode(each['text']! as String) : each['document'])! as Map<String, Object?>;
+      if (!document.containsKey('machinesVersion')) continue;
+      held++;
+      final store = MemorySettingsStore(document);
+      final settings = Settings(store);
+      await settings.load();
+      final reason = each['words'] as String?;
+      expect(await settings.machines(), isEmpty, reason: reason);
+      await settings.rememberMachines(const [Machine(name: 'new', socketPath: '/run/new.sock')]);
+      final written = await store.read();
+      expect(written['machinesVersion'], document['machinesVersion'], reason: reason);
+      expect(written['machines'], document['machines'], reason: reason);
+      settings.dispose();
+    }
+    expect(held, greaterThanOrEqualTo(4), reason: 'the cases hold 2, "1", 1.5 and null');
   });
 
   test('a machine reached through a tunnel is stored with the four fields the plugin reads', () {
