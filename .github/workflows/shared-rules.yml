@@ -14,12 +14,29 @@ on:
 permissions:
     contents: read
 
+# The same files run on GitHub and on a forge; the snapshot repository Maven reads besides Sonatype's (settings.xml) is
+# the forge's own, named by this variable, which is empty on GitHub.
+env:
+    MAVEN_SNAPSHOTS_URL: ${{ vars.MAVEN_SNAPSHOTS_URL }}
+
 jobs:
     check:
         name: The shared rules are unchanged copies, nothing cites an issue, and the documents hold
         runs-on: ubuntu-26.04
         timeout-minutes: 30
+        env:
+            # Read by settings.xml's porelo-forge-snapshots server: a forge's registry answers no anonymous read.
+            PORELO_PACKAGES_READ_TOKEN: ${{ secrets.PORELO_PACKAGES_READ_TOKEN }}
         steps:
+            # A forge with no registry or no token for it would quietly read Sonatype's snapshots alone.
+            - name: A forge names its registry and its token
+              env:
+                  SERVER_URL: ${{ github.server_url }}
+              run: |
+                  [ "$SERVER_URL" != 'https://github.com' ] || exit 0
+                  [ -n "$MAVEN_SNAPSHOTS_URL" ] || { echo "::error::vars.MAVEN_SNAPSHOTS_URL is empty on $SERVER_URL"; exit 1; }
+                  [ -n "$PORELO_PACKAGES_READ_TOKEN" ] || { echo "::error::secrets.PORELO_PACKAGES_READ_TOKEN is empty on $SERVER_URL"; exit 1; }
+
             # Without the job's token in .git/config: nothing here pushes with git. Every commit, so the scheduled
             # run reads main's last day and a pull request's range without a second fetch.
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

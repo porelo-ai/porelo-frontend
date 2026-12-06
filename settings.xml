@@ -18,6 +18,14 @@
             <password>${env.OSS_SONATYPE_TOKEN}</password>
         </server>
 
+        <!-- Resolving from a forge's registry, whose organization is private: a token that can only read. -->
+
+        <server>
+            <id>porelo-forge-snapshots</id>
+            <username>porelo-publisher</username>
+            <password>${env.PORELO_PACKAGES_READ_TOKEN}</password>
+        </server>
+
     </servers>
 
     <profiles>
@@ -49,6 +57,56 @@
                     <id>central.sonatype.snapshots</id>
                     <name>Central Sonatype Snapshot Repository</name>
                     <url>https://central.sonatype.com/repository/maven-snapshots/</url>
+                    <releases>
+                        <enabled>false</enabled>
+                    </releases>
+                    <snapshots>
+                        <updatePolicy>always</updatePolicy>
+                        <enabled>true</enabled>
+                    </snapshots>
+                </pluginRepository>
+
+            </pluginRepositories>
+
+        </profile>
+
+        <!-- On a forge, whose workflows set MAVEN_SNAPSHOTS_URL to its own registry, Porelo's snapshots are read there
+             as well and the newest of both repositories wins. On GitHub the variable is empty and the profile stays
+             off. -->
+
+        <profile>
+
+            <id>forge</id>
+
+            <activation>
+                <property>
+                    <name>env.MAVEN_SNAPSHOTS_URL</name>
+                </property>
+            </activation>
+
+            <repositories>
+
+                <repository>
+                    <id>porelo-forge-snapshots</id>
+                    <name>The forge's snapshot repository</name>
+                    <url>${env.MAVEN_SNAPSHOTS_URL}</url>
+                    <releases>
+                        <enabled>false</enabled>
+                    </releases>
+                    <snapshots>
+                        <updatePolicy>always</updatePolicy>
+                        <enabled>true</enabled>
+                    </snapshots>
+                </repository>
+
+            </repositories>
+
+            <pluginRepositories>
+
+                <pluginRepository>
+                    <id>porelo-forge-snapshots</id>
+                    <name>The forge's snapshot repository</name>
+                    <url>${env.MAVEN_SNAPSHOTS_URL}</url>
                     <releases>
                         <enabled>false</enabled>
                     </releases>
