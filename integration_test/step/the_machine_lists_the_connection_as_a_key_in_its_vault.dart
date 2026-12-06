@@ -27,7 +27,8 @@ Future<void> theMachineListsTheConnectionAsAKeyInItsVault(WidgetTester tester, S
   theVaultEntry = entry;
   removeAfterwards(
     remove: 'porelo vault remove $entry >/dev/null 2>&1 || true',
-    leftOver: 'porelo vault list 2>/dev/null | sed "s/^/ENTRY:/"',
+    // A space closes every line, so an entry is found whether its name ends the line or columns follow it.
+    leftOver: 'porelo vault list 2>/dev/null | sed "s/^/ENTRY:/; s/\$/ /"',
     names: <String>['ENTRY:$entry '],
   );
 }
