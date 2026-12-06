@@ -170,23 +170,30 @@ class _AttentionViewState extends State<AttentionView> {
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  /// Puts the keyboard focus on the first thing in [row] that takes it, or on the filter where it has none.
+  /// Puts the keyboard focus on the first thing in [row] that takes it in reading order, on the row itself where
+  /// nothing in it does, and on the filter where there is no row.
   void _focusIn(BuildContext row) {
-    final scope = FocusScope.of(row);
-    for (final node in scope.traversalDescendants) {
-      final context = node.context;
-      if (context == null || !node.canRequestFocus) continue;
-      var inside = false;
-      context.visitAncestorElements((each) {
-        inside = identical(each, row);
-        return !inside;
-      });
-      if (inside) {
-        node.requestFocus();
+    FocusNode? own;
+    void find(Element element) {
+      if (own != null) return;
+      if (element is StatefulElement && element.state is _RowFocusState) {
+        own = (element.state as _RowFocusState).node;
         return;
       }
+      element.visitChildren(find);
     }
-    _filterFocus.requestFocus();
+
+    (row as Element).visitChildren(find);
+    final node = own;
+    if (node == null) {
+      _filterFocus.requestFocus();
+      return;
+    }
+    final inside = [
+      for (final each in node.traversalDescendants)
+        if (each.canRequestFocus && each.context != null && each.rect.isFinite) each,
+    ]..sort((a, b) => a.rect.top != b.rect.top ? a.rect.top.compareTo(b.rect.top) : a.rect.left.compareTo(b.rect.left));
+    (inside.isEmpty ? node : inside.first).requestFocus();
   }
 
   @override
@@ -1155,27 +1162,29 @@ class _BlockPanelEntry extends StatelessWidget {
       child: Text(row.title.contains(row.machine) ? row.title : '${row.title} · ${row.machine}'),
     );
     final panels = this.panels;
-    return KeyedSubtree(
-      key: resolved ? null : ValueKey('attention-row ${row.id}'),
-      child: panels == null
-          ? title
-          : Semantics(
-              container: true,
-              explicitChildNodes: true,
-              label: row.title,
-              child: ConstrainedBox(
-                key: ValueKey('block-panel-box ${row.id}'),
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(context).height * Sizes.blockPanelHeightFraction,
-                ),
-                child: BlockElement(
-                  blocks: panels.blocks,
-                  block: row.block,
-                  what: resolved ? 'a resolved panel' : 'a panel',
-                  builder: (context) => resolved ? row.panel.resolved(context) ?? title : row.panel.build(context),
+    return _RowFocus(
+      child: KeyedSubtree(
+        key: resolved ? null : ValueKey('attention-row ${row.id}'),
+        child: panels == null
+            ? title
+            : Semantics(
+                container: true,
+                explicitChildNodes: true,
+                label: row.title,
+                child: ConstrainedBox(
+                  key: ValueKey('block-panel-box ${row.id}'),
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(context).height * Sizes.blockPanelHeightFraction,
+                  ),
+                  child: BlockElement(
+                    blocks: panels.blocks,
+                    block: row.block,
+                    what: resolved ? 'a resolved panel' : 'a panel',
+                    builder: (context) => resolved ? row.panel.resolved(context) ?? title : row.panel.build(context),
+                  ),
                 ),
               ),
-            ),
+      ),
     );
   }
 }
@@ -2303,4 +2312,27 @@ class _BuildLine extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Gives a row a place of its own to take the keyboard focus, for when nothing inside it does.
+class _RowFocus extends StatefulWidget {
+  const _RowFocus({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_RowFocus> createState() => _RowFocusState();
+}
+
+class _RowFocusState extends State<_RowFocus> {
+  final node = FocusNode(debugLabel: 'needs-you row', skipTraversal: true);
+
+  @override
+  void dispose() {
+    node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(focusNode: node, child: widget.child);
 }

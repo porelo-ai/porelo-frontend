@@ -329,21 +329,43 @@ void main() {
         ],
       );
 
-  // Harm: the page opens on a row but the keys still act on what stood before, so a person has to find it again.
-  testWidgets('opening Needs you from a block puts the focus in the row, and Tab goes on from there', (tester) async {
+  WidgetBuilder twoPressable(String id) =>
+      (_) => Column(
+        children: [
+          Text('drawn $id'),
+          TextButton(onPressed: () {}, child: Text('press $id')),
+          TextButton(onPressed: () {}, child: Text('then $id')),
+        ],
+      );
+
+  // Harm: the row has nothing to press, so the keys stay behind the page instead of on the row.
+  testWidgets('opening Needs you on a row with no control puts the focus on the row', (tester) async {
     await start(tester);
-    block.panels.value = [for (var n = 0; n < 40; n++) panel('$n', builder: pressable('$n'))];
+    block.panels.value = [for (var n = 0; n < 40; n++) panel('$n')];
     await World.settle(tester);
     World.shell.goTo(Section.work);
     await World.settle(tester);
     host.openNeedsYou('39');
     await World.settle(tester);
-    final primary = FocusManager.instance.primaryFocus!;
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'needs-you row');
+    expect(tester.widget<TextField>(find.byKey(const Key('needs-you-filter'))).focusNode!.hasFocus, isFalse);
+    expect(FocusManager.instance.primaryFocus!.rect.contains(tester.getCenter(open('drawn 39'))), isTrue);
+  });
+
+  // Harm: the page opens on a row but the keys still act on what stood before, so a person has to find it again.
+  testWidgets('opening Needs you from a block puts the focus in the row, and Tab goes on from there', (tester) async {
+    await start(tester);
+    block.panels.value = [for (var n = 0; n < 40; n++) panel('$n', builder: twoPressable('$n'))];
+    await World.settle(tester);
+    World.shell.goTo(Section.work);
+    await World.settle(tester);
+    host.openNeedsYou('39');
+    await World.settle(tester);
     expect(Focus.of(tester.element(find.text('press 39'))).hasPrimaryFocus, isTrue);
-    expect(tester.widget<EditableText>(find.byType(EditableText).first).focusNode.hasFocus, isFalse);
+    expect(tester.widget<TextField>(find.byKey(const Key('needs-you-filter'))).focusNode!.hasFocus, isFalse);
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await World.settle(tester);
-    expect(FocusManager.instance.primaryFocus, isNot(same(primary)));
+    expect(Focus.of(tester.element(find.text('then 39'))).hasPrimaryFocus, isTrue);
   });
 
   // Harm: a notice opens the page and the keys stay on the window it came from.
@@ -367,7 +389,7 @@ void main() {
     await World.settle(tester);
     host.openNeedsYou('gone');
     await World.settle(tester);
-    expect(tester.widget<EditableText>(find.byType(EditableText).first).focusNode.hasFocus, isTrue);
+    expect(tester.widget<TextField>(find.byKey(const Key('needs-you-filter'))).focusNode!.hasFocus, isTrue);
   });
 
   // Harm: an open part of a panel is cut off inside it and the page offers no way to it.
