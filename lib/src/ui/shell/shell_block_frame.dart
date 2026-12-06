@@ -41,6 +41,7 @@ class ShellBlockFrame implements BlockFrame {
     required this.unlockMachine,
     required this.openNeedsYouRow,
     required this.sayOn,
+    this.handOn,
   });
 
   /// Whether the shell is still mounted.
@@ -84,6 +85,13 @@ class ShellBlockFrame implements BlockFrame {
 
   /// Says words in the status line of a machine.
   final void Function(String words, {Machine? on}) sayOn;
+
+  /// Hands the person's token for a forge's https origin on to this computer's vault, asking them in [context]; by
+  /// default through this computer's own Porelo.
+  final Future<void> Function(BuildContext context, String origin, ForgeConnection forges)? handOn;
+
+  Future<void> _handOnHere(BuildContext context, String origin, ForgeConnection forges) =>
+      prepareForgeForBlock(context, origin, forges, open: services().sessions.openTerminal);
 
   @override
   void openMachine(Machine machine) => openPageMachine(machine);
@@ -168,7 +176,7 @@ class ShellBlockFrame implements BlockFrame {
       return false;
     }
     try {
-      await prepareForgeForBlock(context(), 'https://$host', forges(), open: services().sessions.openTerminal);
+      await (handOn ?? _handOnHere)(context(), 'https://$host', forges());
       return true;
     } on OrganizationRefused catch (refused) {
       windowLog.warn('No token for $host was handed on: ${refused.words}');
