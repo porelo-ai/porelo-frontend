@@ -956,7 +956,7 @@ class Operations extends ChangeNotifier {
         operation,
         OperationState.failed,
         // Failure is reported as failure and in words, never as a silent stop nor as the wire's type name.
-        error is OperationFailed && error.exitCode == 69 && operation.steps.isNotEmpty
+        error is OperationFailed && error.exitCode == 69 && error.reason == null && operation.steps.isNotEmpty
             ? ''
             : startRefusalWords(error, machine: machine.isEmpty ? 'the machine' : machine),
       ),

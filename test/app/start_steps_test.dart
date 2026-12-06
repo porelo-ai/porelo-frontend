@@ -81,6 +81,16 @@ void main() {
     });
   }
 
+  // Harm: a start the machine refused for a cause it named ends in an empty failure line, so the person never learns it.
+  testWidgets('a refused start with steps says its cause in the failure line', (tester) async {
+    final (:backend, :operation) = await start(tester);
+    backend.launch.add(failed);
+    backend.launch.addError(const OperationFailed(69, reason: 'vault_locked'));
+    await tester.pump();
+    expect(operation.failed, isTrue);
+    expect(find.textContaining('The vault is shut and the start needs it open.'), findsOneWidget);
+  });
+
   // Harm: a newer daemon adding steps or states must not break the view.
   testWidgets('unknown step and state remain visible without throwing', (tester) async {
     final (:backend, :operation) = await start(tester);

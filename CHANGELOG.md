@@ -232,7 +232,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- A start that ended without its task says its cause in the machine's own word, in a sentence, beside the exit code; a word the window does not know is shown by itself.
+- A start that ended without its task says its cause in a sentence written from the machine's word, beside the exit code, also in its operation; a word the window does not know is shown by itself.
 - A running task's tab in *Running* shows what a building block says of that task at the end of its row, as the task's row in the list does, and nothing of another task; it is cut to the tab's height.
 - A building block can name a service it connects to and keys it has the person certify, with their typed failures and stand-ins, before the window offers either; this window answers both as not offered.
 - A start that took another name than its repository's, because that name was held, says why in its operation, in the machine's words.
