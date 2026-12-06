@@ -374,9 +374,22 @@ void main() {
   });
 
   // Harm: a recorded line with a direction override or control characters reads as text it is not.
-  test('a recorded line is drawn without control characters or direction overrides', () {
-    expect(shownLine('rm \u202Etxt.exe\u202C ok\x07\x1b'), 'rm txt.exe ok');
+  test('a recorded line writes out control characters and direction overrides', () {
+    expect(shownLine('rm \u202Etxt.exe\u202C ok\x07\x1b'), r'rm \u{202e}txt.exe\u{202c} ok\u{0007}\u{001b}');
     expect(shownLine('a\tb'), 'a\tb', reason: 'a tab stays');
+  });
+
+  // Harm: words hidden between characters drawn as nothing, deleted without a sign that the line held them.
+  test('a recorded line writes out every character drawn as nothing', () {
+    final tag = String.fromCharCode(0xe0041);
+    final hidden = [0x200b, 0x2062, 0x00ad, 0xfeff, 0x3164];
+    final line = 'a${hidden.map(String.fromCharCode).join('x')}x${tag}b';
+    expect(shownLine(line), r'a\u{200b}x\u{2062}x\u{00ad}x\u{feff}x\u{3164}x\u{e0041}b');
+  });
+
+  test('an emoji with its variation selector stays drawn', () {
+    final emoji = '\u2764${String.fromCharCode(0xfe0f)}';
+    expect(shownLine('love $emoji'), 'love $emoji');
   });
 
   // Harm: one huge line held whole costs unbounded memory.

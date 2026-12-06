@@ -9,6 +9,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- A recorded session's earlier output writes out the characters drawn as nothing, as the rest of the window does, where it left some unseen and deleted others without a sign.
 - Text from outside shown in one line, such as task reports and a push's end, also writes out the deprecated format characters, the Hangul fillers and the interlinear annotation marks, which passed unseen.
 - Where this computer's porelo-planner refuses the *Planning* board for want of the person's forge token, the planning screen's offer hands the token from the system secret store into this computer's Porelo-Vault, as an organization's hand-on does: only for this computer's own planner, only for a forge named as an https address alone, one hand-on at a time, and following a declaration the vault holds for that forge without changing it; one naming another source is refused in words. The log names the forge's host, never the token.
 - The window's own calls to porelo-planner, handing in a discussion's idea and setting the planner's log level, are signed and sent only to a planner that proved it holds the account's token; the token itself is no longer sent. A listener on the planner's port that cannot prove it gets neither the idea nor the level, and the window's log names why and the port.

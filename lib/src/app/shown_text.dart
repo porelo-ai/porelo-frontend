@@ -24,12 +24,16 @@ String reportShown(String text, {int most = mostReportCharacters}) {
   final runes = text.runes;
   final cut = runes.length > most;
   final kept = cut ? String.fromCharCodes(runes.take(most)) : text;
-  final escaped = kept.replaceAllMapped(
-    _unsafe,
-    (match) => '\\u{${match[0]!.runes.first.toRadixString(16).padLeft(4, '0')}}',
-  );
+  final escaped = writtenOut(kept);
   return cut ? '$escaped … cut' : escaped;
 }
+
+/// [text] with every unsafe character written out as `\u{...}`, and no bound on its length; a character whose code
+/// point is in [keep] stays as it is, for a caller whose layout needs it (a recording's tab).
+String writtenOut(String text, {Set<int> keep = const {}}) => text.replaceAllMapped(_unsafe, (match) {
+  final code = match[0]!.runes.first;
+  return keep.contains(code) ? match[0]! : '\\u{${code.toRadixString(16).padLeft(4, '0')}}';
+});
 
 /// [text] as one shown line of at most [most] characters: its line breaks written out too.
 String oneLineShown(String text, {required int most}) => reportShown(text, most: most).replaceAll('\n', r'\n');

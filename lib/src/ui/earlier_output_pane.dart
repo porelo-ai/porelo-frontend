@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/earlier_output.dart';
+import '../app/shown_text.dart';
 import 'terminal_look.dart';
 import 'tokens.dart';
 
@@ -172,9 +173,7 @@ class _EarlierOutputPaneState extends State<EarlierOutputPane> {
   }
 }
 
-/// Control characters a recording may still hold, and those that turn the order of text around.
-final _notDrawn = RegExp('[\\x00-\\x08\\x0B-\\x1F\\x7F-\\x9F\\u061C\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]');
-
-/// [line] as the pane draws it: without control characters or direction overrides, which would draw as boxes or make
-/// a line read as something it is not. A line is cut where it is stored ([cutLine]).
-String shownLine(String line) => line.replaceAll(_notDrawn, '');
+/// [line] as the pane draws it: every character drawn as nothing or that turns the order of text around written out,
+/// as the rest of the window writes out text from outside; a tab stays, since it is layout. A line is cut where it is
+/// stored ([cutLine]).
+String shownLine(String line) => writtenOut(line, keep: {0x09});
