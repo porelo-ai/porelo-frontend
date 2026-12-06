@@ -393,6 +393,12 @@ class Settings extends ChangeNotifier {
   /// Remembers which projects are turned off.
   Future<void> rememberMutedProjects(Set<String> projects) => _attention.rememberMutedProjects(projects);
 
+  /// The panel rows of building blocks already notified and still standing when last written.
+  Set<String> get panelsNotified => _attention.panelsNotified;
+
+  /// Keeps [rows] as the panel rows notified.
+  Future<void> rememberPanelsNotified(Set<String> rows) => _attention.rememberPanelsNotified(rows);
+
   /// The homeservers a person joined from this computer, kept forwarded while the window runs and
   /// raised again when it starts: each a machine, a project and the port its homeserver listens on.
   List<({String machine, String project, int port})> get homeservers => _machines.homeservers;

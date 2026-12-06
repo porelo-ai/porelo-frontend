@@ -531,7 +531,8 @@ interfaces, plain types and stand-ins;
   first of the window's own rows that waits since later, or as long on a machine named after; one that finished well
   comes last, and a question with a deadline or a row that says no time is passed by none. The filter asks the panel
   and, where that fails, its title. Put away and seen are the block's own. A notification carries title and urgency
-  alone, once while the panel stands. A panel that is gone stands under *Recently resolved* as the block draws it then,
+  alone, once while the panel stands, also over a new start of the window, and none for a project the person turned
+  off. A panel that is gone stands under *Recently resolved* as the block draws it then,
   or by its title.
 - **A list of panels that cannot be read is unknown, never empty**: the rows last read stay, only a list read whole says
   that one is gone, and until then the page names the block as not read and says no "nothing waits".

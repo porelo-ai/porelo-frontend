@@ -263,15 +263,19 @@ class Notifications extends ChangeNotifier {
     });
   }
 
-  /// Tells somebody of a building block's panels, by title and urgency alone: once while one stands, and again where it
-  /// comes back after it was gone. Answers how to stop.
+  /// Tells somebody of a building block's panels, by title and urgency alone: once while one stands, also over a new
+  /// start of the window, again where it changes its urgency or comes back after it was gone, and never for a project
+  /// turned off. Answers how to stop.
   VoidCallback watchBlockPanels(BlockPanels panels, {required void Function(String row) open}) {
     final standing = <String>{};
+    // What an earlier run notified counts as said, as long as it still stands at the first look.
+    var earlier = _settings.panelsNotified;
     void look() {
       final now = <String>{};
       for (final row in panels.rows) {
         final id = '${row.id}/${row.urgency.name}';
         now.add(id);
+        if (earlier.contains(id)) _announced.add(id);
         _raise(
           Announcement(
             id: id,
@@ -282,14 +286,17 @@ class Notifications extends ChangeNotifier {
               BlockUrgency.finishedWell => Urgency.finishedWell,
               BlockUrgency.finishedBadly => Urgency.finishedBadly,
             },
+            project: row.project ?? '',
           ),
           () => open(row.id),
         );
       }
+      earlier = const {};
       _announced.removeAll(standing.difference(now));
       standing
         ..clear()
         ..addAll(now);
+      unawaited(_settings.rememberPanelsNotified(now.intersection(_announced)));
     }
 
     look();

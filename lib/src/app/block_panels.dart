@@ -17,6 +17,7 @@ class BlockPanelRow {
     required this.since,
     required this.urgency,
     required this.title,
+    this.project,
   });
 
   /// Whose panel it is.
@@ -39,6 +40,9 @@ class BlockPanelRow {
 
   /// Its title, on one line.
   final String title;
+
+  /// The project on [machine] it is about, or null for none.
+  final String? project;
 }
 
 /// The panels the building blocks bring into Needs you.
@@ -146,6 +150,10 @@ class BlockPanels extends ChangeNotifier {
           since: panel.since,
           urgency: panel.urgency,
           title: blocks.text(block, 'the title of a panel', panel.title),
+          project: switch (panel.project) {
+            final project? when project.trim().isNotEmpty => blocks.text(block, 'the project of a panel', project),
+            _ => null,
+          },
         ),
       );
       if (row == null) whole = false;

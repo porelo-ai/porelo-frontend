@@ -123,6 +123,24 @@ class AttentionSettings {
 
   List<String> _muted = const <String>[];
 
+  /// The panel rows of building blocks a notification was raised for, each as its row id and urgency: only those that
+  /// still stood when last written, so a row gone is forgotten.
+  Set<String> get panelsNotified => Set.unmodifiable(_panelsNotified);
+  List<String> _panelsNotified = const <String>[];
+
+  /// The most panel rows kept as notified; the rows standing are far fewer.
+  static const mostPanelsNotified = 500;
+
+  /// Keeps [rows] as the panel rows notified, written only where they changed.
+  Future<void> rememberPanelsNotified(Set<String> rows) async {
+    final kept = (rows.toList()..sort()).take(mostPanelsNotified).toList();
+    final same =
+        kept.length == _panelsNotified.length && kept.indexed.every((each) => each.$2 == _panelsNotified[each.$1]);
+    if (same) return;
+    _panelsNotified = kept;
+    await _link.write();
+  }
+
   /// Drops the reports seen of the task in [container] on [machine] once it is removed, which went with it.
   Future<void> forgetRemovedTask(String machine, String container) async {
     final seen = _reportsSeen.length;
@@ -176,6 +194,8 @@ class AttentionSettings {
     }
     final muted = stored['muted'];
     if (muted is List) _muted = muted.whereType<String>().toList();
+    final notified = stored['panelsNotified'];
+    if (notified is List) _panelsNotified = notified.whereType<String>().take(mostPanelsNotified).toList();
   }
 
   void _readReportsSeen(Map<String, Object?> stored) {
@@ -206,6 +226,7 @@ class AttentionSettings {
         {'machine': machine, 'container': container, 'run': run, 'seen': seq},
     ],
     'muted': _muted,
+    'panelsNotified': _panelsNotified,
     'seenSilent': _seenSilent,
     'endedPutAway': _endedPutAway,
     'ranOut': [for (final each in _ranOut) each.stored],

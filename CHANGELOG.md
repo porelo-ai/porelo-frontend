@@ -144,6 +144,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A building block's panel in *Needs you* is notified once while it stands, no longer again at each start of the window, and not at all for a project whose notifications are turned off; one that grows more urgent is notified once more.
 - A write to a project's repository or a reviewed project that ends after its window was closed is refused in words that say so and that nothing was written, and opens no dialog.
 - A window closed while another runs no longer stops that window's automatic reconnects.
 - A building block's rows for a machine added after the window started are unfolded and drawn anew like those of a machine known at the start.
