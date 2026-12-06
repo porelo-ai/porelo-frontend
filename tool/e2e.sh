@@ -99,9 +99,26 @@ if [ "${PORELO_E2E_OWN_SETTINGS:-}" != 1 ]; then export XDG_CONFIG_HOME="$here/c
 # flutter would run `test/` instead. One file: a desktop app is started once per run, and a second
 # file's start fails. The walk of a person new to Porelo empties its account, so it runs only named:
 #   PORELO_E2E_NEW_PERSON=1 PORELO_E2E_HOST=<an empty account>@host … tool/e2e.sh integration_test/a_new_person_test.dart
+# The options of flutter test whose value may be the next word (its `flutter test --help -v`) are skipped with it:
+# that word is never the target.
 target=integration_test/reaching_a_machine_test.dart
+value_next=''
 for argument in "$@"; do
-    case "$argument" in -*) ;; *) target='' ;; esac
+    if [ -n "$value_next" ]; then
+        value_next=''
+        continue
+    fi
+    case "$argument" in
+    -r | --reporter | -j | --concurrency | --name | --plain-name | -t | --tags | -x | --exclude-tags | --timeout | \
+        --total-shards | --shard-index | --coverage-path | --coverage-package | --file-reporter | \
+        --test-randomize-ordering-seed | -D | --dart-define | --dart-define-from-file | --flavor | -d | --device-id | \
+        --device-user | --platform | --packages | --enable-experiment | --dds-port | --debug-logs-dir | --wrap-column | \
+        --local-engine | --local-engine-src-path | --local-engine-host | --local-web-sdk | --frontend-server-starter-path)
+        value_next=1
+        ;;
+    -*) ;;
+    *) target='' ;;
+    esac
 done
 # Xvfb hides only the window: the app's notifications (notify-send) went to the person's desktop
 # ("grant needed on e2e machine"). A notify-send that shows nothing comes first on the
