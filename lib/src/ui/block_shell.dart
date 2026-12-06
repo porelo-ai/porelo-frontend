@@ -32,8 +32,11 @@ class BlockShell {
 
   Iterable<String?> get _places => [null, for (final machine in _machines.all) machine.name];
 
-  /// What the rail is drawn anew for.
-  Listenable get railChanges => Listenable.merge([
+  /// What the rail is drawn anew for, also for a machine added after the window started: while anything listens it
+  /// follows the machines and takes the rows' changes of each anew when the list changes.
+  late final Listenable railChanges = _RailChanges(_machines, _railChangesNow);
+
+  Listenable _railChangesNow() => Listenable.merge([
     for (final block in _blocks.all)
       for (final machine in _places) _blocks.listen(block, 'entries', () => block.entries(machine)),
   ]);
@@ -392,4 +395,56 @@ Future<BlockAgent> _blockAgent(FleetBackend backend, Agent agent, String machine
     modelsWhy: why,
     efforts: agent.efforts,
   );
+}
+
+/// What changes the rail: the merge [_make] makes, made anew when the list of machines changes.
+class _RailChanges implements Listenable {
+  _RailChanges(this._machines, this._make);
+
+  final Machines _machines;
+  final Listenable Function() _make;
+  final _listeners = <VoidCallback>[];
+  Listenable? _merged;
+  List<String> _known = const [];
+
+  @override
+  void addListener(VoidCallback listener) {
+    _listeners.add(listener);
+    if (_listeners.length != 1) return;
+    _known = _names();
+    _machines.addListener(_machinesChanged);
+    _follow();
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    if (!_listeners.remove(listener) || _listeners.isNotEmpty) return;
+    _machines.removeListener(_machinesChanged);
+    _merged?.removeListener(_tell);
+    _merged = null;
+  }
+
+  List<String> _names() => [for (final machine in _machines.all) machine.name];
+
+  void _follow() {
+    _merged?.removeListener(_tell);
+    _merged = _make()..addListener(_tell);
+  }
+
+  void _machinesChanged() {
+    final names = _names();
+    if (_known.length == names.length &&
+        [for (var at = 0; at < names.length; at++) _known[at] == names[at]].every((same) => same)) {
+      return;
+    }
+    _known = names;
+    _follow();
+    _tell();
+  }
+
+  void _tell() {
+    for (final listener in [..._listeners]) {
+      if (_listeners.contains(listener)) listener();
+    }
+  }
 }

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_block/porelo_block.dart';
 import 'package:porelo_block/testing.dart';
+import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/ui/block_shell.dart';
 
@@ -98,6 +99,24 @@ void main() {
     block.entries(null).value = [...entries];
     await World.settle(tester);
     expect(row('one', null, 'under'), findsNothing);
+  });
+
+  // Harm: a machine added after the window started has its rows left folded, unlike every machine known at the start.
+  testWidgets('the rows of a machine added later are unfolded as those of a machine known at the start', (
+    tester,
+  ) async {
+    await start(tester);
+    block.entries('elsewhere').value = const [
+      BlockEntry(id: 'p', place: 'first', label: 'First row', icon: Icons.extension, startsOpen: true),
+      BlockEntry(id: 'u', parent: 'p', place: 'under', label: 'Under', icon: Icons.extension),
+    ];
+    World.elsewhere.publish(World.work);
+    await World.machines.add(const Machine(name: 'elsewhere', socketPath: '/tmp/world-elsewhere.sock'));
+    await World.settle(tester);
+    World.shell.toggleFold(ShellPlace.machineKey('elsewhere'));
+    await World.settle(tester);
+    expect(row('one', 'elsewhere', 'first'), findsOneWidget);
+    expect(row('one', 'elsewhere', 'under'), findsOneWidget);
   });
 
   // Harm: the person opens a page whose row stands folded away, and the rail shows them nowhere.
