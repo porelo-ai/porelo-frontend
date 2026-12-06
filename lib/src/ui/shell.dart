@@ -431,6 +431,8 @@ class _ShellState extends State<Shell> {
       open: () => mounted,
     );
     _wiring.start();
+    // A block that refuses the level the window starts with is said now, not only in the log.
+    unawaited(_tellTheBlocksLevel(widget.services.settings.logLevel.value));
   }
 
   /// Says, once the frame is drawn, that the settings from before Porelo organizations were dropped.
@@ -601,6 +603,7 @@ class _ShellState extends State<Shell> {
     pageMachine: _pageMachine,
     blockCommands: () => _blocks?.commands ?? const <Command>[],
     blockLogFiles: () => _blocks?.logFiles ?? const <(String, String)>[],
+    blockLevelRefusals: () => _blocks?.levelRefusals ?? const <String>[],
     organizationFactsCommands: _organizationFactsCommands,
     chooseTreePlace: _treePlace.choose,
     openTheLog: _openTheLog,
@@ -688,9 +691,11 @@ class _ShellState extends State<Shell> {
 
   /// Tells every block the level the person chose, and says where one keeps another.
   Future<void> _tellTheBlocksLevel(LogLevel level) async {
-    for (final words in await _blocks?.chooseLevel(WindowBlockHost.levelOf(level)) ?? const <String>[]) {
-      if (mounted) _sayEverywhere(words);
-    }
+    final said = await _blocks?.chooseLevel(WindowBlockHost.levelOf(level)) ?? const <String>[];
+    if (!mounted) return;
+    // The menu names what a block refused, or no longer refuses.
+    setState(() {});
+    if (said.isNotEmpty) _sayEverywhere(said.join('\n'));
   }
 
   /// Opens a log and says what came of it where every page shows it, since not every page has a status line.

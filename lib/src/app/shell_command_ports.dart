@@ -27,6 +27,7 @@ class ShellCommandPorts {
     required this.pageMachine,
     required this.blockCommands,
     required this.blockLogFiles,
+    required this.blockLevelRefusals,
     required this.organizationFactsCommands,
     required this.chooseTreePlace,
     required this.openTheLog,
@@ -122,6 +123,9 @@ class ShellCommandPorts {
 
   /// The log files of every block, with its name.
   final List<(String name, String path)> Function() blockLogFiles;
+
+  /// What each block that keeps another log level than the one chosen says of it.
+  final List<String> Function() blockLevelRefusals;
 
   /// The organization's facts' own commands.
   final List<Command> Function() organizationFactsCommands;

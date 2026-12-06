@@ -21,11 +21,17 @@ void main() {
   late FakeBlock other;
   late BlockHost host;
 
-  Future<void> start(WidgetTester tester, {double width = 1280, String? second}) async {
+  Future<void> start(
+    WidgetTester tester, {
+    double width = 1280,
+    String? second,
+    BlockLevelAnswer Function(BlockLogLevel level)? leveling,
+  }) async {
     await World.startBackend(World.work);
     World.makeBlocks = (hostOf) {
       host = hostOf('one');
       block = FakeBlock(id: 'one', name: 'One')..entries(null).value = [_entry('first', 'First row')];
+      if (leveling != null) block.leveling = leveling;
       other = FakeBlock(id: 'two', name: 'Two')..entries(null).value = [_entry('second', 'Second row')];
       return [block, if (second != null) other];
     };
@@ -396,6 +402,34 @@ void main() {
     expect(host.place, const BlockPlace(place: 'first'));
   });
 
+  testWidgets('a level a block refuses at start is said once and shown in the log level menu until one is taken', (
+    tester,
+  ) async {
+    var refuse = true;
+    await start(
+      tester,
+      leveling: (level) =>
+          refuse ? const BlockLevelAnswer(null, whyNot: 'one of another window set it') : BlockLevelAnswer(level),
+    );
+    const line = 'One keeps its own log level: one of another window set it';
+    expect(block.levels, hasLength(1));
+    expect(find.descendant(of: find.byKey(const Key('log-said')), matching: find.textContaining(line)), findsOneWidget);
+    await tester.tap(find.byKey(const Key('options-menu')));
+    await World.settle(tester);
+    await tester.tap(find.widgetWithText(SubmenuButton, 'Log level'));
+    await World.settle(tester);
+    expect(find.widgetWithText(MenuItemButton, line), findsOneWidget);
+    refuse = false;
+    await tester.tap(find.byKey(const Key('log.level.debug')));
+    await World.settle(tester);
+    await tester.tap(find.byKey(const Key('options-menu')));
+    await World.settle(tester);
+    await tester.tap(find.widgetWithText(SubmenuButton, 'Log level'));
+    await World.settle(tester);
+    expect(find.widgetWithText(MenuItemButton, line), findsNothing);
+    expect(find.byKey(const Key('log.level.debug')), findsOneWidget);
+  });
+
   testWidgets('a block says its lines in About, its logs in the finder and its level', (tester) async {
     await start(tester, second: 'two');
     block
@@ -418,8 +452,8 @@ void main() {
     await runFound('Log level: debug');
     await tester.tap(find.byType(ListTile).first);
     await World.settle(tester);
-    expect(block.levels, hasLength(1));
-    expect(other.levels, hasLength(1));
+    expect(block.levels, hasLength(2), reason: 'the start and the choice');
+    expect(other.levels, hasLength(2));
     expect(find.textContaining('One keeps its own log level: one of another window set it'), findsWidgets);
     await tester.tap(find.byTooltip('About Porelo').first);
     await World.settle(tester);

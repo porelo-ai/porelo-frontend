@@ -174,6 +174,15 @@ class ShellCommands {
           unawaited(ports.tellTheBlocksLevel(level));
         },
       ),
+      for (final line in ports.blockLevelRefusals())
+        Command(
+          id: 'log.level.kept $line',
+          label: 'Log level: $line',
+          group: logsGroup,
+          home: Home.appBar,
+          unavailable: line,
+          run: () {},
+        ),
     ],
     fleet: _fleet,
     machine: machines.current,
