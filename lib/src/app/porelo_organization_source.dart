@@ -598,7 +598,15 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
         if (address == null) {
           throw const OrganizationRefused('Porelo cannot say where the Porelo organization is kept.', answered: false);
         }
-        await prepare(address);
+        // The window may have closed while that was read: its hook is looked at again, never the one taken before.
+        final now = prepareForgeWrite;
+        if (now == null) {
+          throw const OrganizationRefused(
+            'The window that asked for this write is closed; nothing was written.',
+            answered: false,
+          );
+        }
+        await now(address);
       }
     }
     await _ask([

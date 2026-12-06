@@ -144,6 +144,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A write to a project's repository or a reviewed project that ends after its window was closed is refused in words that say so and that nothing was written, and opens no dialog.
 - A window closed while another runs no longer stops that window's automatic reconnects.
 - An opened Work row whose task has no terminal open says so once, not twice.
 - A rental's own waits follow the limits line given to porelo-host: how long it waits for the server and for ssh by the machines factor, how often it asks by the polling factor, and the Scaleway key check by the services factor.
