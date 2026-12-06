@@ -81,6 +81,48 @@ void main() {
       expect(hostCheckLimit, const Duration(minutes: 9));
     });
 
+    // Harm: a rental on a slow provider or machine is given up while it is still being made, or asked too often.
+    test('a rental: machines for its waits, polling for how often it asks, services for the key check', () async {
+      hostLimits = LimitFactors.parse('services=2.0,machines=3.0,polling=2.0');
+      final run = HostRun(provider: _Unused(), remote: _Unused(), emit: (_) {});
+      expect(
+        (run.pollEvery, run.readyWithin, run.sshWithin, run.sshEvery),
+        (
+          const Duration(seconds: 30),
+          const Duration(minutes: 120),
+          const Duration(minutes: 60),
+          const Duration(seconds: 20),
+        ),
+      );
+      final given = HostRun(
+        provider: _Unused(),
+        remote: _Unused(),
+        emit: (_) {},
+        pollEvery: const Duration(seconds: 1),
+        readyWithin: const Duration(seconds: 2),
+        sshWithin: const Duration(seconds: 3),
+        sshEvery: const Duration(seconds: 4),
+      );
+      expect(
+        (given.pollEvery, given.readyWithin, given.sshWithin, given.sshEvery),
+        (
+          const Duration(seconds: 1),
+          const Duration(seconds: 2),
+          const Duration(seconds: 3),
+          const Duration(seconds: 4),
+        ),
+      );
+      // The key check gives Scaleway twice its time: one that answers after one and a half times it is heard.
+      final answer = await checkScalewayKey(
+        '01234567-89ab-cdef-0123-456789abcdef',
+        exchange: (_) =>
+            (method, path, {body}) =>
+                Future.delayed(const Duration(milliseconds: 300), () => const ApiAnswer(200, <String, Object?>{})),
+        within: const Duration(milliseconds: 200),
+      );
+      expect(answer.code, Exit.done, reason: answer.message);
+    });
+
     // Harm: the keyring prompt is given up while the desktop is still slow to put it up.
     test('the keyring prompt: services', () {
       expect(SecretServiceStore().promptWithin, const Duration(minutes: 4));
@@ -114,4 +156,10 @@ void main() {
       expect(arguments, containsAllInOrder(['-o', 'ConnectTimeout=30']));
     });
   });
+}
+
+/// Anything a test hands on that is never asked.
+class _Unused implements HostProvider, Remote {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw StateError('not asked: ${invocation.memberName}');
 }

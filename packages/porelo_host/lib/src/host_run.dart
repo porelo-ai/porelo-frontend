@@ -11,6 +11,7 @@ import 'package:path/path.dart' as path;
 import 'collection.dart';
 import 'carried_identity.dart';
 import 'host_check.dart';
+import 'limit_factors.dart';
 import 'provider.dart';
 import 'remote.dart';
 import 'steps.dart';
@@ -279,22 +280,26 @@ const rootStillClosed = 'root is still closed: run the command above.';
 /// **This does no step of the playbook.** It rents, copies, starts `ansible-playbook` on the host
 /// and relays what the collection's callback says; the plays do the work.
 class HostRun {
-  /// Constructor taking the provider, the way to the host, and where the lines go.
+  /// Constructor taking the provider, the way to the host, and where the lines go. A wait not given follows the
+  /// limits line: how often by the polling factor, how long by the machines factor.
   HostRun({
     required this.provider,
     required this.remote,
     required this.emit,
     this.trust,
     this.hostKeys = sshKeygenEd25519,
-    this.pollEvery = const Duration(seconds: 15),
-    this.readyWithin = const Duration(minutes: 40),
-    this.sshWithin = const Duration(minutes: 20),
-    this.sshEvery = const Duration(seconds: 10),
+    Duration? pollEvery,
+    Duration? readyWithin,
+    Duration? sshWithin,
+    Duration? sshEvery,
     this.collectionRelease = hostCollection,
     this.resolvedExecutable,
     this.environment,
     this.preparation,
-  });
+  }) : pollEvery = pollEvery ?? hostLimits.poll(const Duration(seconds: 15)),
+       readyWithin = readyWithin ?? hostMachineWait(const Duration(minutes: 40)),
+       sshWithin = sshWithin ?? hostMachineWait(const Duration(minutes: 20)),
+       sshEvery = sshEvery ?? hostLimits.poll(const Duration(seconds: 10));
 
   /// The typed replacement setup protocol; absent until its dependency is available.
   final ServerPreparation? preparation;

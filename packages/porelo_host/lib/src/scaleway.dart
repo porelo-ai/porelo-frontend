@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'host_run.dart' show hostKeyTag;
+import 'limit_factors.dart';
 import 'provider.dart';
 import 'steps.dart';
 
@@ -25,6 +26,7 @@ typedef ScalewayApi = Future<ApiAnswer> Function(String method, String path, {Ma
 Future<({int code, String message})> checkScalewayKey(
   String value, {
   ScalewayApi Function(String) exchange = scalewayOverHttps,
+  Duration within = const Duration(seconds: 30),
 }) async {
   final key = value.trim();
   if (key.startsWith('SCW')) {
@@ -38,7 +40,7 @@ Future<({int code, String message})> checkScalewayKey(
     final answer = await exchange(key)(
       'GET',
       '/baremetal/v1/zones/fr-par-1/offers?name=EM-I220E-NVME',
-    ).timeout(const Duration(seconds: 30));
+    ).timeout(hostServiceWait(within));
     if (answer.status >= 200 && answer.status < 300) {
       if (answer.body is! Map) {
         return (

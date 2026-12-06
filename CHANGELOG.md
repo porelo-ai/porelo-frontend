@@ -139,6 +139,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A rental's own waits follow the limits line given to porelo-host: how long it waits for the server and for ssh by the machines factor, how often it asks by the polling factor, and the Scaleway key check by the services factor.
 - A saved machine list of a version this window does not know (`machinesVersion` other than 1) is no longer read as this version's and saved back in its form: the window leaves the list and its version as they are in `frontend.json`, shows only this computer's own machine, and says under *Needs you* why, and to update Porelo or edit the file.
 - `tool/e2e.sh` gets a tree's dependencies itself where nobody got them yet, as in a fresh clone or a copied tree, and leaves a package configuration the build got as it is.
 - A machine whose adapters could not be read, because it was not reached or refused, is read again by itself a minute later, so the forges it serves show without a refresh.
