@@ -14,9 +14,10 @@ import 'package:porelo_frontend/src/app/settings.dart';
 /// `build/machines-schema/`. Of the schema this checks the machine entry's `required`, each property's `type` (a name
 /// or a list with `null`) and `minLength`; not `machinesVersion`, the `$ref` itself or any other keyword, which the
 /// schema does not use. The window reads version 1 alone (absent, or the number 1 however JSON writes it) and leaves a
-/// list of any other version as it is in the file, read as no machines and never written. Of the cases it holds the
-/// good ones, as the window reads an entry, and the bad ones of the version, through the settings; the other bad ones
-/// are the daemon's refusals, which the window does not make, since it reads an entry it cannot use as absent.
+/// list of any other version as it is in the file, read as no machines and never written. Every case is read whole,
+/// as a frontend.json, through the settings: the good ones to the machines the case names; the bad ones are the
+/// daemon's refusals, which the window does not make: of a bad entry it reads what it can use and passes the rest by,
+/// and a list of a bad version it leaves in the file untouched.
 const _folder = 'build/machines-schema';
 
 /// The fields the window keeps for itself beside the schema's: the schema allows more fields and its readers pass
@@ -30,6 +31,21 @@ Map<String, Object?> _json(String file) {
     fail('$_folder/$file is missing: run `bash tool/fetch_machine_schema.sh` (tool/pub_get.sh does)');
   }
   return jsonDecode(source.readAsStringSync()) as Map<String, Object?>;
+}
+
+/// A case's file, held parsed or as raw text as written.
+Map<String, Object?> _document(Map<String, Object?> each) =>
+    (each['text'] is String ? jsonDecode(each['text']! as String) : each['document'])! as Map<String, Object?>;
+
+/// The machines the window reads from [document] as its frontend.json.
+Future<List<Machine>> _read(Map<String, Object?> document) async {
+  final settings = Settings(MemorySettingsStore(document));
+  try {
+    await settings.load();
+    return await settings.machines();
+  } finally {
+    settings.dispose();
+  }
 }
 
 /// What `stored` breaks of the entry schema [entry], as sentences; empty when it keeps it.
@@ -73,7 +89,6 @@ void main() {
   final entry = (schema['\$defs']! as Map<String, Object?>)['machine']! as Map<String, Object?>;
 
   group('against the published schema', () {
-    const environment = <String, String>{'XDG_RUNTIME_DIR': '/run/user/1000'};
     final written = <String, Machine>{
       'a local daemon': const Machine(name: 'here', socketPath: '/run/user/1000/porelo/porelod.sock'),
       'a machine through a tunnel': const Machine(
@@ -125,31 +140,80 @@ void main() {
       expect(_breaks(entry, <String, Object?>{'name': ' ', 'kind': null}), isEmpty);
     });
 
-    test('every good case is read to what the cases file says, for the fields the window has', () {
-      final good = (_json('machines-1-cases.json')['good']! as List<Object?>).cast<Map<String, Object?>>();
-      expect(good, isNotEmpty);
-      for (final each in good) {
-        // A case holds its document parsed, or raw text as written.
-        final document =
-            (each['text'] is String ? jsonDecode(each['text']! as String) : each['document'])! as Map<String, Object?>;
-        final entries = ((document['machines'] as List<Object?>?) ?? const <Object?>[]).cast<Map<String, Object?>>();
-        final reads = (each['machines']! as List<Object?>).cast<Map<String, Object?>>();
-        expect(entries.length, reads.length, reason: each['about'] as String?);
-        for (var at = 0; at < entries.length; at++) {
-          final machine = Machine.fromStored(entries[at], environment: environment);
-          final reason = '${each['about']}: machine ${at + 1}';
-          final expected = reads[at];
-          expect(machine.name, expected['name'], reason: reason);
-          expect(machine.kind, expected['kind'] ?? '', reason: reason);
-          expect(machine.host, expected['host'] ?? '', reason: reason);
-          expect(machine.remoteSocket, expected['remoteSocket'] ?? '', reason: reason);
-          expect(machine.distribution, expected['distribution'] ?? '', reason: reason);
-          // An entry that names a host and no socket gets the window's own endpoint, which the schema leaves to it.
-          if (expected.containsKey('socket') || expected['host'] == null) {
-            expect(machine.socketPath, expected['socket'] ?? '', reason: reason);
+    // Each case whole, as a frontend.json: the reader's own filters (no list, an entry not an object, an empty name, a
+    // second entry of a name, a version) are held to the cases, not only the reading of one entry.
+    test(
+      'every good case is read through the settings to what the cases file says, for the fields the window has',
+      () async {
+        final good = (_json('machines-1-cases.json')['good']! as List<Object?>).cast<Map<String, Object?>>();
+        expect(good, isNotEmpty);
+        for (final each in good) {
+          final reads = (each['machines']! as List<Object?>).cast<Map<String, Object?>>();
+          final machines = await _read(_document(each));
+          final about = each['about'] as String?;
+          expect(machines.length, reads.length, reason: about);
+          for (var at = 0; at < machines.length; at++) {
+            final machine = machines[at];
+            final reason = '$about: machine ${at + 1}';
+            final expected = reads[at];
+            expect(machine.name, expected['name'], reason: reason);
+            expect(machine.kind, expected['kind'] ?? '', reason: reason);
+            expect(machine.host, expected['host'] ?? '', reason: reason);
+            expect(machine.remoteSocket, expected['remoteSocket'] ?? '', reason: reason);
+            expect(machine.distribution, expected['distribution'] ?? '', reason: reason);
+            // An entry that names a host and no socket gets the window's own endpoint, which the schema leaves to it.
+            if (expected.containsKey('socket') || expected['host'] == null) {
+              expect(machine.socketPath, expected['socket'] ?? '', reason: reason);
+            }
           }
         }
+      },
+    );
+
+    // The daemon refuses these files; the window reads what it can use of them and passes the rest by, so one bad
+    // entry never costs the others. The cases of the version are held below, where the list is left alone.
+    test('every bad case of the entries is read through the settings as the window reads it', () async {
+      final bad = (_json('machines-1-cases.json')['bad']! as List<Object?>).cast<Map<String, Object?>>();
+      final readAs = <String, List<String>>{
+        'the list is not a list': [],
+        'the list is null': [],
+        'an entry is not an object': [],
+        'an entry without a name': ['a /run/a.sock'],
+        'an entry whose name is empty': [],
+        // A socket that is not text reads as none, and an entry with neither socket nor host is kept to say so.
+        'a known field that is not text': ['vm '],
+      };
+      final entries = [
+        for (final each in bad)
+          if (!_document(each).containsKey('machinesVersion')) each,
+      ];
+      expect([for (final each in entries) each['about']], unorderedEquals(readAs.keys), reason: 'a case not held here');
+      for (final each in entries) {
+        final machines = await _read(_document(each));
+        expect(
+          [for (final machine in machines) '${machine.name} ${machine.socketPath}'],
+          readAs[each['about']],
+          reason: each['about'] as String?,
+        );
       }
+    });
+
+    // The window's own rules, not the list's format: every machine is told apart by its name.
+    test('of two entries of one name the first is read, and an empty name beside a good entry is passed by', () async {
+      final twice = await _read({
+        'machines': [
+          {'name': 'vm', 'socket': '/run/first.sock'},
+          {'name': 'vm', 'socket': '/run/second.sock'},
+        ],
+      });
+      expect([for (final machine in twice) '${machine.name} ${machine.socketPath}'], ['vm /run/first.sock']);
+      final empty = await _read({
+        'machines': [
+          {'name': '', 'socket': '/run/empty.sock'},
+          {'name': 'good', 'socket': '/run/good.sock'},
+        ],
+      });
+      expect([for (final machine in empty) machine.name], ['good']);
     });
   });
 
@@ -158,8 +222,7 @@ void main() {
     final bad = (_json('machines-1-cases.json')['bad']! as List<Object?>).cast<Map<String, Object?>>();
     var held = 0;
     for (final each in bad) {
-      final document =
-          (each['text'] is String ? jsonDecode(each['text']! as String) : each['document'])! as Map<String, Object?>;
+      final document = _document(each);
       if (!document.containsKey('machinesVersion')) continue;
       held++;
       final store = MemorySettingsStore(document);
