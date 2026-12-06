@@ -101,6 +101,72 @@ void main() {
     );
   });
 
+  // A user namespace with sub-ids needs an /etc/subuid entry, newuidmap and user namespaces allowed (AppArmor may
+  // forbid them); where they are missing the case says so as its skip, never as a pass.
+  // The starter's own step, since a namespace can be made where no sub-id is mapped for the account to become.
+  final namespace = Process.runSync('unshare', <String>[
+    '--user',
+    '--map-auto',
+    '--map-root-user',
+    'setpriv',
+    '--reuid=1',
+    '--regid=1',
+    '--clear-groups',
+    'true',
+  ]);
+  test(
+    'the test runs on while a starter lives that the script may not signal',
+    skip: namespace.exitCode == 0
+        ? false
+        : 'this machine makes no user namespace with sub-ids: ${'${namespace.stderr}'.trim()}',
+    () async {
+      // Over ssh the chain of starters holds root's sshd processes, which refuse a signal while they live. Here the
+      // starter is a shell of another user id, a sub-id in a user namespace, and the script runs below it as this
+      // user with no capability, so it may not signal that shell either. The test may not signal that shell; it ends
+      // when the script ends, which the stand-in's end in tearDown brings about.
+      const dropToThisUser = <String>[
+        'setpriv',
+        '--reuid=0',
+        '--regid=0',
+        '--clear-groups',
+        '--inh-caps=-all',
+        '--securebits=+noroot,+noroot_locked',
+      ];
+      final step = await Process.start(
+        'unshare',
+        <String>[
+          '--user',
+          '--map-auto',
+          '--map-root-user',
+          'setpriv',
+          '--reuid=1',
+          '--regid=1',
+          '--clear-groups',
+          '--inh-caps=+setuid,+setgid,+setpcap',
+          '--ambient-caps=+setuid,+setgid,+setpcap',
+          'sh',
+          '-c',
+          '"\$@"; echo "starter: \$(id -u)"',
+          'starter',
+          ...dropToThisUser,
+          '${Directory.current.path}/tool/e2e.sh',
+        ],
+        environment: environment(),
+        includeParentEnvironment: false,
+      );
+      final said = StringBuffer();
+      step.stdout.transform(const SystemEncoding().decoder).listen(said.write);
+      step.stderr.transform(const SystemEncoding().decoder).listen(said.write);
+      final test = await started();
+      await Future<void>.delayed(const Duration(seconds: 3));
+      expect(alive(test), isTrue, reason: 'the test run was stopped while its starter lived: $said');
+      // The test run is ended; the script ends with it and the starter after it.
+      Process.killPid(test, ProcessSignal.sigkill);
+      expect(await step.exitCode.timeout(const Duration(seconds: 10)), 0, reason: '$said');
+      expect(said.toString(), contains('starter: 1'), reason: 'the starter ran as another user id: $said');
+    },
+  );
+
   test('a run that ends by itself passes its exit code on', () async {
     final script = await Process.start(
       'tool/e2e.sh',

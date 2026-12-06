@@ -141,7 +141,8 @@ test_run=$!
 (
     while sleep 1; do
         for ancestor in $ancestors; do
-            kill -0 "$ancestor" 2>/dev/null || {
+            # Whether it exists, not whether it may be signalled: over ssh root's sshd refuses kill -0 while it lives.
+            ps -p "$ancestor" >/dev/null 2>&1 || {
                 kill -TERM $$
                 exit 0
             }
