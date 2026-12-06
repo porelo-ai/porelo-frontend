@@ -66,4 +66,113 @@ void main() {
     expect(block.entries('box').value, isEmpty);
     expect(block.entries(null).value.single.count, isNull, reason: 'a count not known is none, not 0');
   });
+
+  // Harm: a block takes a window that cannot connect for a machine without the service, and tells the person so.
+  group('connect', () {
+    test('a window without it says not offered, never that the service is absent', () async {
+      final host = FakeBlockHost();
+      addTearDown(host.dispose);
+      await expectLater(
+        host.connect('box', 'planner'),
+        throwsA(
+          isA<BlockRefusal>()
+              .having((each) => each.notOffered, 'notOffered', isTrue)
+              .having((each) => each is BlockConnectRefused, 'a connect failure', isFalse),
+        ),
+      );
+    });
+
+    test('the fake answers the connection it was given', () async {
+      final host = FakeBlockHost()
+        ..connecting = (machine, service) async =>
+            BlockConnection(machine: machine, service: service, address: '/run/x.sock', proven: 'opaque principal');
+      addTearDown(host.dispose);
+      final connection = await host.connect('box', 'planner');
+      expect(
+        (connection.machine, connection.service, connection.address, connection.proven),
+        ('box', 'planner', '/run/x.sock', 'opaque principal'),
+      );
+      expect(host.connected, [('box', 'planner')]);
+    });
+
+    for (final failure in BlockConnectFailure.values) {
+      test('the fake answers ${failure.name}', () async {
+        final host = FakeBlockHost()
+          ..connecting = (machine, service) async =>
+              throw BlockConnectRefused.fromMachine(failure.name, 'said by the machine');
+        addTearDown(host.dispose);
+        await expectLater(
+          host.connect('box', 'planner'),
+          throwsA(
+            isA<BlockConnectRefused>()
+                .having((each) => each.failure, 'failure', failure)
+                .having((each) => each.notOffered, 'notOffered', isFalse)
+                .having((each) => each.byMachine, 'byMachine', isTrue),
+          ),
+        );
+      });
+    }
+
+    test("a word the window does not know is refused, in the machine's words", () {
+      final refusal = BlockConnectRefused.fromMachine('rateLimited', 'too many', parameters: {'after': 5});
+      expect(refusal.failure, BlockConnectFailure.refused);
+      expect((refusal.name, refusal.words), ('rateLimited', 'too many'));
+      expect(refusal.parameters, {'after': 5});
+    });
+  });
+
+  group('certify', () {
+    final until = DateTime.utc(2026, 12, 7);
+
+    test('a window without it says not offered, in its stream', () async {
+      final host = FakeBlockHost();
+      addTearDown(host.dispose);
+      await expectLater(
+        host.certify('box', 'acme', 'planner', 2, until),
+        emitsError(isA<BlockRefusal>().having((each) => each.notOffered, 'notOffered', isTrue)),
+      );
+    });
+
+    test('the fake tells the asking, each key and the certificates', () async {
+      final host = FakeBlockHost()
+        ..certifying = (machine, project, purpose, count, until) => Stream.fromIterable([
+          const BlockCertifyAsking(),
+          for (var done = 1; done <= count; done++) BlockCertifyProgress(done: done, count: count),
+          BlockCertified(certificates: ['one', 'two'], principal: 'opaque', validBefore: until),
+        ]);
+      addTearDown(host.dispose);
+      final asked = host.certify('box', 'acme', 'planner', 2, until);
+      expect(host.certified, hasLength(1), reason: 'recorded when asked, before it is listened to');
+      final events = await asked.toList();
+      expect(events.first, isA<BlockCertifyAsking>());
+      expect(events.whereType<BlockCertifyProgress>().map((each) => each.done), [1, 2]);
+      final certified = events.last as BlockCertified;
+      expect(certified.certificates, ['one', 'two']);
+      expect((certified.principal, certified.validBefore), ('opaque', until));
+      expect(host.certified, [('box', 'acme', 'planner', 2, until)]);
+    });
+
+    for (final failure in BlockCertifyFailure.values) {
+      test('the fake answers ${failure.name}', () async {
+        final host = FakeBlockHost()
+          ..certifying = (machine, project, purpose, count, until) =>
+              Stream.error(BlockCertifyRefused.fromMachine(failure.name, 'said by the machine'));
+        addTearDown(host.dispose);
+        await expectLater(
+          host.certify('box', 'acme', 'planner', 1, until),
+          emitsError(
+            isA<BlockCertifyRefused>()
+                .having((each) => each.failure, 'failure', failure)
+                .having((each) => each.byMachine, 'byMachine', isTrue),
+          ),
+        );
+      });
+    }
+
+    test("a word the window does not know is declined, in the machine's words", () {
+      final refusal = BlockCertifyRefused.fromMachine('vaultShut', 'the vault is shut');
+      expect(refusal.failure, BlockCertifyFailure.declined);
+      expect((refusal.name, refusal.words), ('vaultShut', 'the vault is shut'));
+    });
+  });
 }

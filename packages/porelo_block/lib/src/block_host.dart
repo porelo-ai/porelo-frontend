@@ -92,6 +92,17 @@ abstract interface class BlockHost implements Listenable {
     required bool Function() canCancel,
   });
 
+  /// Connects to [service] of [machine], a word such as `planner` passed to the machine untouched. Throws a
+  /// [BlockConnectRefused] where the machine refused, and a [BlockRefusal] whose [BlockRefusal.notOffered] is true
+  /// where this window cannot connect at all.
+  Future<BlockConnection> connect(String machine, String service);
+
+  /// Has the person certify [count] keys for [purpose], a namespace word such as `planner`, in [project] of [machine],
+  /// valid until [until] at the latest; tells each step and ends with [BlockCertified]. Ends with a
+  /// [BlockCertifyRefused] where it was refused, and with a [BlockRefusal] whose [BlockRefusal.notOffered] is true
+  /// where this window cannot certify at all.
+  Stream<BlockCertifyEvent> certify(String machine, String project, String purpose, int count, DateTime until);
+
   /// The factors [machine] stretches the window's waits by.
   BlockLimits limits(String machine);
 

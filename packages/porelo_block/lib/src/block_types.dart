@@ -119,6 +119,136 @@ class BlockRefusal implements Exception {
   String toString() => words;
 }
 
+/// Where a block reaches a service of a machine, as the window made it reachable from this computer.
+class BlockConnection {
+  /// Takes every field.
+  const BlockConnection({required this.machine, required this.service, required this.address, required this.proven});
+
+  /// The [BlockMachine.id] the service runs on.
+  final String machine;
+
+  /// The service's word, as the block asked for it: its namespace, such as `planner`.
+  final String service;
+
+  /// Where this computer reaches it: a unix socket path or a URI the window already forwarded. The block never reaches
+  /// the machine itself.
+  final String address;
+
+  /// Who the service proved to be in its own namespace, as the machine names it: never parsed by a block.
+  final String proven;
+}
+
+/// Why a block was not connected to a service.
+enum BlockConnectFailure {
+  /// The machine was not reached.
+  unreachable,
+
+  /// The machine answered that it serves no such service.
+  absent,
+
+  /// The machine refused the block this service: not its project's, or this computer does not let the block; also
+  /// every word this window does not know.
+  refused,
+
+  /// An address came, but the service did not prove it is the one named.
+  notProven,
+}
+
+/// A connect the machine refused, with why. A window without connect throws a plain [BlockRefusal] whose
+/// [BlockRefusal.notOffered] is true instead, never this.
+class BlockConnectRefused extends BlockRefusal {
+  /// Takes why, its name and words, and what the machine said beside them.
+  const BlockConnectRefused(this.failure, super.name, super.words, {super.parameters, super.byMachine});
+
+  /// The machine's refusal [name] read as a failure; a name this window does not know is [BlockConnectFailure.refused],
+  /// keeping the machine's name, words and parameters as they came.
+  factory BlockConnectRefused.fromMachine(String name, String words, {Map<String, Object?> parameters = const {}}) =>
+      BlockConnectRefused(
+        BlockConnectFailure.values.asNameMap()[name] ?? BlockConnectFailure.refused,
+        name,
+        words,
+        parameters: parameters,
+        byMachine: true,
+      );
+
+  /// Why.
+  final BlockConnectFailure failure;
+}
+
+/// One step of a certify, as the window tells it.
+sealed class BlockCertifyEvent {
+  const BlockCertifyEvent();
+}
+
+/// The person is asked to certify.
+class BlockCertifyAsking extends BlockCertifyEvent {
+  /// Takes nothing.
+  const BlockCertifyAsking();
+}
+
+/// How many of the keys are certified so far.
+class BlockCertifyProgress extends BlockCertifyEvent {
+  /// Takes how many are done of how many.
+  const BlockCertifyProgress({required this.done, required this.count});
+
+  /// Certified so far.
+  final int done;
+
+  /// Asked for.
+  final int count;
+}
+
+/// The keys are certified: the last event of a certify that went through.
+class BlockCertified extends BlockCertifyEvent {
+  /// Takes every field.
+  const BlockCertified({required this.certificates, required this.principal, required this.validBefore});
+
+  /// The certificates, one OpenSSH certificate line each.
+  final List<String> certificates;
+
+  /// Whom they name, as the machine gives it: never parsed by a block.
+  final String principal;
+
+  /// When they end: earlier than asked where the organization allows less.
+  final DateTime validBefore;
+}
+
+/// Why keys were not certified.
+enum BlockCertifyFailure {
+  /// The person said no; also every word this window does not know.
+  declined,
+
+  /// The person is not one the organization lists for the project today.
+  notListed,
+
+  /// No such project.
+  unknownProject,
+
+  /// The time asked for lies beyond what may be given.
+  tooLong,
+}
+
+/// A certify that ended without certificates, with why. A window without certify answers a plain [BlockRefusal] whose
+/// [BlockRefusal.notOffered] is true instead, never this.
+class BlockCertifyRefused extends BlockRefusal {
+  /// Takes why, its name and words, and what the machine said beside them.
+  const BlockCertifyRefused(this.failure, super.name, super.words, {super.parameters, super.byMachine});
+
+  /// The refusal [name] read as a failure; a name this window does not know is [BlockCertifyFailure.declined], keeping
+  /// the name, words and parameters as they came.
+  factory BlockCertifyRefused.fromMachine(String name, String words, {Map<String, Object?> parameters = const {}}) =>
+      BlockCertifyRefused(
+        BlockCertifyFailure.values.asNameMap()[name] ?? BlockCertifyFailure.declined,
+        name,
+        words,
+        parameters: parameters,
+        byMachine: true,
+      );
+
+  /// Why.
+  final BlockCertifyFailure failure;
+}
+
 /// What was asked went out and no answer came, so nobody knows whether it was done: never a refusal.
 class BlockUnanswered implements Exception {
   /// Takes why, in words for the person.

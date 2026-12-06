@@ -136,6 +136,39 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
   @override
   Future<BlockAgents> agents(String machine) async => _offered(listing, 'agents')(machine);
 
+  /// Answers a connect; null where this window does not offer it.
+  Future<BlockConnection> Function(String machine, String service)? connecting;
+
+  /// The connects asked, each by its machine and service.
+  final connected = <(String, String)>[];
+
+  @override
+  Future<BlockConnection> connect(String machine, String service) async {
+    final connect = _offered(connecting, 'connect');
+    connected.add((machine, service));
+    return connect(machine, service);
+  }
+
+  /// Answers a certify; null where this window does not offer it.
+  Stream<BlockCertifyEvent> Function(String machine, String project, String purpose, int count, DateTime until)?
+  certifying;
+
+  /// The certifies asked, each by what it named.
+  final certified = <(String, String, String, int, DateTime)>[];
+
+  @override
+  Stream<BlockCertifyEvent> certify(String machine, String project, String purpose, int count, DateTime until) {
+    final Stream<BlockCertifyEvent> Function(String, String, String, int, DateTime) certify;
+    try {
+      certify = _offered(certifying, 'certify');
+    } on BlockRefusal catch (refusal) {
+      return Stream.error(refusal);
+    }
+    // Recorded when asked, as a connect is, whether or not its stream is listened to.
+    certified.add((machine, project, purpose, count, until));
+    return certify(machine, project, purpose, count, until);
+  }
+
   /// Unlocks the vaults.
   Future<bool> Function(String machine)? unlocking;
 

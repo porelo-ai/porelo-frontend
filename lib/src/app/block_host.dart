@@ -354,6 +354,16 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   @override
   Future<BlockAgents> agents(String machine) async => _frame('list agents').agents(_machine(machine));
 
+  /// Not offered yet: no machine says where a service of its listens, so nothing is connected and nothing is said absent.
+  @override
+  Future<BlockConnection> connect(String machine, String service) async => _notOffered('connecting to $service');
+
+  /// Not offered yet: no machine certifies a block's keys.
+  @override
+  Stream<BlockCertifyEvent> certify(String machine, String project, String purpose, int count, DateTime until) async* {
+    _notOffered('certifying keys for $purpose');
+  }
+
   /// Whether [machine] is this computer's own daemon: a socket the environment names may lead to another machine, while
   /// what reaches the vault here would reach this computer's.
   @visibleForTesting

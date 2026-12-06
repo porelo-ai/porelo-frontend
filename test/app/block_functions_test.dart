@@ -158,6 +158,18 @@ void main() {
     expect([...frame.unlocks, ...frame.handings], isEmpty);
   });
 
+  // Harm: a block takes this window's missing connect for a service the machine does not have, and tells the person so.
+  test('a connect and a certify are not offered, never answered as absent or declined', () async {
+    final notOffered = isA<BlockRefusal>()
+        .having((refusal) => refusal.notOffered, 'notOffered', isTrue)
+        .having((refusal) => refusal is BlockConnectRefused || refusal is BlockCertifyRefused, 'a failure', isFalse);
+    await expectLater(host.connect(machines.current.name, 'planner'), throwsA(notOffered));
+    await expectLater(
+      host.certify(machines.current.name, 'demo', 'planner', 1, DateTime.utc(2026, 12, 7)),
+      emitsError(notOffered),
+    );
+  });
+
   // Harm: a window with no frame answers as if the vault stood open or a token stood there.
   test('a window with no frame on screen refuses an unlock and a hand-on', () async {
     host.frame = null;

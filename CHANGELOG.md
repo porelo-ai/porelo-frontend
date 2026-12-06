@@ -223,6 +223,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A building block can name a service it connects to and keys it has the person certify, with their typed failures and stand-ins, before the window offers either; this window answers both as not offered.
 - A start that took another name than its repository's, because that name was held, says why in its operation, in the machine's words.
 - *Connect a forge* offers the forge's own sign-in first: `porelo-host key sign-in FORGE` shows an address and a code to confirm at the forge, and keeps the token it grants in the system secret store with the account the forge names for it. github.com signs in with Porelo's GitHub App "Porelo Sign-In"; another instance with the client id of an app its administrator registered, entered in the form, or `--client-id ID`. A denied or expired sign-in, a token whose account the forge does not name, and a grant of a token that expires keep nothing, and a token kept before stays. *Enter a token instead* keeps the typed token as before. No code that grants a token is printed, and no token.
 - The window can host building blocks compiled into it: each brings its rows, pages, finder commands, lines in *About*, log files and the question before it is left, and an error in one takes nothing but its own element down.

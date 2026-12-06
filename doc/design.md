@@ -542,6 +542,12 @@ interfaces, plain types and stand-ins;
 - **The host** (`lib/src/app/block_host.dart`) names a machine in every call and never takes another in its place: one
   no longer listed is refused. The vault and a forge token are reached on this computer alone. A value a block keeps is
   at most 4 MiB, and its write ends once it is on disk.
+- **A service and certified keys** are named in `porelo_block` before the window offers them. `connect` answers where
+  this computer reaches a service of a machine and whom the service proved to be. `certify` tells the person's
+  certifying of a block's keys step by step and ends with the certificates. Each has its typed failures, and a word the
+  window does not know is read as refused or declined, in the machine's words. A principal is the machine's opaque
+  text, never parsed. No machine answers either yet, so the window refuses both as not offered, never as an absent
+  service.
 - **Tasks** (`lib/src/app/block_starts.dart`): a machine's list is null until it was read, and null again while its
   connection is made anew; a lost connection keeps the last list. An order starts whole or not at all: rights and services are always named, and a part Start
   has no name for is refused. A refusal carries the machine's own name and parameters and means nothing was started;
