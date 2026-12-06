@@ -212,40 +212,46 @@ void main() {
     ], reason: 'only the read needed to find the project forge may run');
   });
 
-  // Harm: a write whose window closed during its read opens a dialog of that window anyway, or reads its context.
-  test('a write whose window closed between its read and its preparation is refused and prepares nothing', () async {
-    const repository = 'git@forge.example.org:acme/access.git';
-    final reading = Completer<Ran>();
-    var prepared = 0;
-    source.prepareForgeWrite = (address) async => prepared++;
-    answer = (_) => reading.future;
-    final done = source.apply(
-      const OrganizationWrite(
-        change: OrganizationChange.createProjectRepository,
-        input: {'address': repository, 'project': 'demo'},
-        person: 'alice',
-        base: 'base',
-        id: 'id',
-      ),
-    );
-    final outcome = expectLater(
-      done,
-      throwsA(
-        isA<OrganizationRefused>()
-            .having((refused) => refused.words, 'words', contains('closed'))
-            .having((refused) => refused.words, 'words', contains('nothing was written'))
-            .having((refused) => refused.answered, 'answered', isFalse),
-      ),
-    );
-    // The window goes while the read is out.
-    source.prepareForgeWrite = null;
-    reading.complete(says({..._org, 'address': repository}));
-    await outcome;
-    expect(prepared, 0);
-    expect(asked, [
-      ['org', '--json'],
-    ], reason: 'nothing but the read ran');
-  });
+  // Harm: a write whose window closed during its read opens a dialog of that window anyway, reads its context, or asks
+  // another window that stands in its place.
+  for (final other in [false, true]) {
+    test('a write whose window closed between its read and its preparation is refused and prepares nothing, '
+        'another window open: $other', () async {
+      const repository = 'git@forge.example.org:acme/access.git';
+      final reading = Completer<Ran>();
+      var prepared = 0;
+      var preparedByOther = 0;
+      source.prepareForgeWrite = (address) async => prepared++;
+      answer = (_) => reading.future;
+      final done = source.apply(
+        const OrganizationWrite(
+          change: OrganizationChange.createProjectRepository,
+          input: {'address': repository, 'project': 'demo'},
+          person: 'alice',
+          base: 'base',
+          id: 'id',
+        ),
+      );
+      final outcome = expectLater(
+        done,
+        throwsA(
+          isA<OrganizationRefused>()
+              .having((refused) => refused.words, 'words', contains('closed'))
+              .having((refused) => refused.words, 'words', contains('nothing was written'))
+              .having((refused) => refused.answered, 'answered', isFalse),
+        ),
+      );
+      // The window goes while the read is out; another may have put its own hook in its place.
+      source.prepareForgeWrite = other ? (address) async => preparedByOther++ : null;
+      reading.complete(says({..._org, 'address': repository}));
+      await outcome;
+      expect(prepared, 0);
+      expect(preparedByOther, 0);
+      expect(asked, [
+        ['org', '--json'],
+      ], reason: 'nothing but the read ran');
+    });
+  }
 
   group('reading', () {
     // Harm: a bad answer about who the Organization Admins are reads as the owners' rule, and widens rights.
