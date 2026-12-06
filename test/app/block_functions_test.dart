@@ -64,6 +64,8 @@ class _Vault extends FakeBackend {
 Project _project(String name, List<Map<String, dynamic>> repositories) =>
     Project.from({'name': name, 'repositories': repositories});
 
+const _key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKey key@block';
+
 void main() {
   late _Machine here;
   late _Machine there;
@@ -163,10 +165,36 @@ void main() {
     final notOffered = isA<BlockRefusal>()
         .having((refusal) => refusal.notOffered, 'notOffered', isTrue)
         .having((refusal) => refusal is BlockConnectRefused || refusal is BlockCertifyRefused, 'a failure', isFalse);
-    await expectLater(host.connect(machines.current.name, 'planner'), throwsA(notOffered));
+    await expectLater(host.connect(machines.current.name, 'demo', 'planner'), throwsA(notOffered));
     await expectLater(
-      host.certify(machines.current.name, 'demo', 'planner', 1, DateTime.utc(2026, 12, 7)),
+      host.certify(
+        machines.current.name,
+        'demo',
+        'planner',
+        const [_key],
+        DateTime.utc(2026, 12, 7),
+        BlockCertifyKind.service,
+      ),
       emitsError(notOffered),
+    );
+  });
+
+  // Harm: an order that cannot hold is told as a window that cannot certify, so the block never learns its own fault.
+  test('a certify order that cannot hold is wrong use, not not offered', () async {
+    await expectLater(
+      host.certify(
+        machines.current.name,
+        'demo',
+        'planner',
+        const [_key, _key],
+        DateTime.utc(2026, 12, 7),
+        BlockCertifyKind.service,
+      ),
+      emitsError(
+        isA<BlockCertifyRefused>()
+            .having((refusal) => refusal.failure, 'failure', BlockCertifyFailure.wrongUse)
+            .having((refusal) => refusal.notOffered, 'notOffered', isFalse),
+      ),
     );
   });
 

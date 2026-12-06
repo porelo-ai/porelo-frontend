@@ -21,6 +21,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- A building block's count no longer stands beside *Needs you*, where it read as something waiting on a page that said nothing waits. The block shows it on its own row, which says what it counts on pointing and to a screen reader, and leads where it counts.
+- A building block is told whether the window closes or a page is left, so its question can speak of closing. A panel it brings into *Needs you* names the project it is about.
+- A building block's `connect` names the project whose certifiers verify the service, and its `certify` hands the block's public keys with what they are for, the block's own or a service's one key, instead of a count. An order that cannot hold is refused as wrong use before anyone is asked.
 - The inventory written for a host's setup no longer names a host network.
 - A commit this window makes to a project's configuration is checked by the daemon of the machine the project is on (`VerifyCommitSignature`) before it is pushed, no longer by `ssh-keygen` on this computer. Where the daemon says another key signed it, that it is unsigned, that it cannot check, or has no such method, nothing is pushed and the sentence says which.
 - What a host lacks beside the agent is named by the need the machine gives: a credential for the service at its adapter and address, held by whom, as in "holds no credential for build at github https://github.com/, held by you". Two instances of one service are two entries. The forge and the vault entry's name are no longer read; an entry without a need is named by no name.

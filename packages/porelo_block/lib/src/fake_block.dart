@@ -21,9 +21,6 @@ class FakeBlock implements Block {
   ValueNotifier<List<BlockEntry>> entries(String? machine) =>
       _entries.putIfAbsent(machine, () => ValueNotifier(const []));
 
-  @override
-  final ValueNotifier<List<BlockBadge>> badges = ValueNotifier(const []);
-
   /// Draws a page; by default its place as text.
   Widget Function(BlockPlace place, BlockPageFrame frame) pages = (place, frame) => Text('page ${place.place}');
 
@@ -100,8 +97,14 @@ class FakeBlock implements Block {
   /// Answers the leave question.
   Future<bool> Function(BuildContext context) leaving = (context) async => true;
 
+  /// Whether each leave question was asked for the window closing, in order.
+  final closings = <bool>[];
+
   @override
-  Future<bool> mayLeave(BuildContext context) => leaving(context);
+  Future<bool> mayLeave(BuildContext context, {bool closing = false}) {
+    closings.add(closing);
+    return leaving(context);
+  }
 
   /// The projects it was told to forget, in order.
   final forgotten = <(String machine, String project)>[];
@@ -130,7 +133,6 @@ class FakeBlock implements Block {
     for (final each in _entries.values) {
       each.dispose();
     }
-    badges.dispose();
     panels.dispose();
     tasks.dispose();
     about.dispose();
@@ -147,6 +149,7 @@ class FakePanel implements BlockPanel {
     required this.title,
     required this.builder,
     this.urgency = BlockUrgency.waiting,
+    this.project,
     this.resolvedBuilder,
   });
 
@@ -160,6 +163,8 @@ class FakePanel implements BlockPanel {
   final BlockUrgency urgency;
   @override
   final String title;
+  @override
+  final String? project;
 
   /// Draws it.
   final WidgetBuilder builder;

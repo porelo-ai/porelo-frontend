@@ -53,8 +53,6 @@ class ShellRail extends StatefulWidget {
     this.work,
     required this.needing,
     this.blocks = const [],
-    this.badges = const [],
-    this.onBadge,
     required this.machines,
     required this.projects,
     this.forges,
@@ -112,12 +110,6 @@ class ShellRail extends StatefulWidget {
   /// The rows of the building blocks, drawn as they stand and never read.
   final List<RailBlock> blocks;
 
-  /// The building blocks' counts beside Needs you.
-  final List<(String block, BlockBadge badge)> badges;
-
-  /// Opens the place of a block's count.
-  final void Function(String block, BlockBadge badge)? onBadge;
-
   /// The width reserved for the tree.
   final double width;
 
@@ -150,6 +142,7 @@ class _TreeRow {
     this.selectedIcon,
     this.count,
     this.countKey,
+    this.countWords,
     this.alsoCount,
     this.alsoUnknown = const <String>[],
     this.badge = false,
@@ -169,6 +162,9 @@ class _TreeRow {
   final bool branch, badge;
   final IconData? icon, selectedIcon;
   final int? count;
+
+  /// What [count] counts, on pointing and for a screen reader; null where the number speaks for itself.
+  final String? countWords;
 
   /// A second count of another kind, shown beside [count] as `+n` and only above zero.
   final int? alsoCount;
@@ -304,6 +300,7 @@ class _ShellRailState extends State<ShellRail> {
         count: entry.count,
         // An unknown count is none, never 0 and never a mark that one is coming.
         countKey: entry.count == null ? null : 'rail-count ${place.key}',
+        countWords: entry.count == null ? null : entry.countWords,
         words: entry.badge,
         parentId: above?.id,
       );
@@ -475,6 +472,8 @@ class _ShellRailState extends State<ShellRail> {
             ? 'Not read: a machine is not answering or its list has not been read'
             : row.badge
             ? '$value need you'
+            : row.countWords != null
+            ? row.countWords!
             : row.place.section == Section.work
             ? '${widget.running ?? '?'} running'
             : alsoWords.isNotEmpty
@@ -509,11 +508,14 @@ class _ShellRailState extends State<ShellRail> {
         selected: chosen,
         focused: _focused && _cursor == index,
         expanded: row.branch ? open : null,
-        label: row.state == null
-            ? row.depth == 1 && row.place.machine != null
-                  ? '${row.label}, Connected'
-                  : row.label
-            : '${row.label}, ${row.state}',
+        label: [
+          row.state == null
+              ? row.depth == 1 && row.place.machine != null
+                    ? '${row.label}, Connected'
+                    : row.label
+              : '${row.label}, ${row.state}',
+          ?row.countWords,
+        ].join(', '),
         child: Material(
           color: chosen ? theme.colorScheme.secondaryContainer : Colors.transparent,
           child: InkWell(
@@ -586,17 +588,6 @@ class _ShellRailState extends State<ShellRail> {
                       padding: const EdgeInsets.only(left: Space.tight),
                       child: Text(words, style: theme.textTheme.labelSmall),
                     ),
-                  if (row.place.section == Section.attention) ...[
-                    for (final (block, badge) in widget.badges)
-                      Padding(
-                        padding: const EdgeInsets.only(left: Space.tight),
-                        child: _BlockCount(
-                          badge,
-                          key: Key('rail-badge $block ${badge.place.place}'),
-                          onPressed: () => widget.onBadge?.call(block, badge),
-                        ),
-                      ),
-                  ],
                   if (row.branch)
                     ExcludeFocus(
                       child: IconButton(
@@ -649,42 +640,5 @@ class _ShellRailState extends State<ShellRail> {
   void dispose() {
     _focus.dispose();
     super.dispose();
-  }
-}
-
-/// A building block's count beside Needs you's badge; pressing it opens the block's place.
-class _BlockCount extends StatelessWidget {
-  const _BlockCount(this.badge, {required this.onPressed, super.key});
-
-  final BlockBadge badge;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final colours = Theme.of(context).colorScheme;
-    return Tooltip(
-      message: badge.words,
-      child: Semantics(
-        button: true,
-        label: badge.words,
-        excludeSemantics: true,
-        child: InkWell(
-          customBorder: const StadiumBorder(),
-          onTap: onPressed,
-          child: Container(
-            constraints: const BoxConstraints(minWidth: Sizes.touchTarget, minHeight: Sizes.touchTarget),
-            alignment: Alignment.center,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: Space.small, vertical: Space.tight),
-              decoration: ShapeDecoration(shape: const StadiumBorder(), color: colours.tertiaryContainer),
-              child: Text(
-                badge.count > 999 ? '999+' : '${badge.count}',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colours.onTertiaryContainer),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }

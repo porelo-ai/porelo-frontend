@@ -73,7 +73,7 @@ void main() {
       final host = FakeBlockHost();
       addTearDown(host.dispose);
       await expectLater(
-        host.connect('box', 'planner'),
+        host.connect('box', 'acme', 'planner'),
         throwsA(
           isA<BlockRefusal>()
               .having((each) => each.notOffered, 'notOffered', isTrue)
@@ -84,25 +84,25 @@ void main() {
 
     test('the fake answers the connection it was given', () async {
       final host = FakeBlockHost()
-        ..connecting = (machine, service) async =>
+        ..connecting = (machine, project, service) async =>
             BlockConnection(machine: machine, service: service, address: '/run/x.sock', proven: 'opaque principal');
       addTearDown(host.dispose);
-      final connection = await host.connect('box', 'planner');
+      final connection = await host.connect('box', 'acme', 'planner');
       expect(
         (connection.machine, connection.service, connection.address, connection.proven),
         ('box', 'planner', '/run/x.sock', 'opaque principal'),
       );
-      expect(host.connected, [('box', 'planner')]);
+      expect(host.connected, [('box', 'acme', 'planner')]);
     });
 
     for (final failure in BlockConnectFailure.values) {
       test('the fake answers ${failure.name}', () async {
         final host = FakeBlockHost()
-          ..connecting = (machine, service) async =>
+          ..connecting = (machine, project, service) async =>
               throw BlockConnectRefused.fromMachine(failure.name, 'said by the machine');
         addTearDown(host.dispose);
         await expectLater(
-          host.connect('box', 'planner'),
+          host.connect('box', 'acme', 'planner'),
           throwsA(
             isA<BlockConnectRefused>()
                 .having((each) => each.failure, 'failure', failure)
@@ -123,43 +123,52 @@ void main() {
 
   group('certify', () {
     final until = DateTime.utc(2026, 12, 7);
+    const one = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOne one@block';
+    const two = 'ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAITwo=';
 
     test('a window without it says not offered, in its stream', () async {
       final host = FakeBlockHost();
       addTearDown(host.dispose);
       await expectLater(
-        host.certify('box', 'acme', 'planner', 2, until),
+        host.certify('box', 'acme', 'planner', const [one, two], until, BlockCertifyKind.block),
         emitsError(isA<BlockRefusal>().having((each) => each.notOffered, 'notOffered', isTrue)),
       );
     });
 
     test('the fake tells the asking, each key and the certificates', () async {
       final host = FakeBlockHost()
-        ..certifying = (machine, project, purpose, count, until) => Stream.fromIterable([
+        ..certifying = (machine, project, purpose, keys, until, kind) => Stream.fromIterable([
           const BlockCertifyAsking(),
-          for (var done = 1; done <= count; done++) BlockCertifyProgress(done: done, count: count),
-          BlockCertified(certificates: ['one', 'two'], principal: 'opaque', validBefore: until),
+          for (var done = 1; done <= keys.length; done++) BlockCertifyProgress(done: done, count: keys.length),
+          BlockCertified(
+            certificates: [for (final key in keys) 'cert of $key'],
+            principal: 'opaque',
+            validBefore: until,
+          ),
         ]);
       addTearDown(host.dispose);
-      final asked = host.certify('box', 'acme', 'planner', 2, until);
+      final asked = host.certify('box', 'acme', 'planner', const [one, two], until, BlockCertifyKind.block);
       expect(host.certified, hasLength(1), reason: 'recorded when asked, before it is listened to');
       final events = await asked.toList();
       expect(events.first, isA<BlockCertifyAsking>());
       expect(events.whereType<BlockCertifyProgress>().map((each) => each.done), [1, 2]);
       final certified = events.last as BlockCertified;
-      expect(certified.certificates, ['one', 'two']);
+      expect(certified.certificates, ['cert of $one', 'cert of $two'], reason: "in the keys' order, one each");
       expect((certified.principal, certified.validBefore), ('opaque', until));
-      expect(host.certified, [('box', 'acme', 'planner', 2, until)]);
+      expect(host.certified.single.$1, 'box');
+      expect(host.certified.single.$2, 'acme');
+      expect(host.certified.single.$4, [one, two]);
+      expect(host.certified.single.$6, BlockCertifyKind.block);
     });
 
     for (final failure in BlockCertifyFailure.values) {
       test('the fake answers ${failure.name}', () async {
         final host = FakeBlockHost()
-          ..certifying = (machine, project, purpose, count, until) =>
+          ..certifying = (machine, project, purpose, keys, until, kind) =>
               Stream.error(BlockCertifyRefused.fromMachine(failure.name, 'said by the machine'));
         addTearDown(host.dispose);
         await expectLater(
-          host.certify('box', 'acme', 'planner', 1, until),
+          host.certify('box', 'acme', 'planner', const [one], until, BlockCertifyKind.service),
           emitsError(
             isA<BlockCertifyRefused>()
                 .having((each) => each.failure, 'failure', failure)
@@ -168,6 +177,39 @@ void main() {
         );
       });
     }
+
+    // Harm: an order that cannot hold reaches the person or the machine, or a service is signed for keys not its own.
+    for (final (name, keys, kind) in [
+      ('a service with two keys', const [one, two], BlockCertifyKind.service),
+      ('no keys', const <String>[], BlockCertifyKind.block),
+      ('a private key line', const ['-----BEGIN OPENSSH PRIVATE KEY-----'], BlockCertifyKind.block),
+      ('a key of two lines', const ['$one\nssh-ed25519 AAAA'], BlockCertifyKind.block),
+    ]) {
+      test('$name is wrong use, refused before anyone is asked', () async {
+        var asked = 0;
+        final host = FakeBlockHost()
+          ..certifying = (machine, project, purpose, keys, until, kind) {
+            asked++;
+            return const Stream.empty();
+          };
+        addTearDown(host.dispose);
+        await expectLater(
+          host.certify('box', 'acme', 'planner', keys, until, kind),
+          emitsError(
+            isA<BlockCertifyRefused>()
+                .having((each) => each.failure, 'failure', BlockCertifyFailure.wrongUse)
+                .having((each) => each.byMachine, 'byMachine', isFalse),
+          ),
+        );
+        expect(asked, 0);
+        expect(host.certified, isEmpty);
+      });
+    }
+
+    test('a service with its one key and keys of a block pass the order check', () {
+      expect(BlockCertifyOrder.check(const [one], BlockCertifyKind.service), isNull);
+      expect(BlockCertifyOrder.check(const [one, two], BlockCertifyKind.block), isNull);
+    });
 
     test("a word the window does not know is declined, in the machine's words", () {
       final refusal = BlockCertifyRefused.fromMachine('vaultShut', 'the vault is shut');

@@ -137,36 +137,51 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
   Future<BlockAgents> agents(String machine) async => _offered(listing, 'agents')(machine);
 
   /// Answers a connect; null where this window does not offer it.
-  Future<BlockConnection> Function(String machine, String service)? connecting;
+  Future<BlockConnection> Function(String machine, String project, String service)? connecting;
 
-  /// The connects asked, each by its machine and service.
-  final connected = <(String, String)>[];
+  /// The connects asked, each by its machine, project and service.
+  final connected = <(String, String, String)>[];
 
   @override
-  Future<BlockConnection> connect(String machine, String service) async {
+  Future<BlockConnection> connect(String machine, String project, String service) async {
     final connect = _offered(connecting, 'connect');
-    connected.add((machine, service));
-    return connect(machine, service);
+    connected.add((machine, project, service));
+    return connect(machine, project, service);
   }
 
-  /// Answers a certify; null where this window does not offer it.
-  Stream<BlockCertifyEvent> Function(String machine, String project, String purpose, int count, DateTime until)?
+  /// Answers a certify that passed [BlockCertifyOrder.check]; null where this window does not offer it.
+  Stream<BlockCertifyEvent> Function(
+    String machine,
+    String project,
+    String purpose,
+    List<String> publicKeys,
+    DateTime until,
+    BlockCertifyKind kind,
+  )?
   certifying;
 
-  /// The certifies asked, each by what it named.
-  final certified = <(String, String, String, int, DateTime)>[];
+  /// The certifies asked that passed the order check, each by what it named.
+  final certified = <(String, String, String, List<String>, DateTime, BlockCertifyKind)>[];
 
   @override
-  Stream<BlockCertifyEvent> certify(String machine, String project, String purpose, int count, DateTime until) {
-    final Stream<BlockCertifyEvent> Function(String, String, String, int, DateTime) certify;
+  Stream<BlockCertifyEvent> certify(
+    String machine,
+    String project,
+    String purpose,
+    List<String> publicKeys,
+    DateTime until,
+    BlockCertifyKind kind,
+  ) {
+    if (BlockCertifyOrder.check(publicKeys, kind) case final wrong?) return Stream.error(wrong);
+    final Stream<BlockCertifyEvent> Function(String, String, String, List<String>, DateTime, BlockCertifyKind) certify;
     try {
       certify = _offered(certifying, 'certify');
     } on BlockRefusal catch (refusal) {
       return Stream.error(refusal);
     }
     // Recorded when asked, as a connect is, whether or not its stream is listened to.
-    certified.add((machine, project, purpose, count, until));
-    return certify(machine, project, purpose, count, until);
+    certified.add((machine, project, purpose, List.unmodifiable(publicKeys), until, kind));
+    return certify(machine, project, purpose, publicKeys, until, kind);
   }
 
   /// Unlocks the vaults.

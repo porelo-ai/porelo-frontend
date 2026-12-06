@@ -516,7 +516,9 @@ interfaces, plain types and stand-ins;
 `lib/src/blocks.dart` is the one place that names a block.
 
 - **Rows** stand at the rail's top or under a machine, as the block is asked for a machine or for none. The window
-  draws them; a count not known is none, never 0.
+  draws them; a count not known is none, never 0. A count says what it counts on pointing and to a screen reader, in
+  the block's words. A block places nothing beside *Needs you*: a number there is the window's own count of the rows
+  that page lists.
 - **A place** is the block's id, a machine or none, and a text the window keeps over a restart and never reads. A place
   of a block this window lacks, or of a machine no longer listed, is dropped at the start.
 - **Containment**: each page is an element of its own (`lib/src/ui/block_element.dart`). A build error shows one line
@@ -544,10 +546,18 @@ interfaces, plain types and stand-ins;
   at most 4 MiB, and its write ends once it is on disk.
 - **A service and certified keys** are named in `porelo_block` before the window offers them. `connect` answers where
   this computer reaches a service of a machine and whom the service proved to be. `certify` tells the person's
-  certifying of a block's keys step by step and ends with the certificates. Each has its typed failures, and a word the
-  window does not know is read as refused or declined, in the machine's words. A principal is the machine's opaque
-  text, never parsed. No machine answers either yet, so the window refuses both as not offered, never as an absent
-  service.
+  certifying of a block's keys step by step and ends with the certificates. `connect` names the project whose
+  certifiers verify the service. `certify` names the project, a kind (the block's own keys, or a service's one key
+  whose purpose is the service's word) and hands public keys only, OpenSSH lines; the private keys never leave the
+  block, and the certificates come back in the keys' order, one each. An order that cannot hold (no keys, a service
+  with other than one key, a line that is no OpenSSH public key) is refused as wrong use before anyone is asked and
+  before the machine is reached. Where a window offers certify, the person's request names what is certified: for a
+  service, its word and the project with the key's fingerprint; for a block, the purpose and the number of keys. Each
+  has its typed failures, and a word the window does not know is read as refused or declined, in the machine's words.
+  A principal is the machine's opaque text, never parsed. No machine answers either yet, so the window refuses both as
+  not offered, never as an absent service.
+- **Leaving and closing**: a block is asked whether its page may be left, and told whether the window closes or the
+  person goes to another page, so its question speaks of closing or of leaving.
 - **Tasks** (`lib/src/app/block_starts.dart`): a machine's list is null until it was read, and null again while its
   connection is made anew; a lost connection keeps the last list. An order starts whole or not at all: rights and services are always named, and a part Start
   has no name for is refused. A refusal carries the machine's own name and parameters and means nothing was started;

@@ -194,7 +194,7 @@ class BlockCertifyProgress extends BlockCertifyEvent {
   /// Certified so far.
   final int done;
 
-  /// Asked for.
+  /// Asked for: the number of public keys handed.
   final int count;
 }
 
@@ -203,7 +203,7 @@ class BlockCertified extends BlockCertifyEvent {
   /// Takes every field.
   const BlockCertified({required this.certificates, required this.principal, required this.validBefore});
 
-  /// The certificates, one OpenSSH certificate line each.
+  /// The certificates, one OpenSSH certificate line each, in the order of the public keys handed.
   final List<String> certificates;
 
   /// Whom they name, as the machine gives it: never parsed by a block.
@@ -226,6 +226,38 @@ enum BlockCertifyFailure {
 
   /// The time asked for lies beyond what may be given.
   tooLong,
+
+  /// The order cannot hold: no keys, a service with other than one key, or a line that is no OpenSSH public key. The
+  /// window refuses it before anyone is asked and before the machine is reached.
+  wrongUse,
+}
+
+/// What a certify is for.
+enum BlockCertifyKind {
+  /// The block's own keys, for a purpose of its own.
+  block,
+
+  /// A service's one key, its purpose the service's word.
+  service,
+}
+
+/// The check of a certify order that every window applies before it asks anyone.
+abstract final class BlockCertifyOrder {
+  // A key type of OpenSSH's, its base64 body, and an optional comment, on one line.
+  static final _publicKey = RegExp(r'^(ssh|ecdsa)-[A-Za-z0-9@.-]+ [A-Za-z0-9+/]+={0,2}( [^\n\r]*)?$');
+
+  /// Why an order of [publicKeys] for [kind] cannot hold, or null where it can.
+  static BlockCertifyRefused? check(List<String> publicKeys, BlockCertifyKind kind) {
+    if (publicKeys.isEmpty) return _wrong('No key was given to certify.');
+    if (kind == BlockCertifyKind.service && publicKeys.length != 1) {
+      return _wrong('A service is certified with exactly one key, not ${publicKeys.length}.');
+    }
+    if (!publicKeys.every(_publicKey.hasMatch)) return _wrong('A key given to certify is no OpenSSH public key line.');
+    return null;
+  }
+
+  static BlockCertifyRefused _wrong(String words) =>
+      BlockCertifyRefused(BlockCertifyFailure.wrongUse, 'wrongUse', words);
 }
 
 /// A certify that ended without certificates, with why. A window without certify answers a plain [BlockRefusal] whose
@@ -412,6 +444,7 @@ class BlockEntry {
     required this.icon,
     this.parent,
     this.count,
+    this.countWords,
     this.badge,
     this.startsOpen = false,
   });
@@ -433,6 +466,9 @@ class BlockEntry {
 
   /// The number beside it, or null where it is unknown or there is none; never 0 for unknown.
   final int? count;
+
+  /// What [count] counts, said to a person who cannot see it or points at it; null where the number speaks for itself.
+  final String? countWords;
 
   /// A short word beside it, or null for none.
   final String? badge;
@@ -515,6 +551,9 @@ abstract interface class BlockPanel {
   /// How much it may interrupt.
   BlockUrgency get urgency;
 
+  /// The project on [machine] it is about, or null where it is about none; the person mutes notices by project.
+  String? get project;
+
   /// Its title, one line.
   String get title;
 
@@ -560,22 +599,6 @@ class BlockTaskFacts {
 
   /// Whether the task writes code that is pushed, or null where the block does not know.
   final bool? mayPush;
-}
-
-/// A count of a block beside the window's *Needs you* row.
-@immutable
-class BlockBadge {
-  /// Takes the count, what it counts, and where a press leads.
-  const BlockBadge({required this.count, required this.words, required this.place});
-
-  /// The count.
-  final int count;
-
-  /// What it counts, for a person who cannot see it or points at it.
-  final String words;
-
-  /// Where a press leads.
-  final BlockPlace place;
 }
 
 /// What became of a level the person chose.

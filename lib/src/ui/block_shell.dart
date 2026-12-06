@@ -34,10 +34,8 @@ class BlockShell {
 
   /// What the rail is drawn anew for.
   Listenable get railChanges => Listenable.merge([
-    for (final block in _blocks.all) ...[
-      _blocks.listen(block, 'badges', () => block.badges),
+    for (final block in _blocks.all)
       for (final machine in _places) _blocks.listen(block, 'entries', () => block.entries(machine)),
-    ],
   ]);
 
   /// The rows of each block.
@@ -66,6 +64,11 @@ class BlockShell {
             icon: entry.icon,
             parent: entry.parent,
             count: entry.count,
+            // Words for a count that is not there would be said of nothing.
+            countWords: switch ((entry.count, entry.countWords)) {
+              (_?, final words?) => _blocks.text(block, 'what a count counts', words),
+              _ => null,
+            },
             startsOpen: entry.startsOpen,
             badge: switch (entry.badge) {
               final badge? => _blocks.text(block, 'a badge', badge, most: 20),
@@ -114,18 +117,6 @@ class BlockShell {
     }
     return null;
   }
-
-  /// The counts beside Needs you.
-  List<(String, BlockBadge)> get badges => [
-    for (final block in _blocks.all)
-      for (final badge in _blocks.atMost(
-        block,
-        'badges',
-        _blocks.read(block, 'badges', const <BlockBadge>[], () => block.badges),
-        3,
-      ))
-        (block.id, badge),
-  ];
 
   /// The title of [place], the block's name where it gives none.
   String title(ShellPlace place) {
@@ -260,8 +251,8 @@ class BlockShell {
     return block == null || !_asks(block) ? true : await _mayLeave(context, block);
   }
 
-  Future<bool?> _mayLeave(BuildContext context, Block block) =>
-      _blocks.askLater<bool?>(block, 'mayLeave', null, () => block.mayLeave(context));
+  Future<bool?> _mayLeave(BuildContext context, Block block, {bool closing = false}) =>
+      _blocks.askLater<bool?>(block, 'mayLeave', null, () => block.mayLeave(context, closing: closing));
 
   /// Whether every block agrees that the window closes; null where one failed to say and none refused.
   Future<bool?> mayClose(BuildContext context) async {
@@ -269,7 +260,7 @@ class BlockShell {
     for (final block in _blocks.all) {
       if (!_asks(block)) continue;
       if (!context.mounted) return false;
-      switch (await _mayLeave(context, block)) {
+      switch (await _mayLeave(context, block, closing: true)) {
         case false:
           return false;
         case null:

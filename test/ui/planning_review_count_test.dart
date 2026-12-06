@@ -48,14 +48,18 @@ Map<String, dynamic> _board({required int review}) => {
 };
 
 void main() {
+  // The count on the planning block's top row, not that of Open work under it.
   final count = find.byWidgetPredicate(
     (widget) =>
-        widget.key is ValueKey<String> && (widget.key! as ValueKey<String>).value.startsWith('rail-badge planning '),
+        widget is Text &&
+        widget.key is ValueKey<String> &&
+        (widget.key! as ValueKey<String>).value.startsWith('rail-count block planning - ') &&
+        !(widget.key! as ValueKey<String>).value.contains('openWork'),
   );
 
-  // Harm: the stories waiting for the person's review are seen only on the board, or a project the planner serves is
-  // left out of the count beside Needs you.
-  testWidgets("the planner's stories in review are counted beside Needs you over every project", (tester) async {
+  // Harm: the stories waiting for the person's review are seen only on the board, a project the planner serves is left
+  // out of the count, or the count stands beside Needs you over a page that says nothing waits.
+  testWidgets("the planner's stories in review are counted on its own row over every project", (tester) async {
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
       Project.from({'name': 'checkout'}),
@@ -66,7 +70,9 @@ void main() {
     await World.startApp(tester);
     await World.settle(tester);
 
-    expect(find.descendant(of: count, matching: find.text('5')), findsOneWidget);
+    expect(tester.widget<Text>(count).data, '5');
+    expect(find.descendant(of: find.byKey(const ValueKey('rail attention')), matching: find.text('5')), findsNothing);
+    expect(find.byTooltip('5 stories wait for your review'), findsOneWidget);
 
     await tester.tap(count);
     await World.settle(tester);
@@ -86,7 +92,7 @@ void main() {
     await World.startApp(tester);
     await World.settle(tester);
 
-    expect(find.descendant(of: count, matching: find.text('3')), findsOneWidget);
+    expect(tester.widget<Text>(count).data, '3');
     await tester.tap(count);
     await World.settle(tester);
     expect(World.planningPlace.project, 'billing');

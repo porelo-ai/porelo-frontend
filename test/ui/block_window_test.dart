@@ -199,6 +199,25 @@ void main() {
       expect(World.shell.place.block, 'two');
     });
 
+    // Harm: closing the window asks in the words for leaving a page, so the person does not know the window goes.
+    testWidgets('a block is told whether the window closes or a page is left', (tester) async {
+      await start(tester, second: 'two');
+      await tester.tap(row('one', null, 'first'));
+      await World.settle(tester);
+      block
+        ..asksToLeave = true
+        ..leaving = (_) async => false;
+      await tester.ensureVisible(row('two', null, 'second'));
+      await World.settle(tester);
+      await tester.tap(row('two', null, 'second'));
+      await World.settle(tester);
+      expect(block.closings, [false]);
+      final exit = tester.binding.handleRequestAppExit();
+      await World.settle(tester);
+      expect(await exit, AppExitResponse.cancel);
+      expect(block.closings, [false, true]);
+    });
+
     // Harm: one block that never answers keeps the window open for ever.
     testWidgets('a block that never answers can be closed over, asked plainly', (tester) async {
       await start(tester);
@@ -332,6 +351,30 @@ void main() {
     World.shell.close();
     await World.settle(tester);
     expect(find.text('counted 1'), findsOneWidget);
+  });
+
+  // Harm: a block's number beside Needs you reads as things waiting on a Needs you page that says nothing waits.
+  testWidgets('a block counts on its own row with its words, and nothing of it stands beside Needs you', (
+    tester,
+  ) async {
+    await start(tester);
+    block.entries(null).value = const [
+      BlockEntry(
+        id: 'first',
+        place: 'first',
+        label: 'First row',
+        icon: Icons.extension,
+        count: 2,
+        countWords: '2 wait',
+      ),
+    ];
+    await World.settle(tester);
+    expect(find.descendant(of: find.byKey(const ValueKey('rail attention')), matching: find.text('2')), findsNothing);
+    expect(find.descendant(of: row('one', null, 'first'), matching: find.byTooltip('2 wait')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^First row, 2 wait')), findsOneWidget);
+    await tester.tap(find.byTooltip('2 wait'));
+    await World.settle(tester);
+    expect(host.place, const BlockPlace(place: 'first'));
   });
 
   testWidgets('a block says its lines in About, its logs in the finder and its level', (tester) async {

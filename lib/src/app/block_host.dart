@@ -356,11 +356,20 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
 
   /// Not offered yet: no machine says where a service of its listens, so nothing is connected and nothing is said absent.
   @override
-  Future<BlockConnection> connect(String machine, String service) async => _notOffered('connecting to $service');
+  Future<BlockConnection> connect(String machine, String project, String service) async =>
+      _notOffered('connecting to $service');
 
-  /// Not offered yet: no machine certifies a block's keys.
+  /// Not offered yet: no machine certifies a block's keys. An order that cannot hold is refused as such first.
   @override
-  Stream<BlockCertifyEvent> certify(String machine, String project, String purpose, int count, DateTime until) async* {
+  Stream<BlockCertifyEvent> certify(
+    String machine,
+    String project,
+    String purpose,
+    List<String> publicKeys,
+    DateTime until,
+    BlockCertifyKind kind,
+  ) async* {
+    if (BlockCertifyOrder.check(publicKeys, kind) case final wrong?) throw wrong;
     _notOffered('certifying keys for $purpose');
   }
 

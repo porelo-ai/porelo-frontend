@@ -17,9 +17,6 @@ abstract interface class Block {
   /// The rows under [machine], or at the rail's top for null; none where it has nothing.
   ValueListenable<List<BlockEntry>> entries(String? machine);
 
-  /// Its counts beside Needs you.
-  ValueListenable<List<BlockBadge>> get badges;
-
   /// Draws the page at [place]. A text it does not know opens its first page.
   Widget page(BlockPlace place, BlockPageFrame frame);
 
@@ -59,8 +56,9 @@ abstract interface class Block {
   /// Takes the level the person chose for the window's log; answers the level that holds, or why not.
   Future<BlockLevelAnswer> level(BlockLogLevel level);
 
-  /// Whether the person may leave its page, asking them where something is not saved.
-  Future<bool> mayLeave(BuildContext context);
+  /// Whether the person may leave its page, asking them where something is not saved; [closing] when the window closes,
+  /// so the question speaks of closing, false when the person goes to another page.
+  Future<bool> mayLeave(BuildContext context, {bool closing = false});
 
   /// Whether [mayLeave] would ask.
   bool get asksToLeave;

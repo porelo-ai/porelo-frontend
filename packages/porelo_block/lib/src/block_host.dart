@@ -92,16 +92,27 @@ abstract interface class BlockHost implements Listenable {
     required bool Function() canCancel,
   });
 
-  /// Connects to [service] of [machine], a word such as `planner` passed to the machine untouched. Throws a
-  /// [BlockConnectRefused] where the machine refused, and a [BlockRefusal] whose [BlockRefusal.notOffered] is true
-  /// where this window cannot connect at all.
-  Future<BlockConnection> connect(String machine, String service);
+  /// Connects to [service] of [project] on [machine], a word such as `planner` passed to the machine untouched; the
+  /// project's certifiers verify the service. Throws a [BlockConnectRefused] where the machine refused, a service not
+  /// [project]'s among it, and a [BlockRefusal] whose [BlockRefusal.notOffered] is true where this window cannot
+  /// connect at all.
+  Future<BlockConnection> connect(String machine, String project, String service);
 
-  /// Has the person certify [count] keys for [purpose], a namespace word such as `planner`, in [project] of [machine],
-  /// valid until [until] at the latest; tells each step and ends with [BlockCertified]. Ends with a
-  /// [BlockCertifyRefused] where it was refused, and with a [BlockRefusal] whose [BlockRefusal.notOffered] is true
-  /// where this window cannot certify at all.
-  Stream<BlockCertifyEvent> certify(String machine, String project, String purpose, int count, DateTime until);
+  /// Has the person certify [publicKeys], OpenSSH public key lines the block made, for [purpose] in [project] of
+  /// [machine], valid until [until] at the latest; the private keys never leave the block. For
+  /// [BlockCertifyKind.service], [purpose] is the service's word and [publicKeys] holds its one key. Tells each step
+  /// and ends with [BlockCertified], its certificates in the order of [publicKeys]. Ends with a [BlockCertifyRefused]
+  /// where it was refused, [BlockCertifyFailure.wrongUse] before anyone is asked where [BlockCertifyOrder.check]
+  /// refuses the order, and with a [BlockRefusal] whose [BlockRefusal.notOffered] is true where this window cannot
+  /// certify at all.
+  Stream<BlockCertifyEvent> certify(
+    String machine,
+    String project,
+    String purpose,
+    List<String> publicKeys,
+    DateTime until,
+    BlockCertifyKind kind,
+  );
 
   /// The factors [machine] stretches the window's waits by.
   BlockLimits limits(String machine);

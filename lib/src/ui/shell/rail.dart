@@ -157,8 +157,6 @@ class RailPanel extends StatelessWidget {
         work: attention.workCount,
         needing: attention.needingCount,
         blocks: blocks?.rows ?? const [],
-        badges: blocks?.badges ?? const [],
-        onBadge: (block, badge) => onPlace(ShellPlace(Section.block, block: block, blockPlace: badge.place), false),
         machines:
             rows.preparations.length +
             listedMachines(services.machines)

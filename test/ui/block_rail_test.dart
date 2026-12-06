@@ -15,8 +15,6 @@ void main() {
     WidgetTester tester, {
     required List<RailBlock> blocks,
     Set<String> folded = const {'machines'},
-    List<(String, BlockBadge)> badges = const [],
-    void Function(String, BlockBadge)? onBadge,
     void Function(ShellPlace, bool)? onPlace,
     double width = 1280,
   }) async {
@@ -33,8 +31,6 @@ void main() {
             foldedOpen: folded,
             onPlace: onPlace,
             blocks: blocks,
-            badges: badges,
-            onBadge: onBadge,
             machineEntries: const [(machine: _machine, state: null)],
             running: 0,
             work: 0,
@@ -113,32 +109,38 @@ void main() {
     expect(find.text('Fine'), findsOneWidget);
   });
 
-  testWidgets('a count beside Needs you leads to its place, and nothing is clipped at 390 wide', (tester) async {
-    final pressed = <String>[];
+  // Harm: a number on a block's row says nothing of what it counts to a person who cannot see it or points at it.
+  testWidgets('a count on a row says what it counts and leads to its place, nothing clipped at 390 wide', (
+    tester,
+  ) async {
+    final chosen = <ShellPlace>[];
     await show(
       tester,
       blocks: [
         (
           block: 'b',
           machine: null,
-          entries: [_entry('top', 'A row with a rather long label', count: 12, badge: 'new')],
+          entries: const [
+            BlockEntry(
+              id: 'top',
+              place: 'review',
+              label: 'A row with a rather long label',
+              icon: Icons.extension,
+              count: 3,
+              countWords: '3 wait',
+              badge: 'new',
+            ),
+            BlockEntry(id: 'none', place: 'none', label: 'No count', icon: Icons.extension, countWords: 'unsaid'),
+          ],
         ),
       ],
-      badges: [
-        (
-          'b',
-          const BlockBadge(
-            count: 3,
-            words: '3 wait',
-            place: BlockPlace(place: 'review'),
-          ),
-        ),
-      ],
-      onBadge: (block, badge) => pressed.add('$block ${badge.place.place}'),
+      onPlace: (place, _) => chosen.add(place),
       width: 390,
     );
+    expect(find.bySemanticsLabel(RegExp('^A row with a rather long label, 3 wait')), findsOneWidget);
+    expect(find.byTooltip('unsaid'), findsNothing, reason: 'words for a count that is not there are said of nothing');
     await tester.tap(find.byTooltip('3 wait'));
-    expect(pressed, ['b review']);
+    expect(chosen.map((each) => each.blockPlace?.place), ['review']);
     expect(tester.takeException(), isNull);
   });
 
