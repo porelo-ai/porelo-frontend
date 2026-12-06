@@ -1401,8 +1401,8 @@ echo "walk: the window walks $project from step $from, at most $budget minutes"
 status=0
 # The planner fetches the project's https repositories with git, as a person's own login would: a git configuration of
 # the run's own names porelo's credential helper for the organization, which answers from the run's vault, so the token
-# is in no file and on no command line. The planner passes git no other GIT_ variable than this one.
-on_vm "set -e; umask 077; printf '[credential \"https://github.com/%s\"]\\n\\thelper = \"!porelo vault credential --entry central-forge\"\\n[user]\\n\\tname = %s\\n\\temail = %s@users.noreply.github.com\\n' '$org' '$login' '$login' >~/$run/gitconfig
+# is in no file and on no command line. The helper finds the token by what git needs, so git sends the path too. The planner passes git no other GIT_ variable than this one.
+on_vm "set -e; umask 077; printf '[credential \"https://github.com/%s\"]\\n\\thelper = \"!porelo vault credential --for https://github.com/%s\"\\n\\tuseHttpPath = true\\n[user]\\n\\tname = %s\\n\\temail = %s@users.noreply.github.com\\n' '$org' '$org' '$login' '$login' >~/$run/gitconfig
     ${in_vault}GIT_CONFIG_GLOBAL=\$HOME/$run/gitconfig GIT_TERMINAL_PROMPT=0 git -c credential.interactive=never \
         ls-remote https://github.com/$org/$porelo_project HEAD >/dev/null" </dev/null || {
     echo "walk: git on $vm cannot read https://github.com/$org/$porelo_project through the run's vault" >&2
@@ -1418,7 +1418,7 @@ steps_before=$(on_vm "cat ~/$run/steps.txt 2>/dev/null | wc -l" </dev/null) && [
 # environment alone: never on a command line, never in a file.
 forwarding=''
 [ "$test" != forwarding_to_a_branch ] || forwarding="export PORELO_FORGE_TOKEN PORELO_FORGE_TOKEN_FORGE=github.com
-    PORELO_FORGE_TOKEN=\$(printf 'protocol=https\\nhost=github.com\\n\\n' | ${in_vault}porelo vault credential --entry central-forge get | sed -n 's/^password=//p')
+    PORELO_FORGE_TOKEN=\$(printf 'protocol=https\\nhost=github.com\\npath=$org/${issue_repos[0]}\\n\\n' | ${in_vault}porelo vault credential --for https://github.com/$org get | sed -n 's/^password=//p')
     [ -n \"\$PORELO_FORGE_TOKEN\" ] || { echo 'walk: the run vault gave no forge token' >&2; exit 1; }
     export PORELO_FORWARD_URL='https://github.com/$org/${issue_repos[0]}' PORELO_FORWARD_REPOSITORY='${issue_repos[0]}'
     export PORELO_FORWARD_EXISTING='walk-$name-existing' PORELO_FORWARD_TYPED='walk-$name-typed'
