@@ -449,8 +449,7 @@ class ShellWiring {
       open: open,
     );
     _keepTheToolsGiven();
-    machines.resumeAutomaticRetries();
-    _undo.add(machines.pauseAutomaticRetries);
+    _undo.add(machines.holdAutomaticRetries());
     shell.initializeNavigation(machines.current);
     _listen(shell, watch.followTreeTool);
     _hook(beforeNavigation, () => shell.beforeNavigation, (to) => shell.beforeNavigation = to);

@@ -144,6 +144,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A window closed while another runs no longer stops that window's automatic reconnects.
 - An opened Work row whose task has no terminal open says so once, not twice.
 - A rental's own waits follow the limits line given to porelo-host: how long it waits for the server and for ssh by the machines factor, how often it asks by the polling factor, and the Scaleway key check by the services factor.
 - A saved machine list of a version this window does not know (`machinesVersion` other than 1) is no longer read as this version's and saved back in its form: the window leaves the list and its version as they are in `frontend.json`, shows only this computer's own machine, and says under *Needs you* why, and to update Porelo or edit the file.

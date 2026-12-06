@@ -732,20 +732,30 @@ class Machines extends ChangeNotifier {
   }
 
   bool _automaticRetriesPaused = false;
+  int _retryHolds = 0;
 
-  /// Cancels reconnect timers without disposing the machine models.
-  void pauseAutomaticRetries() {
-    _automaticRetriesPaused = true;
-    for (final fleet in _watching.values) {
-      fleet.pauseAutomaticRetry();
-    }
+  /// Keeps automatic retries running for a window that is attached; the returned release gives the hold up, once
+  /// however often it is called. Retries stop only when every hold given has been released, and run again at the next
+  /// hold, so a window closed while another is attached leaves that one's retries running.
+  VoidCallback holdAutomaticRetries() {
+    _retryHolds++;
+    if (_retryHolds == 1) _setRetriesPaused(false);
+    var released = false;
+    return () {
+      if (released) return;
+      released = true;
+      if (--_retryHolds == 0) _setRetriesPaused(true);
+    };
   }
 
-  /// Restarts retry scheduling when a window is attached again.
-  void resumeAutomaticRetries() {
-    _automaticRetriesPaused = false;
+  void _setRetriesPaused(bool paused) {
+    _automaticRetriesPaused = paused;
     for (final fleet in _watching.values) {
-      fleet.resumeAutomaticRetry();
+      if (paused) {
+        fleet.pauseAutomaticRetry();
+      } else {
+        fleet.resumeAutomaticRetry();
+      }
     }
   }
 
