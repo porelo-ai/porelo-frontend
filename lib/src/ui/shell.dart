@@ -702,7 +702,8 @@ class _ShellState extends State<Shell> {
     final said =
         await (atStart ? window?.tellAtStart(blockLevel) : window?.chooseLevel(blockLevel)) ?? const <String>[];
     if (!mounted) return;
-    if (said.isNotEmpty) _sayEverywhere(said.join('\n'));
+    // At the start the menu line alone says it: a bar at each start would hide what the window itself has to say.
+    if (said.isNotEmpty && !atStart) _sayEverywhere(said.join('\n'));
   }
 
   /// Opens a log and says what came of it where every page shows it, since not every page has a status line.

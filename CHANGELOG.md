@@ -148,7 +148,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A write to a project's repository or a reviewed project that ends after its window was closed is refused in words that say so and that nothing was written, and opens no dialog.
 - A window closed while another runs no longer stops that window's automatic reconnects.
 - A building block's rows for a machine added after the window started are unfolded and drawn anew like those of a machine known at the start.
-- A log level a building block refuses when the application starts is said once however many windows open, and shown in *Options*, *Log level*, with the block's words until a later level is taken.
+- A log level a building block refuses when the application starts is shown in *Options*, *Log level*, with the block's words until a later level is taken, once however many windows open, and covers nothing else the window says at its start.
 - Opening Needs you from a building block or a notice moves the keyboard focus into that row, so Tab goes on from there; where the row is gone, the focus lands on the page's filter.
 - An opened Work row whose task has no terminal open says so once, not twice.
 - A rental's own waits follow the limits line given to porelo-host: how long it waits for the server and for ssh by the machines factor, how often it asks by the polling factor, and the Scaleway key check by the services factor.

@@ -421,7 +421,11 @@ void main() {
     );
     const line = 'One keeps its own log level: one of another window set it';
     expect(block.levels, hasLength(1));
-    expect(find.descendant(of: find.byKey(const Key('log-said')), matching: find.textContaining(line)), findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(const Key('log-said')), matching: find.textContaining(line)),
+      findsNothing,
+      reason: 'at the start the menu says it, no bar over the window',
+    );
     await tester.tap(find.byKey(const Key('options-menu')));
     await World.settle(tester);
     await tester.tap(find.widgetWithText(SubmenuButton, 'Log level'));
