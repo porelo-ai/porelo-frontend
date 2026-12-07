@@ -78,6 +78,7 @@ taken, `git log` answers.
 | [A machine elsewhere's last device is revoked at the machine, never from the window](#a-machine-elsewheres-last-device-is-revoked-at-the-machine) |
 | [A sign-in is carried to a host sealed to the host's one-use key, and the window never holds its value](#a-sign-in-is-carried-to-a-host-sealed-to-the-hosts-one-use-key) |
 | [The window hosts building blocks and knows none by function](#the-window-hosts-building-blocks-and-knows-none-by-function) |
+| [A block reaches a machine's service through one more forward on the card's master](#a-block-reaches-a-machines-service-through-one-more-forward-on-the-cards-master) |
 
 ## The interface can do what a console can
 
@@ -1083,3 +1084,19 @@ A part of the interface with a subject of its own is a block compiled in, and th
 name no subject, so a change of the block changes no window code. A block runs in the window's process: it is trusted
 as the window's own code is, and containment keeps its mistakes to its element, not an attacker out. What is not
 contained is an error in layout or paint, and a call that never ends.
+
+## A block reaches a machine's service through one more forward on the card's master
+
+A block's connect to a service on a machine of a host card adds one forward, `ssh -O forward -L <local>:<far>`, to the
+ssh master the window already holds for that card, from a socket in the account's runtime directory here to the
+service's socket in the runtime directory of the account the window logs in as there. No second ssh is started, no port
+is opened and the block learns no address: it gets a connection whose every open is a new socket. Before each connection
+the window asks the machine, through its `sh`, whether the socket is there and, where it has python3, whether it takes a
+connection, since through a forward an absent socket, one that refuses and one that answers look alike until a byte
+comes, and the local end is used only once it is proven made by that master and held by its descriptor; one not made by
+it is refused as not proven and the forward cancelled. The forward is cancelled when the last connection over it is
+closed or the machine's connection is let go.
+
+**What it costs:** every new connection asks the machine once over ssh, about the time of one round trip, and a service
+a block uses is reached only while the machine's connection is up; a restarted service is reached again without a new
+forward.

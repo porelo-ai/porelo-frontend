@@ -17,6 +17,8 @@ import 'machines.dart';
 import 'operations.dart';
 import 'porelo_executable.dart';
 import 'run_here.dart';
+import 'service_forward.dart';
+import 'tunnel.dart' show TunnelState;
 import 'run_here.dart' as here;
 import 'settings.dart';
 import 'ssh_console.dart';
@@ -429,15 +431,78 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   Future<BlockAgents> agents(String machine) async => _frame('list agents').agents(_machine(machine));
 
   /// Connects to a service of this computer over its socket in the account's runtime directory, which each open proves
-  /// the account's own. Another machine's service is not offered. A service that cannot be is refused as such first.
+  /// the account's own; and to one on a machine of a host card on Linux through one more forward on the card's master,
+  /// to the service's socket in the runtime directory of the account this window logs in as there, which ends once the
+  /// machine's connection is let go. Not offered elsewhere yet. A service that cannot be is refused as such first.
   @override
   Future<BlockConnection> connect(String machine, BlockService service) async {
     if (BlockService.check(service) case final wrong?) throw wrong;
-    _here(machine, 'connecting to ${service.socket}');
-    final connection = _way.connection(machine, service);
-    _connections.add(connection);
-    unawaited(connection.done.then((_) => _connections.remove(connection)));
-    return connection;
+    final named = _machine(machine);
+    if (isHere(named)) {
+      final connection = _way.connection(machine, service);
+      _connections.add(connection);
+      unawaited(connection.done.then((_) => _connections.remove(connection)));
+      return connection;
+    }
+    if (named.hostCard == null || desk.isWindows) _notOffered('connecting to ${service.socket} on ${named.name}');
+    if (_machines.tunnels.of(named)?.state != TunnelState.up) {
+      throw BlockConnectRefused(
+        BlockConnectFailure.unreachable,
+        'unreachable',
+        '${named.name} is not connected in this window.',
+      );
+    }
+    final dropped = Completer<void>();
+    _ways.add((named, dropped));
+    _followWays();
+    void letGo() => _ways.removeWhere((way) => identical(way.$2, dropped));
+    try {
+      var uid = _uids[named.name];
+      if (uid == null) {
+        uid = await uidOn(named);
+        // Kept only while this machine's connection stands: one read across a drop may be another login's.
+        if (uid != null && !dropped.isCompleted) _uids[named.name] = uid;
+      }
+      final connection = await forwardService(named, service, uid: uid, dropped: dropped.future);
+      unawaited(connection.done.then((_) => letGo()));
+      return connection;
+    } on Object {
+      letGo();
+      rethrow;
+    }
+  }
+
+  /// Reads the uid of the account this window logs in as on a machine; stood in for in tests.
+  late Future<int?> Function(Machine machine) uidOn = _machines.tunnels.loginUidOn;
+
+  // The uid read for each machine while its connection stands.
+  final _uids = <String, int>{};
+
+  // Each way to a service a block holds, by its machine, until it is closed or that machine's connection is let go.
+  final _ways = <(Machine, Completer<void>)>[];
+  bool _followingWays = false;
+
+  void _followWays() {
+    if (_followingWays) return;
+    _followingWays = true;
+    _machines.tunnels.addListener(_endWays);
+    _machines.addListener(_endWays);
+  }
+
+  // Ends the ways whose machine is no longer listed or no longer connected, or every way where [all].
+  void _endWays({bool all = false}) {
+    _ways.removeWhere((way) {
+      final (machine, dropped) = way;
+      final gone = all || !_machines.all.contains(machine) || _machines.tunnels.of(machine)?.state != TunnelState.up;
+      if (!gone) return false;
+      if (!dropped.isCompleted) dropped.complete();
+      return true;
+    });
+    _uids.removeWhere((name, _) {
+      if (all) return true;
+      final machine = _machines.all.where((each) => each.name == name).firstOrNull;
+      return machine == null || _machines.tunnels.of(machine)?.state != TunnelState.up;
+    });
   }
 
   /// Not offered yet: no machine's stock certifies keys for a block. An order that cannot hold is refused as such
@@ -568,6 +633,11 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
 
   @override
   void dispose() {
+    if (_followingWays) {
+      _machines.tunnels.removeListener(_endWays);
+      _machines.removeListener(_endWays);
+    }
+    _endWays(all: true);
     _machines.removeListener(_read);
     _shell.removeListener(_moved);
     _settings.logLevel.removeListener(_leveled);

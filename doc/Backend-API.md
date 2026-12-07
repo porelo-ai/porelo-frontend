@@ -78,6 +78,12 @@ unchanged; measured, an event raised on the far machine arrived 0.4 s later.
 `ssh` creates the local endpoint owner-only, so the forwarded socket is no more exposed than the
 original.
 
+A building block's service on a machine of a host card is reached the same way, without a second ssh: the window adds
+one forward to the card's master, `ssh -O forward -L <local>:/run/user/<uid>/<service socket>`, and cancels it with `-O
+cancel` once the block's last connection over it ends. It asks over the master first, through the machine's `sh`,
+whether the far socket is there (`test -S`) and, where python3 is there, whether it takes a connection, since a forward
+to an absent socket or to one that refuses accepts the local connection and closes it without a byte.
+
 ## Speaking it
 
 ```dart
