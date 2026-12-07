@@ -710,7 +710,7 @@ packages:
       path: "packages/porelo_block"
       relative: true
     source: path
-    version: "0.5.1-SNAPSHOT"
+    version: "0.6.0-SNAPSHOT"
   porelo_host:
     dependency: "direct main"
     description:

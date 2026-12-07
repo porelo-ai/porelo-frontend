@@ -771,6 +771,8 @@ class BlockStartOrder {
     this.task,
     this.given = const {},
     this.work,
+    this.parameters = const {},
+    this.screenGiven = true,
     this.result,
     this.callerKey,
   });
@@ -806,6 +808,12 @@ class BlockStartOrder {
 
   /// The tracker's issue and its phase, or null.
   final ({String issue, String phase})? work;
+
+  /// The values of the project's declared parameters, name to values in order; a one-value parameter is a list of one.
+  final Map<String, List<String>> parameters;
+
+  /// Whether the message filter screens [given] before the task starts; a refused file stops the start.
+  final bool screenGiven;
 
   /// The file the task hands back when it ends, or null.
   final String? result;
