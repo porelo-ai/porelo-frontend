@@ -556,17 +556,24 @@ interfaces, plain types and stand-ins;
   same count again makes nothing, and a block never sends a difference. It tells the person's certifying step by step,
   how many of how many, and ends with how many were made and how many the stock holds. A count below one or a blank
   purpose is wrong use. Each has its typed failures, and a word the window does not know is read as refused or
-  declined, in the machine's words. `run` and `terminal` name their machine; the window serves them on this computer
-  alone, as `runHere` and `terminalHere` do, and refuses another machine, and on Windows the WSL machine, as not
-  offered. `connect` is served on this computer
-  alone, over the service's socket in the account's runtime directory (`lib/src/app/block_socket.dart`): before each
-  open the window checks that the socket is the account's own with mode 0600, that its folder is the account's own with
-  mode 0700 and that no part of the path from the runtime directory down is a symbolic link; a failed check is not
-  proven, in words naming the path and what failed. No file is absent, a socket nobody listens on is refused, and each
-  open makes a new socket until the connection is closed or the window host is disposed, after which an open is
-  unreachable. No machine answers certify yet, so the window refuses it as not offered, never as a declined one; it
-  refuses a connect to another machine the same way. A machine a block is told of
-  names, beside its id and the name the window shows, the organization's name of the host it is, as a project's row
+  declined, in the machine's words. `run` and `terminal` name their machine. On this computer, on Linux, the window
+  serves them as `runHere` and `terminalHere` do. On a machine it reaches over ssh (a host card's ssh configuration, or
+  a plain ssh entry) `run` goes over the same ssh options as the machine's console, without a terminal, as the person's
+  account there: the account's login shell runs `env XDG_RUNTIME_DIR=/run/user/<uid> <program> <arguments>` with the uid
+  the login reports, every word quoted for the far shell so none is read as syntax; a login whose uid cannot be read is
+  refused (`NoLogin`) and nothing is run. `terminal` opens the window's own terminal running the ssh of that machine's
+  console, the typed line typed and not sent. A machine with no command line here, reached through a socket somebody
+  else forwards, refuses both as `NoCommandLine` in words saying so (the window offers them; that machine has none),
+  never as not offered, and never runs on this computer. On Windows the WSL machine is not offered yet, since a program
+  started there would run on Windows. `connect` is served on this computer alone, over the service's socket in the
+  account's runtime directory (`lib/src/app/block_socket.dart`): before each open the window checks that the socket is
+  the account's own with mode 0600, that its folder is the account's own with mode 0700 and that no part of the path
+  from the runtime directory down is a symbolic link; a failed check is not proven, in words naming the path and what
+  failed. No file is absent, a socket nobody listens on is refused, and each open makes a new socket until the
+  connection is closed or the window host is disposed, after which an open is unreachable. No machine answers certify
+  yet, so the window refuses it as not offered, never as a declined one; it refuses a connect to another machine the
+  same way. A machine a block is told of names,
+  beside its id and the name the window shows, the organization's name of the host it is, as a project's row
   names the host it is placed on.
 - **Leaving and closing**: a block is asked whether its page may be left, and told whether the window closes or the
   person goes to another page, so its question speaks of closing or of leaving.

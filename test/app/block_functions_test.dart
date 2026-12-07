@@ -204,16 +204,16 @@ void main() {
     );
   });
 
-  // Harm: a command or terminal meant for another machine runs on this computer, as the person here.
-  test('a command and a terminal on a listed machine that is not this computer are not offered', () async {
+  // Harm: a command or terminal meant for a machine with no command line runs on this computer, as the person here.
+  test('a command and a terminal on a listed machine with no command line are refused', () async {
     var ranHere = false;
     host.runProgram = (program, arguments, {inDirectory, environment = const {}, input}) async {
       ranHere = true;
       return (code: 0, out: '', err: '');
     };
-    final notOffered = throwsA(isA<BlockRefusal>().having((refusal) => refusal.notOffered, 'notOffered', isTrue));
-    await expectLater(host.run('there', const ['echo', 'marker']), notOffered);
-    await expectLater(host.terminal('there', typedLine: 'echo marker'), notOffered);
+    final refused = throwsA(isA<BlockRefusal>().having((refusal) => refusal.name, 'name', 'NoCommandLine'));
+    await expectLater(host.run('there', const ['echo', 'marker']), refused);
+    await expectLater(host.terminal('there', typedLine: 'echo marker'), refused);
     expect(ranHere, isFalse);
     expect(frame.terminals, isEmpty);
   });

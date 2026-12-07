@@ -232,6 +232,33 @@ class ShellBlockFrame implements BlockFrame {
   }
 
   @override
+  Future<void> terminalOn(
+    Machine machine,
+    List<String> command,
+    String? typedLine, {
+    String? title,
+    String? explanation,
+  }) async {
+    await runInATerminal(
+      context(),
+      key: const Key('block-terminal'),
+      title: title ?? 'Terminal on ${machine.name}',
+      explanation:
+          explanation ??
+          (typedLine == null
+              ? 'A terminal of your own account on ${machine.name}.'
+              : 'A command is typed in below and not run. Read it, then press Enter to run it.'),
+      machine: machine,
+      command: command,
+      open: services().sessions.openTerminal,
+      typedIn: typedLine,
+      showCommand: false,
+      stillWorking: 'The terminal stays open until you close it.',
+      cancel: 'Close the terminal',
+    );
+  }
+
+  @override
   Future<String?> chooseDirectory(String? initial) => pickABlocksDirectory(initialDirectory: initial);
 
   @override

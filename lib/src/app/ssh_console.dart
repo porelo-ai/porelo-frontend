@@ -1,3 +1,4 @@
+import 'connections.dart' show inTheLoginShell, quoteForAShell;
 import 'machines.dart';
 import 'organization_source.dart';
 
@@ -20,6 +21,24 @@ bool rootConsoleOffered(Machine machine, OrganizationView? view) {
 ///
 /// No remote command follows the host, so the far end starts the account's own login shell.
 List<String> sshConsoleCommand(Machine machine, {bool asRoot = false}) {
+  final options = _sshOptionsOf(machine, asRoot: asRoot);
+  if (!asRoot) return [openSsh('ssh'), ...options, '-t', machine.host];
+  return [openSsh('ssh'), ...ownConnection(options), '-t', 'root@${machine.host}'];
+}
+
+/// The command line that runs [program] with [arguments] on [machine] as the card's account: ssh with exactly the
+/// options of [sshConsoleCommand], no terminal, and the account's login shell running `env` to name [uid]'s runtime
+/// directory, `/run/user/<uid>`, for the program. Every word, the program's too, reaches the far shell as one quoted
+/// word, so none is read there as syntax.
+List<String> sshRunCommand(Machine machine, int uid, String program, List<String> arguments) {
+  final options = _sshOptionsOf(machine, asRoot: false);
+  final line = ['env', 'XDG_RUNTIME_DIR=/run/user/$uid', program, ...arguments].map(quoteForAShell).join(' ');
+  return [openSsh('ssh'), ...options, '-o', 'BatchMode=yes', machine.host, inTheLoginShell(line)];
+}
+
+/// The ssh options every line to [machine] takes, after the checks that refuse a machine ssh does not reach; a
+/// [StateError] says why.
+List<String> _sshOptionsOf(Machine machine, {required bool asRoot}) {
   if (!sshConsoleOffered(machine)) throw StateError('${machine.name} is not reached over ssh.');
   // What the page says of an entry it cannot reach: an obsolete key file, a card's unverified host or missing config.
   if (machine.whyNotReachableHere case final why?) throw StateError(why);
@@ -38,8 +57,7 @@ List<String> sshConsoleCommand(Machine machine, {bool asRoot = false}) {
   }
   // The key is the agent's alone: an entry that would hand ssh a key file opens nothing.
   if (options.contains('-i')) throw StateError('${machine.name} names a key file, which the console never uses.');
-  if (!asRoot) return [openSsh('ssh'), ...options, '-t', machine.host];
-  return [openSsh('ssh'), ...ownConnection(options), '-t', 'root@${machine.host}'];
+  return options;
 }
 
 /// [options] with a connection of their own instead of the card's master: the master's path does not name the login,

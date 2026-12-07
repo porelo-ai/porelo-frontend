@@ -19,6 +19,7 @@ import 'porelo_executable.dart';
 import 'run_here.dart';
 import 'run_here.dart' as here;
 import 'settings.dart';
+import 'ssh_console.dart';
 import 'shell_model.dart';
 import 'window_log.dart';
 
@@ -57,6 +58,16 @@ abstract interface class BlockFrame {
   /// Opens a terminal on this computer with [typedLine] typed and not sent, in [title]'s and [explanation]'s words or
   /// the window's own, until it is closed.
   Future<void> terminalHere(String? typedLine, {String? title, String? explanation});
+
+  /// Opens a terminal running [command], a line of ssh to [machine], with [typedLine] typed and not sent, in [title]'s
+  /// and [explanation]'s words or the window's own, until it is closed.
+  Future<void> terminalOn(
+    Machine machine,
+    List<String> command,
+    String? typedLine, {
+    String? title,
+    String? explanation,
+  });
 
   /// Asks for a directory.
   Future<String?> chooseDirectory(String? initial);
@@ -303,26 +314,60 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   /// Runs a program on this computer; stood in for in tests.
   RunHere runProgram = _runHere;
 
-  /// Runs [argv] on [machine] where it is this computer, as [runHere] does; not offered on another machine yet, nor on
-  /// Windows, whose machine is a WSL distribution that a program started here would not run in.
+  /// Runs [argv] on [machine]: here where it is this computer, as [runHere] does, and on a machine this window
+  /// reaches over ssh as the person's account there, with `XDG_RUNTIME_DIR` set to `/run/user/<uid>` of the uid that
+  /// login has. A machine reached through a socket somebody else forwards has no command line here and is refused; on
+  /// Windows the WSL machine is not offered yet, since a program started here would not run in it.
   @override
   Future<BlockRun> run(String machine, List<String> argv) async {
-    _thisComputer(machine, 'running a command');
-    return runHere(argv);
+    final named = _machine(machine);
+    if (_isThisComputer(named)) return runHere(argv);
+    _commandLineOn(named, 'running a command');
+    if (argv.isEmpty) throw const BlockRefusal('NoProgram', 'No program was named, so none was run.');
+    final uid = await _machines.tunnels.loginUidOn(named);
+    if (uid == null) {
+      throw BlockRefusal(
+        'NoLogin',
+        _machines.tunnels.lastLoginRefusal ??
+            'This window could not learn which account ${named.name} logs in as, so nothing was run there.',
+      );
+    }
+    final line = sshRunCommand(named, uid, argv.first, argv.sublist(1));
+    final ran = await runProgram(line.first, line.sublist(1));
+    return BlockRun(ran.code, ran.out, ran.err);
   }
 
-  /// Opens a terminal on [machine] where it is this computer, as [terminalHere] does; not offered on another machine
-  /// yet, nor on Windows.
+  /// Opens a terminal on [machine]: this computer's own where it is this computer, as [terminalHere] does, and on a
+  /// machine this window reaches over ssh the window's terminal running the ssh of that machine's console, with
+  /// [typedLine] typed and not sent. A machine reached through a socket somebody else forwards has no command line
+  /// here and is refused; on Windows the WSL machine is not offered yet.
   @override
   Future<void> terminal(String machine, {String? typedLine, String? title, String? explanation}) async {
-    _thisComputer(machine, 'opening a terminal');
-    return terminalHere(typedLine: typedLine, title: title, explanation: explanation);
+    final named = _machine(machine);
+    if (_isThisComputer(named)) return terminalHere(typedLine: typedLine, title: title, explanation: explanation);
+    final command = _commandLineOn(named, 'opening a terminal');
+    return _frame('open a terminal').terminalOn(named, command, typedLine, title: title, explanation: explanation);
   }
 
-  // The machine named where it is this computer itself, on Linux; refused as not offered otherwise.
-  void _thisComputer(String machine, String what) {
-    final named = _machine(machine);
-    if (desk.isWindows || !named.isThisComputer) _notOffered('$what on ${named.name}');
+  // Whether [machine] is this computer itself, on Linux: on Windows the window's own machine is a WSL distribution.
+  bool _isThisComputer(Machine machine) => !desk.isWindows && machine.isThisComputer;
+
+  /// [machine]'s console line, or a refusal saying it has no command line here or why ssh does not reach it; on
+  /// Windows the WSL machine, which ssh does not reach either, is not offered for [what].
+  List<String> _commandLineOn(Machine machine, String what) {
+    if (desk.isWindows && (isHere(machine) || machine.isThisComputer)) _notOffered('$what on ${machine.name}');
+    if (!sshConsoleOffered(machine)) {
+      throw BlockRefusal(
+        'NoCommandLine',
+        '${machine.name} has no command line from this window: it is reached through a socket this window does not '
+            'forward, not over ssh.',
+      );
+    }
+    try {
+      return sshConsoleCommand(machine);
+    } on StateError catch (refused) {
+      throw BlockRefusal('NoCommandLine', '${machine.name} has no command line from this window: ${refused.message}');
+    }
   }
 
   static Future<Ran> _runHere(
