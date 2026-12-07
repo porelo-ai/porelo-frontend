@@ -558,8 +558,14 @@ interfaces, plain types and stand-ins;
   purpose is wrong use. Each has its typed failures, and a word the window does not know is read as refused or
   declined, in the machine's words. `run` and `terminal` name their machine; the window serves them on this computer
   alone, as `runHere` and `terminalHere` do, and refuses another machine, and on Windows the WSL machine, as not
-  offered. No machine answers connect or
-  certify yet, so the window refuses both as not offered, never as an absent service. A machine a block is told of
+  offered. `connect` is served on this computer
+  alone, over the service's socket in the account's runtime directory (`lib/src/app/block_socket.dart`): before each
+  open the window checks that the socket is the account's own with mode 0600, that its folder is the account's own with
+  mode 0700 and that no part of the path from the runtime directory down is a symbolic link; a failed check is not
+  proven, in words naming the path and what failed. No file is absent, a socket nobody listens on is refused, and each
+  open makes a new socket until the connection is closed or the window host is disposed, after which an open is
+  unreachable. No machine answers certify yet, so the window refuses it as not offered, never as a declined one; it
+  refuses a connect to another machine the same way. A machine a block is told of
   names, beside its id and the name the window shows, the organization's name of the host it is, as a project's row
   names the host it is placed on.
 - **Leaving and closing**: a block is asked whether its page may be left, and told whether the window closes or the

@@ -8,6 +8,7 @@ import 'package:porelo_frontend/client.dart' show defaultProject;
 
 import '../wire/limit_factors.dart';
 import '../client/porelo_client.dart' show Backend;
+import 'block_socket.dart';
 import 'block_starts.dart';
 import 'desk.dart';
 import 'fleet_backend.dart';
@@ -88,7 +89,9 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     required this._shell,
     required Settings settings,
     Set<(String, String)>? startsUnderWay,
+    @visibleForTesting LocalServiceWay? serviceWay,
   }) : _settings = settings,
+       _way = serviceWay ?? LocalServiceWay(Backend.runtimeDirectory),
        _startsUnderWay = startsUnderWay ?? {},
        store = _WindowBlockStore(id, settings) {
     _machines.addListener(_read);
@@ -103,6 +106,8 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   final Machines _machines;
   final ShellModel _shell;
   final Settings _settings;
+  final LocalServiceWay _way;
+  final _connections = <LocalConnection>{};
 
   /// The frame on screen, or null while there is none.
   BlockFrame? frame;
@@ -378,12 +383,16 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   @override
   Future<BlockAgents> agents(String machine) async => _frame('list agents').agents(_machine(machine));
 
-  /// Not offered yet: the window holds no way to a machine's service, so nothing is connected and nothing is said
-  /// absent. A service that cannot be is refused as such first.
+  /// Connects to a service of this computer over its socket in the account's runtime directory, which each open proves
+  /// the account's own. Another machine's service is not offered. A service that cannot be is refused as such first.
   @override
   Future<BlockConnection> connect(String machine, BlockService service) async {
     if (BlockService.check(service) case final wrong?) throw wrong;
-    _notOffered('connecting to ${service.socket}');
+    _here(machine, 'connecting to ${service.socket}');
+    final connection = _way.connection(machine, service);
+    _connections.add(connection);
+    unawaited(connection.done.then((_) => _connections.remove(connection)));
+    return connection;
   }
 
   /// Not offered yet: no machine's stock certifies keys for a block. An order that cannot hold is refused as such
@@ -527,6 +536,9 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
       each.dispose();
     }
     _level.dispose();
+    for (final each in _connections.toList()) {
+      each.close();
+    }
     super.dispose();
   }
 }

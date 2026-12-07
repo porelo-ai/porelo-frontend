@@ -163,13 +163,14 @@ void main() {
     expect([...frame.unlocks, ...frame.handings], isEmpty);
   });
 
-  // Harm: a block takes this window's missing connect for a service the machine does not have, and tells the person so.
-  test('a connect and a certify are not offered, never answered as absent or declined', () async {
+  // Harm: a block takes this window's missing connect or certify for a service the machine does not have, and tells the
+  // person so.
+  test('a connect to another machine and a certify are not offered, never answered as absent or declined', () async {
     final notOffered = isA<BlockRefusal>()
         .having((refusal) => refusal.notOffered, 'notOffered', isTrue)
         .having((refusal) => refusal is BlockConnectRefused || refusal is BlockCertifyRefused, 'a failure', isFalse);
     await expectLater(
-      host.connect(machines.current.name, const BlockService(socket: 'porelo-planner/planner.sock')),
+      host.connect(second.name, const BlockService(socket: 'porelo-planner/planner.sock')),
       throwsA(notOffered),
     );
     await expectLater(
