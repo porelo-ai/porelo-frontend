@@ -23,7 +23,7 @@ Future<void> theTestMachineHasATaskWithAMessageHeldForSaying(
     names: <String>[containerOf(name, name)],
   );
   theHeldMessage = await onTheTestMachine('''
-\$unpackPorelo
+$unpackPorelo
 set -eu
 PATH="\$HOME/.local/bin:\$PATH"
 repo="\$HOME/$name"
@@ -45,18 +45,17 @@ mail:
       address: "matrix:"
       trust: vouched''')}
 # The message filter, where the machine has none: without it nothing is passed or held. The Matrix
-# transport the project messages through is made sure of before this runs. Taken unprivileged from the published packages into this account's data
-# directory, where Porelo looks first; never over what is installed.
-data="\${XDG_DATA_HOME:-\$HOME/.local/share}/porelo"
-for pair in porelo-message-sluice-filter:filter; do
-  program=\${pair%%:*}; into=\${pair##*:}; package=\$(basename "\$program")
-  [ -x "/usr/libexec/porelo/\$program" ] || [ -x "\$data/\$into/\$package" ] && continue
+# transport the project messages through is made sure of before this runs. The filter is an adapter,
+# found as porelo finds any: the account's adapters/<name>/adapter first, then the packaged one. Taken
+# unprivileged from the published package into the account's adapters; never over what is installed.
+adapters="\${XDG_DATA_HOME:-\$HOME/.local/share}/porelo/adapters"
+if [ ! -x /usr/libexec/porelo/adapters/sluice/adapter ] && [ ! -x "\$adapters/sluice/adapter" ]; then
   work=\$(mktemp -d)
-  unpack_porelo "\$package" "\$work/x"
-  mkdir -p "\$data/\$into"
-  install -m 755 "\$work/x/usr/libexec/porelo/\$program" "\$data/\$into/\$package"
+  unpack_porelo porelo-message-sluice-filter "\$work/x"
+  mkdir -p "\$adapters"
+  cp -R "\$work/x/usr/libexec/porelo/adapters/sluice" "\$adapters/sluice"
   rm -rf "\$work"
-done
+fi
 # The task is started only for its mailbox, which does not depend on an agent. With none installed,
 # as on a machine the lease made, it starts with none; with several, as on the VM, start asks for
 # one, and any does: it is never run, the task gets a shell and needs no credential.
