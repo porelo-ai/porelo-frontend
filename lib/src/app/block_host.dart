@@ -163,6 +163,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
       id: machine.name,
       name: machine.name,
       kind: machine.kind,
+      host: machine.hostCard?.name,
       isThisComputer: isHere(machine),
       current: machine == _machines.current,
       watched: fleet != null,
@@ -198,6 +199,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   static String _signature(BlockMachine each) => jsonEncode([
     each.id,
     each.kind,
+    each.host,
     each.isThisComputer,
     each.current,
     each.watched,
@@ -289,12 +291,34 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   @override
   Future<BlockRun> runHere(List<String> argv) async {
     if (argv.isEmpty) throw const BlockRefusal('NoProgram', 'No program was named, so none was run.');
-    final ran = await run(argv.first, argv.sublist(1));
+    final ran = await runProgram(argv.first, argv.sublist(1));
     return BlockRun(ran.code, ran.out, ran.err);
   }
 
   /// Runs a program on this computer; stood in for in tests.
-  RunHere run = _runHere;
+  RunHere runProgram = _runHere;
+
+  /// Runs [argv] on [machine] where it is this computer, as [runHere] does; not offered on another machine yet, nor on
+  /// Windows, whose machine is a WSL distribution that a program started here would not run in.
+  @override
+  Future<BlockRun> run(String machine, List<String> argv) async {
+    _thisComputer(machine, 'running a command');
+    return runHere(argv);
+  }
+
+  /// Opens a terminal on [machine] where it is this computer, as [terminalHere] does; not offered on another machine
+  /// yet, nor on Windows.
+  @override
+  Future<void> terminal(String machine, {String? typedLine, String? title, String? explanation}) async {
+    _thisComputer(machine, 'opening a terminal');
+    return terminalHere(typedLine: typedLine, title: title, explanation: explanation);
+  }
+
+  // The machine named where it is this computer itself, on Linux; refused as not offered otherwise.
+  void _thisComputer(String machine, String what) {
+    final named = _machine(machine);
+    if (desk.isWindows || !named.isThisComputer) _notOffered('$what on ${named.name}');
+  }
 
   static Future<Ran> _runHere(
     String program,
@@ -354,22 +378,19 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   @override
   Future<BlockAgents> agents(String machine) async => _frame('list agents').agents(_machine(machine));
 
-  /// Not offered yet: no machine says where a service of its listens, so nothing is connected and nothing is said absent.
+  /// Not offered yet: the window holds no way to a machine's service, so nothing is connected and nothing is said
+  /// absent. A service that cannot be is refused as such first.
   @override
-  Future<BlockConnection> connect(String machine, String project, String service) async =>
-      _notOffered('connecting to $service');
+  Future<BlockConnection> connect(String machine, BlockService service) async {
+    if (BlockService.check(service) case final wrong?) throw wrong;
+    _notOffered('connecting to ${service.socket}');
+  }
 
-  /// Not offered yet: no machine certifies a block's keys. An order that cannot hold is refused as such first.
+  /// Not offered yet: no machine's stock certifies keys for a block. An order that cannot hold is refused as such
+  /// first.
   @override
-  Stream<BlockCertifyEvent> certify(
-    String machine,
-    String project,
-    String purpose,
-    List<String> publicKeys,
-    DateTime until,
-    BlockCertifyKind kind,
-  ) async* {
-    if (BlockCertifyOrder.check(publicKeys, kind) case final wrong?) throw wrong;
+  Stream<BlockCertifyEvent> certify(String machine, String project, String purpose, int count, DateTime until) async* {
+    if (BlockCertifyOrder.check(purpose, count) case final wrong?) throw wrong;
     _notOffered('certifying keys for $purpose');
   }
 

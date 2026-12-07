@@ -49,6 +49,14 @@ abstract interface class BlockHost implements Listenable {
   /// [explanation], or in the window's own words. Ends once the person closed it, never with what ran in it.
   Future<void> terminalHere({String? typedLine, String? title, String? explanation});
 
+  /// Runs [argv] on [machine] as the person's account there. Throws a [BlockRefusal] whose [BlockRefusal.notOffered]
+  /// is true where this window cannot run a command on [machine].
+  Future<BlockRun> run(String machine, List<String> argv);
+
+  /// Opens a terminal on [machine] as the person's account there, as [terminalHere] does on this computer. Throws a
+  /// [BlockRefusal] whose [BlockRefusal.notOffered] is true where this window cannot open one on [machine].
+  Future<void> terminal(String machine, {String? typedLine, String? title, String? explanation});
+
   /// Porelo's executable on this computer, as the window vouches for it.
   BlockPorelo whereIsPorelo();
 
@@ -92,27 +100,19 @@ abstract interface class BlockHost implements Listenable {
     required bool Function() canCancel,
   });
 
-  /// Connects to [service] of [project] on [machine], a word such as `planner` passed to the machine untouched; the
-  /// project's certifiers verify the service. Throws a [BlockConnectRefused] where the machine refused, a service not
-  /// [project]'s among it, and a [BlockRefusal] whose [BlockRefusal.notOffered] is true where this window cannot
-  /// connect at all.
-  Future<BlockConnection> connect(String machine, String project, String service);
+  /// Holds a way open from this computer to [service] on [machine], as the window chooses to reach it. Throws a
+  /// [BlockConnectRefused] where the machine refused, [BlockConnectFailure.wrongUse] before anything is asked where
+  /// [BlockService.check] refuses the service, and a [BlockRefusal] whose [BlockRefusal.notOffered] is true where this
+  /// window cannot connect at all.
+  Future<BlockConnection> connect(String machine, BlockService service);
 
-  /// Has the person certify [publicKeys], OpenSSH public key lines the block made, for [purpose] in [project] of
-  /// [machine], valid until [until] at the latest; the private keys never leave the block. For
-  /// [BlockCertifyKind.service], [purpose] is the service's word and [publicKeys] holds its one key. Tells each step
-  /// and ends with [BlockCertified], its certificates in the order of [publicKeys]. Ends with a [BlockCertifyRefused]
-  /// where it was refused, [BlockCertifyFailure.wrongUse] before anyone is asked where [BlockCertifyOrder.check]
-  /// refuses the order, and with a [BlockRefusal] whose [BlockRefusal.notOffered] is true where this window cannot
-  /// certify at all.
-  Stream<BlockCertifyEvent> certify(
-    String machine,
-    String project,
-    String purpose,
-    List<String> publicKeys,
-    DateTime until,
-    BlockCertifyKind kind,
-  );
+  /// Has the person certify keys for [purpose] in [project] of [machine], valid until [until] at the latest: the
+  /// machine's stock makes them and they never leave it. [count] is the number of unused keys the plan's stock is to
+  /// hold, never a number to add: the same count again makes nothing. [purpose] is passed on unread. Tells each step
+  /// and ends with [BlockCertified]. Ends with a [BlockCertifyRefused] where it was refused,
+  /// [BlockCertifyFailure.wrongUse] before anyone is asked where [BlockCertifyOrder.check] refuses the order, and with a
+  /// [BlockRefusal] whose [BlockRefusal.notOffered] is true where this window cannot certify at all.
+  Stream<BlockCertifyEvent> certify(String machine, String project, String purpose, int count, DateTime until);
 
   /// The factors [machine] stretches the window's waits by.
   BlockLimits limits(String machine);

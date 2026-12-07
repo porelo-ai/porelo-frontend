@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 
@@ -136,53 +138,67 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
   @override
   Future<BlockAgents> agents(String machine) async => _offered(listing, 'agents')(machine);
 
-  /// Answers a connect; null where this window does not offer it.
-  Future<BlockConnection> Function(String machine, String project, String service)? connecting;
+  /// Runs the commands on a machine.
+  Future<BlockRun> Function(String machine, List<String> argv)? runningOn;
 
-  /// The connects asked, each by its machine, project and service.
-  final connected = <(String, String, String)>[];
+  /// The commands run on a machine, each by its machine.
+  final ran = <(String machine, List<String> argv)>[];
 
   @override
-  Future<BlockConnection> connect(String machine, String project, String service) async {
+  Future<BlockRun> run(String machine, List<String> argv) async {
+    final run = _offered(runningOn, 'run');
+    ran.add((machine, List.unmodifiable(argv)));
+    return run(machine, argv);
+  }
+
+  /// Opens a terminal on a machine; null where this window does not offer it.
+  Future<void> Function(String machine)? opening;
+
+  /// The terminals opened on a machine, each by its machine, typed line, title and explanation.
+  final terminalsOn = <(String machine, String? typedLine, String? title, String? explanation)>[];
+
+  @override
+  Future<void> terminal(String machine, {String? typedLine, String? title, String? explanation}) async {
+    final open = _offered(opening, 'terminal');
+    terminalsOn.add((machine, typedLine, title, explanation));
+    return open(machine);
+  }
+
+  /// Answers a connect whose service passed [BlockService.check]; null where this window does not offer it.
+  /// [FakeBlockConnection.loopback] makes an answer whose sockets the test reads at the other end.
+  Future<BlockConnection> Function(String machine, BlockService service)? connecting;
+
+  /// The connects asked whose service passed the check, each by its machine and service.
+  final connected = <(String machine, BlockService service)>[];
+
+  @override
+  Future<BlockConnection> connect(String machine, BlockService service) async {
+    if (BlockService.check(service) case final wrong?) throw wrong;
     final connect = _offered(connecting, 'connect');
-    connected.add((machine, project, service));
-    return connect(machine, project, service);
+    connected.add((machine, service));
+    return connect(machine, service);
   }
 
   /// Answers a certify that passed [BlockCertifyOrder.check]; null where this window does not offer it.
-  Stream<BlockCertifyEvent> Function(
-    String machine,
-    String project,
-    String purpose,
-    List<String> publicKeys,
-    DateTime until,
-    BlockCertifyKind kind,
-  )?
+  /// [FakeKeyStock.certify] answers as a machine's stock does.
+  Stream<BlockCertifyEvent> Function(String machine, String project, String purpose, int count, DateTime until)?
   certifying;
 
   /// The certifies asked that passed the order check, each by what it named.
-  final certified = <(String, String, String, List<String>, DateTime, BlockCertifyKind)>[];
+  final certified = <(String machine, String project, String purpose, int count, DateTime until)>[];
 
   @override
-  Stream<BlockCertifyEvent> certify(
-    String machine,
-    String project,
-    String purpose,
-    List<String> publicKeys,
-    DateTime until,
-    BlockCertifyKind kind,
-  ) {
-    if (BlockCertifyOrder.check(publicKeys, kind) case final wrong?) return Stream.error(wrong);
-    final Stream<BlockCertifyEvent> Function(String, String, String, List<String>, DateTime, BlockCertifyKind) certify;
+  Stream<BlockCertifyEvent> certify(String machine, String project, String purpose, int count, DateTime until) {
+    if (BlockCertifyOrder.check(purpose, count) case final wrong?) return Stream.error(wrong);
+    final Stream<BlockCertifyEvent> Function(String, String, String, int, DateTime) certify;
     try {
       certify = _offered(certifying, 'certify');
     } on BlockRefusal catch (refusal) {
       return Stream.error(refusal);
     }
     // Recorded when asked, as a connect is, whether or not its stream is listened to.
-    final keys = List<String>.unmodifiable(publicKeys);
-    certified.add((machine, project, purpose, keys, until, kind));
-    return certify(machine, project, purpose, keys, until, kind);
+    certified.add((machine, project, purpose, count, until));
+    return certify(machine, project, purpose, count, until);
   }
 
   /// Unlocks the vaults.
@@ -281,6 +297,117 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
 
   static T _offered<T>(T? function, String name) =>
       function ?? (throw BlockRefusal('NotOffered', 'This window does not offer $name.', notOffered: true));
+}
+
+/// A connection to a service that is a listening socket of this test: each [open] reaches it, and [accepted] gives the
+/// other end. [drop] stands for the window letting the way go, as a machine dropped or a service left.
+class FakeBlockConnection implements BlockConnection {
+  FakeBlockConnection._(this.machine, this.service, this._server) {
+    _server.listen(_accepted.add, onDone: _accepted.close);
+  }
+
+  /// Listens on this computer's loopback for the sockets [open] makes.
+  static Future<FakeBlockConnection> loopback(String machine, BlockService service) async =>
+      FakeBlockConnection._(machine, service, await ServerSocket.bind(InternetAddress.loopbackIPv4, 0));
+
+  @override
+  final String machine;
+
+  @override
+  final BlockService service;
+
+  final ServerSocket _server;
+  final _accepted = StreamController<Socket>();
+  final _done = Completer<void>();
+  Future<void>? _closed;
+
+  /// The service's end of each socket opened, in the order the service accepted them.
+  Stream<Socket> get accepted => _accepted.stream;
+
+  /// How many sockets were opened.
+  int opened = 0;
+
+  BlockConnectRefused get _letGo => BlockConnectRefused(
+    BlockConnectFailure.unreachable,
+    'unreachable',
+    'The way to ${service.socket} on $machine was let go.',
+  );
+
+  @override
+  Future<Socket> open() async {
+    if (_done.isCompleted) throw _letGo;
+    final Socket socket;
+    try {
+      socket = await Socket.connect(_server.address, _server.port);
+    } on SocketException {
+      throw _letGo;
+    }
+    // Let go while it was being opened: the service will not take it.
+    if (_done.isCompleted) {
+      socket.destroy();
+      throw _letGo;
+    }
+    opened++;
+    return socket;
+  }
+
+  @override
+  Future<void> get done => _done.future;
+
+  /// Lets the way go as the window does when [machine] is dropped or the service left; ends once the service no
+  /// longer listens, however often it is asked.
+  Future<void> drop() {
+    if (!_done.isCompleted) {
+      _closed = _server.close();
+      _done.complete();
+    }
+    return _closed!;
+  }
+
+  @override
+  void close() => drop().ignore();
+}
+
+/// The stock of keys a machine keeps for each plan, by machine, project and purpose: a certify tops it up to the count
+/// asked for and never past it, and [use] takes one key as a start does.
+class FakeKeyStock {
+  final _held = <(String, String, String), int>{};
+
+  /// The person declines where set, with this failure.
+  BlockCertifyFailure? refusing;
+
+  /// The unused keys held for [purpose] in [project] of [machine].
+  int held(String machine, String project, String purpose) => _held[(machine, project, purpose)] ?? 0;
+
+  /// Takes one key, as a start does; false where none was left.
+  bool use(String machine, String project, String purpose) {
+    final left = held(machine, project, purpose);
+    if (left == 0) return false;
+    _held[(machine, project, purpose)] = left - 1;
+    return true;
+  }
+
+  /// Answers as a machine's stock does, for [FakeBlockHost.certifying].
+  /// Each key is added to what the stock holds at that moment, and none once it holds [count], so a key used or
+  /// certified meanwhile is kept and two certifies at once never fill it past the count.
+  Stream<BlockCertifyEvent> certify(String machine, String project, String purpose, int count, DateTime until) async* {
+    final key = (machine, project, purpose);
+    final had = held(machine, project, purpose);
+    final lacking = count > had ? count - had : 0;
+    var made = 0;
+    if (lacking > 0) {
+      yield const BlockCertifyAsking();
+      if (refusing case final failure?) {
+        throw BlockCertifyRefused.fromMachine(failure.name, 'The person did not certify the keys.');
+      }
+      while (made < lacking && held(machine, project, purpose) < count) {
+        _held[key] = held(machine, project, purpose) + 1;
+        made++;
+        yield BlockCertifyProgress(done: made, count: lacking);
+      }
+    }
+    yield BlockCertified(made: made, count: held(machine, project, purpose), validBefore: until);
+  }
 }
 
 /// A store in memory.

@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 /// A project listed on a machine.
@@ -32,8 +35,13 @@ class BlockMachine {
     required this.watched,
     required this.reached,
     required this.reach,
+    this.host,
     this.projects,
   });
+
+  /// The organization's name of this host, as a project's row names the host it is placed on; null for a machine
+  /// that is no host of the person's organization.
+  final String? host;
 
   /// Names the machine in every call; it stays the same while the machine is listed.
   final String id;
@@ -119,43 +127,100 @@ class BlockRefusal implements Exception {
   String toString() => words;
 }
 
-/// Where a block reaches a service of a machine, as the window made it reachable from this computer.
-class BlockConnection {
-  /// Takes every field.
-  const BlockConnection({required this.machine, required this.service, required this.address, required this.proven});
+/// A service of a machine a block asks to reach: where it listens on that machine, and how a socket there is reached
+/// from afar. It names no transport, address or key: the window chooses them.
+@immutable
+class BlockService {
+  /// Takes the socket's path, relative to the account's runtime directory on the machine, and the command that joins
+  /// its standard input and output to that socket, or null where the window joins it itself.
+  const BlockService({required this.socket, this.relay});
 
+  /// The socket's path relative to the account's runtime directory on the machine, such as `porelo/planner.sock`.
+  final String socket;
+
+  /// The command, its program first, that joins its standard input and output to [socket] on the machine; null where
+  /// the window reaches the socket without one.
+  final List<String>? relay;
+
+  /// Why [service] cannot be asked for, before anyone is asked: a [socket] that is empty, absolute, holds a `..` or an
+  /// empty segment, or leaves the runtime directory otherwise, or a [relay] without a program. Null where it can.
+  static BlockConnectRefused? check(BlockService service) {
+    final socket = service.socket;
+    final segments = socket.split('/');
+    if (socket.isEmpty ||
+        socket.startsWith('/') ||
+        socket.contains('\\') ||
+        socket.contains('\u0000') ||
+        segments.any((segment) => segment.isEmpty || segment == '.' || segment == '..')) {
+      return BlockConnectRefused(
+        BlockConnectFailure.wrongUse,
+        'wrongUse',
+        "The service's socket '$socket' does not lie inside the account's runtime directory.",
+      );
+    }
+    if (service.relay case final relay? when relay.isEmpty || relay.first.trim().isEmpty) {
+      return BlockConnectRefused(
+        BlockConnectFailure.wrongUse,
+        'wrongUse',
+        "The relay to the service's socket '$socket' names no program.",
+      );
+    }
+    return null;
+  }
+
+  @override
+  bool operator ==(Object other) => other is BlockService && other.socket == socket && listEquals(other.relay, relay);
+
+  @override
+  int get hashCode => Object.hash(socket, relay == null ? null : Object.hashAll(relay!));
+
+  @override
+  String toString() => relay == null ? socket : '$socket through ${relay!.join(' ')}';
+}
+
+/// A way the window holds open from this computer to a service of a machine, from which a block opens sockets. The
+/// block never reaches the machine itself, and never learns how the window reached it.
+abstract interface class BlockConnection {
   /// The [BlockMachine.id] the service runs on.
-  final String machine;
+  String get machine;
 
-  /// The service's word, as the block asked for it: its namespace, such as `planner`.
-  final String service;
+  /// The service, as the block asked for it.
+  BlockService get service;
 
-  /// Where this computer reaches it: a unix socket path or a URI the window already forwarded. The block never reaches
-  /// the machine itself.
-  final String address;
+  /// A new socket to the service, one for each call. Throws a [BlockConnectRefused] as the window's connect does, and
+  /// one of [BlockConnectFailure.unreachable] once [done] has ended.
+  Future<Socket> open();
 
-  /// Who the service proved to be in its own namespace, as the machine names it: never parsed by a block.
-  final String proven;
+  /// Ends once the window let the way go: its machine was dropped, the service left, or [close] was called. Sockets
+  /// opened before may still be open; none opens after.
+  Future<void> get done;
+
+  /// Lets the way go; sockets already open are not closed by it.
+  void close();
 }
 
 /// Why a block was not connected to a service.
 enum BlockConnectFailure {
+  /// The service asked for cannot be: see [BlockService.check]. The window refuses it before anything is asked.
+  wrongUse,
+
   /// The machine was not reached.
   unreachable,
 
   /// The machine answered that it serves no such service.
   absent,
 
-  /// The machine refused the block this service: not its project's, or this computer does not let the block; also
+  /// The service's socket is there but refused the connection, or the machine refused the block this service; also
   /// every word this window does not know.
   refused,
 
-  /// An address came, but the service did not prove it is the one named.
+  /// A socket was found, but the way to it is not proven to be the account's own.
   notProven,
 }
 
-/// A connect the machine refused, with why. A window without connect throws a plain [BlockRefusal] whose
-/// [BlockRefusal.notOffered] is true instead, never this.
+/// A connect refused, with why: by the window before anyone is asked ([BlockConnectFailure.wrongUse], or a way it
+/// could not prove), or by the machine ([BlockRefusal.byMachine]). A window without connect throws a plain
+/// [BlockRefusal] whose [BlockRefusal.notOffered] is true instead, never this.
 class BlockConnectRefused extends BlockRefusal {
   /// Takes why, its name and words, and what the machine said beside them.
   const BlockConnectRefused(this.failure, super.name, super.words, {super.parameters, super.byMachine});
@@ -186,7 +251,7 @@ class BlockCertifyAsking extends BlockCertifyEvent {
   const BlockCertifyAsking();
 }
 
-/// How many of the keys are certified so far.
+/// How many of the keys the machine's stock makes are certified so far.
 class BlockCertifyProgress extends BlockCertifyEvent {
   /// Takes how many are done of how many.
   const BlockCertifyProgress({required this.done, required this.count});
@@ -194,22 +259,24 @@ class BlockCertifyProgress extends BlockCertifyEvent {
   /// Certified so far.
   final int done;
 
-  /// Asked for: the number of public keys handed.
+  /// To be made and certified now: what the stock lacks of the count asked for, never more.
   final int count;
 }
 
-/// The keys are certified: the last event of a certify that went through.
+/// The plan's stock holds the keys asked for: the last event of a certify that went through. The keys never leave the
+/// machine; a block learns only how many there are.
 class BlockCertified extends BlockCertifyEvent {
   /// Takes every field.
-  const BlockCertified({required this.certificates, required this.principal, required this.validBefore});
+  const BlockCertified({required this.made, required this.count, required this.validBefore});
 
-  /// The certificates, one OpenSSH certificate line each, in the order of the public keys handed.
-  final List<String> certificates;
+  /// Made and certified by this certify; 0 where the stock already held [count].
+  final int made;
 
-  /// Whom they name, as the machine gives it: never parsed by a block.
-  final String principal;
+  /// The unused keys the plan's stock holds now: the count asked for, or more where it held more already.
+  final int count;
 
-  /// When they end: earlier than asked where the organization allows less.
+  /// When the keys made by this certify end: earlier than asked where the organization allows less. Where none was
+  /// made, the end the keys were to have, never that of the keys held already.
   final DateTime validBefore;
 }
 
@@ -227,39 +294,17 @@ enum BlockCertifyFailure {
   /// The time asked for lies beyond what may be given.
   tooLong,
 
-  /// The order cannot hold: no keys, a service with other than one key, or a line that is no OpenSSH public key. The
-  /// window refuses it before anyone is asked and before the machine is reached.
+  /// The order cannot hold: a count below one, or no purpose. The window refuses it before anyone is asked and before
+  /// the machine is reached.
   wrongUse,
-}
-
-/// What a certify is for.
-enum BlockCertifyKind {
-  /// The block's own keys, for a purpose of its own.
-  block,
-
-  /// A service's one key, its purpose the service's word.
-  service,
 }
 
 /// The check of a certify order that every window applies before it asks anyone.
 abstract final class BlockCertifyOrder {
-  // A key type of OpenSSH's, a security key's among them, its base64 body, and an optional comment, on one line.
-  static final _publicKey = RegExp(r'^(sk-)?(ssh|ecdsa)-[A-Za-z0-9@.-]+ [A-Za-z0-9+/]+={0,2}( [^\n\r]*)?$');
-
-  // A certificate's type, which names a key already certified, not one to certify.
-  static final _certificate = RegExp(r'^\S*-cert-v\d+@');
-
-  /// Why an order of [publicKeys] for [kind] cannot hold, or null where it can.
-  static BlockCertifyRefused? check(List<String> publicKeys, BlockCertifyKind kind) {
-    if (publicKeys.isEmpty) return _wrong('No key was given to certify.');
-    if (kind == BlockCertifyKind.service && publicKeys.length != 1) {
-      return _wrong('A service is certified with exactly one key, not ${publicKeys.length}.');
-    }
-    if (!publicKeys.every((key) => _publicKey.hasMatch(key) && !_certificate.hasMatch(key))) {
-      return _wrong('A key given to certify is no OpenSSH public key line.');
-    }
-    final bodies = {for (final key in publicKeys) key.split(' ').take(2).join(' ')};
-    if (bodies.length != publicKeys.length) return _wrong('A key was given twice to certify.');
+  /// Why an order of [count] keys for [purpose] cannot hold, or null where it can.
+  static BlockCertifyRefused? check(String purpose, int count) {
+    if (count < 1) return _wrong('A certify asks for at least one key, not $count.');
+    if (purpose.trim().isEmpty) return _wrong('A certify names what its keys are for.');
     return null;
   }
 
@@ -300,7 +345,7 @@ class BlockUnanswered implements Exception {
   String toString() => words;
 }
 
-/// What a command on this computer ended with.
+/// What a command run for a block ended with.
 @immutable
 class BlockRun {
   /// Takes the exit code and both outputs.

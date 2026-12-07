@@ -545,18 +545,23 @@ interfaces, plain types and stand-ins;
 - **The host** (`lib/src/app/block_host.dart`) names a machine in every call and never takes another in its place: one
   no longer listed is refused. The vault and a forge token are reached on this computer alone. A value a block keeps is
   at most 4 MiB, and its write ends once it is on disk.
-- **A service and certified keys** are named in `porelo_block` before the window offers them. `connect` answers where
-  this computer reaches a service of a machine and whom the service proved to be. `certify` tells the person's
-  certifying of a block's keys step by step and ends with the certificates. `connect` names the project whose
-  certifiers verify the service. `certify` names the project, a kind (the block's own keys, or a service's one key
-  whose purpose is the service's word) and hands public keys only, OpenSSH lines; the private keys never leave the
-  block, and the certificates come back in the keys' order, one each. An order that cannot hold (no keys, a service
-  with other than one key, a line that is no OpenSSH public key) is refused as wrong use before anyone is asked and
-  before the machine is reached. Where a window offers certify, the person's request names what is certified: for a
-  service, its word and the project with the key's fingerprint; for a block, the purpose and the number of keys. Each
-  has its typed failures, and a word the window does not know is read as refused or declined, in the machine's words.
-  A principal is the machine's opaque text, never parsed. No machine answers either yet, so the window refuses both as
-  not offered, never as an absent service.
+- **A service, certified keys, commands and terminals on a machine** are named in `porelo_block` without a transport:
+  the window chooses how it reaches the machine, and a block never learns it. `connect` names a machine and a service,
+  a socket path relative to the account's runtime directory there and, where one is needed, the command that joins
+  standard input and output to it; it answers a connection from which the block opens a new socket for each call, and
+  which ends (`done`) once the window lets the way go: the machine dropped, the service left, or the block closed it.
+  A socket that is absolute, holds `..` or an empty segment, or a relay that names no program, is refused as wrong use
+  before anything is asked. `certify` names the project, a purpose the window passes on unread (`planner/<run>`) and
+  the count of unused keys the plan's stock is to hold: the machine's stock makes the keys and they never leave it; the
+  same count again makes nothing, and a block never sends a difference. It tells the person's certifying step by step,
+  how many of how many, and ends with how many were made and how many the stock holds. A count below one or a blank
+  purpose is wrong use. Each has its typed failures, and a word the window does not know is read as refused or
+  declined, in the machine's words. `run` and `terminal` name their machine; the window serves them on this computer
+  alone, as `runHere` and `terminalHere` do, and refuses another machine, and on Windows the WSL machine, as not
+  offered. No machine answers connect or
+  certify yet, so the window refuses both as not offered, never as an absent service. A machine a block is told of
+  names, beside its id and the name the window shows, the organization's name of the host it is, as a project's row
+  names the host it is placed on.
 - **Leaving and closing**: a block is asked whether its page may be left, and told whether the window closes or the
   person goes to another page, so its question speaks of closing or of leaving.
 - **Tasks** (`lib/src/app/block_starts.dart`): a machine's list is null until it was read, and null again while its

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_block/porelo_block.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/block_host.dart';
+import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
@@ -34,6 +35,10 @@ class _Machine extends FakeBackend {
 class _Frame implements BlockFrame {
   final unlocks = <Completer<bool>>[];
   final handings = <Completer<bool>>[];
+  final terminals = <String?>[];
+
+  @override
+  Future<void> terminalHere(String? typedLine, {String? title, String? explanation}) async => terminals.add(typedLine);
 
   @override
   Future<bool> unlockVaultHere() {
@@ -63,8 +68,6 @@ class _Vault extends FakeBackend {
 
 Project _project(String name, List<Map<String, dynamic>> repositories) =>
     Project.from({'name': name, 'repositories': repositories});
-
-const _key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKey key@block';
 
 void main() {
   late _Machine here;
@@ -165,16 +168,12 @@ void main() {
     final notOffered = isA<BlockRefusal>()
         .having((refusal) => refusal.notOffered, 'notOffered', isTrue)
         .having((refusal) => refusal is BlockConnectRefused || refusal is BlockCertifyRefused, 'a failure', isFalse);
-    await expectLater(host.connect(machines.current.name, 'demo', 'planner'), throwsA(notOffered));
     await expectLater(
-      host.certify(
-        machines.current.name,
-        'demo',
-        'planner',
-        const [_key],
-        DateTime.utc(2026, 12, 7),
-        BlockCertifyKind.service,
-      ),
+      host.connect(machines.current.name, const BlockService(socket: 'porelo-planner/planner.sock')),
+      throwsA(notOffered),
+    );
+    await expectLater(
+      host.certify(machines.current.name, 'demo', 'planner/run-1', 2, DateTime.utc(2026, 12, 7)),
       emitsError(notOffered),
     );
   });
@@ -182,20 +181,57 @@ void main() {
   // Harm: an order that cannot hold is told as a window that cannot certify, so the block never learns its own fault.
   test('a certify order that cannot hold is wrong use, not not offered', () async {
     await expectLater(
-      host.certify(
-        machines.current.name,
-        'demo',
-        'planner',
-        const [_key, _key],
-        DateTime.utc(2026, 12, 7),
-        BlockCertifyKind.service,
-      ),
+      host.certify(machines.current.name, 'demo', 'planner/run-1', 0, DateTime.utc(2026, 12, 7)),
       emitsError(
         isA<BlockCertifyRefused>()
             .having((refusal) => refusal.failure, 'failure', BlockCertifyFailure.wrongUse)
             .having((refusal) => refusal.notOffered, 'notOffered', isFalse),
       ),
     );
+  });
+
+  // Harm: a socket outside the runtime directory is told as a window that cannot connect, so the block never learns
+  // its own fault.
+  test('a service whose socket leaves the runtime directory is wrong use, not not offered', () async {
+    await expectLater(
+      host.connect(machines.current.name, const BlockService(socket: '../other/porelo.sock')),
+      throwsA(
+        isA<BlockConnectRefused>()
+            .having((refusal) => refusal.failure, 'failure', BlockConnectFailure.wrongUse)
+            .having((refusal) => refusal.words, 'words', contains('../other/porelo.sock')),
+      ),
+    );
+  });
+
+  // Harm: a command or terminal meant for another machine runs on this computer, as the person here.
+  test('a command and a terminal on a listed machine that is not this computer are not offered', () async {
+    var ranHere = false;
+    host.runProgram = (program, arguments, {inDirectory, environment = const {}, input}) async {
+      ranHere = true;
+      return (code: 0, out: '', err: '');
+    };
+    final notOffered = throwsA(isA<BlockRefusal>().having((refusal) => refusal.notOffered, 'notOffered', isTrue));
+    await expectLater(host.run('there', const ['echo', 'marker']), notOffered);
+    await expectLater(host.terminal('there', typedLine: 'echo marker'), notOffered);
+    expect(ranHere, isFalse);
+    expect(frame.terminals, isEmpty);
+  });
+
+  // Harm: on Windows a command meant for the WSL distribution runs on Windows itself, as the person there.
+  test('on Windows a command and a terminal on the WSL machine are not offered', () async {
+    final before = desk;
+    desk = WindowsDesk(const {});
+    addTearDown(() => desk = before);
+    var ranHere = false;
+    host.runProgram = (program, arguments, {inDirectory, environment = const {}, input}) async {
+      ranHere = true;
+      return (code: 0, out: '', err: '');
+    };
+    final notOffered = throwsA(isA<BlockRefusal>().having((refusal) => refusal.notOffered, 'notOffered', isTrue));
+    await expectLater(host.run(machines.current.name, const ['echo', 'marker']), notOffered);
+    await expectLater(host.terminal(machines.current.name, typedLine: 'echo marker'), notOffered);
+    expect(ranHere, isFalse);
+    expect(frame.terminals, isEmpty);
   });
 
   // Harm: a window with no frame answers as if the vault stood open or a token stood there.
@@ -296,15 +332,18 @@ void main() {
   // Harm: a failed command is taken for done, its words are lost, or a command is run other than the one named.
   test('a command a block runs here is run as named, and answers its exit code and both outputs', () async {
     final ran = <List<String>>[];
-    host.run = (program, arguments, {inDirectory, environment = const {}, input}) async {
+    host.runProgram = (program, arguments, {inDirectory, environment = const {}, input}) async {
       ran.add([program, ...arguments]);
       return (code: 5, out: 'said', err: 'refused');
     };
     final answer = await host.runHere(const ['echo', 'one', 'two words']);
     expect((answer.exit, answer.out, answer.err), (5, 'said', 'refused'));
     await expectLater(host.runHere(const []), throwsA(isA<BlockRefusal>()));
+    final onThisComputer = await host.run(machines.current.name, const ['echo', 'marker']);
+    expect(onThisComputer.exit, 5);
     expect(ran, [
       ['echo', 'one', 'two words'],
+      ['echo', 'marker'],
     ]);
   });
 }
