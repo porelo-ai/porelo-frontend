@@ -6,6 +6,7 @@ import '../app/fleet_model.dart';
 import '../wire/limit_factors.dart';
 import 'command_menu.dart';
 import 'filtered_list_section.dart';
+import 'host_held_notice.dart';
 import 'machine_switcher.dart';
 import 'projects_page.dart';
 import 'tokens.dart';
@@ -149,6 +150,8 @@ class MachineDetailsPage extends StatelessWidget {
                         : 'This window does not reach its Porelo now; last known state')),
         ),
       ?_limits(machines.watching(machine)),
+      if (machines.watching(machine) case final fleet?)
+        HostHeldNotice(fleet: fleet, host: machine.name, saysNotKnown: true),
       ?tools,
       // Inside a machine's one page its projects join the page's one list of them, with the organization's.
       if (!embedded)

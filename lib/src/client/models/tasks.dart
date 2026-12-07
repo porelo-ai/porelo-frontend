@@ -1,5 +1,6 @@
 import 'authorizations.dart';
 import 'clearance.dart';
+import 'holds.dart';
 import 'start.dart';
 import 'task_output.dart';
 import 'wire.dart';
@@ -412,6 +413,8 @@ class Task {
     this.run,
     this.place,
     this.callerKey = '',
+    this.afterRestart,
+    this.afterRestartWhy = '',
     this.landed,
     this.reports,
     this.workspace,
@@ -451,6 +454,13 @@ class Task {
   /// The key its starter gave Start, kept from the task's creation; empty where none was given or the machine keeps
   /// none.
   final String callerKey;
+
+  /// What became of it after a restart of its host took it down; null for a task no restart took, or from a machine that
+  /// does not say.
+  final AfterRestart? afterRestart;
+
+  /// Why it is [AfterRestart.waiting] or [AfterRestart.notBack], in the machine's words; empty otherwise.
+  final String afterRestartWhy;
 
   /// Each branch its work was forwarded to, as Porelo gives it (`branch`, `ref`, `remote`, `commit`), to be passed on
   /// unchanged: empty while the work waits at the gate, and null from a machine that does not say.
@@ -550,6 +560,10 @@ class Task {
     run: map['run'] is String ? map['run'] as String : null,
     place: map['place'] is Map<String, dynamic> ? RunPlace.from(map['place'] as Map<String, dynamic>) : null,
     callerKey: wireString(map, 'callerKey'),
+    afterRestart: map['afterRestart'] is String && (map['afterRestart'] as String).isNotEmpty
+        ? AfterRestart(map['afterRestart'] as String)
+        : null,
+    afterRestartWhy: wireString(map, 'afterRestartWhy'),
     landed: map['landed'] is List
         ? List.unmodifiable(
             (map['landed'] as List).whereType<Map<String, dynamic>>().map(Map<String, dynamic>.unmodifiable),

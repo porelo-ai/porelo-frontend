@@ -18,6 +18,7 @@ import '../app/commands.dart';
 import '../app/settings.dart' show RanOutQuestion, Settings;
 import '../app/fleet_model.dart';
 import '../app/host_forge_token.dart';
+import '../app/host_hold_words.dart';
 import '../app/host_pull_requests.dart';
 import '../app/machines.dart';
 import '../app/operations.dart';
@@ -28,6 +29,7 @@ import 'command_to_copy.dart';
 import 'expandable_list_row.dart';
 import 'grant_view.dart';
 import 'held_message_view.dart';
+import 'host_held_notice.dart';
 import 'how_long.dart';
 import 'operations.dart';
 import 'needs_machine.dart';
@@ -381,6 +383,7 @@ extension on _AttentionViewState {
     Command? primary;
     Key? primaryKey;
     var steps = const <Widget>[];
+    Widget? held;
     switch (row.kind) {
       case AttentionKind.block:
         break;
@@ -412,6 +415,28 @@ extension on _AttentionViewState {
         state = attention.notConnectedYet(each.machine) ? 'Not connected yet' : 'Not answering';
         icon = Icons.cloud_off_outlined;
         primary = retrySilentMachine(each.machine, attention.fleetOf(each.machine)).unless(reason);
+      case AttentionKind.hostRestarted:
+        final each = row.value as ({Machine machine, FleetModel fleet});
+        title = 'Restarted';
+        state = 'Waits for you';
+        icon = Icons.restart_alt;
+        if (!resolved) held = HostHeldNotice(fleet: each.fleet, host: each.machine.name);
+      case AttentionKind.afterRestart:
+        final tile = row.value as Tile;
+        title = tile.task?.shown ?? row.machine;
+        subtitle = tile.task == null ? null : afterRestartWords(tile.task!);
+        state = 'Waits for you';
+        icon = Icons.restart_alt;
+        final session = widget.actionsFor(tile).where((command) => command.id == 'work.session').firstOrNull;
+        if (!resolved && tile.task?.afterRestart == AfterRestart.person && session != null && session.available) {
+          steps = [
+            OutlinedButton(
+              key: const Key('after-restart-open-terminal'),
+              onPressed: session.run,
+              child: const Text('Open terminal'),
+            ),
+          ];
+        }
       case AttentionKind.repository:
         final project = row.value as String;
         title = '$project has no Git repository yet';
@@ -699,7 +724,11 @@ extension on _AttentionViewState {
       primary: resolved || steps.isNotEmpty ? null : primary ?? navigation,
       primaryKey: primaryKey,
       steps: steps,
-      lines: blockTaskElements(attention.blockTasks, blockTask, BlockSlot.rowLine),
+      lines: [
+        ...blockTaskElements(attention.blockTasks, blockTask, BlockSlot.rowLine),
+        if (held != null)
+          Padding(padding: const EdgeInsets.fromLTRB(Space.normal, 0, Space.normal, Space.small), child: held),
+      ],
       trailing: blockTaskTrailing(attention.blockTasks, blockTask),
       details: _details(context, row, resolved: resolved, includePrimary: resolved),
     );
@@ -834,6 +863,18 @@ extension on _AttentionViewState {
           words: each.words,
           retry: retrySilentMachine(each.machine, attention.fleetOf(each.machine)).unless(reason),
           onSeen: resolved ? null : () => attention.markSeen(each.machine),
+        );
+      case AttentionKind.hostRestarted:
+        final each = row.value as ({Machine machine, FleetModel fleet});
+        return ListTile(
+          key: ValueKey<String>('host-restarted-details ${each.machine.name}'),
+          title: Text('${restartedWords(each.machine.name, each.fleet.holds?.restartedAt)} $heldWorkWords'),
+        );
+      case AttentionKind.afterRestart:
+        final tile = row.value as Tile;
+        return ListTile(
+          key: ValueKey<String>('after-restart-details ${row.machine}/${tile.task?.name}'),
+          title: Text(tile.task == null ? '' : afterRestartWords(tile.task!) ?? ''),
         );
       case AttentionKind.repository:
         final project = row.value as String;
@@ -1975,6 +2016,10 @@ class WorkRow extends StatelessWidget {
                   ),
                 },
               ),
+            // Folded too: what a restart of its host did to it is the one thing a person must know it by.
+            if (task != null)
+              if (afterRestartWords(task) case final said?)
+                Text(said, key: const Key('tile-after-restart'), style: text.bodySmall),
             // Folded too: its pushes begin to be refused, and nothing else would say it is coming.
             if (task != null)
               if (certificateEnding(task) case final ending?)

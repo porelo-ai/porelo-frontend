@@ -113,7 +113,7 @@ typedef AskedDeclaration = ({
   String? fromFile,
 });
 
-class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures {
+class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, ReadsHolds {
   /// Constructor taking what the machine has on it.
   FakeBackend(this._tasks);
 
@@ -294,7 +294,41 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures {
   }
 
   @override
-  Future<List<Task>> tasks() async => _tasks;
+  Future<List<Task>> tasks() async {
+    if (holdsNow != null) _holds.add(holdsNow!);
+    return _tasks;
+  }
+
+  final _holds = StreamController<HostHolds>.broadcast(sync: true);
+
+  /// What this machine says of its holds; null says nothing, as a machine that does not know the field.
+  HostHolds? holdsNow;
+
+  /// Says [holds] from now on, to a window that watches: a hold set or lifted is pushed.
+  void sayHolds(HostHolds? holds) {
+    holdsNow = holds;
+    if (holds != null) _holds.add(holds);
+  }
+
+  @override
+  Stream<HostHolds> get holdsSeen => _holds.stream;
+
+  /// Each lift asked for, by kind and id.
+  final lifts = <(String kind, String id)>[];
+
+  /// What a lift does instead of lifting, where set: it throws what it throws.
+  Object? liftFails;
+
+  /// Called by a lift that is not refused, with the hold's id.
+  void Function(String id)? whenLifted;
+
+  @override
+  Future<List<String>> liftStartsHold(String kind, String id) async {
+    lifts.add((kind, id));
+    if (liftFails != null) throw liftFails!;
+    whenLifted?.call(id);
+    return const [];
+  }
 
   /// What `Projects` answers. Assembled by the daemon, so a scenario sets it rather than the
   /// interface deriving it.

@@ -91,10 +91,13 @@ class RailPanel extends StatelessWidget {
     if (!services.machines.all.contains(machine)) return 'Not connected yet';
     if (machine.serverOnly) return noProjectYet;
     final tunnel = services.machines.tunnels.of(machine);
+    final fleet = services.machines.watching(machine);
     return railMachineState(
-      reach: services.machines.watching(machine)?.reachability ?? Reachability.unreachable,
+      reach: fleet?.reachability ?? Reachability.unreachable,
       problem: tunnel?.problem,
       admitting: tunnel?.admitting ?? false,
+      // Only a host that answers and says a restart hold stands: one that does not is never marked as restarted.
+      restarted: fleet?.holds?.restart != null,
     );
   }
 

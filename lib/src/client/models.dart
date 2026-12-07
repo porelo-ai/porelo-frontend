@@ -4,6 +4,7 @@ export 'models/backups.dart';
 export 'models/clearance.dart';
 export 'models/credentials.dart';
 export 'models/gate.dart';
+export 'models/holds.dart';
 export 'models/machine.dart';
 export 'models/messages.dart';
 export 'models/projects.dart';

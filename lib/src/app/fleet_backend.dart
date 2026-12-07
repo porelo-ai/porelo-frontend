@@ -905,6 +905,18 @@ abstract interface class ChecksCommitSignatures {
   Future<({String fingerprint, String principal})> verifyCommitSignature(List<int> commit, List<String> allowedSigners);
 }
 
+/// What a machine says of the holds on its unattended starts after a restart, and the person's Go on.
+///
+/// A role of its own, so a stand-in that has no holds says nothing of them and a machine reads as not holding.
+abstract interface class ReadsHolds {
+  /// What the machine said of its holds, each time a List or Watch answered; never an answer made up.
+  Stream<HostHolds> get holdsSeen;
+
+  /// Lets the hold [kind]/[id] go as the person's Go on; answers the tasks put on the come-back list. Throws a
+  /// [LiftRefused] where the machine refused it.
+  Future<List<String>> liftStartsHold(String kind, String id);
+}
+
 /// A machine's backend that carries credentials too: this computer's, where a carry reads its sources and seals, and
 /// whose vault keeps hosts' identities.
 abstract interface class CarryingBackend implements FleetBackend, CarriesCredentials, KeepsHostIdentities {}
@@ -918,7 +930,7 @@ abstract interface class SetsUpRooms {
 }
 
 /// A real Porelo daemon, local or forwarded.
-class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatures {
+class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatures, ReadsHolds {
   /// Constructor taking where the daemon is.
   PoreloBackend(this.backend, {this.certify = certifyHere, this.asksToCertify = true, this.machine});
 
@@ -949,8 +961,20 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
     return client.info;
   }
 
+  final _holds = StreamController<HostHolds>.broadcast(sync: true);
+
   @override
-  Future<List<Task>> tasks() => _opened().tasks();
+  Stream<HostHolds> get holdsSeen => _holds.stream;
+
+  @override
+  Future<List<String>> liftStartsHold(String kind, String id) => _opened().liftStartsHold(kind, id);
+
+  @override
+  Future<List<Task>> tasks() async {
+    final (tasks, holds) = await _opened().listing();
+    _holds.add(holds);
+    return tasks;
+  }
 
   @override
   Future<AgentsOnTheMachine> agentsOn() => _opened().agents();
@@ -965,7 +989,10 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
   Future<TakenProject> takeProject(String project) => _opened().takeProject(project);
 
   @override
-  Stream<List<Task>> watch() => _opened().watchTasks();
+  Stream<List<Task>> watch() => _opened().watchListing().map((listing) {
+    _holds.add(listing.$2);
+    return listing.$1;
+  });
 
   @override
   Stream<StartEvent> startTask({

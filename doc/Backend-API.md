@@ -195,6 +195,20 @@ The IDL carries the detail, a comment per method and per field. The shape of it:
 - A `Tail` reply without `offset` or `of` is malformed and said as a failure; only the position or `LogBefore.atStart`
   determines whether earlier lines remain.
 
+### A restarted host's held starts
+
+- `List` and `Watch` carry `startsHeld: ?[](kind, id, since, by)` and `restartedAt: ?string`. A reply without `startsHeld`
+  is not answered and shows no word of a restart; an empty list is no hold; one entry without a `kind` or an `id` makes the
+  whole list not answered; a `kind` this build does not know is shown by its word, never as none. The window keeps what a
+  machine said only while it answers: a machine that does not is shown neither as restarted nor as released.
+- `LiftStartsHold(kind, id)` is the person's Go on, asked on the person's own connection with the id that was read; it
+  answers `listed`, the unattended tasks put on the come-back list. `NotHeld` reads the list again and counts as lifted
+  unless a newer hold of that kind stands, which is shown as its own; `NotLiftable` and `NotAllowed` are said in words in
+  the confirmation. A machine without the call is `FeatureNotSupported`.
+- A start refused `StartsHeld` is said in words that name the host's page and Go on.
+- `Task.afterRestart` (`HELD`, `WAITING`, `BACK`, `NOT_BACK`, `PERSON`, or a word this build does not know, shown by
+  itself) and `afterRestartWhy` are read from `List` and `Watch`. `TaskRecord.resumedAt` is not read.
+
 ### A task's terminal session read without attaching
 
 - `Screen(task, last?, escapes?)` answers `lines`, `live`, `of` and `end`, the byte position of the end of porelod's

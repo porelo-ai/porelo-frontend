@@ -1,0 +1,147 @@
+import 'tasks.dart';
+import 'wire.dart';
+
+/// A machine's tasks as one List or Watch answered them, with what it said of the holds on its unattended starts.
+typedef TaskListing = (List<Task> tasks, HostHolds holds);
+
+/// One thing that keeps a machine's unattended starts back, as the machine named it.
+class StartsHold {
+  /// Constructor taking every field.
+  const StartsHold({required this.kind, required this.id, required this.since, this.by});
+
+  /// Reads one from a reply, or null where [value] names no kind or no id: a lift names both, so one without them
+  /// cannot be shown as a hold the person can let go.
+  static StartsHold? from(Object? value) {
+    if (value is! Map<String, dynamic>) return null;
+    final kind = value['kind'];
+    final id = value['id'];
+    if (kind is! String || kind.isEmpty || id is! String || id.isEmpty) return null;
+    return StartsHold(
+      kind: kind,
+      id: id,
+      since: wireString(value, 'since'),
+      by: value['by'] is String ? value['by'] as String : null,
+    );
+  }
+
+  /// `restart`, or a word this build does not know, kept as it came.
+  final String kind;
+
+  /// Names this one hold: a lift names it, and a hold set anew has another.
+  final String id;
+
+  /// When it began, as the machine wrote it (ISO-8601 UTC); empty where it did not say.
+  final String since;
+
+  /// Who set it where somebody did; null for a restart.
+  final String? by;
+
+  /// Whether it is the hold a restart of the machine sets.
+  bool get isRestart => kind == 'restart';
+
+  /// [since] as a time, or null where it is no time.
+  DateTime? get sinceTime => DateTime.tryParse(since)?.toLocal();
+}
+
+/// What a machine said of the holds on its unattended starts and of when it last started.
+class HostHolds {
+  /// Constructor taking both.
+  const HostHolds({this.holds, this.restartedAt});
+
+  /// Reads both from a List or Watch reply.
+  factory HostHolds.from(Map<String, dynamic> reply) {
+    final listed = reply['startsHeld'];
+    List<StartsHold>? holds;
+    if (listed is List) {
+      final read = [for (final each in listed) StartsHold.from(each)];
+      // One entry that cannot be read makes the whole list unsaid: a list read short would show a machine released
+      // that is not.
+      holds = read.contains(null) ? null : List.unmodifiable(read.whereType<StartsHold>());
+    }
+    final at = reply['restartedAt'];
+    return HostHolds(holds: holds, restartedAt: at is String ? DateTime.tryParse(at)?.toLocal() : null);
+  }
+
+  /// The holds that stand. **Null is not none**: the machine did not say, and an empty list is no hold.
+  final List<StartsHold>? holds;
+
+  /// When the machine last started, or null where it did not say.
+  final DateTime? restartedAt;
+
+  /// The hold a restart set, or null where none stands or none was said.
+  StartsHold? get restart => holds?.where((each) => each.isRestart).firstOrNull;
+
+  /// The holds of a kind this build does not know.
+  List<StartsHold> get otherKinds => [...?holds?.where((each) => !each.isRestart)];
+
+  @override
+  bool operator ==(Object other) =>
+      other is HostHolds &&
+      other.restartedAt == restartedAt &&
+      (other.holds == null) == (holds == null) &&
+      (holds == null ||
+          (other.holds!.length == holds!.length &&
+              [for (var at = 0; at < holds!.length; at++) other.holds![at].id == holds![at].id].every((same) => same)));
+
+  @override
+  int get hashCode => Object.hash(restartedAt, holds?.map((each) => each.id).join(','));
+}
+
+/// A task's state after a restart of its host, as the machine names it; a word this build does not know is kept.
+class AfterRestart {
+  /// Takes the machine's word.
+  const AfterRestart(this.word);
+
+  /// Interrupted, waiting for the person's Go on.
+  static const held = AfterRestart('HELD');
+
+  /// Go on was given and it waits for something named in the reason.
+  static const waiting = AfterRestart('WAITING');
+
+  /// Brought back; its session continued.
+  static const back = AfterRestart('BACK');
+
+  /// It cannot come back by itself.
+  static const notBack = AfterRestart('NOT_BACK');
+
+  /// A task a person drove, which waits for the person to open it.
+  static const person = AfterRestart('PERSON');
+
+  /// The machine's word.
+  final String word;
+
+  /// Whether this build knows the word.
+  bool get isKnown => const [held, waiting, back, notBack, person].contains(this);
+
+  @override
+  bool operator ==(Object other) => other is AfterRestart && other.word == word;
+
+  @override
+  int get hashCode => word.hashCode;
+}
+
+/// A lift of a hold the machine refused.
+class LiftRefused implements Exception {
+  /// Takes why and the machine's refusal.
+  const LiftRefused(this.why, this.kind, this.id);
+
+  /// `NotHeld`: the hold named no longer stands. `NotLiftable`: no person lifts a hold of that kind. `NotAllowed`: this
+  /// connection may not.
+  final String why;
+
+  /// The kind asked for.
+  final String kind;
+
+  /// The id asked for.
+  final String id;
+
+  /// Whether the hold named no longer stands.
+  bool get notHeld => why == 'NotHeld';
+
+  @override
+  String toString() => switch (why) {
+    'NotHeld' => 'That hold no longer stands.',
+    'NotLiftable' => 'A hold of kind $kind is not one a person lets go.',
+    _ => 'This machine did not allow it ($why).',
+  };
+}

@@ -507,6 +507,23 @@ The wizard asks one question per page, and a page opens only once the one before
   read again, and offers no change while it shows it, since a change carries the revision of the read it was made on;
   a read again that fails keeps the last read and says so.
 
+### A restarted host
+
+A host that says a hold of kind `restart` stands after its restart (`doc/Backend-API.md`, *A restarted host's held starts*)
+shows one message in three places drawn from the same model, so they appear and go together: the host's page, a row of
+*Needs you* (kind `hostRestarted`, one per host, resolved once the hold is gone) and the mark *Restarted* at the host's own
+row of the tree. The message (`lib/src/ui/host_held_notice.dart`) says which host was restarted and when, with the date
+where it is not today, and that work it interrupted and work that starts by itself wait until the person lets them go on;
+its *Go on* asks once, "Let <host> go on?", saying that every project of the person's account on this host continues and
+that other accounts and hosts are not touched, and lifts the hold that was read, on that host alone. A hold of a kind the
+window does not know is shown by its word with its own *Go on*. A host that does not answer shows no message, no mark and
+no *Go on*; its page says it is not known whether it was restarted. Nothing of it reaches the planning screen.
+
+After a restart a task says on its row what became of it (`Task.afterRestart`): held for Go on, waiting for what its reason
+names and then continuing by itself, did not come back with its reason, or waiting to be opened; one brought back says
+nothing. A task that did not come back, or waits to be opened, and does not run has a row in *Needs you* (kind
+`afterRestart`) until it runs or is removed, whatever else names the task.
+
 ## Building blocks
 
 A building block is a part of the interface compiled into the window that the window knows by no function: it brings

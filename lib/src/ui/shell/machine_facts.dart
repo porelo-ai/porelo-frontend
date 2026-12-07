@@ -8,6 +8,7 @@ import '../../app/machines.dart';
 import '../../app/shell_model.dart';
 import '../../app/vault.dart';
 import '../facts_page.dart';
+import '../host_held_notice.dart';
 import '../filtered_list_section.dart';
 import '../page_explanation.dart';
 import '../page_words.dart';
@@ -181,9 +182,15 @@ class MachineFacts extends StatelessWidget {
               ],
             ),
       // A machine with an organization's card is named, with its state and version, in its page's one head.
-      identity: onOrg
-          ? null
-          : Text('${machine.where}${machineKind(services.machines, machine)}', key: const Key('machine-kind')),
+      identity: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!onOrg)
+            Text('${machine.where}${machineKind(services.machines, machine)}', key: const Key('machine-kind')),
+          // What the host says of the work it holds back: the same message the Needs you row draws.
+          if (fleet != null) HostHeldNotice(fleet: fleet, host: machine.name, saysNotKnown: true),
+        ],
+      ),
       highlight: services.shell.highlight,
       path: [(label: 'My machines', go: onMyMachines)],
       busy: (fleet?.busy ?? false) || (ownVault?.busy ?? false),

@@ -17,6 +17,7 @@ import 'machines.dart';
 import 'operations.dart';
 import 'organization_source.dart';
 import 'settings.dart';
+import 'host_hold_words.dart' show needsYouAfterRestart;
 import 'start_refusals.dart' show SignInsNeeded;
 import 'window_log.dart';
 
@@ -153,6 +154,12 @@ enum AttentionKind {
 
   /// A building block's own panel.
   block,
+
+  /// A task a restart of its host took down that did not come back, or that waits for the person to open it.
+  afterRestart,
+
+  /// A host holds back the work that starts by itself, as after a restart, until the person says Go on.
+  hostRestarted,
 }
 
 /// How *Needs you* stands its rows in cards: what has a deadline, what waits at a gate, then the rest.
@@ -452,6 +459,27 @@ class Attention extends ChangeNotifier {
         machine: machine,
         words: '$what, and anything it is asking waits unseen.  ${fleet.status}',
       ));
+    }
+    for (final machine in _counted) {
+      final fleet = _fleet(machine);
+      if (fleet != null && (fleet.startsHeld?.isNotEmpty ?? false)) {
+        yield AttentionRow(AttentionKind.hostRestarted, 'host restarted ${machine.name}', machine.name, (
+          machine: machine,
+          fleet: fleet,
+        ));
+      }
+    }
+    for (final machine in _counted) {
+      final fleet = _fleet(machine);
+      if (fleet == null || fleet.reachability != Reachability.connected) continue;
+      for (final task in fleet.tasks.where(needsYouAfterRestart)) {
+        yield AttentionRow(
+          AttentionKind.afterRestart,
+          'after restart ${machine.name}/${task.name}',
+          machine.name,
+          Tile(machine: machine, fleet: fleet, demand: Demand.stopped, task: task),
+        );
+      }
     }
     for (final row in forwardsRefused) {
       yield AttentionRow(AttentionKind.forward, 'forward ${row.machine}/${row.project}', row.machine, row);

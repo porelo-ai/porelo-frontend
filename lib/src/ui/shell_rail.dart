@@ -26,7 +26,12 @@ const _waiting = 'Waiting';
 ///
 /// A machine prepared moments ago that has not yet made the person's account [admitting] waits, and says so in no
 /// colour of a fault: it makes the account on its first follow.
-String? railMachineState({required Reachability reach, String? problem, bool admitting = false}) {
+String? railMachineState({
+  required Reachability reach,
+  String? problem,
+  bool admitting = false,
+  bool restarted = false,
+}) {
   if (admitting && problem != null) return '$_waiting\n$problem';
   if (problem != null && problem.isNotEmpty) {
     final words = reach == Reachability.connected
@@ -36,7 +41,7 @@ String? railMachineState({required Reachability reach, String? problem, bool adm
         : 'Not answering';
     return '$words\n$problem';
   }
-  if (reach == Reachability.connected) return null;
+  if (reach == Reachability.connected) return restarted ? 'Restarted' : null;
   if (reach == Reachability.connecting) return 'Connecting';
   return 'Not answering';
 }
@@ -624,6 +629,8 @@ class _ShellRailState extends State<ShellRail> {
           ? Icons.cloud_outlined
           : stopped
           ? Icons.pause_circle_outline
+          : state == 'Restarted'
+          ? Icons.restart_alt
           : state.startsWith('$_waiting\n')
           ? Icons.schedule
           : Icons.pending_outlined,

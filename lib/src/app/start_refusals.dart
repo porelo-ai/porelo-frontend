@@ -71,6 +71,9 @@ String startRefusalWords(Object error, {required String machine}) {
     SignInNeeded(:final who) =>
       '$who is not signed in on $machine, so nothing was started. A sign-in to it already runs there: finish it, '
           'then start again.',
+    VarlinkException(simpleName: 'StartsHeld') =>
+      '$machine was restarted, and work that starts by itself waits there until you let it go on, so nothing was '
+          "started. Open $machine's page and press Go on, then start again.",
     VarlinkException(simpleName: 'VaultLocked') =>
       'The vault on $machine is locked, so nothing was done. Unlock it, then try again.',
     VarlinkException(simpleName: 'FirstStartRefused') => switch ((text('detail'), text('reason'))) {

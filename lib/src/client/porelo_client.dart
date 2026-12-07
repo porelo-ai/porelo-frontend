@@ -134,6 +134,15 @@ class PoreloClient {
   /// See [TasksApi.tasks].
   Future<List<Task>> tasks() => _tasks.tasks();
 
+  /// See [TasksApi.listing].
+  Future<TaskListing> listing() => _tasks.listing();
+
+  /// See [TasksApi.watchListing].
+  Stream<TaskListing> watchListing() => _tasks.watchListing();
+
+  /// See [TasksApi.liftStartsHold].
+  Future<List<String>> liftStartsHold(String kind, String id) => _tasks.liftStartsHold(kind, id);
+
   /// See [TasksApi.watchTasks].
   Stream<List<Task>> watchTasks() => _tasks.watchTasks();
 

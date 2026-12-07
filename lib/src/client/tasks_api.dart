@@ -30,6 +30,28 @@ class TasksApi {
   /// Every task on the machine, running or stopped.
   Future<List<Task>> tasks() async => _tasksOf(await _session.call('List'));
 
+  /// Every task on the machine with what it said of the holds on its unattended starts.
+  Future<TaskListing> listing() async => _listingOf(await _session.call('List'));
+
+  /// [listing], again whenever it changes; a hold set or lifted is a change.
+  Stream<TaskListing> watchListing() => _session.callMore('Watch').map(_listingOf);
+
+  /// Lets the hold [kind]/[id] go, as the person's Go on; answers the unattended tasks put on the come-back list.
+  ///
+  /// Throws a [LiftRefused] where the machine refused it, and [FeatureNotSupported] where it has no such call.
+  Future<List<String>> liftStartsHold(String kind, String id) async {
+    try {
+      final reply = await _session.call('LiftStartsHold', <String, dynamic>{'kind': kind, 'id': id});
+      final listed = reply['listed'];
+      return listed is List ? listed.whereType<String>().toList() : const [];
+    } on VarlinkException catch (error) {
+      if (const {'NotHeld', 'NotLiftable', 'NotAllowed'}.contains(error.simpleName)) {
+        throw LiftRefused(error.simpleName, kind, id);
+      }
+      rethrow;
+    }
+  }
+
   /// The task list, again whenever it changes.
   ///
   /// Only on change, and the age in [Task.state] does not count as one - it moves on its own, and
@@ -629,6 +651,8 @@ class TasksApi {
     final reply = await _session.call('ConfirmFirstStart', {'checkout': checkout, 'hash': hash});
     return reply['project'] as String? ?? '';
   }
+
+  static TaskListing _listingOf(Map<String, dynamic> reply) => (_tasksOf(reply), HostHolds.from(reply));
 
   static List<Task> _tasksOf(Map<String, dynamic> reply) {
     final tasks = reply['tasks'];

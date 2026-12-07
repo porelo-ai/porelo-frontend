@@ -52,7 +52,8 @@ method Start(
   line: ?string, step: ?StartStep, steps: ?[]StartStep, container: ?string, exitCode: ?int
 )
 ''';
-    daemon.method('List', (_) => <String, dynamic>{'tasks': _listing});
+    daemon.method('List', (_) => _snapshot);
+    daemon.method('LiftStartsHold', _liftStartsHold);
     daemon.method(
       'Agents',
       (_) => <String, dynamic>{
@@ -123,7 +124,7 @@ method Start(
     // pushes, not stream: Watch never ends, and a held-back stream would deliver every change one
     // change late.
     daemon.pushes('Watch', (_) async* {
-      yield <String, dynamic>{'tasks': _listing};
+      yield _snapshot;
       yield* _changes.stream;
     });
     daemon.stream('Start', _launch, isFinal: (reply) => reply.containsKey('exitCode') || reply.containsKey('action'));
@@ -268,6 +269,81 @@ method Start(
 
   /// What is on the machine, as it goes over the wire.
   late List<Map<String, dynamic>> tasks;
+
+  /// The holds on this machine's unattended starts as List and Watch answer them; null answers none, as a machine
+  /// that does not know the field does, an empty list answers that no hold stands.
+  List<Map<String, dynamic>>? startsHeld;
+
+  /// When this machine last started, as List and Watch answer it; null answers none.
+  String? restartedAt;
+
+  /// The holds a lift was asked for, each by its kind and id, in order, the refused ones included.
+  final lifts = <(String kind, String id)>[];
+
+  /// The tasks a lift names as put on the come-back list.
+  List<String> comeBack = const [];
+
+  /// Restarts this machine as of [at]: a hold of kind `restart` named [id] stands until it is lifted, and an
+  /// unattended running task named in [interrupted] is held, as the machine marks it.
+  void restart({required String id, required DateTime at, List<String> interrupted = const []}) {
+    restartedAt = at.toUtc().toIso8601String();
+    startsHeld = <Map<String, dynamic>>[
+      ...?startsHeld?.where((each) => each['kind'] != 'restart'),
+      <String, dynamic>{'kind': 'restart', 'id': id, 'since': restartedAt},
+    ];
+    comeBack = interrupted;
+    for (final name in interrupted) {
+      markAfterRestart(name, 'HELD', push: false);
+    }
+    _changes.add(_snapshot);
+  }
+
+  /// Sets a hold of any kind, as a newer machine might.
+  void hold(String kind, String id, {String since = '2026-01-01T00:00:00Z', String? by}) {
+    startsHeld = <Map<String, dynamic>>[
+      ...?startsHeld,
+      <String, dynamic>{'kind': kind, 'id': id, 'since': since, 'by': ?by},
+    ];
+    _changes.add(_snapshot);
+  }
+
+  /// Marks task [name] as the machine marks one a restart took: [state] is HELD, WAITING, BACK, NOT_BACK or PERSON.
+  void markAfterRestart(String name, String state, {String? why, bool push = true}) {
+    tasks = <Map<String, dynamic>>[
+      for (final task in tasks)
+        task['name'] != name ? task : <String, dynamic>{...task, 'afterRestart': state, 'afterRestartWhy': ?why},
+    ];
+    if (push) _changes.add(_snapshot);
+  }
+
+  /// What List and Watch answer beside the tasks.
+  Map<String, dynamic> get _snapshot => <String, dynamic>{
+    'tasks': _listing,
+    'startsHeld': ?startsHeld,
+    'restartedAt': ?restartedAt,
+  };
+
+  Map<String, dynamic> _liftStartsHold(Map<String, dynamic> parameters) {
+    final kind = '${parameters['kind']}';
+    final id = '${parameters['id']}';
+    lifts.add((kind, id));
+    final standing = startsHeld?.where((each) => each['kind'] == kind && each['id'] == id).isNotEmpty ?? false;
+    if (!standing) {
+      throw MockRefusal('org.fuin.porelo.Tasks1.NotHeld', <String, dynamic>{'kind': kind, 'id': id});
+    }
+    if (kind != 'restart') {
+      throw MockRefusal('org.fuin.porelo.Tasks1.NotLiftable', <String, dynamic>{'kind': kind});
+    }
+    startsHeld = <Map<String, dynamic>>[
+      for (final each in startsHeld!)
+        if (each['id'] != id) each,
+    ];
+    final listed = comeBack;
+    comeBack = const [];
+    _changes.add(_snapshot);
+    return <String, dynamic>{'listed': listed};
+  }
+
   final _changes = StreamController<Map<String, dynamic>>.broadcast();
   Completer<void>? _waitingStart;
 
@@ -370,7 +446,7 @@ method Start(
   /// Adds a task and tells every open `Watch` about it.
   void addTask(String name, String project) {
     tasks = <Map<String, dynamic>>[...tasks, _task(name, project)];
-    _changes.add(<String, dynamic>{'tasks': _listing});
+    _changes.add(_snapshot);
   }
 
   /// The task in [container] reports [text] of [kind] back to its starter, as its agent does over its own socket, and
@@ -387,7 +463,7 @@ method Start(
       for (final task in tasks)
         if (task['name'] == container) <String, dynamic>{...task, 'reports': kept.length} else task,
     ];
-    _changes.add(<String, dynamic>{'tasks': _listing});
+    _changes.add(_snapshot);
   }
 
   /// The task in [container] shows [bytes] as a draft of [kind], as its agent does with `Show`, and every open `Shown`
@@ -978,7 +1054,7 @@ method Start(
       for (final each in tasks)
         if (each['name'] == name) <String, dynamic>{...each, 'label': caption} else each,
     ];
-    _changes.add(<String, dynamic>{'tasks': _listing});
+    _changes.add(_snapshot);
     return <String, dynamic>{'outcome': caption.isEmpty ? 'CLEARED' : 'LABELLED', 'label': caption};
   }
 
@@ -1564,7 +1640,7 @@ method Start(
       // Gone from the listing as well as from the task list: a project still on screen after it
       // was removed is the one reading that would send somebody looking for what is left of it.
       _removedProjects.add(name);
-      _changes.add(<String, dynamic>{'tasks': _listing});
+      _changes.add(_snapshot);
     }
 
     return <String, dynamic>{
@@ -1604,7 +1680,7 @@ method Start(
               'helpers': 0,
             },
       ];
-      _changes.add(<String, dynamic>{'tasks': _listing});
+      _changes.add(_snapshot);
     }
 
     return <String, dynamic>{
@@ -1722,7 +1798,7 @@ method Start(
     if (preview) return _clearance('PREVIEWED', was: was, now: mode);
 
     tasks[at] = <String, dynamic>{...tasks[at], 'clearance': mode};
-    _changes.add(<String, dynamic>{'tasks': _listing});
+    _changes.add(_snapshot);
     return _clearance('CHANGED', was: was, now: mode);
   }
 
@@ -2597,7 +2673,7 @@ method Start(
       for (final each in tasks)
         if (each['name'] == name) <String, dynamic>{...each, 'files': files} else each,
     ];
-    _changes.add(<String, dynamic>{'tasks': _listing});
+    _changes.add(_snapshot);
   }
 
   /// Stops a task and keeps it: its container is its workspace.
@@ -2617,7 +2693,7 @@ method Start(
                   'helpers': 0,
                 },
       ];
-      _changes.add(<String, dynamic>{'tasks': _listing});
+      _changes.add(_snapshot);
     }
     return <String, dynamic>{
       'outcome': situation == 'newer-outcome'
@@ -2661,7 +2737,7 @@ method Start(
     tasks = tasks.where((task) => task['name'] != name).toList();
     // Its reports go with it: a later task under its name starts at none.
     _reported.remove(name);
-    _changes.add(<String, dynamic>{'tasks': _listing});
+    _changes.add(_snapshot);
     return <String, dynamic>{
       'outcome': situation == 'newer-outcome' ? 'QUARANTINED' : 'REMOVED',
       'work': '',
@@ -2685,7 +2761,7 @@ method Start(
             ? task
             : <String, dynamic>{...task, 'running': true, 'state': 'Up 1 second', 'activity': 'WORKING', 'helpers': 1},
     ];
-    _changes.add(<String, dynamic>{'tasks': _listing});
+    _changes.add(_snapshot);
     return <String, dynamic>{
       'action': 'RESUME',
       'container': name,
@@ -2876,7 +2952,7 @@ method Start(
         ..._partsRecorded(parameters, given),
       },
     ];
-    _changes.add(<String, dynamic>{'tasks': _listing});
+    _changes.add(_snapshot);
     yield <String, dynamic>{'container': container, 'exitCode': 0};
   }
 

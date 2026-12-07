@@ -112,6 +112,18 @@ class Refusal {
   bool get stillRunning => result.outcome == Outcome.stillRunning;
 }
 
+/// What came of the person's Go on.
+enum GoOn {
+  /// The hold is gone: lifted by this Go on, or already lifted and no newer one stands.
+  lifted,
+
+  /// The hold named was already gone and a newer one stands, which is shown as its own.
+  newerHold,
+
+  /// The machine refused, or could not be asked.
+  refused,
+}
+
 /// What the interface knows about one backend, and the selections made over it.
 ///
 /// Everything the shell renders comes from here, so there is one place that knows whether the
@@ -138,6 +150,55 @@ class FleetModel extends ChangeNotifier {
     mailboxes.addListener(_notify);
     authorizations.addListener(_notify);
     pullRequests.addListener(_notify);
+    if (backend case ReadsHolds(:final holdsSeen)) {
+      _holdsListening = holdsSeen.listen((holds) {
+        _holds = holds;
+        _notify();
+      });
+    }
+  }
+
+  StreamSubscription<HostHolds>? _holdsListening;
+  HostHolds? _holds;
+
+  /// What the machine last said of the holds on its unattended starts, only while it answers: a machine that does not is
+  /// never shown as restarted nor as released, so this is null then, and null where the machine says nothing of them.
+  HostHolds? get holds => _reachability == Reachability.connected ? _holds : null;
+
+  /// The holds that stand on this machine now; null where it is not known.
+  List<StartsHold>? get startsHeld => holds?.holds;
+
+  /// Whether the machine does not answer, so that whether it was restarted, or let go, is not known.
+  bool get holdsNotKnown => _reachability == Reachability.unreachable;
+
+  /// Lets the hold [hold] go on this machine, as the person's Go on, asking nothing else of any other machine.
+  ///
+  /// A hold that no longer stands is read again and counts as lifted unless a newer one stands, which is then the
+  /// outcome [GoOn.newerHold]; another refusal is [GoOn.refused] with the machine's words.
+  Future<({GoOn outcome, String words})> goOn(StartsHold hold) async {
+    final ReadsHolds lifting;
+    switch (backend) {
+      case final ReadsHolds reads:
+        lifting = reads;
+      default:
+        return (outcome: GoOn.refused, words: '${backend.label} cannot be told to go on.');
+    }
+    try {
+      await lifting.liftStartsHold(hold.kind, hold.id);
+    } on LiftRefused catch (refusal) {
+      if (!refusal.notHeld) return (outcome: GoOn.refused, words: '$refusal');
+      await _readOnce();
+      final newer = startsHeld?.where((each) => each.kind == hold.kind && each.id != hold.id).isNotEmpty ?? false;
+      return (outcome: newer ? GoOn.newerHold : GoOn.lifted, words: '');
+    } on VarlinkDisconnected catch (ex) {
+      _lostContact(ex);
+      return (outcome: GoOn.refused, words: 'Lost contact with ${backend.label}: ${ex.message}');
+    } on FeatureNotSupported {
+      return (outcome: GoOn.refused, words: '${backend.label} has no Go on; it needs a newer Porelo.');
+    }
+    _say('${machine ?? backend.label} goes on.', LogLevel.info);
+    await _readOnce();
+    return (outcome: GoOn.lifted, words: '');
   }
 
   /// Which machine this is.
@@ -385,6 +446,7 @@ class FleetModel extends ChangeNotifier {
       authorizations.watch(backend);
     } on VarlinkDisconnected catch (ex) {
       _reachability = Reachability.unreachable;
+      _holds = null;
       _say(
         hostReachability == HostReachability.reached || hostReachability == HostReachability.waitingForKey
             ? '$hostState: ${backend.label}. Daemon unavailable: ${ex.message}'
@@ -746,6 +808,7 @@ class FleetModel extends ChangeNotifier {
     // The last known list is kept on purpose. Clearing it would show a machine with nothing
     // running on it, which is the one reading a lost tunnel must never produce.
     _reachability = Reachability.unreachable;
+    _holds = null;
     _live = false;
     pullRequests.lostContact();
     _say('Lost contact with ${backend.label}: ${ex.message}', LogLevel.warn);
@@ -830,6 +893,7 @@ class FleetModel extends ChangeNotifier {
     _retry?.cancel();
     _followAgain?.cancel();
     _watching?.cancel();
+    unawaited(_holdsListening?.cancel());
     clearance
       ..removeListener(_notify)
       ..dispose();
