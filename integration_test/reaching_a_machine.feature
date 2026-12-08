@@ -202,10 +202,10 @@ Feature: Reaching a real machine, reading it, and working in a project
         Given the test machine is being watched
         And the test machine has an open vault
         And the test machine has Porelo's stub agent
-        And work on the test machine was started with a key {'anthropic'} its provider refuses
+        And work on the test machine was started with a key {'provider-a'} its provider refuses
         Then what needs a person says its provider refused it
         And its log shows what its agent wrote
-        And the work its provider refused is removed again, with the key {'anthropic'}
+        And the work its provider refused is removed again, with the key {'provider-a'}
 
     # Work without writing a project: default is every machine's, listed first, and a
     # repository is added to it by its address from the interface and taken out again.

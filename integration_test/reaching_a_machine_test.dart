@@ -302,10 +302,10 @@ void main() {
       await theTestMachineIsBeingWatched(tester);
       await theTestMachineHasAnOpenVault(tester);
       await theTestMachineHasPorelosStubAgent(tester);
-      await workOnTheTestMachineWasStartedWithAKeyItsProviderRefuses(tester, 'anthropic');
+      await workOnTheTestMachineWasStartedWithAKeyItsProviderRefuses(tester, 'provider-a');
       await whatNeedsAPersonSaysItsProviderRefusedIt(tester);
       await itsLogShowsWhatItsAgentWrote(tester);
-      await theWorkItsProviderRefusedIsRemovedAgainWithTheKey(tester, 'anthropic');
+      await theWorkItsProviderRefusedIsRemovedAgainWithTheKey(tester, 'provider-a');
     });
     testWidgets('''a repository goes into default as work starts on it from the interface, and is taken out again''', (
       tester,

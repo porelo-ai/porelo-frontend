@@ -7,8 +7,45 @@ import '../support/remote.dart';
 /// Porelo's own test agent, the only one that ends by its provider's refusal without a real key. Where
 /// the account lacks it, the newest stub snapshot is put into the account with nothing that needs root,
 /// read anonymously from its folder of its own on Artifactory and checked against that version's own
-/// digest. Where it cannot be had, the scenario fails here, saying so.
-Future<void> theTestMachineHasPorelosStubAgent(WidgetTester tester) => onTheTestMachine(installingTheNewestStub);
+/// digest. Where it cannot be had, the scenario fails here, saying so. Its provider, provider-a, ships in no package:
+/// as Porelo's own test legs do, it is declared in the account where the account declares none of that name.
+Future<void> theTestMachineHasPorelosStubAgent(WidgetTester tester) async {
+  await onTheTestMachine(installingTheNewestStub);
+  await onTheTestMachine(declaringTheStubsProvider);
+}
+
+/// The script that declares the stub's provider, provider-a, in the account's providers where no file of that name is
+/// there; one the account has is left as it is. It is declared as Porelo's acceptance suite declares it: its upstream
+/// answers a bad key with its own authentication error, which the stub reads as its end, and the stub's credential is
+/// stored under its name.
+const declaringTheStubsProvider = r'''
+set -eu
+p="${XDG_DATA_HOME:-$HOME/.local/share}/porelo/providers/provider-a.yaml"
+[ -f "$p" ] && exit 0
+(umask 022 && mkdir -p "$(dirname "$p")")
+t=$(mktemp "$p.XXXXXX")
+cat >"$t" <<'YAML'
+name: provider-a
+label: Provider A (acceptance)
+upstream: https://api.anthropic.com
+
+dialects:
+    anthropic-messages: ""
+
+auth_header:
+    _default: x-api-key
+    oauth: Authorization
+auth_prefix:
+    _default: ""
+    oauth: "Bearer "
+
+token_env:
+    _default: ANTHROPIC_API_KEY
+    oauth: CLAUDE_CODE_OAUTH_TOKEN
+YAML
+chmod 644 "$t"
+mv "$t" "$p"
+''';
 
 /// The script that puts the stub agent into the account where it lacks one: the newest snapshot its folder holds, by
 /// version order, so snapshot.1000 comes after snapshot.999. A snapshot uses snapshots throughout, and the folder

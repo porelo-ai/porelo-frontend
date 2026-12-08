@@ -9,7 +9,7 @@ const refusedByItsProvider = 'e2e-ended';
 /// The task the machine makes of it.
 final refusedTask = containerOf(refusedByItsProvider, 'ended');
 
-/// Usage: work on the test machine was started with a key {'anthropic'} its provider refuses
+/// Usage: work on the test machine was started with a key {'provider-a'} its provider refuses
 ///
 /// Porelo's case for an agent that ended: the stub, unattended, with a fake key in
 /// its provider's entry. Its last act is one call to the provider, which refuses the key, and the
