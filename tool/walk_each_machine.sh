@@ -324,16 +324,13 @@ says "Flutter $flutter_version and the packages on the laptop"
 on "$laptop" >>"$report/prepare.log" 2>&1 <<PREPARE || die "the laptop could not be prepared: $report/prepare.log says why"
 set -euo pipefail
 if [ ! -x ~/$flutter/bin/flutter ]; then
+    # The archive the Build pins, from the shipped checkout, fetched by its rule and checked against its digest.
+    . ~/$run/src/.github/actions/porelo-fetch/pinned.sh
+    read -r url sha256 <~/$run/src/tool/pins/flutter-linux
+    case \$url in */flutter_linux_$flutter_version-stable.tar.xz) ;;
+    *) echo "tool/pins/flutter-linux does not pin Flutter $flutter_version" >&2; exit 1 ;; esac
     mkdir -p ~/.cache/porelo-frontend && cd ~/.cache/porelo-frontend
-    line=\$(curl -fsSL https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json |
-        python3 -I -c 'import json,sys
-d = json.load(sys.stdin)
-r = [r for r in d["releases"] if r["version"] == "$flutter_version" and r["channel"] == "stable"]
-print(r[0]["archive"], r[0]["sha256"]) if r else None')
-    [ -n "\$line" ] || { echo 'Flutter $flutter_version is not listed' >&2; exit 1; }
-    set -- \$line
-    curl -fsSL -o flutter.tar.xz "https://storage.googleapis.com/flutter_infra_release/releases/\$1"
-    echo "\$2  flutter.tar.xz" | sha256sum -c --quiet
+    pinned_fetch "\$url" "\$sha256" flutter.tar.xz
     rm -rf part && mkdir part && tar -xJf flutter.tar.xz -C part && rm flutter.tar.xz
     mv part/flutter ~/$flutter && rmdir part
 fi
