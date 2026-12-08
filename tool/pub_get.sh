@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The dependencies the three lock files name. From the pub cache alone where it holds them all: `pub get` asks pub.dev
+# The dependencies the four lock files name. From the pub cache alone where it holds them all: `pub get` asks pub.dev
 # for security advisories even then, and ends red while it does not answer. Online otherwise, by the one rule for
 # pinned downloads.
 set -euo pipefail
@@ -24,3 +24,4 @@ pinned_retry --attempt 300 "the machine list's schema" bash tool/fetch_machine_s
 get "the interface's dependencies" flutter pub get
 get "porelo-host's dependencies" dart pub get --directory=packages/porelo_host
 get "the mock's dependencies" dart pub get --directory=packages/porelo_mock
+get "the block package's dependencies" flutter pub get --directory=packages/porelo_block

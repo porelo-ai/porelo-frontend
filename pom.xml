@@ -107,6 +107,7 @@
                                 <argument>integration_test</argument>
                                 <argument>packages/porelo_host</argument>
                                 <argument>packages/porelo_mock</argument>
+                                <argument>packages/porelo_block</argument>
                             </arguments>
                         </configuration>
                     </execution>
@@ -137,6 +138,25 @@
                             <arguments>
                                 <argument>test</argument>
                                 <argument>--exclude-tags=keystore</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                    <!-- A Flutter package, so `flutter test`, from the packages tool/pub_get.sh got;
+                         test/repo/packages_built_test.dart requires every package of the project's own to be formatted
+                         and tested here and got by tool/pub_get.sh. -->
+                    <execution>
+                        <id>block-test</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <skip>${skipTests}</skip>
+                            <executable>flutter</executable>
+                            <workingDirectory>packages/porelo_block</workingDirectory>
+                            <arguments>
+                                <argument>test</argument>
+                                <argument>--no-pub</argument>
                             </arguments>
                         </configuration>
                     </execution>

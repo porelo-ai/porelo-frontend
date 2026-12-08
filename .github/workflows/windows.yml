@@ -172,6 +172,7 @@ jobs:
                   flutter pub get
                   dart pub get --directory=packages/porelo_host
                   dart pub get --directory=packages/porelo_mock
+                  flutter pub get --directory=packages/porelo_block
 
             - name: Analyze
               if: env.PUBLISH_ONLY != 'true'
@@ -202,6 +203,13 @@ jobs:
               timeout-minutes: 5
               working-directory: packages/porelo_host
               run: dart test --exclude-tags linux --reporter expanded
+
+            # The block package's own tests, a Flutter package.
+            - name: Test the block package
+              if: env.PUBLISH_ONLY != 'true'
+              timeout-minutes: 5
+              working-directory: packages/porelo_block
+              run: flutter test --no-pub --reporter expanded
 
             # Stamped with the version windows-prepare.ps1 gives the packages, which refuses another: a snapshot is a
             # release build too, and only its version tells the window to set machines up from snapshots.
