@@ -34,7 +34,8 @@ Future<void> theHostsPageAndNeedsYouSayItRestartedTheHostIsMarkedRestartedAndSta
     expect(says, contains(host));
     await toThePlace(tester, 'attention');
     await pumpUntil(tester, () => find.textContaining(says).evaluate().isNotEmpty, what: 'the same words in Needs you');
-    await openPlanningOf(tester, host);
+    await reachThePlanningOf(tester, host);
+    await reachTheProject(tester, EachMachine.hostProject);
     await orderTheWork(tester, EachMachine.hostProject);
     await askTheDriver('probe-held');
     final held = theDriversProbe('held');

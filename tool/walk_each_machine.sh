@@ -34,7 +34,8 @@
 # --hold keeps a run on the line that failed instead of ending it: the driver says "held at line N", touches nothing
 # and waits, its own state kept (the laptop vault's passphrase among it), until the file go-on appears in the report
 # DIR; a go-on that says `ship` copies this checkout's HEAD (and the screen) to the laptop again first. The window then
-# starts again from line N, the line before it that opens the host's Planning played again where N is 5 to 8, and the
+# starts again from line N itself, nothing replayed and nothing skipped: each line makes its own starting state (it
+# opens its machine's Planning, waits for the planner, picks the project and reaches the story it acts on), and the
 # walk goes on as before; the failed line stays in steps.txt as HELD, and a walk that held once is no clean run.
 #
 # --planner-screen ships a planning screen not yet pushed (porelo-planner's screen/ folder) as vendor-planner/screen,
@@ -427,7 +428,7 @@ failed_line() { sed -n 's/^FAIL \([0-9]*\) .*/\1/p' "$report/steps.txt" | head -
 # steps.txt, and answers in $again_from and $again_skip where the window starts again; without, ends the run.
 again_from='' again_skip=''
 hold_at() {
-    local line=$1 order each
+    local line=$1 order
     [ "$hold" = 1 ] || return 1
     echo "sed -i 's/^FAIL $line /HELD $line /' ~/$run/steps.txt" | on "$laptop"
     rm -f "$report/go-on"
@@ -442,10 +443,6 @@ hold_at() {
             on "$laptop" >>"$report/prepare.log" 2>&1 || die "the packages could not be got again: $report/prepare.log says why"
     fi
     again_from=$line again_skip=''
-    if [ "$line" -ge 5 ] && [ "$line" -le 8 ]; then
-        again_from=4
-        for ((each = 5; each < line; each++)); do again_skip="$again_skip${again_skip:+,}$each"; done
-    fi
     says "going on from line $line"
 }
 

@@ -8,6 +8,7 @@ import '../support/each_machine.dart';
 /// Usage: it offers to set a planner up
 Future<void> itOffersToSetAPlannerUp(WidgetTester tester) =>
     eachStep(tester, 19, 'it offers to set a planner up', () async {
+      await openPlanningOf(tester, EachMachine.third);
       await pumpUntil(
         tester,
         () =>

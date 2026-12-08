@@ -40,6 +40,10 @@ abstract final class EachMachine {
   /// What the walk found that a later run of it reads again: the first task's name, the interrupted task's.
   static final found = <String, String>{};
 
+  /// Whether this window released the plan itself (line 6 played in this process). A window started again after a
+  /// hold has not: what the release certified is then read, and where the plan waits it is certified as a person does.
+  static bool releasedHere = false;
+
   static String _given(String name) {
     final value = Platform.environment[name] ?? '';
     if (value.isEmpty) throw StateError('$name is not set: run this walk through tool/walk_each_machine.sh');
@@ -132,7 +136,7 @@ Finder planningRowsOf(String? machine) => find.byWidgetPredicate(
 ///
 /// Told apart by the row's place, as the planner gives it: Planning `1?view=board` (on this computer the place of a
 /// story waiting for review), Board `1` (with its project and source on this computer), Open work `view=openWork`.
-Finder planningRowOf(String machine, {String? view}) {
+Finder planningRowOf(String machine, {String? view, bool skipOffstage = true}) {
   final prefix = 'rail ${ShellPlace.blockKey('planning', machine, '')}';
   return find.byWidgetPredicate(
     (widget) => switch (widget.key) {
@@ -140,6 +144,7 @@ Finder planningRowOf(String machine, {String? view}) {
         _viewOf(Uri.decodeComponent(value.substring(prefix.length))) == (view ?? 'planning'),
       _ => false,
     },
+    skipOffstage: skipOffstage,
   );
 }
 
@@ -151,32 +156,37 @@ String _viewOf(String place) {
   return 'board';
 }
 
-/// Unfolds [machine] under My machines, so its rows show, where it is folded.
+/// Unfolds [machine] under My machines, so its rows show, where it is folded; a machine already unfolded stays so.
+///
+/// The fold's own icon says which it is: a tap on an open section would close it, which the rail's kept place makes
+/// likely when the section stands open with its rows scrolled out of the built part.
 Future<void> unfoldTheMachine(WidgetTester tester, String machine) async {
   await toTheMachines(tester);
   await pumpUntil(tester, () => machineEntry(machine).evaluate().isNotEmpty, what: 'the machine $machine in the rail');
-  if (planningRowsOf(machine).evaluate().isNotEmpty) return;
-  // The rail builds the rows it shows: the machine's row is scrolled to first, so its fold is there to tap.
+  // The rail builds the rows it shows: the machine's row is scrolled to first, so its fold is there to read and tap.
   await tester.ensureVisible(machineEntry(machine).first);
   await pumpFor(tester);
-  final fold = find.byKey(ValueKey<String>('fold ${ShellPlace.machineKey(machine)}'));
+  final fold = find.byKey(ValueKey<String>('fold ${ShellPlace.machineKey(machine)}'), skipOffstage: false);
   await pumpUntil(tester, () => fold.evaluate().isNotEmpty, what: 'the fold of $machine in the rail');
-  await tester.tap(fold.first);
+  bool isOpen() => (tester.widget<IconButton>(fold.first).icon as Icon).icon == Icons.expand_more;
+  if (isOpen()) return;
+  await tester.ensureVisible(fold.first);
   await pumpFor(tester);
+  await tester.tap(fold.first);
+  await pumpUntil(tester, isOpen, what: 'the section of $machine unfolded');
 }
 
 /// Opens Planning of [machine] from the side bar, as a person clicks it.
 Future<void> openPlanningOf(WidgetTester tester, String machine) async {
   await unfoldTheMachine(tester, machine);
+  final row = planningRowOf(machine, skipOffstage: false);
   await pumpUntil(
     tester,
-    () => planningRowOf(machine).evaluate().isNotEmpty,
+    () => row.evaluate().isNotEmpty,
     what: 'Planning under $machine',
     timeout: const Duration(minutes: 2),
   );
-  await tester.ensureVisible(planningRowOf(machine).first);
-  await tester.tap(planningRowOf(machine).first);
-  await pumpFor(tester);
+  await tapVisible(tester, row);
 }
 
 /// Waits until the planning page's head names [machine], pressing *Look again* where the page says its planner cannot
@@ -194,6 +204,82 @@ Future<void> untilThePlanningHeadNames(WidgetTester tester, String machine) asyn
     }
     await pumpFor(tester);
   }
+}
+
+/// Taps what [finder] finds, after scrolling it into view: the board scrolls sideways and a page may keep a control
+/// built past the window's edge, where a press misses it. [finder] looks with `skipOffstage: false`, so such a
+/// control is found too; the helper waits for it to be built.
+Future<void> tapVisible(WidgetTester tester, Finder finder, {Duration timeout = const Duration(seconds: 30)}) async {
+  await pumpUntil(tester, () => finder.evaluate().isNotEmpty, what: 'the control to press', timeout: timeout);
+  await tester.ensureVisible(finder.first);
+  await pumpFor(tester);
+  await tester.tap(finder.first);
+  await pumpFor(tester);
+}
+
+/// Opens Planning of [machine] and waits until its planner is reached, the page's head naming it: the state every
+/// line after the walk's first look at a machine relies on, made here so a line can start in a window with any place.
+Future<void> reachThePlanningOf(WidgetTester tester, String machine) async {
+  await openPlanningOf(tester, machine);
+  await untilThePlanningHeadNames(tester, machine);
+}
+
+/// The Board crumb of a planning page, found even where it is scrolled out of the built part.
+Finder _boardCrumb() => find.byKey(const ValueKey<String>('planning-crumb 0'), skipOffstage: false);
+
+/// Goes back to the board from the page of a story or issue, where the Board crumb shows; on the board itself, or
+/// where no crumb shows, it leaves the page as it is.
+Future<void> reachTheBoard(WidgetTester tester) async {
+  if (_boardCrumb().evaluate().isEmpty) return;
+  await tapVisible(tester, _boardCrumb());
+}
+
+/// Waits until the planner's projects are read and the switcher shows [project], choosing it only where another one is
+/// shown (the kept place's or the first), so a project already open is not chosen again. Where the page stands at a
+/// story's work, the Board crumb is taken first, since the switcher belongs to the board.
+Future<void> reachTheProject(WidgetTester tester, String project) async {
+  await reachTheBoard(tester);
+  await untilTheProjectsAreRead(tester);
+  final shown = find.descendant(
+    of: find.byKey(const ValueKey<String>('planning-project')),
+    matching: find.text(project),
+  );
+  if (shown.evaluate().isEmpty) await chooseTheProject(tester, project);
+  await pumpUntil(tester, () => shown.evaluate().isNotEmpty, what: 'the project $project shown in the switcher');
+}
+
+/// Opens the story's page from wherever the planning page stands: back to the board by its crumb, then the story's card.
+Future<void> reachTheStory(WidgetTester tester, String story) async {
+  await reachTheBoard(tester);
+  final card = find.byKey(ValueKey<String>('planning-story $story'), skipOffstage: false);
+  await pumpUntil(
+    tester,
+    () => card.evaluate().isNotEmpty,
+    what: 'the story $story on the board',
+    timeout: const Duration(minutes: 2),
+  );
+  await tapVisible(tester, card);
+}
+
+/// Certifies more keys as a person does, by pressing [more] (`plan-keys-more` or `plan-certify-more`): where the plan
+/// was released with an end still ahead, the press certifies at once; else the dialog asks for the end, which is
+/// [EachMachine.found]'s `until`, the end the release was ordered with.
+Future<void> certifyMoreKeys(WidgetTester tester, Finder more) async {
+  await tapVisible(tester, more);
+  final end = find.byKey(const ValueKey<String>('plan-keys-end'));
+  final by = DateTime.now().add(const Duration(seconds: 5));
+  while (end.evaluate().isEmpty && DateTime.now().isBefore(by)) {
+    await pumpFor(tester);
+  }
+  if (end.evaluate().isEmpty) return;
+  final until = EachMachine.found['until'];
+  if (until == null || until.isEmpty) {
+    fail('Certify more asks for an end, and no release of this walk left one to give');
+  }
+  await tester.enterText(end.first, until);
+  await pumpFor(tester);
+  await tapVisible(tester, find.byKey(const ValueKey<String>('plan-keys-certify')));
+  await pumpUntil(tester, () => end.evaluate().isEmpty, what: "Certify more's dialog closing");
 }
 
 /// The name the planning page's head gives its machine.

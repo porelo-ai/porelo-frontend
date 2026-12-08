@@ -13,7 +13,8 @@ Future<void> itsHeadNamesTheHostAndTheHostsAndTheSharedProjectAreOfferedWithThei
       "its head names the host and the host's and the shared project are offered with their needs-you counts",
       picture: true,
       () async {
-        await untilThePlanningHeadNames(tester, EachMachine.host);
+        await reachThePlanningOf(tester, EachMachine.host);
+        await reachTheBoard(tester);
         expect(find.byKey(const ValueKey<String>('planning-planner-unknown')), findsNothing);
         await untilTheProjectsAreRead(tester);
         await tester.tap(find.byKey(const ValueKey<String>('planning-project')));
