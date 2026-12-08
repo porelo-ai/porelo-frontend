@@ -786,28 +786,7 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
     String? task,
   }) async {
     startsOrdered.add(callerKey);
-    final ordered = WindowPlanningSource.startOf(callerKey);
-    if (ordered == null) throw UnimplementedError('No scenario starts an ordered task on this stand-in.');
-    await _preparing(onEvent);
-    if (orderedFails case final failure?) throw failure;
-    final started = await ordered();
-    return StartProgress(container: started.container, exitCode: 0, action: StartAction.create);
-  }
-
-  /// What Start refuses an ordered task with, as the machine sends it, where set, once it prepared it.
-  Object? orderedFails;
-
-  /// What Start says while it prepares an ordered task or a discussion, told as it comes, before its agent runs.
-  List<StartEvent> startSays = const <StartEvent>[];
-
-  /// Holds such a start, once it said [startSays], until the scenario completes it; null while it goes on at once.
-  Completer<void>? startHeld;
-
-  Future<void> _preparing(void Function(StartEvent event)? onEvent) async {
-    for (final event in startSays) {
-      onEvent?.call(event);
-    }
-    if (startHeld case final held?) await held.future;
+    throw UnimplementedError('The planner starts its tasks itself through Porelo; the window starts none.');
   }
 
   @override
@@ -822,23 +801,11 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
     void Function(StartEvent event)? onEvent,
   }) async {
     discussed.add((project: project, agent: agent, model: model, mode: mode, prompt: prompt));
-    if (discussionFails case final failure?) throw failure;
-    if (discussionAnswer case final answer?) return answer;
-    final ordered = WindowPlanningSource.startOf(callerKey);
-    if (ordered == null) throw UnimplementedError('No scenario starts a discussion on this stand-in.');
-    await _preparing(onEvent);
-    final started = await ordered();
-    bringsUp(Task.from({'name': started.container, 'task': started.task, 'project': project, 'running': true}));
-    return StartProgress(container: started.container, exitCode: 0, action: StartAction.create);
+    throw UnimplementedError('The planner starts its discussions itself through Porelo; the window starts none.');
   }
 
-  /// What Start refuses a discussion with, as the machine sends it, where set, instead of starting one.
-  Object? discussionFails;
-
-  /// What Start answers a discussion with, where set, instead of starting one.
-  StartProgress? discussionAnswer;
-
-  /// Each discussion of an idea started on this machine, as Start was asked.
+  /// Each discussion of an idea this window asked the machine to start, as Start was asked: none, as the planner
+  /// starts them.
   final discussed = <({String project, String agent, String model, Mode mode, String prompt})>[];
 
   @override
@@ -1227,6 +1194,7 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
     startDetail: task.startDetail,
     phase: task.phase,
     repository: task.repository,
+    callerKey: task.callerKey,
     credentials: task.credentials,
     grants: task.grants,
     agentEnded: task.agentEnded,
@@ -3809,7 +3777,8 @@ class World {
   static WindowPlanningSource planningOn(FleetBackend backend) {
     if (_planningSources[backend] case final source?) return source;
     final source = WindowPlanningSource(backend.label)
-      ..onStarted = backend is FakeBackend ? backend.tookStoryWork : null;
+      ..onStarted = backend is FakeBackend ? backend.tookStoryWork : null
+      ..stopsContainer = backend is FakeBackend ? (container) => unawaited(backend.stopTask(container)) : null;
     // The project's board as a planner gives it, with the agents its Reworking rule may run (planning.dart).
     source.boards['checkout'] = planningFixture();
     _planningBackends[source] = backend;
@@ -3859,7 +3828,7 @@ class World {
     ShellPlace(
       Section.block,
       block: 'planning',
-      blockPlace: BlockPlace(place: planningPlaceWritten(place)),
+      blockPlace: BlockPlace(machine: machines.current.name, place: planningPlaceWritten(place)),
     ),
   );
 
@@ -5311,6 +5280,7 @@ Map<String, dynamic> wire(Task task) => <String, dynamic>{
   'workspace': ?task.workspace,
   'place': ?task.place?.toWire(),
   if (task.noAgent) 'noAgent': true,
+  if (task.callerKey.isNotEmpty) 'callerKey': task.callerKey,
   'rights': ?task.rights,
   'readLanded': ?task.readLanded,
   'projectServices': ?task.projectServices,

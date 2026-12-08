@@ -1,10 +1,7 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_planning/planning_fake.dart';
 import 'package:porelo_planning/src/planning.dart';
-import 'package:porelo_planning/src/block/report_at_planner.dart';
 
 import 'world.dart';
 
@@ -40,47 +37,40 @@ void planningStoryStands(Map<String, dynamic> board, String id, String state) {
 
 /// The planning one machine serves: the screen's stand-in, which also warns of a story's running work before a move
 /// and, once the move is confirmed, stops that run and names its tasks at work, as the planner does.
-class WindowPlanningSource extends MockPlanningSource implements TellsTaskReports {
+class WindowPlanningSource extends MockPlanningSource {
   /// Takes the machine's name.
   WindowPlanningSource(super.label);
 
-  /// Each order a source gave, by its offer, as the start it stands for: what a machine's Start of it makes.
-  static final _starts = <String, Future<PlanningTaskStarted> Function()>{};
-
-  /// The start of the order of [offer], or null where no source gave one.
-  static Future<PlanningTaskStarted> Function()? startOf(String? offer) => _starts[offer];
-
-  final _storyOf = <String, String>{};
-
-  void _given(String project, String story, Iterable<PlanningTaskOrder> orders) {
-    for (final order in orders) {
-      final offer = order.offer;
-      if (offer == null) continue;
-      _storyOf[offer] = story;
-      _starts[offer] = () => simulateStart(project, story, order);
-    }
-  }
-
-  /// Stands for the planner having given [order] of [story].
-  void gives(String project, String story, PlanningTaskOrder order) => _given(project, story, [order]);
+  /// Each discussion the planner was asked for, by the agent and model the person chose, in order; the planner starts
+  /// the task itself.
+  final List<({String? agent, String? model})> discussionsAsked = [];
 
   @override
-  Future<StoryWorkOrder> startStoryWork(StoryWorkRequest request) async {
-    final order = await super.startStoryWork(request);
-    _given(request.project, request.story, order.tasks);
-    return order;
-  }
-
-  @override
-  Future<PlanningTaskOrder> discussIdea(String project, String idea) async {
-    final order = await super.discussIdea(project, idea);
-    _given(project, idea, [order]);
-    return order;
+  Future<PlanningDiscussion> discussIdea(String project, String idea, {String? agent, String? model}) {
+    discussionsAsked.add((agent: agent, model: model));
+    return super.discussIdea(project, idea, agent: agent, model: model);
   }
 
   /// The board the planner's store holds once a save is refused, as after a push one repository refused; null leaves
   /// the board as it was.
   Map<String, dynamic>? heldWhenRefused;
+
+  /// Stops the task of a container on the machine, as the planner stops a task through Porelo itself; null leaves the
+  /// machine's tasks as they are.
+  void Function(String container)? stopsContainer;
+
+  @override
+  Future<StoryWorkStatus> stopStoryWork(String project, String story, {String? run}) async {
+    final stories = planningMaps(board(project), 'stories').where((each) => each['id'] == story);
+    for (final each in stories) {
+      if (each['work'] case final Map<String, dynamic> work) {
+        for (final task in _atWork(work)) {
+          stopsContainer?.call(task['containerId'] as String);
+        }
+      }
+    }
+    return super.stopStoryWork(project, story, run: run);
+  }
 
   /// Each run a confirmed save stopped, as the save named it.
   final List<Map<String, dynamic>> stopped = [];
@@ -136,108 +126,6 @@ class WindowPlanningSource extends MockPlanningSource implements TellsTaskReport
   Future<void> dropSave(String project, String save) async {
     heldSaveCalls.add('drop $save');
     _release(project, save);
-  }
-
-  /// A follow-up order the answer to the next started report carries, as the planner orders a story's next task; null
-  /// where answers order none.
-  Map<String, dynamic>? followUpOnStart;
-
-  /// Whether every started report's answer carries [followUpOnStart], not only the next one's.
-  bool followUpEveryStart = false;
-
-  /// Each report sent to this planner, by offer and event, in order.
-  final List<(String, PlanningTaskEvent)> reported = [];
-
-  /// Holds the next started report until completed, which answers it, or completed with an error, which the planner
-  /// refuses it with; null where reports are answered at once.
-  Completer<void>? holdNextStarted;
-
-  /// The offer of the started report [holdNextStarted] held.
-  String? heldOffer;
-
-  /// What holds that report: completed, it is answered; completed with an error, the planner refuses it with that.
-  Completer<void>? heldReport;
-
-  @override
-  Future<TaskEventResolution> taskEvent(
-    String project,
-    String task,
-    PlanningTaskEvent event, {
-    required String offer,
-    required String container,
-    required String machine,
-    PlanningTaskEnded? ended,
-    List<PlanningLanding> landed = const [],
-    PlanningStartRefusal? refusal,
-  }) =>
-      ReportAtPlanner.told(
-        offer,
-        () => _taskEvent(
-          project,
-          task,
-          event,
-          offer: offer,
-          container: container,
-          machine: machine,
-          ended: ended,
-          landed: landed,
-          refusal: refusal,
-        ),
-      ).then((answer) {
-        _given(project, _storyOf[offer] ?? '', answer.tasks);
-        return answer;
-      });
-
-  Future<TaskEventResolution> _taskEvent(
-    String project,
-    String task,
-    PlanningTaskEvent event, {
-    required String offer,
-    required String container,
-    required String machine,
-    PlanningTaskEnded? ended,
-    List<PlanningLanding> landed = const [],
-    PlanningStartRefusal? refusal,
-  }) async {
-    reported.add((offer, event));
-    if (event == PlanningTaskEvent.started && holdNextStarted != null) {
-      final hold = holdNextStarted!;
-      holdNextStarted = null;
-      heldOffer = offer;
-      heldReport = hold;
-      await hold.future;
-    }
-    final order = event == PlanningTaskEvent.started ? followUpOnStart : null;
-    if (order == null) {
-      return super.taskEvent(
-        project,
-        task,
-        event,
-        offer: offer,
-        container: container,
-        machine: machine,
-        ended: ended,
-        landed: landed,
-        refusal: refusal,
-      );
-    }
-    if (!followUpEveryStart) followUpOnStart = null;
-    final answer = work.call('TaskEvent', {
-      'project': project,
-      'task': task,
-      'event': 'STARTED',
-      'offer': offer,
-      'container': container,
-      'machine': machine,
-    });
-    // A follow-up runs in the mode of the run it follows, as the planner orders it.
-    final mode = (((answer['work'] as Map)['tasks'] as List).first as Map)['mode'];
-    return TaskEventResolution.from({
-      ...answer,
-      'tasks': [
-        {...order, 'mode': mode},
-      ],
-    });
   }
 
   @override
@@ -301,6 +189,11 @@ class WindowPlanningSource extends MockPlanningSource implements TellsTaskReport
         for (final task in _atWork(work)) {
           task['atWork'] = false;
         }
+      }
+    }
+    for (final run in named) {
+      for (final task in (run['tasks'] as List).cast<Map<String, dynamic>>()) {
+        stopsContainer?.call(task['containerId'] as String);
       }
     }
     stopped.addAll(named);

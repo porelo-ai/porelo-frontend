@@ -113,7 +113,7 @@ Feature: The stories of a project on a planning board
     # Harm: a story's raised work keeps its agents running, as its row in Needs you cannot stop it until the planning
     # board was opened once.
     Scenario: A raised story's row in Needs you stops its work
-        When the window started task {'pi-2'} of {'ST291'} whose issue needs you for {'SAVE_REFUSED'}
+        When the planner started task {'pi-2'} of {'ST291'} whose issue needs you for {'SAVE_REFUSED'}
         And I go to what needs a person
         Then the Needs you row of {'B540'} offers to stop its work
         When I stop the work of the Needs you row of {'B540'}

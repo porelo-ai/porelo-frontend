@@ -140,6 +140,14 @@ class PoreloClient {
   /// See [TasksApi.watchListing].
   Stream<TaskListing> watchListing() => _tasks.watchListing();
 
+  /// See [TasksApi.keyStock].
+  Future<KeyStockAnswer> keyStock(String project, String purpose, int count, DateTime until) =>
+      _tasks.keyStock(project, purpose, count, until);
+
+  /// See [TasksApi.certifyStock].
+  Future<int> certifyStock(String project, String purpose, List<String> certificates) =>
+      _tasks.certifyStock(project, purpose, certificates);
+
   /// See [TasksApi.liftStartsHold].
   Future<List<String>> liftStartsHold(String kind, String id) => _tasks.liftStartsHold(kind, id);
 

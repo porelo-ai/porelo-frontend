@@ -1,6 +1,5 @@
 import 'package:porelo_block/testing.dart';
 import 'package:porelo_frontend/src/ui/start_work_view.dart' show StartAgentChoice;
-import 'package:porelo_planning/planning_fake.dart' show mockStartTask;
 import 'package:porelo_planning/src/planning.dart';
 import 'package:porelo_planning/src/block/block_window.dart';
 
@@ -10,7 +9,7 @@ import '../features/support/world.dart';
 PlanningScreen planningView({required PlanningBoards boards}) => PlanningScreen(
   boards: boards,
   host: BlockPlanningHost(_PlacedHost(), planner: null),
-  startTask: World.planningBlock.work.starts.pressed,
+  press: World.planningBlock.keys.pressing(runLength: (_) => pressRunLength),
   taskChanges: World.planningBlock.work,
   agents: blockAgents(),
 );
@@ -22,9 +21,10 @@ class _PlacedHost extends FakeBlockHost {
   }
 }
 
-/// A start form alone, outside the window, whose start is the stand-in's and which offers the board's machine's agents.
+/// A start form alone, outside the window, whose planner starts the tasks and which offers the board's machine's
+/// agents.
 StoryWork planningStoryWork(PlanningBoard board, PlanStory story, String to) =>
-    StoryWork(board, story, to, startTask: mockStartTask, agentChoices: const _MachinesAgents());
+    StoryWork(board, story, to, agentChoices: const _MachinesAgents());
 
 class _MachinesAgents implements PlanningAgents {
   const _MachinesAgents();
@@ -43,4 +43,6 @@ PlanningAgents blockAgents() => BlockPlanningAgents(
   World.planningBlock.host,
   World.planningBlock.client,
   project: () => World.planningPlace.project,
+  machineOf: (source, project) =>
+      World.planningBlock.host.machines.value.where((machine) => machine.name == source.label).firstOrNull,
 );

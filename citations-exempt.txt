@@ -27,4 +27,3 @@ test/ui/planning_menu_test.dart
 test/ui/planning_finder_test.dart
 test/app/start_ordered_test.dart
 test/ui/planned_task_line_test.dart
-test/features/step/the_window_started_task_of_st291_on_the_other_machine.dart

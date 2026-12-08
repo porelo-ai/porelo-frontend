@@ -6,12 +6,10 @@ import 'package:porelo_frontend/client.dart';
 
 import '../../app/block_host.dart' show BlockFrame;
 import '../../app/block_panels.dart';
-import '../../app/fleet_backend.dart';
 import '../../app/fleet_model.dart';
 import '../../app/forge_connection.dart';
 import '../../app/links.dart' as links;
 import '../../app/machines.dart';
-import '../../app/operations.dart';
 import '../../app/organization_source.dart';
 import '../../app/shell_model.dart';
 import '../../app/this_computer.dart';
@@ -37,7 +35,6 @@ class ShellBlockFrame implements BlockFrame {
     required this.notWatchedYet,
     required this.openWork,
     required this.openSessionOn,
-    required this.offerTheSignIn,
     required this.unlockMachine,
     required this.openNeedsYouRow,
     required this.sayOn,
@@ -73,9 +70,6 @@ class ShellBlockFrame implements BlockFrame {
 
   /// Opens a session on a task.
   final void Function(Task task, {Machine? on}) openSessionOn;
-
-  /// Offers the sign-in a start needed.
-  final bool Function(Machine machine, FleetBackend backend, String agent, String label) offerTheSignIn;
 
   /// Unlocks the vault of a machine.
   final Future<void> Function(Machine machine) unlockMachine;
@@ -140,18 +134,6 @@ class ShellBlockFrame implements BlockFrame {
     }
     openTerminal(machine, task, startedNow: true);
   }
-
-  @override
-  Operations get operations => services().operations;
-
-  @override
-  void openOperation(String id) {
-    if (mounted()) services().shell.openOperation(id);
-  }
-
-  @override
-  bool offerSignIn(Machine machine, FleetBackend backend, String agent, String label) =>
-      offerTheSignIn(machine, backend, agent, label);
 
   @override
   Future<BlockAgents> agents(Machine machine) async {

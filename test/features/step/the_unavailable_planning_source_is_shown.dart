@@ -4,7 +4,7 @@ import '../support/planning.dart';
 
 /// Usage: the unavailable planning source is shown
 Future<void> theUnavailablePlanningSourceIsShown(WidgetTester tester) async {
-  expect(find.text('The planner supplying this planning item is no longer available.'), findsOneWidget);
+  // The page names this computer, so a forgotten planner is said as a machine the window no longer lists.
+  expect(find.textContaining('The window lists no machine for this planner'), findsOneWidget);
   expect(planningElement('detail'), findsNothing);
-  expect(planningElement('crumb 0').hitTestable(), findsOneWidget);
 }

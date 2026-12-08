@@ -43,7 +43,7 @@ void main() {
   testWidgets('a folded Planning stands selected for its views and story', (tester) async {
     await start(tester);
     await open(tester, const PlanningPlace(story: 'ST291'));
-    World.shell.toggleFold(ShellPlace.blockKey('planning', null, '1?view=board'));
+    World.shell.toggleFold(ShellPlace.blockKey('planning', World.machines.current.name, '1?view=board'));
     await World.settle(tester);
 
     expect(under('Board'), findsNothing);

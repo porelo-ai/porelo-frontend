@@ -1,0 +1,428 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_block/porelo_block.dart';
+import 'package:porelo_frontend/client.dart';
+import 'package:porelo_frontend/src/app/block_host.dart';
+import 'package:porelo_frontend/src/app/fleet_backend.dart';
+import 'package:porelo_frontend/src/app/machines.dart';
+import 'package:porelo_frontend/src/app/settings.dart';
+import 'package:porelo_frontend/src/app/shell_model.dart';
+import 'package:porelo_frontend/src/app/task_certifying.dart';
+import 'package:porelo_frontend/src/wire/limit_factors.dart';
+
+import '../features/support/world.dart';
+
+const _key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+const _certifier = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB person';
+
+StockKey _wanted(String name, {String project = 'acme'}) =>
+    StockKey(name: name, principal: 'task:$project:$name', key: _key, keyId: 'porelo task $name by person');
+
+/// A machine with a stock of task keys, answering as the test sets it.
+class _Stock extends FakeBackend implements CertifiesStock {
+  _Stock() : super(const []);
+
+  List<StockKey> wanted = const [];
+  int left = 0;
+  List<String> certifiers = const [_certifier];
+  int lockedFor = 0;
+  bool vaultOpen = true;
+  StockCertificateRefused? refusing;
+  Object? keyStockFails;
+  Object? certifyFails;
+  Completer<void>? holds;
+
+  final asked = <(String project, String purpose, int count, DateTime until)>[];
+  final handed = <(String purpose, List<String> certificates)>[];
+
+  @override
+  Future<KeyStockAnswer> keyStock(String project, String purpose, int count, DateTime until) async {
+    asked.add((project, purpose, count, until));
+    await holds?.future;
+    if (keyStockFails case final failure?) throw failure;
+    if (lockedFor > 0) {
+      lockedFor--;
+      throw const StockVaultLocked();
+    }
+    return KeyStockAnswer(wanted: wanted, left: left, certifiers: certifiers);
+  }
+
+  @override
+  Future<int> certifyStock(String project, String purpose, List<String> certificates) async {
+    if (refusing case final refused?) throw refused;
+    if (certifyFails case final failure?) throw failure;
+    handed.add((purpose, certificates));
+    return left + certificates.length;
+  }
+
+  @override
+  Future<bool> vaultReadable() async => vaultOpen;
+}
+
+void main() {
+  late _Stock stock;
+  late Machines machines;
+  late WindowBlockHost host;
+  late List<(String, List<String>, DateTime)> signed;
+  const there = Machine(name: 'there', socketPath: '/nowhere/there.sock');
+  const plain = Machine(name: 'plain', socketPath: '/nowhere/plain.sock');
+  final before = machineSettings.of(null);
+  final until = DateTime.now().toUtc().add(const Duration(days: 2));
+
+  setUp(() async {
+    machineSettings.keep(
+      machineLimits.local ?? '',
+      const AccountSettings(certificateDays: 7, cardDays: 365, renewNoticeDays: 14, askedAboutDays: 30, keptDays: 30),
+    );
+    stock = _Stock();
+    final settings = Settings(MemorySettingsStore());
+    machines = Machines(
+      settings,
+      reach: (machine) => machine.name == there.name ? stock : FakeBackend(const []),
+      tunnels: FakeTunnels(),
+    );
+    await machines.load();
+    await machines.add(there);
+    await machines.add(plain);
+    host = WindowBlockHost('b', machines: machines, shell: ShellModel(), settings: settings);
+    signed = [];
+    host.certifyKey = (key, {required project, required certifiers, required until}) async {
+      signed.add((key.name, certifiers, until));
+      return 'cert-${key.name}';
+    };
+    host.vaultLook = const Duration(milliseconds: 10);
+    addTearDown(machines.dispose);
+    addTearDown(host.dispose);
+    await pumpEventQueue();
+  });
+
+  tearDown(() {
+    if (before != null) machineSettings.keep(machineLimits.local ?? '', before);
+  });
+
+  // Harm: a plan's keys are made but not certified, certified by other keys than the project lets, or handed back short.
+  test("each key the stock lacks is certified by the project's certifiers and handed back, saying how many", () async {
+    stock
+      ..wanted = [_wanted('ahead-0000000a'), _wanted('ahead-0000000b')]
+      ..left = 1;
+
+    final events = await host.certify('there', 'acme', 'planner/run-1', 3, until).toList();
+
+    expect(events.first, isA<BlockCertifyAsking>());
+    expect(events.whereType<BlockCertifyProgress>().map((each) => (each.done, each.count)), [(1, 2), (2, 2)]);
+    final certified = events.last as BlockCertified;
+    expect((certified.made, certified.count, certified.validBefore), (2, 3, until));
+    expect(stock.asked.single, ('acme', 'planner/run-1', 3, until));
+    expect(signed.map((each) => each.$1), ['ahead-0000000a', 'ahead-0000000b']);
+    expect(signed.map((each) => each.$2), everyElement([_certifier]));
+    expect(stock.handed.single.$1, 'planner/run-1');
+    expect(stock.handed.single.$2, ['cert-ahead-0000000a', 'cert-ahead-0000000b']);
+  });
+
+  // Harm: the same count again asks the person to certify nothing.
+  test('a stock that lacks nothing asks nobody', () async {
+    stock.left = 3;
+
+    final events = await host.certify('there', 'acme', 'planner/run-1', 3, until).toList();
+
+    expect(events, hasLength(1));
+    expect(((events.single as BlockCertified).made, (events.single as BlockCertified).count), (0, 3));
+    expect([...signed, ...stock.handed], isEmpty);
+  });
+
+  // Harm: a machine has keys certified for another project, another form of name, twice, or beyond the count pressed.
+  for (final (why, wanted, count) in [
+    ('another project', [_wanted('ahead-0000000a', project: 'other')], 3),
+    ('a name not of a plan', [_wanted('task-1')], 3),
+    ('a key twice', [_wanted('ahead-0000000a'), _wanted('ahead-0000000a')], 3),
+    ('more than the count', [_wanted('ahead-0000000a'), _wanted('ahead-0000000b')], 1),
+  ]) {
+    test('a stock asking for $why is declined in words, and nothing is certified', () async {
+      stock.wanted = wanted;
+
+      await expectLater(
+        host.certify('there', 'acme', 'planner/run-1', count, until).toList(),
+        throwsA(
+          isA<BlockCertifyRefused>()
+              .having((each) => each.failure, 'failure', BlockCertifyFailure.declined)
+              .having((each) => each.words, 'words', contains('none was certified')),
+        ),
+      );
+      expect([...signed, ...stock.handed], isEmpty);
+    });
+  }
+
+  // Harm: keys outlive the account's certificate days because a block asked for longer.
+  test('the keys end no later than the account allows', () async {
+    stock.wanted = [_wanted('ahead-0000000a')];
+
+    final events = await host
+        .certify('there', 'acme', 'planner/run-1', 1, DateTime.now().toUtc().add(const Duration(days: 30)))
+        .toList();
+
+    final latest = DateTime.now().toUtc().add(const Duration(days: 7));
+    expect(signed.single.$3.isAfter(latest), isFalse);
+    expect(stock.asked.single.$4, signed.single.$3);
+    expect((events.last as BlockCertified).validBefore, signed.single.$3);
+  });
+
+  // Harm: a locked vault gets keys, or a plan pressed while it was locked needs a second press once it is open.
+  test('a locked vault gets no key; once it reads open this order goes on with no new press', () async {
+    stock
+      ..wanted = [_wanted('ahead-0000000a')]
+      ..lockedFor = 1
+      ..vaultOpen = false;
+    final events = <BlockCertifyEvent>[];
+    final done = host.certify('there', 'acme', 'planner/run-1', 1, until).forEach(events.add);
+
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(events, isEmpty);
+    expect([...signed, ...stock.handed], isEmpty);
+
+    stock.vaultOpen = true;
+    await done;
+    expect(stock.asked, hasLength(2));
+    expect(stock.asked.map((each) => each.$2).toSet(), {'planner/run-1'});
+    expect((events.last as BlockCertified).made, 1);
+  });
+
+  // Harm: two presses at once fill one machine's stock side by side and the person's agent is asked twice over.
+  test('one filling per machine at a time', () async {
+    stock
+      ..wanted = [_wanted('ahead-0000000a')]
+      ..holds = Completer<void>();
+    final first = host.certify('there', 'acme', 'planner/run-1', 1, until).toList();
+    final second = host.certify('there', 'acme', 'planner/run-2', 1, until).toList();
+    await pumpEventQueue();
+
+    expect(stock.asked.map((each) => each.$2), ['planner/run-1']);
+    stock.holds!.complete();
+    await Future.wait([first, second]);
+    expect(stock.asked.map((each) => each.$2), ['planner/run-1', 'planner/run-2']);
+  });
+
+  // Harm: the agent's refusal, or the machine's of a certificate, is lost, and the plan waits for keys it never gets.
+  test("the agent's refusal and the machine's are said in words", () async {
+    stock.wanted = [_wanted('ahead-0000000a')];
+    host.certifyKey = (key, {required project, required certifiers, required until}) async =>
+        throw const CertifyRefused('Your SSH agent holds no key to certify this task with.');
+    await expectLater(
+      host.certify('there', 'acme', 'planner/run-1', 1, until).toList(),
+      throwsA(isA<BlockCertifyRefused>().having((each) => each.words, 'words', contains('SSH agent'))),
+    );
+
+    host.certifyKey = (key, {required project, required certifiers, required until}) async => 'cert';
+    stock.refusing = const StockCertificateRefused('ahead-0000000a', 'ends too late');
+    await expectLater(
+      host.certify('there', 'acme', 'planner/run-1', 1, until).toList(),
+      throwsA(isA<BlockCertifyRefused>().having((each) => each.words, 'words', contains('ahead-0000000a'))),
+    );
+  });
+
+  // Harm: a machine without a stock is taken for one that refused, and the block says so to the person.
+  test('a machine without a stock is not offered, and a blank purpose is wrong use first', () async {
+    await expectLater(
+      host.certify('plain', 'acme', 'planner/run-1', 1, until).toList(),
+      throwsA(isA<BlockRefusal>().having((each) => each.notOffered, 'notOffered', isTrue)),
+    );
+    await expectLater(
+      host.certify('there', 'acme', ' ', 1, until).toList(),
+      throwsA(isA<BlockCertifyRefused>().having((each) => each.failure, 'failure', BlockCertifyFailure.wrongUse)),
+    );
+    expect(stock.asked, isEmpty);
+  });
+
+  // Harm: a stock key is certified for a task the person did not press, through the agent's real signing path.
+  test('a stock key is certified for exactly its own task', () async {
+    await expectLater(
+      certifyStockKey(
+        StockKey(
+          name: 'ahead-0000000a',
+          principal: 'task:acme:ahead-0000000b',
+          key: _key,
+          keyId: 'porelo task ahead-0000000a by person',
+        ),
+        project: 'acme',
+        certifiers: const [_certifier],
+        until: until,
+        run: (program, arguments, {inDirectory, environment = const {}, input}) async =>
+            (code: 0, out: '$_certifier\n', err: ''),
+      ),
+      throwsA(isA<CertifyRefused>()),
+    );
+  });
+
+  // Harm: a stock certificate signed with another key id than the machine named is refused there, so no task starts.
+  test('a stock key is signed with the key id the machine named for it', () async {
+    List<String>? signedWith;
+    await certifyStockKey(
+      StockKey(
+        name: 'ahead-0000000a',
+        principal: 'task:acme:ahead-0000000a',
+        key: _key,
+        keyId: 'porelo task ahead-0000000a by person',
+      ),
+      project: 'acme',
+      certifiers: const [_key],
+      until: until,
+      run: (program, arguments, {inDirectory, environment = const {}, input}) async {
+        if (arguments.contains('-I')) signedWith = arguments;
+        return (code: 0, out: '$_key\n', err: '');
+      },
+    ).then<Object?>((each) => each, onError: (Object _) => null);
+    expect(signedWith, isNotNull);
+    expect(signedWith![signedWith!.indexOf('-I') + 1], 'porelo task ahead-0000000a by person');
+  });
+
+  // Harm: an order cancelled while the vault is locked keeps the machine's queue, so every later press waits for ever,
+  // and asks the machine for keys once the vault opens after all.
+  test('a cancelled order ends its wait for the vault, asks nothing more, and frees the machine', () async {
+    stock
+      ..wanted = [_wanted('ahead-0000000a')]
+      ..lockedFor = 1
+      ..vaultOpen = false;
+    final waiting = host.certify('there', 'acme', 'planner/run-1', 1, until).listen((_) {});
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(stock.asked, hasLength(1));
+
+    await waiting.cancel();
+    stock.vaultOpen = true;
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(stock.asked, hasLength(1));
+
+    final next = await host
+        .certify('there', 'acme', 'planner/run-2', 1, until)
+        .toList()
+        .timeout(const Duration(seconds: 5));
+    expect((next.last as BlockCertified).made, 1);
+    expect(stock.asked.map((each) => each.$2), ['planner/run-1', 'planner/run-2']);
+  });
+
+  // Harm: a window put away while an order waits for the vault keeps polling the machine and asks it for keys.
+  test("the host's end ends an order waiting for the vault", () async {
+    stock
+      ..wanted = [_wanted('ahead-0000000a')]
+      ..lockedFor = 1
+      ..vaultOpen = false;
+    final ending =
+        WindowBlockHost('c', machines: machines, shell: ShellModel(), settings: Settings(MemorySettingsStore()))
+          ..certifyKey = host.certifyKey
+          ..vaultLook = const Duration(milliseconds: 10);
+    final waiting = ending.certify('there', 'acme', 'planner/run-1', 1, until).toList();
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+
+    ending.dispose();
+    stock.vaultOpen = true;
+    await expectLater(waiting, throwsA(isA<BlockRefusal>().having((each) => each.words, 'words', contains('closed'))));
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(stock.asked, hasLength(1));
+    expect([...signed, ...stock.handed], isEmpty);
+
+    // Harm: a block that asks a closed window waits for ever, or has the machine make keys for nobody.
+    await expectLater(
+      ending.certify('there', 'acme', 'planner/run-2', 1, until).toList(),
+      throwsA(isA<BlockRefusal>().having((each) => each.words, 'words', contains('closed'))),
+    );
+    expect(stock.asked, hasLength(1));
+  });
+
+  // Harm: an order cancelled while queued lets the one behind it fill beside the one under way, and the person's
+  // agent is asked for two fillings at once.
+  test('an order cancelled in the queue keeps its place until the one before it ends', () async {
+    stock
+      ..wanted = [_wanted('ahead-0000000a')]
+      ..holds = Completer<void>();
+    final first = host.certify('there', 'acme', 'planner/run-1', 1, until).toList();
+    final queued = host.certify('there', 'acme', 'planner/run-2', 1, until).listen((_) {});
+    final third = host.certify('there', 'acme', 'planner/run-3', 1, until).toList();
+    await pumpEventQueue();
+
+    await queued.cancel();
+    await pumpEventQueue();
+    expect(stock.asked.map((each) => each.$2), ['planner/run-1']);
+
+    stock.holds!.complete();
+    await Future.wait([first, third]);
+    expect(stock.asked.map((each) => each.$2), ['planner/run-1', 'planner/run-3']);
+  });
+
+  // Harm: a daemon without a stock is said to have refused, where the window only does not offer it there.
+  test('a daemon that has no KeyStock is not offered', () async {
+    stock.keyStockFails = const VarlinkException('org.varlink.service.MethodNotFound');
+
+    await expectLater(
+      host.certify('there', 'acme', 'planner/run-1', 1, until).toList(),
+      throwsA(isA<BlockRefusal>().having((each) => each.notOffered, 'notOffered', isTrue)),
+    );
+  });
+
+  // Harm: the machine's refusal of the certificates reaches the block as a raw error, not as the failure it is.
+  test("the machine's refusal of the certificates is read by its name", () async {
+    stock
+      ..wanted = [_wanted('ahead-0000000a')]
+      ..certifyFails = const VarlinkException('org.fuin.porelo.Tasks1.notListed', {'message': 'not listed today'});
+
+    await expectLater(
+      host.certify('there', 'acme', 'planner/run-1', 1, until).toList(),
+      throwsA(
+        isA<BlockCertifyRefused>()
+            .having((each) => each.failure, 'failure', BlockCertifyFailure.notListed)
+            .having((each) => each.words, 'words', contains('not listed today')),
+      ),
+    );
+  });
+
+  // Harm: the connection breaks after the certificates went out, and the block is told they were refused or taken.
+  test('no answer after the certificates went out is said as not known', () async {
+    stock
+      ..wanted = [_wanted('ahead-0000000a')]
+      ..certifyFails = StateError('the connection closed');
+
+    await expectLater(
+      host.certify('there', 'acme', 'planner/run-1', 1, until).toList(),
+      throwsA(isA<BlockUnanswered>().having((each) => each.words, 'words', contains('not known'))),
+    );
+  });
+
+  // Harm: keys are made on the machine for a certify that cannot be given, since how long one may live is unknown.
+  test("without the account's settings nothing is asked of the machine", () async {
+    machineSettings.forget(machineLimits.local ?? '');
+    stock.wanted = [_wanted('ahead-0000000a')];
+
+    await expectLater(
+      host.certify('there', 'acme', 'planner/run-1', 1, until).toList(),
+      throwsA(isA<BlockCertifyRefused>().having((each) => each.words, 'words', contains('account settings'))),
+    );
+    expect(stock.asked, isEmpty);
+  });
+
+  // Harm: an answer read short certifies with no certifiers named, so any key of the agent signs.
+  for (final (why, reply) in [
+    ('no wanted list', <String, dynamic>{'left': 0, 'certifiers': <String>[]}),
+    ('a count that is not a number', <String, dynamic>{'wanted': <Object>[], 'left': '3', 'certifiers': <String>[]}),
+    (
+      'a certifier that is not text',
+      <String, dynamic>{
+        'wanted': <Object>[],
+        'left': 0,
+        'certifiers': <Object>[3],
+      },
+    ),
+    ('no certifiers', <String, dynamic>{'wanted': <Object>[], 'left': 0}),
+  ]) {
+    test('a KeyStock answer with $why does not read', () {
+      expect(() => KeyStockAnswer.from(reply), throwsFormatException);
+    });
+  }
+
+  // Harm: an answer the window cannot read reaches the block as a raw error.
+  test('an unreadable stock answer is declined in words', () async {
+    stock.keyStockFails = const FormatException('short');
+
+    await expectLater(
+      host.certify('there', 'acme', 'planner/run-1', 1, until).toList(),
+      throwsA(isA<BlockCertifyRefused>().having((each) => each.words, 'words', contains('does not read'))),
+    );
+  });
+}

@@ -1010,11 +1010,14 @@ a time, and following a declaration the vault already holds for that forge witho
 
 ## A task on a host is certified by this computer's agent
 
-A host starts no task without a certificate for that task's own key. The window asks for it in `Start` itself, and
-this computer's ssh agent signs. The window never starts through the command line and never forwards the agent:
+A host starts no task without a certificate for that task's own key. The window asks for it in `Start` itself, and this
+computer's ssh agent signs. The window never starts through the command line and never forwards the agent:
 `ForwardAgent=no` stays. Before signing, the window checks what the host asked for, as the command line does: one
-Ed25519 key, the principal `task:<project>:<task>` of the start the person asked for, and at most seven days.
-Renewing runs `porelo task certify` here, since only the command line asks the agent for that.
+Ed25519 key, the principal `task:<project>:<task>` of the start the person asked for, and at most seven days. Renewing
+runs `porelo task certify` here, since only the command line asks the agent for that. A released plan's keys are
+certified the same way ahead of its starts, when the person who released it presses: the window asks the machine's stock
+for that plan's purpose, checks each key it names as one of that plan in that project, never more than the count pressed
+and never past the account's certificate days, and the agent here signs each; the agent never leaves this computer.
 
 **What it costs:** a card key missing from the agent stops the start; the window names the key beside the start.
 

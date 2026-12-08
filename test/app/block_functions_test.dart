@@ -337,9 +337,9 @@ void main() {
       ran.add([program, ...arguments]);
       return (code: 5, out: 'said', err: 'refused');
     };
-    final answer = await host.runHere(const ['echo', 'one', 'two words']);
+    final answer = await host.run(machines.current.name, const ['echo', 'one', 'two words']);
     expect((answer.exit, answer.out, answer.err), (5, 'said', 'refused'));
-    await expectLater(host.runHere(const []), throwsA(isA<BlockRefusal>()));
+    await expectLater(host.run(machines.current.name, const []), throwsA(isA<BlockRefusal>()));
     final onThisComputer = await host.run(machines.current.name, const ['echo', 'marker']);
     expect(onThisComputer.exit, 5);
     expect(ran, [

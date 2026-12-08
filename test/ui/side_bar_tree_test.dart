@@ -372,6 +372,8 @@ void main() {
     await _start(tester);
     const second = Machine(name: 'elsewhere', socketPath: '/unused');
     await World.machines.add(second);
+    // The window's blocks look for the new machine's services at once; they are let finish before the restart is read.
+    await World.settle(tester);
     await World.settings.rememberShellNavigation({
       'section': 'machine',
       'machine': 'elsewhere',

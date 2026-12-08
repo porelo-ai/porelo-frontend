@@ -1,9 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:porelo_planning/src/planning.dart';
 
 /// Usage: the planning page has its i
 Future<void> thePlanningPageHasItsI(WidgetTester tester) async {
   final info = find.byKey(const ValueKey<String>('explanation-open block planning'));
-  expect(find.descendant(of: find.byType(PlanningScreen), matching: info), findsOneWidget);
+  // On the screen, or on the window's own page where the screen is gone.
+  expect(info, findsOneWidget);
 }

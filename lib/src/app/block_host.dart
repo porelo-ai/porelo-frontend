@@ -4,20 +4,21 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:porelo_block/porelo_block.dart';
-import 'package:porelo_frontend/client.dart' show defaultProject;
+import 'package:porelo_frontend/client.dart'
+    show KeyStockAnswer, StockCertificateRefused, StockKey, StockVaultLocked, defaultProject;
 
 import '../wire/limit_factors.dart';
+import '../wire/varlink_exception.dart';
 import '../client/porelo_client.dart' show Backend;
 import 'block_socket.dart';
-import 'block_starts.dart';
+import 'block_task_reading.dart';
 import 'desk.dart';
 import 'fleet_backend.dart';
 import 'fleet_model.dart';
 import 'machines.dart';
-import 'operations.dart';
-import 'porelo_executable.dart';
 import 'run_here.dart';
 import 'service_forward.dart';
+import 'task_certifying.dart' show CertifyRefused, certifyStockKey, whyNotStock;
 import 'tunnel.dart' show TunnelState;
 import 'run_here.dart' as here;
 import 'settings.dart';
@@ -80,15 +81,6 @@ abstract interface class BlockFrame {
   /// Opens Needs you, at [panel] of [block] where one is named.
   void openNeedsYou(String block, String? panel);
 
-  /// The window's operations.
-  Operations get operations;
-
-  /// Opens the operation of a start the person pressed, the page staying built beneath.
-  void openOperation(String id);
-
-  /// Offers [agent]'s sign-in on [machine] in Needs you; answers whether it stands there now.
-  bool offerSignIn(Machine machine, FleetBackend backend, String agent, String label);
-
   /// Says [words] on the status line.
   void say(String words, Machine? machine);
 }
@@ -101,11 +93,9 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     required this._machines,
     required this._shell,
     required Settings settings,
-    Set<(String, String)>? startsUnderWay,
     @visibleForTesting LocalServiceWay? serviceWay,
   }) : _settings = settings,
        _way = serviceWay ?? LocalServiceWay(Backend.runtimeDirectory),
-       _startsUnderWay = startsUnderWay ?? {},
        store = _WindowBlockStore(id, settings) {
     _machines.addListener(_read);
     _shell.addListener(_moved);
@@ -241,15 +231,6 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
 
   final _tasks = <String, _TaskList>{};
 
-  final Set<(String, String)> _startsUnderWay;
-
-  late final _starts = BlockStarts(
-    underWay: _startsUnderWay,
-    operations: () => frame?.operations,
-    openOperation: (id) => frame?.openOperation(id),
-    offerSignIn: (machine, backend, agent, label) => frame?.offerSignIn(machine, backend, agent, label) ?? false,
-  );
-
   FleetModel _watched(Machine machine) =>
       _machines.watching(machine) ??
       (throw BlockRefusal('NotWatchedYet', '${machine.name} is not answering yet: it is being opened.'));
@@ -268,46 +249,16 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   @override
   Future<List<BlockTaskRow>> readTasks(String machine) async {
     final named = _machine(machine);
-    return _starts.read(named, _watched(named));
-  }
-
-  @override
-  Future<BlockStarted> startTask(
-    String machine,
-    BlockStartOrder order, {
-    void Function(BlockStartEvent event)? onEvent,
-  }) async {
-    final named = _machine(machine);
-    return _starts.start(named, () => _fleetOf(machine), order, onEvent: onEvent);
+    return BlockTaskReading.read(named, _watched(named));
   }
 
   @override
   Future<String?> whyNotStart(String machine, {bool discussion = false}) async {
     final named = _machine(machine);
-    return _starts.whyNot(named, _watched(named), discussion: discussion);
+    return BlockTaskReading.whyNot(named, _watched(named), discussion: discussion);
   }
 
-  @override
-  Future<void> stopTask(BlockTask task) async {
-    final named = _machine(task.machine);
-    return _starts.stop(named, _watched(named), task);
-  }
-
-  @override
-  Future<BlockResult> taskResult(BlockTask task) async {
-    final named = _machine(task.machine);
-    return _starts.result(named, _watched(named), task);
-  }
-
-  @override
-  bool signInNeeded(String machine, String agent, String label) {
-    final named = _machine(machine);
-    final fleet = _machines.watching(named);
-    return fleet != null && (frame?.offerSignIn(named, fleet.backend, agent, label) ?? false);
-  }
-
-  @override
-  Future<BlockRun> runHere(List<String> argv) async {
+  Future<BlockRun> _runHereOf(List<String> argv) async {
     if (argv.isEmpty) throw const BlockRefusal('NoProgram', 'No program was named, so none was run.');
     final ran = await runProgram(argv.first, argv.sublist(1));
     return BlockRun(ran.code, ran.out, ran.err);
@@ -316,14 +267,14 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   /// Runs a program on this computer; stood in for in tests.
   RunHere runProgram = _runHere;
 
-  /// Runs [argv] on [machine]: here where it is this computer, as [runHere] does, and on a machine this window
+  /// Runs [argv] on [machine]: here where it is this computer, and on a machine this window
   /// reaches over ssh as the person's account there, with `XDG_RUNTIME_DIR` set to `/run/user/<uid>` of the uid that
   /// login has. A machine reached through a socket somebody else forwards has no command line here and is refused; on
   /// Windows the WSL machine is not offered yet, since a program started here would not run in it.
   @override
   Future<BlockRun> run(String machine, List<String> argv) async {
     final named = _machine(machine);
-    if (_isThisComputer(named)) return runHere(argv);
+    if (_isThisComputer(named)) return _runHereOf(argv);
     _commandLineOn(named, 'running a command');
     if (argv.isEmpty) throw const BlockRefusal('NoProgram', 'No program was named, so none was run.');
     final uid = await _machines.tunnels.loginUidOn(named);
@@ -339,14 +290,16 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     return BlockRun(ran.code, ran.out, ran.err);
   }
 
-  /// Opens a terminal on [machine]: this computer's own where it is this computer, as [terminalHere] does, and on a
+  /// Opens a terminal on [machine]: this computer's own where it is this computer, and on a
   /// machine this window reaches over ssh the window's terminal running the ssh of that machine's console, with
   /// [typedLine] typed and not sent. A machine reached through a socket somebody else forwards has no command line
   /// here and is refused; on Windows the WSL machine is not offered yet.
   @override
   Future<void> terminal(String machine, {String? typedLine, String? title, String? explanation}) async {
     final named = _machine(machine);
-    if (_isThisComputer(named)) return terminalHere(typedLine: typedLine, title: title, explanation: explanation);
+    if (_isThisComputer(named)) {
+      return _frame('open a terminal').terminalHere(typedLine, title: title, explanation: explanation);
+    }
     final command = _commandLineOn(named, 'opening a terminal');
     return _frame('open a terminal').terminalOn(named, command, typedLine, title: title, explanation: explanation);
   }
@@ -381,23 +334,10 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   }) => here.runHere(program, arguments, inDirectory: inDirectory, environment: environment, input: input);
 
   @override
-  Future<void> terminalHere({String? typedLine, String? title, String? explanation}) async =>
-      _frame('open a terminal').terminalHere(typedLine, title: title, explanation: explanation);
-
-  @override
-  BlockPorelo whereIsPorelo() {
-    final found = findPoreloExecutable();
-    return BlockPorelo(path: found.path, refused: found.refused);
-  }
-
-  @override
   ValueListenable<String?> get chosenProject => _chosenProject;
 
   @override
   String? get runtimeDirectory => Backend.runtimeDirectory;
-
-  @override
-  List<String> get limitsLine => limitsArgumentsHere();
 
   @override
   void openMachine(String machine) => _frame('open a machine').openMachine(_machine(machine));
@@ -505,12 +445,238 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     });
   }
 
-  /// Not offered yet: no machine's stock certifies keys for a block. An order that cannot hold is refused as such
-  /// first.
+  /// Has [machine]'s stock for [purpose] in [project] hold [count] unused keys, certified by the person's agent here
+  /// until [until] or the end of this account's certificate days, whichever comes first: the machine makes the keys it
+  /// lacks, the window checks each it was asked for and has the agent certify it, and hands the certificates back. One
+  /// filling per machine at a time; the same count again asks nobody. Where the machine's vault is locked, the filling
+  /// waits until it reads open and then goes on for this order alone, with no new press. Not offered on a machine
+  /// whose daemon has no stock; refused as not connected where the machine is not reached. An order that cannot hold
+  /// is refused as such first. Cancelling the stream, or this host's end, ends the order wherever it waits.
   @override
-  Stream<BlockCertifyEvent> certify(String machine, String project, String purpose, int count, DateTime until) async* {
-    if (BlockCertifyOrder.check(purpose, count) case final wrong?) throw wrong;
-    _notOffered('certifying keys for $purpose');
+  Stream<BlockCertifyEvent> certify(String machine, String project, String purpose, int count, DateTime until) {
+    final order = _CertifyOrder();
+    final controller = StreamController<BlockCertifyEvent>();
+    controller.onListen = () => unawaited(_certify(controller, order, machine, project, purpose, count, until));
+    controller.onCancel = () => order.cancel(byListener: true);
+    return controller.stream;
+  }
+
+  Future<void> _certify(
+    StreamController<BlockCertifyEvent> into,
+    _CertifyOrder order,
+    String machine,
+    String project,
+    String purpose,
+    int count,
+    DateTime until,
+  ) async {
+    _orders.add(order);
+    var said = false;
+    try {
+      if (_ended) {
+        order.cancel();
+        return;
+      }
+      if (BlockCertifyOrder.check(purpose, count) case final wrong?) throw wrong;
+      final named = _machine(machine);
+      _stockOf(named, purpose);
+      _endOf(until);
+      // One filling per machine at a time: the next waits for the one before to end, however it ended.
+      final before = _filling[named.name] ?? Future<void>.value();
+      final mine = Completer<void>();
+      _filling[named.name] = mine.future;
+      try {
+        await order.until(before);
+        if (order.cancelled) return;
+        // Read again after the wait: the machine may have gone meanwhile, and the time moved on.
+        final stock = _stockOf(named, purpose);
+        await for (final event in _fill(order, named, stock, project, purpose, count, _endOf(until))) {
+          if (order.cancelled) return;
+          into.add(event);
+        }
+      } finally {
+        // An order cancelled while queued keeps its place until the one before it ends, so the order behind it never
+        // fills beside that one.
+        await before;
+        mine.complete();
+        if (identical(_filling[named.name], mine.future)) _filling.remove(named.name);
+      }
+    } on Object catch (error, stack) {
+      if (!order.byListener) {
+        into.addError(order.cancelled ? _windowEnded : error, stack);
+        said = true;
+      }
+    } finally {
+      _orders.remove(order);
+      if (!order.byListener) {
+        if (order.cancelled && !said) into.addError(_windowEnded);
+        await into.close();
+      }
+    }
+  }
+
+  /// [machine]'s stock: refused as not connected where the machine is not reached now, not offered where its daemon
+  /// has none.
+  CertifiesStock _stockOf(Machine machine, String purpose) => switch (_machines.watching(machine)?.backend) {
+    null => throw BlockRefusal(
+      'NotConnected',
+      '${machine.name} is not connected, so no keys were certified for $purpose.',
+    ),
+    final CertifiesStock stock => stock,
+    _ => _notOffered('certifying keys for $purpose on ${machine.name}'),
+  };
+
+  /// The end of keys ordered until [until]: no later than this account's certificate days from now. Refused where the
+  /// account's settings are not known, since how long a certificate may live is then not known, and where it is past.
+  DateTime _endOf(DateTime until) {
+    final days = machineSettings.of(null)?.certificateDays;
+    if (days == null) {
+      throw const BlockCertifyRefused(
+        BlockCertifyFailure.declined,
+        'declined',
+        "This computer's Porelo did not give the person's account settings, so how long a certificate may live is not "
+            'known and no keys were certified.',
+      );
+    }
+    final now = DateTime.now().toUtc();
+    final latest = now.add(Duration(days: days));
+    final ends = until.toUtc().isAfter(latest) ? latest : until.toUtc();
+    if (!ends.isAfter(now)) {
+      throw const BlockCertifyRefused(
+        BlockCertifyFailure.wrongUse,
+        'wrongUse',
+        'The keys asked for would end before now.',
+      );
+    }
+    return ends;
+  }
+
+  // The filling under way on each machine, by its name, every order not ended yet, and whether this host has ended.
+  final _filling = <String, Future<void>>{};
+  final _orders = <_CertifyOrder>{};
+  var _ended = false;
+
+  static const _windowEnded = BlockRefusal('NotConnected', 'The window was closed, so no keys were certified.');
+
+  /// Has this computer's agent certify one key of a stock; stood in for in tests.
+  @visibleForTesting
+  Future<String> Function(
+    StockKey key, {
+    required String project,
+    required List<String> certifiers,
+    required DateTime until,
+  })
+  certifyKey = certifyStockKey;
+
+  /// How long a filling waits between two looks at a locked vault.
+  @visibleForTesting
+  Duration vaultLook = const Duration(seconds: 5);
+
+  Stream<BlockCertifyEvent> _fill(
+    _CertifyOrder order,
+    Machine machine,
+    CertifiesStock stock,
+    String project,
+    String purpose,
+    int count,
+    DateTime until,
+  ) async* {
+    KeyStockAnswer? answer;
+    while (answer == null) {
+      if (order.cancelled) return;
+      try {
+        answer = await stock.keyStock(project, purpose, count, until);
+      } on StockVaultLocked {
+        // The person opens it where they choose; this order goes on then, for this purpose alone.
+        await _vaultOpens(order, machine, stock);
+      } on VarlinkException catch (refused) {
+        throw _refusedBy(machine, refused, purpose, 'did not make the keys');
+      } on FormatException {
+        throw BlockCertifyRefused(
+          BlockCertifyFailure.declined,
+          'declined',
+          '${machine.name} answered for its stock in a form this window does not read, so no key was certified.',
+        );
+      }
+    }
+    if (whyNotStock(answer, project: project, count: count) case final why?) {
+      throw BlockCertifyRefused(BlockCertifyFailure.declined, 'declined', why);
+    }
+    if (answer.wanted.isEmpty) {
+      yield BlockCertified(made: 0, count: answer.left, validBefore: until);
+      return;
+    }
+    yield const BlockCertifyAsking();
+    final certificates = <String>[];
+    for (final key in answer.wanted) {
+      if (order.cancelled) return;
+      try {
+        certificates.add(await certifyKey(key, project: project, certifiers: answer.certifiers, until: until));
+      } on CertifyRefused catch (refused) {
+        throw BlockCertifyRefused(BlockCertifyFailure.declined, 'declined', refused.words);
+      }
+      yield BlockCertifyProgress(done: certificates.length, count: answer.wanted.length);
+    }
+    if (order.cancelled) return;
+    final int left;
+    try {
+      left = await stock.certifyStock(project, purpose, certificates);
+    } on StockCertificateRefused catch (refused) {
+      throw BlockCertifyRefused(
+        BlockCertifyFailure.declined,
+        'declined',
+        '${machine.name} refused the certificate of ${refused.name}: ${refused.reason}',
+      );
+    } on StockVaultLocked {
+      throw const BlockCertifyRefused(
+        BlockCertifyFailure.declined,
+        'declined',
+        'The vault was locked before the certificates were handed back; certify again once it is open.',
+      );
+    } on VarlinkException catch (refused) {
+      throw _refusedBy(machine, refused, purpose, 'did not take the certificates');
+    } on Object {
+      // The certificates went out and no answer came: whether the stock took them, nobody knows.
+      throw BlockUnanswered(
+        '${machine.name} did not answer after the certificates were handed over, so whether its stock took them is '
+        'not known; certify again to see.',
+      );
+    }
+    yield BlockCertified(made: certificates.length, count: left, validBefore: until);
+  }
+
+  /// What [machine]'s refusal [refused] of [purpose]'s stock is: not offered where its daemon has no such call, else
+  /// the refusal by its name, in words saying what [did].
+  Exception _refusedBy(Machine machine, VarlinkException refused, String purpose, String did) {
+    if (refused.isMethodNotFound) {
+      return BlockRefusal(
+        'NotOffered',
+        'This window does not offer certifying keys for $purpose on ${machine.name}.',
+        notOffered: true,
+      );
+    }
+    final said = refused.parameters['message'];
+    return BlockCertifyRefused.fromMachine(
+      refused.simpleName,
+      '${machine.name} $did: ${said is String && said.isNotEmpty ? said : refused.simpleName}.',
+    );
+  }
+
+  /// Waits until [machine]'s vault reads open; refused where the machine is no longer watched meanwhile, and ended,
+  /// with nothing more asked, where [order] is cancelled.
+  Future<void> _vaultOpens(_CertifyOrder order, Machine machine, CertifiesStock stock) async {
+    while (!order.cancelled) {
+      await order.until(Future<void>.delayed(pollEvery(vaultLook, machine: machine.name)));
+      if (order.cancelled) return;
+      if (!identical(_machines.watching(machine)?.backend, stock)) {
+        throw BlockRefusal('NotConnected', '${machine.name} is no longer connected, so its keys were not certified.');
+      }
+      try {
+        if (await stock.vaultReadable()) return;
+      } on Object {
+        // A look that failed is no answer; the next one asks again.
+      }
+    }
   }
 
   /// Whether [machine] is this computer's own daemon: a socket the environment names may lead to another machine, while
@@ -633,6 +799,10 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
 
   @override
   void dispose() {
+    _ended = true;
+    for (final each in [..._orders]) {
+      each.cancel();
+    }
     if (_followingWays) {
       _machines.tunnels.removeListener(_endWays);
       _machines.removeListener(_endWays);
@@ -686,6 +856,27 @@ class _TaskList extends ValueNotifier<List<BlockTaskRow>?> {
     final tasks = fleet == null || !fleet.listRead ? null : fleet.tasks;
     if (identical(tasks, _of)) return;
     _of = tasks;
-    value = tasks == null ? null : List.unmodifiable([for (final each in tasks) BlockStarts.row(machine, each)]);
+    value = tasks == null ? null : List.unmodifiable([for (final each in tasks) BlockTaskReading.row(machine, each)]);
   }
+}
+
+/// One certify order: cancelled when its stream is, or when its host ends, which ends whatever it waits for.
+class _CertifyOrder {
+  final _cancelled = Completer<void>();
+
+  /// Whether it was cancelled.
+  bool get cancelled => _cancelled.isCompleted;
+
+  /// Whether its listener cancelled it, so nobody hears how it ended; else the host's end did, which is said.
+  bool byListener = false;
+
+  /// Cancels it, by its listener where [byListener].
+  void cancel({bool byListener = false}) {
+    if (_cancelled.isCompleted) return;
+    this.byListener = byListener;
+    _cancelled.complete();
+  }
+
+  /// Waits for [work], or until this order is cancelled, whichever comes first.
+  Future<void> until(Future<void> work) => Future.any([work, _cancelled.future]);
 }

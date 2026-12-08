@@ -23,87 +23,17 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
   Future<List<BlockTaskRow>> readTasks(String machine) async =>
       tasks(machine).value ?? (throw BlockRefusal('NotRead', 'The tasks of $machine could not be read.'));
 
-  /// What was asked to start, and where.
-  final started = <(String machine, BlockStartOrder order)>[];
-
-  /// Starts the tasks.
-  Future<BlockStarted> Function(String machine, BlockStartOrder order, void Function(BlockStartEvent event)? onEvent)?
-  starting;
-
-  @override
-  Future<BlockStarted> startTask(
-    String machine,
-    BlockStartOrder order, {
-    void Function(BlockStartEvent event)? onEvent,
-  }) async {
-    final starting = _offered(this.starting, 'startTask');
-    started.add((machine, order));
-    return starting(machine, order, onEvent);
-  }
-
   /// Why a machine cannot start.
   Future<String?> Function(String machine, bool discussion) whyNot = (machine, discussion) async => null;
 
   @override
   Future<String?> whyNotStart(String machine, {bool discussion = false}) => whyNot(machine, discussion);
 
-  /// The tasks stopped.
-  final stopped = <BlockTask>[];
-
-  @override
-  Future<void> stopTask(BlockTask task) async => stopped.add(task);
-
-  /// The result files.
-  final results = <BlockTask, BlockResult>{};
-
-  @override
-  Future<BlockResult> taskResult(BlockTask task) async =>
-      results[task] ?? (throw BlockRefusal('NoResult', '${task.name} handed no result back.'));
-
-  /// The sign-ins asked for, and whether Needs you offers them.
-  final signIns = <(String machine, String agent, String label)>[];
-
-  /// What [signInNeeded] answers.
-  bool signInOffered = true;
-
-  @override
-  bool signInNeeded(String machine, String agent, String label) {
-    signIns.add((machine, agent, label));
-    return signInOffered;
-  }
-
-  /// Runs the commands.
-  Future<BlockRun> Function(List<String> argv)? running;
-
-  @override
-  Future<BlockRun> runHere(List<String> argv) async => _offered(running, 'runHere')(argv);
-
-  /// The titles and explanations of the terminals opened.
-  final terminalWords = <(String? title, String? explanation)>[];
-
-  /// The lines typed into the terminals opened.
-  final terminals = <String?>[];
-
-  @override
-  Future<void> terminalHere({String? typedLine, String? title, String? explanation}) async {
-    terminals.add(typedLine);
-    terminalWords.add((title, explanation));
-  }
-
-  /// What [whereIsPorelo] answers.
-  BlockPorelo porelo = const BlockPorelo();
-
-  @override
-  BlockPorelo whereIsPorelo() => porelo;
-
   @override
   String? runtimeDirectory;
 
   @override
   final ValueNotifier<String?> chosenProject = ValueNotifier(null);
-
-  @override
-  List<String> limitsLine = const [];
 
   @override
   Future<void> limitsAsked = Future<void>.value();

@@ -6,8 +6,8 @@ import 'package:porelo_frontend/client.dart';
 import '../support/planning.dart';
 import '../support/world.dart';
 
-/// Usage: the window started task {name} of {story} whose issue needs you for {'SAVE_REFUSED'}
-Future<void> theWindowStartedTaskOfWhoseIssueNeedsYouFor(
+/// Usage: the planner started task {name} of {story} whose issue needs you for {'SAVE_REFUSED'}
+Future<void> thePlannerStartedTaskOfWhoseIssueNeedsYouFor(
   WidgetTester tester,
   String name,
   String story,
@@ -45,23 +45,5 @@ Future<void> theWindowStartedTaskOfWhoseIssueNeedsYouFor(
     ],
   };
   World.backend.bringsUp(Task.from({'name': container, 'task': name, 'project': 'checkout', 'running': true}));
-  await World.planningBlock.work.starts.kept.rememberPlanningOffer(
-    machine: World.machines.current.name,
-    container: container,
-    offer: '00000000-0000-4000-8000-000000000609',
-    provider: World.machines.current.name,
-    project: 'checkout',
-    story: story,
-    task: name,
-    role: 'MAIN',
-    issues: [issue['id'] as String],
-  );
-  // Its start was told long ago: nothing is reported again.
-  await World.planningBlock.work.starts.kept.planningOfferReported(
-    World.machines.current.name,
-    container,
-    offer: '00000000-0000-4000-8000-000000000609',
-    started: true,
-  );
   await pushPlanning(tester, board);
 }

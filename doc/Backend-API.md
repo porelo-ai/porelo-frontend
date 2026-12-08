@@ -161,6 +161,16 @@ The IDL carries the detail, a comment per method and per field. The shape of it:
   refused?)`.
 - A wait ends at five minutes or when the stream closes
 
+### Keys certified ahead for a plan
+
+- `KeyStock(project, purpose, count, until)` answers `wanted: []{name, principal, key, key_id}`, `left` and `certifiers`; the
+  window checks each key, has the local agent sign it with `-I <key_id>` and hands the lines to
+  `CertifyStock(project, purpose, certificates)`, which answers `left` or `StockCertificateRefused(name, reason)`.
+- Both refuse `VaultLocked` while the machine's vault is locked; the window then waits until `credentials()` reads
+  open and asks again for that order alone, until the order is cancelled.
+- `MethodNotFound` on `KeyStock` means the daemon has no stock: certifying is not offered there. Every field of both
+  answers is required; an answer without one is not read.
+
 ### A carried project
 
 - A row of `Projects` with `carried: true` and an empty `file`: the host carries it and this person has not taken it

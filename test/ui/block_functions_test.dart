@@ -41,7 +41,7 @@ void main() {
   testWidgets('a block\'s line is typed once the shell prompts, and never sent', (tester) async {
     await start(tester);
     World.terminals.clear();
-    unawaited(host.terminalHere(typedLine: 'echo marker'));
+    unawaited(host.terminal(World.machines.current.name, typedLine: 'echo marker'));
     await World.settle(tester);
     final terminal = World.terminals.single;
     expect(terminal.command.single, startsWith('/'), reason: 'the person\'s shell, by its absolute path');

@@ -917,6 +917,20 @@ abstract interface class ReadsHolds {
   Future<List<String>> liftStartsHold(String kind, String id);
 }
 
+/// A machine whose stock of task keys the person certifies ahead, for a plan.
+///
+/// A role of its own, so a stand-in without a stock is one where certifying is not offered.
+abstract interface class CertifiesStock {
+  /// See [PoreloClient.keyStock].
+  Future<KeyStockAnswer> keyStock(String project, String purpose, int count, DateTime until);
+
+  /// See [PoreloClient.certifyStock].
+  Future<int> certifyStock(String project, String purpose, List<String> certificates);
+
+  /// Whether the machine's vault reads open now.
+  Future<bool> vaultReadable();
+}
+
 /// A machine's backend that carries credentials too: this computer's, where a carry reads its sources and seals, and
 /// whose vault keeps hosts' identities.
 abstract interface class CarryingBackend implements FleetBackend, CarriesCredentials, KeepsHostIdentities {}
@@ -930,7 +944,7 @@ abstract interface class SetsUpRooms {
 }
 
 /// A real Porelo daemon, local or forwarded.
-class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatures, ReadsHolds {
+class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatures, ReadsHolds, CertifiesStock {
   /// Constructor taking where the daemon is.
   PoreloBackend(this.backend, {this.certify = certifyHere, this.asksToCertify = true, this.machine});
 
@@ -968,6 +982,17 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
 
   @override
   Future<List<String>> liftStartsHold(String kind, String id) => _opened().liftStartsHold(kind, id);
+
+  @override
+  Future<KeyStockAnswer> keyStock(String project, String purpose, int count, DateTime until) =>
+      _opened().keyStock(project, purpose, count, until);
+
+  @override
+  Future<int> certifyStock(String project, String purpose, List<String> certificates) =>
+      _opened().certifyStock(project, purpose, certificates);
+
+  @override
+  Future<bool> vaultReadable() async => (await credentials()).readable;
 
   @override
   Future<List<Task>> tasks() async {

@@ -353,7 +353,12 @@ void main() {
     var ended = false;
     unawaited(
       host
-          .terminalHere(typedLine: 'echo marker', title: 'Set up a thing', explanation: 'It asks nothing.')
+          .terminal(
+            World.machines.current.name,
+            typedLine: 'echo marker',
+            title: 'Set up a thing',
+            explanation: 'It asks nothing.',
+          )
           .then((_) => ended = true),
     );
     await World.settle(tester);

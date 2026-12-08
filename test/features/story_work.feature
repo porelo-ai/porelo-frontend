@@ -153,51 +153,15 @@ Feature: Start and decide story work from the planning board
         When I choose story work {'start'}
         Then story work proves {'started main model visible'}
 
-    # Harm: a task started With you is never opened, or another task's terminal opens in its place.
-    Scenario: With you opens the terminal of the task the window started
-        When I open story work for {'ST291'}
-        And I choose story work {'with you'}
-        And I choose story work {'start'}
-        Then story work proves {'with you terminal'}
-
-    # Harm: Start work stays open while its start runs on by itself, and the person waits on it for nothing.
-    Scenario: Start work closes once its start is under way and the operation shows how far it is
-        Given the machine says {'Building the image'} while it prepares a start, and holds it
+    # Harm: the window starts the planner's tasks itself, beside the planner, so one order runs twice or its start is
+    # reported by the wrong party.
+    Scenario: Start work hands the order to the planner and the window starts no task
         When I open story work for {'ST291'}
         And I choose story work {'start'}
-        Then the Start work dialog is closed while Start still waits
-        And the operation shows {'Building the image'}
-        And the operation is in front of the board
-        When the machine lets the start go on
-        Then story work proves {'started behind the operation'}
-
-    # Harm: a start refused after Start work closed is said nowhere, as the dialog that said it is gone.
-    Scenario: A start refused after Start work closed is said in its operation and under Needs you
-        Given the machine says {'Building the image'} while it prepares a start, and holds it
-        And the machine refuses the start of story work because {'codex'} is not signed in
-        When I open story work for {'ST291'}
-        And I choose story work {'start'}
-        Then the Start work dialog is closed while Start still waits
-        When the machine lets the start go on
-        Then the operation shows {'codex is not signed in on this machine, so nothing was started. Sign it in there, then start again.'}
-        When I go to what needs a person
-        Then what needs a person offers to sign in to {'codex'} on {'this machine'}
-
-    # Harm: a start Porelo refused never reaches the planner, so its story waits for work that never began, or the
-    # planner hears it again and again.
-    Scenario: A start Porelo refused from the board reaches the planner as refused, once
-        Given the machine refuses the start of story work because {'codex'} is not signed in
-        When I open story work for {'ST291'}
-        And I choose story work {'start'}
-        Then the planner was told once of each refused start
-
-    # Harm: the end of a task the window started never reaches the planner, so its story looks at work for ever.
-    Scenario: The end of a task the window started reaches the planner
-        When I open story work for {'ST291'}
-        And I choose story work {'start'}
-        Given story work is prepared with {'started main task ended'}
-        When I choose story work {'needs you'}
-        Then story work proves {'reported end visible'}
+        Then story work proves {'order reached the planner'}
+        And story work proves {'running work visible'}
+        And nothing was started
+        And the window asked its machine to start no ordered task
 
     # Harm: a dropped story moves to a working state without choosing its work.
     Scenario: Dropping on a working state opens its proposal

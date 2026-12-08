@@ -9,6 +9,7 @@ export 'models/machine.dart';
 export 'models/messages.dart';
 export 'models/projects.dart';
 export 'models/start.dart';
+export 'models/stock.dart';
 export 'models/task_output.dart';
 export 'models/tasks.dart';
 export 'models/vault.dart';

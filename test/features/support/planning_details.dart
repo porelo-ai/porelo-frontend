@@ -432,7 +432,7 @@ void reportPlanningWork(bool known) => _story()['work'] = {
   'tasks': [
     {
       'task': known ? 'porelo-checkout-shell' : 'missing-task',
-      'containerId': 'container',
+      'containerId': known ? 'porelo-checkout-shell' : 'missing-task',
       'repository': 'porelo',
       'issues': ['B540', 'B541'],
       'state': 'Implementing',

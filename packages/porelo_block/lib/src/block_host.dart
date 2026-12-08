@@ -18,53 +18,23 @@ abstract interface class BlockHost implements Listenable {
   /// The tasks [machine] lists, read afresh.
   Future<List<BlockTaskRow>> readTasks(String machine);
 
-  /// Starts [order] on [machine] and answers once the task stands, not when its agent's run ends. Throws a
-  /// [BlockRefusal] with the machine's own name and parameters where nothing was started, [BlockUnanswered] where the order
-  /// went out and its answer was lost: the task may stand then, and its caller key finds it.
-  Future<BlockStarted> startTask(
-    String machine,
-    BlockStartOrder order, {
-    void Function(BlockStartEvent event)? onEvent,
-  });
-
   /// The name of the project chosen in the window on the machine it shows, or null where none is.
   ValueListenable<String?> get chosenProject;
 
   /// Why [machine] cannot start a task in no repository ([discussion]) or in one, in words, or null where it can.
   Future<String?> whyNotStart(String machine, {bool discussion = false});
 
-  /// Stops [task]'s container.
-  Future<void> stopTask(BlockTask task);
-
-  /// The result file [task] handed back.
-  Future<BlockResult> taskResult(BlockTask task);
-
-  /// Offers the sign-in of [agent], called [label], on [machine] in Needs you; answers whether it stands there now.
-  bool signInNeeded(String machine, String agent, String label);
-
-  /// Runs [argv] on this computer as the person's account.
-  Future<BlockRun> runHere(List<String> argv);
-
-  /// Opens a terminal on this computer with [typedLine] typed and not sent, headed [title] and told of by
-  /// [explanation], or in the window's own words. Ends once the person closed it, never with what ran in it.
-  Future<void> terminalHere({String? typedLine, String? title, String? explanation});
-
   /// Runs [argv] on [machine] as the person's account there. Throws a [BlockRefusal] whose [BlockRefusal.notOffered]
   /// is true where this window cannot run a command on [machine].
   Future<BlockRun> run(String machine, List<String> argv);
 
-  /// Opens a terminal on [machine] as the person's account there, as [terminalHere] does on this computer. Throws a
-  /// [BlockRefusal] whose [BlockRefusal.notOffered] is true where this window cannot open one on [machine].
+  /// Opens a terminal on [machine] as the person's account there, with [typedLine] typed and not sent, headed [title]
+  /// and told of by [explanation], or in the window's own words; ends once the person closed it, never with what ran in
+  /// it. Throws a [BlockRefusal] whose [BlockRefusal.notOffered] is true where this window cannot open one on [machine].
   Future<void> terminal(String machine, {String? typedLine, String? title, String? explanation});
-
-  /// Porelo's executable on this computer, as the window vouches for it.
-  BlockPorelo whereIsPorelo();
 
   /// This account's runtime directory, or null where there is none.
   String? get runtimeDirectory;
-
-  /// The arguments that hand this computer's limit factors to a program started here; empty for none.
-  List<String> get limitsLine;
 
   /// Opens the window's own page of [machine].
   void openMachine(String machine);

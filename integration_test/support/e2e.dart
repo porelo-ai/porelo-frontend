@@ -43,8 +43,8 @@ Future<PoreloApp> showTheInterface(WidgetTester tester) async {
 /// Goes to one place of the rail - `work`, `attention`, `machines` or `projects` - as a person
 /// would: machines and projects are a place of setting up, apart from the daily work.
 Future<void> toThePlace(WidgetTester tester, String place) async {
-  final key = place == 'planning' ? ShellPlace.blockKey('planning', null, '1?view=board') : place;
-  final entry = find.byKey(ValueKey<String>('rail $key'));
+  if (place == 'planning') return _toThePlanning(tester);
+  final entry = find.byKey(ValueKey<String>('rail $place'));
   if (entry.evaluate().isEmpty) {
     final menu = find.byTooltip('Open navigation menu');
     if (menu.evaluate().isNotEmpty) {
@@ -53,6 +53,47 @@ Future<void> toThePlace(WidgetTester tester, String place) async {
     }
   }
   // The tree scrolls: after a machine far down was chosen, the places at its top are above the view.
+  await tester.ensureVisible(entry.first);
+  await pumpFor(tester);
+  await tester.tap(entry.first);
+  await pumpFor(tester);
+}
+
+/// Opens the board of the first machine whose Planning the side bar shows: Planning is an entry of each machine, so
+/// the machine is unfolded first where its rows are not shown.
+Future<void> _toThePlanning(WidgetTester tester) async {
+  final board = ' ${Uri.encodeComponent('1?view=board')}';
+  final entry = find.byWidgetPredicate(
+    (widget) => switch (widget.key) {
+      ValueKey<String>(:final value) => value.startsWith('rail block planning =') && value.endsWith(board),
+      _ => false,
+    },
+  );
+  // An open machine's Planning shows once its planner answered its entries; a fold is a toggle, so the rows are let
+  // come before any is touched, and only a fold that unfolds is pressed.
+  for (var each = 0; entry.evaluate().isEmpty && each < 30; each++) {
+    await pumpFor(tester);
+  }
+  if (entry.evaluate().isEmpty) {
+    await toTheMachines(tester);
+    final unfolds = find.byWidgetPredicate(
+      (widget) =>
+          widget is IconButton &&
+          switch (widget.key) {
+            ValueKey<String>(:final value) => value.startsWith('fold machine '),
+            _ => false,
+          } &&
+          (widget.tooltip ?? '').startsWith('Unfold '),
+    );
+    // Bounded: a press that does not take leaves its fold to unfold, and the wait below says what was missing.
+    for (var each = 0; entry.evaluate().isEmpty && unfolds.evaluate().isNotEmpty && each < 10; each++) {
+      await tester.ensureVisible(unfolds.first);
+      await pumpFor(tester);
+      await tester.tap(unfolds.first);
+      await pumpFor(tester);
+    }
+  }
+  await pumpUntil(tester, () => entry.evaluate().isNotEmpty, what: "a machine's Planning in the side bar");
   await tester.ensureVisible(entry.first);
   await pumpFor(tester);
   await tester.tap(entry.first);

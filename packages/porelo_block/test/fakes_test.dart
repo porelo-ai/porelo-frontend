@@ -5,27 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_block/porelo_block.dart';
 import 'package:porelo_block/testing.dart';
 
-const _order = BlockStartOrder(
-  project: 'acme',
-  repository: 'app',
-  agent: 'claude',
-  model: 'one',
-  mode: 'unattended',
-  prompt: 'Build it.',
-  parts: {'rights': <String>[], 'projectServices': false},
-  title: 'Start the author',
-  pressed: true,
-);
-
 void main() {
   test('a function the window was not given is refused as not offered, never answered as done', () {
     final host = FakeBlockHost();
     addTearDown(host.dispose);
     final notOffered = throwsA(isA<BlockRefusal>().having((each) => each.notOffered, 'notOffered', isTrue));
-    expect(host.startTask('box', _order), notOffered);
-    expect(host.runHere(['true']), notOffered);
     expect(host.unlockVault('box'), notOffered);
-    expect(host.started, isEmpty, reason: 'a start not offered was not asked of a machine');
   });
 
   test('tasks not read are null and reading them fails, where an empty list is one', () async {
@@ -36,16 +21,6 @@ void main() {
     host.tasks('box').value = const [];
     expect(await host.readTasks('box'), isEmpty);
     expect(host.tasks('other').value, isNull, reason: 'one machine read says nothing of another');
-  });
-
-  test('a start lands on the machine it names', () async {
-    final host = FakeBlockHost();
-    addTearDown(host.dispose);
-    host.starting = (machine, order, onEvent) async =>
-        BlockStarted(BlockTask(machine: machine, project: order.project, name: 'acme-app'));
-    final started = await host.startTask('second', _order);
-    expect(started.task.machine, 'second');
-    expect(host.started.single.$1, 'second');
   });
 
   test('a value longer than the store takes is refused and changes nothing', () async {
@@ -352,7 +327,6 @@ void main() {
       await host.terminal('third', typedLine: 'echo marker', title: 'A title');
       expect(host.ran.single.$1, 'second');
       expect(host.terminalsOn.single, ('third', 'echo marker', 'A title', null));
-      expect(host.terminals, isEmpty, reason: 'no terminal opened on this computer');
     });
   });
 }

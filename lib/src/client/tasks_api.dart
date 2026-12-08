@@ -52,6 +52,46 @@ class TasksApi {
     }
   }
 
+  /// Has the machine's stock for [purpose] in [project] hold [count] unused keys until [until], making those it lacks;
+  /// answers the keys lacking a certificate. Throws a [StockVaultLocked] while the machine's vault is locked.
+  Future<KeyStockAnswer> keyStock(String project, String purpose, int count, DateTime until) async {
+    try {
+      return KeyStockAnswer.from(
+        await _session.call('KeyStock', <String, dynamic>{
+          'project': project,
+          'purpose': purpose,
+          'count': count,
+          'until': until.toUtc().toIso8601String(),
+        }),
+      );
+    } on VarlinkException catch (error) {
+      if (error.simpleName == 'VaultLocked') throw const StockVaultLocked();
+      rethrow;
+    }
+  }
+
+  /// Hands the stock of [purpose] in [project] the [certificates] of the keys [keyStock] wanted; answers how many
+  /// certified keys are left. Throws a [StockCertificateRefused] naming a key whose certificate was refused, and a
+  /// [StockVaultLocked] while the machine's vault is locked.
+  Future<int> certifyStock(String project, String purpose, List<String> certificates) async {
+    try {
+      final reply = await _session.call('CertifyStock', <String, dynamic>{
+        'project': project,
+        'purpose': purpose,
+        'certificates': certificates,
+      });
+      final left = reply['left'];
+      if (left is! int) throw const FormatException('CertifyStock answered without its count left.');
+      return left;
+    } on VarlinkException catch (error) {
+      if (error.simpleName == 'VaultLocked') throw const StockVaultLocked();
+      if (error.simpleName == 'StockCertificateRefused') {
+        throw StockCertificateRefused('${error.parameters['name'] ?? ''}', '${error.parameters['reason'] ?? ''}');
+      }
+      rethrow;
+    }
+  }
+
   /// The task list, again whenever it changes.
   ///
   /// Only on change, and the age in [Task.state] does not count as one - it moves on its own, and

@@ -34,66 +34,76 @@ void main() {
 
   Finder said(String words) => find.descendant(of: workRows(), matching: find.text(words));
 
-  /// The window as it stands once [work] was started for a planner's order of [role] over [issues] of ST366, handing
-  /// back [result], and the machine reads its builds but has seen none.
+  /// The key [work] was started by, as the planner's running work names it and the machine lists it.
+  const callerKey = '00000000-0000-4000-8000-000000000589';
+
+  /// The window as it stands once the planner started [work] for its order of [role] over [issues] of ST366, now in
+  /// [state], and the machine lists it with [rights] and reads its builds but has seen none.
   Future<void> plannedAs(
     WidgetTester tester, {
-    required String role,
-    String endKind = 'PUSHES_WORK',
-    String? result,
+    required List<String> rights,
+    String state = 'Implementing',
     List<String> issues = const ['PI68'],
+    String role = 'author',
   }) async {
-    await onTheWork(tester);
-    await World.planningBlock.work.starts.kept.rememberPlanningOffer(
-      machine: World.machines.all.first.name,
-      container: work,
-      offer: '00000000-0000-4000-8000-000000000589',
-      provider: 'porelo-planner',
-      project: 'checkout',
-      story: 'ST366',
-      task: 'pi',
-      result: result,
-      role: role,
-      endKind: endKind,
-      issues: issues,
+    await World.startBackend(World.work);
+    // The planner's running work, read where the planner plans the project, names the task by its key.
+    World.planning.projectWork['checkout'] = {
+      'runs': [
+        {
+          'story': 'ST366',
+          'run': '00000000-0000-4000-9000-0000000000cd',
+          'tasks': [
+            {'key': callerKey, 'task': 'pi', 'issues': issues, 'role': role, 'state': state, 'atWork': true},
+          ],
+        },
+      ],
+      'needsYou': <Object>[],
+    };
+    final listed = World.backend.tasksNow.firstWhere((task) => task.name == work);
+    // The machine lists the task with the key the planner started it by, from its first list on.
+    World.backend.bringsUp(
+      Task.from({
+        ...wire(listed),
+        'callerKey': callerKey,
+        'rights': rights,
+        'workspace': rights.contains('push') ? 'own' : 'readOnly',
+      }),
     );
     World.backend.followBuilds(work, builds: const <Build>[], reader: 'github');
+    await World.startApp(tester);
+    await World.settle(tester);
+    // The planner's running work is read once the first row asks for it, and the rows are drawn again when it came.
+    await toThePlace(tester, 'work');
     await World.settle(tester);
     await unfolded(tester);
   }
 
   // Harm: a person reads an analysis as a build that has not run, or cannot tell which issue a task is for.
   testWidgets('an analysis says its issue, story and stage, and no build line before it pushed', (tester) async {
-    await plannedAs(tester, role: 'analyst', endKind: 'HANDS_BACK_RESULT', result: 'analysis.json');
+    await plannedAs(tester, role: 'analyst', rights: const ['report'], state: 'In analysis');
 
-    expect(said('PI68 of ST366, in analysis'), findsOneWidget);
+    expect(said('PI68 of ST366, In analysis'), findsOneWidget);
     expect(said('No build yet'), findsNothing);
   });
 
   testWidgets('an estimate says its issues, story and stage, and no build line before it pushed', (tester) async {
-    await plannedAs(
-      tester,
-      role: 'estimator',
-      endKind: 'HANDS_BACK_RESULT',
-      result: 'estimate.json',
-      issues: ['PI68', 'PI69'],
-    );
-    expect(said('PI68, PI69 of ST366, estimation'), findsOneWidget);
+    await plannedAs(tester, role: 'estimator', rights: const ['report'], state: 'Estimating', issues: ['PI68', 'PI69']);
+    expect(said('PI68, PI69 of ST366, Estimating'), findsOneWidget);
     expect(said('No build yet'), findsNothing);
   });
 
-  testWidgets('a reader says it reads, and no build line before it pushed', (tester) async {
-    await plannedAs(tester, role: 'reviewer', endKind: 'GIVES_POINTS');
-    expect(said('PI68 of ST366, reading'), findsOneWidget);
+  testWidgets('a reader says its stage, and no build line before it pushed', (tester) async {
+    await plannedAs(tester, role: 'reviewer', rights: const ['reply', 'openThreads'], state: 'Reading');
+    expect(said('PI68 of ST366, Reading'), findsOneWidget);
     expect(said('No build yet'), findsNothing);
   });
 
-  // Harm: work whose order names no stage reads as implementing, or loses the line that says its build has not run.
-  testWidgets('work whose order names no stage says its issues and story alone, and its build line', (tester) async {
-    await plannedAs(tester, role: 'author');
+  // Harm: work that may push loses the line that says its build has not run.
+  testWidgets('work that may push says its issues, story and state, and its build line', (tester) async {
+    await plannedAs(tester, rights: const ['push', 'reply']);
 
-    expect(said('PI68 of ST366'), findsOneWidget);
-    expect(find.descendant(of: workRows(), matching: find.textContaining('implementing')), findsNothing);
+    expect(said('PI68 of ST366, Implementing'), findsOneWidget);
     expect(said('No build yet'), findsOneWidget);
   });
 
@@ -115,9 +125,9 @@ void main() {
     expect(find.descendant(of: tileFor(work), matching: find.text('Commits at the gate')), findsNothing);
   });
 
-  // Harm: a planned stage on a machine that does not say its rights is said to have commits at a gate.
-  testWidgets('a planned stage handing back a result says nothing of a gate, its rights said or not', (tester) async {
-    await plannedAs(tester, role: 'analyst', endKind: 'HANDS_BACK_RESULT', result: 'analysis.json');
+  // Harm: a planned stage that may not push is said to have commits at a gate.
+  testWidgets('a planned stage that may not push says nothing of a gate', (tester) async {
+    await plannedAs(tester, role: 'analyst', rights: const ['report'], state: 'In analysis');
 
     expect(gateFact(), findsNothing);
     expect(said('No build yet'), findsNothing);
@@ -125,7 +135,7 @@ void main() {
 
   // Harm: work that may push loses the fact of its gate.
   testWidgets('work that may push says its gate as before', (tester) async {
-    await plannedAs(tester, role: 'author');
+    await plannedAs(tester, rights: const ['push', 'reply']);
 
     expect(gateFact(), findsOneWidget);
     expect(said('No build yet'), findsOneWidget);

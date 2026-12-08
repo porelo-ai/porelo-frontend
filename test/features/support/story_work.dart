@@ -33,6 +33,18 @@ Finder workKey(String key) => switch (key) {
   _ => find.byKey(Key(key)),
 };
 
+/// Types a latest end into the step that asks for one and has none: the fake stories carry no minutes to propose one
+/// from, so the person sets it, as the step's own words say.
+Future<void> _setAnEnd(WidgetTester tester) async {
+  final field = workKey('story-work-until');
+  if (field.evaluate().isEmpty) return;
+  if (tester.widget<TextFormField>(field).controller?.text.trim().isNotEmpty ?? false) return;
+  final end = DateTime.now().add(const Duration(days: 2));
+  String two(int value) => value.toString().padLeft(2, '0');
+  await tester.enterText(field, '${end.year}-${two(end.month)}-${two(end.day)} ${two(end.hour)}:${two(end.minute)}');
+  await tester.pump();
+}
+
 /// Walks Start work to the step that shows [key]: forward while Next goes on, then back; to the review for its start.
 /// Answers what is found, or, for the start of a frame that cannot reach its review, the Next that holds it.
 Future<Finder> workSee(WidgetTester tester, String key) async {
@@ -43,6 +55,7 @@ Future<Finder> workSee(WidgetTester tester, String key) async {
   final back = workKey('story-work-back');
   Future<bool> step(Finder control) async {
     if (control.evaluate().isEmpty) return false;
+    await _setAnEnd(tester);
     if (tester.widget<ButtonStyleButton>(control).onPressed == null) return false;
     await tester.ensureVisible(control);
     await tester.tap(control);
@@ -245,7 +258,19 @@ Future<void> prepareWork(WidgetTester tester, String condition) async {
           ended: {'outcome': 'DONE', 'at': 'the end'},
         );
       }
-      await World.settle(tester);
+      // The planner follows its tasks itself, so its run ends with them.
+      for (final story in planningMaps(
+        World.planning.board('checkout'),
+        'stories',
+      ).where((each) => each['id'] == 'ST291')) {
+        if (story['work'] case final Map<String, dynamic> run) {
+          run['atWork'] = false;
+          for (final task in (run['tasks'] as List).cast<Map<String, dynamic>>()) {
+            task['atWork'] = false;
+          }
+        }
+      }
+      await pushPlanning(tester, World.planning.board('checkout'));
     case 'stopped reading':
     case 'stopped reading without echo':
     case 'stopped reading without blocking findings':
@@ -426,6 +451,11 @@ Future<void> proveWork(WidgetTester tester, String proof) async {
       );
       expect(card, findsOneWidget);
       expect(workKey('story-work-dialog'), findsNothing);
+    case 'order reached the planner':
+      // The planner was asked once, for this story: a Start work that did nothing would leave no call.
+      final asked = World.planning.work.calls.where((call) => call.$1 == 'StartStoryWork').toList();
+      expect(asked, hasLength(1));
+      expect(asked.single.$2['story'], 'ST291');
     case 'running work visible':
       expect(workKey('story-work-dialog'), findsNothing);
       // The planner moves the story once it is told its tasks started, which the window does not tell yet.

@@ -573,8 +573,8 @@ interfaces, plain types and stand-ins;
   count again makes nothing, and a block never sends a difference. It tells the person's certifying step by step, how
   many of how many, and ends with how many were made and how many the stock holds. A count below one or a blank purpose
   is wrong use. Each has its typed failures, and a word the window does not know is read as refused or declined, in the
-  machine's words. `run` and `terminal` name their machine. On this computer, on Linux, the window serves them as
-  `runHere` and `terminalHere` do. On a machine it reaches over ssh (a host card's ssh configuration, or a plain ssh
+  machine's words. `run` and `terminal` name their machine. On this computer, on Linux, the window runs the program as the
+  person's account and opens its own terminal, with the line typed and not sent. On a machine it reaches over ssh (a host card's ssh configuration, or a plain ssh
   entry) `run` goes over the same ssh options as the machine's console, without a terminal, as the person's account
   there: the account's login shell runs `env XDG_RUNTIME_DIR=/run/user/<uid> <program> <arguments>` with the uid the
   login reports, every word quoted for the far shell so none is read as syntax; a login whose uid cannot be read is
@@ -596,18 +596,23 @@ interfaces, plain types and stand-ins;
   and an absent service leaves the machine's daemon connection up. The forward is shared by the connections to one
   service and cancelled once the last of them is closed, its socket here removed while it is still the one the master
   made; a machine dropped or disconnected ends the `done` of each connection to it, and two connects or a connect and a
-  cancel of one forward take their turns. Any other machine is not offered for connect. No machine answers certify yet,
-  so the window refuses it as not offered, never as a declined one. A machine a block is told of names, beside its id
-  and the name the window shows, the organization's name of the host it is, as a project's row names the host it is
-  placed on.
+  cancel of one forward take their turns. Any other machine is not offered for connect. `certify` asks the machine's
+  stock (`KeyStock`) for the keys the purpose lacks up to the count, checks each it names (a name `ahead-<8 hex>`, each
+  once, its principal exactly `task:<project>:<name>`, no more than the count), has the person's agent here certify each
+  by the first of the project's certifiers it holds, until the order's end or the account's certificate days, whichever
+  is first, and hands them back (`CertifyStock`), saying how many of how many; one filling per machine at a time. Where
+  the machine's vault is locked, the filling waits until it reads open, then goes on for that order alone with no new
+  press; cancelling the order, or the window's end, ends that wait and asks the machine nothing more. A machine whose
+  daemon has no stock (`MethodNotFound`) is not offered; one not reached is refused as not connected, and without the
+  account's settings nothing is asked, since how long a certificate may live is then not known. An answer the window
+  cannot read is declined, and no answer after the certificates went out is said as not known. A machine a block is told of names, beside its id and the
+  name the window shows, the organization's name of the host it is, as a project's row names the host it is placed on.
 - **Leaving and closing**: a block is asked whether its page may be left, and told whether the window closes or the
   person goes to another page, so its question speaks of closing or of leaving.
-- **Tasks** (`lib/src/app/block_starts.dart`): a machine's list is null until it was read, and null again while its
-  connection is made anew; a lost connection keeps the last list. An order starts whole or not at all: rights and services are always named, and a part Start
-  has no name for is refused. A refusal carries the machine's own name and parameters and means nothing was started;
-  an order that went out and was not answered is told apart, since its task may stand, and is found by its caller key
-  where the machine lists one. One start per caller key and machine runs at a time. A start nobody pressed is listed
-  as an operation and opens nothing; a pressed one opens its operation over the block's page, which stays built.
+- **Tasks** (`lib/src/app/block_task_reading.dart`): a block reads a machine's tasks and opens a task's page or
+  terminal on a press; it starts, stops and reports none, and reads no task's result. A machine's list is null until it
+  was read, and null again while its connection is made anew; a lost connection keeps the last list. Whether a
+  discussion can start is asked of the machine, for the block's own check before its planner starts one.
 
 ## Planning
 
@@ -615,7 +620,7 @@ interfaces, plain types and stand-ins;
   `git:` at a pinned commit with `path: screen`, beside which `porelo_block` is the window's own. `lib/src/blocks.dart`
   makes it, and no other code of the window names the planner, which `test/app/window_names_no_block_test.dart` holds.
 - **The block does all of it through the window's base functions**: it finds the planner and says where its service
-  stands, draws the board, a story and an issue, starts, follows and reports its tasks, and shows its rows in *Needs
+  stands, draws the board, a story and an issue, says the tasks its planner started, and shows its rows in *Needs
   you*, its words on a task, its lines in *About* and its log under *Logs*. How is described where the block is kept.
 - **Planning is an entry of each machine**: the block answers *Planning* with *Board* and *Open work* below it for each
   machine the window watches, and nothing for none, so the window draws them under each machine beside its other rows

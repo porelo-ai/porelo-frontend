@@ -124,6 +124,61 @@ Future<String> certifyHere(
   }
 }
 
+/// The name a machine gives a key of a plan's stock: `ahead-` and eight hex digits.
+final RegExp _stockName = RegExp(r'^ahead-[0-9a-f]{8}$');
+
+/// Why the keys a machine's stock asked to certify for [project] cannot all be, or null where each can: each named in
+/// the stock's form, each once, each for exactly its own task of [project], and no more than [count], the keys the
+/// person's press asked the stock to hold. A host is not trusted to ask only for what was pressed.
+String? whyNotStock(KeyStockAnswer answer, {required String project, required int count}) {
+  if (answer.wanted.length > count) {
+    return 'The machine asked to certify ${answer.wanted.length} keys where $count were asked for, so none was '
+        'certified.';
+  }
+  final seen = <String>{};
+  for (final each in answer.wanted) {
+    final name = _printable(each.name);
+    if (!_stockName.hasMatch(each.name)) {
+      return 'The machine asked to certify a key named "$name", which is not a key of a plan, so none was certified.';
+    }
+    if (!seen.add(each.name)) {
+      return 'The machine asked to certify the key "$name" twice, so none was certified.';
+    }
+    if (each.principal != 'task:$project:${each.name}') {
+      return 'The machine asked to certify "${_printable(each.principal)}" for the key "$name", which is not that key '
+          'of project $project, so none was certified.';
+    }
+  }
+  return null;
+}
+
+/// Has this computer's agent certify one key of [project]'s stock until [until], checked as [certifyHere] checks a
+/// start's: the key's own task alone, an Ed25519 key, at most the account's certificate days, by the first of
+/// [certifiers] the agent holds, with the key id the machine named for it.
+Future<String> certifyStockKey(
+  StockKey key, {
+  required String project,
+  required List<String> certifiers,
+  required DateTime until,
+  RunHere run = runHere,
+  Map<String, String> environment = const <String, String>{},
+  DateTime? now,
+}) => certifyHere(
+  StartCertify(
+    start: '',
+    key: key.key,
+    principal: key.principal,
+    keyId: key.keyId,
+    validBefore: until,
+    certifiers: certifiers,
+  ),
+  project: project,
+  task: key.name,
+  run: run,
+  environment: environment,
+  now: now,
+);
+
 void _check(StartCertify asked, {String? project, String? task, required DateTime now}) {
   if (!_isEd25519(asked.key)) {
     throw const CertifyRefused('The host asked to certify a key that is not Ed25519, so it was not certified.');

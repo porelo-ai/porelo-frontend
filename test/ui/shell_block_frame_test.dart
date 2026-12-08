@@ -31,7 +31,6 @@ void main() {
         notWatchedYet: (_) => unused(),
         openWork: unused,
         openSessionOn: (_, {on}) => unused(),
-        offerTheSignIn: (_, _, _, _) => unused(),
         unlockMachine: (_) => unused(),
         openNeedsYouRow: (_) => unused(),
         sayOn: (_, {on}) => unused(),

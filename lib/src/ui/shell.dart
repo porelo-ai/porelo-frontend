@@ -107,7 +107,6 @@ import 'shell/daemon_dialogs.dart';
 import 'shell/host_token_dialogs.dart';
 import 'shell/vault_act_dialog.dart';
 import 'start_agents_view.dart';
-import '../app/agent_sign_in.dart';
 import 'widening_view.dart';
 import 'gate_view.dart';
 import 'push_trial_dialog.dart';
@@ -379,7 +378,6 @@ class _ShellState extends State<Shell> {
         notWatchedYet: _notWatchedYet,
         openWork: _openWork,
         openSessionOn: _openSession,
-        offerTheSignIn: _offerTheSignInAStartNeeded,
         unlockMachine: _unlockMachine,
         openNeedsYouRow: _openNeedsYou,
         sayOn: _say,
@@ -464,17 +462,6 @@ class _ShellState extends State<Shell> {
       widget.services.blocks?.projectGone(input['project']!);
       unawaited(_blocksForget(widget.services.machines.current, input['project']!));
     }
-  }
-
-  /// A start on [machine] refused because [agent] is not signed in there: its sign-in is offered under
-  /// *Needs you*, asked of the machine as after a failed start, until the machine says it is signed in.
-  bool _offerTheSignInAStartNeeded(Machine machine, FleetBackend on, String agent, String label) {
-    if (!mounted || !widget.services.machines.all.contains(machine)) return false;
-    return _signInsNeeded.need(machine.name, agent, () {
-      final signIn = _startTerminals.signInOn(SigningIn(), machine);
-      unawaited(signIn.ask(on, agent: agent, label: label));
-      return signIn;
-    });
   }
 
   /// [page] staying built beneath [start], where one is open.

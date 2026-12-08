@@ -20,12 +20,8 @@ class BlockWindow {
     void Function(String words)? log,
   }) {
     final hosts = <String, WindowBlockHost>{};
-    final underWay = <(String, String)>{};
     final made = make(
-      (id) => hosts.putIfAbsent(
-        id,
-        () => WindowBlockHost(id, machines: machines, shell: shell, settings: settings, startsUnderWay: underWay),
-      ),
+      (id) => hosts.putIfAbsent(id, () => WindowBlockHost(id, machines: machines, shell: shell, settings: settings)),
     );
     return BlockWindow._(WindowBlocks(made, log: log), hosts);
   }
