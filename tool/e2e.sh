@@ -136,6 +136,9 @@ ancestors=''
 pid=$PPID
 while [ "$pid" -gt 1 ]; do
     ancestors="$ancestors $pid"
+    # Over ssh the session's own process ends with the connection; the daemon above it is the machine's, which it
+    # may restart on its own while the run's connection stands.
+    case "$(ps -o comm= -p "$pid")" in sshd | sshd-session) break ;; esac
     pid=$(ps -o ppid= -p "$pid" | tr -d ' ')
 done
 test_run=''

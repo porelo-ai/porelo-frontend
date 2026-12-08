@@ -369,12 +369,13 @@ Future<void> pictured(WidgetTester tester, Future<void> Function() step, {String
   try {
     await step();
   } catch (_) {
-    await _keepAPicture(tester, name ?? tester.testDescription);
+    await keepAPicture(tester, name ?? tester.testDescription);
     rethrow;
   }
 }
 
-Future<void> _keepAPicture(WidgetTester tester, String named) async {
+/// Keeps a picture of the window, as it stands, in `PORELO_REHEARSAL_SHOTS`, named [named]; nothing where none is asked.
+Future<void> keepAPicture(WidgetTester tester, String named) async {
   final into = Platform.environment['PORELO_REHEARSAL_SHOTS'] ?? '';
   if (into.isEmpty) return;
   try {

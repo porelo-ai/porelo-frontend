@@ -17,6 +17,7 @@ description: porelo-frontend: running the interface. Use when starting or debugg
     tool/e2e.sh                                 # the integration leg, against PORELO_E2E_HOST
     tool/rehearse_window.sh check --vm …        # a move rehearsed in the window, in a VM, against a rented host
     tool/walk_idea.sh check --vm …              # a real idea walked to Finished in the window, in a VM, against its porelo
+    tool/walk_each_machine.sh run …             # each of three test machines planning its own projects, the window on one
     flutter build linux --release && tool/package.sh
 
 - **`dart analyze`, never `flutter analyze`**, which rewrites `analysis_options.yaml` with an exclude

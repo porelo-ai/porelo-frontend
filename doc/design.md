@@ -160,6 +160,34 @@ reads its effect on the board, in the repositories and on the forge, never in wh
 works in repositories of the test organization made for its story, deleted whole when it ends; a red step keeps them,
 and the VM's state, for `resume` or `clean`. The script's head says what each command takes and needs.
 
+### Each machine planning its own projects
+
+`tool/walk_each_machine.sh` walks `integration_test/each_machine_plans_its_own_projects.feature` through the real
+window on three test machines: a laptop where the window runs headless with its own planner, a host that
+`porelo-host` set up with the planner as the test person's service, and a third machine that is watched and runs no
+planner. A run reverts the three to their clean snapshot (unless `--no-revert`), copies HEAD to the laptop, and plays
+the scenario in two runs of the window. Between them the window closes and the laptop stops while the host is
+probed, read-only, to show its work goes on and waits at the gate for the person. Then the laptop starts again, the
+window approves that work, and the host reboots under a task that is running.
+
+- **The steps read what a person reads in the window**, and where the window cannot show it, the driver's probes
+  read the host itself over `porelo task list` and `porelo task status --json`: the work done while the laptop was
+  stopped, the readers after the approval, the held starts and the work after Go on. A look at the host that fails
+  never reads as no task. Only the driver stops, starts, reboots or reverts a machine, through one program of the test
+  machines, and only when a step asks for it; whatever ends a run starts again a laptop or a planner it stopped.
+- **No secret reaches a command line, a log or the report.** The laptop's vault is made anew each run, with a
+  passphrase the run holds only in memory and hands over on standard input. The host's passphrase is taken out of
+  the environment before any other program starts. The host is reached through an ssh agent the caller starts for
+  the walk alone; the driver forwards it to the laptop for the window's runs, so the key itself never leaves the
+  calling computer.
+- **The report** is `steps.txt`, one `OK`, `FAIL` or `SKIPPED` line per scenario line, beside pictures of the
+  window, the probes' JSON and each run's output; the walk exits 0 only where no line of either run failed. `--red`
+  plays a run that must fail at a named line; `prewalk` plays a range of lines on the machines as they stand.
+- **`--hold`** keeps a walk on a line that failed: the driver touches no machine and waits, with what it holds in
+  memory, until a `go-on` file appears in the report folder (`ship` in it copies HEAD to the laptop first), then
+  starts the window again from that line. The line stays in `steps.txt` as `HELD`, and a walk that held exits 2: it
+  is no clean run.
+
 ## The mock backend
 
 A mock daemon — a small Dart program binding a real unix socket and speaking real varlink. The
