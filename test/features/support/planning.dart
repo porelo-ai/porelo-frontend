@@ -46,10 +46,36 @@ class WindowPlanningSource extends MockPlanningSource {
   final List<({String? agent, String? model})> discussionsAsked = [];
 
   @override
-  Future<PlanningDiscussion> discussIdea(String project, String idea, {String? agent, String? model}) {
+  Future<PlanningDiscussion> discussIdea(String project, String idea, {String? agent, String? model}) async {
     discussionsAsked.add((agent: agent, model: model));
-    return super.discussIdea(project, idea, agent: agent, model: model);
+    final discussion = await super.discussIdea(project, idea, agent: agent, model: model);
+    final offer = discussion.start.offer;
+    // Read as the screen reads the planner's answer, so a start the planner could not send is refused here too.
+    final start = switch ((discussionRefusal, discussionWaits)) {
+      (final (String, String) refusal?, _) => {
+        'offer': offer,
+        'key': offer,
+        'state': PlanningStartState.refused.name,
+        'refusal': {'name': refusal.$1, 'parameters': <String, String>{}, 'detail': refusal.$2},
+      },
+      (_, final waits?) => {
+        'offer': offer,
+        'key': offer,
+        'state': PlanningStartState.waiting.name,
+        'waitsOn': waits.name,
+      },
+      _ => null,
+    };
+    return start == null ? discussion : PlanningDiscussion(discussion.task, PlanningStartedTask.from(start));
   }
+
+  /// The name and words Porelo refuses every discussion's start with from now on, as the planner answers it; checked
+  /// before [discussionWaits]; null leaves the start as the planner's stand-in answers it.
+  (String, String)? discussionRefusal;
+
+  /// What every discussion's start waits for in Porelo from now on, as the planner answers it, asking again by
+  /// itself; null leaves the start as the planner's stand-in answers it.
+  PlanningStartWait? discussionWaits;
 
   /// The board the planner's store holds once a save is refused, as after a push one repository refused; null leaves
   /// the board as it was.

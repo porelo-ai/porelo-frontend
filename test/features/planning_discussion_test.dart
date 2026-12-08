@@ -17,6 +17,10 @@ import './step/no_discussion_is_started.dart';
 import './step/the_windows_log_is_kept.dart';
 import './step/the_windows_log_says_nothing_of.dart';
 import './step/no_notice_says_a_start_was_refused.dart';
+import './step/the_planners_discussion_start_is_refused_as_saying.dart';
+import './step/the_planning_board_says_once.dart';
+import './step/the_session_is_not_on_screen.dart';
+import './step/the_planner_holds_the_discussions_start_because.dart';
 
 void main() {
   group('''Discuss an idea with an agent from the planning board''', () {
@@ -47,6 +51,42 @@ void main() {
       await iTurnTheDiscussionsStartAway(tester);
       await theWindowsLogSaysNothingOf(tester, 'was refused');
       await noNoticeSaysAStartWasRefused(tester);
+    });
+    testWidgets(
+      '''A discussion Porelo refuses to start is said on the board in the planner's words and opens no session''',
+      (tester) async {
+        await bddSetUp(tester);
+        await thePlannersDiscussionStartIsRefusedAsSaying(
+          tester,
+          'NoCertifiedKey',
+          'Porelo has no certified key left for this start.',
+        );
+        await iOfferTheIdeaForDiscussion(tester, 'Let the board show who is at work');
+        await iStartTheDiscussionWithTheAgent(tester, 'other-agent');
+        await thePlanningBoardSaysOnce(tester, 'Porelo has no certified key left for this start.');
+        await theSessionIsNotOnScreen(tester);
+      },
+    );
+    testWidgets(
+      '''A discussion held for a locked vault is said on the board with what lifts the hold, and opens no session''',
+      (tester) async {
+        await bddSetUp(tester);
+        await thePlannerHoldsTheDiscussionsStartBecause(tester, 'the Porelo-Vault is locked');
+        await iOfferTheIdeaForDiscussion(tester, 'Let the board show who is at work');
+        await iStartTheDiscussionWithTheAgent(tester, 'other-agent');
+        await thePlanningBoardSaysOnce(tester, 'the Porelo-Vault is locked. Unlock it in Porelo.');
+        await theSessionIsNotOnScreen(tester);
+      },
+    );
+    testWidgets('''A discussion held while Porelo holds the starts is said on the board, and opens no session''', (
+      tester,
+    ) async {
+      await bddSetUp(tester);
+      await thePlannerHoldsTheDiscussionsStartBecause(tester, 'Porelo holds the starts');
+      await iOfferTheIdeaForDiscussion(tester, 'Let the board show who is at work');
+      await iStartTheDiscussionWithTheAgent(tester, 'other-agent');
+      await thePlanningBoardSaysOnce(tester, 'Porelo holds the starts on this machine. Lift the hold in Porelo.');
+      await theSessionIsNotOnScreen(tester);
     });
   });
 }

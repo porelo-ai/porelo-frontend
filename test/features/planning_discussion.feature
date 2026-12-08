@@ -26,3 +26,27 @@ Feature: Discuss an idea with an agent from the planning board
         And I turn the discussion's Start away
         Then the window's log says nothing of {'was refused'}
         And no notice says a Start was refused
+
+    # Harm: a discussion Porelo refused to start is shown as started, or its refusal is said nowhere the person reads.
+    Scenario: A discussion Porelo refuses to start is said on the board in the planner's words and opens no session
+        Given the planner's discussion Start is refused as {'NoCertifiedKey'} saying {'Porelo has no certified key left for this start.'}
+        When I offer the idea {'Let the board show who is at work'} for discussion
+        And I start the discussion with the agent {'other-agent'}
+        Then the planning board says once {'Porelo has no certified key left for this start.'}
+        And the session is not on screen
+
+    # Harm: a discussion held for a locked vault seems to do nothing, and the person never learns what lifts the hold.
+    Scenario: A discussion held for a locked vault is said on the board with what lifts the hold, and opens no session
+        Given the planner holds the discussion's Start because {'the Porelo-Vault is locked'}
+        When I offer the idea {'Let the board show who is at work'} for discussion
+        And I start the discussion with the agent {'other-agent'}
+        Then the planning board says once {'the Porelo-Vault is locked. Unlock it in Porelo.'}
+        And the session is not on screen
+
+    # Harm: a discussion held while Porelo holds the starts seems to do nothing, and the person orders it again.
+    Scenario: A discussion held while Porelo holds the starts is said on the board, and opens no session
+        Given the planner holds the discussion's Start because {'Porelo holds the starts'}
+        When I offer the idea {'Let the board show who is at work'} for discussion
+        And I start the discussion with the agent {'other-agent'}
+        Then the planning board says once {'Porelo holds the starts on this machine. Lift the hold in Porelo.'}
+        And the session is not on screen
