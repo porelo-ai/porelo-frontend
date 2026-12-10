@@ -9,6 +9,10 @@ import 'host_files.dart' show HostFilesRefused;
 import 'ssh_public_key.dart';
 import 'ssh.dart';
 
+/// The longest unix socket path in bytes: Linux's `sun_path` holds 108 with the terminating zero, and Linux is the
+/// only system the window ships for.
+const unixSocketPathLimit = 107;
+
 /// Public transport values supplied by Core after verifying a signed host card.
 ///
 /// This boundary does not verify signatures or infer admission. The login and the
@@ -407,7 +411,7 @@ class HostCardSsh {
   /// Refuses paths whose SSH expansion could select another file or endpoint.
   static void checkLocalSocket(String value) {
     _path(value);
-    if (value.contains(':') || utf8.encode(value).length > 107) {
+    if (value.contains(':') || utf8.encode(value).length > unixSocketPathLimit) {
       throw const HostFilesRefused('A local socket must be a short absolute path without a colon.');
     }
   }

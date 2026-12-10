@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:porelo_host/porelo_host.dart' show HostCardSsh, HostFileWriter, HostFilesRefused, withEmptySshConfig;
+import 'package:porelo_host/porelo_host.dart'
+    show HostCardSsh, HostFileWriter, HostFilesRefused, unixSocketPathLimit, withEmptySshConfig;
 
 import 'desk.dart';
 import 'machines.dart';
@@ -194,6 +195,15 @@ class Tunnel {
       state = TunnelState.down;
       problem =
           '${machine.name} has no socket for its local end, so no endpoint can be made: set socket in frontend.json';
+      return;
+    }
+    // Before the probe: a connect to a path no socket can have fails in a way that proves nothing about the endpoint.
+    final bytes = socketPathBytes(machine.socketPath);
+    if (bytes > unixSocketPathLimit) {
+      state = TunnelState.down;
+      problem =
+          'the local end ${machine.socketPath} is $bytes bytes long, more than the $unixSocketPathLimit a unix socket '
+          'path may have; a shorter path, such as from a shorter machine name or runtime folder, makes it fit';
       return;
     }
     final generation = ++_generation;

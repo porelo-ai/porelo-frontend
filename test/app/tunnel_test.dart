@@ -175,6 +175,45 @@ void main() {
     expect(tunnel.problem, isNull);
   });
 
+  /// A socket path in this test's folder that is exactly [bytes] long.
+  String socketOfLength(int bytes) {
+    final head = '${where.path}/';
+    const tail = '.sock';
+    return '$head${'a' * (bytes - head.length - tail.length)}$tail';
+  }
+
+  // Prevents a path too long for a unix socket from being reported as a socket whose state could not be told.
+  test('a local end longer than a unix socket path may be is named as that, and nothing is started', () async {
+    final socket = socketOfLength(108);
+    var started = 0;
+    final tunnel = Tunnel(
+      machineAt(socket),
+      start: (command) {
+        started++;
+        return bindsAndStays(socket)(command);
+      },
+    );
+    addTearDown(tunnel.drop);
+
+    await tunnel.raise();
+
+    expect(tunnel.state, TunnelState.down);
+    expect(tunnel.problem, allOf(contains(socket), contains('108 bytes'), contains('more than the 107')));
+    expect(started, 0, reason: 'no ssh for an endpoint that cannot be bound');
+  });
+
+  // Keeps the limit from being off by one: the longest path a unix socket takes is still raised.
+  test('a local end of exactly the longest unix socket path is raised', () async {
+    final socket = socketOfLength(107);
+    final tunnel = Tunnel(machineAt(socket), start: bindsAndStays(socket));
+    addTearDown(tunnel.drop);
+
+    await tunnel.raise();
+
+    expect(tunnel.problem, isNull);
+    expect(tunnel.state, TunnelState.up);
+  });
+
   test('a forward that is refused says what the transport said', () async {
     final hostKey = Tunnel(
       machineAt('${where.path}/refused.sock'),

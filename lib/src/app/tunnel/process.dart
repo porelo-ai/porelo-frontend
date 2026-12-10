@@ -1,7 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import '../../wire/limit_factors.dart';
+
+/// The length of [path] in bytes, as a unix socket address counts it.
+int socketPathBytes(String path) => utf8.encode(path).length;
 
 /// Where a managed forward has got to.
 enum TunnelState {
