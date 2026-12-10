@@ -132,6 +132,30 @@ Feature: Planning moves are saved at once
         And I fold the planning phase {'Done'}
         Then the planning move error says {'Work is still running'}
 
+    # Harm: a save the tracker rate-limited is sent again by the window while the planner sends it too, so an issue is
+    # made twice, or the person cannot tell when it lands.
+    Scenario: A save that waits for the tracker says until when and is sent once
+        Given the planning save waits for the tracker for an hour
+        When I drag planning story {'ST293'} to {'Backlog'}
+        Then the planning move notice says {'the planner moves ST293 itself after'}
+        And the planning move notice names the local time the tracker waits until
+        And no planning move error is shown
+        And planning story {'ST293'} is being saved
+        And the planning move was sent once
+        When ten minutes pass while the planner waits for the tracker
+        Then the planning move was sent once
+        And no planning move error is shown
+        And planning story {'ST293'} is being saved
+        And the planning move notice says {'the planner moves ST293 itself after'}
+
+    # Harm: a planner busy with another save reads as waiting for the tracker, with a time nobody set.
+    Scenario: A busy planner without a time keeps its words
+        Given the planning save is busy with {'Another save holds the project'}
+        When I drag planning story {'ST293'} to {'Backlog'}
+        Then the planning move error says {'Another save holds the project'}
+        And the planning move error no longer says {'tracker'}
+        And the planning story {'ST293'} is in {'Finished'}
+
     # Harm: dropping into work starts a task without its start decision.
     Scenario: A working state requests a start and moves nothing
         When I drag planning story {'ST291'} to {'Implementing'}

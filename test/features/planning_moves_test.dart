@@ -36,6 +36,11 @@ import './step/the_planning_save_refuses_for_story_with.dart';
 import './step/the_planning_machine_refuses_story_with.dart';
 import './step/the_planning_move_error_no_longer_says.dart';
 import './step/i_fold_the_planning_phase.dart';
+import './step/the_planning_save_waits_for_the_tracker_for_an_hour.dart';
+import './step/the_planning_move_notice_names_the_local_time_the_tracker_waits_until.dart';
+import './step/the_planning_move_was_sent_once.dart';
+import './step/ten_minutes_pass_while_the_planner_waits_for_the_tracker.dart';
+import './step/the_planning_save_is_busy_with.dart';
 import './step/planning_start_was_requested_for_in.dart';
 import './step/planning_warns_that_carries_issues_along_whose_files_are_deleted.dart';
 import './step/i_hold_planning_story_over.dart';
@@ -207,6 +212,29 @@ void main() {
       await iDragPlanningStoryTo(tester, 'ST293', 'Backlog');
       await iFoldThePlanningPhase(tester, 'Done');
       await thePlanningMoveErrorSays(tester, 'Work is still running');
+    });
+    testWidgets('''A save that waits for the tracker says until when and is sent once''', (tester) async {
+      await bddSetUp(tester);
+      await thePlanningSaveWaitsForTheTrackerForAnHour(tester);
+      await iDragPlanningStoryTo(tester, 'ST293', 'Backlog');
+      await thePlanningMoveNoticeSays(tester, 'the planner moves ST293 itself after');
+      await thePlanningMoveNoticeNamesTheLocalTimeTheTrackerWaitsUntil(tester);
+      await noPlanningMoveErrorIsShown(tester);
+      await planningStoryIsBeingSaved(tester, 'ST293');
+      await thePlanningMoveWasSentOnce(tester);
+      await tenMinutesPassWhileThePlannerWaitsForTheTracker(tester);
+      await thePlanningMoveWasSentOnce(tester);
+      await noPlanningMoveErrorIsShown(tester);
+      await planningStoryIsBeingSaved(tester, 'ST293');
+      await thePlanningMoveNoticeSays(tester, 'the planner moves ST293 itself after');
+    });
+    testWidgets('''A busy planner without a time keeps its words''', (tester) async {
+      await bddSetUp(tester);
+      await thePlanningSaveIsBusyWith(tester, 'Another save holds the project');
+      await iDragPlanningStoryTo(tester, 'ST293', 'Backlog');
+      await thePlanningMoveErrorSays(tester, 'Another save holds the project');
+      await thePlanningMoveErrorNoLongerSays(tester, 'tracker');
+      await thePlanningStoryIsIn(tester, 'ST293', 'Finished');
     });
     testWidgets('''A working state requests a start and moves nothing''', (tester) async {
       await bddSetUp(tester);
