@@ -98,6 +98,7 @@ class RailPanel extends StatelessWidget {
       admitting: tunnel?.admitting ?? false,
       // Only a host that answers and says a restart hold stands: one that does not is never marked as restarted.
       restarted: fleet?.holds?.restart != null,
+      held: fleet?.holds?.emergency != null || fleet?.holds?.host != null,
     );
   }
 

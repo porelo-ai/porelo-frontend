@@ -219,9 +219,18 @@ The IDL carries the detail, a comment per method and per field. The shape of it:
   machine said only while it answers: a machine that does not is shown neither as restarted nor as released.
 - `LiftStartsHold(kind, id)` is the person's Go on, asked on the person's own connection with the id that was read; it
   answers `listed`, the unattended tasks put on the come-back list. `NotHeld` reads the list again and counts as lifted
-  unless a newer hold of that kind stands, which is shown as its own; `NotLiftable` and `NotAllowed` are said in words in
+  unless a newer hold of that kind stands, which is shown as its own, or the list read again is not answered, which is
+  said in the confirmation and never as lifted; `NotLiftable` and `NotAllowed` are said in words in
   the confirmation. A machine without the call is `FeatureNotSupported`.
-- A start refused `StartsHeld` is said in words that name the host's page and Go on.
+- A start refused `StartsHeld` is said in words for each kind its `holds` name: a restart's with the host's page and Go
+  on, an emergency stop's with the host's page and *Let it run on*, the host's as one only the host lifts.
+- Kinds read: `restart`, `emergency` (an emergency stop's, lifted by the person) and `host` (set by the host, with its
+  `reasons`, such as `lock` and `down`, and `NotLiftable` for the person). `by` is `<kind>:<id>` (`person:cli`,
+  `person:socket`, `host:porelo-host`), said in words where the window knows it and by itself where not.
+- `Panic` answers `hold`, the emergency stop's hold that stands after the stop (on a dry run the one already standing),
+  and `holdFailed`, why it could not be written; a stop always sets it, also with nothing running, and its preview says
+  so. Both are words of the stop's dialog only: what the window shows of a hold is read from `List` and `Watch`.
+- `LiftStartsHold("emergency", id)` lifts the stop's hold alone and answers `listed` empty.
 - `Task.afterRestart` (`HELD`, `WAITING`, `BACK`, `NOT_BACK`, `PERSON`, or a word this build does not know, shown by
   itself) and `afterRestartWhy` are read from `List` and `Watch`. `TaskRecord.resumedAt` is not read.
 

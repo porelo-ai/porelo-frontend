@@ -242,6 +242,7 @@ class ShellCommands {
     startFromTemplate: ports.startFromTemplate,
     stopEverything: ports.stopEverything,
     stopEverywhere: ports.stopEverywhere,
+    letItRunOn: () => unawaited(ports.letItRunOn()),
     watchAnotherMachine: ports.addAMachine,
     prepareServer: ports.openPrepare,
     startTheDaemon: () => unawaited(ports.startTheDaemon()),

@@ -545,7 +545,24 @@ where it is not today, and that work it interrupted and work that starts by itse
 its *Go on* asks once, "Let <host> go on?", saying that every project of the person's account on this host continues and
 that other accounts and hosts are not touched, and lifts the hold that was read, on that host alone. A hold of a kind the
 window does not know is shown by its word with its own *Go on*. A host that does not answer shows no message, no mark and
-no *Go on*; its page says it is not known whether it was restarted. Nothing of it reaches the planning screen.
+no *Go on*; its page says it is not known whether it was restarted or holds work back. Nothing of it reaches the planning
+screen.
+
+### An emergency stop's hold, and the host's
+
+An emergency stop holds back every start on its machine that runs with nobody attending, the person's own included,
+until the person lifts it (`doc/Backend-API.md`). The same message stands in the same three places as a restart's, above
+it and apart from it, and neither ends the other: a banner on the machine's page with since when and who set it, the row
+in *Needs you* titled *Emergency stop*, and the mark *Held* at the machine's row of the tree. Its *Let it run on* asks
+once, "Let <host> run on?", saying that work that starts by itself may start again there and that nothing the stop
+stopped starts by this, and lifts the hold that was read, on that machine alone; one that no longer stands counts as
+lifted. The finder offers the same lift (`machine.letRunOn`) only while a stop holds the current machine. A hold the
+host set is shown with its reasons and says that only the host lifts it, with no button. A machine that does not answer
+the field shows no word of a hold, neither held nor free, and a read again without it is never said to be lifted.
+
+The stop's dialog names the hold before the press, so a machine on which nothing runs does not read as one the stop
+changes nothing on, and after it says that nothing more starts there and how it runs on; a hold that could not be written
+is said, and a stop that lost contact says that what it did is not known, as the machine writes its hold first.
 
 After a restart a task says on its row what became of it (`Task.afterRestart`): held for Go on, waiting for what its reason
 names and then continuing by itself, did not come back with its reason, or waiting to be opened; one brought back says

@@ -283,6 +283,23 @@ method Start(
   /// The tasks a lift names as put on the come-back list.
   List<String> comeBack = const [];
 
+  /// Why Panic cannot write its hold, as the machine words it; null writes it.
+  String? emergencyHoldFails;
+
+  /// Counts the emergency stops' holds set, so each new one has an id of its own.
+  var _emergencies = 0;
+
+  /// Sets the hold an emergency stop sets, as Panic and `porelo panic` do, [by] naming who; one already standing is
+  /// kept with its id and its time. Answers the hold that stands.
+  Map<String, dynamic> holdForEmergency({String by = 'person:socket', String since = '2026-12-10T18:00:00Z'}) {
+    final standing = startsHeld?.where((each) => each['kind'] == 'emergency').firstOrNull;
+    if (standing != null) return standing;
+    final hold = <String, dynamic>{'kind': 'emergency', 'id': 'e-${++_emergencies}', 'since': since, 'by': by};
+    startsHeld = <Map<String, dynamic>>[...?startsHeld, hold];
+    _changes.add(_snapshot);
+    return hold;
+  }
+
   /// Restarts this machine as of [at]: a hold of kind `restart` named [id] stands until it is lifted, and an
   /// unattended running task named in [interrupted] is held, as the machine marks it.
   void restart({required String id, required DateTime at, List<String> interrupted = const []}) {
@@ -331,15 +348,16 @@ method Start(
     if (!standing) {
       throw MockRefusal('org.fuin.porelo.Tasks1.NotHeld', <String, dynamic>{'kind': kind, 'id': id});
     }
-    if (kind != 'restart') {
+    if (kind != 'restart' && kind != 'emergency') {
       throw MockRefusal('org.fuin.porelo.Tasks1.NotLiftable', <String, dynamic>{'kind': kind});
     }
     startsHeld = <Map<String, dynamic>>[
       for (final each in startsHeld!)
-        if (each['id'] != id) each,
+        if (each['kind'] != kind || each['id'] != id) each,
     ];
-    final listed = comeBack;
-    comeBack = const [];
+    // An emergency stop's lift starts nothing the stop stopped.
+    final listed = kind == 'restart' ? comeBack : const <String>[];
+    if (kind == 'restart') comeBack = const [];
     _changes.add(_snapshot);
     return <String, dynamic>{'listed': listed};
   }
@@ -1664,6 +1682,10 @@ method Start(
     final preview = parameters['dryRun'] == true;
     final stopping = tasks.where((task) => task['running'] == true).toList();
 
+    // The hold is written before any task is stopped, and one that cannot be written stops them all the same.
+    final hold = preview || emergencyHoldFails != null
+        ? startsHeld?.where((each) => each['kind'] == 'emergency').firstOrNull
+        : holdForEmergency();
     if (!preview) {
       tasks = <Map<String, dynamic>>[
         for (final task in tasks)
@@ -1702,6 +1724,8 @@ method Start(
           ? <String>['porelo-checkout-shell-gate (pid 4711)']
           : <String>[],
       'previewed': preview,
+      'hold': ?hold,
+      'holdFailed': ?emergencyHoldFails,
     };
   }
 

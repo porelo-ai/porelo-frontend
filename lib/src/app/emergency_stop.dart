@@ -79,7 +79,7 @@ class EmergencyStop extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// What to say about what it did, in one line.
+  /// What to say about what it did: what stopped, and what the stop's hold keeps back from now on.
   ///
   /// *"the N that were running"*, never *"N of M"*: a task that was already stopped is not in the
   /// answer at all, so a total would be one this call never saw — and somebody reading *"3 of 7"*
@@ -87,18 +87,50 @@ class EmergencyStop extends ChangeNotifier {
   String get words {
     final result = done;
     if (result == null) return '';
-    final work = result.stopped == 1 ? 'the one that was' : 'the ${result.stopped} that were';
-    return 'Stopped $work running. Nothing was removed.';
+    final work = switch (result.stopped) {
+      0 => 'Nothing was running.',
+      1 => 'Stopped the one that was running.',
+      final many => 'Stopped the $many that were running.',
+    };
+    return '$work Nothing was removed. ${holdWords(result)}';
+  }
+
+  /// What the stop's hold keeps back, as [result] said it; a preview says what the stop would hold.
+  ///
+  /// A machine that names neither the hold nor why it failed is not said to hold anything, nor to hold nothing.
+  static String holdWords(Panicked result) {
+    if (result.holdFailed case final why?) {
+      // Only this stop's own hold failed: another hold, such as a restart's, may still stand, and is not said here.
+      return result.previewed
+          ? 'The stop could not write its hold here: $why'
+          : 'The stop could not write its hold, so it holds nothing back by itself: $why';
+    }
+    if (result.previewed) {
+      return result.hold == null
+          ? 'From then on nothing that runs with nobody attending starts on this machine, your own unattended starts '
+                'included, until you let it run on.'
+          : 'An earlier stop already holds back everything that runs with nobody attending here; it goes on holding.';
+    }
+    return result.hold == null
+        ? 'This machine did not say whether it holds back work that starts by itself.'
+        : 'Nothing that runs with nobody attending starts on this machine any more, your own unattended starts '
+              'included, until you let it run on from its page.';
   }
 
   /// The way back, named rather than left to be worked out.
   ///
   /// Recovery is `Start`, and it is possible precisely because nothing was removed. The steps are
   /// named because somebody reading this has just had a bad minute.
-  List<String> get howToRecover => const <String>[
+  List<String> get howToRecover => <String>[
     'Find what went wrong. Every log is where it was.',
-    'Start each piece of work again from its row — it comes back with the workspace, '
-        'the branch and the commits it had.',
+    if (done?.hold != null) ...[
+      'Once you know, press Let it run on on the machine\'s page: until then nothing that runs with nobody attending '
+          'starts there.',
+      'Work you start again from its row and attend in its terminal still starts meanwhile — it comes back with the '
+          'workspace, the branch and the commits it had.',
+    ] else
+      'Start each piece of work again from its row — it comes back with the workspace, '
+          'the branch and the commits it had.',
     'Anything that was waiting at the gate is still waiting there.',
   ];
 
@@ -118,7 +150,9 @@ class EmergencyStop extends ChangeNotifier {
     } on VarlinkDisconnected catch (ex) {
       failed = preview
           ? 'Lost contact with the machine: ${ex.message}. Nothing was asked to stop.'
-          : 'Lost contact with the machine: ${ex.message}. Nothing was stopped, and work is still running.';
+          // The machine writes its hold before it stops anything, so a stop cut off may have held and stopped some.
+          : 'Lost contact with the machine: ${ex.message}. It is not known what was stopped or whether work that '
+                "starts by itself is held back; the machine's page says once it answers again.";
     } on FeatureNotSupported catch (ex) {
       // A backend older than `Panic`. Saying so beats a button that quietly does nothing at the
       // one moment somebody needs it to do everything.

@@ -660,6 +660,8 @@ class Attention extends ChangeNotifier {
           (row.kind != AttentionKind.host &&
               row.kind != AttentionKind.block &&
               fleet != null &&
+              // A held host whose holds went unanswered is not known to be released.
+              (row.kind != AttentionKind.hostRestarted || fleet.startsHeld != null) &&
               (fleet.reachability == Reachability.connected &&
                       (row.kind != AttentionKind.message || fleet.mailboxes.problem == null) ||
                   row.kind == AttentionKind.silent && _seenMarks.contains(row.machine)));

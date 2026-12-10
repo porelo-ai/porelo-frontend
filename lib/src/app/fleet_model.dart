@@ -188,7 +188,12 @@ class FleetModel extends ChangeNotifier {
     } on LiftRefused catch (refusal) {
       if (!refusal.notHeld) return (outcome: GoOn.refused, words: '$refusal');
       await _readOnce();
-      final newer = startsHeld?.where((each) => each.kind == hold.kind && each.id != hold.id).isNotEmpty ?? false;
+      final standing = startsHeld;
+      // Read again without an answer about the holds: whether it is lifted is not known, and it is never said lifted.
+      if (standing == null) {
+        return (outcome: GoOn.refused, words: '${backend.label} no longer said whether anything holds it back.');
+      }
+      final newer = standing.where((each) => each.kind == hold.kind && each.id != hold.id).isNotEmpty;
       return (outcome: newer ? GoOn.newerHold : GoOn.lifted, words: '');
     } on VarlinkDisconnected catch (ex) {
       _lostContact(ex);

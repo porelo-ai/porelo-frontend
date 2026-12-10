@@ -194,15 +194,23 @@ class EmergencyStopDialog extends StatelessWidget {
                         color: scheme.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(Radii.small),
                       ),
-                      child: Text(
-                        preview.stopped == 0
-                            ? 'Nothing is running. This would stop nothing.'
-                            // "that are running", never a total: a task already stopped is
-                            // not in the answer, so a total would be one this call never saw.
-                            : 'This would stop the ${preview.stopped} '
-                                  '${preview.stopped == 1 ? 'piece' : 'pieces'} of work '
-                                  'that ${preview.stopped == 1 ? 'is' : 'are'} running.',
-                        key: const Key('what-would-stop'),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            preview.stopped == 0
+                                ? 'Nothing is running, so this stops no work.'
+                                // "that are running", never a total: a task already stopped is
+                                // not in the answer, so a total would be one this call never saw.
+                                : 'This would stop the ${preview.stopped} '
+                                      '${preview.stopped == 1 ? 'piece' : 'pieces'} of work '
+                                      'that ${preview.stopped == 1 ? 'is' : 'are'} running.',
+                            key: const Key('what-would-stop'),
+                          ),
+                          const SizedBox(height: Space.small),
+                          // Said with nothing running too: the hold is what a stop changes on such a machine.
+                          Text(EmergencyStop.holdWords(preview), key: const Key('what-would-hold')),
+                        ],
                       ),
                     ),
                   ],
@@ -288,9 +296,10 @@ class _EverywhereState extends State<_Everywhere> {
     if (stop.done != null) return stop.words;
     final preview = stop.preview;
     if (preview == null) return '';
-    return preview.tasks.isEmpty
+    final work = preview.tasks.isEmpty
         ? 'nothing is running'
         : 'would stop ${preview.tasks.map((task) => task.name).join(', ')}';
+    return '$work. ${EmergencyStop.holdWords(preview)}';
   }
 
   @override

@@ -446,6 +446,7 @@ void main() {
       'machine.destinations',
       'machine.doctor',
       'machine.forget',
+      'machine.letRunOn',
       'machine.noticeSeen',
       'machine.panic',
       'machine.providers',

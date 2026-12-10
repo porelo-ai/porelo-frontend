@@ -142,6 +142,7 @@ import 'window_size.dart';
 import 'work_page.dart';
 import 'host_dialog.dart';
 import 'host_give_up_view.dart';
+import 'host_held_notice.dart' show confirmLift;
 import 'shell/app_bar.dart';
 import 'shell/explained.dart';
 import 'shell/machine_area.dart';
@@ -659,6 +660,7 @@ class _ShellState extends State<Shell> {
     startFromTemplate: (job) => _startForm.startFromTemplate(job),
     stopEverything: _stopEverything,
     stopEverywhere: _stopEverywhere,
+    letItRunOn: _letItRunOn,
     addAMachine: () => _addAMachine(),
     openPrepare: _openPrepare,
     startTheDaemon: _startTheDaemon,
@@ -1323,6 +1325,15 @@ class _ShellState extends State<Shell> {
     openStop: (stopping, backend) =>
         openEmergencyStop(context, stopping: stopping, onStopEverything: () => stopping.stopEverything(backend)),
   );
+
+  /// Asks to lift the emergency stop's hold on the current machine, the one its page shows.
+  Future<void> _letItRunOn() async {
+    final machine = widget.services.machines.current;
+    final fleet = widget.services.machines.watching(machine);
+    final hold = fleet?.holds?.emergency;
+    if (fleet == null || hold == null) return;
+    await confirmLift(context, fleet: fleet, host: machine.name, hold: hold);
+  }
 
   /// The same stop, on every machine at once.
   Future<void> _stopEverywhere() => openEmergencyStopEverywhere(

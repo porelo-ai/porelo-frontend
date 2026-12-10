@@ -96,6 +96,7 @@ List<Command> commandsFor({
   required void Function(Template job) startFromTemplate,
   required VoidCallback stopEverything,
   required VoidCallback stopEverywhere,
+  VoidCallback? letItRunOn,
   required VoidCallback watchAnotherMachine,
   FutureOr<void> Function()? prepareServer,
   required VoidCallback startTheDaemon,
@@ -207,6 +208,22 @@ List<Command> commandsFor({
       shortcut: const SingleActivator(LogicalKeyboardKey.period, control: true, shift: true),
       run: stopEverything,
       unavailable: notAnswering(fleet),
+    ),
+    Command(
+      id: 'machine.letRunOn',
+      label: 'Let work that starts by itself run on here',
+      group: 'Machine',
+      home: Home.machineHold,
+      run: letItRunOn ?? () {},
+      unavailable:
+          notAnswering(fleet) ??
+          (letItRunOn == null
+              ? 'it is lifted on the machine\'s page'
+              : fleet?.startsHeld == null
+              ? 'it is not known whether an emergency stop holds this machine'
+              : fleet?.holds?.emergency == null
+              ? 'no emergency stop holds this machine'
+              : null),
     ),
     ...machineCommands(
       fleet: fleet,

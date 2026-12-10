@@ -14,6 +14,9 @@ enum Home {
   /// The menu in the machine's title.
   machineMenu,
 
+  /// The banner of a hold on the machine's page.
+  machineHold,
+
   /// The menu on the selected project's card.
   projectMenu,
 

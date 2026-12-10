@@ -1400,18 +1400,32 @@ class Panicked {
   /// promise made out of an absence of evidence.
   final bool previewed;
 
+  /// The emergency stop's hold that stands after the stop, keeping back every start that runs with nobody attending;
+  /// on a preview the one that already stands. Null where none stands or it could not be written.
+  final StartsHold? hold;
+
+  /// Why the hold could not be written, in the machine's words; null where it was written (on a preview: would be).
+  final String? holdFailed;
+
   /// How many pieces of work it reached.
   int get stopped => tasks.length;
 
   /// Constructor taking every field.
-  const Panicked({required this.tasks, required this.surviving, required this.previewed});
+  const Panicked({required this.tasks, required this.surviving, required this.previewed, this.hold, this.holdFailed});
 
   /// Reads one from a reply.
-  factory Panicked.from(Map<String, dynamic> map) => Panicked(
-    tasks: wireList(map, 'tasks').map(PanickedTask.from).toList(),
-    surviving: wireStrings(map, 'surviving'),
-    previewed: map['previewed'] == true,
-  );
+  factory Panicked.from(Map<String, dynamic> map) {
+    final hold = map['hold'] == null ? null : StartsHold.from(map['hold']);
+    final failed = map['holdFailed'];
+    return Panicked(
+      tasks: wireList(map, 'tasks').map(PanickedTask.from).toList(),
+      surviving: wireStrings(map, 'surviving'),
+      previewed: map['previewed'] == true,
+      // Only an emergency stop's hold is this stop's: another kind here is the machine's mistake, never shown as it.
+      hold: hold != null && hold.isEmergency ? hold : null,
+      holdFailed: failed is String && failed.trim().isNotEmpty ? failed.trim() : null,
+    );
+  }
 }
 
 /// What a stop did. A stop keeps the task: its container is its workspace.

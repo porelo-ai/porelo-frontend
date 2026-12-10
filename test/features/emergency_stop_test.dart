@@ -48,6 +48,7 @@ void main() {
       await iAskToStopEverything(tester);
       await nothingHasBeenStopped(tester);
       await itSays(tester, 'This would stop the 3 pieces of work that are running');
+      await itSays(tester, 'your own unattended starts included, until you let it run on');
     });
     testWidgets('''leaving is the default, so a stray Return carries nothing''', (tester) async {
       await bddSetUp(tester);
@@ -59,6 +60,7 @@ void main() {
       await iAskToStopEverything(tester);
       await iAgreeToStopEverything(tester);
       await itSays(tester, 'Stopped the 3 that were running. Nothing was removed.');
+      await itSays(tester, 'Nothing that runs with nobody attending starts on this machine any more');
       await itSays(tester, 'exactly where it was');
     });
     testWidgets('''the way back is named, not left to be worked out''', (tester) async {
@@ -75,12 +77,12 @@ void main() {
       await itNamesTheHelper(tester, 'porelo-checkout-shell-gate (pid 4711)');
       await itSays(tester, 'killed on the machine by hand');
     });
-    testWidgets('''losing the machine mid-stop says nothing was stopped''', (tester) async {
+    testWidgets('''losing the machine mid-stop says what it did is not known''', (tester) async {
       await bddSetUp(tester);
       await theBackendWillRefuseToStopEverything(tester);
       await iAskToStopEverything(tester);
       await iAgreeToStopEverything(tester);
-      await itSays(tester, 'Nothing was stopped, and work is still running');
+      await itSays(tester, 'It is not known what was stopped');
     });
     testWidgets('''what was stopped is named, because the name is how it comes back''', (tester) async {
       await bddSetUp(tester);

@@ -136,4 +136,104 @@ void main() {
     expect(words, contains('Go on'));
     expect(words, contains('page'));
   });
+
+  // Harm: the person's own unattended start held by their emergency stop is said as a restart, and they look for one.
+  test('a start held by an emergency stop names the stop and Let it run on, never a restart', () {
+    final words = startRefusalWords(
+      VarlinkException('org.fuin.porelo.Tasks1.StartsHeld', {
+        'holds': [
+          {'kind': 'emergency', 'id': 'e-1', 'since': '2026-12-10T18:00:00Z', 'by': 'person:cli'},
+        ],
+      }),
+      machine: 'build-box',
+    );
+    expect(words, contains('emergency stop'));
+    expect(words, contains('Let it run on'));
+    expect(words, contains("build-box's page"));
+    expect(words, isNot(contains('restarted')));
+  });
+
+  // Harm: a start held by the host sends the person to a lift that does not exist.
+  test('a start held by the host says only the host lifts it', () {
+    final words = startRefusalWords(
+      VarlinkException('org.fuin.porelo.Tasks1.StartsHeld', {
+        'holds': [
+          {
+            'kind': 'host',
+            'id': 'h-1',
+            'since': '',
+            'by': 'host:porelo-host',
+            'reasons': ['down'],
+          },
+        ],
+      }),
+      machine: 'build-box',
+    );
+    expect(words, contains('only the host lifts it'));
+    expect(words, isNot(contains('Let it run on')));
+    expect(words, isNot(contains('Go on')));
+  });
+
+  // Harm: one kind read drops the others, so a machine held twice looks held once.
+  test('List names the kinds emergency, host and restart together, each with its fields', () async {
+    machine.restart(id: 'r-1', at: DateTime.utc(2026, 12, 7, 20, 39));
+    machine.hold('host', 'h-1', by: 'host:porelo-host');
+    machine.startsHeld = [
+      ...machine.startsHeld!.map(
+        (each) => each['kind'] == 'host'
+            ? {
+                ...each,
+                'reasons': ['lock', 'down'],
+              }
+            : each,
+      ),
+    ];
+    machine.holdForEmergency(by: 'person:cli');
+    final (_, holds) = await (await connect()).listing();
+    expect(holds.holds!.map((each) => each.kind), ['restart', 'host', 'emergency']);
+    expect(holds.emergency?.by, 'person:cli');
+    expect(holds.host?.reasons, ['lock', 'down']);
+    expect(holds.restart?.id, 'r-1');
+    expect(holds.otherKinds, isEmpty);
+  });
+
+  // Harm: a stop with nothing running is read as one that changed nothing, though it holds every unattended start.
+  test("Panic's answer names the hold it set, and a preview sets none", () async {
+    final client = await connect();
+    final preview = await client.panic(dryRun: true);
+    expect(preview.hold, isNull);
+    expect(machine.startsHeld, isNull);
+    final done = await client.panic();
+    expect(done.hold?.kind, 'emergency');
+    expect(done.hold?.by, 'person:socket');
+    expect(done.holdFailed, isNull);
+    final again = await client.panic();
+    expect(again.hold?.id, done.hold?.id);
+    expect((await client.listing()).$2.emergency?.id, done.hold?.id);
+  });
+
+  // Harm: a hold that could not be written is said as held, and the person relies on a stop that holds nothing back.
+  test("Panic's answer says why the hold could not be written, and names none", () async {
+    machine.emergencyHoldFails = 'the state directory is read-only';
+    final done = await (await connect()).panic();
+    expect(done.hold, isNull);
+    expect(done.holdFailed, 'the state directory is read-only');
+  });
+
+  // Harm: lifting the stop's hold lifts the restart's too, or a host's hold is lifted by the person.
+  test("a lift of the stop's hold ends it alone and lists nothing, and a host's is not liftable", () async {
+    machine.restart(id: 'r-1', at: DateTime.utc(2026, 12, 7, 20, 39), interrupted: ['porelo-checkout-shell']);
+    machine.hold('host', 'h-1', by: 'host:porelo-host');
+    final stop = machine.holdForEmergency();
+    final client = await connect();
+    expect(await client.liftStartsHold('emergency', '${stop['id']}'), isEmpty);
+    final (_, holds) = await client.listing();
+    expect(holds.emergency, isNull);
+    expect(holds.restart?.id, 'r-1');
+    await expectLater(
+      client.liftStartsHold('host', 'h-1'),
+      throwsA(isA<LiftRefused>().having((refusal) => refusal.why, 'why', 'NotLiftable')),
+    );
+    expect((await client.listing()).$2.host?.id, 'h-1');
+  });
 }

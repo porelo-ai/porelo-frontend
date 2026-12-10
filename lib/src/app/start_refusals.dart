@@ -71,9 +71,7 @@ String startRefusalWords(Object error, {required String machine}) {
     SignInNeeded(:final who) =>
       '$who is not signed in on $machine, so nothing was started. A sign-in to it already runs there: finish it, '
           'then start again.',
-    VarlinkException(simpleName: 'StartsHeld') =>
-      '$machine was restarted, and work that starts by itself waits there until you let it go on, so nothing was '
-          "started. Open $machine's page and press Go on, then start again.",
+    VarlinkException(simpleName: 'StartsHeld', :final parameters) => _heldWords(parameters['holds'], machine),
     VarlinkException(simpleName: 'VaultLocked') =>
       'The vault on $machine is locked, so nothing was done. Unlock it, then try again.',
     VarlinkException(simpleName: 'FirstStartRefused') => switch ((text('detail'), text('reason'))) {
@@ -151,6 +149,33 @@ bool isStartRefusal(Object error) =>
 };
 
 String _task(String task) => task.isEmpty ? 'The task' : task;
+
+/// Why `StartsHeld` refused a start on [machine], from the holds it named, each with the way it is lifted: an emergency
+/// stop's by Let it run on on the machine's page, a restart's by Go on there, the host's only by the host. A refusal
+/// that names none of them is said as a hold of an unnamed kind, never as a restart.
+String _heldWords(Object? holds, String machine) {
+  final kinds = [
+    if (holds case final List<Object?> listed)
+      for (final each in listed)
+        if (StartsHold.from(each) case final hold?) hold.kind,
+  ];
+  final page = "Open $machine's page";
+  final ways = [
+    if (kinds.contains('emergency'))
+      'an emergency stop holds back everything that runs with nobody attending there, your own unattended starts '
+          'included ($page and press Let it run on)',
+    if (kinds.contains('restart'))
+      '$machine was restarted and work that starts by itself waits there until you let it go on ($page and press Go '
+          'on)',
+    if (kinds.contains('host')) 'the host holds back work that starts by itself there (only the host lifts it)',
+    for (final kind in kinds.where((kind) => !const {'emergency', 'restart', 'host'}.contains(kind)).toSet())
+      'it holds back work that starts by itself: ${shownName(kind)}',
+  ];
+  if (ways.isEmpty) {
+    return '$machine holds back work that starts by itself, so nothing was started. $page to see why.';
+  }
+  return 'Nothing was started on $machine: ${ways.join('; and ')}. A start you attend in its terminal still runs.';
+}
 
 /// What each right of a task allows, in plain words that follow "the right to"; the names are the machine's.
 /// No call of the machine answers a missing right: a task meets one in the refusal of what it handed in and in

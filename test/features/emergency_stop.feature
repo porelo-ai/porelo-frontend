@@ -18,6 +18,7 @@ Feature: Stopping everything on a machine, and naming what survives
         When I ask to stop everything
         Then nothing has been stopped
         And it says {'This would stop the 3 pieces of work that are running'}
+        And it says {'your own unattended starts included, until you let it run on'}
 
     Scenario: leaving is the default, so a stray Return carries nothing
         When I ask to stop everything
@@ -27,6 +28,7 @@ Feature: Stopping everything on a machine, and naming what survives
         When I ask to stop everything
         And I agree to stop everything
         Then it says {'Stopped the 3 that were running. Nothing was removed.'}
+        And it says {'Nothing that runs with nobody attending starts on this machine any more'}
         And it says {'exactly where it was'}
 
     Scenario: the way back is named, not left to be worked out
@@ -41,11 +43,11 @@ Feature: Stopping everything on a machine, and naming what survives
         Then it names the helper {'porelo-checkout-shell-gate (pid 4711)'}
         And it says {'killed on the machine by hand'}
 
-    Scenario: losing the machine mid-stop says nothing was stopped
+    Scenario: losing the machine mid-stop says what it did is not known
         Given the backend will refuse to stop everything
         When I ask to stop everything
         And I agree to stop everything
-        Then it says {'Nothing was stopped, and work is still running'}
+        Then it says {'It is not known what was stopped'}
 
     Scenario: what was stopped is named, because the name is how it comes back
         When I ask to stop everything

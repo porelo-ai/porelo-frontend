@@ -417,7 +417,7 @@ extension on _AttentionViewState {
         primary = retrySilentMachine(each.machine, attention.fleetOf(each.machine)).unless(reason);
       case AttentionKind.hostRestarted:
         final each = row.value as ({Machine machine, FleetModel fleet});
-        title = 'Restarted';
+        title = heldTitle(each.fleet.startsHeld ?? const []);
         state = 'Waits for you';
         icon = Icons.restart_alt;
         if (!resolved) held = HostHeldNotice(fleet: each.fleet, host: each.machine.name);
@@ -868,7 +868,13 @@ extension on _AttentionViewState {
         final each = row.value as ({Machine machine, FleetModel fleet});
         return ListTile(
           key: ValueKey<String>('host-restarted-details ${each.machine.name}'),
-          title: Text('${restartedWords(each.machine.name, each.fleet.holds?.restartedAt)} $heldWorkWords'),
+          title: Text(
+            heldDetails(
+              each.machine.name,
+              each.fleet.startsHeld ?? const [],
+              restartedAt: each.fleet.holds?.restartedAt,
+            ),
+          ),
         );
       case AttentionKind.afterRestart:
         final tile = row.value as Tile;

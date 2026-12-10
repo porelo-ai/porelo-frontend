@@ -2292,13 +2292,29 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
     );
   }
 
+  /// Counts the emergency stops' holds set, so each new one has an id of its own, as porelod gives it.
+  var _emergencies = 0;
+
   @override
   Future<Panicked> panic({bool? dryRun}) async {
     panics.add(dryRun == true);
     if (refusePanic && dryRun != true) {
       throw const VarlinkDisconnected('the tunnel went away');
     }
+    // As porelod: a stop writes its hold before it stops anything, keeping one that stands; a preview sets nothing.
+    var hold = holdsNow?.holds?.where((each) => each.isEmergency).firstOrNull;
+    if (dryRun != true && hold == null) {
+      hold = StartsHold(
+        kind: 'emergency',
+        id: 'e-${++_emergencies}',
+        since: '2026-12-10T18:00:00Z',
+        by: 'person:socket',
+      );
+      sayHolds(HostHolds(holds: [...?holdsNow?.holds, hold], restartedAt: holdsNow?.restartedAt));
+    }
     return Panicked.from(<String, dynamic>{
+      if (hold != null)
+        'hold': <String, dynamic>{'kind': hold.kind, 'id': hold.id, 'since': hold.since, 'by': ?hold.by},
       'tasks': <Map<String, dynamic>>[
         for (final task in _tasks)
           if (task.running)

@@ -31,6 +31,7 @@ String? railMachineState({
   String? problem,
   bool admitting = false,
   bool restarted = false,
+  bool held = false,
 }) {
   if (admitting && problem != null) return '$_waiting\n$problem';
   if (problem != null && problem.isNotEmpty) {
@@ -41,7 +42,8 @@ String? railMachineState({
         : 'Not answering';
     return '$words\n$problem';
   }
-  if (reach == Reachability.connected) return restarted ? 'Restarted' : null;
+  // An emergency stop's or the host's hold is named before a restart's: it is the one nothing but its own lift ends.
+  if (reach == Reachability.connected) return held ? 'Held' : (restarted ? 'Restarted' : null);
   if (reach == Reachability.connecting) return 'Connecting';
   return 'Not answering';
 }
@@ -631,6 +633,8 @@ class _ShellRailState extends State<ShellRail> {
           ? Icons.pause_circle_outline
           : state == 'Restarted'
           ? Icons.restart_alt
+          : state == 'Held'
+          ? Icons.pan_tool_outlined
           : state.startsWith('$_waiting\n')
           ? Icons.schedule
           : Icons.pending_outlined,

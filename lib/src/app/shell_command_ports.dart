@@ -89,6 +89,7 @@ class ShellCommandPorts {
     required this.startFromTemplate,
     required this.stopEverything,
     required this.stopEverywhere,
+    required this.letItRunOn,
     required this.addAMachine,
     required this.openPrepare,
     required this.startTheDaemon,
@@ -309,6 +310,9 @@ class ShellCommandPorts {
 
   /// Stops everything on every machine.
   final Future<void> Function() stopEverywhere;
+
+  /// Asks the person to lift the emergency stop's hold on the machine being acted on.
+  final Future<void> Function() letItRunOn;
 
   /// Watches another machine.
   final Future<void> Function() addAMachine;

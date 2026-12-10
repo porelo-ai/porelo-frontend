@@ -144,6 +144,57 @@ void main() {
     expect(stop.done, isNotNull);
   });
 
+  // Harm: after a stop the person believes work that starts by itself starts again, or does not know how it does.
+  test('a stop that set its hold says nothing more starts there and how it runs on', () async {
+    final stop = EmergencyStop();
+    addTearDown(stop.dispose);
+    await stop.stopEverything(FakeBackend(const <Task>[]));
+    expect(stop.done?.hold?.kind, 'emergency');
+    expect(stop.words, startsWith('Nothing was running.'));
+    expect(stop.words, contains('Nothing that runs with nobody attending starts on this machine any more'));
+    expect(stop.words, contains('your own unattended starts included'));
+    expect(stop.howToRecover.join(' '), contains('Let it run on'));
+    // The person's own Start of a piece of work by name, attended, is not held.
+    expect(stop.howToRecover.join(' '), contains('start again from its row and attend'));
+  });
+
+  // Harm: a stop whose hold failed is said to hold, and the person relies on it.
+  test('a stop whose hold could not be written says work that starts by itself is not held back', () {
+    final words = EmergencyStop.holdWords(
+      Panicked.from({'tasks': <Object>[], 'surviving': <Object>[], 'previewed': false, 'holdFailed': 'disk full'}),
+    );
+    expect(words, contains('could not write its hold'));
+    expect(words, contains('disk full'));
+    // Other holds may still stand: a failed write of this one says nothing of them.
+    expect(words, isNot(contains('not held back')));
+  });
+
+  // Harm: a stop's answer that names no hold is read as one that holds, or as one that holds nothing.
+  test('a stop that names no hold says it is not known', () {
+    final words = EmergencyStop.holdWords(
+      Panicked.from({'tasks': <Object>[], 'surviving': <Object>[], 'previewed': false}),
+    );
+    expect(words, contains('did not say'));
+  });
+
+  // Harm: a preview on a machine where nothing runs reads as a stop that changes nothing.
+  test('a preview with nothing running says the stop would hold every unattended start', () async {
+    final stop = EmergencyStop();
+    addTearDown(stop.dispose);
+    await stop.consider(FakeBackend(const <Task>[]));
+    expect(EmergencyStop.holdWords(stop.preview!), contains('nothing that runs with nobody attending starts'));
+  });
+
+  // Harm: a stop cut off is said to have stopped nothing, though the machine wrote its hold and may have stopped work.
+  test('a stop that lost contact says it is not known what it did', () async {
+    final stop = EmergencyStop();
+    addTearDown(stop.dispose);
+    await stop.stopEverything(_Told(stopFailure: const VarlinkDisconnected('the tunnel went away')));
+    expect(stop.problem, contains('It is not known'));
+    expect(stop.problem, isNot(contains('Nothing was stopped')));
+    expect(stop.problem, isNot(contains('still running')));
+  });
+
   // Harm: a slow preview of the machine left behind is shown as the next machine's.
   test("a preview of a machine put away is not the next machine's", () async {
     final slow = _Slow();

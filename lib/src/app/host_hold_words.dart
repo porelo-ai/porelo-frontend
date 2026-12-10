@@ -35,8 +35,88 @@ String otherHoldWords(String host, StartsHold hold) =>
     '$host holds back work that starts by itself: ${shownName(hold.kind)}'
     '${hold.sinceTime == null ? '' : ' since ${hostHoldTime(hold.sinceTime!)}'}.';
 
-/// Why the page cannot say whether the host was restarted.
-String restartNotKnownWords(String host) => 'It is not known whether $host was restarted: it does not answer.';
+/// When [hold] began and who set it, as a clause after the sentence's verb; empty where the machine said neither.
+String _sinceBy(StartsHold hold) {
+  final since = hold.sinceTime == null ? '' : ' since ${hostHoldTime(hold.sinceTime!)}';
+  final by = holdSetterWords(hold.by);
+  return '$since${by.isEmpty ? '' : ', set by $by'}';
+}
+
+/// Who set a hold, from the machine's `<kind>:<id>`, in words; one this build does not know is shown as it came.
+String holdSetterWords(String? by) => switch (by) {
+  null || '' => '',
+  'person:cli' => 'you on the command line',
+  'person:socket' => 'you from this window or another client',
+  'host:porelo-host' => 'the host',
+  final other => shownName(other, most: 200),
+};
+
+/// What an emergency stop's hold keeps back on [host], with when it began and who set it.
+String emergencyHeldWords(String host, StartsHold hold) =>
+    'An emergency stop holds $host${_sinceBy(hold)}: nothing that runs with nobody attending starts there, your own '
+    'unattended starts included, until you let it run on.';
+
+/// What still works while an emergency stop's hold stands.
+const emergencyStillWorks = 'Work you start yourself and attend in its terminal still starts.';
+
+/// What a hold the host set keeps back on [host]; only the host lifts it, so nothing here offers to.
+String hostSetHoldWords(String host, StartsHold hold) {
+  String reason(String word) => switch (word) {
+    'lock' => 'your account there is locked',
+    'down' => 'the host was taken down',
+    _ => shownName(word),
+  };
+  final why = hold.reasons.map(reason).where((each) => each.isNotEmpty).join(' and ');
+  return 'The host holds $host${_sinceBy(hold)}${why.isEmpty ? '' : ', because $why'}: nothing that runs with nobody '
+      'attending starts there. Only the host lifts it; nothing here can.';
+}
+
+/// The title of a held host's row in *Needs you*: the kind that needs the person most, an emergency stop's first.
+String heldTitle(List<StartsHold> holds) => holds.any((each) => each.isEmergency)
+    ? 'Emergency stop'
+    : holds.any((each) => each.isRestart)
+    ? 'Restarted'
+    : holds.any((each) => each.isHost)
+    ? 'Held by the host'
+    : 'Held';
+
+/// Each hold of [host] in one sentence, an emergency stop's and the host's before a restart's, for a row's details.
+String heldDetails(String host, List<StartsHold> holds, {DateTime? restartedAt}) => [
+  for (final hold in holds.where((each) => each.isEmergency)) emergencyHeldWords(host, hold),
+  for (final hold in holds.where((each) => each.isHost)) hostSetHoldWords(host, hold),
+  for (final hold in holds.where((each) => each.isRestart))
+    '${restartedWords(host, restartedAt ?? hold.sinceTime)} $heldWorkWords',
+  for (final hold in holds.where((each) => !each.isKnown)) otherHoldWords(host, hold),
+].join(' ');
+
+/// That the holds of [host] other than [lifted] stay, each by its kind, for a confirmation that lifts [lifted] alone;
+/// null where no other stands.
+String? othersStayWords(String host, StartsHold lifted, List<StartsHold> standing) {
+  String named(StartsHold hold) => hold.isEmergency
+      ? 'an emergency stop'
+      : hold.isRestart
+      ? 'the restart'
+      : hold.isHost
+      ? 'the host'
+      : shownName(hold.kind);
+  final others = {
+    for (final hold in standing.where((each) => each.id != lifted.id || each.kind != lifted.kind)) named(hold),
+  };
+  if (others.isEmpty) return null;
+  return 'This lifts only this hold: ${others.join(' and ')} still holds back work that starts by itself on $host.';
+}
+
+/// The confirmation's question for lifting an emergency stop's hold.
+String letRunOnQuestion(String host) => 'Let $host run on?';
+
+/// What lifting an emergency stop's hold does, in the confirmation.
+String letRunOnReleases(String host) =>
+    'Work that starts by itself may start on $host again, for every project of your account there. Nothing that was '
+    'stopped starts by this: you start it again from its row.';
+
+/// Why the page cannot say whether the host was restarted or holds work back.
+String restartNotKnownWords(String host) =>
+    'It is not known whether $host was restarted or holds work back: it does not answer.';
 
 /// What became of [task] after a restart of its host, in words for its row and page; null where nothing is to be said:
 /// a task no restart took, or one brought back, which is the running task itself. A word this build does not know is said

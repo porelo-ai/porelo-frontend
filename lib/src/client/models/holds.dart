@@ -7,7 +7,7 @@ typedef TaskListing = (List<Task> tasks, HostHolds holds);
 /// One thing that keeps a machine's unattended starts back, as the machine named it.
 class StartsHold {
   /// Constructor taking every field.
-  const StartsHold({required this.kind, required this.id, required this.since, this.by});
+  const StartsHold({required this.kind, required this.id, required this.since, this.by, this.reasons = const []});
 
   /// Reads one from a reply, or null where [value] names no kind or no id: a lift names both, so one without them
   /// cannot be shown as a hold the person can let go.
@@ -21,10 +21,11 @@ class StartsHold {
       id: id,
       since: wireString(value, 'since'),
       by: value['by'] is String ? value['by'] as String : null,
+      reasons: [if (value['reasons'] case final List<Object?> listed) ...listed.whereType<String>()],
     );
   }
 
-  /// `restart`, or a word this build does not know, kept as it came.
+  /// `restart`, `emergency`, `host`, or a word this build does not know, kept as it came.
   final String kind;
 
   /// Names this one hold: a lift names it, and a hold set anew has another.
@@ -33,11 +34,24 @@ class StartsHold {
   /// When it began, as the machine wrote it (ISO-8601 UTC); empty where it did not say.
   final String since;
 
-  /// Who set it where somebody did; null for a restart.
+  /// Who set it where somebody did, as the machine names them (`<kind>:<id>`, such as `person:cli`); null for a
+  /// restart.
   final String? by;
+
+  /// Why the host holds it, for kind `host` (`lock`, `down`, or a word this build does not know); empty otherwise.
+  final List<String> reasons;
 
   /// Whether it is the hold a restart of the machine sets.
   bool get isRestart => kind == 'restart';
+
+  /// Whether it is the hold an emergency stop sets, which the person lifts.
+  bool get isEmergency => kind == 'emergency';
+
+  /// Whether it is the hold the host sets, which only the host lifts.
+  bool get isHost => kind == 'host';
+
+  /// Whether this build knows its kind.
+  bool get isKnown => isRestart || isEmergency || isHost;
 
   /// [since] as a time, or null where it is no time.
   DateTime? get sinceTime => DateTime.tryParse(since)?.toLocal();
@@ -71,8 +85,14 @@ class HostHolds {
   /// The hold a restart set, or null where none stands or none was said.
   StartsHold? get restart => holds?.where((each) => each.isRestart).firstOrNull;
 
+  /// The hold an emergency stop set, or null where none stands or none was said.
+  StartsHold? get emergency => holds?.where((each) => each.isEmergency).firstOrNull;
+
+  /// The hold the host set, or null where none stands or none was said.
+  StartsHold? get host => holds?.where((each) => each.isHost).firstOrNull;
+
   /// The holds of a kind this build does not know.
-  List<StartsHold> get otherKinds => [...?holds?.where((each) => !each.isRestart)];
+  List<StartsHold> get otherKinds => [...?holds?.where((each) => !each.isKnown)];
 
   @override
   bool operator ==(Object other) =>
