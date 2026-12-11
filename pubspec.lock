@@ -729,8 +729,8 @@ packages:
     dependency: "direct main"
     description:
       path: screen
-      ref: "9001b5ca73da2d52d4f1d6e9cb510fefac3993ad"
-      resolved-ref: "9001b5ca73da2d52d4f1d6e9cb510fefac3993ad"
+      ref: a60d74e35e76f5d0a98e9e1b8aada4e9480f562e
+      resolved-ref: a60d74e35e76f5d0a98e9e1b8aada4e9480f562e
       url: "https://github.com/porelo-ai/porelo-planner.git"
     source: git
     version: "0.1.0-SNAPSHOT"
