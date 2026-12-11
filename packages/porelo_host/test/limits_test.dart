@@ -146,14 +146,15 @@ void main() {
       expect(commands.single, containsAllInOrder(['-o', 'ConnectTimeout=30']));
     });
 
-    // Harm: refreshing the organization gives up connecting to a slow host.
+    // Harm: giving the organization its token gives up connecting to a slow host.
     test('the organization refresh: machines', () {
-      final arguments = organizationRefreshArguments(
+      final script = organizationRefreshFeedCommand(
         card: _card(),
         config: '/config/porelo/ssh/alpha.conf',
+        token: SecretsFile('/home/alice/secrets.kdbx'),
         environment: {'XDG_CONFIG_HOME': '/config'},
-      );
-      expect(arguments, containsAllInOrder(['-o', 'ConnectTimeout=30']));
+      ).last;
+      expect(script, contains('-o ConnectTimeout=30 '));
     });
   });
 }

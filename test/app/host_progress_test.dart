@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart' show Project;
 import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/host_progress.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
+import 'package:porelo_host/porelo_host.dart' show bySudo, sudoRefusedMarker;
 
 void main() {
   // Harm: an incomplete repository list hides the work that would be destroyed by an ordinary give-back.
@@ -136,14 +139,24 @@ void main() {
       );
     });
 
-    // Harm: an unpinned ssh, or another account, is used to reach root; or a token could lie on the standard input.
-    test('root is asked through the pinned config, with no agent', () async {
+    // Harm: an unpinned ssh, or root's login, is used to reach root; or a token could lie on the standard input.
+    test("root is asked as the card's login through the pinned config, with no agent", () async {
       await progress.refresh('/c/build.conf', 'build');
       expect(asked.first, 'ssh');
       expect(asked.sublist(1, 3), ['-F', '/c/build.conf']);
-      expect(asked, containsAll(['ForwardAgent=no', 'BatchMode=yes', 'root@build']));
-      expect(asked.last, SshHostProgress.refreshVerb);
+      expect(asked, containsAll(['ForwardAgent=no', 'BatchMode=yes', 'build']));
+      expect(asked.where((word) => word.contains('root@')), isEmpty);
+      expect(asked.last, bySudo(SshHostProgress.refreshVerb));
       expect(fed, '');
+    });
+
+    // Harm: a host set up but not yet given its first token, whose admins have no login yet, cannot be asked at all, or
+    // root's login is used where the login is meant.
+    test('a host asked as root is asked by root\'s login and the plain verb, never through sudo', () async {
+      await progress.status('/c/build.conf', 'build', asRoot: true);
+      expect(asked.sublist(asked.length - 2), ['root@build', SshHostProgress.statusVerb]);
+      await progress.status('/c/build.conf', 'build');
+      expect(asked.sublist(asked.length - 2), ['build', bySudo(SshHostProgress.statusVerb)]);
     });
 
     // Harm: on Windows another ssh.exe, on the PATH or in the current folder, is handed the person's key to reach root.
@@ -159,16 +172,17 @@ void main() {
 
     // Harm: the window asks for a program the host no longer has, so every machine page says the host refused, and
     // asked without `--json` the host answers in words nothing here can read.
-    test("root is asked by the host's own program, its status as JSON", () async {
+    test("root is asked by the host's own program through sudo, its status as JSON", () async {
       await progress.status('/c/build.conf', 'build');
       expect(asked.sublist(asked.length - 2), [
-        'root@build',
-        'env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 /usr/sbin/porelo-host org status --json',
+        'build',
+        bySudo('env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 /usr/sbin/porelo-host org status --json'),
       ]);
+      expect(asked.last, contains('sudo -n -- env -i '), reason: 'the one form Core and the host collection run');
       await progress.refresh('/c/build.conf', 'build');
       expect(asked.sublist(asked.length - 2), [
-        'root@build',
-        'env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 /usr/sbin/porelo-host org refresh',
+        'build',
+        bySudo('env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 /usr/sbin/porelo-host org refresh'),
       ]);
       expect(fed, '', reason: 'a refresh from here carries no token');
     });
@@ -177,9 +191,9 @@ void main() {
     // its entry, so every host page says the host did not say how it stands.
     test('porelo-host is run with none of the session\'s environment, only a path and a locale', () async {
       await progress.status('/c/build.conf', 'build');
-      expect(asked.last, startsWith('env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 /usr/sbin/porelo-host '));
+      expect(asked.last, contains('-- env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 /usr/sbin/porelo-host '));
       await progress.refresh('/c/build.conf', 'build');
-      expect(asked.last, startsWith('env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 /usr/sbin/porelo-host '));
+      expect(asked.last, contains('-- env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 /usr/sbin/porelo-host '));
     });
 
     // Harm: a host admin gives a token that cannot help, as the host took no address for the project, and is told
@@ -195,7 +209,7 @@ void main() {
           run: (program, arguments, {inDirectory, environment = const {}, input}) async {
             final verb = arguments.last;
             verbs.add(verb);
-            if (verb == SshHostProgress.statusVerb) {
+            if (verb == bySudo(SshHostProgress.statusVerb)) {
               return (
                 code: 0,
                 out:
@@ -244,21 +258,26 @@ void main() {
         );
         verbs.clear();
         final read = await odd.status('/c/build.conf', 'build');
-        expect(verbs, [SshHostProgress.statusVerb]);
+        expect(verbs, [bySudo(SshHostProgress.statusVerb)]);
         expect(read.wantsToken, isTrue);
       });
     });
 
-    // Harm: a key a follow took off root reads as a fault of the host, or as the wait a person's own account has.
-    test('a key the host does not take as root is said as no longer an admin\'s', () async {
-      answer = (code: 255, out: '', err: 'root@192.0.2.1: Permission denied (publickey).\n');
+    // Harm: a key a follow took off an admin, or one a host not yet followed takes from no admin, reads as a fault of
+    // the host, or as the wait a person's own account has.
+    test("a key the host does not take is said as no admin's now, or as admins not yet admitted", () async {
+      answer = (code: 255, out: '', err: 'hana@192.0.2.1: Permission denied (publickey).\n');
       await expectLater(
         progress.status('/c/build.conf', 'build'),
         throwsA(
           isA<OrganizationRefused>().having(
             (refused) => refused.words,
             'words',
-            allOf(contains('not a key of this machine'), isNot(contains('five minutes'))),
+            allOf(
+              contains('not a key of this machine'),
+              contains('has not admitted its admins yet'),
+              isNot(contains('five minutes')),
+            ),
           ),
         ),
       );
@@ -286,6 +305,33 @@ void main() {
           ),
         ),
       );
+    });
+
+    // Harm: a refused sudo reads as the host's own fault, or the window tries root's login instead.
+    test("a refused sudo is said in sudo's words, naming the login the card's config names", () async {
+      final folder = await Directory.systemTemp.createTemp('porelo-progress-');
+      addTearDown(() => folder.delete(recursive: true));
+      final config = File('${folder.path}/build.conf');
+      await config.writeAsString('Host build\n  HostName 192.0.2.1\n  User hana\n');
+      answer = (code: 1, out: '', err: '$sudoRefusedMarker sudo: a password is required\n');
+      final calls = <List<String>>[];
+      final once = SshHostProgress(
+        run: (program, arguments, {inDirectory, environment = const {}, input}) async {
+          calls.add(arguments);
+          return answer;
+        },
+      );
+      await expectLater(
+        once.refresh(config.path, 'build'),
+        throwsA(
+          isA<OrganizationRefused>().having(
+            (refused) => refused.words,
+            'words',
+            'build refused root to hana: sudo said: sudo: a password is required',
+          ),
+        ),
+      );
+      expect(calls, hasLength(1), reason: 'nothing falls back to root');
     });
 
     // Harm: a refusal reads as a state.

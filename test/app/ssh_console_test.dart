@@ -192,41 +192,28 @@ void main() {
     });
   });
 
-  // Harm: the root console takes options the person's own does not, a key file or a password among them, or on Linux
-  // rides the person's open master, whose path does not name the login, and opens their shell instead of root's.
+  // Harm: the root console logs in as root, so root keeps a login of its own, or takes options the person's own does
+  // not, a key file or a password among them.
   group("the root console's line", () {
     late Desk before;
     setUp(() => before = desk);
     tearDown(() => desk = before);
 
-    test('on Linux differs from the own line only in the login and a connection of its own', () {
+    test("on Linux is the person's own line through the card's master, with sudo -i after the host", () {
       desk = Desk.of('linux', const {});
       final own = sshConsoleCommand(_card);
       final root = sshConsoleCommand(_card, asRoot: true);
-      expect(root, [
-        'ssh',
-        '-F',
-        '/tmp/orchard.config',
-        '-o',
-        'ControlMaster=no',
-        '-o',
-        'ControlPath=none',
-        '-o',
-        'ProxyCommand=none',
-        '-t',
-        'root@orchard',
-      ]);
-      expect(own.where((each) => !root.contains(each)), ['ProxyCommand=false', 'orchard']);
+      expect(root, [...own, 'sudo -i']);
+      expect(root.where((each) => each.contains('root')), isEmpty, reason: 'root is never a login here');
     });
 
-    test('a master shared in a form not known here opens no root login', () {
+    test('a master shared in a form not known here opens no connection of its own', () {
       expect(() => ownConnection(['-F', '/tmp/c', '-o', 'ControlMaster=no']), throwsStateError);
     });
 
-    test('on Windows differs from the own line only in the login', () {
+    test("on Windows is the person's own line with sudo -i after the host", () {
       desk = Desk.of('windows', const {'SystemRoot': r'D:\Windows'});
-      final own = sshConsoleCommand(_card);
-      expect(sshConsoleCommand(_card, asRoot: true), [...own.take(own.length - 1), 'root@orchard']);
+      expect(sshConsoleCommand(_card, asRoot: true), [...sshConsoleCommand(_card), 'sudo -i']);
     });
   });
 

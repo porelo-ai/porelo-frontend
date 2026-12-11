@@ -3,7 +3,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:porelo_host/porelo_host.dart'
-    show checkHostName, withEmptySshConfig, missingPoreloHost, pinnedHostSshOptions, poreloHostCommand;
+    show
+        bySudo,
+        cardConfigLogin,
+        checkHostName,
+        withEmptySshConfig,
+        missingPoreloHost,
+        pinnedHostSshOptions,
+        poreloHostCommand,
+        sudoRefusal;
 
 import '../client/host_identity.dart';
 import 'host_session.dart' show StartHostCommand;
@@ -26,12 +34,15 @@ final class HostIdentityExportRefused implements Exception {
 /// The most a host's identity may be, as the vault keeps it.
 const _most = 256 * 1024;
 
-/// Reads the identity of the host [hostName] from [machine] itself, as root through its pinned connection, in memory.
+/// Reads the identity of the host [hostName] from [machine] itself, in memory, through its pinned connection: on a
+/// machine its verified card names, as the card's login with sudo; on one only its setup record names, or where
+/// [asRoot] says a first setup has not yet given it its first token, as root.
 ///
 /// It ends within [limit] and at [_most] bytes, whatever the host does; the identity is never in an argument or a file.
 Future<HostIdentity> exportHostIdentity(
   Machine machine, {
   required String hostName,
+  bool asRoot = false,
   StartHostCommand? start,
   Duration limit = const Duration(seconds: 30),
   Future<void>? cancelled,
@@ -50,23 +61,34 @@ Future<HostIdentity> exportHostIdentity(
   } on StateError catch (error) {
     throw HostIdentityExportRefused(error.message);
   }
-  return _export(hostName, 'root@${machine.host}', options, start: start, limit: limit, cancelled: cancelled);
+  final login = asRoot ? null : machine.hostCard?.login;
+  return _export(
+    hostName,
+    login == null ? 'root@${machine.host}' : machine.host,
+    options,
+    sudoAs: login,
+    start: start,
+    limit: limit,
+    cancelled: cancelled,
+  );
 }
 
-/// Reads the identity of [hostName] through its verified card's published SSH configuration [config], as root on a
-/// connection of its own: a host this window never connected to as a machine.
+/// Reads the identity of [hostName] through its verified card's published SSH configuration [config], as the login the
+/// configuration names, with sudo, on a connection of its own: a host this window never connected to as a machine.
 Future<HostIdentity> exportHostIdentityByCard(
   String config, {
   required String hostName,
   StartHostCommand? start,
   Duration limit = const Duration(seconds: 30),
   Future<void>? cancelled,
-}) {
+}) async {
   checkHostName(hostName);
+  final login = await _loginOf(config, hostName);
   return _export(
     hostName,
-    'root@$hostName',
+    hostName,
     ownConnection(['-F', config, '-o', 'ControlMaster=no', '-o', 'ProxyCommand=false']),
+    sudoAs: login,
     start: start,
     limit: limit,
     cancelled: cancelled,
@@ -114,10 +136,24 @@ Future<HostIdentity> exportHostIdentityPinned({
   });
 }
 
+/// The login the card's configuration [config] names, as the card wrote it; a configuration that names none or
+/// another form of one reaches nothing.
+Future<String> _loginOf(String config, String hostName) async {
+  final String text;
+  try {
+    text = await File(config).readAsString();
+  } on FileSystemException {
+    throw HostIdentityExportRefused('This computer holds no SSH configuration for $hostName: connect to it first.');
+  }
+  if (cardConfigLogin(text) case final login?) return login;
+  throw HostIdentityExportRefused("$hostName's SSH configuration names no single login.");
+}
+
 Future<HostIdentity> _export(
   String hostName,
   String destination,
   List<String> options, {
+  String? sudoAs,
   required StartHostCommand? start,
   required Duration limit,
   required Future<void>? cancelled,
@@ -142,7 +178,7 @@ Future<HostIdentity> _export(
       '-o',
       'ForwardAgent=no',
       destination,
-      poreloHostCommand('identity export'),
+      if (sudoAs == null) poreloHostCommand('identity export') else bySudo(poreloHostCommand('identity export')),
     ]);
   } on ProcessException {
     throw const HostIdentityExportRefused('SSH could not run on this computer.');
@@ -202,6 +238,11 @@ Future<HostIdentity> _export(
   if (refused != null) throw HostIdentityExportRefused(refused);
   if (code != 0) {
     if (missingPoreloHost(hostName, code!) case final missing?) throw HostIdentityExportRefused(missing);
+    if (sudoAs != null) {
+      if (sudoRefusal(hostName, sudoAs, code!, err.toString()) case final refused?) {
+        throw HostIdentityExportRefused('${_plain(refused)}.');
+      }
+    }
     final said = _plain(err.toString().trim().split('\n').last.trim());
     throw HostIdentityExportRefused(
       '$hostName did not give its identity: ${said.isEmpty ? 'it ended with $code, and did not say why' : said}.',

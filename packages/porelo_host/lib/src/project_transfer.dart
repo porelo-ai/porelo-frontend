@@ -15,13 +15,15 @@ const projectTransferNotSubmitted = '__PORELO_CENTRAL_TRANSFER_NOT_SUBMITTED__';
 /// The prefix attached only to public, shell-redacted host output.
 const projectTransferOutput = '__PORELO_CENTRAL_TRANSFER_OUTPUT__';
 
-/// Builds the terminal-only feed of the host admin's central token to `org refresh`, as root through the same pinned
-/// config: the host takes a token only while something waits for one, so this runs only then.
+/// Builds the terminal-only feed of the host admin's central token to `org refresh`, as root by the card's login and sudo
+/// through the same pinned config: the host takes a token only while something waits for one, so this runs only then.
 ///
 /// [marked] adds the submission markers and the output prefix a reader of the terminal consumes; a terminal shown to the
-/// person as it is leaves it false and shows the host's lines alone.
+/// person as it is leaves it false and shows the host's lines alone. [first] logs in as root instead, which only a host
+/// set up but not yet given its first token takes, as its admins have no login on it before that token.
 List<String> organizationRefreshFeedCommand({
   bool marked = false,
+  bool first = false,
   required HostCardSsh card,
   required String config,
   required CentralToken token,
@@ -29,8 +31,8 @@ List<String> organizationRefreshFeedCommand({
   bool? windows,
   String ssh = '/usr/bin/ssh',
 }) => _tokenFeedCommand(
-  remote: poreloHostCommand('org refresh'),
-  target: 'root@${card.name}',
+  remote: first ? poreloHostCommand('org refresh') : bySudo(poreloHostCommand('org refresh')),
+  target: first ? 'root@${card.name}' : card.name,
   marked: marked,
   ownConnection: true,
   card: card,
@@ -40,28 +42,6 @@ List<String> organizationRefreshFeedCommand({
   windows: windows,
   ssh: ssh,
 );
-
-/// `org refresh` as root on [card]'s machine, to run directly with the token written to its standard
-/// input: the way of a token this computer already keeps, so no terminal reads it from a file.
-///
-/// It holds public values only, and a caller must keep it so: a token is no argument here.
-List<String> organizationRefreshArguments({
-  required HostCardSsh card,
-  required String config,
-  Map<String, String>? environment,
-  bool? windows,
-  String ssh = '/usr/bin/ssh',
-}) {
-  HostCardSsh.checkConfigPath(card.name, config, environment: environment, windows: windows ?? Platform.isWindows);
-  SecretsFile.checkPath(ssh);
-  return _sshInvocation(
-    ssh: ssh,
-    config: config,
-    ownConnection: true,
-    target: 'root@${card.name}',
-    remote: poreloHostCommand('org refresh'),
-  );
-}
 
 List<String> _sshInvocation({
   required String ssh,
@@ -76,8 +56,7 @@ List<String> _sshInvocation({
   for (final entry in pinnedHostSshPolicy('$config.known_hosts').entries) ...['-o', '${entry.key}=${entry.value}'],
   '-o',
   'ControlMaster=no',
-  // A push goes down the person's own master or not at all. Root has its own connection: a new host has made no
-  // account for a master yet, and a master's user would not be root.
+  // A push goes down the person's own master or not at all; a root step has its own, as no master may be open for it.
   if (ownConnection) ...['-o', 'ControlPath=none', '-o', 'ProxyCommand=none'] else ...['-o', 'ProxyCommand=false'],
   '-o',
   'ConnectTimeout=${hostMachineSeconds(10)}',

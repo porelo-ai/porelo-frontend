@@ -1950,7 +1950,7 @@ class _ShellState extends State<Shell> {
   /// so a role taken meanwhile opens nothing.
   List<String> _sshConsoleLine(Machine machine, {required bool asRoot}) {
     if (asRoot && !rootConsoleOffered(machine, _organization?.view)) {
-      throw StateError("Only a person listed as ${machine.name}'s admin logs in there as root.");
+      throw StateError("Only a person listed as ${machine.name}'s admin becomes root there.");
     }
     return sshConsoleCommand(machine, asRoot: asRoot);
   }
@@ -2410,6 +2410,7 @@ class _ShellState extends State<Shell> {
     tokens: _tokens,
     declaredHandOn: _declaredHandOn,
     stepFor: _hostTokenSteps.step,
+    firstTokenTaken: _wiring.hostRuns.firstTokenTaken,
   );
 
   /// Asks each connected machine its Machine Admin may ask how far it has come, once, and shows what it said.

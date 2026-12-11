@@ -1452,6 +1452,13 @@ void main() {
     await expectLater(source.handTokenTo('build'), throwsA(isA<OrganizationRefused>()));
   });
 
+  // Harm: a first setup's token goes by the login no admin has yet, or a later one by root's login.
+  test("only a first setup's first token asks Porelo for root's login", () async {
+    answer = (_) => says({'handedOver': true, 'answer': null});
+    expect(await source.handTokenTo('build', first: true), isTrue);
+    expect(asked.single, ['org', 'host', 'refresh', 'build', '--first', '--json']);
+  });
+
   // Harm: a host that waits for no token is said to have refused one, so a hand-over nobody pressed says a problem.
   test('a host refusing a token it does not wait for keeps the exit code that says so', () async {
     answer = (_) =>

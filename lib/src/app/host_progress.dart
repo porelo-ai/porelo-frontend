@@ -2,7 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:porelo_frontend/client.dart' show Project, Repository;
-import 'package:porelo_host/porelo_host.dart' show missingPoreloHost, poreloHostCommand;
+import 'package:porelo_host/porelo_host.dart'
+    show bySudo, cardConfigLogin, missingPoreloHost, poreloHostCommand, sudoRefusal;
 
 import 'machines.dart' show openSsh;
 import 'organization_source.dart';
@@ -395,11 +396,13 @@ class CentralState {
   }
 }
 
-/// What a machine's refusal of a person's root login means: each follow sets who reaches root.
+/// What a machine's refusal of a person's login means: each follow sets whose keys its admins' logins take, and a
+/// machine set up but not yet followed takes none.
 String notTheAdminsKey(String host) =>
-    '$host did not take your key as root: it is not a key of this machine\'s admins now.';
+    '$host did not take your key: it is not a key of this machine\'s admins now, or the machine has not admitted its '
+    'admins yet - porelo-host up on it again admits them.';
 
-/// Asks a host how it stands, as root, through the pinned config of the person's connection.
+/// Asks a host how it stands, as the login of the person's card through sudo, by the card's pinned config.
 class SshHostProgress {
   /// Runs ssh through [run].
   SshHostProgress({RunHere? run}) : _run = run ?? runHere;
@@ -418,30 +421,31 @@ class SshHostProgress {
   /// The name of a project whose file can be asked for in a remote command.
   static final _plainName = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*$');
 
-  /// What the host [host], reached through [config], says of itself.
-  Future<HostProgress> status(String config, String host) async =>
-      _withAddresses(config, host, await _ask(config, host, statusVerb));
+  /// What the host [host], reached through [config], says of itself; [asRoot] logs in as root, which only a host set
+  /// up here and still waiting for its first token takes.
+  Future<HostProgress> status(String config, String host, {bool asRoot = false}) async =>
+      _withAddresses(config, host, await _ask(config, host, statusVerb, asRoot: asRoot), asRoot: asRoot);
 
-  /// Asks [host] to fetch now, and what it says then.
-  Future<HostProgress> refresh(String config, String host) async =>
-      _withAddresses(config, host, await _ask(config, host, refreshVerb));
+  /// Asks [host] to fetch now, and what it says then; [asRoot] as for [status].
+  Future<HostProgress> refresh(String config, String host, {bool asRoot = false}) async =>
+      _withAddresses(config, host, await _ask(config, host, refreshVerb, asRoot: asRoot), asRoot: asRoot);
 
   /// Tells a real wait for the token from a project the host took no address for; `org status` says both alike.
-  Future<HostProgress> _withAddresses(String config, String host, HostProgress progress) async {
+  Future<HostProgress> _withAddresses(String config, String host, HostProgress progress, {required bool asRoot}) async {
     final without = <String>{};
     for (final project in progress.projects) {
       if (project.waitsForToken && _plainName.hasMatch(project.project)) {
-        if (await _hasNoAddress(config, host, project.project)) without.add(project.project);
+        if (await _hasNoAddress(config, host, project.project, asRoot: asRoot)) without.add(project.project);
       }
     }
     return without.isEmpty ? progress : progress.withNoAddress(without);
   }
 
   /// True only where the host's file says so: what cannot be read leaves the host's own word standing.
-  Future<bool> _hasNoAddress(String config, String host, String project) async {
+  Future<bool> _hasNoAddress(String config, String host, String project, {required bool asRoot}) async {
     final Ran answer;
     try {
-      answer = await _ssh(config, host, projectFileVerb(project));
+      answer = await _ssh(config, host, projectFileVerb(project), asRoot: asRoot);
     } on ProcessException {
       return false;
     } on WorkspaceRefused {
@@ -456,7 +460,7 @@ class SshHostProgress {
     }
   }
 
-  Future<Ran> _ssh(String config, String host, String verb) => _run(openSsh('ssh'), [
+  Future<Ran> _ssh(String config, String host, String verb, {required bool asRoot}) => _run(openSsh('ssh'), [
     '-F',
     config,
     '-T',
@@ -470,14 +474,23 @@ class SshHostProgress {
     'ControlPath=none',
     '-o',
     'ProxyCommand=none',
-    'root@$host',
-    verb,
+    if (asRoot) 'root@$host' else host,
+    if (asRoot) verb else bySudo(verb),
   ], input: '');
 
-  Future<HostProgress> _ask(String config, String host, String verb) async {
+  /// The login [config] names, for the words of a refusal; a configuration that cannot be read names the person.
+  Future<String> _loginIn(String config) async {
+    try {
+      return cardConfigLogin(await File(config).readAsString()) ?? 'your login';
+    } on FileSystemException {
+      return 'your login';
+    }
+  }
+
+  Future<HostProgress> _ask(String config, String host, String verb, {required bool asRoot}) async {
     final Ran answer;
     try {
-      answer = await _ssh(config, host, verb);
+      answer = await _ssh(config, host, verb, asRoot: asRoot);
     } on ProcessException {
       throw const OrganizationRefused('SSH could not run on this computer.');
     } on WorkspaceRefused catch (refused) {
@@ -489,6 +502,9 @@ class SshHostProgress {
         throw OrganizationRefused(notTheAdminsKey(host));
       }
       if (missingPoreloHost(host, answer.code) case final missing?) throw OrganizationRefused(missing);
+      if (sudoRefusal(host, await _loginIn(config), answer.code, answer.err) case final refused?) {
+        throw OrganizationRefused(refused);
+      }
       final said = answer.err.trim().split('\n').last.trim();
       throw OrganizationRefused(said.isEmpty ? 'The machine refused this, and did not say why.' : said);
     }

@@ -93,7 +93,7 @@ class HostFixture implements OrganizationSource {
   }
 
   @override
-  Future<bool> handTokenTo(String host) async => false;
+  Future<bool> handTokenTo(String host, {bool first = false}) async => false;
 
   @override
   Future<OrganizationView> read() async {

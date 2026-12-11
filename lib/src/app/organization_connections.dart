@@ -10,6 +10,7 @@ import 'host_follow.dart';
 import 'host_progress.dart';
 import 'machines.dart';
 import 'organization_source.dart';
+import 'settings/host_up_record.dart' show rootLoginsFirstOn;
 import 'tunnel.dart';
 import '../wire/limit_factors.dart';
 
@@ -80,6 +81,39 @@ class CardHostConnections extends HostConnections {
   final Future<String> Function() publicKey;
 
   final SshHostProgress _progress;
+
+  /// Whether [host] is asked as root: only a host this window set up that has not yet taken its first token.
+  bool _rootFirst(String host) => rootLoginsFirstOn(machines.settings.hostUps, host);
+
+  /// Asks [host] how it stands, or with [refresh] to fetch first: as root only while it waits for its first token. A
+  /// host asked as root that no longer waits for it took it another way, so this window stops logging in as root
+  /// there by the host's own word.
+  Future<HostProgress> _ask(String config, String host, {required bool refresh}) async {
+    final first = _rootFirst(host);
+    final progress = refresh
+        ? await _progress.refresh(config, host, asRoot: first)
+        : await _progress.status(config, host, asRoot: first);
+    if (first && !progress.waitsForToken) await _firstTokenTakenElsewhere(host);
+    return progress;
+  }
+
+  /// Keeps that [host] took its first token, so later steps go in as the card's login; without a card naming that
+  /// login nothing changes, and the person is told why root's steps there are refused from now on.
+  Future<void> _firstTokenTakenElsewhere(String host) async {
+    final settings = machines.settings;
+    final login = machines.all.where((machine) => machine.hostCard?.name == host).firstOrNull?.hostCard?.login;
+    if (login == null) {
+      throw OrganizationRefused(
+        '$host took its first token, but this computer holds no card of it naming your login, so it cannot go in '
+        "as you with sudo there, and root's login is closed now. Connect to $host with its card again.",
+      );
+    }
+    for (final MapEntry(:key, :value) in settings.hostUps.entries.toList()) {
+      if (value.hostName == host && value.awaitsFirstToken) {
+        await settings.rememberHostUp(key, value.withFirstTokenTaken(login));
+      }
+    }
+  }
 
   final SshHostFollow _follow;
 
@@ -264,8 +298,8 @@ class CardHostConnections extends HostConnections {
       await machines.tunnels.dropAndUnpublish(known);
       await machines.forget(known);
     }
-    // A new host makes no account before it has a token, and a host admin gives it that as root: the connection's
-    // files stay for that, and *Connect* is asked again after it.
+    // A new host makes no member's account before it has a token, and a host admin gives it that by their own login and
+    // sudo: the connection's files stay for that, and *Connect* is asked again after it.
     lines.add('Opening the connection.');
     final raised = await machines.tunnels.raiseFor(machine);
     if (await _letGoMeanwhile(card.name, letGo, machine, again: again)) return;
@@ -354,7 +388,7 @@ class CardHostConnections extends HostConnections {
     final card = machine.hostCard;
     final asked = card == null ? null : (address: card.address, port: card.sshPort, hostKey: card.hostKey);
     try {
-      final waits = (await _progress.status(machine.sshConfig, host)).waitsForToken;
+      final waits = (await _ask(machine.sshConfig, host, refresh: false)).waitsForToken;
       // Root's word is no word to someone whose role was taken while it was asked, nor of a machine moved since.
       if (!_administers(host) || !(still?.call() ?? true) || machineOf(host) != asked) return false;
       // The last word of the token for the machine's page, kept while this computer is not connected.
@@ -425,14 +459,14 @@ class CardHostConnections extends HostConnections {
   Future<HostProgress> refresh(String host) async {
     final asked = machineOf(host);
     final read = beginRead(host);
-    return _heard(host, await _progress.refresh(_config(host), host), asked: asked, read: read);
+    return _heard(host, await _ask(_config(host), host, refresh: true), asked: asked, read: read);
   }
 
   @override
   Future<HostProgress> progress(String host) async {
     final asked = machineOf(host);
     final read = beginRead(host);
-    return _heard(host, await _progress.status(_config(host), host), asked: asked, read: read);
+    return _heard(host, await _ask(_config(host), host, refresh: false), asked: asked, read: read);
   }
 
   /// Whether each host offers the start of its read of the organization, as asked once per connection: the reason it

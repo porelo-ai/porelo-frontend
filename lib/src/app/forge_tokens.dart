@@ -1,7 +1,14 @@
 import 'dart:async';
 
 import 'package:porelo_host/porelo_host.dart'
-    show CentralToken, HostCardSsh, HostFilesRefused, SecretsFile, TypedCentralToken, organizationRefreshFeedCommand;
+    show
+        CentralToken,
+        HostCardSsh,
+        HostFilesRefused,
+        SecretsFile,
+        TypedCentralToken,
+        organizationRefreshFeedCommand,
+        sudoRefusal;
 
 import 'declared_hand_on.dart';
 import 'desk.dart';
@@ -12,6 +19,7 @@ import 'host_token_sources.dart';
 import 'machines.dart';
 import 'organization_source.dart';
 import 'run_here.dart';
+import 'settings/host_up_record.dart' show rootLoginsFirstOn;
 import 'this_computer.dart' show processRefusal;
 import 'token_giving.dart';
 import 'window_log.dart' show windowLog;
@@ -41,6 +49,7 @@ class OrganizationHostTokens {
     required this.tokens,
     required this.declaredHandOn,
     required this.stepFor,
+    this.firstTokenTaken,
   });
 
   /// The machines watched.
@@ -60,6 +69,9 @@ class OrganizationHostTokens {
 
   /// Every source of a token asked for a host, and the one the person chooses given.
   final HostTokenStep Function(String host) stepFor;
+
+  /// Runs once a host this window set up took its first token by root's login, so its setup goes on.
+  final Future<void> Function(String host)? firstTokenTaken;
 
   /// Hands [host] the declared token without the token's page, as one of [tokens]: where none is declared, nothing
   /// opens and the rows ask as before.
@@ -134,20 +146,52 @@ class OrganizationHostTokens {
     final machine = machines.all.where((machine) => machine.hostCard?.name == host).firstOrNull;
     final card = machine?.hostCard;
     if (machine == null || card == null) return 'Connect to $host first.';
+    // Decided before the token goes and never by a refusal: root's login only for a first setup's first token.
+    final first = rootLoginsFirstOn(machines.settings.hostUps, host);
+    final why = await _give(host, answer, forge, where, machine, card, first, stillHere, feed);
+    if (why == null && first) await firstTokenTaken?.call(host);
+    return why;
+  }
+
+  Future<String?> _give(
+    String host,
+    TokenSourceAnswer answer,
+    String forge,
+    String where,
+    Machine machine,
+    HostCardSsh card,
+    bool first,
+    bool Function() stillHere,
+    TokenFeedTerminal feed,
+  ) async {
     try {
       switch (answer) {
         case TokenSourceAnswer(source: TokenSource.declared, :final declared?):
           try {
-            return handedOverWords(host, declared, handedOver: await organization!.source.handTokenTo(host));
+            return handedOverWords(
+              host,
+              declared,
+              handedOver: await organization!.source.handTokenTo(host, first: first),
+            );
           } on OrganizationRefused catch (refused) {
             // The host takes a token only while a project of it waits for one.
             if (refused.exitCode == noTokenWaitedExit) return noTokenWaitedWords(host);
             return '$host was given no token: ${refused.words}';
           }
         case TokenSourceAnswer(source: TokenSource.typed):
-          return await _feedSecrets(host, forge, where, machine, card, TypedCentralToken(forge), stillHere, feed);
+          return await _feedSecrets(
+            host,
+            forge,
+            where,
+            machine,
+            card,
+            TypedCentralToken(forge),
+            first,
+            stillHere,
+            feed,
+          );
         case TokenSourceAnswer(source: TokenSource.secretsFile, :final secrets?):
-          return await _feedSecrets(host, forge, where, machine, card, secrets, stillHere, feed);
+          return await _feedSecrets(host, forge, where, machine, card, secrets, first, stillHere, feed);
         default:
           return noTokenWords(host, forge);
       }
@@ -173,10 +217,12 @@ class OrganizationHostTokens {
     Machine machine,
     HostCardSsh card,
     CentralToken secrets,
+    bool first,
     bool Function() stillHere,
     TokenFeedTerminal feed,
   ) async {
     final command = organizationRefreshFeedCommand(
+      first: first,
       card: card,
       config: machine.sshConfig,
       token: secrets,
@@ -199,6 +245,9 @@ class OrganizationHostTokens {
     if (end.started && end.code == 0) return null;
     if (!end.started) return '$host was given no token: its terminal could not be opened.';
     final last = end.lastLine.trim();
+    if (!first) {
+      if (sudoRefusal(host, card.login, end.code ?? 0, last) case final refused?) return refused;
+    }
     return '$host did not take the token: ${last.isEmpty ? 'its terminal ended with code ${end.code}' : last}';
   }
 

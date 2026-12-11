@@ -849,8 +849,9 @@ abstract interface class OrganizationSource {
   Future<OrganizationView> read();
 
   /// Has Porelo hand [host] the token this machine's vault declares for the organization's forge, once, for its
-  /// `org refresh`; answers whether it was handed over. The value never reaches this window.
-  Future<bool> handTokenTo(String host);
+  /// `org refresh`; answers whether it was handed over. The value never reaches this window. [first] has Porelo log in
+  /// as root, which only a host set up here and not yet given its first token takes.
+  Future<bool> handTokenTo(String host, {bool first = false});
 
   /// One project's current state.
   Future<ProjectView> readProject(String project);

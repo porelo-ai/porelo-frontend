@@ -92,7 +92,9 @@ void main() {
       await World.settle(tester);
     }
 
-    testWidgets("a person listed as the machine's admin switches to root and opens root's line", (tester) async {
+    testWidgets("a person listed as the machine's admin switches to root and opens their own login with sudo -i", (
+      tester,
+    ) async {
       await World.startBackend(World.work);
       final machine = await _withTheCard(tester);
       await openConsole(tester, machine);
@@ -101,7 +103,10 @@ void main() {
       await World.settle(tester);
       await _tap(tester, 'ssh-console-open');
       expect(World.terminals.last.command, sshConsoleCommand(machine, asRoot: true), reason: 'the switch opens root');
-      expect(World.terminals.last.command.last, 'root@build', reason: 'root is the login');
+      expect(World.terminals.last.command.sublist(World.terminals.last.command.length - 2), [
+        'build',
+        'sudo -i',
+      ], reason: "root is reached by the card's login and sudo, never by root's own login");
     });
 
     // Harm: a shell that keeps a stale size garbles full-screen programs, an editor or top, on the machine.

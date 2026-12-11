@@ -14,6 +14,16 @@ import 'package:porelo_host/porelo_host.dart';
 import '../support/host_admin.dart' show hostValues;
 
 void main() {
+  // Harm: the second up of a first setup, in the same open session, logs in as root, whose login the first token's
+  // follow closed; or a second switch names two logins.
+  test("a session switched to the admin's login names it once in every later command", () {
+    final session = HostSession(executable: '/bin/false', arguments: const ['--host-name', 'orchard']);
+    session.enterAs('hana');
+    expect(session.arguments, ['--host-name', 'orchard', '--admin-login', 'hana']);
+    session.enterAs('hana');
+    expect(session.arguments, ['--host-name', 'orchard', '--admin-login', 'hana']);
+  });
+
   // Harm: a shipped build runs an environment-selected executable or work goes to the wrong host.
   test('the host command honors a stand-in only outside release builds', () {
     final shipped = Platform.isWindows

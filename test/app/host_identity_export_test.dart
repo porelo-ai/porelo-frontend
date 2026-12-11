@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart' show HostIdentity;
 import 'package:porelo_frontend/src/app/host_identity_export.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
-import 'package:porelo_host/porelo_host.dart' show poreloHostCommand;
+import 'package:porelo_host/porelo_host.dart' show bySudo, poreloHostCommand, sudoRefusedMarker;
 import 'package:porelo_host/porelo_host.dart' as host show HostCardSsh;
 
 import '../support/host_process.dart';
@@ -43,7 +43,7 @@ void main() {
   );
 
   // Harm: the identity is read through a login that is not the pinned root one, or reaches a file or an argument.
-  test('reads the host identity as root over the pinned connection, in memory', () async {
+  test('a host only its setup record names is read as root over the pinned connection, in memory', () async {
     final exporting = export();
     process
       ..raw(_exported)
@@ -179,6 +179,108 @@ void main() {
       );
     });
   }
+
+  // Harm: a host a verified card names is entered as root, or a refused sudo falls back to root or is said in other
+  // words than sudo's.
+  group("a card's host", () {
+    const key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl';
+    final carded = Machine.fromHostCard(
+      host.HostCardSsh(name: 'build', address: '203.0.113.9', sshPort: 22, hostKey: key, login: 'hana', publicKey: key),
+      socketPath: '/tmp/build.sock',
+      sshConfig: '/tmp/build.config',
+    );
+
+    Future<HostIdentity> exportCarded() => exportHostIdentity(
+      carded,
+      hostName: 'build',
+      start: (program, arguments) async {
+        started.add([program, ...arguments]);
+        return process;
+      },
+    );
+
+    test("is read as the card's login with sudo, never as root", () async {
+      final exporting = exportCarded();
+      process
+        ..raw(_exported.replaceFirst('"orchard"', '"build"'))
+        ..end(0);
+      expect((await exporting).host, 'build');
+      final command = started.single;
+      expect(command, containsAllInOrder(['build', bySudo(poreloHostCommand('identity export'))]));
+      expect(command.where((word) => word.startsWith('root@') || word == 'User=root'), isEmpty);
+    });
+
+    test("is read as root only where a first setup has not yet given it its first token", () async {
+      final exporting = exportHostIdentity(
+        carded,
+        hostName: 'build',
+        asRoot: true,
+        start: (program, arguments) async {
+          started.add([program, ...arguments]);
+          return process;
+        },
+      );
+      process
+        ..raw(_exported.replaceFirst('"orchard"', '"build"'))
+        ..end(0);
+      await exporting;
+      expect(started.single, containsAllInOrder(['root@build', poreloHostCommand('identity export')]));
+    });
+
+    test("a refused sudo is said in sudo's own words, and nothing else is tried", () async {
+      final exporting = exportCarded();
+      process
+        ..words('$sudoRefusedMarker sudo: a password is required')
+        ..end(1);
+      await expectLater(
+        exporting,
+        throwsA(
+          isA<HostIdentityExportRefused>().having(
+            (refused) => refused.words,
+            'words',
+            'build refused root to hana: sudo said: sudo: a password is required.',
+          ),
+        ),
+      );
+      expect(started, hasLength(1));
+    });
+
+    test("read by the card's configuration alone, goes in as the login that configuration names", () async {
+      final folder = await Directory.systemTemp.createTemp('porelo-card-');
+      addTearDown(() => folder.delete(recursive: true));
+      final config = File('${folder.path}/build.config');
+      await config.writeAsString('Host build\n  HostName 203.0.113.9\n  Port 22\n  User hana\n');
+      final exporting = exportHostIdentityByCard(
+        config.path,
+        hostName: 'build',
+        start: (program, arguments) async {
+          started.add([program, ...arguments]);
+          return process;
+        },
+      );
+      await pumpEventQueue();
+      process
+        ..words('$sudoRefusedMarker sudo: a password is required')
+        ..end(1);
+      await expectLater(
+        exporting,
+        throwsA(isA<HostIdentityExportRefused>().having((refused) => refused.words, 'words', contains('to hana'))),
+      );
+      expect(started.single, containsAllInOrder(['build', bySudo(poreloHostCommand('identity export'))]));
+      expect(started.single.where((word) => word.contains('root@')), isEmpty);
+    });
+
+    test('a configuration naming no single login reaches nothing', () async {
+      final folder = await Directory.systemTemp.createTemp('porelo-card-');
+      addTearDown(() => folder.delete(recursive: true));
+      final config = File('${folder.path}/build.config');
+      await config.writeAsString('Host build\n  HostName 203.0.113.9\n');
+      await expectLater(
+        exportHostIdentityByCard(config.path, hostName: 'build', start: (_, _) async => process),
+        throwsA(isA<HostIdentityExportRefused>()),
+      );
+    });
+  });
 
   // Harm: the host's own refusal, printed just before it ended, is lost, or a byte that is no UTF-8 breaks the read
   // with an error nobody catches.

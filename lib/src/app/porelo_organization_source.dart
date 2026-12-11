@@ -310,8 +310,8 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
   ];
 
   @override
-  Future<bool> handTokenTo(String host) async {
-    final answer = await _ask(['org', 'host', 'refresh', _positional(host, 'host')]);
+  Future<bool> handTokenTo(String host, {bool first = false}) async {
+    final answer = await _ask(['org', 'host', 'refresh', _positional(host, 'host'), if (first) '--first']);
     return _reading(() {
       if (answer['handedOver'] is! bool) throw const _Unreadable('handedOver');
       return answer['handedOver']! as bool;

@@ -6,6 +6,11 @@ import 'package:porelo_host/porelo_host.dart'
 import '../host_protocol.dart';
 import 'setup.dart' show SetupSettings;
 
+/// Whether a root step on [host] goes in as root@ now, by the setup this window keeps for it in [records]: only between
+/// its first setup here and its first token, never on a host it did not set up.
+bool rootLoginsFirstOn(Map<String, HostUpRecord> records, String host) =>
+    records.values.any((record) => record.hostName == host && record.rootLoginsFirst);
+
 /// A validated rental identity and optional signed-state setup progress.
 @immutable
 class HostUpRecord {
@@ -29,6 +34,8 @@ class HostUpRecord {
     this.preparing = false,
     this.startedAt,
     this.protocol = const [],
+    this.awaitsFirstToken = false,
+    this.adminLogin = '',
   });
 
   /// The explanation shown wherever an older rental is recovered.
@@ -94,6 +101,31 @@ class HostUpRecord {
   /// The retained public protocol.
   final List<HostProtocolEntry> protocol;
 
+  /// Whether this window set the host up and it has not yet taken its first central token: until then its admins have
+  /// no login on it, so root's login is the only way in, and only then.
+  final bool awaitsFirstToken;
+
+  /// Whether a root step on the set-up host goes in as root@ now: only between a finished first setup and its token.
+  bool get rootLoginsFirst => awaitsFirstToken && preparedHost != null;
+
+  /// The admin's login on the host once it took its first token, by which every later up and down goes with sudo;
+  /// empty before.
+  final String adminLogin;
+
+  /// The same setup, waiting for its first token.
+  HostUpRecord withAwaitingFirstToken() => _copy(awaitsFirstToken: true);
+
+  /// The same setup past its first token: root's login is closed, and its admin [login] goes in with sudo.
+  HostUpRecord withFirstTokenTaken(String login) {
+    if (!_login.hasMatch(login) || login == 'root') throw FormatException('$login is no admin login.');
+    return _copy(awaitsFirstToken: false, adminLogin: login);
+  }
+
+  static final _login = RegExp(r'^[a-z][a-z0-9-]{0,31}$');
+
+  /// What up and down add to reach the host as its admin's login with sudo, once root's login is closed.
+  List<String> get _asAdmin => adminLogin.isEmpty || awaitsFirstToken ? const [] : ['--admin-login', adminLogin];
+
   /// Keeps recovery and its original rental identity throughout setup.
   HostUpRecord withPreparation(DateTime? instant) => _copy(preparing: instant != null, startedAt: instant);
 
@@ -126,6 +158,8 @@ class HostUpRecord {
     String? host,
     String? rentalTag,
     String? givenHostKey,
+    bool? awaitsFirstToken,
+    String? adminLogin,
   }) => HostUpRecord(
     scalewayProject: scalewayProject,
     givenAddress: givenAddress,
@@ -145,6 +179,8 @@ class HostUpRecord {
     preparing: preparing ?? this.preparing,
     startedAt: preparing == false ? null : startedAt ?? this.startedAt,
     protocol: protocol ?? this.protocol,
+    awaitsFirstToken: awaitsFirstToken ?? this.awaitsFirstToken,
+    adminLogin: adminLogin ?? this.adminLogin,
   );
 
   /// Reads the minimum recovery identity before interpreting any optional setup state.
@@ -213,6 +249,8 @@ class HostUpRecord {
         preparing && startedAt == null) {
       return null;
     }
+    final login = value['adminLogin'] ?? '';
+    if (login is! String || login.isNotEmpty && (!_login.hasMatch(login) || login == 'root')) return null;
     PreparedHost? prepared;
     HostPreparationSettings choices;
     try {
@@ -251,6 +289,8 @@ class HostUpRecord {
       preparing: preparing,
       startedAt: startedAt,
       protocol: HostProtocolEntry.readMany(value['protocol']) ?? const [],
+      awaitsFirstToken: value['awaitsFirstToken'] == true,
+      adminLogin: login,
     );
   }
 
@@ -264,6 +304,8 @@ class HostUpRecord {
     if (rentalTag != null) 'rentalTag': rentalTag,
     if (setupFolder != null) 'setupFolder': setupFolder,
     if (preparing) 'preparing': true,
+    if (awaitsFirstToken) 'awaitsFirstToken': true,
+    if (adminLogin.isNotEmpty) 'adminLogin': adminLogin,
     if (startedAt != null) 'startedAt': startedAt!.toUtc().toIso8601String(),
     ...{
       'oneClick': true,
@@ -298,6 +340,7 @@ class HostUpRecord {
       if (machineFile.isNotEmpty) ...['--machine-file', machineFile],
       ..._settingsAsChosen.arguments,
       if (rentalTag != null) ...['--rental-tag', rentalTag!],
+      ..._asAdmin,
     ];
   }
 
@@ -319,6 +362,7 @@ class HostUpRecord {
     '--kvm',
     '${_settingsAsChosen.kvm}',
     if (rentalTag != null) ...['--rental-tag', rentalTag!],
+    if (hostName.isNotEmpty) ..._asAdmin,
   ];
 
   /// The settings with this record's own forge, which an older record holds beside them.
