@@ -7,8 +7,9 @@ import 'world.dart';
 String heldSaveId(String story) => 'held-$story';
 
 /// A save the planner holds for a change to [story], named as the planner's target: one a window made, which the planner resends, or a halted run's,
-/// which it only drops. Its one command was refused for an unreachable forge, twice, the forge answering 502.
-Map<String, dynamic> heldSaveOf(String story, {required bool run}) => {
+/// which it only drops. Its one command was refused for an unreachable forge, twice, the forge answering 502. One that
+/// [movesBack] would set the story's status back from where it stands now, as the planner says.
+Map<String, dynamic> heldSaveOf(String story, {required bool run, bool movesBack = false}) => {
   'id': heldSaveId(story),
   'run': run,
   'earlier': false,
@@ -25,7 +26,14 @@ Map<String, dynamic> heldSaveOf(String story, {required bool run}) => {
   ],
   'reason': 'The forge did not answer the save.',
   'changes': [
-    {'target': story, 'field': 'status', 'now': 'Backlog', 'nowAt': '2026-11-26T07:00:00Z', 'saved': 'In analysis'},
+    {
+      'target': story,
+      'field': 'status',
+      'now': movesBack ? 'In review' : 'Backlog',
+      'nowAt': '2026-11-26T07:00:00Z',
+      'saved': 'In analysis',
+      if (movesBack) 'movesBack': true,
+    },
   ],
   'tries': [
     for (final at in ['07:01', '07:03'])

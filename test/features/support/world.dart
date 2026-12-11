@@ -62,6 +62,7 @@ import 'planning.dart' show WindowPlanningSource, planningFixture;
 
 import 'package:porelo_planning/planning_fake.dart' show MockPlanningClient;
 import 'package:porelo_planning/src/block/block_place.dart';
+import 'package:porelo_planning/src/block/local_planner.dart' show LocalPlanner;
 import 'package:porelo_planning/src/planning.dart' show PlanningBlock, PlanningPlace, PlanningProvider, PlanningSource;
 import 'package:porelo_frontend/src/wire/limit_factors.dart';
 
@@ -3830,6 +3831,29 @@ class World {
     chosenProject: () => machines.watching(machines.current)?.selectedProject?.name,
   );
 
+  /// The planning [machine] serves alone, as the planning block reads another machine's boards from that machine's
+  /// own planner; the window reaches it over the machine's socket, the stand-in in memory. Named as that planner names
+  /// itself, never as the machine, so nothing finds the machine by the provider's name.
+  static MockPlanningClient planningClientOfMachine(Machines machines, String machine) => MockPlanningClient(
+    () => [
+      for (final each in machines.all)
+        if (each.name == machine)
+          if (machines.watching(each) case final fleet?)
+            PlanningProvider(
+              name: LocalPlanner.name,
+              connected: fleet.reachability == Reachability.connected,
+              projects: [for (final project in fleet.listedProjects) project.name],
+              source: planningOn(fleet.backend),
+            ),
+    ],
+    changes: machines,
+    currentProvider: () => LocalPlanner.name,
+    chosenProject: () => machines.all
+        .where((each) => each.name == machine)
+        .map((each) => machines.watching(each)?.selectedProject?.name)
+        .firstOrNull,
+  );
+
   /// The rail's row of Planning.
   static Finder planningRow() => find.byWidgetPredicate(
     (widget) => switch (widget.key) {
@@ -4077,6 +4101,11 @@ class World {
   /// Whether the window has the planning block, over the stand-in's planning.
   static bool planningServed = true;
 
+  /// Whether the planning block reads other machines' boards from planners in memory, set before the app starts.
+  /// Otherwise it reaches each the window's way, which this window refuses for a machine it does not host, and which
+  /// says when a machine was forgotten.
+  static bool othersInMemory = false;
+
   /// The building blocks of the window beside the planning, made anew for each window; none unless a test gives some.
   static List<Block> Function(BlockHost Function(String id) hostOf)? makeBlocks;
 
@@ -4092,14 +4121,38 @@ class World {
     if (blocks == null || (_ended[blocks] ?? false)) return;
     _ended[blocks] = true;
     blocks.dispose();
+    // The block never disposes a planner it was handed: the world that handed it does.
+    for (final client in _handedOthers[blocks] ?? const <MockPlanningClient>[]) {
+      client.dispose();
+    }
   }
+
+  /// The planners of other machines handed to each window's planning block.
+  static final _handedOthers = Expando<List<MockPlanningClient>>();
+
+  /// The machines whose planner the current window's planning block asked for as another machine's, in order.
+  static final planningOthersAsked = <String>[];
 
   static void _makeTheBlocks() {
     endBlocks(_blocks);
     planningForgot.clear();
+    planningOthersAsked.clear();
+    final handed = <MockPlanningClient>[];
     _blocks = BlockWindow.of(
       (hostOf) => [
-        if (planningServed) _RecordedPlanningBlock(hostOf('planning'), client: planningClientOf(machines)),
+        if (planningServed)
+          _RecordedPlanningBlock(
+            hostOf('planning'),
+            client: planningClientOf(machines),
+            othersOf: othersInMemory
+                ? (machine) {
+                    final client = planningClientOfMachine(machines, machine);
+                    planningOthersAsked.add(machine);
+                    handed.add(client);
+                    return client;
+                  }
+                : null,
+          ),
         ...?makeBlocks?.call(hostOf),
       ],
       machines: machines,
@@ -4107,6 +4160,7 @@ class World {
       settings: settings,
       log: blockLog.add,
     );
+    _handedOthers[_blocks!] = handed;
   }
 
   /// What the window logged of its blocks.
@@ -4432,6 +4486,7 @@ class World {
       _blocks = null;
       makeBlocks = null;
       World.planningServed = true;
+      World.othersInMemory = false;
     });
     whereYouWere = WhereYouWere(settings, machines, shell, hasBlock: (id) => _blocks?.blocks.named(id) != null);
     await whereYouWere.restore();
@@ -5638,7 +5693,7 @@ class _EndsTheBlocksState extends State<_EndsTheBlocks> {
 
 /// The planning block, which keeps which projects the window told it are gone.
 class _RecordedPlanningBlock extends PlanningBlock {
-  _RecordedPlanningBlock(super.host, {super.client});
+  _RecordedPlanningBlock(super.host, {super.client, super.othersOf});
 
   @override
   Future<String?> forgetProject(String machine, String project) {

@@ -2,7 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 
-import 'package:porelo_frontend/src/app/shell_model.dart' show Section;
+import 'package:porelo_frontend/src/app/machines.dart' show Machine;
+import 'package:porelo_frontend/src/app/shell_model.dart' show Section, ShellPlace;
 
 import '../features/step/i_open_the_planning_board.dart';
 import '../features/support/world.dart';
@@ -81,5 +82,61 @@ void main() {
     await onTheBoard(tester, {'runs': <Object>[], 'needsYou': <Object>[]});
 
     expect(find.byKey(const Key('plan-held-line')), findsNothing);
+  });
+
+  // Harm: the held line on another machine's board opens the current machine's page, or none, and the person lifts
+  // a hold on a machine that holds nothing, while the plan they look at stays held.
+  testWidgets('the held line on another machine\'s board opens that machine\'s page', (tester) async {
+    await World.startBackend(World.work);
+    // This window hosts no other machine, so it reaches elsewhere's planner only through the planners in memory.
+    World.othersInMemory = true;
+    await World.startApp(tester);
+    final first = World.machines.current;
+    World.elsewhere.theProjectsItHas = [
+      Project.from({'name': 'checkout'}),
+    ];
+    // Held whichever of elsewhere's projects its board shows: checkout, or shared, the project of its running task.
+    for (final project in ['checkout', 'shared']) {
+      World.planningOn(World.elsewhere).projectWork[project] = heldBy([
+        {'kind': 'emergency', 'id': 'e-1', 'liftable': true, 'since': '2026-12-10T19:08:02Z', 'by': 'person:socket'},
+      ]);
+    }
+    await World.machines.add(const Machine(name: 'elsewhere', socketPath: '/unused'));
+    await World.settle(tester);
+    World.shell.toggleFold(ShellPlace.machineKey('elsewhere'));
+    await World.settle(tester);
+    final board = find.byWidgetPredicate(
+      (widget) => switch (widget.key) {
+        ValueKey<String>(:final value) =>
+          value.startsWith('rail block planning =elsewhere ') && value.endsWith(Uri.encodeComponent('?view=board')),
+        _ => false,
+      },
+    );
+    expect(board, findsOneWidget, reason: 'the board under elsewhere');
+    await tester.ensureVisible(board);
+    await tester.tap(board);
+    await World.settle(tester);
+    final fold = find.byKey(const ValueKey<String>('explanation-fold block planning'));
+    if (fold.evaluate().isNotEmpty) {
+      await tester.tap(fold);
+      await World.settle(tester);
+    }
+
+    expect(World.shell.place.blockPlace?.machine, 'elsewhere', reason: 'elsewhere\'s board is open');
+    expect(find.byKey(const Key('plan-held-line')), findsOneWidget, reason: 'elsewhere\'s plan is held');
+    final open = find.byKey(const Key('plan-held-open-machine'));
+    expect(open, findsOneWidget, reason: 'the way to elsewhere\'s page is offered');
+    // Otherwise the current machine's page would be elsewhere's too, and the test could not tell the two apart.
+    expect(World.machines.current.name, first.name, reason: 'another machine is current when Lift is pressed');
+    expect(first.name, isNot('elsewhere'));
+    // The current machine's boards come from the block's own planner, never from one handed for another machine.
+    expect(World.planningOthersAsked, isNot(contains(first.name)));
+    expect(World.planningOthersAsked, contains('elsewhere'));
+    await tester.ensureVisible(open);
+    await tester.tap(open);
+    await World.settle(tester);
+
+    expect(World.shell.place.section, Section.machine);
+    expect(World.shell.place.machine?.name, 'elsewhere', reason: 'the board\'s own machine holds the plan');
   });
 }

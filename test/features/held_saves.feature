@@ -56,3 +56,21 @@ Feature: Saves the planner holds wait in Needs you until resent or dropped
         And I resend the held save of {'cart-move'}
         Then the held saves of {'checkout'} say {'The save is not held: it runs, or was sent again.'}
         And Needs you holds the held saves of {'checkout'}
+
+    # Harm: resending a save the issue has moved past sets the issue back, and Resend all does it without a word.
+    Scenario: A held save that would move an item back says so and offers Drop first
+        When the planner holds a save of {'cart-move'} that would move it back
+        And the planner holds a save of {'cart-label'} made on the board
+        Then the held save of {'cart-move'} says it would move {'cart-move'} back
+        And the held save of {'cart-move'} offers {'Drop first and Resend anyway'}
+        And the held save of {'cart-label'} offers {'Resend and Drop'}
+        And Resend all of {'checkout'} counts {1}
+
+    # Harm: a save the tracker already holds stays in Needs you and counted until the person drops what is written.
+    Scenario: A held save the tracker has passed leaves Needs you by itself
+        When the planner holds a save of {'cart-move'} made on the board
+        Then Needs you holds the held saves of {'checkout'}
+        And Needs you counts {2}
+        When the planner finds the held save of {'cart-move'} settled by the tracker
+        Then Needs you holds no held saves of {'checkout'}
+        And Needs you counts {1}

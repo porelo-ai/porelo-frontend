@@ -116,6 +116,18 @@ class WindowPlanningSource extends MockPlanningSource {
     push(project, next);
   }
 
+  /// Answers [project]'s board without the held save [id], as the planner does once the tracker holds what the save
+  /// would write, and tells the screen with a new board.
+  void settleSave(String project, String id) {
+    final next = Map<String, dynamic>.of(board(project));
+    next['heldSaves'] = [
+      for (final save in (next['heldSaves'] as List?) ?? const <Object>[])
+        if ((save as Map)['id'] != id) save,
+    ];
+    next['revision'] = '${next['revision']}:settled';
+    push(project, next);
+  }
+
   /// Puts a story [id] on [project]'s board whose page is [link], shaped as the board's first story, and tells the
   /// screen with a new board.
   void addStory(String project, String id, String link) {
