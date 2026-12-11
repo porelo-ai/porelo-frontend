@@ -36,7 +36,7 @@ class EmergencyStop extends ChangeNotifier {
   /// Whether the stop can be pressed: not while the machine is asked, not after its answer, not where it lacks the call.
   bool get canStop => !busy && done == null && !unsupported;
 
-  /// Counts the stops asked for and the times it was put away, so a preview that answers after either changes nothing.
+  /// Counts the stops asked for and the times it was put away, so a preview or stop that answers after either changes nothing.
   int _stops = 0;
 
   /// Whether anything is on screen about it.
@@ -59,10 +59,15 @@ class EmergencyStop extends ChangeNotifier {
   }
 
   /// Stops everything.
+  ///
+  /// An answer that comes after the stop was put away, or after a newer stop was asked, changes nothing: the window
+  /// keeps one of these for every machine, so a slow machine's answer would otherwise land in the next dialog.
   Future<void> stopEverything(FleetBackend backend) async {
-    _stops++;
-    await _asking(preview: false, stopsBefore: _stops, () async {
-      done = await backend.panic();
+    final mine = ++_stops;
+    await _asking(preview: false, stopsBefore: mine, () async {
+      final answer = await backend.panic();
+      if (_stops != mine) return;
+      done = answer;
       preview = null;
     });
   }

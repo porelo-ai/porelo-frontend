@@ -206,6 +206,52 @@ void main() {
     await previewing;
     expect(stop.preview, isNull);
   });
+
+  // Harm: a slow machine's stop answers into the next dialog, and the person reads another machine as stopped.
+  test("a stop that answers after its dialog was put away is not the next dialog's", () async {
+    final slow = _Slow();
+    final stop = EmergencyStop();
+    addTearDown(stop.dispose);
+    final stopping = stop.stopEverything(slow);
+    stop.letItBe();
+    await stop.consider(FakeBackend(const <Task>[]));
+    final ownPreview = stop.preview;
+    expect(ownPreview, isNotNull);
+    slow.answer.complete();
+    await stopping;
+    expect(stop.done, isNull);
+    expect(stop.preview, same(ownPreview));
+    expect(stop.canStop, isTrue);
+  });
+
+  // Harm: a stop put away answers anyway, and the closed dialog's model says something was stopped.
+  test('a stop that answers after its dialog was put away leaves nothing on screen', () async {
+    final slow = _Slow();
+    final stop = EmergencyStop();
+    addTearDown(stop.dispose);
+    final stopping = stop.stopEverything(slow);
+    stop.letItBe();
+    slow.answer.complete();
+    await stopping;
+    expect(stop.done, isNull);
+    expect(stop.open, isFalse);
+  });
+
+  // Harm: an older stop's late answer hides the newer stop's lost contact, and the person reads it as done.
+  test("a stop that answers after a newer stop lost contact keeps the newer stop's state", () async {
+    final slow = _Slow();
+    final stop = EmergencyStop();
+    addTearDown(stop.dispose);
+    final first = stop.stopEverything(slow);
+    await stop.stopEverything(_Told(stopFailure: const VarlinkDisconnected('the tunnel went away')));
+    final lost = stop.problem;
+    expect(lost, contains('Lost contact'));
+    slow.answer.complete();
+    await first;
+    expect(stop.problem, lost);
+    expect(stop.done, isNull);
+    expect(stop.canStop, isTrue);
+  });
 }
 
 /// A machine whose preview fails with lost contact only when told to.
