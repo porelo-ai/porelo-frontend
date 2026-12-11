@@ -28,7 +28,12 @@ Future<void> workOfTheStubAgentWaitsForInputOnTheTestMachine(WidgetTester tester
           read: namesListedAsJson,
         );
       }
-      removeAfterwards(remove: removingTheWork(container, project), leftOver: listingTheWork, names: <String>[project]);
+      removeAfterwards(
+        remove: removingTheWork(container, project),
+        leftOver: listingTheWork,
+        names: <String>[project],
+        read: workListed,
+      );
       await onTheTestMachine('''
 set -eu
 PATH="\$HOME/.local/bin:\$PATH"

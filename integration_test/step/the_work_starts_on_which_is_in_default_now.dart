@@ -12,6 +12,6 @@ Future<void> theWorkStartsOnWhichIsInDefaultNow(WidgetTester tester, String name
       .where((each) => each.id == 'start-repository')
       .single;
   expect(field.value, name);
-  final listed = await onTheTestMachine(r'PATH="$HOME/.local/bin:$PATH"; porelo project default list 2>&1 || true');
-  expect(listed, contains(name), reason: listed);
+  final listed = await onTheTestMachine(r'PATH="$HOME/.local/bin:$PATH"; porelo project default list --json');
+  expect(defaultListed(listed), contains(name), reason: listed);
 }

@@ -20,10 +20,12 @@ Future<void> theTestMachineHasATaskWithAMessageHeldForSaying(
   removeAfterwards(
     remove: removingTheWork(containerOf(name, name), name),
     leftOver: listingTheWork,
+    read: workListed,
     names: <String>[containerOf(name, name)],
   );
   theHeldMessage = await onTheTestMachine('''
 $unpackPorelo
+$readingPoreloJson
 set -eu
 PATH="\$HOME/.local/bin:\$PATH"
 repo="\$HOME/$name"
@@ -59,17 +61,18 @@ fi
 # The task is started only for its mailbox, which does not depend on an agent. With none installed,
 # as on a machine the lease made, it starts with none; with several, as on the VM, start asks for
 # one, and any does: it is never run, the task gets a shell and needs no credential.
-# "no agents installed" is the line porelo prints when there is none.
-if porelo agents | head -1 | grep -q '^no agents installed'; then
+agents=\$(porelo agents --json | porelo_listed agents name)
+if [ -z "\$agents" ]; then
   porelo task start -p "$name" -r backend --attach shell --no-gate --detach "$name" >/dev/null
 else
-  agent=\$(porelo agents | awk '\$1 == "NAME" {table = 1; next} table && NF {print \$1; exit}')
+  agent=\$(head -n 1 <<<"\$agents")
   porelo task start -p "$name" -r backend --agent "\$agent" --attach shell --no-gate --detach "$name" >/dev/null
 fi
 porelo talk hold "\$task" "$peer" >/dev/null
 printf '%s' '$text' | porelo talk say "\$task" "$peer" >/dev/null
 passed=\$(porelo talk pass "\$task" 2>&1 || true)
-held=\$(porelo talk held "\$task" | awk '\$2 == "held" {print \$1; exit}')
+helds=\$(porelo talk held "\$task" --json | porelo_listed - message standing held)
+held=\$(head -n 1 <<<"\$helds")
 # What the pass said, when nothing came of it: a machine without the message filter holds nothing.
 case "\$held" in *.json) echo "\$held" ;; *) printf 'nothing held; the pass said:\n%s\n' "\$passed" ;; esac
 ''');

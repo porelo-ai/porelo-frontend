@@ -13,6 +13,6 @@ porelo project remove $refusedProject >/dev/null
 ${removingTheProjectFiles(refusedProject)}
 rm -f "\${XDG_DATA_HOME:-\$HOME/.local/share}/porelo/destinations/e2e-api.yaml"
 ''');
-  final left = await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"; porelo task list');
-  expect(left, isNot(contains(containerOf(refusedProject, 'auth'))));
+  final left = await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"; $listingTheTasksAndProjects');
+  expect(tasksAndProjectsListed(left), isNot(contains(containerOf(refusedProject, 'auth'))), reason: left);
 }

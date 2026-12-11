@@ -21,11 +21,11 @@ PATH="\$HOME/.local/bin:\$PATH"
 set -e
 ${stoppingAndRemoving(containersOf(name, 'write'))}porelo project remove $name >/dev/null
 ${removingTheProjectFiles(name)}
-porelo task list
-porelo project list
+$listingTheTasksAndProjects
 ''');
+  final listed = tasksAndProjectsListed(left);
   for (final container in containersOf(name, 'write')) {
-    expect(left, isNot(contains(container)));
+    expect(listed, isNot(contains(container)), reason: left);
   }
-  expect(left, isNot(contains(RegExp('\\b${RegExp.escape(name)}\\b'))), reason: '$name is still listed');
+  expect(listed, isNot(contains(name)), reason: '$name is still listed: $left');
 }

@@ -11,7 +11,7 @@ Future<void> theWatchNamesTheClearanceQuestionOfTheWork(WidgetTester tester) => 
   '13 the watch names the waiting clearance question of the work above its table',
   () async {
     final beside = Played.beside ?? fail('no terminal on the machine was opened');
-    final row = await theListedRow() ?? fail('porelo task list prints no row of ${Played.project}');
+    final row = await theListedRow() ?? fail('porelo task list --json lists no row of ${Played.project}');
     final names = {row.name, ?Played.container};
     bool hinted() {
       final lines = beside.lines;

@@ -11,7 +11,7 @@ PATH="\$HOME/.local/bin:\$PATH"
 porelo vault remove $entry >/dev/null
 pkill -f "stand_in_authorization.py $standInPort" || true
 rm -f "\$HOME/stand_in_authorization.py"
-porelo vault list
+porelo vault list --json
 ''');
-  expect(left, isNot(contains(entry)));
+  expect(namesListedAsJson(left), isNot(contains(entry)), reason: left);
 }

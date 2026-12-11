@@ -15,13 +15,16 @@ umask 077
 f="$HOME/.config/porelo-walk/vault-passphrase"
 mkdir -p "$(dirname "$f")"
 [ -f "$f" ] || head -c 32 /dev/urandom | base64 -w0 > "$f"
-# Asked, never read off an exit code: 'vault unlock' answers 0 on an account with no vault at all.
-if porelo vault list 2>&1 | grep -q '^no vault at'; then
-  porelo vault init --passphrase-command="cat $f" >/dev/null
-fi
+# Asked of 'vault status', never read off unlock's exit code: 'vault unlock' answers 0 on an account with no vault
+# at all. Its exit code says it: 0 open, 3 shut, 4 no vault; any other is a fault and fails here.
+s=0; porelo vault status >/dev/null 2>&1 || s=$?
+case $s in
+0 | 3) ;;
+4) porelo vault init --passphrase-command="cat $f" >/dev/null ;;
+*) echo "porelo vault status answered $s, which is neither open, shut nor no vault" >&2; exit 1 ;;
+esac
 porelo vault unlock --for=15m --passphrase-command="cat $f" >/dev/null
-if porelo vault list 2>&1 | grep -q '^no vault at'; then
-  echo "there is still no vault after making one" >&2; exit 1
-fi
+s=0; porelo vault status >/dev/null 2>&1 || s=$?
+[ "$s" = 0 ] || { echo "the vault is not open after opening it: porelo vault status answered $s" >&2; exit 1; }
 ''');
 }

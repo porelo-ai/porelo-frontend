@@ -116,24 +116,98 @@ const listingTheCredentials = 'porelo credentials list --json; echo; echo ---; p
 /// The names porelo's JSON listings in [printed] give, the listings parted by a line `---`. Anything but an array of
 /// objects that each carry a string `name` fails the step, naming what was printed: a listing that cannot be read
 /// never reads as one that lists nothing.
-List<String> namesListedAsJson(String printed) {
-  final names = <String>[];
-  for (final part in printed.split(RegExp(r'^---$', multiLine: true))) {
-    final Object? listing;
-    try {
-      listing = jsonDecode(part);
-    } on FormatException catch (error) {
-      throw StateError('porelo printed no JSON listing (${error.message}): $printed');
+List<String> namesListedAsJson(String printed) => <String>[
+  for (final part in _parts(printed))
+    for (final entry in listedAsJson(part, const <String>['name'])) textOf(entry, 'name'),
+];
+
+/// The entries of one porelo JSON listing, [printed]: a top-level array, or with [under] the array the printed object
+/// holds under that name. Each entry is an object carrying every one of [fields]. Anything else (text, an object where
+/// an array was asked for, an entry lacking a field) fails the step, naming what was printed: a listing whose format
+/// changed never reads as one that lists nothing.
+List<Map<String, Object?>> listedAsJson(String printed, List<String> fields, {String? under}) {
+  final read = _decoded(printed);
+  final Object? listing;
+  if (under == null) {
+    listing = read;
+  } else {
+    if (read is! Map || !read.containsKey(under)) {
+      throw StateError('porelo printed no JSON object with "$under": $printed');
     }
-    if (listing is! List) throw StateError('porelo printed no JSON array: $printed');
-    for (final entry in listing) {
-      final name = entry is Map ? entry['name'] : null;
-      if (name is! String) throw StateError('porelo listed an entry without its name: $entry');
-      names.add(name);
-    }
+    listing = read[under];
   }
-  return names;
+  if (listing is! List) {
+    throw StateError('porelo printed no JSON array${under == null ? '' : ' under "$under"'}: $printed');
+  }
+  return <Map<String, Object?>>[for (final entry in listing) _carrying(entry, fields, 'listed an entry')];
 }
+
+/// The one JSON object porelo answered in [printed], carrying every one of [fields]; anything else fails the step,
+/// naming what was printed, as [listedAsJson] does.
+Map<String, Object?> answeredAsJson(String printed, List<String> fields) =>
+    _carrying(_decoded(printed), fields, 'answered');
+
+Object? _decoded(String printed) {
+  try {
+    return jsonDecode(printed);
+  } on FormatException catch (error) {
+    throw StateError('porelo printed no JSON (${error.message}): $printed');
+  }
+}
+
+Map<String, Object?> _carrying(Object? read, List<String> fields, String what) {
+  if (read is! Map<String, Object?>) throw StateError('porelo $what that is no JSON object: $read');
+  for (final field in fields) {
+    if (!read.containsKey(field)) throw StateError('porelo $what without its "$field": $read');
+  }
+  return read;
+}
+
+/// The names of the repositories of the project 'default' that `porelo project default list --json` printed in
+/// [printed], in the order it holds them.
+List<String> defaultListed(String printed) => <String>[
+  for (final entry in listedAsJson(printed, const <String>['name', 'upstream', 'usable'])) textOf(entry, 'name'),
+];
+
+/// The text [entry] of a porelo JSON listing gives under [field]; anything but text there fails the step.
+String textOf(Map<String, Object?> entry, String field) => switch (entry[field]) {
+  final String text => text,
+  final other => throw StateError('porelo listed "$field" as $other, not as text: $entry'),
+};
+
+/// The parts of [printed], parted by a line `---`.
+List<String> _parts(String printed) => printed.split(RegExp(r'^---$', multiLine: true));
+
+/// A shell function for a script on the test machine: `porelo_listed UNDER FIELD [WHERE VALUE]` reads a porelo JSON
+/// listing on standard input, the top-level array where UNDER is `-`, otherwise the array the object holds under
+/// UNDER, and prints each entry's FIELD on a line of its own, only of the entries whose WHERE is VALUE where those are
+/// given. Anything else (text, another shape, an entry lacking a field) exits non-zero naming what was printed, as
+/// [listedAsJson] fails a step.
+const readingPoreloJson = r'''
+porelo_listed() {
+  python3 -I -c '
+import json, sys
+under, field, where = sys.argv[1], sys.argv[2], sys.argv[3:5]
+printed = sys.stdin.read()
+try:
+    listing = json.loads(printed)
+except ValueError:
+    sys.exit("porelo printed no JSON listing: " + printed)
+if under != "-":
+    if not isinstance(listing, dict) or under not in listing:
+        sys.exit("porelo printed no JSON object with \"" + under + "\": " + printed)
+    listing = listing[under]
+if not isinstance(listing, list):
+    sys.exit("porelo printed no JSON array: " + printed)
+for entry in listing:
+    for each in [field] + where[:1]:
+        if not isinstance(entry, dict) or not isinstance(entry.get(each), str):
+            sys.exit("porelo listed an entry without its \"" + each + "\": " + json.dumps(entry))
+    if not where or entry[where[0]] == where[1]:
+        print(entry[field])
+' "$@"
+}
+''';
 
 /// The container Porelo makes for a new task [task] of [project]: `porelo_<task>` in project `porelo`, otherwise
 /// `porelo-<project>_<task>`. The test projects set no short spelling.
@@ -178,5 +252,44 @@ YAML
 String removingTheProjectFiles(String name) =>
     'rm -rf "\${XDG_CONFIG_HOME:-\$HOME/.config}/porelo/projects/$name" "\$HOME/$name-backend.git"';
 
-/// What [removeAfterwards] reads to say what is left of work: every task and every project.
-const listingTheWork = 'porelo task list 2>/dev/null; porelo project list 2>/dev/null; ls "\$HOME"';
+/// Every task and every project the machine lists, as porelo's JSON, the two listings parted by a line `---`.
+const listingTheTasksAndProjects = 'porelo task list --json; echo; echo ---; porelo project list --json';
+
+/// The names [listingTheTasksAndProjects] printed in [printed]: each task's container and project, each container porelo
+/// finds but lists as no task (`unrecognized`), and each project.
+List<String> tasksAndProjectsListed(String printed) {
+  final parts = _parts(printed);
+  if (parts.length != 2) throw StateError('porelo listed no tasks and projects: $printed');
+  return _tasksAndProjects(parts[0], parts[1]);
+}
+
+List<String> _tasksAndProjects(String tasks, String projects) => <String>[
+  for (final task in listedAsJson(tasks, const <String>['name', 'project'], under: 'tasks')) ...<String>[
+    textOf(task, 'name'),
+    textOf(task, 'project'),
+  ],
+  ...switch (answeredAsJson(tasks, const <String>['unrecognized'])['unrecognized']) {
+    final List<Object?> names when names.every((each) => each is String) => names.cast<String>(),
+    final other => throw StateError('porelo listed "unrecognized" as $other, not as names: $tasks'),
+  },
+  for (final project in listedAsJson(projects, const <String>['project'], under: 'projects'))
+    textOf(project, 'project'),
+];
+
+/// What [removeAfterwards] reads to say what is left of work: every task and every project, then the home folder.
+/// A caller may print lines of its own after it.
+const listingTheWork = '$listingTheTasksAndProjects; echo; echo ---; ls -1 "\$HOME"';
+
+/// The names [listingTheWork] printed in [printed]: those of [tasksAndProjectsListed], then each line after, a
+/// project's bare repository `<project>-backend.git` in the home folder read as that project too.
+List<String> workListed(String printed) {
+  final parts = _parts(printed);
+  if (parts.length != 3) throw StateError('the work was not listed in three parts: $printed');
+  return <String>[
+    ..._tasksAndProjects(parts[0], parts[1]),
+    for (final line in parts[2].split('\n').map((each) => each.trim()).where((each) => each.isNotEmpty)) ...<String>[
+      line,
+      if (line.endsWith('-backend.git')) line.substring(0, line.length - '-backend.git'.length),
+    ],
+  ];
+}

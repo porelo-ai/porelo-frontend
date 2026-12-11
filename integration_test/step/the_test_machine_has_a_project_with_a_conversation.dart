@@ -19,9 +19,11 @@ Future<void> theTestMachineHasAProjectWithAConversation(WidgetTester tester, Str
   removeAfterwards(
     remove: '${stoppingAndRemoving(containersOf(name, 'write'))}${removingTheWork(containerOf(name, 'write'), name)}',
     leftOver: listingTheWork,
+    read: workListed,
     names: containersOf(name, 'write'),
   );
   await onTheTestMachine('''
+$readingPoreloJson
 set -eu
 PATH="\$HOME/.local/bin:\$PATH"
 ${stoppingAndRemoving(containersOf(name, 'write'), force: false)}porelo project remove $name >/dev/null 2>&1 || true
@@ -34,7 +36,8 @@ mail:
     matrix: {}
   peers:
     person: { address: "matrix:", trust: external }''')}
-agent=\$(porelo agents | awk '\$1 == "NAME" {table = 1; next} table && NF {print \$1; exit}')
+agents=\$(porelo agents --json | porelo_listed agents name)
+agent=\$(head -n 1 <<<"\$agents")
 porelo task start -p $name -r backend \${agent:+--agent "\$agent"} --attach shell --no-gate --detach write >/dev/null
 ''');
 }

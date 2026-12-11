@@ -15,6 +15,7 @@ Future<void> workOnTheTestMachineWasStartedWithoutAGrantOf(WidgetTester tester, 
   removeAfterwards(
     remove: '${removingTheWork(containerOf(refusedProject, 'auth'), refusedProject)}rm -f "$destination"',
     leftOver: '$listingTheWork; [ -e "$destination" ] && echo LEFT:e2e-api; true',
+    read: workListed,
     names: <String>[containerOf(refusedProject, 'auth'), 'LEFT:e2e-api'],
   );
   // A destination for the entry, then a shell given it: it starts with a warning, since nobody has
@@ -23,13 +24,16 @@ Future<void> workOnTheTestMachineWasStartedWithoutAGrantOf(WidgetTester tester, 
   final client = await PoreloClient.connect(Backend(socketPath: Machine.endpointFor(E2e.name), label: E2e.name));
   await client.writeDestination(name: 'e2e-api', upstream: 'https://api.example.com/v1', authPrefix: 'Bearer ');
   await onTheTestMachine('''
+$readingPoreloJson
+set -e
 PATH="\$HOME/.local/bin:\$PATH"
 name=$refusedProject; repo="\$HOME/\$name"
 porelo project remove \$name >/dev/null 2>&1 || true
 ${removingTheProjectFiles(refusedProject)}
 git init -q --bare -b main "\$repo-backend.git"
 ${writingTheProjectFile(refusedProject, projectFile(refusedProject, backend: '\$repo-backend.git'))}
-agent=\$(porelo agents | awk '\$1 == "NAME" {table = 1; next} table && NF {print \$1; exit}')
+agents=\$(porelo agents --json | porelo_listed agents name)
+agent=\$(head -n 1 <<<"\$agents")
 porelo task start -p \$name -r backend \${agent:+--agent "\$agent"} --attach shell \\
   --credential $entry=e2e-api --no-gate --detach auth >/dev/null
 ''');

@@ -13,12 +13,11 @@ Future<void> theWorkOfTheStubAgentAndItsProjectAreRemovedAgain(WidgetTester test
       final left = await onTheTestMachine('''
 PATH="\$HOME/.local/bin:\$PATH"
 ${removingTheWork(container, Played.project)}
-porelo task list
-porelo project list
+$listingTheTasksAndProjects
 ''');
       expect(
-        left,
-        isNot(contains(RegExp('\\b${RegExp.escape(Played.project)}\\b'))),
-        reason: '${Played.project} is still listed',
+        tasksAndProjectsListed(left),
+        isNot(contains(Played.project)),
+        reason: '${Played.project} is still listed: $left',
       );
     });

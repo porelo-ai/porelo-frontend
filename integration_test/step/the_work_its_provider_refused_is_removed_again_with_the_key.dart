@@ -13,7 +13,8 @@ porelo project remove $refusedByItsProvider >/dev/null
 ${removingTheProjectFiles(refusedByItsProvider)}
 porelo vault remove --without-revoking $entry >/dev/null
 ''');
-  final left = await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"; porelo task list; porelo vault list');
-  expect(left, isNot(contains(refusedTask)));
-  expect(left, isNot(contains(RegExp('^$entry ', multiLine: true))), reason: 'the vault still holds $entry');
+  final left = await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"; $listingTheTasksAndProjects');
+  expect(tasksAndProjectsListed(left), isNot(contains(refusedTask)), reason: left);
+  final held = await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"; porelo vault list --json');
+  expect(namesListedAsJson(held), isNot(contains(entry)), reason: 'the vault still holds $entry: $held');
 }

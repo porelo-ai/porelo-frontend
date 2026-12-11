@@ -14,10 +14,9 @@ Future<void> iForwardItToTheTasksOwnBranchOnTheHostsForge(WidgetTester tester) =
   final listed = (await theProjectsTasksOnTheHost()).where((t) => t['name'] == Rehearsal.waitingTask).firstOrNull;
   final own = listed?['task'] as String? ?? '';
   final short = own.isNotEmpty ? own : withoutContainerPrefix(Rehearsal.waitingTask!);
-  final named = await onTheTestMachine(
-    'porelo task status "$short" 2>&1 | awk \'\$1 == "forge" { print \$2 }\' || true',
-  );
-  final branch = named.trim().isEmpty ? 'porelo/$short' : named.trim();
+  final status = await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"; porelo task status "$short" --json');
+  final named = textOf(answeredAsJson(status, const <String>['forgeBranch']), 'forgeBranch');
+  final branch = named.isEmpty ? 'porelo/$short' : named;
   Rehearsal.forwardedBranch = branch;
   final forward = find.ancestor(of: find.textContaining('Forward it'), matching: find.byType(FilledButton));
   await pumpUntil(tester, () => forward.evaluate().isNotEmpty, what: 'the gate to offer forwarding');

@@ -51,11 +51,18 @@ mv "$t" "$p"
 /// version order, so snapshot.1000 comes after snapshot.999. A snapshot uses snapshots throughout, and the folder
 /// keeps the newest 20 versions only, so no version is named here. It is refused, each time in its own words, where
 /// the listing names no version or no snapshot, where the version's porelo-agent-stub.sha256 holds no SHA-256, and
-/// where the binary does not match it; one line on standard error names the version and digest taken.
-const installingTheNewestStub = r'''
+/// where the binary does not match it; one line on standard error names the version and digest taken. Whether the
+/// account has it is read from `porelo agents --json`: a listing that does not read fails the script.
+const installingTheNewestStub =
+    readingPoreloJson +
+    r'''
 set -eu
 PATH="$HOME/.local/bin:$PATH"
-has() { porelo agents | awk 'NR > 1 {print $1}' | grep -qx stub; }
+has() {
+  local agents
+  agents=$(porelo agents --json | porelo_listed agents name) || { echo "stub agent: porelo agents --json did not read" >&2; exit 1; }
+  grep -qx stub <<<"$agents"
+}
 if ! has; then
   refuse() { echo "stub agent: $*" >&2; exit 1; }
   fetch() { curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 --max-time 300 "$@"; }

@@ -28,6 +28,7 @@ Future<void> workOnTheTestMachineWasStartedWithAKeyItsProviderRefuses(WidgetTest
   removeAfterwards(
     remove: removingTheWork(refusedTask, refusedByItsProvider),
     leftOver: listingTheWork,
+    read: workListed,
     names: <String>[refusedTask],
   );
   await onTheTestMachine('''

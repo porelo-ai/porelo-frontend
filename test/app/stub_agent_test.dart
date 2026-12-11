@@ -49,10 +49,10 @@ if [ -n "\$out" ]; then cp -- "${serve.path}/\$path" "\$out"; else cat -- "${ser
     final porelo = File('${bin.path}/porelo')
       ..writeAsStringSync(r'''
 #!/usr/bin/env bash
-[ "$1" = agents ] || exit 2
-echo 'NAME   EXECUTABLE'
-echo 'codex  /usr/bin/codex'
-if [ -x "$HOME/.local/share/porelo/adapters/stub/adapter" ]; then echo 'stub   stub'; fi
+[ "$1 $2" = 'agents --json' ] || exit 2
+stub=
+if [ -x "$HOME/.local/share/porelo/adapters/stub/adapter" ]; then stub=', {"name": "stub", "found_by": "stub", "flow": ""}'; fi
+echo '{"vault": "none", "agents": [{"name": "codex", "found_by": "/usr/bin/codex", "flow": ""}'"$stub"']}'
 ''');
     Process.runSync('chmod', <String>['755', curl.path, porelo.path]);
   });

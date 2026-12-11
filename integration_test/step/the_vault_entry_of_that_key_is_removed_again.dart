@@ -8,6 +8,6 @@ Future<void> theVaultEntryOfThatKeyIsRemovedAgain(WidgetTester tester) async {
   final entry = theVaultEntry;
   expect(entry, isNotNull, reason: 'no vault entry was recorded');
   await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"; porelo vault remove $entry >/dev/null');
-  final left = await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"; porelo vault list');
-  expect(left, isNot(contains(entry)));
+  final left = await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"; porelo vault list --json');
+  expect(namesListedAsJson(left), isNot(contains(entry)), reason: left);
 }

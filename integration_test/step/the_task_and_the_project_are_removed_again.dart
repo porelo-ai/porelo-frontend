@@ -12,7 +12,8 @@ porelo task remove --force "$task" >/dev/null
 porelo project remove "$project" >/dev/null
 ${removingTheProjectFiles(project)}
 ''');
-  final left = await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"; porelo task list; porelo project list');
-  expect(left, isNot(contains(task)));
-  expect(left, isNot(contains(RegExp('\\b${RegExp.escape(project)}\\b'))), reason: '$project is still listed');
+  final left = await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"; $listingTheTasksAndProjects');
+  final listed = tasksAndProjectsListed(left);
+  expect(listed, isNot(contains(task)), reason: left);
+  expect(listed, isNot(contains(project)), reason: '$project is still listed: $left');
 }

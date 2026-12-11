@@ -11,6 +11,7 @@ import 'package:xterm/xterm.dart';
 import 'e2e.dart';
 import 'idea_walk.dart';
 import 'rehearsal.dart';
+import 'remote.dart';
 
 /// What the steps of a played story share: the work they started, its terminal in the window and the terminal on the
 /// machine beside it. A story is played by `tool/play_story.sh` on the test machine itself.
@@ -157,22 +158,24 @@ Future<List<String>> theSessionOfTheWork() async =>
         .map((each) => each.trimRight())
         .toList();
 
-/// The work's row in `porelo task list` as the machine prints it now: its name and its state, or null where it lists
-/// none. The columns are read from the heading, so a wider one moves nothing here.
+/// The work's row in `porelo task list --json` as the machine lists it now: its container and its state as the
+/// printed list shows it, or null where it lists none. A listing whose format changed fails the step, naming the field.
 Future<({String name, String state})?> theListedRow() async {
-  final lines = (await inTheAccount('porelo task list')).split('\n');
-  final heading = lines.where((each) => each.startsWith('NAME ')).firstOrNull;
-  if (heading == null) return null;
-  final project = heading.indexOf('PROJECT'), kind = heading.indexOf('CLASS');
-  final state = heading.indexOf('STATE'), age = heading.indexOf('AGE');
-  String cut(String line, int from, int to) =>
-      line.length <= from ? '' : line.substring(from, to < line.length ? to : line.length).trim();
-  for (final line in lines.skip(lines.indexOf(heading) + 1)) {
-    if (cut(line, project, kind) == Played.project) {
-      return (name: cut(line, 0, project), state: cut(line, state, age));
+  final printed = await inTheAccount('porelo task list --json');
+  for (final task in listedAsJson(printed, const <String>['name', 'project', 'state'], under: 'tasks')) {
+    if (textOf(task, 'project') == Played.project) {
+      return (name: textOf(task, 'name'), state: printedState(textOf(task, 'state')));
     }
   }
   return null;
+}
+
+/// The container's state [state] as `porelo task list` prints it in its STATE column: an exit up to its code,
+/// `Exited (143)`, otherwise the first word, and past 18 characters cut to 17 and an ellipsis.
+String printedState(String state) {
+  final code = state.startsWith('Exited (') ? state.indexOf(')') : -1;
+  final shortened = code > 0 ? state.substring(0, code + 1) : state.trim().split(' ').first;
+  return shortened.length <= 18 ? shortened : '${shortened.substring(0, 17)}…';
 }
 
 /// The first word of a state as porelo words it, without the age it may carry: `Up`, `Exited`, `done`.
@@ -202,7 +205,7 @@ Future<({String name, String state})> untilTheWatchShowsTheRow(
     if (DateTime.now().isAfter(by)) {
       fail(
         'asked for the row porelo task list prints for ${Played.project} on the watch within ${within.inSeconds}s; '
-        'porelo task list printed ${row == null ? 'no such row' : '${row.name} ${row.state}'}, the watch showed: '
+        'porelo task list --json listed ${row == null ? 'no such row' : '${row.name} ${row.state}'}, the watch showed: '
         '${shown.where((each) => each.isNotEmpty).join(' / ')}',
       );
     }

@@ -12,18 +12,18 @@ Future<void> theMachineKeepsTheTokenOfItselfAndRemovingItNamesWhereItIsEnded(Wid
 PATH="\$HOME/.local/bin:\$PATH"
 porelo vault remove $entry 2>&1 || true
 echo "--- listed"
-porelo vault list
+porelo vault list --json
 echo "--- forgotten"
 porelo vault remove --without-revoking $entry 2>&1
 pkill -f "stand_in_authorization.py $standInPort" || true
 rm -f "\$HOME/stand_in_authorization.py"
 echo "--- left"
-porelo vault list
+porelo vault list --json
 ''');
-  final kept = said.substring(said.indexOf('--- listed'), said.indexOf('--- forgotten'));
-  final left = said.substring(said.indexOf('--- left'));
-  expect(kept, contains(entry), reason: said);
-  expect(left, isNot(contains(entry)), reason: said);
+  final kept = said.substring(said.indexOf('--- listed') + '--- listed'.length, said.indexOf('--- forgotten'));
+  final left = said.substring(said.indexOf('--- left') + '--- left'.length);
+  expect(namesListedAsJson(kept), contains(entry), reason: said);
+  expect(namesListedAsJson(left), isNot(contains(entry)), reason: said);
   // ignore: avoid_print
   print('remove said: ${said.substring(0, said.indexOf('--- listed')).trim()}');
 }
