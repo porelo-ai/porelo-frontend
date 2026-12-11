@@ -97,7 +97,20 @@ class EmergencyStop extends ChangeNotifier {
       1 => 'Stopped the one that was running.',
       final many => 'Stopped the $many that were running.',
     };
-    return '$work Nothing was removed. ${holdWords(result)}';
+    final survivors = switch (result.allSurviving.length) {
+      0 when !result.survivingSaid => ' The machine did not say whether any helper outlived the stop.',
+      0 => '',
+      1 => ' 1 helper outlived the stop and has to be killed on the machine by hand.',
+      final many => ' $many helpers outlived the stop and have to be killed on the machine by hand.',
+    };
+    return '$work Nothing was removed. ${holdWords(result)}$survivors';
+  }
+
+  /// Whether the stop answered, said which helpers outlived it, and none did; never true of a preview, which attempted
+  /// nothing, nor of an answer that names no survivors at all.
+  bool get stoppedAll {
+    final result = done;
+    return result != null && !result.previewed && result.survivingSaid && result.allSurviving.isEmpty;
   }
 
   /// What the stop's hold keeps back, as [result] said it; a preview says what the stop would hold.

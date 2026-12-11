@@ -1407,11 +1407,26 @@ class Panicked {
   /// Why the hold could not be written, in the machine's words; null where it was written (on a preview: would be).
   final String? holdFailed;
 
+  /// Whether the machine said which helpers outlived the stop: an answer without the list is not one where none did.
+  final bool survivingSaid;
+
   /// How many pieces of work it reached.
   int get stopped => tasks.length;
 
+  /// Every helper that outlived its stop, as [surviving] and each task's own list name it, each once.
+  ///
+  /// Both are read, since the window cannot see that the machine's whole list holds every task's.
+  List<String> get allSurviving => <String>{...surviving, for (final task in tasks) ...task.surviving}.toList();
+
   /// Constructor taking every field.
-  const Panicked({required this.tasks, required this.surviving, required this.previewed, this.hold, this.holdFailed});
+  const Panicked({
+    required this.tasks,
+    required this.surviving,
+    required this.previewed,
+    this.hold,
+    this.holdFailed,
+    this.survivingSaid = true,
+  });
 
   /// Reads one from a reply.
   factory Panicked.from(Map<String, dynamic> map) {
@@ -1420,6 +1435,7 @@ class Panicked {
     return Panicked(
       tasks: wireList(map, 'tasks').map(PanickedTask.from).toList(),
       surviving: wireStrings(map, 'surviving'),
+      survivingSaid: map['surviving'] is List,
       previewed: map['previewed'] == true,
       // Only an emergency stop's hold is this stop's: another kind here is the machine's mistake, never shown as it.
       hold: hold != null && hold.isEmergency ? hold : null,

@@ -83,7 +83,16 @@ class EmergencyStopDialog extends StatelessWidget {
       final preview = stopping.preview;
 
       return AlertDialog(
-        title: Text(done == null ? 'Stop everything?' : 'Everything is stopped'),
+        title: Text(
+          done == null
+              ? 'Stop everything?'
+              : stopping.stoppedAll
+              ? 'Everything is stopped'
+              : done.allSurviving.isNotEmpty
+              ? 'Stopped, but some helpers still run'
+              // The machine did not say which helpers outlived the stop: neither all stopped nor some left.
+              : 'Stopped',
+        ),
         content: SizedBox(
           width: Sizes.emergencyStopDialog,
           child: DialogScroll(
@@ -142,7 +151,7 @@ class EmergencyStopDialog extends StatelessWidget {
                         style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
                       ),
                     ),
-                  if (done.surviving.isNotEmpty) ...<Widget>[
+                  if (done.allSurviving.isNotEmpty) ...<Widget>[
                     const SizedBox(height: Space.wide),
                     Text('Still running, and not stopped by this', style: Theme.of(context).textTheme.labelLarge),
                     const SizedBox(height: Space.tight),
@@ -150,7 +159,7 @@ class EmergencyStopDialog extends StatelessWidget {
                       'These outlived their stop. Nothing here can end them; they have to be '
                       'killed on the machine by hand.',
                     ),
-                    for (final helper in done.surviving)
+                    for (final helper in done.allSurviving)
                       Padding(
                         padding: const EdgeInsets.only(left: Space.small, top: Space.tight),
                         child: Text(

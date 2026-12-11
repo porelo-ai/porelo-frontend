@@ -158,6 +158,110 @@ void main() {
     expect(stop.howToRecover.join(' '), contains('start again from its row and attend'));
   });
 
+  // Harm: a machine whose helpers outlived the stop is read as fully stopped.
+  test('a stop that left helpers running says how many and that they are killed by hand', () async {
+    final machine = FakeBackend(const <Task>[])
+      ..nextPanic = const Panicked(
+        tasks: <PanickedTask>[],
+        surviving: <String>['porelo-x-proxy', 'porelo-y-proxy'],
+        previewed: false,
+      );
+    final stop = EmergencyStop();
+    addTearDown(stop.dispose);
+    await stop.stopEverything(machine);
+    expect(stop.stoppedAll, isFalse);
+    expect(stop.words, contains('2 helpers outlived the stop and have to be killed on the machine by hand.'));
+  });
+
+  // Harm: one surviving helper is spoken of as many, or the sentence reads wrong to the person ending it.
+  test('a stop that left one helper running names it as one', () async {
+    final machine = FakeBackend(const <Task>[])
+      ..nextPanic = const Panicked(tasks: <PanickedTask>[], surviving: <String>['porelo-x-proxy'], previewed: false);
+    final stop = EmergencyStop();
+    addTearDown(stop.dispose);
+    await stop.stopEverything(machine);
+    expect(stop.words, contains('1 helper outlived the stop and has to be killed on the machine by hand.'));
+  });
+
+  // Harm: a helper the machine names only under its task is left out, and the stop reads as clean.
+  test('a helper named only under its task counts as one that outlived the stop', () async {
+    final stop = EmergencyStop();
+    addTearDown(stop.dispose);
+    await stop.stopEverything(
+      _Answers({
+        'tasks': [
+          {
+            'name': 'porelo-a',
+            'helpers': 2,
+            'surviving': ['porelo-a-proxy'],
+          },
+        ],
+        'surviving': <String>[],
+        'previewed': false,
+      }),
+    );
+    expect(stop.stoppedAll, isFalse);
+    expect(stop.done!.allSurviving, ['porelo-a-proxy']);
+    expect(stop.words, contains('1 helper outlived the stop'));
+  });
+
+  // Harm: a helper named both under its task and in the whole list is counted twice.
+  test('a helper named under its task and in the whole list is counted once', () async {
+    final stop = EmergencyStop();
+    addTearDown(stop.dispose);
+    await stop.stopEverything(
+      _Answers({
+        'tasks': [
+          {
+            'name': 'porelo-a',
+            'helpers': 2,
+            'surviving': ['porelo-a-proxy'],
+          },
+        ],
+        'surviving': ['porelo-a-proxy'],
+        'previewed': false,
+      }),
+    );
+    expect(stop.done!.allSurviving, ['porelo-a-proxy']);
+    expect(stop.words, contains('1 helper outlived the stop'));
+  });
+
+  // Harm: a machine that does not say whether helpers outlived the stop is read as one where none did.
+  test('a stop whose answer names no survivors at all is never said to have stopped all', () async {
+    final stop = EmergencyStop();
+    addTearDown(stop.dispose);
+    await stop.stopEverything(_Answers({'tasks': <Object>[], 'previewed': false}));
+    expect(stop.stoppedAll, isFalse);
+    expect(stop.words, contains('did not say whether any helper outlived the stop'));
+    expect(stop.words, isNot(contains('helpers outlived the stop and')));
+  });
+
+  // Harm: a machine that answered the stop as a preview, having stopped nothing, is read as fully stopped.
+  test('a stop the machine answered as a preview is never said to have stopped all', () async {
+    final stop = EmergencyStop();
+    addTearDown(stop.dispose);
+    await stop.stopEverything(_Answers({'tasks': <Object>[], 'surviving': <String>[], 'previewed': true}));
+    expect(stop.stoppedAll, isFalse);
+  });
+
+  // Harm: a clean stop is said to have left something running, and the person goes looking for it.
+  test('a stop that left no helper running says nothing of survivors', () async {
+    final stop = EmergencyStop();
+    addTearDown(stop.dispose);
+    await stop.stopEverything(FakeBackend(const <Task>[]));
+    expect(stop.stoppedAll, isTrue);
+    expect(stop.words, isNot(contains('outlived')));
+  });
+
+  // Harm: a preview, which attempted nothing, is read as one where everything stopped cleanly.
+  test('a preview is never said to have stopped all', () async {
+    final stop = EmergencyStop();
+    addTearDown(stop.dispose);
+    await stop.consider(FakeBackend(const <Task>[]));
+    expect(stop.stoppedAll, isFalse);
+    expect(stop.words, isEmpty);
+  });
+
   // Harm: a stop whose hold failed is said to hold, and the person relies on it.
   test('a stop whose hold could not be written says work that starts by itself is not held back', () {
     final words = EmergencyStop.holdWords(
@@ -252,6 +356,16 @@ void main() {
     expect(stop.done, isNull);
     expect(stop.canStop, isTrue);
   });
+}
+
+/// A machine whose stop answers exactly [answer], as it came over the wire.
+class _Answers extends FakeBackend {
+  _Answers(this.answer) : super(const <Task>[]);
+
+  final Map<String, dynamic> answer;
+
+  @override
+  Future<Panicked> panic({bool? dryRun}) async => Panicked.from(answer);
 }
 
 /// A machine whose preview fails with lost contact only when told to.

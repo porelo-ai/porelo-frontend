@@ -151,6 +151,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- An emergency stop whose answer names helpers that outlived it, in its whole list or under a task, is titled *Stopped, but some helpers still run*, no longer *Everything is stopped*, and lists each of them once; the stop on every machine says on that machine's line how many helpers outlived it and that they have to be killed on the machine by hand. An answer that does not say which helpers outlived the stop is titled *Stopped* and says so, and one the machine marks as a preview is never titled as everything stopped.
 - An emergency stop's answer that comes after its dialog was put away, or after a newer stop was asked, no longer appears in a later emergency stop dialog, also one opened for another machine, nor replaces the newer stop's lost contact or refusal.
 - A machine whose forward's local socket path is longer than the 107 bytes a unix socket path may have says so, naming the path and its length, and starts no ssh; it no longer says that whether something serves the path could not be told.
 - A building block's panel in *Needs you* is notified once while it stands, no longer again at each start of the window, and not at all for a project whose notifications are turned off; one that grows more urgent is notified once more.
