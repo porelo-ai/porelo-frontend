@@ -231,14 +231,19 @@ class ClearanceApi {
   /// Answers one prompt.
   ///
   /// [Prompt.key] goes back unchanged. A task that is not running has no watcher to tell, and
-  /// that is refused rather than accepted and dropped.
-  Future<bool> decide(Prompt prompt, {required bool allow}) async {
+  /// that is refused rather than accepted and dropped. Answers null when the machine took it, else why it did not:
+  /// the machine's own line, display text and never a code.
+  Future<String?> decide(Prompt prompt, {required bool allow}) async {
     final reply = await _session.call('Decide', {
       'task': prompt.task,
       'key': prompt.key,
       'address': prompt.destination,
       'allow': allow,
     });
-    return reply['ok'] == true;
+    if (reply['ok'] == true) return null;
+    return switch (reply['reason']) {
+      final String reason when reason.trim().isNotEmpty => reason.trim(),
+      _ => 'the machine did not say why',
+    };
   }
 }

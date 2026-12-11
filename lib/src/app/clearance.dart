@@ -33,6 +33,21 @@ class Clearance extends ChangeNotifier {
   /// findable — including one that ran out.
   List<Prompt> get settled => _settled.reversed.toList();
 
+  final Map<String, String> _notTaken = <String, String>{};
+
+  /// Why the machine did not take the answer given to this one, as it said, until the stream settles it.
+  String? notTaken(Prompt prompt) => _notTaken[prompt.identity];
+
+  /// How much of a reason the machine gives is shown.
+  static const _reasonShown = 200;
+
+  /// The machine's own text on one line of a row: whitespace folded, and cut where it runs long.
+  static String _oneLine(String reason) {
+    final said = reason.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (said.isEmpty) return 'the machine did not say why';
+    return said.length <= _reasonShown ? said : '${said.substring(0, _reasonShown - 1)}…';
+  }
+
   /// Whether an answer for this one has been sent and not yet echoed back.
   bool answering(Prompt prompt) => _answering.contains(prompt.identity);
 
@@ -50,6 +65,7 @@ class Clearance extends ChangeNotifier {
   void watch(ControlsReach backend) {
     _listening?.cancel();
     problem = null;
+    _notTaken.clear();
     _listening = backend.prompts().listen(
       _arrived,
       onError: (Object error) {
@@ -66,9 +82,17 @@ class Clearance extends ChangeNotifier {
   /// row that vanished on the press would claim something nobody had confirmed.
   Future<void> decide(ControlsReach backend, Prompt prompt, {required bool allow}) async {
     _answering.add(prompt.identity);
+    _notTaken.remove(prompt.identity);
     _notify();
     try {
-      await backend.decide(prompt, allow: allow);
+      final why = await backend.decide(prompt, allow: allow);
+      // Not taken: nothing will echo it, so the question is open to answer again, with the machine's reason on it;
+      // unless the stream ended the question first, where a reason would wait for the same question asked anew.
+      if (why != null && _asking.containsKey(prompt.identity)) {
+        _answering.remove(prompt.identity);
+        _notTaken[prompt.identity] = _oneLine(why);
+        _notify();
+      }
     } on VarlinkException catch (refusal) {
       _answering.remove(prompt.identity);
       // A task that is not running has no watcher to tell, and that is refused rather than
@@ -114,6 +138,7 @@ class Clearance extends ChangeNotifier {
       // `prefix` is empty — so anything keyed on those would show every destination twice.
       _asking.remove(prompt.identity);
       _answering.remove(prompt.identity);
+      _notTaken.remove(prompt.identity);
       _settled
         ..removeWhere((each) => each.identity == prompt.identity)
         ..add(prompt);

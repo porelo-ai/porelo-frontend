@@ -510,6 +510,107 @@ void main() {
       expect(find.descendant(of: resolved, matching: find.textContaining('is now reachable')), findsWidgets);
       expect(find.byKey(const ValueKey<String>('needs-group decide')), findsNothing);
     });
+
+    // Harm: a question the machine ended because its granted name was withdrawn reads as a refusal nobody made, and
+    // the person believes they or a rule kept it blocked; a verdict this build does not know reads as one too.
+    for (final (verdict, words) in [
+      ('withdrawn', 'its granted name was withdrawn, so nothing was decided'),
+      ('superseded', 'the machine ended the question as superseded'),
+    ]) {
+      testWidgets('a question ended as $verdict says so under Recently resolved, never that it was kept blocked', (
+        tester,
+      ) async {
+        await theApp(tester);
+        await toSection(tester, Section.attention);
+        World.theWorkIs(work, activity: 'WORKING', waiting: 1);
+        final asked = World.blocked('api.example.test:443');
+        World.backend.asking.add(asked);
+        await World.settle(tester);
+        World.backend.asking.add(World.settled(asked, verdict));
+        await World.settle(tester);
+        final resolved = find.byKey(const Key('recently-resolved'));
+        await expandListRows(tester, within: resolved);
+        expect(find.descendant(of: resolved, matching: find.textContaining(words)), findsWidgets);
+        expect(find.descendant(of: resolved, matching: find.textContaining('kept blocked')), findsNothing);
+      });
+    }
+
+    // Harm: an answer the machine did not take reads as taken, and the person waits on a decision nobody applied.
+    testWidgets('an answer the machine did not take shows its reason on the question until the verdict ends it', (
+      tester,
+    ) async {
+      await theApp(tester);
+      await toSection(tester, Section.attention);
+      World.theWorkIs(work, activity: 'WORKING', waiting: 1);
+      final asked = World.blocked('api.example.test:443');
+      World.backend.asking.add(asked);
+      await World.settle(tester);
+      World.backend.notTakenBecause = 'the name was withdrawn';
+      final through = find.byKey(const Key('tile-let-through'));
+      await tester.ensureVisible(through.first);
+      await tester.tap(through.first);
+      await World.settle(tester);
+      expect(find.textContaining('Your answer was not taken: the name was withdrawn'), findsWidgets);
+      // Not taken, so nothing will echo it: the question can be answered again.
+      expect(tester.widget<FilledButton>(through.first).onPressed, isNotNull);
+
+      World.backend.asking.add(World.settled(asked, 'withdrawn'));
+      await World.settle(tester);
+      expect(find.textContaining('Your answer was not taken'), findsNothing);
+      final resolved = find.byKey(const Key('recently-resolved'));
+      await expandListRows(tester, within: resolved);
+      expect(
+        find.descendant(of: resolved, matching: find.textContaining('its granted name was withdrawn')),
+        findsWidgets,
+      );
+    });
+
+    // Harm: a reply that the answer was not taken, arriving after the verdict ended the question, puts its reason on
+    // the next question about the same destination, which nobody has answered yet.
+    testWidgets('a not-taken reply after the verdict leaves nothing on the same question asked again', (tester) async {
+      await theApp(tester);
+      await toSection(tester, Section.attention);
+      World.theWorkIs(work, activity: 'WORKING', waiting: 1);
+      final asked = World.blocked('api.example.test:443');
+      World.backend.asking.add(asked);
+      await World.settle(tester);
+      World.backend
+        ..notTakenBecause = 'the name was withdrawn'
+        ..holdTheAnswer = Completer<void>();
+      final through = find.byKey(const Key('tile-let-through'));
+      await tester.ensureVisible(through.first);
+      await tester.tap(through.first);
+      await World.settle(tester);
+      World.backend.asking.add(World.settled(asked, 'withdrawn'));
+      await World.settle(tester);
+      World.backend.holdTheAnswer!.complete();
+      await World.settle(tester);
+
+      World.backend.asking.add(asked);
+      await World.settle(tester);
+      expect(find.textContaining('Asks to reach api.example.test'), findsWidgets);
+      expect(find.textContaining('Your answer was not taken'), findsNothing);
+    });
+
+    // Harm: the machine's reason, its own text, pushes the question's row apart at 390 wide or breaks it over lines.
+    testWidgets('a long reason over several lines reads as one clamped line', (tester) async {
+      await theApp(tester);
+      await toSection(tester, Section.attention);
+      World.theWorkIs(work, activity: 'WORKING', waiting: 1);
+      final asked = World.blocked('api.example.test:443');
+      World.backend.asking.add(asked);
+      await World.settle(tester);
+      World.backend.notTakenBecause = 'the name\nwas withdrawn ${'and more ' * 60}';
+      final through = find.byKey(const Key('tile-let-through'));
+      await tester.ensureVisible(through.first);
+      await tester.tap(through.first);
+      await World.settle(tester);
+      final said = find.textContaining('Your answer was not taken: the name was withdrawn and more');
+      expect(said, findsWidgets);
+      final words = tester.widget<Text>(said.first).data!;
+      expect(words, isNot(contains('\n')));
+      expect(words.substring(words.indexOf('Your answer')).length, lessThan(260));
+    });
   });
 
   group('asking the machine', () {

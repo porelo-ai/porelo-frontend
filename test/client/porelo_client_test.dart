@@ -379,6 +379,34 @@ void main() {
         throwsA(isA<VarlinkException>().having((e) => e.simpleName, 'simpleName', 'NoClearance')),
       );
     });
+
+    // Harm: an answer the machine did not take reads as taken, and the person waits on a decision nobody applied.
+    for (final (reply, said) in <(Map<String, dynamic>, String?)>[
+      ({'ok': true}, null),
+      ({'ok': false, 'reason': 'the name was withdrawn'}, 'the name was withdrawn'),
+      ({'ok': false}, 'the machine did not say why'),
+      ({'ok': false, 'reason': '  '}, 'the machine did not say why'),
+      ({'ok': false, 'reason': 7}, 'the machine did not say why'),
+      (<String, dynamic>{}, 'the machine did not say why'),
+    ]) {
+      test('Decide answering $reply says ${said ?? 'nothing'} against the answer', () async {
+        daemon.method('Decide', (_) => reply);
+        final client = await connect();
+        final refused = await client.decide(
+          const Prompt(
+            task: 'work',
+            key: 'tcp/example.com/443',
+            destination: 'example.com',
+            protocol: 'tcp',
+            port: 443,
+            at: '',
+            prefix: '',
+          ),
+          allow: true,
+        );
+        expect(refused, said);
+      });
+    }
   });
 
   group('streaming', () {

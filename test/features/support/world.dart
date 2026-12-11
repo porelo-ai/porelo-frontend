@@ -985,6 +985,13 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
   /// Set to refuse the next answer, the way a task that has stopped running does.
   VarlinkException? refuseTheAnswer;
 
+  /// Set to answer the next answers with `ok: false` and this reason, the way an answer overtaken by a withdrawn
+  /// name is.
+  String? notTakenBecause;
+
+  /// Set to hold each answer's reply until it completes, so the stream can settle the question first.
+  Completer<void>? holdTheAnswer;
+
   /// What the next [panic] answers. A scenario sets it to produce a surviving helper, which no
   /// contrived task list can produce on demand.
   Panicked? nextPanic;
@@ -3015,10 +3022,12 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
   }
 
   @override
-  Future<void> decide(Prompt prompt, {required bool allow}) async {
+  Future<String?> decide(Prompt prompt, {required bool allow}) async {
     final refusal = refuseTheAnswer;
     if (refusal != null) throw refusal;
     decisions.add((key: prompt.key, allow: allow));
+    await holdTheAnswer?.future;
+    return notTakenBecause;
   }
 
   /// What is waiting at the gate. Set by the scenario.

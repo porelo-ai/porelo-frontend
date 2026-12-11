@@ -321,7 +321,7 @@ class _Wedged implements FleetBackend {
   Future<({bool removed, String file})> removeDestination(String name) async => throw UnimplementedError();
 
   @override
-  Future<void> decide(Prompt prompt, {required bool allow}) async {}
+  Future<String?> decide(Prompt prompt, {required bool allow}) async => null;
 
   @override
   Future<Screen> screen(String task, {required int last, bool escapes = false}) async =>
@@ -840,7 +840,7 @@ class _Machine implements FleetBackend {
   Future<({bool removed, String file})> removeDestination(String name) async => throw UnimplementedError();
 
   @override
-  Future<void> decide(Prompt prompt, {required bool allow}) async {}
+  Future<String?> decide(Prompt prompt, {required bool allow}) async => null;
   @override
   Future<(List<EgressHost>, List<String>, List<RemovedSetting>)> egressOf(
     String projectFile, {

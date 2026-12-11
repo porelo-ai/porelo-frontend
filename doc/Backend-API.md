@@ -690,3 +690,9 @@ Worth knowing before designing around them:
 - **`Prompts` streams the answer too.** A settled prompt arrives again with `verdict` set, and `"timeout"` is the only
   way a client learns one expired.
 - Match it to the question by `task` and `key`; the other fields deliberately differ between the two events.
+- **`"withdrawn"` ends a question whose answer came after its granted name was withdrawn: nothing was decided.** The
+  window says so, and says "kept blocked" only for `"deny"`; a verdict it does not know is named as the machine wrote
+  it, never read as a refusal.
+- **`Decide` answers `ok` and, only with `ok: false`, a `reason`**: one line of display text, shown on the question as
+  the machine wrote it (folded to one line, cut at 200 characters) and never matched as a code, until the stream's
+  verdict settles it or the person answers again. A reply that arrives after the verdict leaves nothing behind.

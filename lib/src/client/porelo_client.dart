@@ -761,5 +761,5 @@ class PoreloClient {
   Stream<TalkEvent> talk() => _clearance.talk();
 
   /// See [ClearanceApi.decide].
-  Future<bool> decide(Prompt prompt, {required bool allow}) => _clearance.decide(prompt, allow: allow);
+  Future<String?> decide(Prompt prompt, {required bool allow}) => _clearance.decide(prompt, allow: allow);
 }

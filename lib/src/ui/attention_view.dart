@@ -1642,18 +1642,24 @@ abstract final class TileWords {
   /// Files its agent changed that no push carried to the gate, which go with the task when it is removed.
   static String _unpushed(int files) => '$files changed ${files == 1 ? 'file' : 'files'} never reached the gate';
 
-  static String _settledWords(Prompt prompt) => prompt.expired
-      ? '${prompt.shown} ran out — it stays blocked'
-      : prompt.verdict == 'allow'
-      ? '${prompt.shown} is now reachable — the attempt that was refused is gone'
-      : '${prompt.shown} was kept blocked';
+  // Kept blocked only where somebody refused it: a question the machine ended otherwise decided nothing.
+  static String _settledWords(Prompt prompt) => switch (prompt.verdict) {
+    'timeout' => '${prompt.shown} ran out — it stays blocked',
+    'allow' => '${prompt.shown} is now reachable — the attempt that was refused is gone',
+    'deny' => '${prompt.shown} was kept blocked',
+    'withdrawn' => 'The question about ${prompt.shown} ended: its granted name was withdrawn, so nothing was decided',
+    final other => 'The question about ${prompt.shown} ended: the machine ended the question as $other',
+  };
 
   static String _headline(Tile tile) {
     final task = tile.task;
     final since = task == null ? null : howLong(task);
     final forHowLong = since == null ? '' : ' for $since';
     return switch (tile.demand) {
-      Demand.question when tile.questions.isNotEmpty => _question(tile.questions),
+      Demand.question when tile.questions.isNotEmpty => switch (tile.fleet.clearance.notTaken(tile.questions.first)) {
+        final why? => '${_question(tile.questions)} · Your answer was not taken: $why',
+        null => _question(tile.questions),
+      },
       Demand.question =>
         'Waiting on '
             '${(task?.waitingFor ?? '').isEmpty ? 'an answer' : task!.waitingFor}$forHowLong',

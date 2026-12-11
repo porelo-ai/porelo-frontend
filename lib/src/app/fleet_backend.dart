@@ -679,8 +679,8 @@ abstract interface class ControlsReach {
   /// Answers one blocked connection.
   ///
   /// A task that is not running has no watcher to tell, and that is refused with `NoClearance`
-  /// rather than accepted and dropped.
-  Future<void> decide(Prompt prompt, {required bool allow});
+  /// rather than accepted and dropped. Answers null when the machine took it, else the machine's reason it did not.
+  Future<String?> decide(Prompt prompt, {required bool allow});
 
   /// Every destination declared on the machine, the one in force for each name first.
   Future<List<Destination>> destinations();
@@ -1709,7 +1709,7 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
       _opened().say(task, peer, text, kind: kind);
 
   @override
-  Future<void> decide(Prompt prompt, {required bool allow}) async => _opened().decide(prompt, allow: allow);
+  Future<String?> decide(Prompt prompt, {required bool allow}) async => _opened().decide(prompt, allow: allow);
 
   @override
   Future<(List<EgressHost>, List<String>, List<RemovedSetting>)> egressOf(String projectFile, {String? repository}) =>
