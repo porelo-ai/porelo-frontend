@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_planning/planning_fake.dart';
@@ -77,10 +79,6 @@ class WindowPlanningSource extends MockPlanningSource {
   /// itself; null leaves the start as the planner's stand-in answers it.
   PlanningStartWait? discussionWaits;
 
-  /// The board the planner's store holds once a save is refused, as after a push one repository refused; null leaves
-  /// the board as it was.
-  Map<String, dynamic>? heldWhenRefused;
-
   /// Stops the task of a container on the machine, as the planner stops a task through Porelo itself; null leaves the
   /// machine's tasks as they are.
   void Function(String container)? stopsContainer;
@@ -107,9 +105,39 @@ class WindowPlanningSource extends MockPlanningSource {
   /// What the planner refuses the next resend of a held save with, keeping the save; null where it resends it.
   PlanningRefusal? resendRefusal;
 
+  /// The items each save the planner queued moves, by the save, in the order queued.
+  final Map<String, Set<String>> _itemsQueued = {};
+
+  /// The save last seen held for a change to each item, by the item.
+  final Map<String, String> _heldFor = {};
+
+  /// The oldest save queued for a move of [item] that the planner has not ended yet; fails where there is none.
+  String queuedSaveOf(String item) {
+    final queued = queuedSaves.where((save) => _itemsQueued[save]?.contains(item) ?? false);
+    if (queued.isEmpty) fail('no save of $item waits in the planner; queued: $queuedSaves');
+    return queued.first;
+  }
+
+  /// The id of the save the planner last held for a change to [item]: a queued save of it now on a board's held
+  /// saves, else the last one seen there or put there by [holdSave], kept once it is resent or dropped; fails where
+  /// none was held.
+  String heldSaveIdOf(String item) {
+    for (final board in boards.values) {
+      for (final save in (board['heldSaves'] as List? ?? const <Object>[]).cast<Map<String, dynamic>>()) {
+        final id = save['id'] as String;
+        if (_itemsQueued[id]?.contains(item) ?? false) _heldFor[item] = id;
+      }
+    }
+    return _heldFor[item] ?? fail('the planner held no save of $item');
+  }
+
   /// Keeps [save] held on [project]'s board, as the planner's outbox keeps a group it could not write, and tells the
-  /// screen with a new board.
+  /// screen with a new board. A save whose details a queued save cannot carry (its commands, tries and the forge's
+  /// answer) is put here whole, beside those the stand-in ends held itself.
   void holdSave(String project, Map<String, dynamic> save) {
+    for (final change in (save['changes'] as List? ?? const <Object>[]).cast<Map<String, dynamic>>()) {
+      _heldFor[change['target'] as String] = save['id'] as String;
+    }
     final next = Map<String, dynamic>.of(board(project));
     next['heldSaves'] = [...?(next['heldSaves'] as List?), save];
     next['revision'] = '${next['revision']}:held';
@@ -128,6 +156,15 @@ class WindowPlanningSource extends MockPlanningSource {
     push(project, next);
   }
 
+  /// Renames the story [id] of [project] as another window does, so the planner holds it at a version other than the
+  /// one the board shows; no watch tells the screen.
+  void changeElsewhere(String project, String id) {
+    final next = jsonDecode(jsonEncode(boards[project])) as Map<String, dynamic>;
+    final story = planningMaps(next, 'stories').firstWhere((story) => story['id'] == id);
+    story['title'] = '${story['title']} (renamed elsewhere)';
+    boards[project] = next;
+  }
+
   /// Puts a story [id] on [project]'s board whose page is [link], shaped as the board's first story, and tells the
   /// screen with a new board.
   void addStory(String project, String id, String link) {
@@ -139,7 +176,8 @@ class WindowPlanningSource extends MockPlanningSource {
     push(project, next);
   }
 
-  /// Takes [save] off [project]'s board, as the outbox does once the group is written or dropped, with a new revision.
+  /// Takes [save], one [holdSave] put there, off [project]'s board, as the outbox does once the group is written or
+  /// dropped, with a new revision.
   String _release(String project, String save) {
     final next = Map<String, dynamic>.of(board(project));
     final held = [...?(next['heldSaves'] as List?)].cast<Map<String, dynamic>>();
@@ -153,16 +191,22 @@ class WindowPlanningSource extends MockPlanningSource {
     return next['revision'] as String;
   }
 
+  /// A save the stand-in queued itself is queued again under its id, as the stand-in does; one [holdSave] put on the
+  /// board leaves it.
   @override
   Future<String> resendSave(String project, String save) async {
     heldSaveCalls.add('resend $save');
     if (resendRefusal case final refusal?) throw refusal;
+    if (_itemsQueued.containsKey(save)) return super.resendSave(project, save);
     return _release(project, save);
   }
 
+  /// A save the stand-in queued itself leaves its held saves, as the stand-in drops it; one [holdSave] put on the
+  /// board leaves it too.
   @override
   Future<void> dropSave(String project, String save) async {
     heldSaveCalls.add('drop $save');
+    if (_itemsQueued.containsKey(save)) return super.dropSave(project, save);
     _release(project, save);
   }
 
@@ -188,7 +232,7 @@ class WindowPlanningSource extends MockPlanningSource {
   }
 
   @override
-  Future<PlanningMoveResult> saveMoves(
+  Future<PlanningSaveQueued> saveMoves(
     String project,
     List<PlanningMove> moves,
     Map<String, String> seen, {
@@ -202,13 +246,9 @@ class WindowPlanningSource extends MockPlanningSource {
         'detail': 'Work is running; a move that stops it must be confirmed.',
       });
     }
-    final PlanningMoveResult reply;
-    try {
-      reply = await super.saveMoves(project, moves, seen, digest: digest, confirm: confirm);
-    } on PlanningRefusal {
-      if (heldWhenRefused case final held?) boards[project] = held;
-      rethrow;
-    }
+    final reply = await super.saveMoves(project, moves, seen, digest: digest, confirm: confirm);
+    // A save that changes nothing names no save and queues nothing to remember.
+    if (reply.save case final save?) _itemsQueued[save] = {for (final move in moves) move.id};
     if (running.isEmpty) return reply;
     final named = [
       for (final MapEntry(key: story, value: work) in running.entries)
@@ -220,7 +260,7 @@ class WindowPlanningSource extends MockPlanningSource {
           ],
         },
     ];
-    // The saved board's copy of each run stops, as the planner records the stop with the save.
+    // The board's copy of each run stops, as the planner stops the runs once the confirmed save is queued.
     for (final story in planningMaps(board(project), 'stories').where((story) => running.containsKey(story['id']))) {
       if (story['work'] case final Map<String, dynamic> work) {
         work['atWork'] = false;
@@ -235,7 +275,13 @@ class WindowPlanningSource extends MockPlanningSource {
       }
     }
     stopped.addAll(named);
-    return PlanningMoveResult.from({'revision': reply.revision, 'moved': reply.moved, 'stopped': named});
+    return PlanningSaveQueued.from({
+      'save': reply.save,
+      'items': [
+        for (final item in reply.items) {'id': item.id, 'state': 'QUEUED'},
+      ],
+      'stopped': named,
+    });
   }
 
   /// The run at work of each story [moves] moves, by story.

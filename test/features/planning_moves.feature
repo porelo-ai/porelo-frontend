@@ -54,34 +54,28 @@ Feature: Planning moves are saved at once
         And planning story {'ST293'} is not being saved
         And the planning story {'ST293'} is in {'Accepted'}
 
-    # Harm: a save pushed to some repositories only hides which were pushed and which issues moved, or shows a board the
-    # planner no longer holds.
-    Scenario: A partly saved move says so in the planner's words and reads the board again
-        Given the planning save is partly saved with story {'ST293'} saved in {'New'}
-        When I drag planning story {'ST293'} to {'Reopen'}
-        Then the planning move error says {'The repository refused the push. Pushed: porelo. Not pushed: porelo-host. Moved: B540 to New, B541.'}
-        And planning story {'ST293'} is not being saved
-        And the planning story {'ST293'} is in {'New'}
-
     # Harm: a move against a story that changed overwrites somebody else's change, or stale feedback stays after the next move.
     Scenario: A story changed elsewhere moves nothing and the next move clears its feedback
         When planning story {'ST293'} changes on the machine
         And I drag planning story {'ST293'} to {'Reopen'}
         Then the planning move error says {'Planning changed while ST293 was moved; nothing was moved. Move it again.'}
+        And no planning move was saved
         And planning story {'ST293'} is not being saved
         And the planning story {'ST293'} is in {'Finished'}
         When I drag planning story {'ST293'} to {'Reopen'}
         Then no planning move error is shown
         And the planning story {'ST293'} is in {'New'}
 
-    # Harm: a move that landed elsewhere meanwhile reads as refused, and the person moves it again.
-    Scenario: A save that meets planning already showing the target state counts as done
-        Given the planning save meets a changed planning showing story {'ST293'} in {'New'}
+    # Harm: a move whose story changed elsewhere while it waited in the planner overwrites somebody else's change or
+    # reads as saved, or its reason is lost.
+    Scenario: A story changed elsewhere while its move waits in the planner is held with the planner reason
+        Given the planner queues planning moves
         When I drag planning story {'ST293'} to {'Reopen'}
-        Then the planning move notice says {'Planning already shows ST293 in New.'}
-        And no planning move error is shown
+        And planning story {'ST293'} changes on the machine
+        And the planner writes the planning save of {'ST293'}
+        Then the planning board shows the held save of {'ST293'} with {'ST293 was changed elsewhere since it was read.'}
         And planning story {'ST293'} is not being saved
-        And the planning story {'ST293'} is in {'New'}
+        And the planning story {'ST293'} is in {'Finished'}
 
     # Harm: an unnamed refusal appears saved, or its daemon reason is hidden.
     Scenario: An unnamed refusal leaves the card where it stands with the daemon words
@@ -130,30 +124,6 @@ Feature: Planning moves are saved at once
         When I drag planning story {'ST293'} to {'Reopen'}
         And I fold the planning phase {'Done'}
         Then the planning move error says {'Work is still running'}
-
-    # Harm: a save the tracker rate-limited is sent again by the window while the planner sends it too, so an issue is
-    # made twice, or the person cannot tell when it lands.
-    Scenario: A save that waits for the tracker says until when and is sent once
-        Given the planning save waits for the tracker for an hour
-        When I drag planning story {'ST293'} to {'Reopen'}
-        Then the planning move notice says {'the planner moves ST293 itself after'}
-        And the planning move notice names the local time the tracker waits until
-        And no planning move error is shown
-        And planning story {'ST293'} is being saved
-        And the planning move was sent once
-        When ten minutes pass while the planner waits for the tracker
-        Then the planning move was sent once
-        And no planning move error is shown
-        And planning story {'ST293'} is being saved
-        And the planning move notice says {'the planner moves ST293 itself after'}
-
-    # Harm: a planner busy with another save reads as waiting for the tracker, with a time nobody set.
-    Scenario: A busy planner without a time keeps its words
-        Given the planning save is busy with {'Another save holds the project'}
-        When I drag planning story {'ST293'} to {'Reopen'}
-        Then the planning move error says {'Another save holds the project'}
-        And the planning move error no longer says {'tracker'}
-        And the planning story {'ST293'} is in {'Finished'}
 
     # Harm: dropping into work starts a task without its start decision.
     Scenario: A working state requests a start and moves nothing
@@ -223,8 +193,56 @@ Feature: Planning moves are saved at once
         And no planning move was saved
         And the planning story {'ST27'} is in {'Implementing'}
 
-    # Harm: leaving Planning while a move is saved hides whether it was saved.
-    Scenario: Leaving Planning while a move is saved waits for the planner
+    # Harm: a move the planner holds keeps the person on Planning behind a question, or the return shows it as saved
+    # before the planner wrote it.
+    Scenario: Leaving Planning while a move is queued asks nothing and the return shows it being saved
+        Given the planner queues planning moves
+        When I drag planning story {'ST293'} to {'Reopen'}
+        And I try to leave planning moves
+        Then the work page is shown
+        And the planning save of {'ST293'} is still queued
+        When I open the planning board
+        Then planning story {'ST293'} is being saved
+        When the planner writes the planning save of {'ST293'}
+        Then planning story {'ST293'} is not being saved
+        And the planning story {'ST293'} is in {'New'}
+
+    # Harm: a move the planner holds keeps the window open behind a planning question, or closing ends the move.
+    Scenario: Closing the window while a move is queued asks no planning question
+        Given the planner queues planning moves
+        When I drag planning story {'ST293'} to {'Reopen'}
+        And I close the interface
+        Then the window closed
+        And the planning save of {'ST293'} is still queued
+
+    # Harm: a move the planner is writing keeps the window open behind a planning question.
+    Scenario: Closing the window while the planner writes a move asks no planning question
+        Given the planner queues planning moves
+        When I drag planning story {'ST293'} to {'Reopen'}
+        And the planner starts the planning save of {'ST293'}
+        Then planning story {'ST293'} is being saved
+        When I close the interface
+        Then the window closed
+
+    # Harm: closing the window while a move is still on its way to the planner drops it unseen, or the question holds
+    # the window open for ever.
+    Scenario: Closing the window while a move is on its way to the planner asks first and can be closed anyway
+        Given the planning move reply is held
+        When I drag planning story {'ST293'} to {'Reopen'}
+        And I ask to close it
+        Then planning asks to wait for the save
+        When I keep editing planning moves
+        Then the planning window close is canceled
+        And planning story {'ST293'} is being saved
+        When I try to leave planning moves
+        And I ask to close it
+        Then the window asks whether to close anyway
+        When I close the window anyway
+        Then the window closed
+
+    # Harm: leaving while a move is still on its way to the planner loses it unseen, or a move the planner took keeps
+    # the person on Planning.
+    Scenario: A move still on its way to the planner holds leaving until the planner takes it
         Given the planning move reply is held
         When I drag planning story {'ST293'} to {'Reopen'}
         And I try to leave planning moves
@@ -236,39 +254,89 @@ Feature: Planning moves are saved at once
         And I try to leave planning moves
         Then the work page is shown
 
-    # Harm: closing the window while a move is saved drops it unseen.
-    Scenario: Closing the window while a move is saved asks first and can be canceled
-        Given the planning move reply is held
+    # Harm: a second move waits in the window for the first answer, so it is lost when the window closes first.
+    Scenario: Two moves are sent before the first is answered
+        Given the planner queues planning moves
+        And the planning move reply is held
         When I drag planning story {'ST293'} to {'Reopen'}
-        And I ask to close it
-        Then planning asks to wait for the save
-        When I keep editing planning moves
-        Then the planning window close is canceled
+        And I drag planning story {'ST291'} to {'Rejected'}
+        And I confirm the planning move
+        Then {2} planning moves were sent
+        And no planning save is queued yet
         And planning story {'ST293'} is being saved
+        When the planning move reply arrives
+        Then {2} planning moves were sent
+        And the planning save of {'ST293'} is still queued
+        And no planning move error is shown
+        And planning story {'ST293'} is being saved
+        And planning story {'ST291'} is being saved
+        When the planner writes the planning save of {'ST293'}
+        Then planning story {'ST293'} is not being saved
+        And the planning story {'ST293'} is in {'New'}
+        And planning story {'ST291'} is being saved
 
-    # Harm: a page that asks holds the window open for ever, or closing over its question loses it.
-    Scenario: Window close over a planning question asks whether to close anyway
-        Given the planning move reply is held
+    # Harm: a second move of a story is judged against the board before its own first move, so the planner refuses it
+    # as changed by the person themselves.
+    Scenario: A move of the same story behind its own first move is not refused by it
+        Given the planner queues planning moves
+        When I drag planning story {'ST293'} to {'Reopen'}
+        And I drag planning story {'ST293'} to {'Accepted'}
+        Then {2} planning moves were sent
+        And no planning move error is shown
+        When the planner writes the planning save of {'ST293'}
+        Then planning story {'ST293'} is being saved
+        And no planning move error is shown
+        When the planner writes the planning save of {'ST293'}
+        Then no planning move error is shown
+        And planning story {'ST293'} is not being saved
+        And the planning story {'ST293'} is in {'Accepted'}
+
+    # Harm: a move the planner held after the person left is never seen again, or cannot be sent again.
+    Scenario: A move refused after leaving shows its reason on the next open
+        Given the planner queues planning moves
         When I drag planning story {'ST293'} to {'Reopen'}
         And I try to leave planning moves
-        And I ask to close it
-        Then the window asks whether to close anyway
-        When I stay in the window
-        Then planning asks to wait for the save
-        When I keep editing planning moves
-        Then the planning page is shown
-
-    # Harm: leaving a move the planner answers late loses it, or shows it as saved on the return.
-    Scenario: A move the planner answers late can be left and is still awaited on the return
-        Given the planning save times out
-        When I drag planning story {'ST293'} to {'Reopen'}
-        Then the planning move notice says {'Still saving.'}
+        And the planner holds the planning save of {'ST293'} with {'The forge did not answer the save.'}
+        And I open the planning board
+        Then the planning board shows the held save of {'ST293'} with {'The forge did not answer the save.'}
+        And the held save of {'ST293'} offers {'Resend and Drop'}
+        And planning story {'ST293'} is not being saved
+        And the planning story {'ST293'} is in {'Finished'}
         When I try to leave planning moves
-        Then planning asks before leaving
-        When I leave planning anyway
-        Then the work page is shown
-        When I open the planning board
-        Then planning story {'ST293'} is being saved
+        And I open the planning board
+        Then the planning board shows the held save of {'ST293'} with {'The forge did not answer the save.'}
+        When I resend the held save of {'ST293'}
+        Then the planner was asked to {'resend'} the held save of {'ST293'}
+        And the planning board shows no held save of {'ST293'}
+        And the planning save of {'ST293'} is still queued
+        And planning story {'ST293'} is being saved
+        When the planner writes the planning save of {'ST293'}
+        Then planning story {'ST293'} is not being saved
+        And the planning story {'ST293'} is in {'New'}
+
+    # Harm: a move the person gives up stays on the board, or is written after all.
+    Scenario: A move refused after leaving can be dropped on the next open
+        Given the planner queues planning moves
+        When I drag planning story {'ST293'} to {'Reopen'}
+        And I try to leave planning moves
+        And the planner holds the planning save of {'ST293'} with {'The forge did not answer the save.'}
+        And I open the planning board
+        And I drop the held save of {'ST293'}
+        Then the planner was asked to {'drop'} the held save of {'ST293'}
+        And the planning board shows no held save of {'ST293'}
+        And the planning story {'ST293'} is in {'Finished'}
+
+    # Harm: a move the planner refuses at once reads as queued, so the person waits for a save that never comes.
+    Scenario: A move refused at once shows its refusal while another move waits in the planner
+        Given the planner queues planning moves
+        And the planning machine refuses story {'ST291'} with {'Work is still running'}
+        When I drag planning story {'ST293'} to {'Reopen'}
+        And I drag planning story {'ST291'} to {'Rejected'}
+        And I confirm the planning move
+        Then the planning move error says {'Work is still running'}
+        And planning story {'ST291'} is not being saved
+        And the planning story {'ST291'} is in {'Backlog'}
+        And planning story {'ST293'} is being saved
 
     # Harm: a move over running work stops it without the person being asked.
     Scenario: A move over running work warns first and Cancel stops nothing

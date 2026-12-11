@@ -3,20 +3,24 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'world.dart';
 
-/// The id of the save the planner holds for a change to [story], named as the planner's target, as the steps name it.
-String heldSaveId(String story) => 'held-$story';
+/// The id of the save the planner last held for a change to [story], named as the planner's target, as the steps
+/// name it: one [heldSaveOf] gives, or a queued save the planner ended held.
+String heldSaveId(String story) => World.planning.heldSaveIdOf(story);
+
+/// The id [heldSaveOf] gives the save it makes for a change to [story].
+String _fixtureId(String story) => 'held-$story';
 
 /// A save the planner holds for a change to [story], named as the planner's target: one a window made, which the planner resends, or a halted run's,
 /// which it only drops. Its one command was refused for an unreachable forge, twice, the forge answering 502. One that
 /// [movesBack] would set the story's status back from where it stands now, as the planner says.
 Map<String, dynamic> heldSaveOf(String story, {required bool run, bool movesBack = false}) => {
-  'id': heldSaveId(story),
+  'id': _fixtureId(story),
   'run': run,
   'earlier': false,
   'resendable': !run,
   'commands': [
     {
-      'id': '${heldSaveId(story)}-1',
+      'id': '${_fixtureId(story)}-1',
       'kind': 'SET_FIELDS',
       'target': story,
       'state': 'REFUSED',
@@ -46,7 +50,7 @@ Map<String, dynamic> heldSaveOf(String story, {required bool run, bool movesBack
   ],
   'answer': {'status': 502, 'text': 'Bad gateway', 'requestId': heldRequestId},
   // Three identical saves the planner folded into this one line, the newest last and named by the line's id.
-  'saves': ['${heldSaveId(story)}-a', '${heldSaveId(story)}-b', heldSaveId(story)],
+  'saves': ['${_fixtureId(story)}-a', '${_fixtureId(story)}-b', _fixtureId(story)],
 };
 
 /// The request id the forge gave its last answer to a held save.

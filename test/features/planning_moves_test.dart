@@ -25,22 +25,17 @@ import './step/the_planning_move_reply_is_held.dart';
 import './step/planning_story_is_being_saved.dart';
 import './step/the_planning_move_reply_arrives.dart';
 import './step/no_planning_move_error_is_shown.dart';
-import './step/the_planning_save_is_partly_saved_with_story_saved_in.dart';
-import './step/the_planning_move_error_says.dart';
 import './step/planning_story_changes_on_the_machine.dart';
-import './step/the_planning_save_meets_a_changed_planning_showing_story_in.dart';
-import './step/the_planning_move_notice_says.dart';
+import './step/the_planning_move_error_says.dart';
+import './step/the_planner_queues_planning_moves.dart';
+import './step/the_planner_writes_the_planning_save_of.dart';
+import './step/the_planning_board_shows_the_held_save_of_with.dart';
 import './step/the_planning_machine_refuses_moves_with.dart';
 import './step/i_reload_planning_moves.dart';
 import './step/the_planning_save_refuses_for_story_with.dart';
 import './step/the_planning_machine_refuses_story_with.dart';
 import './step/the_planning_move_error_no_longer_says.dart';
 import './step/i_fold_the_planning_phase.dart';
-import './step/the_planning_save_waits_for_the_tracker_for_an_hour.dart';
-import './step/the_planning_move_notice_names_the_local_time_the_tracker_waits_until.dart';
-import './step/the_planning_move_was_sent_once.dart';
-import './step/ten_minutes_pass_while_the_planner_waits_for_the_tracker.dart';
-import './step/the_planning_save_is_busy_with.dart';
 import './step/planning_start_was_requested_for_in.dart';
 import './step/planning_warns_that_carries_issues_along_whose_files_are_deleted.dart';
 import './step/i_hold_planning_story_over.dart';
@@ -51,17 +46,26 @@ import './step/i_hold_planning_story_over_the_heading_of.dart';
 import './step/no_planning_drop_hint_names.dart';
 import './step/no_planning_start_is_requested.dart';
 import './step/i_try_to_leave_planning_moves.dart';
+import './step/the_work_page_is_shown.dart';
+import './step/the_planning_save_of_is_still_queued.dart';
+import './step/i_close_the_interface.dart';
+import './step/the_window_closed.dart';
+import './step/the_planner_starts_the_planning_save_of.dart';
+import './step/i_ask_to_close_it.dart';
 import './step/planning_asks_to_wait_for_the_save.dart';
 import './step/i_keep_editing_planning_moves.dart';
-import './step/the_planning_page_is_shown.dart';
-import './step/the_work_page_is_shown.dart';
-import './step/i_ask_to_close_it.dart';
 import './step/the_planning_window_close_is_canceled.dart';
 import './step/the_window_asks_whether_to_close_anyway.dart';
-import './step/i_stay_in_the_window.dart';
-import './step/the_planning_save_times_out.dart';
-import './step/planning_asks_before_leaving.dart';
-import './step/i_leave_planning_anyway.dart';
+import './step/i_close_the_window_anyway.dart';
+import './step/the_planning_page_is_shown.dart';
+import './step/planning_moves_were_sent.dart';
+import './step/no_planning_save_is_queued_yet.dart';
+import './step/the_planner_holds_the_planning_save_of_with.dart';
+import './step/the_held_save_of_offers.dart';
+import './step/i_resend_the_held_save_of.dart';
+import './step/the_planner_was_asked_to_the_held_save_of.dart';
+import './step/the_planning_board_shows_no_held_save_of.dart';
+import './step/i_drop_the_held_save_of.dart';
 import './step/i_open_story_work_for.dart';
 import './step/i_choose_story_work.dart';
 import './step/planning_warns_that_moving_stops_its_running_work.dart';
@@ -132,17 +136,6 @@ void main() {
       await planningStoryIsNotBeingSaved(tester, 'ST293');
       await thePlanningStoryIsIn(tester, 'ST293', 'Accepted');
     });
-    testWidgets('''A partly saved move says so in the planner's words and reads the board again''', (tester) async {
-      await bddSetUp(tester);
-      await thePlanningSaveIsPartlySavedWithStorySavedIn(tester, 'ST293', 'New');
-      await iDragPlanningStoryTo(tester, 'ST293', 'Reopen');
-      await thePlanningMoveErrorSays(
-        tester,
-        'The repository refused the push. Pushed: porelo. Not pushed: porelo-host. Moved: B540 to New, B541.',
-      );
-      await planningStoryIsNotBeingSaved(tester, 'ST293');
-      await thePlanningStoryIsIn(tester, 'ST293', 'New');
-    });
     testWidgets('''A story changed elsewhere moves nothing and the next move clears its feedback''', (tester) async {
       await bddSetUp(tester);
       await planningStoryChangesOnTheMachine(tester, 'ST293');
@@ -151,20 +144,24 @@ void main() {
         tester,
         'Planning changed while ST293 was moved; nothing was moved. Move it again.',
       );
+      await noPlanningMoveWasSaved(tester);
       await planningStoryIsNotBeingSaved(tester, 'ST293');
       await thePlanningStoryIsIn(tester, 'ST293', 'Finished');
       await iDragPlanningStoryTo(tester, 'ST293', 'Reopen');
       await noPlanningMoveErrorIsShown(tester);
       await thePlanningStoryIsIn(tester, 'ST293', 'New');
     });
-    testWidgets('''A save that meets planning already showing the target state counts as done''', (tester) async {
+    testWidgets('''A story changed elsewhere while its move waits in the planner is held with the planner reason''', (
+      tester,
+    ) async {
       await bddSetUp(tester);
-      await thePlanningSaveMeetsAChangedPlanningShowingStoryIn(tester, 'ST293', 'New');
+      await thePlannerQueuesPlanningMoves(tester);
       await iDragPlanningStoryTo(tester, 'ST293', 'Reopen');
-      await thePlanningMoveNoticeSays(tester, 'Planning already shows ST293 in New.');
-      await noPlanningMoveErrorIsShown(tester);
+      await planningStoryChangesOnTheMachine(tester, 'ST293');
+      await thePlannerWritesThePlanningSaveOf(tester, 'ST293');
+      await thePlanningBoardShowsTheHeldSaveOfWith(tester, 'ST293', 'ST293 was changed elsewhere since it was read.');
       await planningStoryIsNotBeingSaved(tester, 'ST293');
-      await thePlanningStoryIsIn(tester, 'ST293', 'New');
+      await thePlanningStoryIsIn(tester, 'ST293', 'Finished');
     });
     testWidgets('''An unnamed refusal leaves the card where it stands with the daemon words''', (tester) async {
       await bddSetUp(tester);
@@ -213,29 +210,6 @@ void main() {
       await iDragPlanningStoryTo(tester, 'ST293', 'Reopen');
       await iFoldThePlanningPhase(tester, 'Done');
       await thePlanningMoveErrorSays(tester, 'Work is still running');
-    });
-    testWidgets('''A save that waits for the tracker says until when and is sent once''', (tester) async {
-      await bddSetUp(tester);
-      await thePlanningSaveWaitsForTheTrackerForAnHour(tester);
-      await iDragPlanningStoryTo(tester, 'ST293', 'Reopen');
-      await thePlanningMoveNoticeSays(tester, 'the planner moves ST293 itself after');
-      await thePlanningMoveNoticeNamesTheLocalTimeTheTrackerWaitsUntil(tester);
-      await noPlanningMoveErrorIsShown(tester);
-      await planningStoryIsBeingSaved(tester, 'ST293');
-      await thePlanningMoveWasSentOnce(tester);
-      await tenMinutesPassWhileThePlannerWaitsForTheTracker(tester);
-      await thePlanningMoveWasSentOnce(tester);
-      await noPlanningMoveErrorIsShown(tester);
-      await planningStoryIsBeingSaved(tester, 'ST293');
-      await thePlanningMoveNoticeSays(tester, 'the planner moves ST293 itself after');
-    });
-    testWidgets('''A busy planner without a time keeps its words''', (tester) async {
-      await bddSetUp(tester);
-      await thePlanningSaveIsBusyWith(tester, 'Another save holds the project');
-      await iDragPlanningStoryTo(tester, 'ST293', 'Reopen');
-      await thePlanningMoveErrorSays(tester, 'Another save holds the project');
-      await thePlanningMoveErrorNoLongerSays(tester, 'tracker');
-      await thePlanningStoryIsIn(tester, 'ST293', 'Finished');
     });
     testWidgets('''A working state requests a start and moves nothing''', (tester) async {
       await bddSetUp(tester);
@@ -305,7 +279,57 @@ void main() {
       await noPlanningMoveWasSaved(tester);
       await thePlanningStoryIsIn(tester, 'ST27', 'Implementing');
     });
-    testWidgets('''Leaving Planning while a move is saved waits for the planner''', (tester) async {
+    testWidgets('''Leaving Planning while a move is queued asks nothing and the return shows it being saved''', (
+      tester,
+    ) async {
+      await bddSetUp(tester);
+      await thePlannerQueuesPlanningMoves(tester);
+      await iDragPlanningStoryTo(tester, 'ST293', 'Reopen');
+      await iTryToLeavePlanningMoves(tester);
+      await theWorkPageIsShown(tester);
+      await thePlanningSaveOfIsStillQueued(tester, 'ST293');
+      await iOpenThePlanningBoard(tester);
+      await planningStoryIsBeingSaved(tester, 'ST293');
+      await thePlannerWritesThePlanningSaveOf(tester, 'ST293');
+      await planningStoryIsNotBeingSaved(tester, 'ST293');
+      await thePlanningStoryIsIn(tester, 'ST293', 'New');
+    });
+    testWidgets('''Closing the window while a move is queued asks no planning question''', (tester) async {
+      await bddSetUp(tester);
+      await thePlannerQueuesPlanningMoves(tester);
+      await iDragPlanningStoryTo(tester, 'ST293', 'Reopen');
+      await iCloseTheInterface(tester);
+      await theWindowClosed(tester);
+      await thePlanningSaveOfIsStillQueued(tester, 'ST293');
+    });
+    testWidgets('''Closing the window while the planner writes a move asks no planning question''', (tester) async {
+      await bddSetUp(tester);
+      await thePlannerQueuesPlanningMoves(tester);
+      await iDragPlanningStoryTo(tester, 'ST293', 'Reopen');
+      await thePlannerStartsThePlanningSaveOf(tester, 'ST293');
+      await planningStoryIsBeingSaved(tester, 'ST293');
+      await iCloseTheInterface(tester);
+      await theWindowClosed(tester);
+    });
+    testWidgets(
+      '''Closing the window while a move is on its way to the planner asks first and can be closed anyway''',
+      (tester) async {
+        await bddSetUp(tester);
+        await thePlanningMoveReplyIsHeld(tester);
+        await iDragPlanningStoryTo(tester, 'ST293', 'Reopen');
+        await iAskToCloseIt(tester);
+        await planningAsksToWaitForTheSave(tester);
+        await iKeepEditingPlanningMoves(tester);
+        await thePlanningWindowCloseIsCanceled(tester);
+        await planningStoryIsBeingSaved(tester, 'ST293');
+        await iTryToLeavePlanningMoves(tester);
+        await iAskToCloseIt(tester);
+        await theWindowAsksWhetherToCloseAnyway(tester);
+        await iCloseTheWindowAnyway(tester);
+        await theWindowClosed(tester);
+      },
+    );
+    testWidgets('''A move still on its way to the planner holds leaving until the planner takes it''', (tester) async {
       await bddSetUp(tester);
       await thePlanningMoveReplyIsHeld(tester);
       await iDragPlanningStoryTo(tester, 'ST293', 'Reopen');
@@ -318,38 +342,87 @@ void main() {
       await iTryToLeavePlanningMoves(tester);
       await theWorkPageIsShown(tester);
     });
-    testWidgets('''Closing the window while a move is saved asks first and can be canceled''', (tester) async {
+    testWidgets('''Two moves are sent before the first is answered''', (tester) async {
       await bddSetUp(tester);
+      await thePlannerQueuesPlanningMoves(tester);
       await thePlanningMoveReplyIsHeld(tester);
       await iDragPlanningStoryTo(tester, 'ST293', 'Reopen');
-      await iAskToCloseIt(tester);
-      await planningAsksToWaitForTheSave(tester);
-      await iKeepEditingPlanningMoves(tester);
-      await thePlanningWindowCloseIsCanceled(tester);
+      await iDragPlanningStoryTo(tester, 'ST291', 'Rejected');
+      await iConfirmThePlanningMove(tester);
+      await planningMovesWereSent(tester, 2);
+      await noPlanningSaveIsQueuedYet(tester);
       await planningStoryIsBeingSaved(tester, 'ST293');
+      await thePlanningMoveReplyArrives(tester);
+      await planningMovesWereSent(tester, 2);
+      await thePlanningSaveOfIsStillQueued(tester, 'ST293');
+      await noPlanningMoveErrorIsShown(tester);
+      await planningStoryIsBeingSaved(tester, 'ST293');
+      await planningStoryIsBeingSaved(tester, 'ST291');
+      await thePlannerWritesThePlanningSaveOf(tester, 'ST293');
+      await planningStoryIsNotBeingSaved(tester, 'ST293');
+      await thePlanningStoryIsIn(tester, 'ST293', 'New');
+      await planningStoryIsBeingSaved(tester, 'ST291');
     });
-    testWidgets('''Window close over a planning question asks whether to close anyway''', (tester) async {
+    testWidgets('''A move of the same story behind its own first move is not refused by it''', (tester) async {
       await bddSetUp(tester);
-      await thePlanningMoveReplyIsHeld(tester);
+      await thePlannerQueuesPlanningMoves(tester);
+      await iDragPlanningStoryTo(tester, 'ST293', 'Reopen');
+      await iDragPlanningStoryTo(tester, 'ST293', 'Accepted');
+      await planningMovesWereSent(tester, 2);
+      await noPlanningMoveErrorIsShown(tester);
+      await thePlannerWritesThePlanningSaveOf(tester, 'ST293');
+      await planningStoryIsBeingSaved(tester, 'ST293');
+      await noPlanningMoveErrorIsShown(tester);
+      await thePlannerWritesThePlanningSaveOf(tester, 'ST293');
+      await noPlanningMoveErrorIsShown(tester);
+      await planningStoryIsNotBeingSaved(tester, 'ST293');
+      await thePlanningStoryIsIn(tester, 'ST293', 'Accepted');
+    });
+    testWidgets('''A move refused after leaving shows its reason on the next open''', (tester) async {
+      await bddSetUp(tester);
+      await thePlannerQueuesPlanningMoves(tester);
       await iDragPlanningStoryTo(tester, 'ST293', 'Reopen');
       await iTryToLeavePlanningMoves(tester);
-      await iAskToCloseIt(tester);
-      await theWindowAsksWhetherToCloseAnyway(tester);
-      await iStayInTheWindow(tester);
-      await planningAsksToWaitForTheSave(tester);
-      await iKeepEditingPlanningMoves(tester);
-      await thePlanningPageIsShown(tester);
-    });
-    testWidgets('''A move the planner answers late can be left and is still awaited on the return''', (tester) async {
-      await bddSetUp(tester);
-      await thePlanningSaveTimesOut(tester);
-      await iDragPlanningStoryTo(tester, 'ST293', 'Reopen');
-      await thePlanningMoveNoticeSays(tester, 'Still saving.');
-      await iTryToLeavePlanningMoves(tester);
-      await planningAsksBeforeLeaving(tester);
-      await iLeavePlanningAnyway(tester);
-      await theWorkPageIsShown(tester);
+      await thePlannerHoldsThePlanningSaveOfWith(tester, 'ST293', 'The forge did not answer the save.');
       await iOpenThePlanningBoard(tester);
+      await thePlanningBoardShowsTheHeldSaveOfWith(tester, 'ST293', 'The forge did not answer the save.');
+      await theHeldSaveOfOffers(tester, 'ST293', 'Resend and Drop');
+      await planningStoryIsNotBeingSaved(tester, 'ST293');
+      await thePlanningStoryIsIn(tester, 'ST293', 'Finished');
+      await iTryToLeavePlanningMoves(tester);
+      await iOpenThePlanningBoard(tester);
+      await thePlanningBoardShowsTheHeldSaveOfWith(tester, 'ST293', 'The forge did not answer the save.');
+      await iResendTheHeldSaveOf(tester, 'ST293');
+      await thePlannerWasAskedToTheHeldSaveOf(tester, 'resend', 'ST293');
+      await thePlanningBoardShowsNoHeldSaveOf(tester, 'ST293');
+      await thePlanningSaveOfIsStillQueued(tester, 'ST293');
+      await planningStoryIsBeingSaved(tester, 'ST293');
+      await thePlannerWritesThePlanningSaveOf(tester, 'ST293');
+      await planningStoryIsNotBeingSaved(tester, 'ST293');
+      await thePlanningStoryIsIn(tester, 'ST293', 'New');
+    });
+    testWidgets('''A move refused after leaving can be dropped on the next open''', (tester) async {
+      await bddSetUp(tester);
+      await thePlannerQueuesPlanningMoves(tester);
+      await iDragPlanningStoryTo(tester, 'ST293', 'Reopen');
+      await iTryToLeavePlanningMoves(tester);
+      await thePlannerHoldsThePlanningSaveOfWith(tester, 'ST293', 'The forge did not answer the save.');
+      await iOpenThePlanningBoard(tester);
+      await iDropTheHeldSaveOf(tester, 'ST293');
+      await thePlannerWasAskedToTheHeldSaveOf(tester, 'drop', 'ST293');
+      await thePlanningBoardShowsNoHeldSaveOf(tester, 'ST293');
+      await thePlanningStoryIsIn(tester, 'ST293', 'Finished');
+    });
+    testWidgets('''A move refused at once shows its refusal while another move waits in the planner''', (tester) async {
+      await bddSetUp(tester);
+      await thePlannerQueuesPlanningMoves(tester);
+      await thePlanningMachineRefusesStoryWith(tester, 'ST291', 'Work is still running');
+      await iDragPlanningStoryTo(tester, 'ST293', 'Reopen');
+      await iDragPlanningStoryTo(tester, 'ST291', 'Rejected');
+      await iConfirmThePlanningMove(tester);
+      await thePlanningMoveErrorSays(tester, 'Work is still running');
+      await planningStoryIsNotBeingSaved(tester, 'ST291');
+      await thePlanningStoryIsIn(tester, 'ST291', 'Backlog');
       await planningStoryIsBeingSaved(tester, 'ST293');
     });
     testWidgets('''A move over running work warns first and Cancel stops nothing''', (tester) async {
