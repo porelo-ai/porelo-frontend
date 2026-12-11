@@ -226,6 +226,69 @@ void main() {
     expect('${onMain.stdout}', isNot(contains('First words')));
   });
 
+  // Harm: a push by key that ssh refuses is said as a token without the right to write, sending the person to give a
+  // token rights it never needed, instead of ssh's own words.
+  test("a push by key that ssh refuses is said in ssh's words, never as a token's missing rights", () async {
+    // The person's own ssh, named in their git configuration: it serves the forge's fetches and refuses every push
+    // as ssh refuses a key without the right to write.
+    final standIn = File('${here.path}/stand-in/ssh');
+    await standIn.parent.create();
+    await standIn.writeAsString(
+      '#!/bin/sh\n'
+      'printf \'%s\\n\' "\$*" >> "${here.path}/ssh-calls"\n'
+      'for last; do :; done\n'
+      'case "\$last" in\n'
+      '  git-upload-pack*) exec git-upload-pack "${here.path}/forge.git" ;;\n'
+      '  -G*|"") exit 0 ;;\n'
+      'esac\n'
+      'echo "ERROR: Permission to acme/api.git denied to bob." >&2\n'
+      'echo "fatal: Could not read from remote repository." >&2\n'
+      'exit 1\n',
+    );
+    _ran(await Process.run('chmod', <String>['+x', standIn.path]));
+    _ran(
+      await Process.run('git', <String>[
+        'config',
+        '--global',
+        'core.sshCommand',
+        standIn.path,
+      ], environment: _alone(here.path)),
+    );
+    final work = ProjectWorkspace(
+      const ForgeRepository(
+        fullName: 'acme/api',
+        sshUrl: 'git@forge.example.invalid:acme/api.git',
+        httpsUrl: 'https://forge.example.invalid/acme/api.git',
+        defaultBranch: 'main',
+        admin: true,
+        push: true,
+        private: true,
+      ),
+      null,
+      root: '${here.path}/work',
+      run: recording,
+      sshDirectory: '${here.path}/.ssh',
+    );
+    await work.open();
+    await work.write('project:\n  name: "api"\n');
+    final key = (await work.signingKeys()).single;
+    vouchesFor = key.fingerprint;
+
+    await expectLater(
+      work.commitAndPush('Make api a Porelo project', key, login: 'alice', check: check),
+      throwsA(
+        isA<WorkspaceRefused>()
+            .having((each) => each.words, 'words', contains('Permission to acme/api.git denied to bob'))
+            .having((each) => each.words, 'words', isNot(contains('Contents: Read and write')))
+            .having((each) => each.words, 'words', isNot(contains('token'))),
+      ),
+    );
+    // The person's ssh ran in batch mode for the push, so it could not have waited at a prompt.
+    final calls = await File('${here.path}/ssh-calls').readAsLines();
+    expect(calls.where((each) => each.contains('git-receive-pack')), isNotEmpty);
+    expect(calls.where((each) => each.contains('git-receive-pack')), everyElement(contains('BatchMode=yes')));
+  });
+
   // Harm: the person's own Git configuration chooses another key, format or program, and the commit is pushed
   // signed some other way, or not at all.
   test('a commit is signed with the chosen key through the agent, whatever Git is set to sign with', () async {
