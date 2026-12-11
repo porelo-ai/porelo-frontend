@@ -89,7 +89,8 @@ class ShellCommands {
     final machine = ports.machinePlaceOwner();
     final scoped = <String, Command>{
       if (machine != null)
-        for (final command in [...machineMenu(on: machine), machinePanic(machine)]) command.id: command,
+        for (final command in [...machineMenu(on: machine), machinePanic(machine), machineLetRunOn(machine)])
+          command.id: command,
     };
     final all = [..._unscopedCommands(), if (ofBlocks) ...ports.blockCommands()];
     final ids = all.map((command) => command.id).toSet();
@@ -363,6 +364,12 @@ class ShellCommands {
     shortcut: const SingleActivator(LogicalKeyboardKey.period, control: true, shift: true),
     unavailable: notAnswering(machines.watching(machine)),
     run: () => unawaited(ports.stopEverything(on: machine)),
+  );
+
+  /// The command that lifts the emergency stop's hold on [machine].
+  Command machineLetRunOn(Machine machine) => letRunOnCommand(
+    fleet: machines.watching(machine),
+    run: () => unawaited(ports.letItRunOn(on: machine)),
   );
 
   /// The commands of [machine] as a host: its connection, its setup and its take-down.

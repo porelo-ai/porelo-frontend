@@ -54,7 +54,7 @@ FinderLanding landFound(
 }) {
   final home = chosen.home;
   if (home == Home.none || home == Home.appBar || home == Home.openedView) return const FinderRuns();
-  if ({Home.machineTitle, Home.machineMenu, Home.statusLine}.contains(home)) {
+  if ({Home.machineTitle, Home.machineMenu, Home.machineHold, Home.statusLine}.contains(home)) {
     return FinderReveals(ShellPlace(Section.machine, machine: machine));
   }
   if (home == Home.organizationRow && organization != null) {

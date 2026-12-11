@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
+import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 
 import '../features/support/tiles.dart';
@@ -161,4 +163,98 @@ void main() {
     expect(find.textContaining('Restarted'), findsNothing);
     expect(find.byTooltip('Held'), findsOneWidget);
   });
+
+  // Harm: on another machine's page the finder lifts the current machine's hold, and the person believes the machine
+  // they look at runs on.
+  testWidgets('the finder\'s Let it run on lifts the hold of the machine whose page is open', (tester) async {
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    final first = World.machines.current;
+    const second = Machine(name: 'elsewhere', socketPath: '/unused');
+    await World.machines.add(second);
+    await World.settle(tester);
+    World.backend.sayHolds(HostHolds(holds: [_emergency('e-here')]));
+    World.elsewhere.sayHolds(HostHolds(holds: [_emergency('e-there')]));
+    World.elsewhere.whenLifted = (id) => World.elsewhere.sayHolds(const HostHolds(holds: []));
+    World.shell.openMachine(second);
+    await World.settle(tester);
+    expect(World.machines.current, first);
+    final entry = await _inTheFinder(tester);
+    expect(tester.widget<ListTile>(entry).enabled, isTrue);
+    await tester.tap(entry);
+    await World.settle(tester);
+    // The finder shows where it lives: the open machine's page, never the current machine's.
+    expect(World.shell.place.machine, second);
+    await tester.tap(find.byKey(const Key('host-let-run-on')));
+    await World.settle(tester);
+    expect(find.text('Let elsewhere run on?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('host-go-on-confirm')));
+    await World.settle(tester);
+    expect(World.elsewhere.lifts, [('emergency', 'e-there')]);
+    expect(World.backend.lifts, isEmpty);
+    expect(World.machines.current, first);
+  });
+
+  // Harm: the finder offers to lift a hold on a machine no stop holds, because the current machine is held.
+  testWidgets('the finder\'s Let it run on follows the open page\'s machine when only the current one is held', (
+    tester,
+  ) async {
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    const second = Machine(name: 'elsewhere', socketPath: '/unused');
+    await World.machines.add(second);
+    await World.settle(tester);
+    World.backend.sayHolds(HostHolds(holds: [_emergency('e-here')]));
+    World.elsewhere.sayHolds(const HostHolds(holds: []));
+    World.shell.openMachine(second);
+    await World.settle(tester);
+    final entry = await _inTheFinder(tester);
+    expect(tester.widget<ListTile>(entry).enabled, isFalse);
+    expect(
+      find.descendant(of: entry, matching: find.textContaining('no emergency stop holds this machine')),
+      findsOneWidget,
+    );
+  });
+
+  _awayFromMachinePages();
+}
+
+// Harm: away from any machine's page the finder's Let it run on leads nowhere, or to a machine other than the current.
+void _awayFromMachinePages() => testWidgets(
+  'away from a machine\'s page the finder\'s Let it run on leads to the current machine\'s hold',
+  (tester) async {
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    const second = Machine(name: 'elsewhere', socketPath: '/unused');
+    await World.machines.add(second);
+    await World.settle(tester);
+    final current = World.machines.current;
+    World.backend.sayHolds(HostHolds(holds: [_emergency('e-here')]));
+    World.elsewhere.sayHolds(HostHolds(holds: [_emergency('e-there')]));
+    World.shell.goTo(Section.attention);
+    await World.settle(tester);
+    final entry = await _inTheFinder(tester);
+    expect(tester.widget<ListTile>(entry).enabled, isTrue);
+    await tester.tap(entry);
+    await World.settle(tester);
+    expect(World.shell.place.machine, current);
+    await tester.tap(find.byKey(const Key('host-let-run-on')));
+    await World.settle(tester);
+    await tester.tap(find.byKey(const Key('host-go-on-confirm')));
+    await World.settle(tester);
+    expect(World.backend.lifts, [('emergency', 'e-here')]);
+    expect(World.elsewhere.lifts, isEmpty);
+  },
+);
+
+/// Opens the finder and types for its Let it run on entry, which it returns.
+Future<Finder> _inTheFinder(WidgetTester tester) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await World.settle(tester);
+  const label = 'Let work that starts by itself run on here';
+  await tester.enterText(find.byKey(const Key('command-query')), label);
+  await World.settle(tester);
+  return find.widgetWithText(ListTile, label);
 }

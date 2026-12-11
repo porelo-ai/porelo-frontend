@@ -311,8 +311,8 @@ class ShellCommandPorts {
   /// Stops everything on every machine.
   final Future<void> Function() stopEverywhere;
 
-  /// Asks the person to lift the emergency stop's hold on the machine being acted on.
-  final Future<void> Function() letItRunOn;
+  /// Asks the person to lift the emergency stop's hold on a machine, the one being acted on where none is named.
+  final Future<void> Function({Machine? on}) letItRunOn;
 
   /// Watches another machine.
   final Future<void> Function() addAMachine;

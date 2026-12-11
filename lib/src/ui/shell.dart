@@ -1326,9 +1326,9 @@ class _ShellState extends State<Shell> {
         openEmergencyStop(context, stopping: stopping, onStopEverything: () => stopping.stopEverything(backend)),
   );
 
-  /// Asks to lift the emergency stop's hold on the current machine, the one its page shows.
-  Future<void> _letItRunOn() async {
-    final machine = widget.services.machines.current;
+  /// Asks to lift the emergency stop's hold on [on], or on the current machine where none is named.
+  Future<void> _letItRunOn({Machine? on}) async {
+    final machine = on ?? widget.services.machines.current;
     final fleet = widget.services.machines.watching(machine);
     final hold = fleet?.holds?.emergency;
     if (fleet == null || hold == null) return;

@@ -209,22 +209,7 @@ List<Command> commandsFor({
       run: stopEverything,
       unavailable: notAnswering(fleet),
     ),
-    Command(
-      id: 'machine.letRunOn',
-      label: 'Let work that starts by itself run on here',
-      group: 'Machine',
-      home: Home.machineHold,
-      run: letItRunOn ?? () {},
-      unavailable:
-          notAnswering(fleet) ??
-          (letItRunOn == null
-              ? 'it is lifted on the machine\'s page'
-              : fleet?.startsHeld == null
-              ? 'it is not known whether an emergency stop holds this machine'
-              : fleet?.holds?.emergency == null
-              ? 'no emergency stop holds this machine'
-              : null),
-    ),
+    letRunOnCommand(fleet: fleet, run: letItRunOn),
     ...machineCommands(
       fleet: fleet,
       machine: machine,
@@ -371,6 +356,26 @@ List<Command> commandsFor({
     ),
   ];
 }
+
+/// Lifts the emergency stop's hold of the machine [fleet] watches; [run] null where it is lifted on the machine's page.
+///
+/// One entry for the current machine and for the machine whose page is open, so both say the same of that machine.
+Command letRunOnCommand({required FleetModel? fleet, VoidCallback? run}) => Command(
+  id: 'machine.letRunOn',
+  label: 'Let work that starts by itself run on here',
+  group: 'Machine',
+  home: Home.machineHold,
+  run: run ?? () {},
+  unavailable:
+      notAnswering(fleet) ??
+      (run == null
+          ? 'it is lifted on the machine\'s page'
+          : fleet?.startsHeld == null
+          ? 'it is not known whether an emergency stop holds this machine'
+          : fleet?.holds?.emergency == null
+          ? 'no emergency stop holds this machine'
+          : null),
+);
 
 /// Renders a shortcut the way a keyboard is labeled.
 String describeShortcut(SingleActivator shortcut) {
