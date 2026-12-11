@@ -111,6 +111,9 @@ class ShellAppBar extends StatelessWidget implements PreferredSizeWidget {
               icon: const Icon(Icons.menu),
               onPressed: onOpenMenu,
             ),
+      // On the phone the menu button and the actions leave the title little room: no gap beside the menu button, so a
+      // short page name such as Board or Plan stands whole at 390 wide.
+      titleSpacing: size == WindowSize.compact ? 0 : null,
       title: Text(title, key: const Key('app-title'), overflow: TextOverflow.ellipsis),
       actions: <Widget>[
         // Left of the actions from tablet width up, as on the desktop; on the phone after the ⋮.

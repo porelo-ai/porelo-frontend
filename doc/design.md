@@ -687,8 +687,8 @@ interfaces, plain types and stand-ins;
 - **The block does all of it through the window's base functions**: it finds the planner and says where its service
   stands, draws the board, a story and an issue, says the tasks its planner started, and shows its rows in *Needs
   you*, its words on a task, its lines in *About* and its log under *Logs*. How is described where the block is kept.
-- **Planning is an entry of each machine**: the block answers *Planning* with *Board* and *Open work* below it for each
-  machine the window watches, and nothing for none, so the window draws them under each machine beside its other rows
+- **Planning is an entry of each machine**: the block answers *Planning* with *Board*, *Open work* and *Plan* below it
+  for each machine the window watches, and nothing for none, so the window draws them under each machine beside its other rows
   and no *Planning* row stands at the top of the rail. The place of a page names its machine and the page, and is kept
   with the machine over a restart of the window; it is dropped where that machine is no longer listed. A place of an
   older window that named no machine is kept as it was, and the block opens it as it chooses. Until the planner's

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
@@ -103,6 +104,67 @@ void main() {
       findsNothing,
       reason: 'neither Planning nor Open work says a count',
     );
+  });
+
+  String title(WidgetTester tester) => tester.widget<Text>(find.byKey(const Key('app-title'))).data ?? '';
+
+  // Harm: the plan is reached only through the board's menu or not at all, and its page does not say what it is.
+  testWidgets('Plan stands under Planning after Open work and opens the plan, its title saying Plan', (tester) async {
+    await start(tester);
+    expect(under('Plan'), findsOneWidget, reason: 'Plan stands under Planning beside Board and Open work');
+    expect(tester.getTopLeft(under('Plan')).dy, greaterThan(tester.getTopLeft(under('Open work')).dy));
+
+    await tester.tap(under('Plan'));
+    await World.settle(tester);
+    expect(World.planningPlace.view, PlanningView.plan);
+    expect(title(tester), endsWith('Plan'));
+    expect(tester.takeException(), isNull);
+  });
+
+  // Harm: Back from a story opened in the plan lands on the board, so the person loses the plan they read it from.
+  testWidgets('Back from a story opened in Plan returns to Plan', (tester) async {
+    await start(tester);
+    await open(tester, const PlanningPlace(story: 'ST291', view: PlanningView.plan));
+    expect(tester.getTopLeft(under('› ST291')).dy, greaterThan(tester.getTopLeft(under('Plan')).dy));
+
+    World.shell.close();
+    await World.settle(tester);
+    expect(World.planningPlace.story, isNull);
+    expect(World.planningPlace.view, PlanningView.plan);
+  });
+
+  // Harm: after a restart the plan is lost and the person lands on the board.
+  testWidgets('a restart keeps Plan open', (tester) async {
+    await start(tester);
+    await tester.tap(under('Plan'));
+    await World.settle(tester);
+    await World.restartApp(tester);
+    await World.settle(tester);
+    expect(World.planningPlace.view, PlanningView.plan);
+    expect(under('Plan'), findsOneWidget);
+  });
+
+  // Harm: at a narrow window the entry or the title is cut, so the person cannot read where they are.
+  testWidgets('at 390 wide Plan and its title stand whole', (tester) async {
+    await start(tester);
+    await tester.tap(under('Plan'));
+    await World.settle(tester);
+    tester.view.physicalSize = const Size(390, 800);
+    await World.settle(tester);
+    expect(tester.takeException(), isNull, reason: 'nothing overflows at 390 wide');
+    expect(title(tester), endsWith('Plan'));
+    final titled = tester.renderObject<RenderParagraph>(find.byKey(const Key('app-title')));
+    expect(titled.didExceedMaxLines, isFalse, reason: 'the title is not cut');
+    await open(tester, const PlanningPlace());
+    final board = tester.renderObject<RenderParagraph>(find.byKey(const Key('app-title')));
+    expect(board.didExceedMaxLines, isFalse, reason: 'nor is Board, the longer of the two');
+
+    // The rail stands in the drawer at this width; its Plan row is whole there.
+    await tester.tap(find.byKey(const Key('open-rail')));
+    await World.settle(tester);
+    final row = tester.renderObject<RenderParagraph>(under('Plan'));
+    expect(row.didExceedMaxLines, isFalse, reason: 'the Plan row is not cut');
+    expect(row.size.width, greaterThanOrEqualTo(row.getMaxIntrinsicWidth(double.infinity) - 0.5));
   });
 
   // Harm: after a restart Open work is lost.
