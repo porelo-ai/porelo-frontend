@@ -103,6 +103,8 @@ const startReasonSentences = <String, String>{
   'container_gone': "The task's container is gone, so there is nothing to bring back.",
   'record_unreadable': "The task's record or the runtime's listing of it could not be read.",
   'organization_refused': "The organization's project refused the start.",
+  'egress_rules_differ':
+      'The network rules loaded for the task differ from the ones the start prepared, or could not be checked.',
 };
 
 /// The cause a start's final reply named, as one sentence; null where it named none. A word this window does not know

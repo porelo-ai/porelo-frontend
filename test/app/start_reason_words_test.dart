@@ -21,6 +21,19 @@ void main() {
     expect(startWords('porelo-demo', failed(null, exit: 70)), 'Starting porelo-demo failed with exit code 70.');
   });
 
+  // Harm: a start refused because the task's network rules are not the ones prepared reads as a bare word, and the
+  // person cannot tell that its egress, not its project, stopped it.
+  test('a start refused for differing egress rules says that its network rules differ', () {
+    final words = startWords('porelo-demo', failed('egress_rules_differ', exit: 70));
+    expect(
+      words,
+      contains(
+        "The network rules loaded for the task differ from the ones the start prepared, or could not be checked.",
+      ),
+    );
+    expect(words, contains('(exit code 70)'));
+  });
+
   // Harm: a word a later Porelo adds is dropped, or read as another word's sentence.
   test('a word the window does not know is shown by itself', () {
     final words = startWords('porelo-demo', failed('later_word'));
