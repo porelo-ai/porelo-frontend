@@ -5183,7 +5183,14 @@ class _WorkspaceWithToken implements ProjectWorkspace {
   _WorkspaceWithToken(this._clone, this._token, this.repository);
 
   final FakeWorkspace _clone;
-  final String _token;
+
+  /// The token git pushes with, or null where git goes by the person's SSH key.
+  final String? _token;
+
+  @override
+  bool get byKey => _token == null;
+  @override
+  String get gitAddress => byKey ? repository.sshUrl : repository.httpsUrl;
 
   @override
   String get sshDirectory => _clone.sshDirectory;
@@ -5422,8 +5429,14 @@ class FakeForge implements Forge {
     return ForgeAccount(login);
   }
 
+  /// Whether listing the repositories is refused, as a forge whose list cannot be read now.
+  bool refuseRepositories = false;
+
   @override
-  Future<List<ForgeRepository>> repositories() async => List<ForgeRepository>.of(repositoriesHere);
+  Future<List<ForgeRepository>> repositories() async {
+    if (refuseRepositories) throw const ForgeRefused('The forge cannot list its repositories now.');
+    return List<ForgeRepository>.of(repositoriesHere);
+  }
 
   @override
   Future<bool> hasProjectFile(ForgeRepository repository) async => projects.contains(repository.fullName);
@@ -5529,6 +5542,11 @@ class FakeForge implements Forge {
 class FakeWorkspace implements ProjectWorkspace {
   @override
   String sshDirectory = '';
+
+  @override
+  bool get byKey => false;
+  @override
+  String get gitAddress => repository.httpsUrl;
 
   @override
   ForgeRepository repository = const ForgeRepository(

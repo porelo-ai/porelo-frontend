@@ -14,7 +14,13 @@ import '../support/organization_fixtures.dart';
 
 const _address = 'git@github.com:acme/checkout.git';
 
-const _github = ForgeEntry(id: 'github.com', kind: 'github', name: 'Work', address: 'github.com');
+const _github = ForgeEntry(
+  id: 'github.com',
+  kind: 'github',
+  name: 'Work',
+  address: 'github.com',
+  authentication: 'token',
+);
 
 ForgeRepository _repository(String fullName) => ForgeRepository(
   fullName: fullName,
@@ -217,6 +223,36 @@ void main() {
       expect(o.fleet.status, 'No token is kept for Work on this computer. Give it one in Your forges.');
       expect(o.log, isEmpty);
       expect(shown, isEmpty);
+    });
+
+    // Harm: a forge set up by key is told to get a token for git, or reads with a token kept for another purpose.
+    test('a forge set up by key with no page token says to add one, and nothing is asked of it', () async {
+      final o = await _open();
+      o.forges.entries = <ForgeEntry>[
+        const ForgeEntry(id: 'github.com', kind: 'github', name: 'Work', address: 'github.com'),
+      ];
+      final shown = <MachineBinding>[];
+
+      await _openIt(o, shown);
+
+      expect(o.fleet.status, keyOnlyWords(o.forges.entries.single));
+      expect(o.log, isEmpty);
+      expect(shown, isEmpty);
+    });
+
+    // Harm: the page's token reaches the project's git, which pushes over HTTPS instead of by the person's key.
+    test("a forge set up by key binds the project with git by key, the page's token only reading", () async {
+      final o = await _open();
+      o.forges.entries = <ForgeEntry>[
+        const ForgeEntry(id: 'github.com', kind: 'github', name: 'Work', address: 'github.com', pageToken: true),
+      ];
+      final shown = <MachineBinding>[];
+
+      await _openIt(o, shown);
+
+      expect(shown.single.workspace.byKey, isTrue);
+      expect(shown.single.workspace.gitAddress, _address);
+      expect(o.forge.tokensTried, <String>['ghp_accepted']);
     });
 
     test('a repository the forge refuses is said in its words, and nothing is shown', () async {

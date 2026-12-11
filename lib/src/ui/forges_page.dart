@@ -14,6 +14,7 @@ import '../app/forge.dart';
 import '../app/forge_connection.dart';
 import '../app/forge_key_check.dart';
 import '../app/forge_records.dart';
+import '../app/forge_saving.dart';
 import '../app/links.dart';
 import '../app/machine_binding.dart';
 import '../app/machines.dart';
@@ -197,7 +198,7 @@ class _ForgesPageState extends State<ForgesPage> {
                           ? 'Through ${entry.hostMachine} · ${entry.browserAddress ?? 'tunnel not reached'}'
                           : [
                               entry.address,
-                              entry.authentication == 'ssh' ? 'by SSH key' : 'token chosen explicitly',
+                              _accessWords(entry),
                               if (held.isNotEmpty) _heldWords(held),
                               ?_organizationWords(entry.address),
                               ?_keptWords(keptBy[keptHostOf(entry)], both: true),
@@ -287,6 +288,13 @@ class _ForgesPageState extends State<ForgesPage> {
       : null;
 }
 
+/// How git reaches [entry], and with what its page is read.
+String _accessWords(ForgeEntry entry) => entry.authentication != 'ssh'
+    ? 'token chosen explicitly'
+    : entry.pageToken
+    ? 'git by SSH key · page by token'
+    : 'git by SSH key · page needs a token';
+
 /// The forge's own operations, with token entry offered only as an explicit terminal alternative.
 Widget forgeMenu(
   BuildContext context,
@@ -336,9 +344,43 @@ Widget forgeMenu(
         unavailable: forges.busy ? 'Still checking access.' : null,
         run: () => unawaited(showForgeForm(context, forges, editing: entry)),
       ),
+      if (entry.gitByKey && !entry.pageToken)
+        Command(
+          id: 'forge.addPageToken',
+          label: 'Add a token for the page…',
+          group: 'Forges',
+          home: Home.forgeRow,
+          unavailable: forges.busy ? 'Still checking access.' : null,
+          run: () => unawaited(() async {
+            final saved = await ForgeSaving(forges).addPageToken(
+              entry: entry,
+              askForToken: (address) => askForForgeToken(
+                context,
+                address,
+                byToken: true,
+                open: forges.openTerminal,
+                explanation: pageTokenRightsWords('GitHub'),
+              ),
+              stillHere: () => context.mounted,
+            );
+            if (saved.done ?? saved.problem case final words?) said(words);
+          }()),
+        ),
+      if (entry.gitByKey && entry.pageToken)
+        Command(
+          id: 'forge.removePageToken',
+          label: 'Stop reading the page with a token',
+          group: 'Forges',
+          home: Home.forgeRow,
+          unavailable: forges.busy ? 'Still checking access.' : null,
+          run: () => unawaited(() async {
+            await forges.removePageToken(entry);
+            said(forges.problem ?? keyOnlyWords(entry));
+          }()),
+        ),
       Command(
         id: 'forge.useToken',
-        label: 'Use a token instead…',
+        label: entry.gitByKey ? 'Use a token for git too, instead of the SSH key…' : 'Use a token instead…',
         group: 'Forges',
         home: Home.forgeRow,
         run: () => unawaited(showForgeForm(context, forges, editing: entry, useToken: true)),
@@ -667,11 +709,7 @@ class _ForgePageState extends State<ForgePage> {
             beforeRows: [
               if (entry != null)
                 Text(
-                  '${entry.address} · ${entry.isHost
-                      ? 'through the machine connection'
-                      : entry.authentication == 'ssh'
-                      ? 'by SSH key'
-                      : 'token chosen explicitly'}'
+                  '${entry.address} · ${entry.isHost ? 'through the machine connection' : _accessWords(entry)}'
                   '${forges.account == null ? '' : ' · login ${forges.account!.login}'}',
                   key: const Key('forge-account'),
                 ),

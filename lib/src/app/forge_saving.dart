@@ -42,9 +42,7 @@ class ForgeSaving {
         final entry = await forges.addIdentity(name: name, address: checked);
         if (entry == null) return nothing;
         return (
-          done: forges.connected
-              ? '${entry.name} is reached using your SSH identity.'
-              : '${entry.name} is configured for SSH identity; access has not been confirmed.',
+          done: '${entry.name} is set up: git uses your SSH key. Add a token for the page to read it.',
           problem: null,
         );
       } on FormatException catch (error) {
@@ -70,6 +68,30 @@ class ForgeSaving {
       await forges.edit(editing, name: name);
       return forges.problem == null
           ? (done: '${name.trim()} has its token from the terminal.', problem: null)
+          : nothing;
+    } on Exception {
+      return (done: null, problem: 'The system secret store could not be read.');
+    }
+  }
+
+  /// Adds a token to read the page of [entry], a forge git reaches by SSH key, asked by [askForToken] for its address.
+  /// Git keeps using the key. Nothing more once [stillHere] says the form went.
+  Future<ForgeSaved> addPageToken({
+    required ForgeEntry entry,
+    required Future<bool> Function(String address) askForToken,
+    required bool Function() stillHere,
+  }) async {
+    const nothing = (done: null, problem: null);
+    final kept = await askForToken(entry.address);
+    if (!stillHere() || !kept) return nothing;
+    try {
+      if (!await forges.hasToken(entry.address)) {
+        return (done: null, problem: 'No token is kept for ${entry.address}. Enter it in the terminal.');
+      }
+      await forges.addPageToken(entry);
+      final login = forges.account?.login;
+      return forges.problem == null && login != null
+          ? (done: "${entry.name}'s page is read as $login; git keeps using your SSH key.", problem: null)
           : nothing;
     } on Exception {
       return (done: null, problem: 'The system secret store could not be read.');

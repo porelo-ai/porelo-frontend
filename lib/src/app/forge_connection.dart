@@ -39,13 +39,20 @@ class ForgeEntry {
     required this.name,
     required this.address,
     this.authentication = 'ssh',
+    this.pageToken = false,
     this.hostMachine,
     this.tunnelAddress,
     this.gitAddress,
   });
 
-  /// The explicit access choice, defaulting to the person's SSH identity.
+  /// How git reaches the forge: `ssh`, the person's own SSH key, by default; `token`, the kept token, chosen explicitly.
   final String authentication;
+
+  /// Whether the person added a token to read the page of a forge git reaches by SSH key. Git never gets that token.
+  final bool pageToken;
+
+  /// Whether git reaches this forge by the person's SSH key, never with a token.
+  bool get gitByKey => !isHost && authentication == 'ssh';
 
   /// The machine owning a forge reached through an already established tunnel.
   final String? hostMachine;
@@ -110,6 +117,7 @@ class ForgeEntry {
     'name': name,
     'address': address,
     'authentication': authentication,
+    if (pageToken) 'pageToken': true,
   };
 
   /// Read back from what was stored, or null where it is not one.
@@ -131,8 +139,22 @@ class ForgeEntry {
       name: name.isEmpty ? address : name,
       address: address,
       authentication: authentication == 'token' ? 'token' : 'ssh',
+      pageToken: authentication != 'token' && stored['pageToken'] == true,
     );
   }
+
+  /// The same entry with its page read with a token, or not.
+  ForgeEntry readWithToken(bool read) => ForgeEntry(
+    id: id,
+    kind: kind,
+    name: name,
+    address: address,
+    authentication: authentication,
+    pageToken: read,
+    hostMachine: hostMachine,
+    tunnelAddress: tunnelAddress,
+    gitAddress: gitAddress,
+  );
 
   /// The same entry with another name.
   ForgeEntry named(String name) => ForgeEntry(
@@ -141,6 +163,7 @@ class ForgeEntry {
     name: name,
     address: address,
     authentication: authentication,
+    pageToken: pageToken,
     hostMachine: hostMachine,
     tunnelAddress: tunnelAddress,
     gitAddress: gitAddress,
@@ -167,8 +190,13 @@ class MemoryForgeEntries implements ForgeEntries {
   Future<void> write(List<Map<String, Object?>> entries) async => _kept = List<Map<String, Object?>>.of(entries);
 }
 
-/// Makes the working folder for a repository, with the token that reaches it. Injectable likewise.
-typedef WorkspaceFor = ProjectWorkspace Function(ForgeRepository repository, String token);
+/// Makes the working folder for a repository, with the token git reaches it with, or null where git reaches it by the
+/// person's SSH key. Injectable likewise.
+typedef WorkspaceFor = ProjectWorkspace Function(ForgeRepository repository, String? token);
+
+/// What a forge whose git goes by SSH key says while no token reads its page.
+String keyOnlyWords(ForgeEntry entry) =>
+    "${entry.name}'s page is read with a token; git keeps using your SSH key. Add a token for the page to read it.";
 
 /// Where a person's working folders are kept on this computer: one per repository, under this
 /// interface's own data directory.
@@ -287,6 +315,11 @@ class ForgeConnection extends ChangeNotifier with QuietAfterDispose {
 
   /// The working folder for [repository], or null while nothing is connected.
   ProjectWorkspace? workspace(ForgeRepository repository) {
+    final entry = current;
+    // By key, git gets no token: the page's token only read the forge.
+    if (entry != null && entry.gitByKey) {
+      return connected && _onItsHost(entry, repository) ? _workspaceFor(repository, null) : null;
+    }
     final token = _token;
     return token == null ? null : _workspaceFor(repository, token);
   }
@@ -391,7 +424,9 @@ class ForgeConnection extends ChangeNotifier with QuietAfterDispose {
 
   /// Renames an entry while retaining its authentication and confirmed access.
   Future<void> rename(ForgeEntry entry, String name) => _asking(() async {
-    final renamed = entry.named(name.trim().isEmpty ? entry.name : name.trim());
+    // The entry as kept now: one handed over before its page token changed keeps that change.
+    final kept = _stored(entry);
+    final renamed = kept.named(name.trim().isEmpty ? kept.name : name.trim());
     entries = [for (final each in entries) each.id == entry.id ? renamed : each];
     await _keep();
     if (current?.id == entry.id) current = renamed;
@@ -411,6 +446,15 @@ class ForgeConnection extends ChangeNotifier with QuietAfterDispose {
     await _keep();
     await _open(renamed);
   });
+
+  /// Whether a token kept for [address] is one git may use: none a forge set up here keeps only to read its page.
+  Future<bool> hasGitToken(String address) async {
+    final there = entries.where((each) => forgeAddress(each.address) == forgeAddress(address));
+    // A forge of that host whose git uses the token makes it a git token, whatever another forge reads with it.
+    final forGit = there.any((each) => each.authentication == 'token');
+    if (!forGit && there.any((each) => each.gitByKey && each.pageToken)) return false;
+    return hasToken(address);
+  }
 
   /// Whether the terminal command kept a token; no value reaches a widget.
   Future<bool> hasToken(String address) async {
@@ -453,17 +497,77 @@ class ForgeConnection extends ChangeNotifier with QuietAfterDispose {
     );
   }
 
-  /// Removes [entry] here: its token out of the keychain. **Nothing at the forge is touched**: the
-  /// token stays valid there until the person revokes it; machine vaults keep their own entries.
+  /// Reads the page of [entry], a forge git reaches by SSH key, with the token the terminal command kept for its
+  /// address. Git keeps using the key: the entry stays `ssh`, and no workspace ever gets that token.
+  Future<void> addPageToken(ForgeEntry entry) => _asking(() async {
+    if (!entry.gitByKey) return;
+    final typed = await _tokens.read(entry.address);
+    if (typed == null || typed.isEmpty) {
+      problem = 'No token is kept for ${entry.address}. Enter it in the terminal first.';
+      return;
+    }
+    final asked = ++_accessGeneration;
+    final forge = _forgeFor(typed, entry.address);
+    final login = await forge.whoAmI();
+    final now = entries.where((each) => each.id == entry.id).firstOrNull;
+    if (now == null) {
+      // Removed while the forge answered: the token kept for it goes too, unless another forge uses it.
+      await _dropTokenOf(entry.address);
+      return;
+    }
+    final read = now.readWithToken(true);
+    entries = <ForgeEntry>[for (final each in entries) each.id == entry.id ? read : each];
+    await _keep();
+    // The person's choice is kept; the page shows only while nothing else was opened or removed meanwhile.
+    if (asked == _accessGeneration) await _use(read, forge, null, login, asked);
+  });
+
+  /// Stops reading the page of [entry] with a token; git keeps using the SSH key. The token leaves the keychain unless
+  /// another forge set up here still uses it.
+  Future<void> removePageToken(ForgeEntry entry) => _asking(() async {
+    if (!entry.gitByKey || !entry.pageToken) return;
+    final unread = _stored(entry).readWithToken(false);
+    entries = <ForgeEntry>[for (final each in entries) each.id == entry.id ? unread : each];
+    await _keep();
+    if (current?.id == entry.id) {
+      // A read of this forge still on its way is overtaken; one of another forge is not.
+      _accessGeneration++;
+      _close();
+      current = unread;
+    }
+    await _dropTokenOf(entry.address);
+    problem ??= keyOnlyWords(unread);
+  });
+
+  /// Removes [entry] here: its token out of the keychain where no other forge set up here uses it. **Nothing at the
+  /// forge is touched**: the token stays valid there until the person revokes it; machine vaults keep their own
+  /// entries. The entry goes first, so a token the keychain will not give up leaves no forge behind.
   Future<void> remove(ForgeEntry entry) => _asking(() async {
-    if (entry.authentication == 'token') await _tokens.delete(entry.address);
+    entry = _stored(entry);
     entries = <ForgeEntry>[
       for (final each in entries)
         if (each.id != entry.id) each,
     ];
     await _keep();
-    if (current?.id == entry.id) _close();
+    if (current?.id == entry.id) {
+      _accessGeneration++;
+      _close();
+    }
+    if (entry.authentication == 'token' || entry.pageToken) await _dropTokenOf(entry.address);
   });
+
+  /// Takes the token kept for [address] out of the keychain where no forge set up here uses it any more, saying so
+  /// where the keychain does not give it up.
+  Future<void> _dropTokenOf(String address) async {
+    if (entries.any((each) => each.address == address && (each.authentication == 'token' || each.pageToken))) return;
+    try {
+      await _tokens.delete(address);
+    } on ForgeRefused catch (refused) {
+      problem = 'The token for $address stays in the keychain: ${refused.words}';
+    } on Object catch (error) {
+      problem = 'The token for $address stays in the keychain: $error';
+    }
+  }
 
   /// Forgets the forge being used here. It stays valid at the forge until the person revokes it there.
   Future<void> forget() async {
@@ -478,11 +582,14 @@ class ForgeConnection extends ChangeNotifier with QuietAfterDispose {
   }
 
   /// A forge for [entry], with its kept token, without changing which one is shown: what a
-  /// project's own tools reach its repositories with. Null where no token is kept for it.
-  Future<({Forge forge, String token})?> reach(ForgeEntry entry) async {
+  /// project's own tools reach its repositories with. Null where no token is kept for it, or where git reaches it by
+  /// SSH key and the person added no token for its page. `token` is what git may use: null by key, so the page's
+  /// token reads the forge and never reaches git.
+  Future<({Forge forge, String? token})?> reach(ForgeEntry entry) async {
+    if (entry.gitByKey && !entry.pageToken) return null;
     final token = await _tokens.read(entry.address);
     if (token == null || token.isEmpty) return null;
-    return (forge: _forgeFor(token, entry.address), token: token);
+    return (forge: _forgeFor(token, entry.address), token: entry.gitByKey ? null : token);
   }
 
   /// The host key fingerprints the first forge kept here publishes for itself; none where none answers.
@@ -498,9 +605,24 @@ class ForgeConnection extends ChangeNotifier with QuietAfterDispose {
     return const <String>[];
   }
 
-  /// The working folder for [repository] with [token]: a project's own tools clone with the
-  /// forge's token they reached it with.
-  ProjectWorkspace workspaceWith(ForgeRepository repository, String token) => _workspaceFor(repository, token);
+  /// The working folder for [repository] on [entry] with [token]: a project's own tools clone with the forge's token
+  /// they reached it with, or by key where [token] is null, then only on the forge's own host.
+  ProjectWorkspace workspaceWith(ForgeEntry entry, ForgeRepository repository, String? token) {
+    if (token == null && !_onItsHost(entry, repository)) {
+      throw WorkspaceRefused(
+        '${entry.name} answered ${repository.fullName} at ${hostOf(repository.httpsUrl) ?? repository.httpsUrl}, '
+        'not at ${entry.address}, so git does not clone it by your key.',
+      );
+    }
+    return _workspaceFor(repository, token);
+  }
+
+  /// Whether [repository], as the forge answered it, lies on [entry]'s own host.
+  static bool _onItsHost(ForgeEntry entry, ForgeRepository repository) =>
+      hostOf(repository.httpsUrl) == hostOf('https://${entry.address}/');
+
+  /// [entry] as it is kept now, or [entry] itself where it is not kept here.
+  ForgeEntry _stored(ForgeEntry entry) => entries.where((each) => each.id == entry.id).firstOrNull ?? entry;
 
   /// The entry whose forge holds [url], a repository's address as git reaches it, or null.
   ForgeEntry? holding(String url) {
@@ -509,6 +631,8 @@ class ForgeConnection extends ChangeNotifier with QuietAfterDispose {
   }
 
   Future<void> _open(ForgeEntry entry) async {
+    // A forge set up here is opened as kept now: a page token taken back since is not used.
+    if (!entry.isHost) entry = _stored(entry);
     final generation = ++_accessGeneration;
     if (entry.isHost &&
         !hostEntries.any(
@@ -519,14 +643,33 @@ class ForgeConnection extends ChangeNotifier with QuietAfterDispose {
         )) {
       throw const ForgeRefused('The machine forge tunnel is no longer reached.');
     }
-    if (entry.authentication == 'ssh' || entry.isHost) {
+    if (entry.gitByKey) {
+      if (!entry.pageToken) {
+        _close();
+        current = entry;
+        problem = keyOnlyWords(entry);
+        return;
+      }
+      final token = await _tokens.read(entry.address);
+      if (token == null || token.isEmpty) {
+        _close();
+        current = entry;
+        problem =
+            "No token for ${entry.name}'s page is kept on this computer any more; git keeps using your SSH key. "
+            'Add a token for the page to read it.';
+        return;
+      }
+      await _use(entry, _forgeFor(token, entry.address), null, null, generation);
+      return;
+    }
+    if (entry.isHost) {
       if (current?.id != entry.id) {
         _close();
         current = entry;
       }
       final access = identityAccess;
       if (access == null) {
-        problem = 'SSH identity access is not available yet. Your key remains the default; use a token only if you choose it.';
+        problem = "This window does not read a machine forge's page; open it in the browser through its tunnel.";
         return;
       }
       if (entry.isHost && entry.browserAddress == null) {
@@ -552,7 +695,7 @@ class ForgeConnection extends ChangeNotifier with QuietAfterDispose {
       return;
     }
     final forge = _forgeFor(token, entry.address);
-    await _use(entry, forge, token, null);
+    await _use(entry, forge, token, null, generation);
   }
 
   void _close() {
@@ -581,13 +724,20 @@ class ForgeConnection extends ChangeNotifier with QuietAfterDispose {
   /// The forge the token reaches, for what comes after picking a repository.
   Forge? get forge => _forge;
 
-  Future<void> _use(ForgeEntry entry, Forge forge, String token, ForgeAccount? login) async {
+  /// Shows [entry] read through [forge]; [token] is what git uses, null by key. A read [generation] overtaken by a
+  /// removal or another forge's opening leaves the page as that left it.
+  Future<void> _use(ForgeEntry entry, Forge forge, String? token, ForgeAccount? login, [int? generation]) async {
+    final asked = generation ?? ++_accessGeneration;
+    // The forge's head shows while it answers; what it answers only while no removal or other forge overtook it.
     _close();
     current = entry;
-    account = login ?? await forge.whoAmI();
+    final who = login ?? await forge.whoAmI();
+    if (asked != _accessGeneration) return;
+    account = who;
     _forge = forge;
     _token = token;
     final found = await forge.repositories();
+    if (asked != _accessGeneration) return;
     repositories = found;
     isProject.clear();
     unawaited(_askWhichAreProjects(forge, found));

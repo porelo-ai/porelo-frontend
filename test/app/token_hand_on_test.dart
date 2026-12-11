@@ -582,6 +582,30 @@ void main() {
       expect(flow.puts, hasLength(1));
     });
 
+    // Harm: a token kept only to read a forge's page goes to a machine's vault for git without the person giving it.
+    test('a token kept only for a page is not handed on, and the sign-in runs instead', () async {
+      flow.backend.theAdapters = signingIn('READY');
+      flow.tokens.held = true;
+      flow.forges.entries = <ForgeEntry>[
+        const ForgeEntry(id: _host, kind: 'github', name: 'Work', address: _host, pageToken: true),
+      ];
+      await flow.run();
+      expect(flow.signIns, hasLength(1));
+    });
+
+    // Harm: a forge reading its page with the token hides that another forge of the host uses it for git.
+    test('a token another forge of the host uses for git is handed on, whatever a page reads with it', () async {
+      flow.backend.theAdapters = signingIn('READY');
+      flow.tokens.held = true;
+      flow.forges.entries = <ForgeEntry>[
+        const ForgeEntry(id: _host, kind: 'github', name: 'Work', address: _host, pageToken: true),
+        const ForgeEntry(id: '$_host#2', kind: 'github', name: 'Bot', address: _host, authentication: 'token'),
+      ];
+      await flow.run();
+      expect(flow.signIns, isEmpty);
+      expect(flow.puts, hasLength(1));
+    });
+
     // Harm: a Porelo older than the adapters listing is taken to serve a sign-in.
     test('a machine that cannot list its adapters asks for the token', () async {
       flow.backend.adaptersAreMissing = true;

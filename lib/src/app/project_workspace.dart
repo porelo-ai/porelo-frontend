@@ -5,6 +5,7 @@ import 'package:porelo_host/porelo_host.dart' show HostFiles;
 
 import 'machines.dart';
 import 'desk.dart';
+import 'environment_tokens.dart' show centralTokenVariable, forgeTokenVariable;
 import 'forge.dart';
 import 'run_here.dart';
 import 'shown_text.dart';
@@ -113,10 +114,12 @@ Future<List<ForgeSigningKey>> signingKeysAt(Forge? forge, String login) async {
 /// **Git work on `project.yml` happens here and never on a machine**: it is signed
 /// with the person's key, through their agent, and pushed with their login. **The forge token never
 /// appears on a command line**: git asks for it through an askpass program that reads it from the
-/// environment of that one git process.
+/// environment of that one git process. **A forge git reaches by SSH key gets no token at all**: without one, the
+/// working folder is cloned from the repository's SSH address, fetched and pushed through the person's own ssh, and
+/// git runs with the token variables emptied, so none it was started with reaches git, ssh or a hook.
 class ProjectWorkspace {
-  /// Constructor taking the repository, the token that reaches it, where working folders live, and
-  /// how programs are run.
+  /// Constructor taking the repository, the token git reaches it with or null where git reaches it by the person's SSH
+  /// key, where working folders live, and how programs are run.
   ProjectWorkspace(this.repository, this._token, {required this.root, RunHere? run, String? sshDirectory})
     : _run = run ?? runHere,
       sshDirectory = sshDirectory ?? desk.join(<String>[desk.home, '.ssh']);
@@ -127,8 +130,25 @@ class ProjectWorkspace {
   /// The repository on the forge.
   final ForgeRepository repository;
 
-  final String _token;
+  final String? _token;
   final RunHere _run;
+
+  /// Whether git reaches the forge by the person's SSH key rather than a token.
+  bool get byKey => _token == null;
+
+  /// The address git clones, fetches and pushes: the SSH address on the forge's own host by key, else HTTPS.
+  String get gitAddress {
+    if (!byKey) return repository.httpsUrl;
+    final host = Uri.tryParse(repository.httpsUrl)?.host ?? '';
+    final expected = 'git@$host:${repository.fullName}.git';
+    // An address the forge answered for another host, or one git would read as an option, is never cloned.
+    if (host.isEmpty || repository.sshUrl != expected) {
+      throw WorkspaceRefused(
+        '${repository.fullName} names ${repository.sshUrl} as its SSH address, not $expected, so it is not cloned.',
+      );
+    }
+    return expected;
+  }
 
   /// Where the working folders are kept, one per repository.
   final String root;
@@ -147,14 +167,22 @@ class ProjectWorkspace {
 
   /// Clones it, or brings an existing clone up to the forge's default branch.
   Future<void> open() async {
+    final address = gitAddress;
     if (await Directory('$folder/.git').exists()) {
+      // By key, a folder cloned another way, or from another forge, is not fetched or pushed with the person's key.
+      final origin = byKey ? (await _git(<String>['remote', 'get-url', 'origin'])).out.trim() : address;
+      if (origin != address) {
+        throw WorkspaceRefused(
+          'The working folder $folder fetches from $origin, not $address. Move it away to clone it here again.',
+        );
+      }
       await _git(<String>['fetch', 'origin', repository.defaultBranch], withToken: true);
       await _git(<String>['checkout', '-B', repository.defaultBranch, 'origin/${repository.defaultBranch}']);
       return;
     }
     await Directory(folder).parent.create(recursive: true);
     await _git(
-      <String>['clone', '--branch', repository.defaultBranch, repository.httpsUrl, folder],
+      <String>['clone', '--branch', repository.defaultBranch, '--', address, folder],
       withToken: true,
       inFolder: false,
     );
@@ -399,11 +427,43 @@ class ProjectWorkspace {
     return commit;
   }
 
+  String? _ssh;
+
+  /// The ssh git runs by key: the person's own `GIT_SSH_COMMAND` or `core.sshCommand`, else plain `ssh`.
+  Future<String> _sshCommand() async {
+    final known = _ssh;
+    if (known != null) return known;
+    final given = Platform.environment['GIT_SSH_COMMAND']?.trim() ?? '';
+    if (given.isNotEmpty) return _ssh = given;
+    final here = await Directory('$folder/.git').exists();
+    final configured = await _run(
+      'git',
+      <String>['config', '--get', 'core.sshCommand'],
+      inDirectory: here ? folder : null,
+      environment: const <String, String>{'GIT_TERMINAL_PROMPT': '0'},
+    );
+    final named = configured.code == 0 ? configured.out.trim() : '';
+    return _ssh = named.isEmpty ? 'ssh' : named;
+  }
+
   Future<Ran> _git(List<String> arguments, {bool withToken = false, bool inFolder = true}) async {
     Directory? asking;
-    final environment = <String, String>{'GIT_TERMINAL_PROMPT': '0'};
+    final environment = <String, String>{
+      'GIT_TERMINAL_PROMPT': '0',
+      // By key, no token this window was started with reaches git, ssh or a hook, and nothing asks for one.
+      if (byKey) ...<String, String>{
+        forgeTokenVariable: '',
+        centralTokenVariable: '',
+        'GIT_ASKPASS': '',
+        'SSH_ASKPASS': '',
+        'SSH_ASKPASS_REQUIRE': 'never',
+        // A missing key or an unknown host key fails with ssh's words instead of waiting at a prompt.
+        'GIT_SSH_COMMAND': '${await _sshCommand()} -o BatchMode=yes',
+      },
+    };
     try {
-      if (withToken) {
+      final token = _token;
+      if (withToken && token != null) {
         // An askpass program private to this one git process: the token reaches git through its
         // environment, never an argument another user of this computer could read.
         asking = await Directory.systemTemp.createTemp('porelo-askpass-');
@@ -414,13 +474,14 @@ class ProjectWorkspace {
         // Windows has no chmod; a temporary folder there is the person's own already.
         if (!desk.isWindows) await _run('chmod', <String>['700', asking.path, program.path]);
         environment['GIT_ASKPASS'] = program.path;
-        environment['PORELO_FORGE_TOKEN'] = _token;
+        environment[forgeTokenVariable] = token;
       }
       final ran = await _run('git', arguments, inDirectory: inFolder ? folder : null, environment: environment);
       if (ran.code != 0) {
         final said = ran.err.trim().isEmpty ? ran.out.trim() : ran.err.trim();
         // A push the token may not make: which right, for which repository, and where it is given.
-        if (arguments.contains('push') &&
+        if (!byKey &&
+            arguments.contains('push') &&
             (said.contains('returned error: 403') || said.contains('Permission to') || said.contains('Write access'))) {
           throw WorkspaceRefused(
             'This token may not push to ${repository.fullName}: it lacks Contents: Read and '

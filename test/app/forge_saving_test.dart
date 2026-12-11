@@ -100,25 +100,23 @@ void main() {
     expect(o.forges.entries.single.authentication, 'ssh');
   });
 
-  test('a forge added for an SSH identity that reaches it says so', () async {
+  // Harm: a forge set up by key says a feature is not there yet, or is read with a token nobody added for it.
+  test('a forge added for an SSH key says git uses the key and its page needs a token', () async {
     final o = _open(identity: true);
+    await o.tokens.write('github.com', 'ghp_accepted');
 
     final saved = await _save(o);
 
-    expect(saved, (done: 'Work is reached using your SSH identity.', problem: null));
+    expect(saved, (done: 'Work is set up: git uses your SSH key. Add a token for the page to read it.', problem: null));
     expect(o.log, isEmpty);
     expect(o.forges.entries.single.authentication, 'ssh');
-    expect(o.forges.connected, isTrue);
-  });
-
-  test('a forge added for an SSH identity not confirmed is said to be configured only', () async {
-    final o = _open();
-
-    final saved = await _save(o);
-
-    expect(saved, (done: 'Work is configured for SSH identity; access has not been confirmed.', problem: null));
-    expect(o.forges.entries.single.address, 'github.com');
     expect(o.forges.connected, isFalse);
+    expect(
+      o.forges.problem,
+      "Work's page is read with a token; git keeps using your SSH key. Add a token for the page to read it.",
+    );
+    // A token kept for another purpose does not start reading the forge unasked.
+    expect(o.forge.tokensTried, isEmpty);
   });
 
   // Harm: a forge saved without its token.

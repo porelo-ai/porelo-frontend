@@ -34,6 +34,9 @@ class _IdentityForge extends FakeForge {
   }
 }
 
+/// Tokens holding one for forge.example.org, as the terminal command keeps it when a token is added for its page.
+Future<MemoryForgeTokens> _pageTokens() async => MemoryForgeTokens()..write('forge.example.org', 'ghp_page');
+
 const _repository = ForgeRepository(
   fullName: 'acme/api',
   sshUrl: 'git@forge.example.org:acme/api.git',
@@ -444,15 +447,17 @@ void main() {
     final terminals = <List<String>>[];
     final forge = _IdentityForge();
     final forges = ForgeConnection(
-      MemoryForgeTokens(),
-      identityAccess: (_) async => forge,
+      await _pageTokens(),
+      forgeFor: (_, _) => forge,
       openTerminal: (executable, arguments, {int columns = 80, int rows = 24}) {
         terminals.add([executable, ...arguments]);
         return FakeTerminal([]);
       },
     );
     addTearDown(forges.dispose);
-    final entry = await forges.addIdentity(name: 'Central', address: 'forge.example.org');
+    await forges.addIdentity(name: 'Central', address: 'forge.example.org');
+    await forges.addPageToken(forges.entries.single);
+    final entry = forges.entries.single;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -465,7 +470,7 @@ void main() {
     await World.tapInView(tester, 'forge.rename');
     await tester.enterText(find.byKey(const Key('forge-name')), 'Work');
     await World.tapInView(tester, 'forge-connect');
-    expect(forges.entries.map((each) => (each.id, each.name, each.authentication)), [(entry!.id, 'Work', 'ssh')]);
+    expect(forges.entries.map((each) => (each.id, each.name, each.authentication)), [(entry.id, 'Work', 'ssh')]);
     expect(forges.connected, isTrue);
     expect(terminals, isEmpty);
   });
@@ -564,9 +569,10 @@ void main() {
     final backend = FakeBackend([])
       ..inDefault = [DefaultRepository(name: 'api', upstream: _repository.httpsUrl, checkout: '', claimedBy: '')];
     addTearDown(backend.stop);
-    final forges = ForgeConnection(MemoryForgeTokens(), identityAccess: (_) async => forge);
+    final forges = ForgeConnection(await _pageTokens(), forgeFor: (_, _) => forge);
     addTearDown(forges.dispose);
     await forges.addIdentity(name: 'Central', address: 'forge.example.org');
+    await forges.addPageToken(forges.entries.single);
     final starts = <String>[];
     await tester.pumpWidget(
       MaterialApp(
@@ -675,6 +681,94 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  // Harm: a forge set up by key says a feature is not there yet, or adding a token for its page turns its git to HTTPS.
+  testWidgets('a forge set up by key offers a token for its page, typed in the terminal, and keeps git on the key', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(1280, 800)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final terminals = <List<String>>[];
+    final opened = <FakeTerminal>[];
+    final forges = ForgeConnection(
+      await _pageTokens(),
+      forgeFor: (_, _) => _IdentityForge(),
+      openTerminal: (executable, arguments, {int columns = 80, int rows = 24}) {
+        terminals.add([executable, ...arguments]);
+        final terminal = FakeTerminal([]);
+        opened.add(terminal);
+        return terminal;
+      },
+    );
+    addTearDown(forges.dispose);
+    await forges.addIdentity(name: 'Central', address: 'forge.example.org');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ForgePage(forges: forges, usedBy: (_) => [], usedOn: (_) => []),
+        ),
+      ),
+    );
+    await World.settle(tester);
+    expect(find.textContaining('git by SSH key · page needs a token'), findsWidgets);
+    expect(find.textContaining('not available yet'), findsNothing);
+    await World.tapInView(tester, 'forges-menu Central');
+    expect(find.byKey(const ValueKey<String>('forge.removePageToken')), findsNothing);
+    await World.tapInView(tester, 'forge.addPageToken');
+    expect(
+      find.textContaining('no right to push'),
+      findsWidgets,
+      reason: 'the terminal says what the page token needs',
+    );
+    // The token is typed and kept: the terminal command ends well.
+    opened.single.endsWith(0);
+    await World.settle(tester);
+    await World.tapInView(tester, 'unlock-done');
+    await World.settle(tester);
+    expect(terminals, [
+      [poreloHost(), 'key', 'set', 'forge.example.org'],
+    ]);
+    // The token kept by the terminal reads the page; git stays on the key, never switched by the token command.
+    expect(forges.entries.single.authentication, 'ssh');
+    expect(forges.entries.single.pageToken, isTrue);
+    expect(forges.account?.login, 'alice');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // Harm: a page read by token cannot be put back to the key alone, or that takes the forge with it.
+  testWidgets('a forge read by a page token says so and stops reading it on request, keeping the forge', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(1280, 800)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final tokens = await _pageTokens();
+    final forges = ForgeConnection(tokens, forgeFor: (_, _) => _IdentityForge());
+    addTearDown(forges.dispose);
+    await forges.addIdentity(name: 'Central', address: 'forge.example.org');
+    await forges.addPageToken(forges.entries.single);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ForgePage(forges: forges, usedBy: (_) => [], usedOn: (_) => []),
+        ),
+      ),
+    );
+    await World.settle(tester);
+    expect(find.textContaining('git by SSH key · page by token'), findsWidgets);
+    await World.tapInView(tester, 'forges-menu Central');
+    expect(find.byKey(const ValueKey<String>('forge.addPageToken')), findsNothing);
+    await World.tapInView(tester, 'forge.removePageToken');
+    await World.settle(tester);
+    expect(forges.entries.single.pageToken, isFalse);
+    expect(forges.connected, isFalse);
+    expect(await tokens.read('forge.example.org'), isNull);
+    expect(find.textContaining('git by SSH key · page needs a token'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   // Harm: opening a host forge at its public address bypasses the SSH tunnel.
   testWidgets('a host forge browser operation uses only its confirmed tunnel address', (tester) async {
     tester.view
@@ -735,11 +829,12 @@ void main() {
   });
 
   // Harm: failed access checks must not erase the last verified repositories.
-  test('a failed identity refresh retains the last confirmed repository list', () async {
+  test('a failed refresh of a page read by token retains the last confirmed repository list', () async {
     final forge = _IdentityForge()..repositoriesHere.add(_repository);
-    final forges = ForgeConnection(MemoryForgeTokens(), identityAccess: (_) async => forge);
+    final forges = ForgeConnection(await _pageTokens(), forgeFor: (_, _) => forge);
     addTearDown(forges.dispose);
     await forges.addIdentity(name: 'Central', address: 'forge.example.org');
+    await forges.addPageToken(forges.entries.single);
     expect(forges.repositories!.map((repository) => repository.fullName), ['acme/api']);
     forge.failRead = true;
     await forges.refresh();

@@ -22,6 +22,12 @@ String tokenRightsWords(String forge) =>
     'This computer keeps it in the system secret store for the forge API. '
     'Each machine keeps your token in its vault for git over https.';
 
+/// The rights a token needs that only reads a forge's page, while git uses the person's SSH key.
+String pageTokenRightsWords(String forge) =>
+    'Enter your own $forge token for the page in the terminal, without echo. It needs Metadata (read) on the '
+    'repositories the page lists, and no right to push: git keeps using your SSH key. This computer keeps it in the '
+    'system secret store; no machine gets it.';
+
 /// Where a person makes a token at [address].
 Uri tokenPage(String address) => Uri.parse('https://$address/settings/personal-access-tokens/new');
 
@@ -34,6 +40,7 @@ Future<bool> askForForgeToken(
   String? clientId,
   bool byToken = false,
   OpenTerminal? open,
+  String? explanation,
 }) async {
   address = forgeAddress(address);
   final app = byToken ? null : signInClientId(address, entered: clientId);
@@ -48,7 +55,9 @@ Future<bool> askForForgeToken(
   final end = await runInATerminal(
     context,
     title: app == null ? 'Connect $address' : 'Sign in to $address',
-    explanation: app == null
+    explanation: explanation != null && app == null
+        ? explanation
+        : app == null
         ? 'Enter your own token at the terminal prompt. It is not echoed and goes into this computer’s system secret store.'
         : 'Open the address the terminal shows and enter its code there. The token $address grants goes into this '
               'computer’s system secret store.',

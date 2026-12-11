@@ -175,7 +175,8 @@ class TokenHandOns {
       if (held != null && held.source != 'VAULT') throw OrganizationRefused(_noTokenThereWords(held));
       // Signed in again under the person's own record, so the new grant replaces it rather than standing beside it.
       final own = held != null && held.holder.kind == 'PERSON' ? held.id : null;
-      final kept = await forges.hasToken(address);
+      // A token kept only to read a forge's page, whose git goes by SSH key, is handed on only when the person gives it.
+      final kept = await forges.hasGitToken(address);
       final readiness = kept || signIn == null ? SignInReadiness.notServed : await _signInAt(backend, instance);
       bool? signedIn;
       if (readiness == SignInReadiness.ready || readiness == SignInReadiness.unknown) {

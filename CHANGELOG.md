@@ -153,6 +153,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A forge set up under *My forges* by SSH key is read once the person adds a token for its page, and says so until then, where it stood "not read" for good: git keeps using the key for cloning, fetching and pushing, and the page's token never reaches git, a machine's vault or a working folder.
 - A start the machine refuses because the network rules loaded for the task differ from the ones the start prepared, or could not be checked against them (`egress_rules_differ`), says so, instead of naming the bare word.
 - A question about a blocked connection that the machine ended because its granted name was withdrawn says so under *Recently resolved*, that nothing was decided, instead of that it was kept blocked; a verdict this build does not know is named as the machine wrote it. An answer the machine did not take shows the machine's reason on the question until the question ends, instead of reading as taken.
 - On a machine's page, the finder's *Let work that starts by itself run on here* acts on that machine, as *Stop everything on this machine* does: it is offered where an emergency stop holds that machine, says why not from that machine's holds, and stays on that machine's page, whose *Let it run on* lifts that machine's hold; it no longer leads to the current machine's page and hold.

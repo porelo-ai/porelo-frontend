@@ -3,6 +3,7 @@ import 'forge.dart';
 import 'forge_connection.dart';
 import 'machine_binding.dart';
 import 'organization_source.dart';
+import 'project_workspace.dart';
 
 /// Opening a project's repository at its forge: its address read from the organization, the forge set up here that
 /// holds it, its token reached, and the repository and the person's login read, for the page that shows changes
@@ -49,27 +50,28 @@ class ProjectForge {
     if (entry == null || fullName == null) return;
     final reached = await forges.reach(entry);
     if (reached == null) {
-      fleet.say('No token is kept for ${entry.name} on this computer. Give it one in Your forges.');
+      fleet.say(
+        entry.gitByKey && !entry.pageToken
+            ? keyOnlyWords(entry)
+            : 'No token is kept for ${entry.name} on this computer. Give it one in Your forges.',
+      );
       return;
     }
     final ForgeRepository repository;
     final String login;
+    final ProjectWorkspace workspace;
     try {
       repository = await reached.forge.repository(fullName);
       login = (await reached.forge.whoAmI()).login;
+      workspace = forges.workspaceWith(entry, repository, reached.token);
     } on ForgeRefused catch (refused) {
+      fleet.say(refused.words);
+      return;
+    } on WorkspaceRefused catch (refused) {
       fleet.say(refused.words);
       return;
     }
     if (!stillThere()) return;
-    await show(
-      MachineBinding(
-        reached.forge,
-        forges.workspaceWith(repository, reached.token),
-        fleet.backend,
-        machineName: machineName(),
-        login: login,
-      ),
-    );
+    await show(MachineBinding(reached.forge, workspace, fleet.backend, machineName: machineName(), login: login));
   }
 }

@@ -406,6 +406,26 @@ The wizard asks one question per page, and a page opens only once the one before
   asked is said as that, never as holding none. A sign-in's token under *My forges* is never offered: it cannot add the
   machine's read keys, which needs Administration.
 
+### A forge git reaches by SSH key
+
+- **Git and the forge's page are reached two ways, side by side.** A forge set up under *My forges* by SSH key keeps
+  that key for git: its working folders are cloned from the repository's SSH address on the forge's own host, fetched
+  and pushed through the person's own ssh command in batch mode, so a missing key or unknown host key fails with
+  ssh's words instead of waiting at a prompt, with the token variables the window was started with emptied for git, so
+  no token reaches git, ssh or a hook. Only a repository on the forge's own host is cloned so, and a folder whose
+  `origin` is another address is refused, never fetched.
+- **Its page needs a token**, since who the person is and which repositories they reach only the forge's interface
+  answers. Until the person adds one with *Add a token for the page…*, typed in the terminal and kept in the system's
+  secret store, the forge says so and is not read; a token kept for its host for another purpose does not start
+  reading it. The terminal says the token needs only to read: no right to push, since git keeps the key. With one,
+  its row says *git by SSH key · page by token*, and *Stop reading the page with a token* stops reading it, leaving
+  the forge and the key; the token leaves the secret store unless another forge of its host uses it, and one the store
+  will not give up is said.
+- **A page's token never reaches git**: a project's tools reach its forge for reading and get the SSH working folder,
+  and a machine's vault is handed only a token the person gives for it. *Use a token for git too…* is the explicit
+  switch to a token for git. Two forges of one host share the token kept for it; removing one leaves the token while
+  the other uses it.
+
 ### Taking Porelo off and returning rentals
 
 - Should `up` stop, or the card be refused, nothing is given back, as `up` rents nothing: it takes only a server given
