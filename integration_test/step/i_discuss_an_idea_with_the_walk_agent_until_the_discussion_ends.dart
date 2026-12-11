@@ -3,22 +3,21 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/e2e.dart';
 import '../support/idea_walk.dart';
-import '../support/rehearsal.dart';
 
 /// Usage: I discuss an idea with the walk agent until the discussion ends
 Future<void> iDiscussAnIdeaWithTheWalkAgentUntilTheDiscussionEnds(WidgetTester tester) =>
     walked(tester, '2 the person discusses an idea with ${Walk.agent} until it ends', () async {
       await noteTheTasks();
       // Start discussion stands at the top of the board's first column, no longer in its menu.
-      final start = find.byKey(const Key('planning-discuss-idea'));
+      final discuss = find.byKey(const Key('planning-discuss-idea'));
       // A disabled button takes the tap without a word, so it is waited for until it is offered.
       await pumpUntil(
         tester,
-        () => start.evaluate().isNotEmpty && tester.widget<ButtonStyleButton>(start).enabled,
+        () => discuss.evaluate().isNotEmpty && tester.widget<ButtonStyleButton>(discuss).enabled,
         what: 'Start discussion offered on the board',
       );
-      await tester.ensureVisible(start);
-      await tester.tap(start);
+      await tester.ensureVisible(discuss);
+      await tester.tap(discuss);
       await pumpFor(tester);
       final words = find.byKey(const Key('planning-idea-words'));
       await pumpUntil(tester, () => words.evaluate().isNotEmpty, what: 'the idea dialog');
