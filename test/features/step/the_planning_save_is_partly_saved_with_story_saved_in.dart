@@ -22,10 +22,10 @@ Future<void> thePlanningSaveIsPartlySavedWithStorySavedIn(WidgetTester tester, S
   // Held only once the save is refused: the preview and the digest the save sends are of the board the person saw.
   World.planning
     ..heldWhenRefused = held
-    ..moveFailure = const PlanningRefusal('PartlySaved', {
+    ..moveFailure = PlanningRefusal('PartlySaved', {
       'pushed': 'porelo',
       'failed': 'porelo-host',
       // The issues the pushed repository moved, `id=state` comma-joined; one without a state is named alone.
-      'issues': 'B540=Backlog,B541', // not-a-citation: the planning stand-in's own issue ids
+      'issues': 'B540=$state,B541', // not-a-citation: the planning stand-in's own issue ids
     }, 'The repository refused the push.');
 }

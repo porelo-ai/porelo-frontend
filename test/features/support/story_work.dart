@@ -430,7 +430,7 @@ Future<void> proveWork(WidgetTester tester, String proof) async {
       expect(tester.widget<EditableText>(model).controller.text, 'other-machine-model');
     case 'drop dialog visible':
       expect(workKey('story-work-dialog'), findsOneWidget);
-      expect(find.text('Backlog → In analysis'), findsOneWidget);
+      expect(find.text('Backlog to In analysis'), findsOneWidget);
     case 'nothing started':
       expect(workKey('story-work-dialog'), findsNothing);
       expect(cardIn('Backlog'), findsOneWidget);

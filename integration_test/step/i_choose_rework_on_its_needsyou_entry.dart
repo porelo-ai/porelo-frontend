@@ -15,11 +15,9 @@ Future<void> iChooseReworkOnItsNeedsyouEntry(WidgetTester tester) =>
           if (!Walk.tasksBefore.contains(theContainerOf(each)) && each['repository'] == second.repository)
             theContainerOf(each),
       ];
-      for (final state in ['Rework', 'Reworking']) {
-        if (await probeHolds(['issue-state', second.id, state])) {
-          noteStep('   Rework was chosen already: ${second.id} stands in $state');
-          return;
-        }
+      if (await probeHolds(['issue-state', second.id, 'Reworking'])) {
+        noteStep('   Rework was chosen already: ${second.id} stands in Reworking');
+        return;
       }
       if (reworks.isNotEmpty) {
         noteStep('   Rework was chosen already: its rework runs in ${reworks.join(', ')}');

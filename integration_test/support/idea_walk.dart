@@ -893,7 +893,8 @@ Future<void> fillTheWorkForm(WidgetTester tester, String target) async {
     what: 'the proposal of the work',
   );
   if (refused.evaluate().isNotEmpty) fail('the proposal was refused: ${tester.widget<Text>(refused).data}');
-  if (find.textContaining('→ $target').evaluate().isEmpty &&
+  // The wizard's header names the move as "<from> to <target>", alone on its line.
+  if (find.textContaining(RegExp(' to ${RegExp.escape(target)}\$')).evaluate().isEmpty &&
       find.byKey(const Key('story-work-target')).evaluate().isNotEmpty) {
     await tester.tap(find.byKey(const Key('story-work-target')));
     await pumpFor(tester);
