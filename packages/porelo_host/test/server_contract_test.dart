@@ -19,9 +19,10 @@ void main() {
       'address': '192.0.2.24',
       'ssh_host_key': sshKey,
       'homeserver': 'orchard',
-      'services': {
-        'forge': {'web_port': 8080, 'git_port': 2222},
-      },
+      'services': [
+        {'name': 'forge-web', 'port': 8080, 'opens': 'browser', 'socket': '/run/porelo-forge/web.sock'},
+        {'name': 'forge-git', 'port': 2222, 'opens': 'git', 'socket': '/run/porelo-forge/git.sock'},
+      ],
     }, hostName: 'orchard');
     expect(host.name, 'orchard');
     expect(host.sshPort, 22);
@@ -31,7 +32,7 @@ void main() {
 
   // Harm: an obsolete field directs a newly prepared server's SSH connection to another service.
   test('Machines completion cannot override the preparation SSH port', () {
-    final result = PreparedHost.read({...hostValues(), 'ssh_port': 2222}, hostName: 'orchard');
+    final result = PreparedHost.read({...hostValues(), 'ssh_port': 2222, 'services': <Object?>[]}, hostName: 'orchard');
     expect(result.sshPort, 22);
   });
 

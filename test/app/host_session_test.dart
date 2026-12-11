@@ -98,25 +98,37 @@ void main() {
     expect(session.notes, isEmpty);
   });
 
-  // Harm: a successful host-only completion is discarded instead of published.
-  test('up completes host metadata from its preparation name and default local forwards', () async {
-    final raw = hostValues()
-      ..remove('name')
-      ..remove('ssh_port');
-    (raw['services'] as Map).remove('matrix');
-    final session = HostSession(
+  // Harm: porelo-host's machine record is read as the host's own summary, so its local forwards are filed on the card
+  // as the host's ports, or it is refused; or a record of another server is taken for this one.
+  test("up takes porelo-host's machine record as it keeps it, and only for its own server", () async {
+    final record = PreparedHost.read({
+      'address': '203.0.113.7',
+      'ssh_host_key': hostValues()['ssh_host_key'],
+      'services': [
+        {'name': 'forge-web', 'port': 3000, 'opens': 'browser', 'socket': '/run/porelo-forge/web.sock'},
+        {'name': 'forge-git', 'port': 3001, 'opens': 'git', 'socket': '/run/porelo-forge/git.sock'},
+      ],
+    }, hostName: 'orchard');
+    HostSession upWith(String name) => HostSession(
       executable: 'porelo-host',
-      arguments: const ['--host-name', 'orchard'],
+      arguments: ['--host-name', name],
       start: saying([
         const Step('up', StepState.done, address: '203.0.113.7', admin: 'root').toLine(),
-        jsonEncode({'v': 1, 'state': 'host', 'host': raw}),
+        Step('host', StepState.host, host: record).toLine(),
       ]),
     );
+    final session = upWith('orchard');
     addTearDown(session.dispose);
     await session.up();
     expect(session.state, HostRunState.done);
-    expect(session.preparedHost!.name, 'orchard');
     expect(session.preparedHost!.services, PreparedHost.defaultLocalServices);
+    expect(session.preparedHost!.hostServices, {
+      'forge': {'web_port': 3000, 'git_port': 3001},
+    });
+    final other = upWith('lemon');
+    addTearDown(other.dispose);
+    await other.up();
+    expect(other.state, isNot(HostRunState.done));
   });
 
   // Harm: root preparation requests a retired secret stop or resumes an obsolete provisioning path.

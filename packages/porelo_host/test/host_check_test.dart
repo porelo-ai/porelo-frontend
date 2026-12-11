@@ -107,9 +107,10 @@ class _Checked extends ScriptedRemote {
             'address': '192.0.2.7',
             'ssh_host_key': sshKey,
             'homeserver': 'orchard',
-            'services': {
-              'forge': {'web_port': 3000, 'git_port': 3001},
-            },
+            'services': [
+              {'name': 'forge-web', 'port': 3000, 'opens': 'browser', 'socket': '/run/porelo-forge/web.sock'},
+              {'name': 'forge-git', 'port': 3001, 'opens': 'git', 'socket': '/run/porelo-forge/git.sock'},
+            ],
           },
         }),
       ]);

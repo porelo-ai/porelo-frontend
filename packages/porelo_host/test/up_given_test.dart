@@ -36,9 +36,10 @@ void main() {
           'address': '192.0.2.7',
           'ssh_host_key': sshKey,
           'homeserver': 'orchard',
-          'services': {
-            'forge': {'web_port': 3000, 'git_port': 3001},
-          },
+          'services': [
+            {'name': 'forge-web', 'port': 3000, 'opens': 'browser', 'socket': '/run/porelo-forge/web.sock'},
+            {'name': 'forge-git', 'port': 3001, 'opens': 'git', 'socket': '/run/porelo-forge/git.sock'},
+          ],
         },
       }),
     ]);
@@ -361,14 +362,70 @@ void main() {
   test('a host with no forge names no service port, and a broken one is refused', () {
     PreparedHost read(Object? services) =>
         PreparedHost.read({'address': '192.0.2.7', 'ssh_host_key': sshKey, 'services': services}, hostName: 'orchard');
-    expect(read(<String, Object?>{}).hostServices, isEmpty);
-    expect(PreparedHost.read(read(<String, Object?>{}).stored).hostServices, isEmpty);
-    expect(
-      () => read({
-        'forge': {'web_port': 3000},
-      }),
-      throwsFormatException,
-    );
+    expect(read(<Object?>[]).hostServices, isEmpty);
+    expect(PreparedHost.read(read(<Object?>[]).stored).hostServices, isEmpty);
+    Map<String, Object?> entry(String name, Object? port) => {
+      'name': name,
+      'port': port,
+      'opens': 'x',
+      'socket': '/run/x',
+    };
+    for (final broken in <Object?>[
+      {
+        'forge': {'web_port': 3000, 'git_port': 3001},
+      },
+      [entry('forge-web', 3000)],
+      [entry('forge-web', 3000), entry('forge-git', 3001), entry('forge-git', 3002)],
+      [entry('transport', 0)],
+      [entry('transport', '8448')],
+      ['transport'],
+    ]) {
+      expect(() => read(broken), throwsFormatException, reason: '$broken');
+    }
+    // Harm: a service listening on another socket than the one the window forwards to is reached nowhere, silently.
+    for (final (name, socket) in [
+      ('forge-web', '/run/porelo-forge/git.sock'),
+      ('forge-git', '/run/other/git.sock'),
+      ('transport', '/run/porelo-matrix/other.sock'),
+    ]) {
+      final broken = [
+        if (name.startsWith('forge')) ...[
+          {...entry('forge-web', 3000), 'socket': '/run/porelo-forge/web.sock'},
+          {...entry('forge-git', 3001), 'socket': '/run/porelo-forge/git.sock'},
+        ],
+        if (name == 'transport') {...entry('transport', 8448), 'socket': '/run/porelo-matrix/client.sock'},
+      ].map((each) => each['name'] == name ? {...each, 'socket': socket} : each).toList();
+      expect(() => read(broken), throwsA(isA<FormatException>().having((e) => e.message, 'message', contains(socket))));
+    }
+    for (final broken in <Object?>[]) {
+      expect(() => read(broken), throwsFormatException, reason: '$broken');
+    }
+  });
+
+  // Harm: a host's summary in porelo-host's list form is refused, so no first setup finishes; or a port is filed on
+  // the card under another service's name.
+  test("the host's services are read from its summary's list, and what this build does not know is passed over", () {
+    final host = PreparedHost.read({
+      'address': '192.0.2.7',
+      'ssh_host_key': sshKey,
+      'services': [
+        {'name': 'forge-web', 'port': 3000, 'opens': 'browser', 'socket': '/run/porelo-forge/web.sock'},
+        {'name': 'forge-git', 'port': 3001, 'opens': 'git', 'socket': '/run/porelo-forge/git.sock'},
+        {
+          'name': 'transport',
+          'port': 8448,
+          'opens': 'messaging',
+          'socket': '/run/porelo-matrix/client.sock',
+          'settings': {'homeserver': 'matrix.orchard.porelo.internal'},
+        },
+        {'name': 'telescope', 'port': 9000, 'opens': 'browser', 'socket': '/run/telescope.sock'},
+      ],
+    }, hostName: 'orchard');
+    expect(host.hostServices, {
+      'forge': {'web_port': 3000, 'git_port': 3001},
+      'matrix': {'port': 8448},
+    });
+    expect(PreparedHost.read(host.stored).hostServices, host.hostServices, reason: 'a saved completion keeps them');
   });
 
   // Harm: invalid settings or endpoint values must not reach privileged commands.

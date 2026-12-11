@@ -132,7 +132,11 @@ class _Preparation implements ServerPreparation {
     expect(address, '203.0.113.7');
     expect(adminSigners, [sshKey]);
     expect((adminLogin, adminKey), ('alice', sshKey));
-    return PreparedHost.read(result ?? hostValues(), hostName: name, localServices: settings.localServices);
+    return PreparedHost.read(
+      result ?? {...hostValues(), 'services': <Object?>[]},
+      hostName: name,
+      localServices: settings.localServices,
+    );
   }
 }
 

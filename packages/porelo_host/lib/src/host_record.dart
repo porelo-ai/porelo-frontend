@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'host_card_ssh.dart';
 import 'ssh_public_key.dart';
 
 /// Checks a server's single DNS label before it names a rental or an inventory.
@@ -113,7 +114,7 @@ class PreparedHost {
       throw const FormatException('The host completion needs valid ssh_port and ssh_host_key.');
     }
     checkedEd25519(key);
-    final hostServices = _hostServices(hostName == null ? json['host_services'] : remoteServices);
+    final hostServices = hostName == null ? _hostServices(json['host_services']) : _reportedServices(remoteServices);
     final services = hostName == null ? remoteServices : localServices ?? defaultLocalServices;
     if (services is! Map<String, Object?>) {
       throw const FormatException('The host completion needs services with port numbers.');
@@ -140,7 +141,47 @@ class PreparedHost {
     );
   }
 
-  /// The service ports the host itself reported: a host with no forge or homeserver names none.
+  /// The service ports the host's summary lists, one entry per port a person's machine forwards (`forge-web`,
+  /// `forge-git`, `transport`), kept in the form a saved completion holds; an entry this build does not know is passed
+  /// over, and a host with no forge or homeserver lists none.
+  static Map<String, Map<String, int>> _reportedServices(Object? value) {
+    if (value == null) return const {};
+    const wrong = FormatException('The host completion needs a list of services with valid ports.');
+    if (value is! List) throw wrong;
+    final known = {
+      'forge-web': ('forge', 'web_port', HostCardSsh.serviceSockets[0]),
+      'forge-git': ('forge', 'git_port', HostCardSsh.serviceSockets[1]),
+      'transport': ('matrix', 'port', HostCardSsh.serviceSockets[2]),
+    };
+    final ports = <String, int>{};
+    for (final entry in value) {
+      if (entry is! Map) throw wrong;
+      final name = entry['name'];
+      final port = entry['port'];
+      if (name is! String || port is! int || port < 1 || port > 65535) throw wrong;
+      final agreed = known[name];
+      if (agreed == null) continue;
+      // The window forwards to the agreed socket alone: a service listening elsewhere would be reached nowhere.
+      if (entry['socket'] != agreed.$3) {
+        throw FormatException('The host lists $name listening on ${entry['socket']}, not on the agreed ${agreed.$3}.');
+      }
+      if (ports.containsKey(name)) throw const FormatException('The host completion lists a service twice.');
+      ports[name] = port;
+    }
+    if (ports.containsKey('forge-web') != ports.containsKey('forge-git')) {
+      throw const FormatException("The host completion lists only one of its forge's two ports.");
+    }
+    final kept = <String, Map<String, int>>{};
+    for (final MapEntry(key: name, value: port) in ports.entries) {
+      final (service, field, _) = known[name]!;
+      (kept[service] ??= {})[field] = port;
+    }
+    return Map.unmodifiable({
+      for (final MapEntry(:key, :value) in kept.entries) key: Map<String, int>.unmodifiable(value),
+    });
+  }
+
+  /// The service ports a saved completion keeps of its host: a host with no forge or homeserver names none.
   static Map<String, Map<String, int>> _hostServices(Object? value) {
     if (value == null) return const {};
     const wrong = FormatException('The host completion needs valid forge service ports.');

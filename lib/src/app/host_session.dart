@@ -618,11 +618,11 @@ class HostSession extends ChangeNotifier {
 
   void _line(String line) {
     final Step? parsed;
+    final nameIndex = arguments.indexOf('--host-name');
+    final hostName = nameIndex >= 0 && nameIndex + 1 < arguments.length ? arguments[nameIndex + 1] : null;
     try {
-      final nameIndex = arguments.indexOf('--host-name');
-      final hostName = nameIndex >= 0 && nameIndex + 1 < arguments.length ? arguments[nameIndex + 1] : null;
-      final choices = HostPreparationSettings.fromArguments(arguments);
-      parsed = Step.fromLine(line, hostName: hostName, localServices: choices.localServices);
+      // porelo-host writes the machine record as it keeps one, whole: the host's own summary is its to read.
+      parsed = Step.fromLine(line);
     } on FormatException catch (error) {
       _hostProblem = error.message;
       _changed();
@@ -642,6 +642,8 @@ class HostSession extends ChangeNotifier {
         _hostProblem = 'The machine record was repeated.';
       } else if (!steps.any((step) => step.step == 'up' && step.state == StepState.done)) {
         _hostProblem = 'The machine record must follow the completed up step.';
+      } else if (hostName != null && step.host!.name != hostName) {
+        _hostProblem = 'The machine record names another server.';
       } else {
         preparedHost = step.host;
       }

@@ -238,7 +238,7 @@ void main() {
       'name': 'orchard',
       'address': '203.0.113.7',
       'ssh_host_key': hostKey,
-      'services': <String, Object?>{},
+      'services': <Object?>[],
     }, hostName: 'orchard');
 
     // Harm: a host with no forge is given a forge's ports on its card, and members are sent to a port nothing serves.
@@ -279,9 +279,10 @@ void main() {
         ..cardWebPort = 3000;
       final withForge = PreparedHost.read(
         sshCompletion()
-          ..['services'] = {
-            'forge': {'web_port': 3100, 'git_port': 3001},
-          },
+          ..['services'] = [
+            {'name': 'forge-web', 'port': 3100, 'opens': 'browser', 'socket': '/run/porelo-forge/web.sock'},
+            {'name': 'forge-git', 'port': 3001, 'opens': 'git', 'socket': '/run/porelo-forge/git.sock'},
+          ],
         hostName: 'orchard',
       );
       expect(await (await forge.access(settings)).writeCard(withForge), isNull);

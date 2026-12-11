@@ -229,9 +229,10 @@ void main() {
             'name': 'orchard',
             'address': '203.0.113.7',
             'ssh_host_key': hostKey,
-            'services': {
-              'forge': {'web_port': 3100, 'git_port': 2222},
-            },
+            'services': [
+              {'name': 'forge-web', 'port': 3100, 'opens': 'browser', 'socket': '/run/porelo-forge/web.sock'},
+              {'name': 'forge-git', 'port': 2222, 'opens': 'git', 'socket': '/run/porelo-forge/git.sock'},
+            ],
           },
           hostName: 'orchard',
           localServices: const HostPreparationSettings(forgeWebPort: 4000).localServices,
