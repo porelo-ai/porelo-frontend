@@ -1317,13 +1317,32 @@ void _leftBehind() {
     remoteSocket: '/run/user/1001/porelo/porelod.sock',
   );
 
+  /// Waits until a connection to [socket] is accepted, rather than until its file stands: the file is there from the
+  /// stand-in's bind, before it listens, and a tunnel asking in between reads nobody. Fails the test in its own words
+  /// when nothing answers [within].
+  Future<void> answering(String socket, {Duration within = const Duration(seconds: 10)}) async {
+    final waited = Stopwatch()..start();
+    final address = InternetAddress(socket, type: InternetAddressType.unix);
+    while (true) {
+      final left = within - waited.elapsed;
+      try {
+        await (await RawSocket.connect(address, 0, timeout: left > Duration.zero ? left : Duration.zero)).close();
+        return;
+      } on SocketException {
+        if (waited.elapsed >= within) fail('the stand-in at $socket did not answer within $within');
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    }
+  }
+
   /// A process serving [socket] whose own command line forwards [forwarding] as ssh's would; it ignores SIGTERM where
-  /// [stubborn].
+  /// [stubborn]. It listens [listenAfter] after it bound the socket, as a loaded machine may.
   Future<({Process process, List<String> command})> serving(
     String socket, {
     String? forwarding,
     bool stubborn = false,
     bool slow = false,
+    Duration listenAfter = Duration.zero,
     List<String> more = const <String>[],
   }) async {
     final command = <String>[
@@ -1333,7 +1352,8 @@ void _leftBehind() {
           '${stubborn ? 'signal.signal(signal.SIGTERM,signal.SIG_IGN);' : ''}'
           // Ends a second after it was asked to, still answering meanwhile.
           '${slow ? 'signal.signal(signal.SIGTERM,lambda *_:(time.sleep(1),sys.exit(0)));' : ''}'
-          's=socket.socket(socket.AF_UNIX);s.bind("$socket");s.listen(8);time.sleep(300)',
+          's=socket.socket(socket.AF_UNIX);s.bind("$socket");'
+          'time.sleep(${listenAfter.inMilliseconds / 1000});s.listen(8);time.sleep(300)',
       '-L',
       '${forwarding ?? socket}:/run/user/1001/porelo/porelod.sock',
       'user@build',
@@ -1342,9 +1362,7 @@ void _leftBehind() {
     final process = await Process.start(command.first, command.sublist(1));
     started.add(process);
     unawaited(process.exitCode.then((_) => ended.add(process)));
-    for (var i = 0; i < 100 && FileSystemEntity.typeSync(socket) != FileSystemEntityType.unixDomainSock; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    }
+    await answering(socket);
     return (process: process, command: command);
   }
 
@@ -1647,6 +1665,27 @@ void _leftBehind() {
       await leftAlone(await raisedAgain(socket, ForwardRecords(records)), left.process);
     });
   }
+
+  // Harm: a stand-in asked about between its bind and its listen reads as nobody, and the test fails on a loaded
+  // machine for no fault of the tunnel's.
+  test('a recorded argument joined by a NUL is not ended where the stand-in listens late', () async {
+    final socket = '${where.path}/late.sock';
+    final left = await serving(socket, listenAfter: const Duration(milliseconds: 500), more: <String>['x', 'y']);
+    final recorded = <String>[...left.command.take(left.command.length - 2), 'x${String.fromCharCode(0)}y'];
+    ForwardRecords(records).record(left.process.pid, recorded);
+
+    await leftAlone(await raisedAgain(socket, ForwardRecords(records)), left.process);
+  });
+
+  // Harm: a stand-in that never answers fails a later expectation in words that blame the tunnel.
+  test('a stand-in that never listens ends the test in its own words within the bound', () async {
+    final socket = '${where.path}/never.sock';
+
+    await expectLater(
+      answering(socket, within: const Duration(milliseconds: 300)),
+      throwsA(isA<TestFailure>().having((failure) => failure.message, 'message', contains('did not answer within'))),
+    );
+  });
 
   // The pid ended and was taken by another process between the check and the pidfd: what the pidfd holds is checked.
   test('a pid taken by another process before it is pinned is not ended', () async {
