@@ -81,6 +81,16 @@ void main() {
   );
 
   // Harm: a block that connects to this computer's service reaches nothing, or one answer for every socket it needs.
+  // Harm: on a computer without POSIX calls, as Windows, every window that hosts a block fails to start, and the block is
+  // never told in words why it cannot reach the service.
+  test('a way without a runtime directory never asks for the account, and says why it cannot reach', () async {
+    final way = LocalServiceWay(null, readUid: () => throw UnsupportedError('no getuid on this computer'));
+    await expectLater(
+      way.prove(_service),
+      throwsA(isA<BlockConnectRefused>().having((e) => e.toString(), 'words', contains('no runtime directory'))),
+    );
+  });
+
   test('a connection opens a new socket on each open, and each is answered', () async {
     await serve();
     final connection = await hostWith().connect(here, _service);
