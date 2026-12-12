@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -348,6 +349,7 @@ void main() {
   });
 
   // Harm: a person runs a line without the words that say what it does, or a block goes on before it ran.
+  // Not on Windows: this computer is a WSL distribution there, which this fleet does not list.
   testWidgets('a terminal opens in the block\'s words and ends once it is closed', (tester) async {
     await start(tester);
     var ended = false;
@@ -370,7 +372,7 @@ void main() {
     await tester.tap(find.byKey(const Key('unlock-done')));
     await World.settle(tester);
     expect(ended, isTrue);
-  });
+  }, skip: Platform.isWindows);
 
   // Harm: a list of many tasks becomes slow, since every row asks its block again on each draw.
   testWidgets('a hundred tasks ask a block once each, and not again until it speaks', (tester) async {

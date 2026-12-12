@@ -38,6 +38,7 @@ void main() {
   });
 
   // Harm: a line a block has typed is run on the person's behalf, or goes into a shell that is not ready and is lost.
+  // Not on Windows: this computer is a WSL distribution there, which this fleet does not list.
   testWidgets('a block\'s line is typed once the shell prompts, and never sent', (tester) async {
     await start(tester);
     World.terminals.clear();
@@ -55,7 +56,7 @@ void main() {
     await World.settle(tester);
     await tester.tap(find.byKey(const Key('unlock-done')));
     await World.settle(tester);
-  });
+  }, skip: Platform.isWindows);
 
   // Harm: the log of a service found after the window started cannot be opened from Options.
   testWidgets('Options lists a log the block names only later', (tester) async {
