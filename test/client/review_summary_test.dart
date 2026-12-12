@@ -72,7 +72,7 @@ void main() {
     );
     final client = await connect();
 
-    final run = (await client.reviewSummary('checkout', 'migrate', commit: commit)).runs.single;
+    final run = (await client.reviewSummary('checkout', 'migrate', repository: 'checkout', commit: commit)).runs.single;
 
     expect(run.completeness, 'stalled-at-the-forge');
     expect(run.complete, isFalse);
@@ -83,7 +83,7 @@ void main() {
     final client = await connect();
 
     await expectLater(
-      client.reviewSummary('checkout', 'migrate', commit: commit),
+      client.reviewSummary('checkout', 'migrate', repository: 'checkout', commit: commit),
       throwsA(isA<FeatureNotSupported>().having((missing) => missing.method, 'method', 'ReviewSummary')),
     );
   });
@@ -93,7 +93,10 @@ void main() {
     daemon.method('ReviewSummary', (_) => <String, dynamic>{'runs': <Object>[]});
     final client = await connect();
 
-    await expectLater(client.reviewSummary('checkout', 'migrate', commit: commit), throwsA(isA<FormatException>()));
+    await expectLater(
+      client.reviewSummary('checkout', 'migrate', repository: 'checkout', commit: commit),
+      throwsA(isA<FormatException>()),
+    );
   });
 
   // Harm: a summary refused because the push moved is taken for zeros of the push shown.
@@ -109,7 +112,7 @@ void main() {
     final client = await connect();
 
     await expectLater(
-      client.reviewSummary('checkout', 'migrate', commit: commit),
+      client.reviewSummary('checkout', 'migrate', repository: 'checkout', commit: commit),
       throwsA(isA<VarlinkException>().having((refusal) => refusal.simpleName, 'name', 'MovedSinceReview')),
     );
   });
@@ -120,16 +123,16 @@ void main() {
     MockMachine(daemon, pace: Duration.zero);
     final client = await connect();
 
-    final migrate = await client.reviewSummary('checkout', 'migrate', commit: '9a3c1f2');
+    final migrate = await client.reviewSummary('checkout', 'migrate', repository: 'checkout', commit: '9a3c1f2');
     expect(migrate.runs.single.completeness, 'partial');
-    final dropped = await client.reviewSummary('checkout', 'drop-dead-code', commit: '7f21b0e');
+    final dropped = await client.reviewSummary('checkout', 'drop-dead-code', repository: 'checkout', commit: '7f21b0e');
     expect((dropped.openFindings, dropped.openThreads, dropped.runs.single.complete), (1, 1, true));
     await expectLater(
-      client.reviewSummary('checkout', 'migrate', commit: '7f21b0e'),
+      client.reviewSummary('checkout', 'migrate', repository: 'checkout', commit: '7f21b0e'),
       throwsA(isA<VarlinkException>().having((refusal) => refusal.simpleName, 'name', 'MovedSinceReview')),
     );
     await expectLater(
-      client.reviewSummary('checkout', 'nowhere', commit: '7f21b0e'),
+      client.reviewSummary('checkout', 'nowhere', repository: 'checkout', commit: '7f21b0e'),
       throwsA(isA<VarlinkException>().having((refusal) => refusal.simpleName, 'name', 'NoSuchPush')),
     );
   });

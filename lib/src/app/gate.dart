@@ -991,7 +991,8 @@ class Gate extends ChangeNotifier {
   }
 
   /// One push's summary, or why it is not there: an older machine's missing method reads "not reported", and a
-  /// refusal its own words, never zeros.
+  /// refusal its own words, never zeros. A push the machine named no repository for is not asked about, since the
+  /// summary takes one and has no default.
   Future<ChecksRead> _summaryOf(
     FleetBackend backend,
     String file,
@@ -999,6 +1000,7 @@ class Gate extends ChangeNotifier {
     String? repository,
     String commit,
   ) async {
+    if (repository == null) return const ChecksRead.unread(ChecksRead.noRepository);
     try {
       return ChecksRead.read(await backend.reviewSummaryOf(file, name, repository: repository, commit: commit));
     } on FeatureNotSupported {
@@ -1184,6 +1186,9 @@ final class ChecksRead {
 
   /// Said where the machine is older than the summary: nothing was counted, so nothing reads as zero.
   static const notReported = 'Checks: not reported';
+
+  /// Said where the machine named no repository the push waits in, which the summary needs: nothing was asked.
+  static const noRepository = 'Checks: not reported, since the machine names no repository for this push';
 
   /// What the daemon answered; null while read and where it is not there.
   final ReviewSummary? summary;

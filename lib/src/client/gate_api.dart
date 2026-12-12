@@ -292,20 +292,20 @@ class GateApi {
     return review;
   }
 
-  /// How many findings and review threads are open on the waiting push [name] at [commit], and how far each check
-  /// run got.
+  /// How many findings and review threads are open on the waiting push [name] in [repository] at [commit], and how far
+  /// each check run got. The machine names no default repository for it, so [repository] is always sent.
   ///
   /// Refused, as [review] is, with `NoSuchPush` or `MovedSinceReview`; a machine without it answers
   /// [FeatureNotSupported], and an answer without its counts is a [FormatException], never zeros.
   Future<ReviewSummary> reviewSummary(
     String project,
     String name, {
-    String? repository,
+    required String repository,
     required String commit,
   }) async => ReviewSummary.from(
     await _session.call('ReviewSummary', {
       'project': project,
-      'repository': ?repository,
+      'repository': repository,
       'name': name,
       'commit': commit,
     }),

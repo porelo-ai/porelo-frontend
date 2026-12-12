@@ -3314,7 +3314,7 @@ diff --git a/lib/money.dart b/lib/money.dart
   Future<ReviewSummary> reviewSummaryOf(
     String projectFile,
     String name, {
-    String? repository,
+    required String repository,
     required String commit,
   }) async {
     // Slow on its own: a summary asked once a slow gate answered would otherwise still wait when that scenario ends.

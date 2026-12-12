@@ -358,10 +358,13 @@ unchanged:
 
 ### A waiting push's checks
 
-- `ReviewSummary(project, repository?, name, commit)` answers `openFindings`, `openThreads` and `runs`, each `{name,
+- `ReviewSummary(project, repository, name, commit)` answers `openFindings`, `openThreads` and `runs`, each `{name,
   completeness, findings}`.
 - The push's page asks it at the commit its review is of, each waiting push's line in the gate's list at the commit it
   names, and a push without a commit asks nothing and shows no counts.
+- `repository` is required and has no default: it is always the repository the push waits in. A push the machine
+  names no repository for asks nothing, and says "Checks: not reported, since the machine names no repository for this
+  push".
 - Only `completeness: complete` is finished: `partial`, `failed`, `unknown` and any word this build does not know are
   shown as the daemon said them, and their zero findings read "0 findings so far", never clean.
 - `NoSuchPush` and `MovedSinceReview` are said as the review says them; a missing method reads "Checks: not reported",

@@ -842,6 +842,11 @@ method Start(
 
   /// A waiting push's review summary at the commit asked, refused as the daemon refuses it.
   Map<String, dynamic> _reviewSummary(Map<String, dynamic> parameters) {
+    // Required, as the daemon reads it: no default repository stands in for one left out or empty.
+    final repository = parameters['repository'];
+    if (repository is! String || repository.isEmpty) {
+      throw const MockRefusal('org.varlink.service.InvalidParameter', <String, dynamic>{'parameter': 'repository'});
+    }
     final name = '${parameters['name']}';
     final waiting = _waiting[name];
     if (waiting == null) throw MockRefusal('org.fuin.porelo.Tasks1.NoSuchPush', <String, dynamic>{'name': name});

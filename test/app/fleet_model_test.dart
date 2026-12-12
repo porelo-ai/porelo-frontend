@@ -145,7 +145,7 @@ class _Wedged implements FleetBackend {
   Future<ReviewSummary> reviewSummaryOf(
     String projectFile,
     String name, {
-    String? repository,
+    required String repository,
     required String commit,
   }) => throw const FeatureNotSupported('ReviewSummary');
 
@@ -684,7 +684,7 @@ class _Machine implements FleetBackend {
   Future<ReviewSummary> reviewSummaryOf(
     String projectFile,
     String name, {
-    String? repository,
+    required String repository,
     required String commit,
   }) => throw const FeatureNotSupported('ReviewSummary');
 

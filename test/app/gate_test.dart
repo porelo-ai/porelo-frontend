@@ -82,7 +82,11 @@ void main() {
   test("an older read of the waiting pushes' summaries never overwrites a newer one", () async {
     final backend = _HeldSummaries();
     final gate = Gate();
-    final project = Project.from(const <String, dynamic>{'name': 'checkout', 'file': '/srv/p.yml'});
+    final project = Project.from(const <String, dynamic>{
+      'name': 'checkout',
+      'file': '/srv/p.yml',
+      'repositories': <String>['checkout'],
+    });
     await gate.lookAt(backend, project);
     final push = gate.waiting.single;
     expect(gate.checksOf(push)?.reading, isTrue, reason: 'read, and said to be read meanwhile');
@@ -98,7 +102,14 @@ void main() {
   test('a summary not answered is said as not reported or refused, never as zeros', () async {
     final backend = _HeldSummaries();
     final gate = Gate();
-    await gate.lookAt(backend, Project.from(const <String, dynamic>{'name': 'checkout', 'file': '/srv/p.yml'}));
+    await gate.lookAt(
+      backend,
+      Project.from(const <String, dynamic>{
+        'name': 'checkout',
+        'file': '/srv/p.yml',
+        'repositories': <String>['checkout'],
+      }),
+    );
     backend.held.single.completeError(const FeatureNotSupported('ReviewSummary'));
     await pumpEventQueue();
     final checks = gate.checksOf(gate.waiting.single)!;
@@ -106,11 +117,48 @@ void main() {
     expect(checks.words, 'Checks: not reported');
   });
 
+  // Harm: a summary asked without the repository the push waits in is refused by a machine that reads calls
+  // strictly, or counted for another repository's push.
+  test('a summary is asked naming the repository the push waits in', () async {
+    final backend = _HeldSummaries();
+    final gate = Gate();
+    await gate.lookAt(
+      backend,
+      Project.from(const <String, dynamic>{
+        'name': 'checkout',
+        'file': '/srv/p.yml',
+        'repositories': <String>['checkout', 'payments-api'],
+      }),
+    );
+    await pumpEventQueue();
+    expect(backend.askedIn, <String>['checkout', 'payments-api']);
+  });
+
+  // Harm: a push the machine named no repository for is asked about without one, which the machine refuses, or
+  // reads as zeros.
+  test('a push without a repository is not asked about, and its checks are said as not reported', () async {
+    final backend = _HeldSummaries();
+    final gate = Gate();
+    await gate.lookAt(backend, Project.from(const <String, dynamic>{'name': 'checkout', 'file': '/srv/p.yml'}));
+    await pumpEventQueue();
+    expect(backend.held, isEmpty, reason: 'nothing may be asked without the repository the summary needs');
+    final checks = gate.checksOf(gate.waiting.single)!;
+    expect(checks.summary, isNull);
+    expect(checks.words, ChecksRead.noRepository);
+  });
+
   // Harm: an answer that fails in a way nobody named leaves its row, and every row read beside it, reading forever.
   test('a summary that fails in an unforeseen way is said, and the other rows are read', () async {
     final backend = _HeldSummaries()..pending = 2;
     final gate = Gate();
-    await gate.lookAt(backend, Project.from(const <String, dynamic>{'name': 'checkout', 'file': '/srv/p.yml'}));
+    await gate.lookAt(
+      backend,
+      Project.from(const <String, dynamic>{
+        'name': 'checkout',
+        'file': '/srv/p.yml',
+        'repositories': <String>['checkout'],
+      }),
+    );
     backend.held[0].completeError(StateError('the connection was closed'));
     backend.held[1].complete(_summary(threads: 1));
     await pumpEventQueue();
@@ -124,7 +172,11 @@ void main() {
   test('a row read before keeps its counts until its new answer, and a new commit starts as reading', () async {
     final backend = _HeldSummaries();
     final gate = Gate();
-    final project = Project.from(const <String, dynamic>{'name': 'checkout', 'file': '/srv/p.yml'});
+    final project = Project.from(const <String, dynamic>{
+      'name': 'checkout',
+      'file': '/srv/p.yml',
+      'repositories': <String>['checkout'],
+    });
     await gate.lookAt(backend, project);
     backend.held.single.complete(_summary(threads: 2));
     await pumpEventQueue();
@@ -147,6 +199,19 @@ void main() {
       await gate.look(backend, gate.waiting.single);
       return gate;
     }
+
+    // Harm: the push's page asks for its checks without the repository the machine requires, or reads the push's
+    // missing repository as an older machine's.
+    test('the page of a push without a repository asks no summary and says why', () async {
+      final gate = await looking(
+        _Pages(<PushReview>[
+          PushReview(commit: _first, files: <ReviewFile>[_file('a')]),
+        ]),
+      );
+      await pumpEventQueue();
+
+      expect(gate.checks?.words, ChecksRead.noRepository, reason: 'this stand-in would have answered not reported');
+    });
 
     // Harm: a file list shown while only its first page is read is taken for every file the push changes.
     test('files and commits are joined page by page, in order, before anything of them is drawn', () async {
@@ -589,7 +654,7 @@ class _Pages implements FleetBackend {
   Future<ReviewSummary> reviewSummaryOf(
     String projectFile,
     String name, {
-    String? repository,
+    required String repository,
     required String commit,
   }) => Future<ReviewSummary>.error(const FeatureNotSupported('ReviewSummary'));
 
@@ -667,7 +732,7 @@ class _OneOfTwoGatesReadable implements FleetBackend {
   Future<ReviewSummary> reviewSummaryOf(
     String projectFile,
     String name, {
-    String? repository,
+    required String repository,
     required String commit,
   }) => Future<ReviewSummary>.error(const FeatureNotSupported('ReviewSummary'));
 
@@ -684,6 +749,9 @@ ReviewSummary _summary({required int threads}) => ReviewSummary(
 /// One push waiting, whose summaries answer only when a test completes them, in the order asked.
 class _HeldSummaries implements FleetBackend {
   final held = <Completer<ReviewSummary>>[];
+
+  /// The repository each summary was asked in, in order.
+  final askedIn = <String>[];
 
   /// How many pushes wait, each its own name.
   int pending = 1;
@@ -706,7 +774,13 @@ class _HeldSummaries implements FleetBackend {
   });
 
   @override
-  Future<ReviewSummary> reviewSummaryOf(String projectFile, String name, {String? repository, required String commit}) {
+  Future<ReviewSummary> reviewSummaryOf(
+    String projectFile,
+    String name, {
+    required String repository,
+    required String commit,
+  }) {
+    askedIn.add(repository);
     final answer = Completer<ReviewSummary>();
     held.add(answer);
     return answer.future;

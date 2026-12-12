@@ -98,7 +98,7 @@ class _SixteenRefuse implements FleetBackend {
   Future<ReviewSummary> reviewSummaryOf(
     String projectFile,
     String name, {
-    String? repository,
+    required String repository,
     required String commit,
   }) => Future<ReviewSummary>.error(const FeatureNotSupported('ReviewSummary'));
 

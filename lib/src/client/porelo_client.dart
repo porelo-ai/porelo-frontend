@@ -583,8 +583,12 @@ class PoreloClient {
   );
 
   /// See [GateApi.reviewSummary].
-  Future<ReviewSummary> reviewSummary(String project, String name, {String? repository, required String commit}) =>
-      _gate.reviewSummary(project, name, repository: repository, commit: commit);
+  Future<ReviewSummary> reviewSummary(
+    String project,
+    String name, {
+    required String repository,
+    required String commit,
+  }) => _gate.reviewSummary(project, name, repository: repository, commit: commit);
 
   /// See [GateApi.reviewPage].
   Future<ReviewPage> reviewPage(

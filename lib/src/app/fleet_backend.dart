@@ -577,7 +577,12 @@ abstract interface class JudgesPushes {
 
   /// How many findings and review threads are open on a waiting push at [commit], and how far each check got; see
   /// [PoreloClient.reviewSummary].
-  Future<ReviewSummary> reviewSummaryOf(String projectFile, String name, {String? repository, required String commit});
+  Future<ReviewSummary> reviewSummaryOf(
+    String projectFile,
+    String name, {
+    required String repository,
+    required String commit,
+  });
 
   /// Forwards a waiting push upstream, onto a branch the caller names.
   ///
@@ -1785,7 +1790,7 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
   Future<ReviewSummary> reviewSummaryOf(
     String projectFile,
     String name, {
-    String? repository,
+    required String repository,
     required String commit,
   }) => _opened().reviewSummary(projectFile, name, repository: repository, commit: commit);
 
