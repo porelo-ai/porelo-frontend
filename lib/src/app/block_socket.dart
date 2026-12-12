@@ -24,14 +24,20 @@ Future<SocketFacts?> readSocketFacts(String path) async {
 class LocalServiceWay {
   /// Takes where the account's runtime directory is, null where there is none. [ownUid] and [read] are what the
   /// window's own code reads and a test stands in for, since a test cannot make a file of another owner.
-  LocalServiceWay(this.runtimeDirectory, {int? ownUid, ReadSocketFacts? read})
-    : _ownUid = ownUid ?? accountUid(),
+  ///
+  /// The account is asked for only once a socket is there to be proven: a computer without POSIX calls, as Windows,
+  /// has no runtime directory and never reaches that question.
+  LocalServiceWay(this.runtimeDirectory, {int? ownUid, ReadSocketFacts? read, int Function()? readUid})
+    : _givenUid = ownUid,
+      _readUid = readUid ?? accountUid,
       _read = read ?? readSocketFacts;
 
   /// The account's runtime directory, or null where there is none.
   final String? runtimeDirectory;
 
-  final int _ownUid;
+  final int? _givenUid;
+  final int Function() _readUid;
+  late final int _ownUid = _givenUid ?? _readUid();
   final ReadSocketFacts _read;
 
   /// The connection of [machine] to [service] on this computer.

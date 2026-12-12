@@ -1,3 +1,7 @@
+// Linux only: it serves unix sockets in a folder made private with chmod, which Windows has neither of.
+@Tags(<String>['linux'])
+library;
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';

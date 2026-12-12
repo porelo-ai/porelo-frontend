@@ -233,7 +233,7 @@ void main() {
     await expectLater(host.terminal(machines.current.name, typedLine: 'echo marker'), notOffered);
     expect(ranHere, isFalse);
     expect(frame.terminals, isEmpty);
-  });
+  }, skip: Platform.isWindows ? 'this computer is a WSL distribution there, which this fleet does not list' : null);
 
   // Harm: a window with no frame answers as if the vault stood open or a token stood there.
   test('a window with no frame on screen refuses an unlock and a hand-on', () async {
@@ -346,5 +346,5 @@ void main() {
       ['echo', 'one', 'two words'],
       ['echo', 'marker'],
     ]);
-  });
+  }, skip: Platform.isWindows ? 'this computer is a WSL distribution there, which this fleet does not list' : null);
 }

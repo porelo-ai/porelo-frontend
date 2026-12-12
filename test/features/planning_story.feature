@@ -1,3 +1,5 @@
+# Linux only: planning is opened on this computer, and on Windows this computer is a WSL distribution there, which this fleet does not list.
+@linux
 Feature: Open stories and issues from planning
 
     Background:

@@ -1,3 +1,7 @@
+// Linux only: planning is opened on this computer, and on Windows this computer is a WSL distribution there, which this fleet does not list.
+@Tags(<String>['linux'])
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

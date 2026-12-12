@@ -154,5 +154,5 @@ void main() {
     await host.terminal(machines.current.name, typedLine: 'echo marker');
     expect(frame.here, ['echo marker']);
     expect(frame.on, isEmpty);
-  });
+  }, skip: Platform.isWindows ? 'this computer is a WSL distribution there, which this fleet does not list' : null);
 }
