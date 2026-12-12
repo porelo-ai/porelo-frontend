@@ -231,8 +231,8 @@ class _SshConsoleViewState extends State<SshConsoleView> {
           ),
           if (asRoot)
             const Text(
-              'Root is reached by your own account and its sudo, which this machine gives the persons listed as its '
-              'admins. Where it has not admitted you yet, the terminal shows what ssh or sudo said.',
+              'Root takes the keys of the persons listed as this machine\'s admins. Where it has not taken yours yet, '
+              'the terminal shows ssh\'s own refusal.',
             ),
           const SizedBox(height: Space.normal),
           Align(

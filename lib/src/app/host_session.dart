@@ -183,17 +183,6 @@ class HostSession extends ChangeNotifier {
     _arguments = List.unmodifiable([..._arguments.sublist(0, at + 1), key, ..._arguments.sublist(at + 2)]);
   }
 
-  /// Goes in as [login] with sudo in every later command of this session: the host admitted its admins and closed
-  /// root's login.
-  void enterAs(String login) {
-    final at = _arguments.indexOf('--admin-login');
-    _arguments = List.unmodifiable([
-      ...(at < 0 ? _arguments : [..._arguments.sublist(0, at), ..._arguments.sublist(at + 2)]),
-      '--admin-login',
-      login,
-    ]);
-  }
-
   /// How this session starts its command, for a session of the same run.
   StartHostCommand get start => _start;
 

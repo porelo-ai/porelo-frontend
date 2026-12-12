@@ -24,7 +24,6 @@ import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_host/porelo_host.dart';
 
 import '../features/support/world.dart' show FakeBackend;
-import '../support/host_organization.dart' show hostKey, sshCompletion;
 import '../support/organization_fixtures.dart';
 import '../features/support/credentials.dart' show checkingAmong;
 
@@ -1419,35 +1418,7 @@ void main() {
     expect(refreshed, isEmpty);
     await made.connect('build');
     await made.refresh('build');
-    expect(refreshed, ['build'], reason: "the card's login, never root's");
-  });
-
-  // Harm: a host set up here and waiting for its first token cannot be asked, as its admins have no login yet; or one
-  // that took its token another way is asked as root for ever, and refused once root's login is closed.
-  test("a first setup is asked as root until the host says it took its first token, then by the login", () async {
-    await machines.settings.rememberHostUp(
-      'build',
-      const HostUpRecord(
-        host: 'build',
-        hostName: 'build',
-        publicKey: '/keys/person.pub',
-        givenAddress: '203.0.113.7',
-        givenHostKey: hostKey,
-      ).withPreparedHost(PreparedHost.read({...sshCompletion(), 'name': 'build'})).withAwaitingFirstToken(),
-    );
-    final made = await connections(_mia());
-    await made.connect('build');
-    hostSays = '{"organization":"waiting-for-token"}';
-    await made.refresh('build');
     expect(refreshed, ['root@build']);
-    expect(machines.settings.hostUp('build')!.awaitsFirstToken, isTrue, reason: 'the host still waits for it');
-    hostSays = '{}';
-    await made.refresh('build');
-    expect(refreshed.last, 'root@build');
-    expect(machines.settings.hostUp('build')!.awaitsFirstToken, isFalse, reason: "by the host's own word");
-    expect(machines.settings.hostUp('build')!.adminLogin, isNotEmpty, reason: "later ups go by the card's login");
-    await made.refresh('build');
-    expect(refreshed.last, 'build');
   });
 
   // Harm: the host is asked over and over whether it offers the start, or a host without it is offered it again.

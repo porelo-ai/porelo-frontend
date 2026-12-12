@@ -156,8 +156,7 @@ class HostRuns extends ChangeNotifier {
   /// keeps one for gets that identity's keys, which the central forge knows.
   final Future<KeepsHostIdentities> Function()? identities;
 
-  /// Reads a host's identity from the host itself; by default as root, by the card's login and sudo where a card names
-  /// the host, through the machine's pinned connection.
+  /// Reads a host's identity from the host itself; by default as root through the machine's pinned connection.
   final Future<HostIdentity> Function(String host)? exportIdentity;
 
   /// Starts the default export's ssh; [Process.start] where null.
@@ -329,13 +328,7 @@ class HostRuns extends ChangeNotifier {
         )
         .firstOrNull;
     if (machine != null) {
-      return exportHostIdentity(
-        machine,
-        hostName: host,
-        asRoot: rootLoginsFirstOn(machines.settings.hostUps, host),
-        start: startExport,
-        cancelled: _ended.future,
-      );
+      return exportHostIdentity(machine, hostName: host, start: startExport, cancelled: _ended.future);
     }
     try {
       checkHostName(host);
@@ -515,36 +508,6 @@ class HostRuns extends ChangeNotifier {
   String _lockPath(String project, HostUpRecord record) =>
       poreloHostProjectLock(HostPlan.lockNameForTag(record.rentalTagFor(project)), environment: environment);
 
-  /// After [host] took its first token, by root's login: the setup is marked as past it, so no root step of this window
-  /// logs in as root there again, and `up` runs again, whose follow can fetch now, admits the admins and closes root's
-  /// login. A setup that cannot run again says why.
-  Future<void> firstTokenTaken(String host) async {
-    final settings = machines.settings;
-    // By name alone: a status read as root meanwhile may have cleared the mark already, and up must run all the same.
-    final entry = settings.hostUps.entries.where((entry) => entry.value.hostName == host).firstOrNull;
-    if (entry == null) return;
-    final login = machines.all.where((machine) => machine.hostCard?.name == host).firstOrNull?.hostCard?.login;
-    if (login == null) {
-      say?.call('$host took its first token, but this window holds no card of it to run its setup again by.');
-      return;
-    }
-    await settings.rememberHostUp(entry.key, entry.value.withFirstTokenTaken(login));
-    if (_runs[entry.key] case final run?) {
-      run.record = run.record.withFirstTokenTaken(login);
-      run.session.enterAs(login);
-    }
-    if (againUnavailable(entry.key) case final why?) {
-      say?.call('$host took its first token, but its setup could not run again to admit its admins: $why.');
-      return;
-    }
-    try {
-      await again(entry.key);
-    } on Exception catch (failed) {
-      // The token was taken all the same: what failed is the setup after it, said as such.
-      say?.call('$host took its first token, but its setup failed when it ran again to admit its admins: $failed');
-    }
-  }
-
   /// Re-enters the verified setup flow for this same rental.
   Future<void> again(String project) {
     if (againUnavailable(project) != null) return _runs[project]?.finished ?? Future.value();
@@ -586,12 +549,7 @@ class HostRuns extends ChangeNotifier {
     final run = HostPreparation(
       project: project,
       session: session,
-      // A new setup admits no admin before its first token, which only root's login can give it; a host that took
-      // one already is entered by its admin's login.
-      record: switch (record.withPreparation(record.startedAt ?? DateTime.now().toUtc())) {
-        final started when started.adminLogin.isEmpty => started.withAwaitingFirstToken(),
-        final started => started,
-      },
+      record: record.withPreparation(record.startedAt ?? DateTime.now().toUtc()),
       settings: settings ?? machines.settings,
     );
     _runs[project] = run;

@@ -13,7 +13,7 @@ class _Slow implements OrganizationSource {
   Completer<void>? writing;
 
   @override
-  Future<bool> handTokenTo(String host, {bool first = false}) async => false;
+  Future<bool> handTokenTo(String host) async => false;
 
   @override
   Future<OrganizationView> read() {

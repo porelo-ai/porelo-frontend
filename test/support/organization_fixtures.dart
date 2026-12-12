@@ -40,17 +40,13 @@ class FixtureOrganization implements OrganizationSource {
   /// Hands the token on in place of this fixture, as a source of Porelo's own does; null where the fixture answers.
   Future<bool> Function(String host)? handOver;
 
-  /// The hosts handed the token as their first, by root's login.
-  final List<String> handedFirstTo = [];
-
   @override
-  Future<bool> handTokenTo(String host, {bool first = false}) async {
+  Future<bool> handTokenTo(String host) async {
     if (refuseNext case final refused?) {
       refuseNext = null;
       throw refused;
     }
     handedTo.add(host);
-    if (first) handedFirstTo.add(host);
     if (handOver case final handOver?) return handOver(host);
     return handsOver;
   }

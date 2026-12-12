@@ -11,7 +11,7 @@ import 'package:test/test.dart';
 
 void main() {
   // Harm: a token goes to another account or verb than the one that waits for it, or stands on a command line.
-  test("the central token reaches org refresh as root by the card's login and sudo, on standard input only", () {
+  test('the central token reaches org refresh as root, on standard input only', () {
     final command = organizationRefreshFeedCommand(
       card: _card(),
       config: '/config/porelo/ssh/alpha.conf',
@@ -19,50 +19,41 @@ void main() {
       environment: {'XDG_CONFIG_HOME': '/config'},
     );
     final script = command.last;
-    expect(script, isNot(contains('root@')));
-    expect(script, contains(" -- alpha "));
+    expect(script, contains('root@alpha'));
     expect(
       script,
-      contains(
-        quoteForAShell(
-          bySudo('env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 /usr/sbin/porelo-host org refresh'),
-        ),
-      ),
+      contains("'env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 /usr/sbin/porelo-host org refresh'"),
     );
     expect(script, contains(r'''{ printf '%s\n' "$transfer_token"; } |'''));
     expect(script, isNot(contains('__PORELO_CENTRAL')));
   });
 
-  // Harm: a fresh host's first token goes by a login no admin has yet, so it never arrives.
-  test("a first setup's first token goes by root's login and the plain verb", () {
-    final script = organizationRefreshFeedCommand(
-      first: true,
-      card: _card(),
-      config: '/config/porelo/ssh/alpha.conf',
-      token: SecretsFile('/home/alice/secrets.kdbx'),
-      environment: {'XDG_CONFIG_HOME': '/config'},
-    ).last;
-    expect(script, contains(' -- root@alpha '));
-    expect(script, isNot(contains('sudo -n')));
-  });
-
-  // Harm: a token reaches a host this computer has no pinned configuration for, or one not pinned by its card.
-  test("the token's way pins the card's host and refuses a configuration outside Porelo's", () {
+  // Harm: a token kept on this computer reaches whoever answers there, or a command line.
+  test('org refresh run directly pins the host, as root, and holds public values only', () {
     const config = '/config/porelo/ssh/alpha.conf';
+    final arguments = organizationRefreshArguments(
+      card: _card(),
+      config: config,
+      environment: {'XDG_CONFIG_HOME': '/config'},
+    );
     final feeding = organizationRefreshFeedCommand(
       card: _card(),
       config: config,
       token: SecretsFile('/home/alice/secrets.kdbx'),
       environment: {'XDG_CONFIG_HOME': '/config'},
     ).last;
-    expect(feeding, contains('/usr/bin/ssh -F $config '));
-    expect(feeding, contains('StrictHostKeyChecking=yes'));
+    expect(arguments.first, '/usr/bin/ssh');
+    expect(arguments.sublist(1, 3), ['-F', config]);
+    expect(arguments.sublist(arguments.length - 2), [
+      'root@alpha',
+      'env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 /usr/sbin/porelo-host org refresh',
+    ]);
+    // The same ssh as the way through a terminal, so neither pins less than the other.
+    for (final each in arguments.skip(1).where((word) => word.contains('='))) {
+      expect(feeding, contains(each));
+    }
     expect(
-      () => organizationRefreshFeedCommand(
-        card: _card(),
-        config: '/elsewhere/alpha.conf',
-        token: SecretsFile('/home/alice/secrets.kdbx'),
-      ),
+      () => organizationRefreshArguments(card: _card(), config: '/elsewhere/alpha.conf'),
       throwsA(isA<HostFilesRefused>()),
     );
   });
@@ -344,8 +335,7 @@ required = ['BatchMode=yes', 'StrictHostKeyChecking=yes', 'ForwardAgent=no', 'Pr
     'UserKnownHostsFile="/config/porelo/ssh/alpha.conf.known_hosts"', 'GlobalKnownHostsFile=none',
     'KnownHostsCommand=none', 'VerifyHostKeyDNS=no', 'UpdateHostKeys=no', 'IdentitiesOnly=yes', 'ForwardX11=no']
 if any(option not in sys.argv for option in required): sys.exit(91)
-verb = 'exec sudo -n -- env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 /usr/sbin/porelo-host org refresh'
-if sys.argv[-4:-1] != ['-T', '--', 'alpha'] or not sys.argv[-1].startswith('said=$(sudo -n true 2>&1) || ') or not sys.argv[-1].endswith(verb): sys.exit(92)
+if ['-T', '--', 'root@alpha', 'env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 /usr/sbin/porelo-host org refresh'] != sys.argv[-4:]: sys.exit(92)
 if os.environ.get('TRANSFER_MODE') == 'pty':
     tty = os.open('/dev/tty', os.O_RDWR)
     os.write(tty, b'ssh phase\n'); os.read(tty, 1024); os.close(tty)

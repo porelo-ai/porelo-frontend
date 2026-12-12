@@ -68,29 +68,6 @@ void main() {
     });
   }
 
-  // Harm: a down of an admitted host logs in as root, which its admins' follow closed; or a login and the admin's
-  // way are mixed, so neither is meant.
-  test("down with an admin login runs root's steps as that login through sudo", () async {
-    final remote = ScriptedRemote([]);
-    await invoke(['--admin-login', 'hana', '--memberships'], remote);
-    expect(remote.users, ['hana']);
-    expect(
-      remote.commands.single,
-      bySudo("sh -c 'env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 /usr/sbin/porelo-host org status --json'"),
-    );
-  });
-
-  for (final options in [
-    ['--admin-login', 'root'],
-    ['--admin-login', 'hana', '--login-user', 'root'],
-  ]) {
-    test('admin login $options refuses before any connection', () async {
-      final remote = ScriptedRemote([]);
-      expect(await invoke(options, remote), Exit.usage);
-      expect(remote.commands, isEmpty);
-    });
-  }
-
   // Harm: silently dropping repeated purge options leaves memberships behind and blocks clean teardown.
   test('the CLI passes each named purge to teardown once', () async {
     final remote = ScriptedRemote([]);

@@ -112,48 +112,6 @@ void main() {
       expect(command, contains('StrictHostKeyChecking=yes'));
     });
 
-    // Harm: root's login stays in use after the first token, or a setup that cannot go on to admit the admins is
-    // silent, so root's login stays open on the host.
-    test("a first token taken ends root's login here, and a setup that cannot run again says why", () async {
-      await settings.rememberHostUp(
-        'orchard',
-        const HostUpRecord(
-          host: 'orchard',
-          hostName: 'orchard',
-          publicKey: '/keys/person.pub',
-          givenAddress: '203.0.113.7',
-          givenHostKey: hostKey,
-        ).withPreparedHost(PreparedHost.read(sshCompletion())).withAwaitingFirstToken(),
-      );
-      expect(rootLoginsFirstOn(settings.hostUps, 'orchard'), isTrue);
-      final said = <String>[];
-      final runs = HostRuns(machines, environment: environment, say: said.add);
-      addTearDown(runs.dispose);
-      await runs.firstTokenTaken('orchard');
-      expect(said.single, contains('holds no card'), reason: "the admin's login comes from the card alone");
-      expect(rootLoginsFirstOn(settings.hostUps, 'orchard'), isTrue, reason: 'nothing changed without it');
-      said.clear();
-      await machines.add(
-        Machine.fromHostCard(
-          HostCardSsh(
-            name: 'orchard',
-            address: '203.0.113.7',
-            sshPort: 22,
-            hostKey: hostKey,
-            login: 'hana',
-            publicKey: hostKey,
-          ),
-          socketPath: '${scratch.path}${Platform.pathSeparator}orchard.sock',
-          sshConfig: '${scratch.path}${Platform.pathSeparator}orchard.config',
-        ),
-      );
-      await runs.firstTokenTaken('orchard');
-      expect(settings.hostUp('orchard')!.awaitsFirstToken, isFalse);
-      expect(settings.hostUp('orchard')!.adminLogin, 'hana');
-      expect(rootLoginsFirstOn(settings.hostUps, 'orchard'), isFalse);
-      expect(said.single, contains('admit its admins'));
-    });
-
     // Harm: a computer whose configuration directory cannot be named refuses a server its record pins.
     test('is read by its record where this computer names no configuration directory', () async {
       await settings.rememberHostUp(
@@ -182,24 +140,13 @@ void main() {
       expect(started.single, containsAllInOrder(['HostName=203.0.113.7', 'User=root', 'orchard']));
     });
 
-    test("a card host is read as its card's login with sudo through its card, on a connection of its own", () async {
+    test('a card host is read as root through its card, on a connection of its own', () async {
       final config = File(poreloHostSshConfig('orchard', environment: environment));
       await config.parent.create(recursive: true);
-      await config.writeAsString('Host orchard\n  User hana\n');
+      await config.writeAsString('Host orchard\n');
       await owner.keepIdentity('orchard');
       final command = started.single;
-      expect(
-        command,
-        containsAllInOrder([
-          '-F',
-          config.path,
-          'ControlPath=none',
-          'ProxyCommand=none',
-          'orchard',
-          bySudo(poreloHostCommand('identity export')),
-        ]),
-      );
-      expect(command.where((word) => word.contains('root@')), isEmpty);
+      expect(command, containsAllInOrder(['-F', config.path, 'ControlPath=none', 'ProxyCommand=none', 'root@orchard']));
     });
   });
 

@@ -487,14 +487,8 @@ The wizard asks one question per page, and a page opens only once the one before
   console* or by leaving the page.
 - Its options are those every other command to the machine uses, never a key file or a password; a machine the window
   cannot reach as it should stands gray with why.
-- A person the organization's card lists among the machine's admins also sees *My account* / *root*; root is the same
-  line, their own login, with `sudo -i` after the host, so a refusing sudo says why in the console itself.
-- Every other root step on a host a verified card names (`org status`, `org refresh`, the token feed, reading the
-  host's identity) goes in as the card's login and runs `sudo -n -- env -i … /usr/sbin/porelo-host <verb>`; a refused
-  sudo is said as `<host> refused root to <login>: sudo said: <its line>`, and nothing falls back to root. `root@` is
-  used only for a first setup: its first `porelo-host up`, and its first token, until the host says it took one. Then
-  `up` runs again, which admits the admins and closes root's login, and every later `up` and `down` takes
-  `--admin-login <login>`, which runs each root step as that login through `sudo -n`.
+- A person the organization's card lists among the machine's admins also sees *My account* / *root*, and root logs in as
+  `root@<host>` with the same options (on Linux over a connection of its own, not the card's shared master).
 
 ### Storing a host forge token
 

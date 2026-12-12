@@ -16,18 +16,15 @@ bool rootConsoleOffered(Machine machine, OrganizationView? view) {
 }
 
 /// The console's command line on [machine]: ssh with exactly the options every other command to it takes, so the key
-/// is the agent's and the host key the pinned one, a terminal, and the host as the machine names it.
+/// is the agent's and the host key the pinned one, a terminal, and the host as the machine names it; [asRoot] logs in
+/// as root instead of the card's account.
 ///
-/// No remote command follows the host, so the far end starts the account's own login shell; [asRoot] logs in as the
-/// card's account too and runs `sudo -i` there, so root is reached by the person's own sudo and never by root's login,
-/// and a refusing sudo says why in the console itself.
-List<String> sshConsoleCommand(Machine machine, {bool asRoot = false}) => [
-  openSsh('ssh'),
-  ..._sshOptionsOf(machine, asRoot: asRoot),
-  '-t',
-  machine.host,
-  if (asRoot) 'sudo -i',
-];
+/// No remote command follows the host, so the far end starts the account's own login shell.
+List<String> sshConsoleCommand(Machine machine, {bool asRoot = false}) {
+  final options = _sshOptionsOf(machine, asRoot: asRoot);
+  if (!asRoot) return [openSsh('ssh'), ...options, '-t', machine.host];
+  return [openSsh('ssh'), ...ownConnection(options), '-t', 'root@${machine.host}'];
+}
 
 /// The command line that runs [program] with [arguments] on [machine] as the card's account: ssh with exactly the
 /// options of [sshConsoleCommand], no terminal, and the account's login shell running `env` to name [uid]'s runtime
@@ -63,14 +60,12 @@ List<String> _sshOptionsOf(Machine machine, {required bool asRoot}) {
   return options;
 }
 
-/// [options] with a connection of their own instead of the card's master, for a step that must not wait on a master
-/// this window may not hold open.
+/// [options] with a connection of their own instead of the card's master: the master's path does not name the login,
+/// so another login through it would ride the person's own connection and open their shell.
 List<String> ownConnection(List<String> options) {
-  // A line that goes through the master in any other form than the one known here opens nothing.
+  // A line that goes through the master in any other form than the one known here opens nothing, never the person's.
   if (options.contains('ControlMaster=no') && !options.contains('ProxyCommand=false')) {
-    throw StateError(
-      'The window cannot tell how this machine’s connection is shared, so it opens no connection of its own.',
-    );
+    throw StateError('The console cannot tell how this machine’s connection is shared, so it opens no root login.');
   }
   return [
     for (final option in options)

@@ -9,7 +9,7 @@ porelo-host up|down (--host-name NAME | --project NAME --account NAME)
             [--public-key "TYPE BASE64"]
             [--forge true|false] [--kvm true|false]
             (--scaleway-project ID [--zone fr-par-1] [--offer EM-I220E-NVME] | --given ADDRESS --host-key "TYPE BASE64")
-            [--login-user NAME] [--admin-login LOGIN] [--distribution snapshots|releases]
+            [--login-user NAME] [--distribution snapshots|releases]
             [--rental-tag TAG]
             [--give-back-anyway]
             [--memberships | --purge LOGIN ...]
@@ -29,8 +29,6 @@ porelo-host --collection-info
 
   up      prepares an existing --given host as root using only --public-key from the local SSH agent; renting remains refused
   down    gives back the tagged rental after its down play; a failed play keeps the host
-  --admin-login LOGIN  for up and down of a host that admitted its admins: every root step logs in as LOGIN and runs
-          through sudo -n, never as root
   check   reads whether a given machine can carry what is chosen, by the carried collection's own check, as root over
           ssh with only --public-key from the local SSH agent; it changes nothing on the machine. One JSON object on
           standard output. Exit: 0 passed, 1 has findings, 2 the check gave no answer. --available exits 0 when the
@@ -181,7 +179,6 @@ Future<int> runHostCommand(
           '--given',
           '--host-key',
           '--login-user',
-          '--admin-login',
           '--distribution',
           '--machine-file',
           '--bundle',
@@ -216,9 +213,6 @@ Future<int> runHostCommand(
   if (serverOnly &&
       (options.containsKey('project') || options.containsKey('account') || options.containsKey('bundle'))) {
     return wrong('a server takes no project, account or bundle');
-  }
-  if (options.containsKey('admin-login') && (!serverOnly || options.containsKey('login-user'))) {
-    return wrong('--admin-login goes with --host-name alone, never with --login-user');
   }
   for (final flag in const ['forge', 'kvm']) {
     if (options[flag] != null && !const ['true', 'false'].contains(options[flag])) {
@@ -318,19 +312,9 @@ Future<int> runHostCommand(
     agentPublicKey: plan.publicKey,
     start: startSsh,
   );
-  final Remote reach;
-  try {
-    // Once a host admitted its admins, root logs in no more: its steps go by the admin's login and sudo.
-    reach = switch (options['admin-login']) {
-      final String login => SudoRemote(remote ?? ssh, login),
-      null => remote ?? ssh,
-    };
-  } on FormatException catch (error) {
-    return wrong(error.message);
-  }
   final run = HostRun(
     provider: provider,
-    remote: reach,
+    remote: remote ?? ssh,
     trust: remote == null ? ssh.trust : trust,
     environment: environment,
     emit: (step) => writeHostStep(step, output: out, errors: err),
