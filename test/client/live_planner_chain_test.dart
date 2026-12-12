@@ -51,7 +51,8 @@ void main() {
         try {
           final proxy = await CountingProxy.start(chain.address);
           try {
-            final open = <Duration>[], move = <Duration>[], refresh = <Duration>[];
+            final open = <Duration>[], move = <Duration>[], taken = <Duration>[], refresh = <Duration>[];
+            final moveItems = <int>[];
             final memory = <int>[];
             final refusedBefore = <String>{};
             // The project's work reads, by the step of each window that asked them.
@@ -74,10 +75,12 @@ void main() {
                 // A move the planner refuses (the fixture's board holds one its closed-parent rule refuses) is
                 // passed over, and the next story moved.
                 Duration? moved;
+                var items = 1;
                 // Within one window a refused story is not tried again.
                 final refusedHere = <String>{};
                 while (moved == null) {
                   final (story, to) = window.aMove({...refusedBefore, ...refusedHere});
+                  items = window.itemsOf(story);
                   moved = await window.move(story, to);
                   // A story the screen refused as changed meanwhile may move in the next window; one the planner's
                   // rules refuse is passed over for good.
@@ -90,6 +93,8 @@ void main() {
                 if (measured) {
                   open.add(shown);
                   move.add(moved);
+                  taken.add(window.lastTaken!);
+                  moveItems.add(items);
                   refresh.add(refreshed);
                   memory.add(held);
                 }
@@ -103,6 +108,8 @@ void main() {
                 first: first!,
                 open: _median(open),
                 move: _median(move),
+                taken: _median(taken),
+                moveItems: _medianInt(moveItems),
                 refresh: _median(refresh),
                 memory: _medianInt(memory),
               ),
@@ -240,6 +247,9 @@ class _Window {
   /// Moves the screen refused as changed meanwhile, passed over; refreshes after which no new revision came.
   static int staleMoves = 0, refreshesUnchanged = 0;
 
+  /// From the last move saved's gesture until the planner took its write.
+  Duration? lastTaken;
+
   /// Whether the last move refused was refused as changed meanwhile.
   bool lastRefusalStale = false;
 
@@ -251,6 +261,9 @@ class _Window {
       return board?.project == project && board!.live && board.snapshot?.complete == true;
     }, 'the board of $project never came whole');
   });
+
+  /// The items of [story]: the story and the issues its row lists.
+  int itemsOf(String story) => 1 + (_boards.selected!.stories.firstWhere((each) => each.id == story).issues.length);
 
   /// A move the board shown offers: a story not in [refusedBefore], in a waiting state, forward to a later waiting
   /// state it may enter; a story moved before moves on further.
@@ -273,11 +286,26 @@ class _Window {
     final board = _boards.selected!;
     final problemBefore = board.moveProblem;
     String? said() => board.refusalOf(story) ?? (board.moveProblem != problemBefore ? board.moveProblem : null);
+    final began = DateTime.now();
+    final sent = _proxy.requests.length;
     final time = await _timed(() async {
       await _moveSaved(board, story, to, () => said() != null);
     });
     final refusal = said();
-    if (refusal == null) return time;
+    if (refusal == null) {
+      // The planner took the move when its answer to the move's write began to come back.
+      final write = _proxy.requests
+          .skip(sent)
+          .where((each) => each.method == 'POST' && RegExp(r'^/projects/[^/]+/moves$').hasMatch(each.path))
+          .firstOrNull;
+      expect(
+        write?.answered,
+        isNotNull,
+        reason: 'the move of $story to $to was saved without a write the planner took',
+      );
+      lastTaken = write!.answered!.difference(began);
+      return time;
+    }
     lastRefusalStale = refusal.startsWith('Planning changed');
     if (lastRefusalStale) staleMoves++;
     // ignore: avoid_print
@@ -334,18 +362,24 @@ class _Point {
     required this.first,
     required this.open,
     required this.move,
+    required this.taken,
+    required this.moveItems,
     required this.refresh,
     required this.memory,
   });
 
   final int size;
-  final Duration first, open, move, refresh;
-  final int memory;
+  final Duration first, open, move, taken, refresh;
+  final int memory, moveItems;
 
+  /// The times the limits judge. From the planner's taking of a move to its save, the time follows the tracker's
+  /// write pace over the items the story's move writes, and the fixture's stories grow with the board; so the move is
+  /// judged until the planner took it (the window's and the planner's own work), and its time until saved is shown
+  /// beside the items it wrote, not judged.
   Map<String, Duration> get times => {
     'first board after start': first,
     'board opened': open,
-    'move saved': move,
+    'move taken': taken,
     'refresh': refresh,
   };
 }
@@ -384,10 +418,13 @@ List<String> _broken(List<_Point> points) {
 
 String _table(List<_Point> points, List<String> loads, List<String> reports) {
   final out = StringBuffer('planning chain, as the window measures it (first board once, the rest medians)\n');
-  out.writeln('issues\tfirst board after start\tboard opened\tmove saved\trefresh\tmemory held');
+  out.writeln(
+    'issues\tfirst board after start\tboard opened\tmove taken\tmove saved\tstory items\trefresh\tmemory held',
+  );
   for (final point in points) {
     out.writeln(
-      '${point.size}\t${_ms(point.first)}\t${_ms(point.open)}\t${_ms(point.move)}\t${_ms(point.refresh)}\t'
+      '${point.size}\t${_ms(point.first)}\t${_ms(point.open)}\t${_ms(point.taken)}\t${_ms(point.move)}\t'
+      '${point.moveItems}\t${_ms(point.refresh)}\t'
       '${_mib(point.memory)}',
     );
   }

@@ -10,6 +10,9 @@ class PlannerRequest {
   PlannerRequest(this.method, this.path);
   final String method;
   final String path;
+
+  /// When the planner's answer began to come back; null while it has not.
+  DateTime? answered;
 }
 
 /// Passes each connection on to the planner and counts the requests it carries, by their request line, and the change
@@ -69,6 +72,8 @@ class CountingProxy {
     final line = RegExp(r'^(GET|POST|PUT|PATCH|DELETE) (\S+) HTTP/1\.[01]$');
     var pending = '';
     String? streaming;
+    // The requests of this connection the planner has not begun to answer yet, oldest first.
+    final unanswered = <PlannerRequest>[];
     void ended() {
       if (streaming case final project?) _streams.update(project, (n) => n - 1);
       streaming = null;
@@ -84,6 +89,7 @@ class CountingProxy {
           if (match == null) continue;
           final request = PlannerRequest(match.group(1)!, match.group(2)!);
           requests.add(request);
+          unanswered.add(request);
           final events = RegExp(r'^/projects/([^/?]+)/events$').firstMatch(request.path.split('?').first);
           if (request.method == 'GET' && events != null) {
             ended();
@@ -103,7 +109,10 @@ class CountingProxy {
       },
     );
     upstream.listen(
-      client.add,
+      (bytes) {
+        if (unanswered.isNotEmpty) unanswered.removeAt(0).answered = DateTime.now();
+        client.add(bytes);
+      },
       onDone: () {
         ended();
         client.destroy();
