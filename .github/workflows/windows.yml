@@ -180,8 +180,8 @@ jobs:
 
             # A test marked `linux` needs what only Linux has, and says why; the repository's own checks are the
             # Linux job's. Each test has a minute, so one that would wait for ever ends the run and names itself; a
-            # half that still does not end, as a test holding the isolate past its timer, is ended by its own bound,
-            # before the step's, so its output is kept below.
+            # half whose output stops for five minutes, as under a test holding the isolate past its timer, is ended
+            # with every process under it by tool/watched.sh, which names where it stood, and its output is kept below.
             # In two halves by tool/unit_tests.sh, each bounded on its own, since one step for the whole suite met its
             # bound on a slow runner; one tester, as two have not been measured against the runner's memory.
             - name: Test, first half
@@ -190,9 +190,8 @@ jobs:
               timeout-minutes: 45
               shell: bash
               run: |
-                  mkdir -p build
-                  timeout --kill-after=1m 40m bash tool/unit_tests.sh 0 2 -- --exclude-tags "linux || repo" --timeout 60s \
-                      --reporter expanded --concurrency 1 2>&1 | tee build/test-half-0.log
+                  bash tool/watched.sh build/test-half-0.log 300 -- bash tool/unit_tests.sh 0 2 -- \
+                      --exclude-tags "linux || repo" --timeout 60s --reporter expanded --concurrency 1
 
             # After a red first half too, so one run names every failing test; not after a step before it failed.
             - name: Test, second half
@@ -200,9 +199,8 @@ jobs:
               timeout-minutes: 45
               shell: bash
               run: |
-                  mkdir -p build
-                  timeout --kill-after=1m 40m bash tool/unit_tests.sh 1 2 -- --exclude-tags "linux || repo" --timeout 60s \
-                      --reporter expanded --concurrency 1 2>&1 | tee build/test-half-1.log
+                  bash tool/watched.sh build/test-half-1.log 300 -- bash tool/unit_tests.sh 1 2 -- \
+                      --exclude-tags "linux || repo" --timeout 60s --reporter expanded --concurrency 1
 
             # Each half's output as it was written, also of a half its bound cut, whose job log GitHub may not keep: the
             # test it stood on is its last line.
