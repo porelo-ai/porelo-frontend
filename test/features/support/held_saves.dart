@@ -53,6 +53,47 @@ Map<String, dynamic> heldSaveOf(String story, {required bool run, bool movesBack
   'saves': ['${_fixtureId(story)}-a', '${_fixtureId(story)}-b', _fixtureId(story)],
 };
 
+/// The id of the save [heldCreateOf] makes.
+const heldCreateId = '77777777-7777-4777-8777-777777777777';
+
+/// The id of its one command, as the planner names a command: its save's id and its place in it.
+const heldCreateCommand = '$heldCreateId/0';
+
+/// A save the planner holds that creates the issue [title] in [repository], made in a window: its one try was written
+/// in part as far as the tracker said, so whether the issue stands is not known. Where the board holds an issue of
+/// that title in that repository, [standing] names it, as the planner does. With [issues], it creates a story of that
+/// title with those issues, as an idea taken up does.
+Map<String, dynamic> heldCreateOf(String title, {required String repository, String? standing, List<String>? issues}) =>
+    {
+      'id': heldCreateId,
+      'run': false,
+      'earlier': false,
+      'resendable': true,
+      'commands': [
+        {
+          'id': heldCreateCommand,
+          'kind': issues == null ? 'CREATE_ISSUE' : 'CREATE_IDEA',
+          'target': repository,
+          'state': 'HELD',
+          'reason': 'PartlySaved',
+          'subject': repository,
+          'creates': {
+            'title': title,
+            'issues': ?issues,
+            'outcomeKnown': false,
+            if (standing != null)
+              'standing': {'id': standing, 'title': title, 'link': 'https://example.org/$repository/issues/12'},
+          },
+        },
+      ],
+      'reason': 'The tracker did not say whether $repository got the new item; sending it again may make a second one.',
+      'changes': <Object>[],
+      'tries': [
+        {'at': '2026-11-26T07:10:00Z', 'result': 'HELD', 'reason': 'Only part of the save may have been written.'},
+      ],
+      'saves': [heldCreateId],
+    };
+
 /// The request id the forge gave its last answer to a held save.
 const heldRequestId = 'req-7f3a';
 

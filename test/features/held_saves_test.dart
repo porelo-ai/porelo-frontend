@@ -29,6 +29,16 @@ import './step/the_planner_holds_a_save_of_that_would_move_it_back.dart';
 import './step/the_held_save_of_says_it_would_move_back.dart';
 import './step/resend_all_of_counts.dart';
 import './step/the_planner_finds_the_held_save_of_settled_by_the_tracker.dart';
+import './step/the_planner_holds_a_create_of_the_issue_in.dart';
+import './step/the_held_create_of_names_the_issue_it_creates_in_and_that_its_outcome_is_not_known.dart';
+import './step/the_resend_question_warns_that_a_second_item_may_be_made.dart';
+import './step/i_cancel_the_resend_question_of.dart';
+import './step/the_planner_was_asked_nothing_about_the_held_saves.dart';
+import './step/i_send_the_held_save_of_again.dart';
+import './step/the_planner_holds_a_create_of_the_issue_in_standing_as.dart';
+import './step/the_resend_question_names_standing_under_the_title.dart';
+import './step/the_planner_holds_a_create_of_the_story_with_the_issues_in.dart';
+import './step/the_held_create_of_names_the_story_it_creates_in_with_the_issues.dart';
 
 void main() {
   group('''Saves the planner holds wait in Needs you until resent or dropped''', () {
@@ -105,6 +115,72 @@ void main() {
       await thePlannerFindsTheHeldSaveOfSettledByTheTracker(tester, 'cart-move');
       await needsYouHoldsNoHeldSavesOf(tester, 'checkout');
       await needsYouCounts(tester, 1);
+    });
+    testWidgets('''A held create names what it creates and that its outcome is not known''', (tester) async {
+      await bddSetUp(tester);
+      await thePlannerHoldsACreateOfTheIssueIn(tester, 'Round the cart total', 'payments-api');
+      await needsYouHoldsTheHeldSavesOf(tester, 'checkout');
+      await theHeldSaveOfOffers(tester, 'Round the cart total', 'Resend and Drop');
+      await iOpenTheHeldSaveOf(tester, 'Round the cart total');
+      await theHeldCreateOfNamesTheIssueItCreatesInAndThatItsOutcomeIsNotKnown(
+        tester,
+        'Round the cart total',
+        'payments-api',
+      );
+    });
+    testWidgets('''Resend of a held create asks first, and Cancel sends nothing''', (tester) async {
+      await bddSetUp(tester);
+      await thePlannerHoldsACreateOfTheIssueIn(tester, 'Round the cart total', 'payments-api');
+      await iResendTheHeldSaveOf(tester, 'Round the cart total');
+      await theResendQuestionWarnsThatASecondItemMayBeMade(tester);
+      await iCancelTheResendQuestionOf(tester, 'Round the cart total');
+      await needsYouHoldsTheHeldSavesOf(tester, 'checkout');
+      await thePlannerWasAskedNothingAboutTheHeldSaves(tester);
+      await iResendTheHeldSaveOf(tester, 'Round the cart total');
+      await iSendTheHeldSaveOfAgain(tester, 'Round the cart total');
+      await thePlannerWasAskedToTheHeldSaveOf(tester, 'resend', 'Round the cart total');
+    });
+    testWidgets('''The resend question of a held create names the item already standing under its title''', (
+      tester,
+    ) async {
+      await bddSetUp(tester);
+      await thePlannerHoldsACreateOfTheIssueInStandingAs(
+        tester,
+        'Round the cart total',
+        'payments-api',
+        'payments-api#12',
+      );
+      await iResendTheHeldSaveOf(tester, 'Round the cart total');
+      await theResendQuestionNamesStandingUnderTheTitle(tester, 'payments-api#12', 'Round the cart total');
+    });
+    testWidgets('''A held create can be dropped, and nothing is written''', (tester) async {
+      await bddSetUp(tester);
+      await thePlannerHoldsACreateOfTheIssueIn(tester, 'Round the cart total', 'payments-api');
+      await iDropTheHeldSaveOf(tester, 'Round the cart total');
+      await needsYouHoldsNoHeldSavesOf(tester, 'checkout');
+      await thePlannerWasAskedToTheHeldSaveOf(tester, 'drop', 'Round the cart total');
+    });
+    testWidgets('''A held new story names the issues it creates with it''', (tester) async {
+      await bddSetUp(tester);
+      await thePlannerHoldsACreateOfTheStoryWithTheIssuesIn(
+        tester,
+        'A faster board',
+        'Read in parallel; Cache the pages',
+        'checkout',
+      );
+      await iOpenTheHeldSaveOf(tester, 'A faster board');
+      await theHeldCreateOfNamesTheStoryItCreatesInWithTheIssues(
+        tester,
+        'A faster board',
+        'checkout',
+        'Read in parallel; Cache the pages',
+      );
+    });
+    testWidgets('''Resend all leaves out a held create that may already stand''', (tester) async {
+      await bddSetUp(tester);
+      await thePlannerHoldsACreateOfTheIssueIn(tester, 'Round the cart total', 'payments-api');
+      await thePlannerHoldsASaveOfMadeOnTheBoard(tester, 'cart-label');
+      await resendAllOfCounts(tester, 'checkout', 1);
     });
   });
 }

@@ -170,11 +170,13 @@ class WindowPlanningSource extends MockPlanningSource {
 
   /// Keeps [save] held on [project]'s board, as the planner's outbox keeps a group it could not write, and tells the
   /// screen with a new board. A save whose details a queued save cannot carry (its commands, tries and the forge's
-  /// answer) is put here whole, beside those the stand-in ends held itself.
-  void holdSave(String project, Map<String, dynamic> save) {
+  /// answer) is put here whole, beside those the stand-in ends held itself. A save that changes no item, such as a
+  /// create, is named [as] by the steps.
+  void holdSave(String project, Map<String, dynamic> save, {String? as}) {
     for (final change in (save['changes'] as List? ?? const <Object>[]).cast<Map<String, dynamic>>()) {
       _heldFor[change['target'] as String] = save['id'] as String;
     }
+    if (as != null) _heldFor[as] = save['id'] as String;
     final next = Map<String, dynamic>.of(board(project));
     next['heldSaves'] = [...?(next['heldSaves'] as List?), save];
     next['revision'] = '${next['revision']}:held';

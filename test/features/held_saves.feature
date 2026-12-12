@@ -74,3 +74,49 @@ Feature: Saves the planner holds wait in Needs you until resent or dropped
         When the planner finds the held save of {'cart-move'} settled by the tracker
         Then Needs you holds no held saves of {'checkout'}
         And Needs you counts {1}
+
+    # Harm: a held new issue whose write the tracker did not confirm reads as changing nothing, and the person sends it
+    # again without knowing it may already stand.
+    Scenario: A held create names what it creates and that its outcome is not known
+        When the planner holds a create of the issue {'Round the cart total'} in {'payments-api'}
+        Then Needs you holds the held saves of {'checkout'}
+        And the held save of {'Round the cart total'} offers {'Resend and Drop'}
+        When I open the held save of {'Round the cart total'}
+        Then the held create of {'Round the cart total'} names the issue it creates in {'payments-api'} and that its outcome is not known
+
+    # Harm: Resend of a create that may already stand makes a second issue without a word, or Cancel sends it anyway.
+    Scenario: Resend of a held create asks first, and Cancel sends nothing
+        When the planner holds a create of the issue {'Round the cart total'} in {'payments-api'}
+        And I resend the held save of {'Round the cart total'}
+        Then the resend question warns that a second item may be made
+        When I cancel the resend question of {'Round the cart total'}
+        Then Needs you holds the held saves of {'checkout'}
+        And the planner was asked nothing about the held saves
+        When I resend the held save of {'Round the cart total'}
+        And I send the held save of {'Round the cart total'} again
+        Then the planner was asked to {'resend'} the held save of {'Round the cart total'}
+
+    # Harm: the person sends a create again while the board already holds the issue it made, and it stands twice.
+    Scenario: The resend question of a held create names the item already standing under its title
+        When the planner holds a create of the issue {'Round the cart total'} in {'payments-api'} standing as {'payments-api#12'}
+        And I resend the held save of {'Round the cart total'}
+        Then the resend question names {'payments-api#12'} standing under the title {'Round the cart total'}
+
+    # Harm: a create that may stand cannot be given up, or is written after all when it is dropped.
+    Scenario: A held create can be dropped, and nothing is written
+        When the planner holds a create of the issue {'Round the cart total'} in {'payments-api'}
+        And I drop the held save of {'Round the cart total'}
+        Then Needs you holds no held saves of {'checkout'}
+        And the planner was asked to {'drop'} the held save of {'Round the cart total'}
+
+    # Harm: a new story's issues are not named, so the person cannot tell on the board whether they were made.
+    Scenario: A held new story names the issues it creates with it
+        When the planner holds a create of the story {'A faster board'} with the issues {'Read in parallel; Cache the pages'} in {'checkout'}
+        And I open the held save of {'A faster board'}
+        Then the held create of {'A faster board'} names the story it creates in {'checkout'} with the issues {'Read in parallel; Cache the pages'}
+
+    # Harm: Resend all sends a create that may already stand along with the others, and the item stands twice.
+    Scenario: Resend all leaves out a held create that may already stand
+        When the planner holds a create of the issue {'Round the cart total'} in {'payments-api'}
+        And the planner holds a save of {'cart-label'} made on the board
+        Then Resend all of {'checkout'} counts {1}

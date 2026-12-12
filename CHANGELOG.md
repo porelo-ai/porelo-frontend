@@ -22,6 +22,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- A held save in *Needs you* that creates an issue or a story names what it creates and where, and says when whether its last try made it is not known; its *Resend* then asks first, saying it may make a second one and naming an item already standing under that title, and *Resend all* leaves it out. A held save that was tried says when it was last tried.
 - The *Planning* screen follows only the project it shows: the planner reads and polls that project alone, and *Refresh* of the window and Shift+F5 have it read only that project anew from its tracker. The rail's count and *Needs you* still count every project, from the planner's list of projects; a story of another project opens once that project is shown.
 - After a planner restart on a large board, the *Planning* screen shows what it waits for and how far the board's read has come, and asks the planner for its projects again soon where they were not answered yet, saying meanwhile that it waits for Porelo to list them.
 - Under each machine's *Planning*, *Plan* stands beside *Board* and *Open work* and opens the planner's plan for the project chosen there, with its title, Back from a story opened in it and the plan kept open over a restart of the window. On a phone-wide window every page's title starts right beside the menu button, so a short page name such as *Board* or *Plan* stands whole at 390 wide.
