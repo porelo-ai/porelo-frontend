@@ -88,9 +88,13 @@ void main() {
       Project.from({'name': 'billing'}),
     ];
     World.planning.boards['checkout'] = _board(review: 0);
-    World.planning.boards['billing'] = _board(review: 3);
+    // A project not shown is counted from the planner's list of projects, never from its board: its board says none
+    // waits, so a row that read it would not open it.
+    World.planning.boards['billing'] = _board(review: 0);
+    World.planning.needsYouOf['billing'] = 3;
     await World.startApp(tester);
     await World.settle(tester);
+    expect(World.planning.followed, {'checkout'});
 
     await tester.tap(reviewRow);
     await World.settle(tester);

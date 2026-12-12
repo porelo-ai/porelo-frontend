@@ -50,6 +50,12 @@ import './step/i_stop_the_work_of_the_needs_you_row_of.dart';
 import './step/task_was_stopped_on_this_machine.dart';
 import './step/the_machine_reports_a_run_of_whose_issue_needs_you_for.dart';
 import './step/what_needs_you_says_in_words_only.dart';
+import './step/the_machine_has_the_project_from.dart';
+import './step/the_planner_follows_only_the_project.dart';
+import './step/i_show_the_planning_project.dart';
+import './step/i_refresh_every_machine.dart';
+import './step/the_planner_was_asked_to_read_only_the_project_anew.dart';
+import './step/i_press_shift_and_f5.dart';
 
 void main() {
   group('''The stories of a project on a planning board''', () {
@@ -183,6 +189,29 @@ void main() {
       await theMachineReportsAStoppedRunOf(tester, 'ST291');
       await iGoToWhatNeedsAPerson(tester);
       await whatNeedsYouSaysInWordsOnly(tester, 'STOPPED');
+    });
+    testWidgets('''Only the project shown is followed''', (tester) async {
+      await bddSetUp(tester);
+      await theMachineHasTheProjectFrom(tester, 'payments', 'git@github.com:acme/payments.git');
+      await theMachineHasTheProjectFrom(tester, 'billing', 'git@github.com:acme/billing.git');
+      await iOpenThePlanningBoard(tester);
+      await thePlannerFollowsOnlyTheProject(tester, 'checkout');
+      await iShowThePlanningProject(tester, 'payments');
+      await thePlannerFollowsOnlyTheProject(tester, 'payments');
+    });
+    testWidgets('''Refresh of the window reads only the project shown anew''', (tester) async {
+      await bddSetUp(tester);
+      await theMachineHasTheProjectFrom(tester, 'payments', 'git@github.com:acme/payments.git');
+      await iOpenThePlanningBoard(tester);
+      await iRefreshEveryMachine(tester);
+      await thePlannerWasAskedToReadOnlyTheProjectAnew(tester, 'checkout');
+    });
+    testWidgets('''Shift and F5 read only the project shown anew''', (tester) async {
+      await bddSetUp(tester);
+      await theMachineHasTheProjectFrom(tester, 'payments', 'git@github.com:acme/payments.git');
+      await iOpenThePlanningBoard(tester);
+      await iPressShiftAndF5(tester);
+      await thePlannerWasAskedToReadOnlyTheProjectAnew(tester, 'checkout');
     });
   });
 }

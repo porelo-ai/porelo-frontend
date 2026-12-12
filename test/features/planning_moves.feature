@@ -64,6 +64,7 @@ Feature: Planning moves are saved at once
         And no planning move was saved
         And planning story {'ST293'} is not being saved
         And the planning story {'ST293'} is in {'Finished'}
+        And the window opened the planner stream of {'checkout'} {2} times
         When I drag planning story {'ST293'} to {'Reopen'}
         Then no planning move error is shown
         And the planning story {'ST293'} is in {'New'}
@@ -75,9 +76,10 @@ Feature: Planning moves are saved at once
         When I drag planning story {'ST293'} to {'Reopen'}
         And planning story {'ST293'} changes on the machine
         And the planner writes the planning save of {'ST293'}
-        Then the planning board shows the held save of {'ST293'} with {'ST293 was changed elsewhere since it was read.'}
-        And planning story {'ST293'} is not being saved
+        Then planning story {'ST293'} is not being saved
         And the planning story {'ST293'} is in {'Finished'}
+        When I go to what needs a person
+        Then Needs you shows the held save of {'ST293'} with {'ST293 was changed elsewhere since it was read.'}
 
     # Harm: an unnamed refusal appears saved, or its daemon reason is hidden.
     Scenario: An unnamed refusal leaves the card where it stands with the daemon words
@@ -299,34 +301,37 @@ Feature: Planning moves are saved at once
         When I drag planning story {'ST293'} to {'Reopen'}
         And I try to leave planning moves
         And the planner holds the planning save of {'ST293'} with {'The forge did not answer the save.'}
-        And I open the planning board
-        Then the planning board shows the held save of {'ST293'} with {'The forge did not answer the save.'}
+        And I go to what needs a person
+        Then Needs you shows the held save of {'ST293'} with {'The forge did not answer the save.'}
         And the held save of {'ST293'} offers {'Resend and Drop'}
-        And planning story {'ST293'} is not being saved
+        When I open the planning board
+        Then planning story {'ST293'} is not being saved
         And the planning story {'ST293'} is in {'Finished'}
         When I try to leave planning moves
-        And I open the planning board
-        Then the planning board shows the held save of {'ST293'} with {'The forge did not answer the save.'}
+        And I go to what needs a person
+        Then Needs you shows the held save of {'ST293'} with {'The forge did not answer the save.'}
         When I resend the held save of {'ST293'}
         Then the planner was asked to {'resend'} the held save of {'ST293'}
-        And the planning board shows no held save of {'ST293'}
+        And Needs you shows no held save of {'ST293'}
         And the planning save of {'ST293'} is still queued
-        And planning story {'ST293'} is being saved
+        When I open the planning board
+        Then planning story {'ST293'} is being saved
         When the planner writes the planning save of {'ST293'}
         Then planning story {'ST293'} is not being saved
         And the planning story {'ST293'} is in {'New'}
 
-    # Harm: a move the person gives up stays on the board, or is written after all.
+    # Harm: a move the person gives up stays held, or is written after all.
     Scenario: A move refused after leaving can be dropped on the next open
         Given the planner queues planning moves
         When I drag planning story {'ST293'} to {'Reopen'}
         And I try to leave planning moves
         And the planner holds the planning save of {'ST293'} with {'The forge did not answer the save.'}
-        And I open the planning board
+        And I go to what needs a person
         And I drop the held save of {'ST293'}
         Then the planner was asked to {'drop'} the held save of {'ST293'}
-        And the planning board shows no held save of {'ST293'}
-        And the planning story {'ST293'} is in {'Finished'}
+        And Needs you shows no held save of {'ST293'}
+        When I open the planning board
+        Then the planning story {'ST293'} is in {'Finished'}
 
     # Harm: a move the planner refuses at once reads as queued, so the person waits for a save that never comes.
     Scenario: A move refused at once shows its refusal while another move waits in the planner

@@ -422,7 +422,14 @@ Future<void> proveWork(WidgetTester tester, String proof) async {
       expect((await workSee(tester, 'story-work-held B542')), findsOneWidget);
       expect(find.textContaining('Waits on B540, which is not done'), findsOneWidget);
     case 'other machine proposal visible':
-      expect(find.textContaining('Story supplied by another machine'), findsOneWidget);
+      // In the dialog: the board behind it follows the machine chosen too, and shows its story as well.
+      expect(
+        find.descendant(
+          of: workKey('story-work-dialog'),
+          matching: find.textContaining('Story supplied by another machine'),
+        ),
+        findsOneWidget,
+      );
       final model = find.descendant(
         of: (await workSee(tester, 'story-work-main-model porelo')),
         matching: find.byType(EditableText),

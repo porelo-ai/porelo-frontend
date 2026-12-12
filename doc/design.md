@@ -693,6 +693,11 @@ interfaces, plain types and stand-ins;
   with the machine over a restart of the window; it is dropped where that machine is no longer listed. A place of an
   older window that named no machine is kept as it was, and the block opens it as it chooses. Until the planner's
   block answers per machine, the one pinned here still answers at the top.
+- **The block follows only the project it shows**: the planner reads and polls a project while a change stream of it
+  is open, so the block opens one for the project shown alone, and the window's *Refresh* (the rail's button and
+  Shift+F5) reaches the block, which reads that project anew; the window's quiet timer leaves the block alone. The
+  rail's counts over every project come from the planner's list of projects, which loads no board.
+  `test/features/planning_board.feature` holds both with several projects listed.
 - **The feature files that show planning run over the block** with the package's stand-in planner, as tests of the
   whole; what the block does alone is tested in its own repository.
 - **The window's part** is what a block is given by *Building blocks* above: a pressed start opens its operation over

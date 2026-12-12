@@ -73,6 +73,7 @@ import './step/the_planning_issue_is_being_saved_in.dart';
 import './step/the_planning_move_reply_arrives.dart';
 import './step/planning_issue_changes_are_saved.dart';
 import './step/the_planning_move_revision_becomes_stale.dart';
+import './step/the_window_opened_the_planner_stream_of_times.dart';
 import './step/the_planning_move_is_refused_with.dart';
 
 void main() {
@@ -443,12 +444,15 @@ void main() {
       await thePlanningIssueReports(tester, 'B540', 'Implementing');
       await planningIssueChangesAreSaved(tester);
     });
-    testWidgets('''A stale revision moves nothing and the issue moves on the board read again''', (tester) async {
+    testWidgets('''A stale revision moves nothing and the issue moves on the board its stream brings anew''', (
+      tester,
+    ) async {
       await bddSetUp(tester);
       await iOpenPlanningStory(tester, 'ST291');
       await thePlanningMoveRevisionBecomesStale(tester);
       await iMovePlanningIssueTo(tester, 'B541', 'Review');
       await planningDetailsContain(tester, 'Planning changed while B541 was moved; nothing was moved. Move it again.');
+      await theWindowOpenedThePlannerStreamOfTimes(tester, 'checkout', 2);
       await thePlanningIssueReports(tester, 'B540', 'Review');
       await thePlanningIssueReports(tester, 'B541', 'Implementing');
       await iMovePlanningIssueTo(tester, 'B541', 'Review');

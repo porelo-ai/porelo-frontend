@@ -64,6 +64,7 @@ import 'package:porelo_planning/planning_fake.dart' show MockPlanningClient;
 import 'package:porelo_planning/src/block/block_place.dart';
 import 'package:porelo_planning/src/block/local_planner.dart' show LocalPlanner;
 import 'package:porelo_planning/src/planning.dart' show PlanningBlock, PlanningPlace, PlanningProvider, PlanningSource;
+import 'package:porelo_planning/src/planning_machines.dart' show PlanningProjectEntry, PlanningProjectState;
 import 'package:porelo_frontend/src/wire/limit_factors.dart';
 
 /// A backend that answers whatever a scenario needs it to.
@@ -3814,6 +3815,18 @@ class World {
   /// The backend whose machine serves [source].
   static FleetBackend backendOfPlanning(PlanningSource source) => _planningBackends[source]!;
 
+  /// The planner's list of [projects] as the machine of [backend] serves it, with the counts its stand-in was given,
+  /// as the window's planner block reads them from the planner's list of projects.
+  static List<PlanningProjectEntry> planningEntriesOn(FleetBackend backend, Iterable<String> projects) => [
+    for (final project in projects)
+      PlanningProjectEntry(
+        name: project,
+        state: PlanningProjectState.open,
+        needsYou: planningOn(backend).needsYouOf[project],
+        atWork: planningOn(backend).atWorkOf[project],
+      ),
+  ];
+
   /// The planning the backend under test serves.
   static WindowPlanningSource get planning => planningOn(backend);
 
@@ -3832,6 +3845,7 @@ class World {
             name: machine.name,
             connected: fleet.reachability == Reachability.connected,
             projects: [for (final project in fleet.listedProjects) project.name],
+            projectEntries: planningEntriesOn(fleet.backend, fleet.listedProjects.map((project) => project.name)),
             source: planningOn(fleet.backend),
           ),
     ],
@@ -3852,6 +3866,7 @@ class World {
               name: LocalPlanner.name,
               connected: fleet.reachability == Reachability.connected,
               projects: [for (final project in fleet.listedProjects) project.name],
+              projectEntries: planningEntriesOn(fleet.backend, fleet.listedProjects.map((project) => project.name)),
               source: planningOn(fleet.backend),
             ),
     ],

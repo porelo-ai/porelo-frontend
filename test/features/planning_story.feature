@@ -350,12 +350,13 @@ Feature: Open stories and issues from planning
         And the planning issue {'B540'} reports {'Implementing'}
         And planning issue changes are saved
 
-    # Harm: a stale revision writes over newer work or leaves the issue unmovable on the board read again.
-    Scenario: A stale revision moves nothing and the issue moves on the board read again
+    # Harm: a stale revision writes over newer work or leaves the issue unmovable on the board its stream brings anew.
+    Scenario: A stale revision moves nothing and the issue moves on the board its stream brings anew
         When I open planning story {'ST291'}
         And the planning move revision becomes stale
         And I move planning issue {'B541'} to {'Review'}
         Then planning details contain {'Planning changed while B541 was moved; nothing was moved. Move it again.'}
+        And the window opened the planner stream of {'checkout'} {2} times
         And the planning issue {'B540'} reports {'Review'}
         And the planning issue {'B541'} reports {'Implementing'}
         When I move planning issue {'B541'} to {'Review'}

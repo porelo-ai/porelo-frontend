@@ -132,3 +132,26 @@ Feature: The stories of a project on a planning board
         When the machine reports a stopped run of {'ST291'}
         And I go to what needs a person
         Then what needs you says {'STOPPED'} in words only
+
+    # Harm: the planner loads and polls every listed project from the window's start, not only the one shown.
+    Scenario: Only the project shown is followed
+        Given the machine has the project {'payments'} from {'git@github.com:acme/payments.git'}
+        And the machine has the project {'billing'} from {'git@github.com:acme/billing.git'}
+        When I open the planning board
+        Then the planner follows only the project {'checkout'}
+        When I show the planning project {'payments'}
+        Then the planner follows only the project {'payments'}
+
+    # Harm: a person's Refresh of the window has the planner read every listed project anew from its tracker.
+    Scenario: Refresh of the window reads only the project shown anew
+        Given the machine has the project {'payments'} from {'git@github.com:acme/payments.git'}
+        When I open the planning board
+        And I refresh every machine
+        Then the planner was asked to read only the project {'checkout'} anew
+
+    # Harm: the window's Refresh by its key has the planner read every listed project anew from its tracker.
+    Scenario: Shift and F5 read only the project shown anew
+        Given the machine has the project {'payments'} from {'git@github.com:acme/payments.git'}
+        When I open the planning board
+        And I press Shift and F5
+        Then the planner was asked to read only the project {'checkout'} anew

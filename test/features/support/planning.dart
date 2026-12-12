@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -42,6 +43,42 @@ void planningStoryStands(Map<String, dynamic> board, String id, String state) {
 class WindowPlanningSource extends MockPlanningSource {
   /// Takes the machine's name.
   WindowPlanningSource(super.label);
+
+  /// What the planner's list of projects counts for each project, as GET /projects answers it without a board:
+  /// the items asking the person and the runs at work; a project without an entry has no count known.
+  final Map<String, int> needsYouOf = {};
+  final Map<String, int> atWorkOf = {};
+
+  /// The change streams open now, by project: an open stream is what makes the planner load and poll a project.
+  final Map<String, int> following = {};
+
+  /// How often a change stream of each project was opened, the first one included.
+  final Map<String, int> opened = {};
+
+  /// The projects at least one change stream follows now.
+  Set<String> get followed => {
+    for (final entry in following.entries)
+      if (entry.value > 0) entry.key,
+  };
+
+  @override
+  Stream<PlanningSnapshot> watchStories(String project) {
+    final inner = super.watchStories(project);
+    StreamSubscription<PlanningSnapshot>? listened;
+    late final StreamController<PlanningSnapshot> outer;
+    outer = StreamController<PlanningSnapshot>(
+      onListen: () {
+        following.update(project, (open) => open + 1, ifAbsent: () => 1);
+        opened.update(project, (times) => times + 1, ifAbsent: () => 1);
+        listened = inner.listen(outer.add, onError: outer.addError, onDone: outer.close);
+      },
+      onCancel: () {
+        following.update(project, (open) => open - 1);
+        return listened?.cancel();
+      },
+    );
+    return outer.stream;
+  }
 
   /// Each discussion the planner was asked for, by the agent and model the person chose, in order; the planner starts
   /// the task itself.
