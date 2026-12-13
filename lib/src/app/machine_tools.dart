@@ -3,6 +3,7 @@ import 'authentication.dart';
 import 'connections.dart';
 import 'device_key.dart';
 import 'host_readiness.dart';
+import 'installation.dart';
 import 'vault.dart';
 
 /// Observations and pending answers belonging to exactly one watched machine.
@@ -14,7 +15,8 @@ class MachineTools {
       connections = Connections(),
       inventory = AgentInventory(),
       authentication = Authentication(),
-      readiness = HostReadiness();
+      readiness = HostReadiness(),
+      installation = MachineInstallation();
 
   /// Keeps the observations supplied by the application for its initial machine.
   MachineTools.existing({
@@ -23,7 +25,8 @@ class MachineTools {
     required this.inventory,
     required this.authentication,
     required this.readiness,
-  }) : _ownsModels = false;
+  }) : _ownsModels = false,
+       installation = MachineInstallation();
 
   /// The machine's vault, never another machine's pending answer.
   final Vault vault;
@@ -39,6 +42,9 @@ class MachineTools {
 
   /// The machine's readiness checks.
   final HostReadiness readiness;
+
+  /// The machine's installation and its features; always this machine's own, never supplied by the application.
+  final MachineInstallation installation;
 
   final bool _ownsModels;
   int _pending = 0;
@@ -64,6 +70,7 @@ class MachineTools {
   }
 
   void _dispose() {
+    installation.dispose();
     // Supplied observations are still listened to and eventually disposed by the application.
     if (!_ownsModels) return;
     vault.devices.dispose();

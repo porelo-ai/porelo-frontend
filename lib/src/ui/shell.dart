@@ -2028,6 +2028,8 @@ class _ShellState extends State<Shell> {
     onImport: (agent) => unawaited(_providerImport.run(machine, tools, agent)),
     onCarry: (provider) => unawaited(_carryCredential(machine, tools, provider)),
     onCheckAgain: () => unawaited(_wiring.watch.readMachineSection(machine, MachineSection.health)),
+    onReadInstallation: () => unawaited(_wiring.watch.readMachineSection(machine, MachineSection.installation)),
+    person: desk.environment['USER'],
   );
 
   Widget _machinesFacts() =>

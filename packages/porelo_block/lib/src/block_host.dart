@@ -36,8 +36,9 @@ abstract interface class BlockHost implements Listenable {
   /// This account's runtime directory, or null where there is none.
   String? get runtimeDirectory;
 
-  /// Opens the window's own page of [machine].
-  void openMachine(String machine);
+  /// Opens the window's own page of [machine], or with [section] `installation` its *Installation* entry; another
+  /// section is refused with `NoSection`.
+  void openMachine(String machine, {String? section});
 
   /// Opens [task]'s page.
   void openTask(BlockTask task);

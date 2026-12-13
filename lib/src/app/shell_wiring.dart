@@ -579,6 +579,9 @@ class ShellWiring {
         : machines.all.where((machine) => machine.name == suppliedOwner).firstOrNull;
     if (owner != null && (vaultOwner.isEmpty || connectionOwner.isEmpty || vaultOwner == connectionOwner)) {
       watch.tools[owner] = given;
+    } else {
+      // Only what the tools own themselves goes: the observations given stay the application's.
+      given.dispose();
     }
   }
 

@@ -133,6 +133,7 @@ class MachineSectionPage extends StatelessWidget {
         tools.inventory,
         tools.authentication,
         tools.readiness,
+        tools.installation,
       ]),
       builder: (context, _) {
         final answering = fleet.reachability == Reachability.connected;

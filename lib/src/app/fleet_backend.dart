@@ -227,6 +227,9 @@ abstract interface class KnowsTheMachine {
   /// Whether this machine can run a task, and what it is short of.
   Future<Health> doctor();
 
+  /// Which installation this machine has, and how each of its features stands.
+  Future<Installation> installation();
+
   /// The person's account settings on the machine.
   Future<AccountSettings> accountSettings();
 }
@@ -1460,6 +1463,9 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
 
   @override
   Future<Health> doctor() => _opened().doctor();
+
+  @override
+  Future<Installation> installation() => _opened().installation();
 
   @override
   Future<Providers> providers() => _opened().providers();

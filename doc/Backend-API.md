@@ -154,6 +154,19 @@ The IDL carries the detail, a comment per method and per field. The shape of it:
 - `AccountSettings()`, read right after: the person's settings in whole days; a host's certificate is signed for at most
   `certificateDays` days and five minutes, and none is signed while this computer's Porelo has not given them
 
+### What a machine has installed
+
+- `Installation()`, read when the machine's *Installation* entry opens and again on its *Read again*: `kind` (`minimal`,
+  `local` or `host`) and each of the five features (`matrix`, `forge`, `kvm`, `vm-pool`, `filter`) with its `state`
+  (`installed`, `absent`, `installing`, `removing`, `partial` with the run that `stopped`, or with none
+  where the filter's package stands half installed, or `unread` with its `reason`) and its `holders`, each as
+  `porelo feature holders --json` gives it. `InstallationUnread(reason)` refuses the whole answer, said with its reason.
+- Under `minimal` alone, `step` (one sentence naming the step to the full installation) and `command` (its console
+  command) are shown as porelo gives them; a minimal answer without both, or another kind with either, is refused.
+- A kind or a state the window does not know is refused by its name, and a refused or unserved call is said as not
+  read: neither is ever shown as minimal or absent. A feature the answer leaves out is shown as not read.
+- The window reads porelo-host's records only through this call, never from the files.
+
 ### A start a host certifies
 
 - `Start` with `certify: true`, where declared, gives one `certify: {start, key, principal, key_id, valid_before,

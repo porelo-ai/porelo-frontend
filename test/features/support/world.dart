@@ -2106,6 +2106,33 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
     return theHealthItReports;
   }
 
+  /// What the machine says is installed. Set by the scenario; a refusal to throw where [installationRefused] is set.
+  Installation theInstallationItReports = const Installation(
+    kind: InstallationKind.minimal,
+    step: 'Install the full installation, so this computer can chat and plan.',
+    command: 'sudo /usr/libexec/porelo-host/installation full --person alice',
+    features: <Feature>[
+      Feature(name: 'matrix', state: FeatureState.absent),
+      Feature(name: 'forge', state: FeatureState.absent),
+      Feature(name: 'kvm', state: FeatureState.absent),
+      Feature(name: 'vm-pool', state: FeatureState.absent),
+      Feature(name: 'filter', state: FeatureState.absent),
+    ],
+  );
+
+  /// Why the machine refuses to say what is installed, where it refuses.
+  Object? installationRefused;
+
+  /// Every time the machine was asked what is installed.
+  int installationAsked = 0;
+
+  @override
+  Future<Installation> installation() async {
+    installationAsked++;
+    if (installationRefused case final refusal?) throw refusal;
+    return theInstallationItReports;
+  }
+
   /// What providers the machine has. Set by the scenario.
   Providers theProvidersItHas = const Providers(
     providers: <Provider>[

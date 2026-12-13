@@ -28,8 +28,8 @@ import 'window_log.dart';
 
 /// What only the frame on screen can do for a block: it draws, asks the person and opens pages.
 abstract interface class BlockFrame {
-  /// Opens [machine]'s page.
-  void openMachine(Machine machine);
+  /// Opens [machine]'s page, or its [section].
+  void openMachine(Machine machine, {MachineSection? section});
 
   /// Opens [task]'s page on [machine].
   void openTask(Machine machine, BlockTask task);
@@ -340,7 +340,15 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   String? get runtimeDirectory => Backend.runtimeDirectory;
 
   @override
-  void openMachine(String machine) => _frame('open a machine').openMachine(_machine(machine));
+  void openMachine(String machine, {String? section}) {
+    // A block opens only the sections it is told of: the Installation entry, which its screen names the step to.
+    final opened = switch (section) {
+      null => null,
+      'installation' => MachineSection.installation,
+      _ => throw BlockRefusal('NoSection', 'This window opens no section "$section" of a machine.'),
+    };
+    _frame('open a machine').openMachine(_machine(machine), section: opened);
+  }
 
   @override
   void openTask(BlockTask task) {

@@ -586,6 +586,13 @@ void main() {
           await World.tapInView(tester, 'check-again');
           expect(World.backend.healthAsked, before, reason: 'checking the leaf cannot probe the current machine');
           expect(World.elsewhere.healthAsked, ownBefore + 1);
+        case MachineSection.installation:
+          expect(find.byKey(const Key('installation-kind')), findsOneWidget);
+          final before = World.backend.installationAsked;
+          final ownBefore = World.elsewhere.installationAsked;
+          await World.tapInView(tester, 'installation-read-again');
+          expect(World.backend.installationAsked, before, reason: 'reading the leaf cannot read the current machine');
+          expect(World.elsewhere.installationAsked, ownBefore + 1);
         case MachineSection.managing:
           expect(find.textContaining('elsewhere'), findsWidgets);
           final stop = tester.widget<ButtonStyleButton>(find.byKey(const Key('machine.stop')));
@@ -679,6 +686,7 @@ void main() {
       for (final section in [
         MachineSection.vault,
         MachineSection.health,
+        MachineSection.installation,
         MachineSection.credentials,
         MachineSection.agents,
         MachineSection.managing,
@@ -707,6 +715,8 @@ void main() {
             expect(tester.widget<PageHead>(head).subtitle, startsWith('Made · open · '));
           case MachineSection.health:
             expectRow('second-probe');
+          case MachineSection.installation:
+            expect(find.byKey(const ValueKey<String>('feature matrix')), findsOneWidget);
           case MachineSection.credentials:
             expectRow('second-credential');
           case MachineSection.agents:

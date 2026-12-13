@@ -248,6 +248,8 @@ class MachineWatch {
           if (stillWatching(machine, of)) await of.authentication.look(fleet.backend);
         case MachineSection.health:
           await of.readiness.look(fleet.backend);
+        case MachineSection.installation:
+          await of.installation.look(fleet.backend);
         case MachineSection.tasks:
         case MachineSection.projects:
         case MachineSection.console:
@@ -260,6 +262,7 @@ class MachineWatch {
       MachineSection.credentials => of.connections.problem == null,
       MachineSection.agents => of.inventory.asked && of.inventory.problem == null && of.authentication.problem == null,
       MachineSection.health => of.readiness.health != null && of.readiness.problem == null,
+      MachineSection.installation => of.installation.said != null && of.installation.problem == null,
       _ => false,
     };
     if (open() && read) {

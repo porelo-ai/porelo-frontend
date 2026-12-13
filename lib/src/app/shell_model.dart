@@ -74,6 +74,9 @@ enum MachineSection {
   /// Its readiness checks.
   health('Health'),
 
+  /// Its installation and each feature as it stands, with the console line for each change.
+  installation('Installation'),
+
   /// Its lifecycle and preparation actions.
   managing('Managing this machine'),
 
@@ -600,6 +603,7 @@ class ShellModel extends ChangeNotifier {
         MachineSection.credentials,
         MachineSection.agents,
         MachineSection.health,
+        MachineSection.installation,
       }.contains(_place.machineSection);
 
   /// Closes an overlay, or returns from a machine tool to its named machine's facts.

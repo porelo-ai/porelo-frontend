@@ -14,6 +14,7 @@ import '../connections_view.dart';
 import '../destinations_view.dart';
 import '../filtered_list_section.dart';
 import '../host_readiness_view.dart';
+import '../installation_page.dart';
 import '../pick_a_file.dart';
 
 import 'package:porelo_frontend/client.dart';
@@ -42,6 +43,8 @@ class MachineToolPage extends StatelessWidget {
     required this.onImport,
     required this.onCarry,
     required this.onCheckAgain,
+    required this.onReadInstallation,
+    this.person,
     super.key,
   });
 
@@ -95,6 +98,12 @@ class MachineToolPage extends StatelessWidget {
 
   /// Reads the machine's readiness again.
   final VoidCallback onCheckAgain;
+
+  /// Reads the machine's installation again.
+  final VoidCallback onReadInstallation;
+
+  /// The login of the person on this computer, for the step to the full installation; null where not known.
+  final String? person;
 
   @override
   Widget build(BuildContext context) {
@@ -158,6 +167,14 @@ class MachineToolPage extends StatelessWidget {
           readiness: tools.readiness,
           machine: machine.name,
           onCheckAgain: onCheckAgain,
+        );
+      case MachineSection.installation:
+        return InstallationPage(
+          machine: machine,
+          installation: tools.installation,
+          head: head,
+          onReadAgain: onReadInstallation,
+          person: machine.isThisComputer ? person : null,
         );
       case MachineSection.vault:
       case MachineSection.tasks:

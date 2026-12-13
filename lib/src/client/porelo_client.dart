@@ -8,6 +8,7 @@ import 'contract_capabilities.dart';
 import 'clearance_api.dart';
 import 'gate_api.dart';
 import 'host_identity.dart';
+import 'installation_api.dart';
 import 'models.dart';
 import 'porelo_session.dart';
 import 'settings_api.dart';
@@ -20,6 +21,7 @@ export '../wire/backend.dart';
 export 'clearance_api.dart';
 export 'contract_capabilities.dart';
 export 'gate_api.dart';
+export 'installation_api.dart';
 export 'refusals.dart';
 export 'settings_api.dart';
 export 'start_progress.dart';
@@ -60,6 +62,7 @@ class PoreloClient {
     _clearance = ClearanceApi(_session);
     _vault = VaultApi(_session);
     _settings = SettingsApi(_session);
+    _installation = InstallationApi(_session);
   }
 
   final PoreloSession _session;
@@ -69,6 +72,7 @@ class PoreloClient {
   late final ClearanceApi _clearance;
   late final VaultApi _vault;
   late final SettingsApi _settings;
+  late final InstallationApi _installation;
 
   /// The machine whose factors its calls' bounds follow; this computer's for null.
   final String? machine;
@@ -442,6 +446,9 @@ class PoreloClient {
 
   /// See [TasksApi.doctor].
   Future<Health> doctor() => _tasks.doctor();
+
+  /// See [InstallationApi.installation].
+  Future<Installation> installation() => _installation.installation();
 
   /// See [TasksApi.providers].
   Future<Providers> providers() => _tasks.providers();

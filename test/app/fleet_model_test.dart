@@ -428,6 +428,10 @@ class _Wedged implements FleetBackend {
   Future<Health> doctor() async => const Health(probes: <Probe>[], ready: true);
 
   @override
+  Future<Installation> installation() async =>
+      const Installation(kind: InstallationKind.minimal, features: <Feature>[]);
+
+  @override
   Future<Providers> providers() async => const Providers(providers: <Provider>[], readable: true);
 
   @override
@@ -976,6 +980,10 @@ class _Machine implements FleetBackend {
 
   @override
   Future<Health> doctor() async => const Health(probes: <Probe>[], ready: true);
+
+  @override
+  Future<Installation> installation() async =>
+      const Installation(kind: InstallationKind.minimal, features: <Feature>[]);
 
   @override
   Future<Providers> providers() async => const Providers(providers: <Provider>[], readable: true);

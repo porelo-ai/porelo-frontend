@@ -34,8 +34,8 @@ const Map<String, PageWords> pageWords = {
       title: "What is a machine's page?",
       words:
           'One machine: whether it answers, and what it holds at a glance. Where this window holds it, its '
-          'sections go further: Tasks, Projects, Vault, Credentials, Agents & providers, Health and Managing this '
-          'machine.',
+          'sections go further: Tasks, Projects, Vault, Credentials, Agents & providers, Health, Installation and Managing '
+          'this machine.',
     ),
   ],
   'machine-tasks': [
@@ -80,6 +80,15 @@ const Map<String, PageWords> pageWords = {
       words:
           'Whether this machine can run work: each part it checks, and what is missing or not fine. Check it again '
           'from here.',
+    ),
+  ],
+  'machine-installation': [
+    (
+      title: 'What is Installation?',
+      words:
+          'What this machine carries of Porelo: the minimal installation, the full one on a computer a person works '
+          'on, or a host\'s; each feature as it stands, who holds it, and the console line that installs or takes it '
+          'out. What could not be read is said so, never as absent.',
     ),
   ],
   'machine-managing': [

@@ -42,7 +42,13 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
   final openedMachines = <String>[];
 
   @override
-  void openMachine(String machine) => openedMachines.add(machine);
+  void openMachine(String machine, {String? section}) {
+    openedMachines.add(machine);
+    openedSections.add(section);
+  }
+
+  /// The section each opening of [openedMachines] asked for, null for the machine's page, in the same order.
+  final openedSections = <String?>[];
 
   /// The tasks opened.
   final openedTasks = <BlockTask>[];

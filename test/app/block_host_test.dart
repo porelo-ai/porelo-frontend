@@ -25,6 +25,17 @@ class _Store implements SettingsStore {
   }
 }
 
+/// A frame that records each machine opened, with its section.
+class _Frame implements BlockFrame {
+  final opened = <(String, MachineSection?)>[];
+
+  @override
+  void openMachine(Machine machine, {MachineSection? section}) => opened.add((machine.name, section));
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   late _Store disk;
   late Settings settings;
@@ -56,6 +67,21 @@ void main() {
     expect(() => host.go(const BlockPlace(machine: 'gone', place: 'x')), throwsA(isA<BlockRefusal>()));
     expect(host.unlockVault('gone'), throwsA(isA<BlockRefusal>()));
     expect(shell.section, Section.work);
+  });
+
+  // Harm: a block's button opens the machine's page, or another section, where it names the Installation entry.
+  test('a machine is opened at its Installation entry, at its page without a section, and no other section', () {
+    final frame = _Frame();
+    host.frame = frame;
+    final here = machines.current.name;
+    host.openMachine(here, section: 'installation');
+    host.openMachine(here);
+    expect(frame.opened, [(here, MachineSection.installation), (here, null)]);
+    expect(
+      () => host.openMachine(here, section: 'vault'),
+      throwsA(isA<BlockRefusal>().having((refusal) => refusal.name, 'name', 'NoSection')),
+    );
+    expect(frame.opened, hasLength(2), reason: 'a section refused opens nothing');
   });
 
   test('a place of this block is told, one of another is none', () {

@@ -88,7 +88,12 @@ class ShellBlockFrame implements BlockFrame {
       prepareForgeForBlock(context, origin, forges, open: services().sessions.openTerminal);
 
   @override
-  void openMachine(Machine machine) => openPageMachine(machine);
+  void openMachine(Machine machine, {MachineSection? section}) {
+    if (section == null) return openPageMachine(machine);
+    final machines = services().machines;
+    if (machines.all.contains(machine)) machines.select(machine);
+    services().shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: section));
+  }
 
   @override
   void openTask(Machine machine, BlockTask task) {

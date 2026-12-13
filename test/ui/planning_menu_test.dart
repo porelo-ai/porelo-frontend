@@ -118,6 +118,8 @@ void main() {
     expect(under('Plan'), findsOneWidget, reason: 'Plan stands under Planning beside Board and Open work');
     expect(tester.getTopLeft(under('Plan')).dy, greaterThan(tester.getTopLeft(under('Open work')).dy));
 
+    await tester.ensureVisible(under('Plan'));
+    await World.settle(tester);
     await tester.tap(under('Plan'));
     await World.settle(tester);
     expect(World.planningPlace.view, PlanningView.plan);
@@ -140,6 +142,8 @@ void main() {
   // Harm: after a restart the plan is lost and the person lands on the board.
   testWidgets('a restart keeps Plan open', (tester) async {
     await start(tester);
+    await tester.ensureVisible(under('Plan'));
+    await World.settle(tester);
     await tester.tap(under('Plan'));
     await World.settle(tester);
     await World.restartApp(tester);
@@ -151,6 +155,8 @@ void main() {
   // Harm: at a narrow window the entry or the title is cut, so the person cannot read where they are.
   testWidgets('at 390 wide Plan and its title stand whole', (tester) async {
     await start(tester);
+    await tester.ensureVisible(under('Plan'));
+    await World.settle(tester);
     await tester.tap(under('Plan'));
     await World.settle(tester);
     tester.view.physicalSize = const Size(390, 800);
