@@ -81,11 +81,13 @@ void main() {
     final seen = <HostHolds>[];
     final watching = (await connect()).watchListing().listen((each) => seen.add(each.$2));
     addTearDown(watching.cancel);
-    await pumpEventQueue();
+    // Each step waits for the push before it, which comes over a real socket: a hold set before the watch's first
+    // answer would already stand in it.
+    await _until(() => seen.isNotEmpty);
     machine.restart(id: 'r-1', at: DateTime.utc(2026, 12, 7, 20, 39));
-    await pumpEventQueue();
+    await _until(() => seen.length == 2);
     await (await connect()).liftStartsHold('restart', 'r-1');
-    await pumpEventQueue();
+    await _until(() => seen.length == 3);
     expect(seen.map((each) => each.restart?.id), [null, 'r-1', null]);
   });
 
@@ -236,4 +238,11 @@ void main() {
     );
     expect((await client.listing()).$2.host?.id, 'h-1');
   });
+}
+
+/// Waits up to five seconds for [done]; the expectation after it says what did not come.
+Future<void> _until(bool Function() done) async {
+  for (var i = 0; i < 500 && !done(); i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
 }
