@@ -739,15 +739,22 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   Future<void> continueFrom(FleetBackend backend, Project project, Task task) =>
       _openFromTask(backend, project, task, mode: Mode.unattended, name: '');
 
-  /// Opens a listed task's start for review, keeping its identity and reported mode.
-  Future<void> restartFrom(FleetBackend backend, Project project, Task task) =>
-      _openFromTask(backend, project, task, mode: task.mode, name: task.task, restarting: true);
+  /// Opens a listed task's start for review, keeping its identity and reported mode. A mode its record does not name,
+  /// or one this build does not know, is chosen again: the machine refuses an empty one.
+  Future<void> restartFrom(FleetBackend backend, Project project, Task task) => _openFromTask(
+    backend,
+    project,
+    task,
+    mode: task.mode.recognized ? task.mode : null,
+    name: task.task,
+    restarting: true,
+  );
 
   Future<void> _openFromTask(
     FleetBackend backend,
     Project project,
     Task task, {
-    required Mode mode,
+    required Mode? mode,
     required String name,
     bool restarting = false,
   }) async {

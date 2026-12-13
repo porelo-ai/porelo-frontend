@@ -649,7 +649,7 @@ void main() {
 
   group('the model', () {
     /// A task that ran `big-model` through `a-provider`, the provider the machine names for `an-agent`.
-    final ran = Task.from(const <String, dynamic>{
+    const ranRecord = <String, dynamic>{
       'name': 'porelo-checkout-nightly',
       'task': 'nightly',
       'project': 'checkout',
@@ -662,7 +662,8 @@ void main() {
       'mode': 'UNATTENDED',
       'prompt': 'Run the tests',
       'model': 'big-model',
-    });
+    };
+    final ran = Task.from(ranRecord);
 
     Future<String?> modelSent(FakeBackend machine, StartWork starting) async {
       starting.callIt(starting.name.isEmpty ? 'more-work' : starting.name);
@@ -690,6 +691,19 @@ void main() {
       await starting.restartFrom(machine, machine.theProjectsItHas.first, ran);
 
       expect(await modelSent(machine, starting), 'big-model');
+    });
+
+    // Harm: a task whose record names no mode is restarted with an empty one, which the machine refuses.
+    test('restarting a task whose record names no mode asks for one', () async {
+      final machine = FakeBackend(const <Task>[]);
+      final starting = StartWork();
+      addTearDown(starting.dispose);
+      final unrecorded = Task.from(<String, dynamic>{...ranRecord, 'mode': ''});
+      await starting.restartFrom(machine, machine.theProjectsItHas.first, unrecorded);
+      await starting.askAgain();
+
+      expect(starting.mode, isNull);
+      expect(starting.ready, isFalse);
     });
 
     // Harm: a model meant for one provider is sent where another one runs, and means nothing there.

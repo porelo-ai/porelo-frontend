@@ -159,6 +159,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Starting a task again whose record names no mode, or one this version does not know, asks how you are involved instead of sending an empty mode, which a Porelo that reads calls strictly refuses.
 - A waiting push's checks are asked for always naming the repository it waits in, which the machine requires: a Porelo that reads calls strictly no longer refuses the summary. Where the machine names no repository for a push, its row says the checks are not reported, and nothing is asked.
 - On Windows, the window starts again with its blocks: a block's way to a service of this computer asks for the account only once there is a socket to prove, so a computer without a runtime directory says so in words instead of failing on a POSIX call it lacks.
 - *Set up this machine* finishes on a host whose setup lists its services in porelo-host's general form (`forge-web`, `forge-git`, `transport`, each with its port), where it stopped at its last step with "The host completion needs valid forge service ports"; a list out of shape is refused, and a service this version does not know is passed over.
