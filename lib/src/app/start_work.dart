@@ -611,9 +611,13 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// nothing to offer anyway, unlike a credential missing from the vault.
   ///
   /// So are settings of the repository's `porelo.yml` this machine has not allowed, or that nobody who may sign
-  /// signed: the allowance or the signature is the decision, and a start around it would be one nobody made.
+  /// signed: the allowance or the signature is the decision, and a start around it would be one nobody made. And so is
+  /// a machine whose host settings cannot be read, where `Start` refuses whatever is asked.
   bool get refusedForADestination => switch (readiness?.outcome) {
-    StartOutcome.unknownDestination || StartOutcome.settingsNotAllowed || StartOutcome.settingsUnsigned => true,
+    StartOutcome.unknownDestination ||
+    StartOutcome.settingsNotAllowed ||
+    StartOutcome.settingsUnsigned ||
+    StartOutcome.hostUnread => true,
     _ => false,
   };
 

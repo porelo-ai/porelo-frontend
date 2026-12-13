@@ -595,6 +595,10 @@ class StartOutcome {
   /// and `commit` name it. Nothing here allows it.
   static const settingsUnsigned = StartOutcome('SETTINGS_UNSIGNED');
 
+  /// The machine's host settings are there and say no kind of installation that can be read, so whether it is a
+  /// host cannot be said; `detail` names the file and why. Nothing starts until it is read again.
+  static const hostUnread = StartOutcome('HOST_UNREAD');
+
   /// The values this build knows.
   static const known = <StartOutcome>[
     ready,
@@ -619,6 +623,7 @@ class StartOutcome {
     upstreamUnreadable,
     settingsNotAllowed,
     settingsUnsigned,
+    hostUnread,
   ];
 
   /// Whether this build knows what it means.
@@ -932,6 +937,9 @@ class Readiness {
       '${file.isEmpty ? 'porelo.yml' : file} was changed${commit.isEmpty ? '' : ' in $commit'} without the signature '
           'of a project admin or a developer of this repository, so nothing starts with it. It is signed in the '
           'repository, not here.',
+    'HOST_UNREAD' =>
+      'Whether this machine is a host cannot be read, so nothing starts here'
+          '${detail.isEmpty ? '.' : ': $detail'}',
     // Added after this build shipped: the daemon's own words rather than silence.
     _ => detail.isEmpty ? 'This cannot start, and nothing said why.' : detail,
   };

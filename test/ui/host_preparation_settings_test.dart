@@ -52,7 +52,7 @@ void main() {
         home: Scaffold(
           body: SingleChildScrollView(
             child: HostPreparationSettingsForm(
-              value: const HostPreparationSettings(forge: false, forgeJobCpus: 1),
+              value: const HostPreparationSettings(features: ['matrix', 'filter'], forgeJobCpus: 1),
               onChanged: choices.add,
             ),
           ),
@@ -64,8 +64,29 @@ void main() {
     await tester.ensureVisible(find.text('Use settings'));
     await tester.tap(find.text('Use settings'));
     await tester.pump();
-    expect(choices.single.forge, isFalse);
+    expect(choices.single.features, ['matrix', 'filter']);
     expect(choices.single.roleSettings, isEmpty);
+  });
+
+  // Harm: the person is asked for a forward to a homeserver the host will not have.
+  testWidgets('with Matrix off its port is not asked for', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: HostPreparationSettingsForm(
+              value: const HostPreparationSettings(features: ['forge', 'filter']),
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('More settings'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const Key('matrix_port')), findsNothing);
+    expect(find.byKey(const Key('forge_web_port')), findsOneWidget);
   });
 
   // Harm: a value that stays in a field the forge's going hid refuses the settings with no way to see why.
@@ -75,7 +96,9 @@ void main() {
       home: Scaffold(
         body: SingleChildScrollView(
           child: HostPreparationSettingsForm(
-            value: HostPreparationSettings(forge: forge),
+            value: HostPreparationSettings(
+              features: forge ? const ['matrix', 'forge', 'filter'] : const ['matrix', 'filter'],
+            ),
             onChanged: choices.add,
           ),
         ),
@@ -96,11 +119,18 @@ void main() {
 
   // Harm: with the forge off, ports nobody can see hold Next for an edit never made, or refuse a visible one.
   test('with the forge off, its hidden ports keep the values in use', () {
-    const value = HostPreparationSettings(forge: false, forgeWebPort: 5000, forgeGitPort: 5001);
+    const value = HostPreparationSettings(features: ['matrix', 'filter'], forgeWebPort: 5000, forgeGitPort: 5001);
     expect(HostPreparationSettingsForm.whyNot(value, HostPreparationSettingsForm.textsOf(value)), isNull);
     final edits = {...HostPreparationSettingsForm.textsOf(value), 'matrix_port': '3000'};
     expect(HostPreparationSettingsForm.whyNot(value, edits), contains('not used yet'));
     expect(HostPreparationSettingsForm.read(value, edits).forgeWebPort, 5000);
+  });
+
+  // Harm: an edit of the Matrix port, hidden once Matrix was left out, holds Next with no field to put it right.
+  test('with Matrix off, a hidden edit of its port neither refuses nor holds', () {
+    const value = HostPreparationSettings(features: ['forge', 'filter']);
+    final edits = {...HostPreparationSettingsForm.textsOf(value), 'matrix_port': 'not a port'};
+    expect(HostPreparationSettingsForm.whyNot(value, edits), isNull);
   });
 
   // Harm: a refusal stays beside a field already put right.

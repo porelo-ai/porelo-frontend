@@ -15,6 +15,7 @@ import '../destinations_view.dart';
 import '../filtered_list_section.dart';
 import '../host_readiness_view.dart';
 import '../installation_page.dart';
+import '../../app/installation_commands.dart';
 import '../pick_a_file.dart';
 
 import 'package:porelo_frontend/client.dart';
@@ -45,6 +46,9 @@ class MachineToolPage extends StatelessWidget {
     required this.onCheckAgain,
     required this.onReadInstallation,
     this.person,
+    this.onInstallationAct,
+    this.onInstallationGo,
+    this.onRestartDistribution,
     super.key,
   });
 
@@ -104,6 +108,15 @@ class MachineToolPage extends StatelessWidget {
 
   /// The login of the person on this computer, for the step to the full installation; null where not known.
   final String? person;
+
+  /// Asks the plan of a change of the machine's installation; null where nothing here runs its entry.
+  final void Function(InstallationAction action)? onInstallationAct;
+
+  /// Starts the planned change, with the administrator's password where needed.
+  final void Function(String? password)? onInstallationGo;
+
+  /// Restarts the WSL distribution after the step to the full installation, after its own question.
+  final VoidCallback? onRestartDistribution;
 
   @override
   Widget build(BuildContext context) {
@@ -175,6 +188,10 @@ class MachineToolPage extends StatelessWidget {
           head: head,
           onReadAgain: onReadInstallation,
           person: machine.isThisComputer ? person : null,
+          run: tools.installation.run,
+          onAct: onInstallationAct,
+          onGo: onInstallationGo,
+          onRestartDistribution: machine.kind == 'wsl' ? onRestartDistribution : null,
         );
       case MachineSection.vault:
       case MachineSection.tasks:

@@ -629,8 +629,71 @@ void main() {
     expect(words.toLowerCase(), isNot(contains('rent the')));
   });
 
+  // Harm: the collection stops every host setup whose inventory names a version-2 switch.
+  test('a host setup inventory is version 3 with its features in order, the pool only with vm-pool', () async {
+    Future<Map<String, Object>> inventoryOf(HostPreparationSettings choices) async {
+      final setup = _Preparation();
+      expect(
+        await runner(preparation: setup).up(
+          HostPlan(
+            hostName: 'orchard',
+            loginUser: 'root',
+            publicKey: sshKey,
+            adminSigners: const [sshKey],
+            adminLogin: 'alice',
+            preparationSettings: choices,
+          ),
+        ),
+        Exit.done,
+      );
+      return setup.receivedInventory!;
+    }
+
+    final pooled = await inventoryOf(
+      const HostPreparationSettings(
+        features: ['matrix', 'forge', 'kvm', 'vm-pool', 'filter'],
+        vmPool: VmPool(systems: ['ubuntu'], accounts: 2),
+      ),
+    );
+    expect(pooled, containsPair('porelo_host_inventory_version', 3));
+    expect(pooled, containsPair('porelo_host_installation', 'host'));
+    expect(pooled, containsPair('porelo_host_name', 'orchard'));
+    expect(pooled['porelo_host_features'], ['matrix', 'forge', 'kvm', 'vm-pool', 'filter']);
+    expect(pooled['porelo_host_vm_pool'], {
+      'systems': ['ubuntu'],
+      'accounts': 2,
+    });
+    final plain = await inventoryOf(const HostPreparationSettings());
+    expect(plain['porelo_host_features'], ['matrix', 'forge', 'filter'], reason: 'a new host gets these');
+    expect(plain.containsKey('porelo_host_vm_pool'), isFalse);
+    final bare = await inventoryOf(const HostPreparationSettings(features: []));
+    expect(bare['porelo_host_features'], isEmpty);
+    for (final inventory in [pooled, plain, bare]) {
+      expect(
+        inventory.keys,
+        isNot(anyOf(contains('porelo_host_forge'), contains('porelo_host_kvm'))),
+        reason: 'the collection stops a run that names a version-2 switch',
+      );
+    }
+  });
+
+  // Harm: a project-mode inventory reaches a collection that refuses it, after a machine was rented or changed.
+  test('a run without a host name is refused before anything is rented, copied or run', () async {
+    final setup = _Preparation();
+    expect(
+      await runner(preparation: setup).up(const HostPlan(project: 'garden', account: 'worker', publicKey: sshKey)),
+      Exit.refused,
+    );
+    expect(steps.last.state, StepState.refused);
+    expect(steps.last.fix, contains('host name is needed'));
+    expect(provider.created, 0);
+    expect(provider.found, isEmpty);
+    expect(remote.commands, isEmpty);
+    expect(setup.calls, 0);
+  });
+
   // Harm: missing runner limits exhaust a small host, and wrong forwards misdirect its services.
-  test('preparation receives version two inventory and chosen local forwards', () async {
+  test('preparation receives the runner limits and chosen local forwards', () async {
     final setup = _Preparation();
     const choices = HostPreparationSettings(
       forgeRunnerCapacity: 1,
@@ -653,7 +716,6 @@ void main() {
       ),
       Exit.done,
     );
-    expect(setup.receivedInventory, containsPair('porelo_host_inventory_version', 2));
     expect(setup.receivedInventory, containsPair('forge_runner_capacity', 1));
     expect(setup.receivedInventory, containsPair('forge_job_cpus', 1));
     expect(setup.receivedInventory, containsPair('forge_job_memory', '768m'));
@@ -661,10 +723,10 @@ void main() {
     expect(steps.last.host!.services, choices.localServices);
     expect(setup.receivedInventory!.keys.toSet(), {
       'porelo_host_inventory_version',
+      'porelo_host_installation',
       'porelo_host_name',
+      'porelo_host_features',
       'porelo_host_distribution',
-      'porelo_host_forge',
-      'porelo_host_kvm',
       'forge_runner_capacity',
       'forge_job_cpus',
       'forge_job_memory',

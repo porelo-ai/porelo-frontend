@@ -1084,7 +1084,6 @@ void main() {
     expect(_within('cpus', 'What to do: Choose a machine with more CPUs.'), findsOneWidget);
     expect(_within('virtualization', 'Found: no'), findsOneWidget);
     expect(_within('virtualization', "This machine's CPU offers no virtualization"), findsOneWidget);
-    expect(find.textContaining('turn off This host runs VMs in its jobs'), findsOneWidget);
     expect(_within('disk', 'Warning'), findsOneWidget);
     expect(_within('never.heard.of', 'Fails'), findsOneWidget);
     expect(_within('never.heard.of', '{"a":1}'), findsOneWidget);
@@ -1105,13 +1104,13 @@ void main() {
   });
 
   // Harm: the list stays on what was true of another choice, and a fault is missed or a false one stands.
-  testWidgets('a CPU without virtualization is a finding with VMs on and none with VMs off', (tester) async {
+  testWidgets('a CPU without virtualization is a finding with KVM chosen and none without it', (tester) async {
     final asked = <List<String>>[];
     await _open(
       tester,
       check: (arguments) {
         asked.add(arguments);
-        return arguments[arguments.indexOf('--kvm') + 1] == 'true'
+        return arguments[arguments.indexOf('--features') + 1].split(',').contains('kvm')
             ? _answer([_finding('virtualization', 'fail', found: false, asked: true)])
             : _passing;
       },
@@ -1126,7 +1125,7 @@ void main() {
     expect(_nextIsGrey(tester), isFalse);
     await _tap(tester, find.byKey(const Key('wizard-back')));
     await _tap(tester, find.byKey(const Key('wizard-back')));
-    await _tap(tester, find.byKey(const Key('host-check-vms')));
+    await _tap(tester, find.byKey(const Key('host-feature-kvm')));
     await _tap(tester, _next);
     await _tap(tester, _next);
     expect(_nextIsGrey(tester), isTrue, reason: 'the answer was about the other choice');
@@ -1135,10 +1134,10 @@ void main() {
     expect(_nextIsGrey(tester), isTrue);
   });
 
-  // Harm: a host without a forge still offers its jobs and VMs, as if they meant something there.
-  testWidgets('without a forge, neither its jobs nor VMs stand there, and it asks accordingly', (tester) async {
+  // Harm: a host without a forge still offers its jobs and its VM pool, as if they meant something there.
+  testWidgets('without a forge, neither its jobs nor the VM pool stand there, and it asks accordingly', (tester) async {
     final asked = <List<String>>[];
-    await _open(
+    final walk = await _open(
       tester,
       check: (arguments) {
         asked.add(arguments);
@@ -1146,10 +1145,12 @@ void main() {
       },
     );
     await _toTheChoices(tester);
-    expect(find.textContaining('builds run here'), findsOneWidget, reason: 'what each choice costs');
-    await _tap(tester, find.byKey(const Key('host-check-vms')));
-    await _tap(tester, find.byKey(const Key('host-forge')));
-    expect(find.byKey(const Key('host-check-vms')), findsNothing);
+    await _tap(tester, find.byKey(const Key('host-feature-vm-pool')));
+    expect(find.byKey(const Key('host-vm-pool')), findsOneWidget);
+    await _tap(tester, find.byKey(const Key('host-feature-forge')));
+    expect(find.byKey(const Key('host-vm-pool')), findsNothing);
+    expect(walk.setup.chosen.features, ['matrix', 'kvm', 'filter'], reason: 'taking out the forge takes out the pool');
+    expect(walk.setup.chosen.vmPool, isNull);
     await _openMoreSettings(tester);
     expect(find.byKey(const Key('forge_runner_capacity')), findsNothing);
     expect(find.byKey(const Key('matrix_port')), findsOneWidget);
@@ -1158,8 +1159,51 @@ void main() {
     await _tap(tester, find.byKey(const Key('setup-try-root')));
     await _tap(tester, _next);
     await _pressCheck(tester);
-    expect(asked.last[asked.last.indexOf('--forge') + 1], 'false');
-    expect(asked.last[asked.last.indexOf('--kvm') + 1], 'false', reason: 'VMs mean nothing without a forge here');
+    expect(asked.last[asked.last.indexOf('--features') + 1], 'matrix,kvm,filter');
+    expect(asked.last, isNot(contains('--vm-pool-systems')), reason: 'a pool means nothing without a forge here');
+  });
+
+  bool ticked(WidgetTester tester, String feature) =>
+      tester.widget<CheckboxListTile>(find.byKey(Key('host-feature-$feature'))).value == true;
+
+  // Harm: a pool chosen without the forge and KVM it runs on is refused by the collection on the machine.
+  testWidgets('choosing the VM pool ticks the forge and KVM, and shows its systems and accounts', (tester) async {
+    final walk = await _open(tester);
+    await _toTheChoices(tester);
+    await _tap(tester, find.byKey(const Key('host-feature-forge')));
+    expect(ticked(tester, 'forge'), isFalse);
+    expect(find.byKey(const Key('host-vm-pool')), findsNothing, reason: 'its systems only once it is chosen');
+    await _tap(tester, find.byKey(const Key('host-feature-vm-pool')));
+    expect(ticked(tester, 'vm-pool'), isTrue);
+    expect(ticked(tester, 'forge'), isTrue);
+    expect(ticked(tester, 'kvm'), isTrue);
+    expect(walk.setup.chosen.features, ['matrix', 'forge', 'kvm', 'vm-pool', 'filter']);
+    expect(find.byKey(const Key('host-vm-pool-ubuntu')), findsOneWidget);
+    expect(find.byKey(const Key('host-vm-pool-accounts')), findsOneWidget);
+    await _tap(tester, find.byKey(const Key('host-vm-pool-fedora')));
+    expect(walk.setup.chosen.vmPool!.systems, ['ubuntu', 'fedora']);
+    expect(() => walk.setup.chosen.check(), returnsNormally);
+    await _tap(tester, find.byKey(const Key('host-feature-kvm')));
+    expect(ticked(tester, 'vm-pool'), isFalse, reason: 'taking out KVM takes out the pool');
+    expect(walk.setup.chosen.vmPool, isNull);
+  });
+
+  // Harm: one click lets messages from outside reach the agents unscreened, with nothing said of what that means.
+  testWidgets('unticking the message filter asks first, and Keep the filter keeps it', (tester) async {
+    final walk = await _open(tester);
+    await _toTheChoices(tester);
+    await _tap(tester, find.byKey(const Key('host-feature-filter')));
+    expect(find.byKey(const Key('host-filter-warning')), findsOneWidget);
+    expect(find.textContaining('messages from outside reach the agents unscreened'), findsOneWidget);
+    expect(ticked(tester, 'filter'), isTrue, reason: 'nothing changes before the person answers');
+    await _tap(tester, find.byKey(const Key('host-filter-keep')));
+    expect(find.byKey(const Key('host-filter-warning')), findsNothing);
+    expect(ticked(tester, 'filter'), isTrue);
+    expect(walk.setup.chosen.has('filter'), isTrue);
+    await _tap(tester, find.byKey(const Key('host-feature-filter')));
+    await _tap(tester, find.byKey(const Key('host-filter-drop')));
+    expect(ticked(tester, 'filter'), isFalse);
+    expect(walk.setup.chosen.features, ['matrix', 'forge']);
   });
 
   // Harm: an answer about the old choices, arriving late, opens the way for the new ones.
@@ -1170,7 +1214,7 @@ void main() {
     await tester.tap(find.byKey(const Key('host-check-run')));
     await tester.pump();
     expect(find.byKey(const Key('host-check-running')), findsOneWidget);
-    walk.setup.chosen = walk.setup.chosen.withPlainChoices(forge: true, kvm: true);
+    walk.setup.chosen = walk.setup.chosen.withFeatures(const ['matrix', 'forge', 'kvm', 'filter']);
     first.complete(_passing);
     await World.settle(tester);
     expect(walk.setup.checkAnswer, isNull);
@@ -1322,12 +1366,12 @@ void main() {
     fits('give it your token');
   });
 
-  /// Goes from a stopped Prepare step back to the review with VMs turned on, the check run again for them.
+  /// Goes from a stopped Prepare step back to the review with KVM chosen, the check run again for it.
   Future<void> backWithVms(WidgetTester tester) async {
     await _tap(tester, find.byKey(const Key('wizard-back')));
     expect(find.text('Check and start'), findsNothing);
     await _tap(tester, find.byKey(const Key('wizard-change-3')));
-    await _tap(tester, find.byKey(const Key('host-check-vms')));
+    await _tap(tester, find.byKey(const Key('host-feature-kvm')));
     await _tap(tester, _next);
     await _tap(tester, find.byKey(const Key('wizard-change-5')));
     await _pressCheck(tester);
@@ -1354,7 +1398,7 @@ void main() {
     await backWithVms(tester);
     await _tap(tester, find.byKey(const Key('wizard-start')));
     expect(walk.started, 2, reason: 'never a silent no-op');
-    expect(walk.arguments.last, containsAllInOrder(['--kvm', 'true']));
+    expect(walk.arguments.last, containsAllInOrder(['--features', 'matrix,forge,kvm,filter']));
     expect(walk.runs.of('orchard'), isNot(same(first)));
     walk.processes.last.end(1);
     await World.settle(tester);
@@ -1463,7 +1507,7 @@ void main() {
 
   // Harm: a start-over prepares a machine without a forge, or with its own limits and ports, with the defaults.
   testWidgets('a start-over keeps the choices the stopped run was given', (tester) async {
-    const kept = host.HostPreparationSettings(forge: false, matrixPort: 9000);
+    const kept = host.HostPreparationSettings(features: ['matrix', 'filter'], matrixPort: 9000);
     final walk = await _open(tester, startingOver: (walk) => _refusedForItsKey(tester, walk, settings: kept));
     expect(walk.setup.chosen.arguments, kept.arguments);
   });

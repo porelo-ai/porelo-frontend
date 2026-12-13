@@ -112,9 +112,19 @@ void main() {
 
   // Harm: preparation cannot run, or records a host ready before executing the checked setup.
   // Harm: a person chooses VMs in the dialog, and the host is installed without them, or the other way round.
-  test('up writes the chosen VMs into the inventory', () async {
+  test('up writes the chosen features and VM pool into the inventory', () async {
     expect(
-      await up(given: '192.0.2.7', extra: ['--kvm', 'true']),
+      await up(
+        given: '192.0.2.7',
+        extra: [
+          '--features',
+          'matrix,forge,kvm,vm-pool,filter',
+          '--vm-pool-systems',
+          'ubuntu,fedora',
+          '--vm-pool-accounts',
+          '2',
+        ],
+      ),
       Exit.done,
       reason: '$output $errors',
     );
@@ -122,7 +132,11 @@ void main() {
       remote.runs.singleWhere((r) => r.command == 'cat > /var/tmp/porelo-host/inventory.yml').input,
     ) as Map<String, Object?>;
     final variables = (inventory['all']! as Map<String, Object?>)['vars']! as Map<String, Object?>;
-    expect(variables['porelo_host_kvm'], true);
+    expect(variables['porelo_host_features'], ['matrix', 'forge', 'kvm', 'vm-pool', 'filter']);
+    expect(variables['porelo_host_vm_pool'], {
+      'systems': ['ubuntu', 'fedora'],
+      'accounts': 2,
+    });
   });
 
   Future<Object?> channelOf({String? version, List<String> extra = const []}) async {
@@ -171,10 +185,18 @@ void main() {
     expect(await channelOf(version: '0.6.0~snapshot.41', extra: ['--distribution', 'releases']), 'releases');
   });
 
-  test('up refuses --kvm with anything but true or false', () async {
-    expect(await up(given: '192.0.2.7', extra: ['--kvm', 'maybe']), isNot(Exit.done));
-    expect(errors.toString(), contains('--kvm needs true or false'));
-  });
+  // Harm: a feature the collection does not know, or a VM pool without what it needs, reaches the machine.
+  for (final refused in [
+    ['--features', 'matrix,chess'],
+    ['--features', 'matrix,forge,vm-pool', '--vm-pool-systems', 'ubuntu', '--vm-pool-accounts', '2'],
+    ['--features', 'forge,kvm,vm-pool', '--vm-pool-systems', 'ubuntu', '--vm-pool-accounts', '9'],
+    ['--kvm', 'true'],
+  ]) {
+    test('up refuses ${refused.join(' ')} before anything reaches the machine', () async {
+      expect(await up(given: '192.0.2.7', extra: refused), isNot(Exit.done));
+      expect(remote.commands, isEmpty);
+    });
+  }
 
   test('up given runs the rehearsed preparation in order and completes the host', () async {
     expect(await up(), Exit.done, reason: errors.toString());
@@ -213,11 +235,11 @@ void main() {
       'all': {
         'hosts': {'localhost': <String, Object?>{}},
         'vars': {
-          'porelo_host_inventory_version': 2,
+          'porelo_host_inventory_version': 3,
+          'porelo_host_installation': 'host',
           'porelo_host_name': 'orchard',
+          'porelo_host_features': ['matrix', 'forge', 'filter'],
           'porelo_host_distribution': 'snapshots',
-          'porelo_host_forge': true,
-          'porelo_host_kvm': false,
           'forge_runner_capacity': 1,
           'forge_job_cpus': 1,
           'forge_job_memory': '768m',
@@ -445,10 +467,10 @@ void main() {
     final inventory = jsonDecode(remote.runs.singleWhere((r) => r.command.endsWith('/inventory.yml')).input);
     expect((inventory['all']['vars'] as Map).keys.toSet(), {
       'porelo_host_inventory_version',
+      'porelo_host_installation',
       'porelo_host_name',
+      'porelo_host_features',
       'porelo_host_distribution',
-      'porelo_host_forge',
-      'porelo_host_kvm',
     });
     expect(Step.fromLine(LineSplitter.split(output.toString()).last)!.host!.services['forge']!['web_port'], 3100);
   });

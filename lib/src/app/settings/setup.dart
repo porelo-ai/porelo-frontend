@@ -63,6 +63,19 @@ class SetupSettings {
     await _link.write();
   }
 
+  final _installationRuns = <String, String>{};
+
+  /// The installation run started on [machine] and not seen to end, which the window follows again; null where none.
+  String? installationRun(String machine) => _installationRuns[machine];
+
+  /// Keeps [run] as the one going on [machine], or forgets it when null.
+  Future<void> keepInstallationRun(String machine, String? run) async {
+    if (run == null ? _installationRuns.remove(machine) == null : _installationRuns[machine] == run) return;
+    if (run != null) _installationRuns[machine] = run;
+    _link.notify();
+    await _link.write();
+  }
+
   final _hostUps = <String, HostUpRecord>{};
 
   /// Every kept host setup, keyed by host name.
@@ -128,6 +141,13 @@ class SetupSettings {
         if (value is Map<String, Object?>) _keyRecoveries[key] = Map.unmodifiable(value);
       }
     }
+    _installationRuns.clear();
+    if (stored['installationRuns'] case final Map<String, Object?> runs) {
+      for (final MapEntry(:key, :value) in runs.entries) {
+        // A run's name is what the entry printed: kept only where it is one plain word, as `follow` takes it.
+        if (value is String && RegExp(r'^[A-Za-z0-9._-]{1,64}$').hasMatch(value)) _installationRuns[key] = value;
+      }
+    }
     _hostUps.clear();
     final hostUps = stored['hostUps'];
     if (hostUps is Map) {
@@ -151,5 +171,6 @@ class SetupSettings {
     'setupDraft': _setupDraft,
     'hostUps': {for (final entry in _hostUps.entries) entry.key: entry.value.stored},
     'keyRecoveries': {for (final entry in _keyRecoveries.entries) entry.key: entry.value},
+    'installationRuns': Map<String, String>.of(_installationRuns),
   };
 }

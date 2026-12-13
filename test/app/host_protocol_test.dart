@@ -34,23 +34,41 @@ void main() {
   });
 
   // Harm: an older record's forge off turns on at a retry, or a host is taken down with choices other than its own.
-  test('a record says its forge and VMs once, also to give the host back', () {
-    const older = HostUpRecord(givenAddress: '192.0.2.7', givenHostKey: 'k', hostName: 'h', forge: false);
+  test('an older record\'s own forge off is carried into its features, said once, also to give the host back', () {
+    final older = HostUpRecord.fromStored({
+      ..._record.stored,
+      'forge': false,
+      'preparationSettings': {'kvm': true},
+    })!;
+    expect(older.preparationSettings.features, ['matrix', 'filter']);
+    expect(older.stored.containsKey('forge'), isFalse, reason: 'never both forms written');
     final up = older.arguments('p');
-    expect(up.where((each) => each == '--forge'), hasLength(1));
-    expect(up[up.indexOf('--forge') + 1], 'false');
-
-    const vms = HostUpRecord(
-      givenAddress: '192.0.2.7',
-      givenHostKey: 'k',
-      hostName: 'h',
-      preparationSettings: HostPreparationSettings(kvm: true),
-    );
-    final down = vms.giveBackArguments('p');
-    expect(down[down.indexOf('--forge') + 1], 'true');
-    expect(down[down.indexOf('--kvm') + 1], 'true');
+    expect(up.where((each) => each == '--features'), hasLength(1));
+    expect(up[up.indexOf('--features') + 1], 'matrix,filter');
+    expect(up, isNot(anyOf(contains('--forge'), contains('--kvm'))));
     final off = older.giveBackArguments('p');
-    expect(off[off.indexOf('--forge') + 1], 'false');
+    expect(off[off.indexOf('--features') + 1], 'matrix,filter');
+
+    const pooled = HostUpRecord(
+      scalewayProject: 'provider',
+      hostName: 'demo',
+      publicKey: '/keys/person.pub',
+      preparationSettings: HostPreparationSettings(
+        features: ['matrix', 'forge', 'kvm', 'vm-pool', 'filter'],
+        vmPool: VmPool(systems: ['fedora'], accounts: 3),
+      ),
+    );
+    expect(
+      pooled.giveBackArguments('p'),
+      containsAllInOrder([
+        '--features',
+        'matrix,forge,kvm,vm-pool,filter',
+        '--vm-pool-systems',
+        'fedora',
+        '--vm-pool-accounts',
+        '3',
+      ]),
+    );
   });
 
   late Directory scratch;

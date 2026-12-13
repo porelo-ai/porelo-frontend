@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
+import 'installation_run.dart';
 
 /// What one machine carries of Porelo: its installation and each feature, as its porelo last said.
 ///
@@ -22,6 +23,25 @@ class MachineInstallation extends ChangeNotifier {
 
   /// The read whose answer is still wanted; an earlier one's answer is of another moment or machine.
   Object? _asked;
+
+  /// The run of the machine's installation entry, once one was asked or found going; its changes are this model's.
+  InstallationRun? get run => _run;
+  InstallationRun? _run;
+
+  /// The run of the machine's entry, made with [make] where none is yet.
+  InstallationRun runOr(InstallationRun Function() make) {
+    if (_run case final kept?) return kept;
+    final made = _run = make()..addListener(notifyListeners);
+    notifyListeners();
+    return made;
+  }
+
+  @override
+  void dispose() {
+    _run?.removeListener(notifyListeners);
+    _run?.dispose();
+    super.dispose();
+  }
 
   /// Reads the machine's installation.
   Future<void> look(FleetBackend backend) async {

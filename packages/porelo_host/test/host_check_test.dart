@@ -236,10 +236,29 @@ void main() {
 
   // Harm: a limit a person may give is read as none by the check, and a large machine fails.
   test('a memory limit in bytes with its letter reaches the check as the check reads it', () {
-    final choices = hostCheckChoices(const HostPreparationSettings(forgeJobMemory: '805306368b'), forge: true);
+    final choices = hostCheckChoices(const HostPreparationSettings(forgeJobMemory: '805306368b'));
     expect(choices['job_memory'], '805306368');
-    final kept = hostCheckChoices(const HostPreparationSettings(forgeJobMemory: '768m'), forge: true);
+    final kept = hostCheckChoices(const HostPreparationSettings(forgeJobMemory: '768m'));
     expect(kept['job_memory'], '768m');
+  });
+
+  // Harm: a pool that cannot fit or reach its images is found only when up fails halfway.
+  test('the check is told of a host setup and of its VM pool, and of no pool without vm-pool', () {
+    final pooled = hostCheckChoices(
+      const HostPreparationSettings(
+        features: ['matrix', 'forge', 'kvm', 'vm-pool', 'filter'],
+        vmPool: VmPool(systems: ['ubuntu', 'fedora'], accounts: 3),
+      ),
+    );
+    expect(pooled['installation'], 'host');
+    expect(pooled['pool'], {
+      'systems': ['ubuntu', 'fedora'],
+      'accounts': 3,
+      'memory': 1536,
+    });
+    final plain = hostCheckChoices(const HostPreparationSettings(features: ['matrix', 'forge', 'kvm', 'filter']));
+    expect(plain.containsKey('pool'), isFalse);
+    expect(plain['kvm'], isTrue);
   });
 
   // Harm: a hostile size repeats one header for ever, on the window's thread.
@@ -533,10 +552,8 @@ void main() {
     // Harm: the choices never reach the check, so its list says nothing of what was chosen.
     test('the choices go as JSON, and this computer\'s forward ports do not', () async {
       await check([
-        '--kvm',
-        'true',
-        '--forge',
-        'true',
+        '--features',
+        'matrix,forge,kvm,filter',
         '--forge-runner-capacity',
         '2',
         '--forge-job-cpus',
@@ -548,6 +565,7 @@ void main() {
       ]);
       final choices = started.single.last.split('--choices ').last;
       expect(jsonDecode(choices.substring(1, choices.length - 1)), {
+        'installation': 'host',
         'forge': true,
         'kvm': true,
         'jobs': 2,
@@ -556,10 +574,14 @@ void main() {
       });
     });
 
-    test('an unchosen kvm is not sent, and an absent forge is the forge up would install', () async {
+    test('absent features are the ones up would install: the forge, and no KVM', () async {
       await check();
       final choices = started.single.last.split('--choices ').last;
-      expect(jsonDecode(choices.substring(1, choices.length - 1)), {'forge': true});
+      expect(jsonDecode(choices.substring(1, choices.length - 1)), {
+        'installation': 'host',
+        'forge': true,
+        'kvm': false,
+      });
     });
 
     // Harm: findings of a failing machine are lost on the way to the window.

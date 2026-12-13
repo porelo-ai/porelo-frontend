@@ -47,15 +47,31 @@ final class InstallFeature extends InstallationAction {
 
 /// Takes one feature out. The filter's removal without its confirmation prints why it is unsafe and removes nothing.
 final class RemoveFeature extends InstallationAction {
-  /// The action for [feature].
-  const RemoveFeature(this.feature);
+  /// The action for [feature], with the filter's confirmation where [unsafeConfirmed].
+  const RemoveFeature(this.feature, {this.unsafeConfirmed = false});
 
   /// The feature taken out.
   final String feature;
 
+  /// Whether the person confirmed the filter's removal after its warning.
+  final bool unsafeConfirmed;
+
   @override
-  List<String> get arguments => ['remove', feature];
+  List<String> get arguments => ['remove', feature, if (feature == 'filter' && unsafeConfirmed) '--unsafe-confirmed'];
 }
+
+/// Why taking out the message filter is unsafe, said before it is taken out.
+const String filterRemovalWarning =
+    'Without the message filter, messages from outside reach the agents unscreened: a message can carry '
+    'instructions an agent follows.';
+
+/// The words of [action] on a button and in a run's head.
+String actionTitle(InstallationAction action) => switch (action) {
+  InstallFeature(:final feature) => 'Install ${featureTitle(feature)}',
+  RemoveFeature(:final feature) => 'Take out ${featureTitle(feature)}',
+  FullInstallation() => 'Take the step to the full installation',
+  MinimalInstallation() => 'Go back to the minimal installation',
+};
 
 /// The step from the minimal installation to the full local one, for [person]'s login.
 final class FullInstallation extends InstallationAction {

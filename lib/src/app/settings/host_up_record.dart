@@ -18,7 +18,6 @@ class HostUpRecord {
     this.hostName = '',
     this.account = '',
     this.publicKey = '',
-    this.forge = true,
     this.preparationSettings = const HostPreparationSettings(),
     this.preparedHost,
     this.rentalTag,
@@ -64,10 +63,7 @@ class HostUpRecord {
   /// The person's public identity reference for new setup.
   final String publicKey;
 
-  /// Whether setup includes a host forge.
-  final bool forge;
-
-  /// The checked runner limits and local forward ends retained for setup retry.
+  /// The checked features, runner limits and local forward ends retained for setup retry.
   final HostPreparationSettings preparationSettings;
 
   /// The checked SSH completion, absent until confirmed.
@@ -135,7 +131,6 @@ class HostUpRecord {
     account: account,
     rentalTag: rentalTag ?? this.rentalTag,
     publicKey: publicKey,
-    forge: forge,
     preparationSettings: preparationSettings,
     preparedHost: preparedHost ?? this.preparedHost,
     setupFolder: setupFolder,
@@ -217,6 +212,8 @@ class HostUpRecord {
     HostPreparationSettings choices;
     try {
       choices = HostPreparationSettings.read(value['preparationSettings'] ?? <String, Object?>{});
+      // An older record held its forge beside the settings; without it, nothing that needs the forge stays.
+      if (!forge) choices = choices.withFeatures(choices.features.where((each) => !_needForge.contains(each)));
       if (given) {
         PreparedHost.read({
           'name': name,
@@ -241,7 +238,6 @@ class HostUpRecord {
       hostName: name,
       publicKey: publicKey,
       rentalTag: tag as String?,
-      forge: forge,
       preparationSettings: choices,
       preparedHost: prepared,
       setupFolder: setupFolder,
@@ -268,7 +264,6 @@ class HostUpRecord {
     ...{
       'oneClick': true,
       'publicKey': publicKey,
-      'forge': forge,
       'preparationSettings': preparationSettings.stored,
       if (preparedHost != null) 'preparedHost': preparedHost!.values,
       if (collection.isNotEmpty) 'collection': collection,
@@ -296,7 +291,7 @@ class HostUpRecord {
         scalewayProject,
       ],
       if (machineFile.isNotEmpty) ...['--machine-file', machineFile],
-      ..._settingsAsChosen.arguments,
+      ...preparationSettings.arguments,
       if (rentalTag != null) ...['--rental-tag', rentalTag!],
     ];
   }
@@ -314,16 +309,10 @@ class HostUpRecord {
       '--scaleway-project',
       scalewayProject,
     ],
-    '--forge',
-    '${_settingsAsChosen.forge}',
-    '--kvm',
-    '${_settingsAsChosen.kvm}',
+    ...preparationSettings.featureArguments,
     if (rentalTag != null) ...['--rental-tag', rentalTag!],
   ];
 
-  /// The settings with this record's own forge, which an older record holds beside them.
-  HostPreparationSettings get _settingsAsChosen => preparationSettings.withPlainChoices(
-    forge: forge && preparationSettings.forge,
-    kvm: forge && preparationSettings.forge && preparationSettings.kvm,
-  );
+  /// The features an older record's own `forge: false` takes out.
+  static const _needForge = {'forge', 'kvm', 'vm-pool'};
 }

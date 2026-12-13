@@ -45,7 +45,7 @@ class HostCheckFinding {
   /// What the window and a stopped run say of this finding where the check's own words are not enough.
   String? get plainWords => id == 'virtualization' && state.name == 'fail'
       ? "This machine's CPU offers no virtualization, so it cannot run VMs in its jobs. Nothing was installed. "
-            'Choose a machine with hardware virtualization, or turn off This host runs VMs in its jobs.'
+            'Choose a machine with hardware virtualization, or set it up without KVM and the VM pool.'
       : null;
 
   const HostCheckFinding({required this.id, required this.state, this.found, this.unit, this.asked, this.todo});
@@ -334,17 +334,24 @@ Future<CarriedHostCheck> readCarriedHostCheck({
 /// The check's choices out of what the window and `up` hold.
 ///
 /// The ports are left out: those in [settings] are this computer's forwards, which the machine is never told.
-/// [forge] goes always, as `up` turns an absent choice into a forge too; [kvm] goes only when it was chosen.
-Map<String, Object> hostCheckChoices(HostPreparationSettings settings, {required bool forge, String? kvm}) => {
-  'forge': forge,
-  if (kvm != null) 'kvm': kvm == 'true',
-  if (forge && settings.forge) ...{
+/// The check asks of a machine by whether it gets a forge and KVM, so those two features go as they are chosen, and
+/// with the VM pool it counts the pool's memory and reaches each system's image before the forge's jobs.
+Map<String, Object> hostCheckChoices(HostPreparationSettings settings) => {
+  'installation': 'host',
+  'forge': settings.has('forge'),
+  'kvm': settings.has('kvm'),
+  if (settings.vmPool case final pool? when settings.has('vm-pool'))
+    'pool': {'systems': List<String>.of(pool.systems), 'accounts': pool.accounts, 'memory': vmPoolMemory},
+  if (settings.has('forge')) ...{
     'jobs': ?settings.forgeRunnerCapacity,
     'job_cpus': ?settings.forgeJobCpus,
     // Podman also takes `b`, as bytes, and the check reads bytes with no letter.
     'job_memory': ?settings.forgeJobMemory?.replaceFirst(RegExp('[bB]\$'), ''),
   },
 };
+
+/// The memory of each pool VM in MiB, as the collection sets it where the inventory names none.
+const vmPoolMemory = 1536;
 
 /// Sends a public script on [remote]: whole answers where [remote] can give them.
 HostCheckSend hostCheckSender(Remote remote, String host) =>

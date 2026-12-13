@@ -15,6 +15,7 @@ import '../app/session.dart';
 import '../app/settings.dart';
 import 'command_to_copy.dart';
 import 'following_output.dart';
+import 'host_preparation_settings.dart' show hostFeaturesInWords;
 import 'tokens.dart';
 import 'dialog_scroll.dart';
 import 'machine_tree.dart' show centralWords;
@@ -160,11 +161,7 @@ class _HostDialogState extends State<HostDialog> {
   Settings get _settings => widget.settings ?? widget.machines.settings;
   HostUpRecord? get _record => _settings.hostUp(widget.project) ?? widget.fromTheCard;
 
-  String _setTo(HostUpRecord record) {
-    final forge = record.forge && record.preparationSettings.forge;
-    return '${forge ? 'It has a forge of its own' : 'It has no forge of its own'}'
-        '${forge && record.preparationSettings.kvm ? ', and runs VMs in its jobs.' : ', and runs no VMs in its jobs.'}';
-  }
+  String _setTo(HostUpRecord record) => hostFeaturesInWords(record.preparationSettings);
 
   @override
   void initState() {

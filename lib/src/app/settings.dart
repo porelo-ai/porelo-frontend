@@ -348,6 +348,12 @@ class Settings extends ChangeNotifier {
   /// Forgets a finished or never-started backup-key request.
   Future<void> forgetKeyRecovery(String key) => _setup.forgetKeyRecovery(key);
 
+  /// The installation run going on [machine], which the window follows again; null where none.
+  String? installationRun(String machine) => _setup.installationRun(machine);
+
+  /// Keeps [run] as the one going on [machine], or forgets it when null.
+  Future<void> keepInstallationRun(String machine, String? run) => _setup.keepInstallationRun(machine, run);
+
   /// Every kept host setup, keyed by host name.
   Map<String, HostUpRecord> get hostUps => _setup.hostUps;
 

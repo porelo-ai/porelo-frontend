@@ -151,6 +151,38 @@ void main() {
     }
   });
 
+  // Harm: a start is offered on a machine whose host settings cannot be read, or refused with no reason given.
+  test('a machine whose host settings cannot be read starts nothing, and says why', () async {
+    final machine = FakeBackend(const <Task>[])
+      ..nextReadiness = const Readiness(
+        ready: false,
+        outcome: StartOutcome('HOST_UNREAD'),
+        agent: '',
+        provider: '',
+        credential: '',
+        detail: '/etc/porelo-host/host.yml is not root\'s alone',
+      );
+    final starting = StartWork();
+    addTearDown(starting.dispose);
+    await starting.open(machine, machine.theProjectsItHas.first);
+    for (final mode in <Mode>[Mode.agent, Mode.shell]) {
+      starting
+        ..mode = mode
+        ..callIt('work')
+        ..chooseAgent(machine.theAgentsItHas.first.name);
+      await starting.askAgain();
+      expect(starting.ready, isFalse, reason: '$mode');
+      expect(starting.whatItWouldCost, isNull, reason: 'no start is offered in spite of it in $mode');
+    }
+    final readiness = machine.nextReadiness!;
+    expect(readiness.outcome.recognized, isTrue);
+    expect(
+      readiness.whatToDo,
+      'Whether this machine is a host cannot be read, so nothing starts here: '
+      '/etc/porelo-host/host.yml is not root\'s alone',
+    );
+  });
+
   // Harm: an allowance taken for a file that changed after it was shown.
   test('settings that changed after they were shown are not allowed, and the new ones are shown', () async {
     final machine = _SettingsToAllow();

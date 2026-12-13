@@ -190,23 +190,110 @@ void main() {
 
   // Harm: a host without a forge given the limits of a forge it does not have.
   test('with the forge off, its job limits reach neither the role nor the check', () {
-    const settings = HostPreparationSettings(forge: false, forgeRunnerCapacity: 1, forgeJobCpus: 1);
+    const settings = HostPreparationSettings(features: ['matrix', 'filter'], forgeRunnerCapacity: 1, forgeJobCpus: 1);
     expect(settings.roleSettings, isEmpty);
-    expect(hostCheckChoices(settings, forge: false).containsKey('jobs'), isFalse);
-    expect(hostCheckChoices(settings, forge: false).containsKey('job_cpus'), isFalse);
+    expect(hostCheckChoices(settings).containsKey('jobs'), isFalse);
+    expect(hostCheckChoices(settings).containsKey('job_cpus'), isFalse);
+    expect(hostCheckChoices(settings)['forge'], isFalse);
   });
 
-  // Harm: the package asked with one choice, and installing the other.
-  test('a plan has a forge only where both its own word and its settings say so', () {
-    HostPlan plan(bool forge, bool chosen) => HostPlan(
-      project: 'p',
-      account: 'a',
-      publicKey: '',
-      forge: forge,
-      preparationSettings: HostPreparationSettings(forge: chosen),
+  // Harm: the collection stops a run on a feature set it refuses, after the machine was already reached.
+  test('the features are refused by name for vm-pool without kvm, an unknown one and one named twice', () {
+    String refusal(HostPreparationSettings settings) {
+      try {
+        settings.check();
+      } on FormatException catch (error) {
+        return error.message;
+      }
+      return 'accepted';
+    }
+
+    expect(
+      refusal(const HostPreparationSettings(features: ['matrix', 'forge', 'vm-pool', 'filter'], vmPool: VmPool())),
+      allOf(contains('vm-pool'), contains('kvm')),
     );
-    expect(plan(true, true).hasForge, isTrue);
-    expect(plan(true, false).hasForge, isFalse);
-    expect(plan(false, true).hasForge, isFalse);
+    expect(refusal(const HostPreparationSettings(features: ['matrix', 'chess'])), contains('chess'));
+    expect(
+      refusal(const HostPreparationSettings(features: ['matrix', 'forge', 'forge'])),
+      contains('forge is named twice'),
+    );
+    expect(
+      refusal(
+        const HostPreparationSettings(
+          features: ['forge', 'kvm', 'vm-pool'],
+          vmPool: VmPool(systems: []),
+        ),
+      ),
+      contains('at least one system'),
+    );
+    expect(
+      refusal(const HostPreparationSettings(features: ['forge', 'kvm', 'vm-pool'], vmPool: VmPool(accounts: 9))),
+      contains('1 to 8 accounts'),
+    );
+    expect(
+      refusal(
+        const HostPreparationSettings(
+          features: ['forge', 'kvm', 'vm-pool'],
+          vmPool: VmPool(systems: ['arch']),
+        ),
+      ),
+      contains('arch'),
+    );
+    expect(refusal(const HostPreparationSettings(features: ['forge'], vmPool: VmPool())), contains('vm-pool'));
+    expect(refusal(const HostPreparationSettings(features: [])), 'accepted', reason: 'no feature at all installs none');
+    expect(
+      refusal(
+        const HostPreparationSettings(
+          features: ['matrix', 'forge', 'kvm', 'vm-pool', 'filter'],
+          vmPool: VmPool(systems: ['ubuntu', 'fedora'], accounts: 8),
+        ),
+      ),
+      'accepted',
+    );
+    expect(
+      () => HostPreparationSettings.fromArguments(['--features', 'matrix,chess']),
+      throwsFormatException,
+      reason: 'a host command never passes on a feature the collection does not know',
+    );
+  });
+
+  // Harm: a host set up before features were named is set up again without its forge, or with one it never had.
+  test('an older record with the forge off reads as matrix and filter, with kvm as all four but the pool', () {
+    expect(HostPreparationSettings.read({'forge': false}).features, ['matrix', 'filter']);
+    expect(HostPreparationSettings.read({'kvm': true}).features, ['matrix', 'forge', 'kvm', 'filter']);
+    expect(HostPreparationSettings.read({'forge': true, 'kvm': true}).vmPool, isNull);
+    expect(HostPreparationSettings.read(<String, Object>{}).features, ['matrix', 'forge', 'filter']);
+    final carried = HostPreparationSettings.read({'forge': false}).stored;
+    expect(carried['features'], ['matrix', 'filter']);
+    expect(carried.keys, isNot(anyOf(contains('forge'), contains('kvm'))), reason: 'never both forms written');
+  });
+
+  // Harm: a retried setup or a give-back installs other features than the person chose.
+  test('the features and the pool round trip through the saved record and the arguments', () {
+    const chosen = HostPreparationSettings(
+      features: ['matrix', 'forge', 'kvm', 'vm-pool', 'filter'],
+      vmPool: VmPool(systems: ['fedora'], accounts: 3),
+    );
+    expect(HostPreparationSettings.read(chosen.stored).stored, chosen.stored);
+    expect(HostPreparationSettings.fromArguments(chosen.arguments).stored, chosen.stored);
+    expect(
+      chosen.arguments,
+      containsAllInOrder([
+        '--features',
+        'matrix,forge,kvm,vm-pool,filter',
+        '--vm-pool-systems',
+        'fedora',
+        '--vm-pool-accounts',
+        '3',
+      ]),
+    );
+    const none = HostPreparationSettings(features: []);
+    expect(HostPreparationSettings.fromArguments(none.arguments).features, isEmpty);
+    expect(const HostPreparationSettings().withFeatures(['filter', 'vm-pool', 'kvm', 'forge']).features, [
+      'forge',
+      'kvm',
+      'vm-pool',
+      'filter',
+    ]);
   });
 }

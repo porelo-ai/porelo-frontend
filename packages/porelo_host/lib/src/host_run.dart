@@ -38,11 +38,10 @@ class HostPlan {
     this.distribution = 'snapshots',
     this.machineFile,
     this.bundle,
-    this.forge = true,
   });
 
-  /// Whether this host has a forge: only where this plan and its chosen settings both say so.
-  bool get hasForge => forge && preparationSettings.forge;
+  /// Whether this host has a forge: where its chosen features name one.
+  bool get hasForge => preparationSettings.has('forge');
 
   /// The name for a server prepared independently of a project.
   final String? hostName;
@@ -117,10 +116,6 @@ class HostPlan {
 
   /// The project's bundle, uploaded beside it as `<project>.bundle`.
   final String? bundle;
-
-  /// Whether the host runs a forge of its own: on unless the person turned it off, since a host whose people use
-  /// a central forge needs none.
-  final bool forge;
 
   /// The tag the host carries.
   String get tag => existingRentalTag ?? (hostName == null ? tagFor(project) : serverTagFor(hostName!));
@@ -432,6 +427,16 @@ class HostRun {
   }
 
   Future<int> _up(HostPlan plan, CarriedIdentity? identity) async {
+    if (plan.hostName == null) {
+      _write(
+        const Step(
+          'up',
+          StepState.refused,
+          fix: 'A host name is needed: the host setup takes no project without one. Nothing was copied or run.',
+        ),
+      );
+      return Exit.refused;
+    }
     final setup = preparation;
     if (setup == null && provider is GivenMachine && plan.hostName != null) {
       return _upGiven(plan, identity);
@@ -528,11 +533,7 @@ class HostRun {
       if (readHostCheckFiles(bytes) case final check?) {
         final answer = await askHostCheck(
           check,
-          choices: hostCheckChoices(
-            plan.preparationSettings,
-            forge: plan.hasForge,
-            kvm: '${plan.hasForge && plan.preparationSettings.kvm}',
-          ),
+          choices: hostCheckChoices(plan.preparationSettings),
           send: hostCheckSender(remote, address),
         );
         if (!answer.passed) {
@@ -1184,18 +1185,19 @@ chmod 0600 "$file"
     },
   });
 
-  Map<String, Object> _inventoryVariables(HostPlan plan) => {
-    'porelo_host_inventory_version': plan.hostName == null ? 1 : 2,
-    if (plan.hostName == null) ...{
-      'porelo_host_account': plan.account,
-      'porelo_host_authorized_key': plan.publicKey,
-      'porelo_host_project': plan.project,
-    } else ...{
-      'porelo_host_name': plan.hostName!,
-      ...plan.preparationSettings.roleSettings,
-    },
-    'porelo_host_distribution': plan.distribution,
-    'porelo_host_forge': plan.hasForge,
-    'porelo_host_kvm': plan.hasForge && plan.preparationSettings.kvm,
-  };
+  /// The collection's inventory version 3, which sets up hosts alone: a plan without a host name has none.
+  Map<String, Object> _inventoryVariables(HostPlan plan) {
+    final name = plan.hostName;
+    if (name == null) throw const FormatException('A host name is needed for the host setup inventory.');
+    final settings = plan.preparationSettings;
+    return {
+      'porelo_host_inventory_version': 3,
+      'porelo_host_installation': 'host',
+      'porelo_host_name': name,
+      'porelo_host_features': List<String>.of(settings.features),
+      if (settings.vmPool case final pool?) 'porelo_host_vm_pool': pool.stored,
+      ...settings.roleSettings,
+      'porelo_host_distribution': plan.distribution,
+    };
+  }
 }

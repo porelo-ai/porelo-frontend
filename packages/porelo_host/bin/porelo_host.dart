@@ -7,7 +7,7 @@ const _usage = '''
 porelo-host [--limits LINE] VERB ...
 porelo-host up|down (--host-name NAME | --project NAME --account NAME)
             [--public-key "TYPE BASE64"]
-            [--forge true|false] [--kvm true|false]
+            [--features matrix,forge,kvm,vm-pool,filter] [--vm-pool-systems ubuntu,fedora --vm-pool-accounts 1-8]
             (--scaleway-project ID [--zone fr-par-1] [--offer EM-I220E-NVME] | --given ADDRESS --host-key "TYPE BASE64")
             [--login-user NAME] [--distribution snapshots|releases]
             [--rental-tag TAG]
@@ -16,7 +16,7 @@ porelo-host up|down (--host-name NAME | --project NAME --account NAME)
             [--collection FILE --collection-sha256 HEX]
             [--machine-file FILE] [--identity-stdin]
 porelo-host check --given ADDRESS --host-key "TYPE BASE64" --public-key "TYPE BASE64"
-            [--forge true|false] [--kvm true|false] [--forge-runner-capacity N] [--forge-job-cpus N]
+            [--features LIST] [--vm-pool-systems LIST --vm-pool-accounts N] [--forge-runner-capacity N] [--forge-job-cpus N]
             [--forge-job-memory SIZE] [--collection FILE --collection-sha256 HEX]
 porelo-host check --available [--collection FILE --collection-sha256 HEX]
 porelo-host find --project NAME --scaleway-project ID [--zone fr-par-1]
@@ -160,8 +160,9 @@ Future<int> runHostCommand(
     } else if (const <String>{
           '--host-name',
           '--rental-tag',
-          '--forge',
-          '--kvm',
+          '--features',
+          '--vm-pool-systems',
+          '--vm-pool-accounts',
           '--forge-runner-capacity',
           '--forge-job-cpus',
           '--forge-job-memory',
@@ -214,11 +215,6 @@ Future<int> runHostCommand(
       (options.containsKey('project') || options.containsKey('account') || options.containsKey('bundle'))) {
     return wrong('a server takes no project, account or bundle');
   }
-  for (final flag in const ['forge', 'kvm']) {
-    if (options[flag] != null && !const ['true', 'false'].contains(options[flag])) {
-      return wrong('--$flag needs true or false');
-    }
-  }
   if (options['distribution'] != null && !const ['snapshots', 'releases'].contains(options['distribution'])) {
     return wrong('--distribution needs snapshots or releases');
   }
@@ -254,7 +250,6 @@ Future<int> runHostCommand(
     account: options['account'] ?? '',
     hostName: options['host-name'],
     existingRentalTag: options['rental-tag'],
-    forge: options['forge'] != 'false',
     publicKey: options['public-key'] ?? '',
     preparationSettings: choices,
     collection: options['collection'],
@@ -345,8 +340,9 @@ Future<int> _check(
           '--public-key',
           '--collection',
           '--collection-sha256',
-          '--forge',
-          '--kvm',
+          '--features',
+          '--vm-pool-systems',
+          '--vm-pool-accounts',
           '--forge-runner-capacity',
           '--forge-job-cpus',
           '--forge-job-memory',
@@ -374,11 +370,6 @@ Future<int> _check(
   if (availableOnly) {
     if (carried.why case final why?) output.writeln(why);
     return carried.files == null ? hostCheckNotCarried : Exit.done;
-  }
-  for (final flag in const ['forge', 'kvm']) {
-    if (options[flag] != null && !const ['true', 'false'].contains(options[flag])) {
-      return wrong('--$flag needs true or false');
-    }
   }
   if (options['distribution'] != null && !const ['snapshots', 'releases'].contains(options['distribution'])) {
     return wrong('--distribution needs snapshots or releases');
@@ -429,11 +420,7 @@ Future<int> _check(
     );
     await ssh.trust(address, hostKey);
     return answered(
-      await askHostCheck(
-        files,
-        choices: hostCheckChoices(choices, forge: options['forge'] != 'false', kvm: options['kvm']),
-        send: hostCheckSender(remote ?? ssh, address),
-      ),
+      await askHostCheck(files, choices: hostCheckChoices(choices), send: hostCheckSender(remote ?? ssh, address)),
     );
   } finally {
     await pinned.delete(recursive: true);

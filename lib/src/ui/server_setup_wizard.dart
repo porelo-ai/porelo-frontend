@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:porelo_host/porelo_host.dart' show VmPool, hostFeatures, vmPoolSystems;
 
 import '../app/host_token_sources.dart';
 import '../app/server_first_login.dart';
@@ -326,34 +327,122 @@ class _ServerSetupWizardState extends State<ServerSetupWizard> {
     );
   }
 
+  static const _featureWords = {
+    'matrix': ('The Matrix homeserver', 'Chat with the host\'s people and agents.'),
+    'forge': ('The forge', 'Builds run here, and take memory and CPUs from the tasks.'),
+    'kvm': ('KVM', 'Needs a CPU with virtualization; for a job that makes a VM.'),
+    'vm-pool': ('The VM pool', 'VMs for the forge\'s jobs; needs the forge and KVM.'),
+    'filter': ('The message filter', 'Screens messages from outside before they reach an agent.'),
+  };
+
+  static const _systemNames = {'ubuntu': 'Ubuntu', 'fedora': 'Fedora'};
+
+  /// Takes [feature] in or out; the VM pool brings the forge and KVM, and either of those taken out takes the pool.
+  Future<void> _choose(String feature, bool on) async {
+    if (!on && feature == 'filter' && !await _withoutFilter()) return;
+    if (!mounted) return;
+    final features = _setup.chosen.features.toSet();
+    if (on) {
+      features.add(feature);
+      if (feature == 'vm-pool') features.addAll(const ['forge', 'kvm']);
+    } else {
+      features.remove(feature);
+      if (feature == 'forge' || feature == 'kvm') features.remove('vm-pool');
+    }
+    _setup.chosen = _setup.chosen.withFeatures(features);
+  }
+
+  /// Whether the person, warned, still sets the host up without the message filter.
+  Future<bool> _withoutFilter() async {
+    final answer = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const Key('host-filter-warning'),
+        title: const Text('Set up without the message filter?'),
+        content: const Text(
+          'Without the message filter, messages from outside reach the agents unscreened: a message can carry '
+          'instructions an agent follows.',
+        ),
+        actions: [
+          FilledButton(
+            key: const Key('host-filter-keep'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Keep the filter'),
+          ),
+          TextButton(
+            key: const Key('host-filter-drop'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Set up without it'),
+          ),
+        ],
+      ),
+    );
+    return answer == true;
+  }
+
+  void _choosePool(VmPool pool) => _setup.chosen = _setup.chosen.withFeatures(_setup.chosen.features, vmPool: pool);
+
+  Widget _vmPool(VmPool pool) => Padding(
+    key: const Key('host-vm-pool'),
+    padding: const EdgeInsets.only(left: Space.wide),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Its systems'),
+        for (final system in vmPoolSystems)
+          CheckboxListTile(
+            key: Key('host-vm-pool-$system'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(_systemNames[system] ?? system),
+            value: pool.systems.contains(system),
+            // A pool holds at least one system, so its last one stays.
+            onChanged: pool.systems.length == 1 && pool.systems.contains(system)
+                ? null
+                : (value) => _choosePool(
+                    VmPool(
+                      systems: [
+                        for (final each in vmPoolSystems)
+                          if (each == system ? value == true : pool.systems.contains(each)) each,
+                      ],
+                      accounts: pool.accounts,
+                    ),
+                  ),
+          ),
+        Wrap(
+          spacing: Space.normal,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            const Text('Accounts it serves'),
+            DropdownButton<int>(
+              key: const Key('host-vm-pool-accounts'),
+              value: pool.accounts,
+              items: [for (var count = 1; count <= 8; count++) DropdownMenuItem(value: count, child: Text('$count'))],
+              onChanged: (value) {
+                if (value != null) _choosePool(VmPool(systems: pool.systems, accounts: value));
+              },
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
   Widget _choices(BuildContext context) {
     final chosen = _setup.chosen;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SwitchListTile(
-          key: const Key('host-forge'),
-          contentPadding: EdgeInsets.zero,
-          title: const Text('This host has a forge of its own'),
-          subtitle: const Text(
-            'On: builds run here, and take memory and CPUs from the tasks. Off: a central forge alone, with less to '
-            'run on the machine.',
-          ),
-          value: chosen.forge,
-          onChanged: (value) => _setup.chosen = chosen.withPlainChoices(forge: value, kvm: value && chosen.kvm),
-        ),
-        if (chosen.forge)
-          SwitchListTile(
-            key: const Key('host-check-vms'),
+        for (final feature in hostFeatures) ...[
+          CheckboxListTile(
+            key: Key('host-feature-$feature'),
             contentPadding: EdgeInsets.zero,
-            title: const Text('This host runs VMs in its jobs'),
-            subtitle: const Text(
-              'On installs KVM and libvirt, needs a CPU with virtualization, and is for a job that makes a VM; a job '
-              'in a container needs none of it.',
-            ),
-            value: chosen.kvm,
-            onChanged: (value) => _setup.chosen = chosen.withPlainChoices(forge: true, kvm: value),
+            title: Text(_featureWords[feature]?.$1 ?? feature),
+            subtitle: Text(_featureWords[feature]?.$2 ?? ''),
+            value: chosen.has(feature),
+            onChanged: (value) => unawaited(_choose(feature, value == true)),
           ),
+          if (feature == 'vm-pool' && chosen.vmPool != null) _vmPool(chosen.vmPool!),
+        ],
         HostPreparationSettingsForm(
           value: chosen,
           edits: _setup.settingsEdits,
@@ -562,11 +651,7 @@ class _ServerSetupWizardState extends State<ServerSetupWizard> {
           words: 'What the machine is set up for. These can be changed only by setting it up again.',
           panel: _choices,
           check: () => HostPreparationSettingsForm.whyNot(_setup.chosen, _setup.settingsEdits),
-          summary: () => [
-            _setup.chosen.forge
-                ? 'It has a forge of its own${_setup.chosen.kvm ? ', and runs VMs in its jobs' : ''}.'
-                : 'It has no forge of its own.',
-          ],
+          summary: () => [hostFeaturesInWords(_setup.chosen)],
         ),
         WizardStep(
           title: 'Hand the login over',

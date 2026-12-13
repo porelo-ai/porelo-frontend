@@ -5,12 +5,16 @@ import 'package:flutter/foundation.dart' show Listenable, VoidCallback, mapEqual
 import 'central_release.dart';
 import 'daemon_life.dart';
 import 'device_key.dart';
+import 'desk.dart';
 import 'fleet_model.dart';
+import 'installation_commands.dart';
+import 'installation_run.dart';
 import 'machine_tools.dart';
 import 'machines.dart';
 import 'organization_source.dart';
 import 'shell_model.dart';
 import 'vault_unlock.dart';
+import 'wsl.dart';
 
 /// What the window keeps of the machines it watches: the tools of each, made on first use and released once the machine
 /// is forgotten, the section of a machine read when its place is shown, and what follows a change of the machines, of
@@ -250,6 +254,7 @@ class MachineWatch {
           await of.readiness.look(fleet.backend);
         case MachineSection.installation:
           await of.installation.look(fleet.backend);
+          _followKeptRun(machine, of);
         case MachineSection.tasks:
         case MachineSection.projects:
         case MachineSection.console:
@@ -269,6 +274,61 @@ class MachineWatch {
       sectionReadAt[ShellPlace(Section.machine, machine: machine, machineSection: section).key] = DateTime.now();
       changed();
     }
+  }
+
+  /// The run of [machine]'s installation entry, made where none is yet; null where nothing here reaches the entry.
+  InstallationRun? installationRunOf(Machine machine) {
+    final way = EntryWay.to(machine);
+    if (way == null || !machines.all.contains(machine)) return null;
+    return toolsFor(machine).installation.runOr(
+      () => InstallationRun(way, keep: (run) => unawaited(machines.settings.keepInstallationRun(machine.name, run))),
+    );
+  }
+
+  /// Reads [action]'s plan on [machine]; nothing runs before the person's yes.
+  Future<void> planInstallation(Machine machine, InstallationAction action) async {
+    final run = installationRunOf(machine);
+    if (run == null || run.busy) return;
+    var asked = action;
+    if (asked is FullInstallation && asked.person.isEmpty) {
+      final person = await _personOn(machine);
+      // The machine may have gone, or another change been asked, while its login was read.
+      if (!open() || installationRunOf(machine) != run || run.busy) return;
+      if (person == null) {
+        return run.cannot('Which login works on ${machine.name} could not be read.');
+      }
+      asked = FullInstallation(person);
+    }
+    await run.plan(asked);
+  }
+
+  /// Starts the planned change on [machine], with [password] for a host, and reads the installation again at its end.
+  Future<void> goInstallation(Machine machine, String? password) async {
+    final run = installationRunOf(machine);
+    if (run == null) return;
+    await run.go(password: password);
+    if (open()) await readMachineSection(machine, MachineSection.installation);
+  }
+
+  /// Follows the run a restart of the window left going on [machine], and reads the installation again at its end.
+  void _followKeptRun(Machine machine, MachineTools of) {
+    final kept = machines.settings.installationRun(machine.name);
+    if (kept == null) return;
+    final run = installationRunOf(machine);
+    if (run == null || run.phase != InstallationRunPhase.idle) return;
+    unawaited(
+      run.follow(kept).then((_) {
+        if (open() && stillWatching(machine, of)) unawaited(readMachineSection(machine, MachineSection.installation));
+      }),
+    );
+  }
+
+  /// The login of the person who works on [machine]: this computer's own, or the WSL distribution's default one.
+  Future<String?> _personOn(Machine machine) async {
+    if (machine.kind != 'wsl') return desk.environment['USER'];
+    final said = await Wsl.runWslExe(Wsl.runIn(machine.distribution, const ['id', '-un']).skip(1).toList());
+    final login = decodeWsl(said.printed).trim();
+    return said.code == 0 && RegExp(r'^[a-z_][a-z0-9_-]{0,31}$').hasMatch(login) ? login : null;
   }
 
   /// Waits for a section asked of [machine] while it is listed and not watched yet, and reads it once the machine is

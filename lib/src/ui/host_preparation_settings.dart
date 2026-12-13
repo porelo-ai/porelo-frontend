@@ -4,6 +4,29 @@ import 'package:porelo_host/porelo_host.dart';
 
 import 'tokens.dart';
 
+/// Each host feature's name in a sentence, in [hostFeatures]' order.
+const hostFeatureNames = {
+  'matrix': 'the Matrix homeserver',
+  'forge': 'the forge',
+  'kvm': 'KVM',
+  'vm-pool': 'the VM pool',
+  'filter': 'the message filter',
+};
+
+/// What [value] sets a host up with, in one sentence.
+String hostFeaturesInWords(HostPreparationSettings value) {
+  if (value.features.isEmpty) return 'It is set up with none of the features.';
+  final named = [
+    for (final feature in value.features)
+      if (feature == 'vm-pool' && value.vmPool != null)
+        'the VM pool (${value.vmPool!.systems.join(', ')}, '
+            '${value.vmPool!.accounts} ${value.vmPool!.accounts == 1 ? 'account' : 'accounts'})'
+      else
+        hostFeatureNames[feature] ?? feature,
+  ];
+  return 'It is set up with ${named.join(', ')}.';
+}
+
 /// Edits public runner limits and the person's local forward ports.
 class HostPreparationSettingsForm extends StatefulWidget {
   /// Applies checked choices only after the person accepts them.
@@ -38,18 +61,18 @@ class HostPreparationSettingsForm extends StatefulWidget {
     'matrix_port': '${value.matrixPort}',
   };
 
-  /// The settings [texts] say, with [value]'s two plain choices; throws [FormatException] where they are refused.
+  /// The settings [texts] say, with [value]'s features and pool; throws [FormatException] where they are refused.
   static HostPreparationSettings read(HostPreparationSettings value, Map<String, String> texts) {
     // A hidden field neither refuses nor counts: [value]'s own stands in for it, and what it holds is there again with
-    // the forge.
+    // the forge, or with Matrix for its port.
     final shown = {
       ...textsOf(value),
       for (final entry in texts.entries)
-        if (value.forge || !entry.key.startsWith('forge_')) entry.key: entry.value,
+        if (value.has(entry.key.startsWith('forge_') ? 'forge' : 'matrix')) entry.key: entry.value,
     };
     return HostPreparationSettings.read({
-      'forge': value.forge,
-      'kvm': value.kvm,
+      'features': value.features,
+      if (value.vmPool case final pool?) 'vm_pool': pool.stored,
       for (final entry in shown.entries)
         if (entry.value.trim().isNotEmpty)
           entry.key: entry.key == 'forge_job_memory'
@@ -127,7 +150,7 @@ class _HostPreparationSettingsFormState extends State<HostPreparationSettingsFor
               'forge_git_port': ('Local forge Git port', 'The SSH forward on this computer.'),
               'matrix_port': ('Local Matrix port', 'The SSH forward on this computer.'),
             }.entries)
-              if (widget.value.forge || !entry.key.startsWith('forge_'))
+              if (widget.value.has(entry.key.startsWith('forge_') ? 'forge' : 'matrix'))
                 TextFormField(
                   key: Key(entry.key),
                   controller: _fields[entry.key],

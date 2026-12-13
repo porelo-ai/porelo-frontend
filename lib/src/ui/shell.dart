@@ -15,6 +15,8 @@ import '../app/vault_acts.dart';
 import '../app/push_trials.dart';
 import '../app/central_release.dart';
 import '../app/desk.dart';
+import '../app/installation_run.dart' show EntryWay;
+import '../app/wsl.dart' show Wsl;
 import '../app/log_files.dart';
 import '../app/environment_tokens.dart';
 import '../app/host_progress.dart' show HostProgress;
@@ -2030,7 +2032,35 @@ class _ShellState extends State<Shell> {
     onCheckAgain: () => unawaited(_wiring.watch.readMachineSection(machine, MachineSection.health)),
     onReadInstallation: () => unawaited(_wiring.watch.readMachineSection(machine, MachineSection.installation)),
     person: desk.environment['USER'],
+    onInstallationAct: EntryWay.to(machine) == null
+        ? null
+        : (action) => unawaited(_wiring.watch.planInstallation(machine, action)),
+    onInstallationGo: (password) => unawaited(_wiring.watch.goInstallation(machine, password)),
+    onRestartDistribution: () => unawaited(_restartDistribution(machine)),
   );
+
+  /// Restarts [machine]'s WSL distribution after its own yes: everything running in it ends, and the next call into
+  /// it starts it again.
+  Future<void> _restartDistribution(Machine machine) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const Key('restart-distribution-question'),
+        title: Text('Restart ${machine.distribution}?'),
+        content: const Text('Everything running in the distribution ends now. It starts again with the next call.'),
+        actions: <Widget>[
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Not now')),
+          TextButton(
+            key: const Key('restart-distribution-yes'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Restart it'),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    await Wsl.runWslExe(<String>['--terminate', machine.distribution]);
+  }
 
   Widget _machinesFacts() =>
       _opened() ??
