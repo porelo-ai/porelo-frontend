@@ -117,7 +117,7 @@ class _ForgesDialogState extends State<ForgesDialog> {
       final scheme = Theme.of(context).colorScheme;
       return AlertDialog(
         key: const Key('forges-dialog'),
-        title: const Text('Your forges'),
+        title: const Text('Central forges'),
         content: SizedBox(
           width: Sizes.dialog,
           child: DialogScroll(

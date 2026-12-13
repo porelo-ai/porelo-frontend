@@ -1369,7 +1369,7 @@ void main() {
       expect(fixture.writes.single.change, OrganizationChange.createOrganization);
     });
 
-    // Harm: right after creating an organization on GitHub, *My forges* said 0.
+    // Harm: right after creating an organization on GitHub, *Central forges* said 0.
     testWidgets('creating from the window lists its forge, asking for nothing', (tester) async {
       tester.view.physicalSize = const Size(1400, 2400);
       tester.view.devicePixelRatio = 1;

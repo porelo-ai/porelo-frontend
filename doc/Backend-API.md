@@ -418,7 +418,7 @@ unchanged:
   A `git` instance is no forge, and an address's port is part of its host.
 - Each watched machine is read once for each connection to it, again on a refresh, and a minute after it could not be
   read; a missing method marks it older, never as serving no forge.
-- A forge set up under *My forges* that a read machine serves at no review instance is said on the forge's page. A
+- A forge set up under *Central forges* that a read machine serves at no review instance is said on the forge's page. A
   project file on the machine names its forges and how their comments are read: the window writes neither.
 
 ### A host's main brought to central

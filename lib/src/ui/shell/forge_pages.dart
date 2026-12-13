@@ -55,11 +55,11 @@ Widget forgesPageOf({
   required void Function(ForgeEntry entry) openForge,
 }) => ExplainedPage(
   id: 'forges',
-  title: 'My forges',
+  title: 'Central forges',
   settings: settings,
   parts: const <({String title, String words})>[
     (
-      title: 'What is in My forges?',
+      title: 'What is in Central forges?',
       words: 'Where your repositories are, each reached with a token kept in this computer\'s keychain.',
     ),
   ],

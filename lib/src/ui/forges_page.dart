@@ -49,7 +49,7 @@ class ForgeTokenVault {
   final OpenTerminal? open;
 }
 
-/// Central forges reached with the person's identity, and host forges reached through tunnels.
+/// Central forges where work is brought, with the credentials and machines that reach them.
 class ForgesPage extends StatefulWidget {
   /// Creates the forge list with a separate page for each entry.
   const ForgesPage({
@@ -119,7 +119,7 @@ class _ForgesPageState extends State<ForgesPage> {
     animation: Listenable.merge(<Listenable>[widget.forges, ?widget.kept]),
     builder: (context, _) {
       final forges = widget.forges;
-      final listed = listedForges(forges.allEntries, widget.held);
+      final listed = listedForges(forges.entries, widget.held);
       final keptBy = forgesKeptByMachines(widget.kept?.kept ?? const <String, KeptForges>{}, widget.watched);
       final machinesOnly = forgesOnlyMachinesKeep(keptBy, listed);
       final notRead = <(String, KeptForges?)>[
@@ -132,7 +132,7 @@ class _ForgesPageState extends State<ForgesPage> {
         padding: const EdgeInsets.all(Space.normal),
         children: [
           FilteredListSection(
-            title: 'My forges',
+            title: 'Central forges',
             titleInAppBar: true,
             read: forges.loaded,
             beforeRows: [
@@ -716,7 +716,7 @@ class _ForgePageState extends State<ForgePage> {
               if (entry != null && !entry.isHost)
                 Text(
                   "Whether tasks trust this forge's comments is each project's choice, in its project file; the "
-                  'My forges says what each machine reads.',
+                  'Central forges says what each machine reads.',
                   key: const Key('forge-comments'),
                 ),
               if (entry != null && !entry.isHost)
@@ -727,7 +727,7 @@ class _ForgePageState extends State<ForgePage> {
                 const Text('Access has not been confirmed. Check my access from the menu.'),
             ],
             leaf: true,
-            path: [(label: 'My forges', go: widget.onBack)],
+            path: [(label: 'Central forges', go: widget.onBack)],
             subtitle: forges.repositories == null
                 ? 'not read'
                 : counted(forges.repositories!.length, 'repository', 'repositories'),

@@ -268,7 +268,7 @@ one is worked in.
 
 Machines say where work runs, forges where its repositories are, and projects how it runs; they are
 set up rarely, while tasks are the daily work. So the rail holds *Work* and *Needs you* first, and
-under *Set up* *My machines*, *My forges* and *My projects*, with the refresh and the stop for every machine
+under *Set up* *My machines*, *Central forges* and *My projects*, with the refresh and the stop for every machine
 at its foot. **The window opens on *Work***: every piece of work on every machine, grouped by what
 it asks, each tile naming its machine, narrowed to a machine or a project, *Default* among them.
 Work is shown only there; a machine's or a project's page leads to it, narrowed.
@@ -288,7 +288,7 @@ machines alone.
   project a machine carries stands once, in its own row; one the person holds no role in stands only on that
   machine's page. The rail counts exactly these rows. A repository is put into *Default* from its card on its forge's
   page.
-- ***My forges*** lists every forge set up on this computer; a forge's page lists its repositories with
+- ***Central forges*** lists every forge set up on this computer; a forge's page lists its repositories with
   a filter, each card saying on which watched machines it is worked on.
   Creating a Porelo organization lists its forge here, named by its repository's host, and asks for nothing: the token
   that created it is the access. Each count on the side bar is its page's rows with no filter counted; the organization

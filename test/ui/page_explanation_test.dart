@@ -64,7 +64,7 @@ void main() {
     (Section.work, 'work', 'What is Work?', 'All work on your machines'),
     (Section.attention, 'needs-you', 'What is Needs you?', 'What waits for a person'),
     (Section.machines, 'machines', 'What is in My machines?', 'Where work runs'),
-    (Section.forges, 'forges', 'What is in My forges?', 'Where your repositories are'),
+    (Section.forges, 'forges', 'What is in Central forges?', 'Where your repositories are'),
     (Section.projects, 'projects', 'What is in My projects?', 'How work runs'),
     (Section.organizations, 'organizations', 'What is the Porelo organization?', 'Who manages it'),
   ]) {
@@ -105,11 +105,11 @@ void main() {
       home: Scaffold(
         body: Column(
           children: [
-            PageHead(title: 'My forges', id: 'forges', settings: kept),
+            PageHead(title: 'Central forges', id: 'forges', settings: kept),
             PageExplanation(
               id: 'forges',
               settings: kept,
-              parts: const [(title: 'Where repositories live', words: 'Repositories on your forges.')],
+              parts: const [(title: 'Where repositories live', words: 'Repositories on central forges.')],
             ),
           ],
         ),
@@ -119,7 +119,7 @@ void main() {
     await tester.pump();
     final head = find.byType(PageHead);
     expect(find.descendant(of: head, matching: find.byIcon(Icons.info_outline)), findsOneWidget);
-    final title = tester.widget<Text>(find.text('My forges'));
+    final title = tester.widget<Text>(find.text('Central forges'));
     expect(title.style, Theme.of(tester.element(head)).textTheme.headlineSmall);
     await tester.tap(find.byKey(const Key('explanation-fold forges')));
     await tester.pump();
@@ -128,10 +128,10 @@ void main() {
     await restarted.load();
     await tester.pumpWidget(page(restarted));
     await tester.pump();
-    expect(find.text('Repositories on your forges.'), findsNothing);
+    expect(find.text('Repositories on central forges.'), findsNothing);
     await tester.tap(find.byKey(const Key('explanation-open forges')));
     await tester.pump();
-    expect(find.text('Repositories on your forges.'), findsOneWidget);
+    expect(find.text('Repositories on central forges.'), findsOneWidget);
   });
 
   // Harm: a page drawn in another page's place keeps that page's explanation state, so its own words do not stand

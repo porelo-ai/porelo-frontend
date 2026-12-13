@@ -10,7 +10,7 @@ Feature: A forge's repositories, its tokens, and what waits at a gate
     Scenario: with a token kept from before, the repositories are listed and the dialog stays
         Given the forge reaches {'acme/api'} as an admin, and {'acme/web'} without admin rights
         And the keychain here keeps the token {'ghp_accepted'} for the forge
-        When I open my forges
+        When I open central forges
         And I choose the forge {'GitHub'}
         Then it says {'GitHub'}
         And it says {'login alice'}
@@ -21,7 +21,7 @@ Feature: A forge's repositories, its tokens, and what waits at a gate
         Given the forge reaches {'acme/api'} as an admin, and {'acme/web'} without admin rights
         And the keychain here keeps the token {'ghp_accepted'} for the forge
         And the forge also accepts the token {'ghp_work'}
-        When I open my forges
+        When I open central forges
         And I add the forge {'GitHub work'} at {'git.work.example.org'} with the token {'ghp_work'}
         Then the forges set up here are {'GitHub, GitHub work'}
         And the keychain keeps {'ghp_work'} for the forge entry {'GitHub work'}
@@ -31,7 +31,7 @@ Feature: A forge's repositories, its tokens, and what waits at a gate
     Scenario: with two forges set up, the repositories are shown once one is chosen
         Given the forge reaches {'acme/api'} as an admin, and {'acme/web'} without admin rights
         And the forges {'GitHub'} and {'GitHub work'} are set up, both reaching it
-        When I open my forges
+        When I open central forges
         Then it says {'Connect a forge'}
         And no token is asked for
         When I choose the forge {'GitHub work'}
@@ -42,7 +42,7 @@ Feature: A forge's repositories, its tokens, and what waits at a gate
     Scenario: a forge is renamed and given a new token, through the terminal prompt
         Given the keychain here keeps the token {'ghp_accepted'} for the forge
         And the forge also accepts the token {'ghp_renewed'}
-        When I open my forges
+        When I open central forges
         And I change {'GitHub'} to be called {'GitHub private'} with the token {'ghp_renewed'}
         Then the forges set up here are {'GitHub private'}
         And the keychain keeps {'ghp_renewed'} for the forge entry {'GitHub private'}
@@ -52,7 +52,7 @@ Feature: A forge's repositories, its tokens, and what waits at a gate
         Given the keychain here keeps the token {'ghp_accepted'} for the forge
         And the machine has the project {'checkout'} from {'git@github.com:acme/api.git'}
         And the forge holds the key {'porelo vm api/api'} at {'acme/api'} from a machine that is gone
-        When I open my forges
+        When I open central forges
         And I remove the forge {'GitHub'}
         Then it says {'Projects on your machines use it: acme/api'}
         When I press {'Remove it'}
@@ -62,7 +62,7 @@ Feature: A forge's repositories, its tokens, and what waits at a gate
     # Typed in the terminal, kept in the system store, and then checked against the forge.
     Scenario: a token the forge accepts connects it, and is kept here
         Given the forge reaches {'acme/api'} as an admin, and {'acme/web'} without admin rights
-        When I open my forges
+        When I open central forges
         And I connect the forge with the token {'ghp_accepted'}
         Then it says {'GitHub'}
         And it says {'login alice'}
@@ -70,7 +70,7 @@ Feature: A forge's repositories, its tokens, and what waits at a gate
         And it does not say {'ghp_accepted'}
 
     Scenario: a stored token the forge refuses is said in its words
-        When I open my forges
+        When I open central forges
         And I connect the forge with the token {'ghp_wrong'}
         Then it says {'GitHub does not accept this token'}
         And the keychain here keeps the token {'ghp_wrong'}
@@ -79,7 +79,7 @@ Feature: A forge's repositories, its tokens, and what waits at a gate
     # Push access lets the person commit the machine-signers change; administration is unnecessary.
     Scenario: every repository says whether it can be pushed to
         Given the forge reaches {'acme/api'} as an admin, and {'acme/web'} without admin rights
-        When I open my forges
+        When I open central forges
         And I connect the forge with the token {'ghp_accepted'}
         Then the forge's repository {'acme/api'} says {'can push'}
         And the forge's repository {'acme/web'} says {'can push'}
@@ -88,7 +88,7 @@ Feature: A forge's repositories, its tokens, and what waits at a gate
     # Walk 10: a project.yml is written in its repository only, never from here.
     Scenario: a repository with no project.yml is said to be no Porelo project, and nothing is offered for it
         Given the forge reaches {'acme/api'} as an admin, and {'acme/web'} without admin rights
-        When I open my forges
+        When I open central forges
         And I connect the forge with the token {'ghp_accepted'}
         And I look at the forge's repository {'acme/api'}
         Then the forge's repository {'acme/api'} says {'no project.yml yet'}
@@ -100,7 +100,7 @@ Feature: A forge's repositories, its tokens, and what waits at a gate
         Given the forge reaches {'acme/api'} as an admin, and {'acme/web'} without admin rights
         And {'acme/api'} has a project.yml
         And {'acme/web'} has a project.yml
-        When I open my forges
+        When I open central forges
         And I connect the forge with the token {'ghp_accepted'}
         Then the forge's repository {'acme/api'} says {'has a project.yml'}
         And the forge's repository {'acme/web'} says {'has a project.yml'}
@@ -108,7 +108,7 @@ Feature: A forge's repositories, its tokens, and what waits at a gate
         Given the forge reaches {'acme/api'} as an admin, and {'acme/web'} without admin rights
         And the keychain here keeps the token {'ghp_accepted'} for the forge
         And the forge answers only when told
-        When I open my forges
+        When I open central forges
         And I choose the forge {'GitHub'}
         Then it says {'token chosen explicitly'}
         And no token is asked for
@@ -118,7 +118,7 @@ Feature: A forge's repositories, its tokens, and what waits at a gate
 
     Scenario: the list narrows to what is searched for
         Given the forge reaches {'acme/api'} as an admin, and {'acme/web'} without admin rights
-        When I open my forges
+        When I open central forges
         And I connect the forge with the token {'ghp_accepted'}
         And I search the repositories for {'web'}
         Then the forge's repository {'acme/web'} is listed
@@ -127,7 +127,7 @@ Feature: A forge's repositories, its tokens, and what waits at a gate
     Scenario: a repository says whether it is a project already
         Given the forge reaches {'acme/api'} as an admin, and {'acme/web'} without admin rights
         And {'acme/api'} has a project.yml
-        When I open my forges
+        When I open central forges
         And I connect the forge with the token {'ghp_accepted'}
         And I look at the forge's repository {'acme/api'}
         And I look at the forge's repository {'acme/web'}
@@ -137,7 +137,7 @@ Feature: A forge's repositories, its tokens, and what waits at a gate
     Scenario: a kept token connects without typing, and forgetting it forgets it here
         Given the forge reaches {'acme/api'} as an admin, and {'acme/web'} without admin rights
         And the keychain here keeps the token {'ghp_accepted'} for the forge
-        When I open my forges
+        When I open central forges
         And I choose the forge {'GitHub'}
         Then it says {'GitHub'}
         And it says {'login alice'}
@@ -161,7 +161,7 @@ Feature: A forge's repositories, its tokens, and what waits at a gate
         And {'acme/api'} holds the project {'api'} with the work repository {'backend'} at {'git@github.com:acme/backend.git'}
         And the machine has the project {'api'} from {'git@github.com:acme/api.git'}
         And the machine's gate holds the change {'plan'} saying {'Add the internal mirror'}
-        When I open my forges
+        When I open central forges
         And I connect the forge with the token {'ghp_accepted'}
         And I look at the changes waiting at {'acme/api'}
         Then merging the change {'plan'} is not offered yet
@@ -178,7 +178,7 @@ Feature: A forge's repositories, its tokens, and what waits at a gate
         And the machine has the project {'api'} from {'git@github.com:acme/api.git'}
         And the machine's gate holds the change {'plan'} saying {'Add the internal mirror'}
         And the machine answers that the end of a push was not kept, saying {'the task record of plan is gone'}
-        When I open my forges
+        When I open central forges
         And I connect the forge with the token {'ghp_accepted'}
         And I look at the changes waiting at {'acme/api'}
         And I review the change {'plan'}
@@ -194,7 +194,7 @@ Feature: A forge's repositories, its tokens, and what waits at a gate
         And the machine's gate holds the change {'plan'} saying {'Add the internal mirror'}
         And the upstream does not hold what is merged yet
         And the machine has the project {'api'} from {'git@github.com:acme/api.git'}
-        When I open my forges
+        When I open central forges
         And I connect the forge with the token {'ghp_accepted'}
         And I look at the changes waiting at {'acme/api'}
         And I review the change {'plan'}

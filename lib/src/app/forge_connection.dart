@@ -235,11 +235,8 @@ class ForgeConnection extends ChangeNotifier with QuietAfterDispose {
   /// Every forge set up here, in the order they were added; empty before [load].
   List<ForgeEntry> entries = <ForgeEntry>[];
 
-  /// Tunnel-confirmed host forges, kept out of the stored central-forge configuration.
+  /// Tunnel-confirmed host forges, kept out of the stored central-forge configuration and out of *Central forges*.
   List<ForgeEntry> hostEntries = [];
-
-  /// The central and host forges shown by the pages.
-  List<ForgeEntry> get allEntries => [...entries, ...hostEntries];
 
   /// Replaces host forge endpoints after the transport has observed its forwards.
   void setHostEntries(List<ForgeEntry> entries) {
@@ -276,7 +273,7 @@ class ForgeConnection extends ChangeNotifier with QuietAfterDispose {
   /// the entry still stands and says why.
   Future<void> enterForgeOf(String address) async {
     final where = hostOf(address);
-    if (where == null || allEntries.any((entry) => entry.address == where)) return;
+    if (where == null || entries.any((entry) => entry.address == where)) return;
     final entry = ForgeEntry(id: where, kind: 'github', name: where, address: where, authentication: 'token');
     await _asking(() async {
       entries = [...entries, entry];
@@ -783,7 +780,7 @@ class ForgeConnection extends ChangeNotifier with QuietAfterDispose {
   }
 }
 
-/// A forge of *My forges*: one set up in this window, one a machine holds a credential for, or both at once.
+/// A forge of *Central forges*: one set up in this window, one a machine holds a credential for, or both at once.
 @immutable
 class ListedForge {
   /// Constructor taking the forge's host and where it comes from.

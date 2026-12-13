@@ -177,12 +177,12 @@ class RailPanel extends StatelessWidget {
                         services.machines,
                       ).fold<int>(0, (count, machine) => count + projectsOnMachine(services.machines, machine).length),
               ),
-        forges: !forges.loaded || forges.busy ? null : listedForges(forges.allEntries, heldConnections()).length,
+        forges: !forges.loaded || forges.busy ? null : listedForges(forges.entries, heldConnections()).length,
         machineForges: !forges.loaded || forges.busy
             ? null
             : forgesOnlyMachinesKeep(
                 forgesKeptByMachines(forgeRecords.kept, watchedNames()),
-                listedForges(forges.allEntries, heldConnections()),
+                listedForges(forges.entries, heldConnections()),
               ),
         machinesNotRead: machinesNotRead(forgeRecords.kept, watchedNames()),
         width: width,

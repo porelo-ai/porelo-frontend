@@ -7,6 +7,6 @@ void main() {
     final words = noTokenWords('build', 'GitHub');
     expect(words, contains('Administration: write'));
     expect(words, contains("organization owner's admin token"));
-    expect(words, isNot(contains('My forges')));
+    expect(words, isNot(contains('Central forges')));
   });
 }

@@ -114,7 +114,7 @@ class _RepositoriesDialogState extends State<RepositoriesDialog> {
           TextButton(
             key: const Key('forges-open'),
             onPressed: () => unawaited(showForges(context, forges, usedBy: widget.usedBy)),
-            child: const Text('Your forges'),
+            child: const Text('Central forges'),
           ),
           if (forges.connected)
             TextButton(

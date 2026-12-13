@@ -220,7 +220,7 @@ void main() {
 
       await _openIt(o, shown);
 
-      expect(o.fleet.status, 'No token is kept for Work on this computer. Give it one in Your forges.');
+      expect(o.fleet.status, 'No token is kept for Work on this computer. Give it one in Central forges.');
       expect(o.log, isEmpty);
       expect(shown, isEmpty);
     });

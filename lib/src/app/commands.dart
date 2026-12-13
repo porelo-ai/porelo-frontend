@@ -238,7 +238,7 @@ List<Command> commandsFor({
     // Needs no machine either: the forges are this computer's, with their tokens in its keychain.
     Command(
       id: 'forges.show',
-      label: 'Your forges: where your repositories are, and their tokens',
+      label: 'Central forges: where your repositories are, and their tokens',
       group: 'Project',
       home: Home.none,
       run: showTheForges ?? () {},

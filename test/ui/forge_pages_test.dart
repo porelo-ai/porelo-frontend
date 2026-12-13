@@ -58,6 +58,37 @@ const _declared = CredentialRecord(
 );
 
 void main() {
+  // Harm: a host forge is mistaken for central or counted twice.
+  testWidgets('Central forges lists and counts only the central forge beside a tunneled host forge', (tester) async {
+    tester.view
+      ..physicalSize = const Size(1280, 800)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    await World.forgeTokens.write('github.com', World.forge.accepts);
+    await World.forges.add(name: 'Central', address: 'github.com');
+    World.forges.setHostEntries([
+      ForgeEntry(
+        id: 'host/first',
+        kind: 'forgejo',
+        name: 'First forge',
+        address: 'public.example.org',
+        hostMachine: 'first',
+        tunnelAddress: Uri.parse('http://first.localhost:3001/'),
+      ),
+    ]);
+    World.shell.goTo(Section.forges);
+    await World.settle(tester);
+    expect(find.text('Central forges'), findsWidgets);
+    expect(find.byKey(const ValueKey('forges-row github.com')), findsOneWidget);
+    expect(find.byKey(const ValueKey('forges-row host/first')), findsNothing);
+    expect(find.text('First forge'), findsNothing);
+    expect(find.text('1 forge'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('rail-forges-count'))).data, '1');
+    expect(tester.takeException(), isNull);
+  });
+
   // Harm: a forge list still waiting for its source falsely reports a successful empty read.
   testWidgets('an unread forge list does not report a successful empty read', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
@@ -132,7 +163,9 @@ void main() {
       );
     });
 
-    testWidgets('My forges says where it comes from, marks the organization, and asks for no token', (tester) async {
+    testWidgets('Central forges says where it comes from, marks the organization, and asks for no token', (
+      tester,
+    ) async {
       tester.view
         ..physicalSize = const Size(1280, 800)
         ..devicePixelRatio = 1;
@@ -169,7 +202,7 @@ void main() {
     });
   });
 
-  // Harm: right after creating a Porelo organization on GitHub, *My forges* said 0 and asked for the token again.
+  // Harm: right after creating a Porelo organization on GitHub, *Central forges* said 0 and asked for the token again.
   group('creating a Porelo organization lists its forge', () {
     ForgeConnection forges(ForgeTokens tokens) {
       final made = ForgeConnection(tokens);
@@ -795,10 +828,11 @@ void main() {
     );
     final forges = ForgeConnection(MemoryForgeTokens())..setHostEntries([entry]);
     addTearDown(forges.dispose);
+    await forges.choose(entry);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: ForgesPage(forges: forges, usedBy: (_) => [], onOpen: (_) {}),
+          body: ForgePage(forges: forges, usedBy: (_) => [], usedOn: (_) => []),
         ),
       ),
     );

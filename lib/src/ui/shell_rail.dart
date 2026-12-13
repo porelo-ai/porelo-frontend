@@ -244,7 +244,7 @@ class _ShellRailState extends State<ShellRail> {
       ],
     _TreeRow(
       const ShellPlace(Section.forges),
-      'My forges',
+      'Central forges',
       icon: Icons.hub_outlined,
       selectedIcon: Icons.hub,
       count: widget.forges,

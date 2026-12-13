@@ -8,7 +8,7 @@ import './step/a_backend_with_work_on_it.dart';
 import './step/the_app_is_running.dart';
 import './step/the_forge_reaches_as_an_admin_and_without_admin_rights.dart';
 import './step/the_keychain_here_keeps_the_token_for_the_forge.dart';
-import './step/i_open_my_forges.dart';
+import './step/i_open_central_forges.dart';
 import './step/i_choose_the_forge.dart';
 import './step/it_says.dart';
 import './step/the_forges_repository_is_listed.dart';
@@ -69,7 +69,7 @@ void main() {
       await bddSetUp(tester);
       await theForgeReachesAsAnAdminAndWithoutAdminRights(tester, 'acme/api', 'acme/web');
       await theKeychainHereKeepsTheTokenForTheForge(tester, 'ghp_accepted');
-      await iOpenMyForges(tester);
+      await iOpenCentralForges(tester);
       await iChooseTheForge(tester, 'GitHub');
       await itSays(tester, 'GitHub');
       await itSays(tester, 'login alice');
@@ -82,7 +82,7 @@ void main() {
       await theForgeReachesAsAnAdminAndWithoutAdminRights(tester, 'acme/api', 'acme/web');
       await theKeychainHereKeepsTheTokenForTheForge(tester, 'ghp_accepted');
       await theForgeAlsoAcceptsTheToken(tester, 'ghp_work');
-      await iOpenMyForges(tester);
+      await iOpenCentralForges(tester);
       await iAddTheForgeAtWithTheToken(tester, 'GitHub work', 'git.work.example.org', 'ghp_work');
       await theForgesSetUpHereAre(tester, 'GitHub, GitHub work');
       await theKeychainKeepsForTheForgeEntry(tester, 'ghp_work', 'GitHub work');
@@ -93,7 +93,7 @@ void main() {
       await bddSetUp(tester);
       await theForgeReachesAsAnAdminAndWithoutAdminRights(tester, 'acme/api', 'acme/web');
       await theForgesAndAreSetUpBothReachingIt(tester, 'GitHub', 'GitHub work');
-      await iOpenMyForges(tester);
+      await iOpenCentralForges(tester);
       await itSays(tester, 'Connect a forge');
       await noTokenIsAskedFor(tester);
       await iChooseTheForge(tester, 'GitHub work');
@@ -105,7 +105,7 @@ void main() {
       await bddSetUp(tester);
       await theKeychainHereKeepsTheTokenForTheForge(tester, 'ghp_accepted');
       await theForgeAlsoAcceptsTheToken(tester, 'ghp_renewed');
-      await iOpenMyForges(tester);
+      await iOpenCentralForges(tester);
       await iChangeToBeCalledWithTheToken(tester, 'GitHub', 'GitHub private', 'ghp_renewed');
       await theForgesSetUpHereAre(tester, 'GitHub private');
       await theKeychainKeepsForTheForgeEntry(tester, 'ghp_renewed', 'GitHub private');
@@ -115,7 +115,7 @@ void main() {
       await theKeychainHereKeepsTheTokenForTheForge(tester, 'ghp_accepted');
       await theMachineHasTheProjectFrom(tester, 'checkout', 'git@github.com:acme/api.git');
       await theForgeHoldsTheKeyAtFromAMachineThatIsGone(tester, 'porelo vm api/api', 'acme/api');
-      await iOpenMyForges(tester);
+      await iOpenCentralForges(tester);
       await iRemoveTheForge(tester, 'GitHub');
       await itSays(tester, 'Projects on your machines use it: acme/api');
       await iPress(tester, 'Remove it');
@@ -125,7 +125,7 @@ void main() {
     testWidgets('''a token the forge accepts connects it, and is kept here''', (tester) async {
       await bddSetUp(tester);
       await theForgeReachesAsAnAdminAndWithoutAdminRights(tester, 'acme/api', 'acme/web');
-      await iOpenMyForges(tester);
+      await iOpenCentralForges(tester);
       await iConnectTheForgeWithTheToken(tester, 'ghp_accepted');
       await itSays(tester, 'GitHub');
       await itSays(tester, 'login alice');
@@ -134,7 +134,7 @@ void main() {
     });
     testWidgets('''a stored token the forge refuses is said in its words''', (tester) async {
       await bddSetUp(tester);
-      await iOpenMyForges(tester);
+      await iOpenCentralForges(tester);
       await iConnectTheForgeWithTheToken(tester, 'ghp_wrong');
       await itSays(tester, 'GitHub does not accept this token');
       await theKeychainHereKeepsTheToken(tester, 'ghp_wrong');
@@ -143,7 +143,7 @@ void main() {
     testWidgets('''every repository says whether it can be pushed to''', (tester) async {
       await bddSetUp(tester);
       await theForgeReachesAsAnAdminAndWithoutAdminRights(tester, 'acme/api', 'acme/web');
-      await iOpenMyForges(tester);
+      await iOpenCentralForges(tester);
       await iConnectTheForgeWithTheToken(tester, 'ghp_accepted');
       await theForgesRepositorySays(tester, 'acme/api', 'can push');
       await theForgesRepositorySays(tester, 'acme/web', 'can push');
@@ -153,7 +153,7 @@ void main() {
     ) async {
       await bddSetUp(tester);
       await theForgeReachesAsAnAdminAndWithoutAdminRights(tester, 'acme/api', 'acme/web');
-      await iOpenMyForges(tester);
+      await iOpenCentralForges(tester);
       await iConnectTheForgeWithTheToken(tester, 'ghp_accepted');
       await iLookAtTheForgesRepository(tester, 'acme/api');
       await theForgesRepositorySays(tester, 'acme/api', 'no project.yml yet');
@@ -163,7 +163,7 @@ void main() {
       await theForgeReachesAsAnAdminAndWithoutAdminRights(tester, 'acme/api', 'acme/web');
       await hasAProjectyml(tester, 'acme/api');
       await hasAProjectyml(tester, 'acme/web');
-      await iOpenMyForges(tester);
+      await iOpenCentralForges(tester);
       await iConnectTheForgeWithTheToken(tester, 'ghp_accepted');
       await theForgesRepositorySays(tester, 'acme/api', 'has a project.yml');
       await theForgesRepositorySays(tester, 'acme/web', 'has a project.yml');
@@ -175,7 +175,7 @@ void main() {
       await theForgeReachesAsAnAdminAndWithoutAdminRights(tester, 'acme/api', 'acme/web');
       await theKeychainHereKeepsTheTokenForTheForge(tester, 'ghp_accepted');
       await theForgeAnswersOnlyWhenTold(tester);
-      await iOpenMyForges(tester);
+      await iOpenCentralForges(tester);
       await iChooseTheForge(tester, 'GitHub');
       await itSays(tester, 'token chosen explicitly');
       await noTokenIsAskedFor(tester);
@@ -186,7 +186,7 @@ void main() {
     testWidgets('''the list narrows to what is searched for''', (tester) async {
       await bddSetUp(tester);
       await theForgeReachesAsAnAdminAndWithoutAdminRights(tester, 'acme/api', 'acme/web');
-      await iOpenMyForges(tester);
+      await iOpenCentralForges(tester);
       await iConnectTheForgeWithTheToken(tester, 'ghp_accepted');
       await iSearchTheRepositoriesFor(tester, 'web');
       await theForgesRepositoryIsListed(tester, 'acme/web');
@@ -196,7 +196,7 @@ void main() {
       await bddSetUp(tester);
       await theForgeReachesAsAnAdminAndWithoutAdminRights(tester, 'acme/api', 'acme/web');
       await hasAProjectyml(tester, 'acme/api');
-      await iOpenMyForges(tester);
+      await iOpenCentralForges(tester);
       await iConnectTheForgeWithTheToken(tester, 'ghp_accepted');
       await iLookAtTheForgesRepository(tester, 'acme/api');
       await iLookAtTheForgesRepository(tester, 'acme/web');
@@ -207,7 +207,7 @@ void main() {
       await bddSetUp(tester);
       await theForgeReachesAsAnAdminAndWithoutAdminRights(tester, 'acme/api', 'acme/web');
       await theKeychainHereKeepsTheTokenForTheForge(tester, 'ghp_accepted');
-      await iOpenMyForges(tester);
+      await iOpenCentralForges(tester);
       await iChooseTheForge(tester, 'GitHub');
       await itSays(tester, 'GitHub');
       await itSays(tester, 'login alice');
@@ -239,7 +239,7 @@ void main() {
         );
         await theMachineHasTheProjectFrom(tester, 'api', 'git@github.com:acme/api.git');
         await theMachinesGateHoldsTheChangeSaying(tester, 'plan', 'Add the internal mirror');
-        await iOpenMyForges(tester);
+        await iOpenCentralForges(tester);
         await iConnectTheForgeWithTheToken(tester, 'ghp_accepted');
         await iLookAtTheChangesWaitingAt(tester, 'acme/api');
         await mergingTheChangeIsNotOfferedYet(tester, 'plan');
@@ -266,7 +266,7 @@ void main() {
         await theMachineHasTheProjectFrom(tester, 'api', 'git@github.com:acme/api.git');
         await theMachinesGateHoldsTheChangeSaying(tester, 'plan', 'Add the internal mirror');
         await theMachineAnswersThatTheEndOfAPushWasNotKeptSaying(tester, 'the task record of plan is gone');
-        await iOpenMyForges(tester);
+        await iOpenCentralForges(tester);
         await iConnectTheForgeWithTheToken(tester, 'ghp_accepted');
         await iLookAtTheChangesWaitingAt(tester, 'acme/api');
         await iReviewTheChange(tester, 'plan');
@@ -292,7 +292,7 @@ void main() {
       await theMachinesGateHoldsTheChangeSaying(tester, 'plan', 'Add the internal mirror');
       await theUpstreamDoesNotHoldWhatIsMergedYet(tester);
       await theMachineHasTheProjectFrom(tester, 'api', 'git@github.com:acme/api.git');
-      await iOpenMyForges(tester);
+      await iOpenCentralForges(tester);
       await iConnectTheForgeWithTheToken(tester, 'ghp_accepted');
       await iLookAtTheChangesWaitingAt(tester, 'acme/api');
       await iReviewTheChange(tester, 'plan');

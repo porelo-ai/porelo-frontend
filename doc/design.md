@@ -403,12 +403,12 @@ The wizard asks one question per page, and a page opens only once the one before
 - The token is a step of its own, on the wizard's last page or behind *Give it your token…* on the machine's row: it
   names each source it asked, this computer's Porelo-Vault (the organization owner's admin token it declares, `git:admin`),
   the secrets file and the admin token typed in a terminal here, with what each answered, and a source that could not be
-  asked is said as that, never as holding none. A sign-in's token under *My forges* is never offered: it cannot add the
+  asked is said as that, never as holding none. A sign-in's token under *Central forges* is never offered: it cannot add the
   machine's read keys, which needs Administration.
 
 ### A forge git reaches by SSH key
 
-- **Git and the forge's page are reached two ways, side by side.** A forge set up under *My forges* by SSH key keeps
+- **Git and the forge's page are reached two ways, side by side.** A forge set up under *Central forges* by SSH key keeps
   that key for git: its working folders are cloned from the repository's SSH address on the forge's own host, fetched
   and pushed through the person's own ssh command in batch mode, so a missing key or unknown host key fails with
   ssh's words instead of waiting at a prompt, with the token variables the window was started with emptied for git, so

@@ -53,7 +53,7 @@ class ProjectForge {
       fleet.say(
         entry.gitByKey && !entry.pageToken
             ? keyOnlyWords(entry)
-            : 'No token is kept for ${entry.name} on this computer. Give it one in Your forges.',
+            : 'No token is kept for ${entry.name} on this computer. Give it one in Central forges.',
       );
       return;
     }

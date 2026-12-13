@@ -406,7 +406,7 @@ void main() {
     await World.settle(tester);
     final forgeHead = find.byType(PageHead).first;
     final forgePath = find.descendant(of: forgeHead, matching: find.byKey(const Key('leaf-path')));
-    expect(find.descendant(of: forgePath, matching: find.text('My forges')), findsOneWidget);
+    expect(find.descendant(of: forgePath, matching: find.text('Central forges')), findsOneWidget);
     expect(tester.getTopLeft(forgePath).dy, lessThan(tester.getTopLeft(find.byKey(const Key('forge-title'))).dy));
   });
 

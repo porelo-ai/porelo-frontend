@@ -23,7 +23,7 @@ enum Section {
   machines('My machines'),
 
   /// Every forge set up on this computer: where the repositories are, and the tokens reaching them.
-  forges('My forges'),
+  forges('Central forges'),
 
   /// Every project on every machine, to set one up or look after it.
   projects('My projects'),
