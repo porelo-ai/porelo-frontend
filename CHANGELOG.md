@@ -264,6 +264,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The *Planning* screen's rail row *Plans* counts and lists every plan of the machine, running, drafted and ended, from which a plan opens by its id, a settled draft is released, a draft deleted and a running plan renamed or ended; a plan is drafted from chosen issues, and its picture takes changes by dragging a bar, taking an issue or a story out, and setting a lane's sub-agents, the WIP limit, the end and the usage.
 - The *Planning* board's Labels dialog offers the platform labels windows and macos, under their own heading beside the topics, and the board shows them as chips.
 - A start that ended without its task says its cause in a sentence written from the machine's word, beside the exit code, also in its operation; a word the window does not know is shown by itself.
 - A running task's tab in *Running* shows what a building block says of that task at the end of its row, as the task's row in the list does, and nothing of another task; it is cut to the tab's height.

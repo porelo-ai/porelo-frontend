@@ -112,68 +112,90 @@ void main() {
 
   String title(WidgetTester tester) => tester.widget<Text>(find.byKey(const Key('app-title'))).data ?? '';
 
-  // Harm: the plan is reached only through the board's menu or not at all, and its page does not say what it is.
-  testWidgets('Plan stands under Planning after Open work and opens the plan, its title saying Plan', (tester) async {
+  // Harm: the plans are reached only through the board's menu or not at all, and their page does not say what it is.
+  testWidgets('Plans stands under Planning after Open work and opens the plans, its title saying Plans', (
+    tester,
+  ) async {
     await start(tester);
-    expect(under('Plan'), findsOneWidget, reason: 'Plan stands under Planning beside Board and Open work');
-    expect(tester.getTopLeft(under('Plan')).dy, greaterThan(tester.getTopLeft(under('Open work')).dy));
+    expect(under('Plans'), findsOneWidget, reason: 'Plans stands under Planning beside Board and Open work');
+    expect(under('Plan'), findsNothing, reason: 'one plan is opened from Plans, not from a row of its own');
+    expect(tester.getTopLeft(under('Plans')).dy, greaterThan(tester.getTopLeft(under('Open work')).dy));
 
-    await tester.ensureVisible(under('Plan'));
+    await tester.ensureVisible(under('Plans'));
     await World.settle(tester);
-    await tester.tap(under('Plan'));
+    await tester.tap(under('Plans'));
     await World.settle(tester);
-    expect(World.planningPlace.view, PlanningView.plan);
-    expect(title(tester), endsWith('Plan'));
+    expect(World.planningPlace.view, PlanningView.plans);
+    expect(title(tester), endsWith('Plans'));
     expect(tester.takeException(), isNull);
   });
 
   // Harm: Back from a story opened in the plan lands on the board, so the person loses the plan they read it from.
-  testWidgets('Back from a story opened in Plan returns to Plan', (tester) async {
+  testWidgets('Back from a story opened in a plan returns to the plan, its row under Plans', (tester) async {
     await start(tester);
     await open(tester, const PlanningPlace(story: 'ST291', view: PlanningView.plan));
-    expect(tester.getTopLeft(under('› ST291')).dy, greaterThan(tester.getTopLeft(under('Plan')).dy));
+    expect(tester.getTopLeft(under('› ST291')).dy, greaterThan(tester.getTopLeft(under('Plans')).dy));
 
     World.shell.close();
     await World.settle(tester);
     expect(World.planningPlace.story, isNull);
     expect(World.planningPlace.view, PlanningView.plan);
+    expect(under('› ST291'), findsNothing, reason: 'the story row is gone once Back left the story');
   });
 
-  // Harm: after a restart the plan is lost and the person lands on the board.
-  testWidgets('a restart keeps Plan open', (tester) async {
+  // Harm: a plan opened from Plans is lost over a restart, or Back from it lands on the board, not on Plans.
+  testWidgets('a plan opened by its id is kept over a restart, and Back from it returns to Plans', (tester) async {
     await start(tester);
-    await tester.ensureVisible(under('Plan'));
-    await World.settle(tester);
-    await tester.tap(under('Plan'));
-    await World.settle(tester);
+    await open(tester, const PlanningPlace(view: PlanningView.plan, plan: 'plan-a'));
+    expect(World.planningPlace.plan, 'plan-a');
+
     await World.restartApp(tester);
     await World.settle(tester);
     expect(World.planningPlace.view, PlanningView.plan);
-    expect(under('Plan'), findsOneWidget);
+    expect(World.planningPlace.plan, 'plan-a', reason: 'the plan is named by its id over the restart');
+
+    World.shell.close();
+    await World.settle(tester);
+    expect(World.planningPlace.view, PlanningView.plans);
+    expect(World.planningPlace.plan, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  // Harm: after a restart the plans are lost and the person lands on the board.
+  testWidgets('a restart keeps Plans open', (tester) async {
+    await start(tester);
+    await tester.ensureVisible(under('Plans'));
+    await World.settle(tester);
+    await tester.tap(under('Plans'));
+    await World.settle(tester);
+    await World.restartApp(tester);
+    await World.settle(tester);
+    expect(World.planningPlace.view, PlanningView.plans);
+    expect(under('Plans'), findsOneWidget);
   });
 
   // Harm: at a narrow window the entry or the title is cut, so the person cannot read where they are.
-  testWidgets('at 390 wide Plan and its title stand whole', (tester) async {
+  testWidgets('at 390 wide Plans and its title stand whole', (tester) async {
     await start(tester);
-    await tester.ensureVisible(under('Plan'));
+    await tester.ensureVisible(under('Plans'));
     await World.settle(tester);
-    await tester.tap(under('Plan'));
+    await tester.tap(under('Plans'));
     await World.settle(tester);
     tester.view.physicalSize = const Size(390, 800);
     await World.settle(tester);
     expect(tester.takeException(), isNull, reason: 'nothing overflows at 390 wide');
-    expect(title(tester), endsWith('Plan'));
+    expect(title(tester), endsWith('Plans'));
     final titled = tester.renderObject<RenderParagraph>(find.byKey(const Key('app-title')));
     expect(titled.didExceedMaxLines, isFalse, reason: 'the title is not cut');
     await open(tester, const PlanningPlace());
     final board = tester.renderObject<RenderParagraph>(find.byKey(const Key('app-title')));
-    expect(board.didExceedMaxLines, isFalse, reason: 'nor is Board, the longer of the two');
+    expect(board.didExceedMaxLines, isFalse, reason: 'nor is Board');
 
-    // The rail stands in the drawer at this width; its Plan row is whole there.
+    // The rail stands in the drawer at this width; its Plans row is whole there.
     await tester.tap(find.byKey(const Key('open-rail')));
     await World.settle(tester);
-    final row = tester.renderObject<RenderParagraph>(under('Plan'));
-    expect(row.didExceedMaxLines, isFalse, reason: 'the Plan row is not cut');
+    final row = tester.renderObject<RenderParagraph>(under('Plans'));
+    expect(row.didExceedMaxLines, isFalse, reason: 'the Plans row is not cut');
     expect(row.size.width, greaterThanOrEqualTo(row.getMaxIntrinsicWidth(double.infinity) - 0.5));
   });
 
