@@ -14,7 +14,6 @@ Feature: Signing the agent in before work starts on its machine
         When I start work in this project
         And I call it {'schema-work'}
         And I choose the agent {'An Agent'}
-        And I start it
         Then starting is not offered yet
         And nothing was started
         Examples:
@@ -30,7 +29,6 @@ Feature: Signing the agent in before work starts on its machine
         When I start work in this project
         And I call it {'schema-work'}
         And I choose the agent {'An Agent'}
-        And I start it
         Then starting is not offered yet
         And nothing was started
         Examples:
@@ -46,7 +44,6 @@ Feature: Signing the agent in before work starts on its machine
         And I press {'Sign in'}
         And I close the terminal of the sign-in
         And the sign-in ends as {<end>}
-        And I start it
         Then starting is not offered yet
         And nothing was started
         Examples:
@@ -80,7 +77,6 @@ Feature: Signing the agent in before work starts on its machine
         And I press {'Sign in'}
         And I close the terminal of the sign-in
         And the sign-in ends as {'SIGNED_IN'}
-        And I start it
         Then starting is not offered yet
         And nothing was started
 
@@ -99,7 +95,6 @@ Feature: Signing the agent in before work starts on its machine
         When I start work in this project
         And I call it {'schema-work'}
         And I choose the agent {'An Agent'}
-        And I start it
         Then starting is not offered yet
         And nothing was started
 
@@ -160,7 +155,7 @@ Feature: Signing the agent in before work starts on its machine
             | how           |
             | 'Escape'      |
             | 'the barrier' |
-            | 'Not now'     |
+            | 'Leave'       |
 
     # A machine no longer watched holds no wait of this window: its connection closes, and the sign-in goes on there.
     Scenario: forgetting the machine of the form drops the wait on its sign-in

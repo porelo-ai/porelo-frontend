@@ -36,8 +36,8 @@ class StartFormHandlers {
     this.onChangeProject,
   });
 
-  /// Runs what the form asks for.
-  final VoidCallback onStart;
+  /// Runs what the form asks for, and answers whether a start was sent.
+  final bool Function() onStart;
 
   /// Keeps what is on screen as a recurring job.
   final VoidCallback onKeep;
@@ -156,8 +156,8 @@ class StartForm {
   /// The project on screen a task belongs to, or null.
   final Project? Function(Task task) projectOf;
 
-  /// Runs what the form was opened to ask for, on the machine it was opened on.
-  final void Function(Machine machine) begin;
+  /// Runs what the form was opened to ask for, on the machine it was opened on; answers whether a start was sent.
+  final bool Function(Machine machine) begin;
 
   /// Shows the form with what it offers, and answers once it is closed.
   final Future<void> Function(StartFormHandlers handlers) showForm;

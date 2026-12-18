@@ -15,36 +15,46 @@ import './step/it_shows_that_it_is_reading.dart';
 import './step/the_machine_has_answered.dart';
 import './step/it_does_not_say.dart';
 import './step/it_no_longer_shows_that_it_is_reading.dart';
-import './step/the_machine_refuses_the_agent_as_not_installed_times.dart';
-import './step/i_call_it.dart';
-import './step/i_choose_the_agent.dart';
-import './step/i_start_it.dart';
-import './step/the_launch_was_called.dart';
-import './step/the_launch_asked_for_the_mode.dart';
-import './step/the_launch_named_the_project.dart';
+import './step/the_start_is_on_step.dart';
+import './step/starting_is_not_offered_yet.dart';
+import './step/starting_is_offered.dart';
 import './step/the_project_has_the_repositories.dart';
 import './step/i_choose_the_repository.dart';
+import './step/i_press.dart';
+import './step/i_call_it.dart';
+import './step/i_choose_the_agent.dart';
 import './step/the_name_offered_is.dart';
-import './step/starting_is_not_offered_yet.dart';
+import './step/the_repository_is_chosen.dart';
+import './step/i_start_it.dart';
+import './step/the_launch_was_called.dart';
+import './step/the_launch_was_in_the_repository.dart';
+import './step/the_work_works_in_the_repository.dart';
+import './step/i_select_the_work.dart';
+import './step/i_continue_this_work.dart';
+import './step/i_choose.dart';
+import './step/i_ask_it_to.dart';
+import './step/i_go_on_to_the_review.dart';
+import './step/the_vault_is_locked.dart';
+import './step/nothing_was_started.dart';
+import './step/i_change_in_the_review.dart';
+import './step/the_launch_asked_for_the_mode.dart';
+import './step/the_machine_fails_to_say_whether_work_can_start_with.dart';
+import './step/the_machine_refuses_the_agent_as_not_installed_times.dart';
+import './step/the_launch_named_the_project.dart';
 import './step/the_name_is_refused_saying.dart';
 import './step/the_machine_refuses_the_name_saying.dart';
 import './step/the_machine_was_asked_about_the_name.dart';
 import './step/the_way_of_taking_part_chosen_is.dart';
-import './step/i_choose.dart';
 import './step/what_to_ask_it_cannot_be_filled_in.dart';
-import './step/i_ask_it_to.dart';
 import './step/the_launch_asked_it_to.dart';
 import './step/the_operation_prints.dart';
 import './step/the_operation_shows.dart';
-import './step/i_select_the_work.dart';
-import './step/i_continue_this_work.dart';
 import './step/what_to_ask_it_says.dart';
 import './step/i_open_the_command_finder.dart';
 import './step/the_command_is_offered_as_unavailable.dart';
 import './step/one_agent_on_the_machine_cannot_be_read.dart';
 import './step/the_launch_was_asked_for_nothing_in_particular.dart';
 import './step/the_vault_holds_no_credential_for_what_a_run_would_use.dart';
-import './step/nothing_was_started.dart';
 import './step/i_store_the_credential_from_the_start.dart';
 import './step/a_terminal_runs_on_the_machine.dart';
 import './step/the_unlock_terminal_ends_and_is_put_away.dart';
@@ -75,7 +85,6 @@ import './step/no_agent_is_picked_yet.dart';
 import './step/the_form_says_which_agent_the_machine_chose.dart';
 import './step/the_form_asks_to_sign_in_to_first_above_everything_else.dart';
 import './step/it_offers_instead_of_starting.dart';
-import './step/i_press.dart';
 import './step/the_login_stores_what_it_signed_in_with.dart';
 import './step/the_unlock_terminal_ends.dart';
 import './step/the_terminal_ends_saying.dart';
@@ -95,12 +104,10 @@ import './step/i_fix_it_in_a_terminal_from_the_start.dart';
 import './step/starting_says_nothing_answered_from_the_upstream.dart';
 import './step/fixing_it_in_a_terminal_is_not_offered.dart';
 import './step/i_ask_again_from_the_start.dart';
-import './step/the_machine_fails_to_say_whether_work_can_start_with.dart';
 import './step/the_start_brings_up_in_running.dart';
 import './step/the_session_on_screen_is.dart';
 import './step/the_terminal_session_of_has_ended.dart';
 import './step/no_session_was_opened.dart';
-import './step/the_vault_is_locked.dart';
 import './step/opening_it_with_this_device_is_not_offered.dart';
 import './step/this_device_is_enrolled_on_the_machine.dart';
 import './step/i_open_the_vault_from_the_start_with_this_device.dart';
@@ -110,12 +117,11 @@ import './step/the_agent_names_no_default_provider.dart';
 import './step/no_repository_is_chosen_yet.dart';
 import './step/nothing_warns_about_starting.dart';
 import './step/the_machine_was_asked_whether_work_can_start_in.dart';
-import './step/the_launch_was_in_the_repository.dart';
 import './step/the_repository_is_not_offered_to_start_in.dart';
 import './step/the_repository_chosen_is.dart';
+import './step/the_job_is_already_named.dart';
+import './step/i_choose_the_command.dart';
 import './step/the_launch_named_no_repository.dart';
-import './step/the_work_works_in_the_repository.dart';
-import './step/the_repository_is_chosen.dart';
 import './step/the_machine_declares_the_destination_at.dart';
 import './step/i_give_it_the_entry_for.dart';
 import './step/the_launch_was_given_for.dart';
@@ -129,8 +135,8 @@ import './step/the_entry_is_not_offered_to_give.dart';
 import './step/the_project_names_no_credential_of_its_own.dart';
 import './step/the_machine_was_last_asked_whether_it_can_start_with_for.dart';
 import './step/the_destination_is_no_longer_declared.dart';
+import './step/i_do_not_give_it_the_entry.dart';
 import './step/nobody_has_granted_yet.dart';
-import './step/starting_is_offered.dart';
 import './step/i_grant_it_from_the_start.dart';
 import './step/the_machine_asks_for_a_decision_on_with_the_code.dart';
 import './step/the_machine_says_the_grant_is.dart';
@@ -166,6 +172,102 @@ void main() {
       await theMachineHasAnswered(tester);
       await itDoesNotSay(tester, 'Asking the machine what it has');
       await itNoLongerShowsThatItIsReading(tester);
+    });
+    testWidgets('''the task can be read while the machine is still asked, and nothing starts before it answers''', (
+      tester,
+    ) async {
+      await bddSetUp(tester);
+      await readingTheAgentsIsSlow(tester);
+      await iStartWorkInThisProject(tester);
+      await theStartIsOnStep(tester, 'The task');
+      await itSays(tester, 'Asking the machine what it has');
+      await startingIsNotOfferedYet(tester);
+      await itSays(tester, 'Wait for the machine to say which agents it has.');
+      await theMachineHasAnswered(tester);
+      await startingIsOffered(tester);
+    });
+    testWidgets('''a start is asked in three steps and reviewed before it starts, and going back keeps each answer''', (
+      tester,
+    ) async {
+      await bddSetUp(tester);
+      await theProjectHasTheRepositories(tester, 'checkout', 'checkout, payments-api, billing');
+      await iStartWorkInThisProject(tester);
+      await theStartIsOnStep(tester, 'Repositories');
+      await iChooseTheRepository(tester, 'payments-api');
+      await iPress(tester, 'Next');
+      await theStartIsOnStep(tester, 'The task');
+      await iCallIt(tester, 'schema-work');
+      await iChooseTheAgent(tester, 'An Agent');
+      await iPress(tester, 'Next');
+      await theStartIsOnStep(tester, 'More options');
+      await iPress(tester, 'Next');
+      await theStartIsOnStep(tester, 'Check and start');
+      await itSays(tester, 'payments-api');
+      await itSays(tester, 'Name: schema-work');
+      await iPress(tester, 'Back');
+      await iPress(tester, 'Back');
+      await theNameOfferedIs(tester, 'schema-work');
+      await iPress(tester, 'Back');
+      await theRepositoryIsChosen(tester, 'payments-api');
+      await iStartIt(tester);
+      await theLaunchWasCalled(tester, 'schema-work');
+      await theLaunchWasInTheRepository(tester, 'payments-api');
+    });
+    testWidgets('''work continued opens on the task, its repository fixed, and the review continues it''', (
+      tester,
+    ) async {
+      await bddSetUp(tester);
+      await theProjectHasTheRepositories(tester, 'checkout', 'checkout, payments-api, billing');
+      await theWorkWorksInTheRepository(tester, 'porelo-checkout-migrate', 'payments-api');
+      await iSelectTheWork(tester, 'porelo-checkout-migrate');
+      await iContinueThisWork(tester);
+      await theStartIsOnStep(tester, 'The task');
+      await theRepositoryIsChosen(tester, 'payments-api');
+      await itSays(tester, 'Continue it');
+    });
+    testWidgets('''a start the machine refuses at the press is said on the review, and Change leads to its step''', (
+      tester,
+    ) async {
+      await bddSetUp(tester);
+      await iStartWorkInThisProject(tester);
+      await iChooseTheAgent(tester, 'An Agent');
+      await iChoose(tester, 'Unattended, against a prompt');
+      await iAskItTo(tester, 'Fix the rounding');
+      await iGoOnToTheReview(tester);
+      await theVaultIsLocked(tester);
+      await iStartIt(tester);
+      await nothingWasStarted(tester);
+      await theStartIsOnStep(tester, 'Check and start');
+      await itSays(tester, 'Unlock it at the machine');
+      await iChangeInTheReview(tester, 'The task');
+      await theStartIsOnStep(tester, 'The task');
+      await itSays(tester, 'no container, no workspace, nothing to clear up');
+    });
+    testWidgets('''a cost the machine names only at the press is read before the work starts all the same''', (
+      tester,
+    ) async {
+      await bddSetUp(tester);
+      await iStartWorkInThisProject(tester);
+      await iChooseTheAgent(tester, 'An Agent');
+      await iGoOnToTheReview(tester);
+      await theVaultIsLocked(tester);
+      await iStartIt(tester);
+      await nothingWasStarted(tester);
+      await itSays(tester, 'Press again to start it all the same');
+      await iStartIt(tester);
+      await theLaunchAskedForTheMode(tester, 'AGENT');
+    });
+    testWidgets('''a machine that fails to answer at the press starts nothing, and a second press asks it again''', (
+      tester,
+    ) async {
+      await bddSetUp(tester);
+      await iStartWorkInThisProject(tester);
+      await iChooseTheAgent(tester, 'An Agent');
+      await iGoOnToTheReview(tester);
+      await theMachineFailsToSayWhetherWorkCanStartWith(tester, 'the vault could not be read');
+      await iStartIt(tester);
+      await nothingWasStarted(tester);
+      await itSays(tester, 'the vault could not be read');
     });
     testWidgets('''an agent the machine lists, refused once as not installed, is asked about again''', (tester) async {
       await bddSetUp(tester);
@@ -482,8 +584,8 @@ void main() {
       await iStartWorkInThisProject(tester);
       await iChooseTheAgent(tester, 'An Agent');
       await theFormAsksToSignInToFirstAboveEverythingElse(tester, 'An Agent');
-      await itOffersInsteadOfStarting(tester, 'Sign in first');
-      await iPress(tester, 'Sign in first');
+      await itOffersInsteadOfStarting(tester, 'Sign in to An Agent');
+      await iPress(tester, 'Sign in to An Agent');
       await aTerminalRunsOnTheMachine(tester, 'porelo vault login --agent an-agent');
     });
     testWidgets('''a sign-in that stored the credential says so, and the form moves on to the start''', (tester) async {
@@ -704,12 +806,12 @@ void main() {
       await bddSetUp(tester);
       await theProjectHasTheRepositories(tester, 'checkout', 'checkout, payments-api, billing');
       await iStartWorkInThisProject(tester);
-      await iChooseTheAgent(tester, 'An Agent');
       await noRepositoryIsChosenYet(tester);
       await startingIsNotOfferedYet(tester);
       await nothingWarnsAboutStarting(tester);
       await iChooseTheRepository(tester, 'payments-api');
       await theMachineWasAskedWhetherWorkCanStartIn(tester, 'payments-api');
+      await iChooseTheAgent(tester, 'An Agent');
       await iStartIt(tester);
       await theLaunchWasInTheRepository(tester, 'payments-api');
     });
@@ -729,11 +831,9 @@ void main() {
     });
     testWidgets('''an unattended run waiting for its repository is not told it would be refused''', (tester) async {
       await bddSetUp(tester);
+      await theJobIsAlreadyNamed(tester, 'nightly-tests');
       await theProjectHasTheRepositories(tester, 'checkout', 'checkout, payments-api, billing');
-      await iStartWorkInThisProject(tester);
-      await iChooseTheAgent(tester, 'An Agent');
-      await iChoose(tester, 'Unattended, against a prompt');
-      await iAskItTo(tester, 'Fix the rounding');
+      await iChooseTheCommand(tester, 'Run nightly-tests in checkout');
       await startingIsNotOfferedYet(tester);
       await nothingWarnsAboutStarting(tester);
     });
@@ -843,8 +943,25 @@ void main() {
       await iChooseTheAgent(tester, 'An Agent');
       await iGiveItTheEntryFor(tester, 'a-provider', 'weather');
       await theDestinationIsNoLongerDeclared(tester, 'weather');
-      await itSays(tester, 'no destination or provider of that name is declared here');
       await startingIsNotOfferedYet(tester);
+      await itSays(tester, 'no destination or provider of that name is declared here');
+    });
+    testWidgets('''a credential that holds the start is taken back on its step, also after going back''', (
+      tester,
+    ) async {
+      await bddSetUp(tester);
+      await theMachineDeclaresTheDestinationAt(tester, 'weather', 'https://api.weather.example/v1');
+      await iStartWorkInThisProject(tester);
+      await iChooseTheAgent(tester, 'An Agent');
+      await iGiveItTheEntryFor(tester, 'a-provider', 'weather');
+      await theDestinationIsNoLongerDeclared(tester, 'weather');
+      await startingIsNotOfferedYet(tester);
+      await theStartIsOnStep(tester, 'More options');
+      await iPress(tester, 'Back');
+      await iPress(tester, 'Next');
+      await theStartIsOnStep(tester, 'More options');
+      await iDoNotGiveItTheEntry(tester, 'a-provider');
+      await startingIsOffered(tester);
     });
     testWidgets('''a machine that does not say what a project names says it is not said''', (tester) async {
       await bddSetUp(tester);

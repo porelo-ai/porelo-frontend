@@ -4,6 +4,5 @@ import '../support/world.dart';
 
 /// Usage: I leave without starting
 Future<void> iLeaveWithoutStarting(WidgetTester tester) async {
-  await tester.tap(find.text('Not now'));
-  await World.settle(tester);
+  await World.leaveTheStart(tester);
 }

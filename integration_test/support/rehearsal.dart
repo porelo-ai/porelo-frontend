@@ -169,16 +169,12 @@ Future<void> startWorkOn(WidgetTester tester, String repository, {String? name, 
     await tester.enterText(field.first, prompt);
     await pumpFor(tester);
   }
-  // The form asks the machine before Start is offered: whether it can start, the sign-in, the model.
-  final go = find.byKey(const Key('start-go'));
-  await pumpUntil(
-    tester,
-    () => go.evaluate().isNotEmpty && tester.widget<ButtonStyleButton>(go.first).onPressed != null,
-    timeout: const Duration(minutes: 2),
-    what: 'the form to offer Start',
-  );
+  // The form asks the machine before it goes on from the task: whether it can start, the sign-in, the model.
+  await untilTheFormGoesOn(tester);
   Rehearsal.startedName = theFieldsText(tester, const Key('start-name'));
   Rehearsal.startedModel = theFieldsText(tester, const Key('start-model'));
+  await toTheStartsReview(tester);
+  final go = find.byKey(const Key('start-go'));
   await noteTheHostsTasks();
   await tester.tap(go.first);
   await pumpFor(tester);
@@ -187,6 +183,34 @@ Future<void> startWorkOn(WidgetTester tester, String repository, {String? name, 
     () => go.evaluate().isEmpty,
     timeout: const Duration(minutes: 10),
     what: 'the start to finish',
+  );
+}
+
+/// Waits until the start form lets a person go on from the step it shows.
+Future<void> untilTheFormGoesOn(WidgetTester tester) => pumpUntil(
+  tester,
+  () => isPressable(tester, find.byKey(const Key('wizard-next'))),
+  timeout: const Duration(minutes: 2),
+  what: 'the form to go on from this step',
+);
+
+/// Whether [button] is there and can be pressed.
+bool isPressable(WidgetTester tester, Finder button) =>
+    button.evaluate().isNotEmpty && tester.widget<ButtonStyleButton>(button.first).onPressed != null;
+
+/// Goes on through the start form's steps to its review, where the start is, and waits until it is offered.
+Future<void> toTheStartsReview(WidgetTester tester) async {
+  final go = find.byKey(const Key('start-go'));
+  while (go.evaluate().isEmpty) {
+    await untilTheFormGoesOn(tester);
+    await tester.tap(find.byKey(const Key('wizard-next')));
+    await pumpFor(tester);
+  }
+  await pumpUntil(
+    tester,
+    () => isPressable(tester, go),
+    timeout: const Duration(minutes: 2),
+    what: 'the form to offer Start',
   );
 }
 

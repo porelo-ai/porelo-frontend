@@ -19,6 +19,86 @@ Feature: Starting work with an agent, a mode and a credential
         Then it does not say {'Asking the machine what it has'}
         And it no longer shows that it is reading
 
+    Scenario: the task can be read while the machine is still asked, and nothing starts before it answers
+        Given reading the agents is slow
+        When I start work in this project
+        Then the start is on step {'The task'}
+        And it says {'Asking the machine what it has'}
+        And starting is not offered yet
+        And it says {'Wait for the machine to say which agents it has.'}
+        When the machine has answered
+        Then starting is offered
+
+    # One question at a time, and everything read once more before anything is created.
+    Scenario: a start is asked in three steps and reviewed before it starts, and going back keeps each answer
+        Given the project {'checkout'} has the repositories {'checkout, payments-api, billing'}
+        When I start work in this project
+        Then the start is on step {'Repositories'}
+        When I choose the repository {'payments-api'}
+        And I press {'Next'}
+        Then the start is on step {'The task'}
+        When I call it {'schema-work'}
+        And I choose the agent {'An Agent'}
+        And I press {'Next'}
+        Then the start is on step {'More options'}
+        When I press {'Next'}
+        Then the start is on step {'Check and start'}
+        And it says {'payments-api'}
+        And it says {'Name: schema-work'}
+        When I press {'Back'}
+        And I press {'Back'}
+        Then the name offered is {'schema-work'}
+        When I press {'Back'}
+        Then the repository {'payments-api'} is chosen
+        When I start it
+        Then the launch was called {'schema-work'}
+        And the launch was in the repository {'payments-api'}
+
+    Scenario: work continued opens on the task, its repository fixed, and the review continues it
+        Given the project {'checkout'} has the repositories {'checkout, payments-api, billing'}
+        And the work {'porelo-checkout-migrate'} works in the repository {'payments-api'}
+        When I select the work {'porelo-checkout-migrate'}
+        And I continue this work
+        Then the start is on step {'The task'}
+        And the repository {'payments-api'} is chosen
+        And it says {'Continue it'}
+
+    # What the vault holds changes while the form is open: the press asks once more, and an earlier yes starts nothing.
+    Scenario: a start the machine refuses at the press is said on the review, and Change leads to its step
+        When I start work in this project
+        And I choose the agent {'An Agent'}
+        And I choose {'Unattended, against a prompt'}
+        And I ask it to {'Fix the rounding'}
+        And I go on to the review
+        And the vault is locked
+        And I start it
+        Then nothing was started
+        And the start is on step {'Check and start'}
+        And it says {'Unlock it at the machine'}
+        When I change {'The task'} in the review
+        Then the start is on step {'The task'}
+        And it says {'no container, no workspace, nothing to clear up'}
+
+    Scenario: a cost the machine names only at the press is read before the work starts all the same
+        When I start work in this project
+        And I choose the agent {'An Agent'}
+        And I go on to the review
+        And the vault is locked
+        And I start it
+        Then nothing was started
+        And it says {'Press again to start it all the same'}
+        When I start it
+        Then the launch asked for the mode {'AGENT'}
+
+    Scenario: a machine that fails to answer at the press starts nothing, and a second press asks it again
+        When I start work in this project
+        And I choose the agent {'An Agent'}
+        And I go on to the review
+        And the machine fails to say whether work can start, with {'the vault could not be read'}
+        And I start it
+        Then nothing was started
+        And it says {'the vault could not be read'}
+
     # Measured on the test machine: CanStart said the agent was not installed while Agents listed it,
     # and asking again answered ready. Start it stayed off until somebody chose the agent again.
     Scenario: an agent the machine lists, refused once as not installed, is asked about again
@@ -310,8 +390,8 @@ Feature: Starting work with an agent, a mode and a credential
         When I start work in this project
         And I choose the agent {'An Agent'}
         Then the form asks to sign in to {'An Agent'} first, above everything else
-        And it offers {'Sign in first'} instead of starting
-        When I press {'Sign in first'}
+        And it offers {'Sign in to An Agent'} instead of starting
+        When I press {'Sign in to An Agent'}
         Then a terminal runs {'porelo vault login --agent an-agent'} on the machine
 
     Scenario: a sign-in that stored the credential says so, and the form moves on to the start
@@ -518,13 +598,13 @@ Feature: Starting work with an agent, a mode and a credential
     Scenario: work starts in a repository somebody chose, never in one chosen for them
         Given the project {'checkout'} has the repositories {'checkout, payments-api, billing'}
         When I start work in this project
-        And I choose the agent {'An Agent'}
         Then no repository is chosen yet
         And starting is not offered yet
         And nothing warns about starting
         When I choose the repository {'payments-api'}
         Then the machine was asked whether work can start in {'payments-api'}
-        When I start it
+        When I choose the agent {'An Agent'}
+        And I start it
         Then the launch was in the repository {'payments-api'}
 
     # A project naming others under `repositories:` is never worked in itself: it holds the file, the
@@ -543,11 +623,9 @@ Feature: Starting work with an agent, a mode and a credential
 
     # A repository still to choose is not a refusal, even for a run nobody watches.
     Scenario: an unattended run waiting for its repository is not told it would be refused
-        Given the project {'checkout'} has the repositories {'checkout, payments-api, billing'}
-        When I start work in this project
-        And I choose the agent {'An Agent'}
-        And I choose {'Unattended, against a prompt'}
-        And I ask it to {'Fix the rounding'}
+        Given the job {'nightly-tests'} is already named
+        And the project {'checkout'} has the repositories {'checkout, payments-api, billing'}
+        When I choose the command {'Run nightly-tests in checkout'}
         Then starting is not offered yet
         And nothing warns about starting
 
@@ -649,8 +727,23 @@ Feature: Starting work with an agent, a mode and a credential
         And I choose the agent {'An Agent'}
         And I give it the entry {'a-provider'} for {'weather'}
         And the destination {'weather'} is no longer declared
-        Then it says {'no destination or provider of that name is declared here'}
-        And starting is not offered yet
+        Then starting is not offered yet
+        And it says {'no destination or provider of that name is declared here'}
+
+    # The step the credential is given on stays within reach: otherwise nothing but leaving takes it back.
+    Scenario: a credential that holds the start is taken back on its step, also after going back
+        Given the machine declares the destination {'weather'} at {'https://api.weather.example/v1'}
+        When I start work in this project
+        And I choose the agent {'An Agent'}
+        And I give it the entry {'a-provider'} for {'weather'}
+        And the destination {'weather'} is no longer declared
+        Then starting is not offered yet
+        And the start is on step {'More options'}
+        When I press {'Back'}
+        And I press {'Next'}
+        Then the start is on step {'More options'}
+        When I do not give it the entry {'a-provider'}
+        Then starting is offered
 
     # From a machine older than that, empty means not said: never shown as "none".
     Scenario: a machine that does not say what a project names says it is not said

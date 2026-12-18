@@ -116,6 +116,7 @@ class Wizard extends StatefulWidget {
     this.canLeave,
     this.actionWords,
     this.firstStep,
+    this.given,
     super.key,
   }) : assert(steps.length > 0),
        assert(actions == null || actionSteps.length > 0),
@@ -166,6 +167,10 @@ class Wizard extends StatefulWidget {
 
   /// The question shown first, where the caller already holds the answers before it; null for the first one asked.
   final int? firstStep;
+
+  /// Whether the person gave anything leaving would drop, where answers also fill in by themselves; null compares the
+  /// summaries with those the wizard opened with.
+  final ValueGetter<bool>? given;
 
   @override
   State<Wizard> createState() => _WizardState();
@@ -256,7 +261,10 @@ class _WizardState extends State<Wizard> {
 
   bool get _given =>
       _startedActions.isNotEmpty ||
-      !listEquals(_initial.expand((lines) => lines).toList(), [for (final step in widget.steps) ...step.summary()]);
+      (widget.given?.call() ??
+          !listEquals(_initial.expand((lines) => lines).toList(), [
+            for (final step in widget.steps) ...step.summary(),
+          ]));
 
   String? get _inputProblem {
     for (final step in widget.steps) {

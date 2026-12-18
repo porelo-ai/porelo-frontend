@@ -7,7 +7,7 @@ import 'package:porelo_frontend/src/ui/start_work_view.dart';
 import '../features/support/world.dart';
 
 final _minutes = find.byKey(const Key('start-minutes'));
-final _go = find.byKey(const Key('start-go'));
+final _go = find.byKey(const Key('wizard-next'));
 
 Future<({StartWork starting, FakeBackend machine})> _open(WidgetTester tester) async {
   tester.view.physicalSize = const Size(1280, 800);
@@ -22,7 +22,7 @@ Future<({StartWork starting, FakeBackend machine})> _open(WidgetTester tester) a
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
-        body: StartWorkDialog(starting: starting, onStart: () {}, onKeep: () {}),
+        body: StartWorkDialog(starting: starting, onStart: () => true, onKeep: () {}),
       ),
     ),
   );

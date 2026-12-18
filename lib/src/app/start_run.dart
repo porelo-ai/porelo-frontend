@@ -77,19 +77,21 @@ class StartRun {
   final _waits = <String, VoidCallback>{};
 
   /// Runs it, on the machine its form was opened on, and hands the stream to the session record rather than to
-  /// the form's view.
-  void begin(Machine machine) {
+  /// the form's view. Answers whether a start was sent: the form closes only then.
+  bool begin(Machine machine) {
     // Taken at the press: the form closes with it.
     final pressed = starting.press();
-    if (pressed == null) return;
-    _run(machine, pressed);
+    return pressed != null && _run(machine, pressed);
   }
 
-  void _run(Machine machine, StartPress pressed) {
+  bool _run(Machine machine, StartPress pressed) {
     // The machine may have been forgotten since the press: nothing is sent then.
-    if (!machines.all.contains(machine)) return;
+    if (!machines.all.contains(machine)) return false;
     final fleet = machines.watching(machine);
-    if (fleet == null) return notWatchedYet(machine);
+    if (fleet == null) {
+      notWatchedYet(machine);
+      return false;
+    }
     final project = pressed.project;
     final named = pressed.named;
     // Somebody who chose to work by hand is taken into the work once it is up, not left at a log.
@@ -113,6 +115,7 @@ class StartRun {
     if (byHand) unawaited(_workInItOnceUp(machine, operation, project, named, runningBefore));
     final agent = pressed.agent;
     if (pressed.signsIn && agent != null) unawaited(_offerASignInIfItFails(machine, pressed.on, operation, agent));
+    return true;
   }
 
   /// Once a start on [machine] has failed, asks that machine whether [agent] is signed in there, and where it is not

@@ -8,12 +8,12 @@ import '../app/templates.dart';
 import 'choice_field.dart';
 import 'reading.dart';
 import 'tokens.dart';
-import 'dialog_scroll.dart';
 import 'missing_credentials_view.dart';
 import 'sign_in_panel.dart';
+import 'wizard.dart';
 import '../app/links.dart';
 
-/// Starts work: a project, an agent, a way of being involved, and what to ask for.
+/// Starts work in three steps, the repository, the task and more options, and a review the work starts from.
 ///
 /// The mode is the decision here. It is what says whether anybody is going to be there, and it
 /// governs the rest of the form: a prompt belongs to an unattended run and to nothing else,
@@ -22,7 +22,7 @@ import '../app/links.dart';
 Future<bool> openStartWork(
   BuildContext context, {
   required StartWork starting,
-  required VoidCallback onStart,
+  required bool Function() onStart,
   required VoidCallback onKeep,
   Future<void> Function()? onStoreTheCredential,
   Future<void> Function()? onImportTheSignIn,
@@ -78,8 +78,8 @@ class StartWorkDialog extends StatefulWidget {
   /// What is being started.
   final StartWork starting;
 
-  /// Starts it.
-  final VoidCallback onStart;
+  /// Starts it, and answers whether a start was sent: the dialog closes only then.
+  final bool Function() onStart;
 
   /// Keeps what is on screen as a recurring job under the name that was typed.
   final VoidCallback onKeep;
@@ -126,6 +126,26 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
   late final TextEditingController _model = TextEditingController(text: widget.starting.model);
 
   bool _changingRepository = false;
+
+  /// The repository work goes on in: where the machine still has it, continuing never moves it to another.
+  late final String? _goesOnIn;
+
+  /// Whether the first step has something to choose.
+  bool get _choosesARepository {
+    final starting = widget.starting;
+    return starting.needsARepository && (_goesOnIn == null || starting.repository != _goesOnIn);
+  }
+
+  /// The step the dialog opens on: the task, where the repository is known or is the only one offered.
+  late final int _opensOn;
+
+  @override
+  void initState() {
+    super.initState();
+    final starting = widget.starting;
+    _goesOnIn = starting.continuing == null ? null : starting.repository;
+    _opensOn = starting.repositoryProblem == null || starting.offeredRepositories.length == 1 ? 1 : 0;
+  }
 
   /// The name field, showing a suggestion that came in since, but never replacing what is being typed.
   TextEditingController _nameShown(String name) {
@@ -181,309 +201,369 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
   bool _signsInFirst(StartWork starting) =>
       starting.needsASignIn && widget.onLogIn != null && starting.signIn.served != true;
 
+  /// Asks the machine again on the choices as they stand, and only then starts: an answer that refuses is read on the
+  /// review, whose *Change* leads to the step.
+  Future<bool> _start() async {
+    final starting = widget.starting;
+    await starting.confirm();
+    if (!mounted || !starting.ready) return false;
+    if (!widget.onStart()) throw const StartHeld('nothing was sent, as this machine is not watched from here now.');
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: widget.starting,
     builder: (context, _) {
       final starting = widget.starting;
-      final continuing = starting.continuing;
-
-      return AlertDialog(
-        title: Text(switch ((continuing, starting.from)) {
+      return Wizard(
+        title: switch ((starting.continuing, starting.from)) {
           (final Task task, _) => 'Continue ${task.shown}',
           (_, final Template job) => 'Run ${job.name} in ${starting.project?.name ?? ''}',
           _ => 'Start work in ${starting.project?.name ?? ''}',
-        }),
-        content: SizedBox(
-          width: Sizes.dialogMedium,
-          child: DialogScroll(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                if (continuing != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: Space.normal),
-                    child: Text(
-                      'What it was asked to do last time is below. Continuing means asking '
-                      'for something more, so it is here to be edited rather than sent as '
-                      'it stands.',
-                      key: const Key('start-continuing'),
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-                if (starting.apartFromElsewhere case final apart?)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: Space.normal),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(Space.normal),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.tertiaryContainer,
-                        borderRadius: BorderRadius.circular(Radii.small),
-                      ),
-                      child: Text(apart, key: const Key('start-apart-from-elsewhere')),
-                    ),
-                  ),
-                if (starting.problem != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: Space.normal),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(Space.normal),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant, width: Sizes.divider),
-                        color: Theme.of(context).colorScheme.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(Radii.small),
-                      ),
-                      child: Text(starting.problem!, key: const Key('start-problem')),
-                    ),
-                  ),
-                if (widget.onChangeProject case final change? when continuing == null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: Space.normal),
-                    child: Wrap(
-                      spacing: Space.small,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: <Widget>[
-                        Text('Project', style: Theme.of(context).textTheme.labelLarge),
-                        Text(starting.project?.name ?? 'not read', key: const Key('start-project-chosen')),
-                        TextButton(
-                          key: const Key('start-project-change'),
-                          onPressed: () {
-                            Navigator.of(context).pop(false);
-                            change();
-                          },
-                          child: const Text('change'),
-                        ),
-                      ],
-                    ),
-                  ),
-                // What a start needs comes first, above the fold: a sign-in nobody saw was why a
-                // new person started a shell where the agent said "Not logged in".
-                // On a machine with sign-ins of its own: its own login, waited on here.
-                if (_signsInHere(starting))
-                  SignInPanel(signingIn: starting.signIn, onOpenTheVault: widget.onOpenWithThisDevice),
-                if (_signsInFirst(starting))
-                  _SignInFirst(
-                    starting: starting,
-                    onLogIn: widget.onLogIn!,
-                    onStoreTheCredential: widget.onStoreTheCredential,
-                    onImportTheSignIn: widget.onImportTheSignIn,
-                  ),
-                if (starting.needsARepository) ...<Widget>[
-                  const SizedBox(height: Space.wide),
-                  Text('Which repository', style: Theme.of(context).textTheme.labelLarge),
-                  if (starting.openedForRepository != null && !_changingRepository)
-                    Wrap(
-                      spacing: Space.small,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: <Widget>[
-                        Text(starting.repository!, key: const Key('start-repository-chosen')),
-                        TextButton(
-                          key: const Key('start-repository-change'),
-                          onPressed: () => setState(() => _changingRepository = true),
-                          child: const Text('Change'),
-                        ),
-                      ],
-                    )
-                  else
-                    _WhichRepository(starting: starting),
-                ],
-                // Required, and filled in from the repository.
-                if (continuing == null) ...<Widget>[
-                  const SizedBox(height: Space.wide),
-                  TextField(
-                    key: const Key('start-name'),
-                    controller: _nameShown(starting.name),
-                    decoration: InputDecoration(
-                      labelText: 'A name for this run',
-                      border: const OutlineInputBorder(),
-                      helperText:
-                          'Filled in from the repository; change it if you like. It names '
-                          'this piece of work and its container on the machine.',
-                      errorText: starting.nameProblem,
-                    ),
-                    onChanged: starting.callIt,
-                  ),
-                ],
-                const SizedBox(height: Space.wide),
-                Text('Which agent', style: Theme.of(context).textTheme.labelLarge),
-                if (starting.busy)
-                  const Reading(words: 'Asking the machine what it has…')
-                else if (starting.agents.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: Space.small),
-                    child: Text(
-                      'None is installed on this machine. That is a state, not a failure, '
-                      'and nothing can be started until one is.',
-                      key: Key('start-no-agents'),
-                    ),
-                  )
-                else
-                  DropdownButtonFormField<String>(
-                    key: const Key('start-agent'),
-                    initialValue: starting.agent,
-                    isExpanded: true,
-                    itemHeight: null,
-                    decoration: const InputDecoration(border: OutlineInputBorder()),
-                    selectedItemBuilder: (context) => <Widget>[
-                      Text(starting.machineMayChoose ? 'The machine chooses' : 'Choose an agent'),
-                      for (final agent in starting.agentsInOrder) Text(_nameOf(agent), overflow: TextOverflow.ellipsis),
-                    ],
-                    items: <DropdownMenuItem<String>>[
-                      const DropdownMenuItem<String>(child: Text('The machine chooses')),
-                      for (final agent in starting.agentsInOrder)
-                        DropdownMenuItem<String>(
-                          value: agent.name,
-                          child: StartAgentChoice(agent: agent),
-                        ),
-                    ],
-                    onChanged: starting.chooseAgent,
-                  ),
-                if (starting.machineChoice case final words?)
-                  Padding(
-                    padding: const EdgeInsets.only(top: Space.tight),
-                    child: Text(words, key: const Key('start-machine-chose')),
-                  ),
-                // Shown, never dropped: an agent missing from a list looks exactly like one
-                // that was never installed, and only one of those is worth fixing.
-                for (final failure in starting.failures.entries)
-                  Padding(
-                    padding: const EdgeInsets.only(top: Space.tight),
-                    child: Text(
-                      '${failure.key} could not be read: ${failure.value}',
-                      key: const Key('start-agent-failure'),
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-                // The provider's default is filled in once the machine says which provider runs; sent only
-                // when it holds one.
-                const SizedBox(height: Space.normal),
-                StartModelField(
-                  fieldKey: const Key('start-model'),
-                  controller: _modelShown(starting.model),
-                  help: starting.modelHelp,
-                  onChanged: starting.chooseModel,
-                ),
-                if (starting.modelWords case final words?)
-                  Padding(
-                    padding: const EdgeInsets.only(top: Space.tight),
-                    child: Text(words, key: const Key('start-model-words')),
-                  ),
-                const SizedBox(height: Space.wide),
-                Text('How you are involved', style: Theme.of(context).textTheme.labelLarge),
-                _WhichMode(starting: starting),
-                // Only where it belongs: a greyed box for the two ways a person drives took the
-                // room the start's buttons needed on a small window.
-                if (starting.takesAPrompt) ...<Widget>[
-                  const SizedBox(height: Space.normal),
-                  TextField(
-                    key: const Key('start-prompt'),
-                    controller: _prompt,
-                    maxLines: 4,
-                    minLines: 2,
-                    decoration: const InputDecoration(
-                      labelText: 'What to ask it to do',
-                      border: OutlineInputBorder(),
-                      helperText: 'It runs on its own until this is done or its time is up.',
-                    ),
-                    onChanged: starting.ask,
-                  ),
-                  const SizedBox(height: Space.normal),
-                  TextField(
-                    key: const Key('start-minutes'),
-                    controller: _minutesShown(starting.minutesText),
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: 'Minutes it may run',
-                      border: const OutlineInputBorder(),
-                      helperText: 'The longest it may run: a whole number, 1 or more.',
-                      errorText: starting.minutesProblem,
-                    ),
-                    onChanged: starting.allowMinutes,
-                  ),
-                ],
-
-                // Answered before anything is created, and shown before the button. Three of
-                // its outcomes are different actions — choose a provider, store a secret,
-                // unlock the vault — and sending somebody to the wrong one costs more than
-                // saying nothing would.
-                if (starting.readiness != null &&
-                    !starting.readiness!.ready &&
-                    !_signsInFirst(starting) &&
-                    !(starting.signIn.served == true && starting.signIn.heldByCanStart) &&
-                    !starting.readinessIsAboutTheName &&
-                    !starting.readinessIsAboutTheRepository) ...<Widget>[
-                  const SizedBox(height: Space.wide),
-                  _NotReady(
-                    starting: starting,
-                    onStoreTheCredential: widget.onStoreTheCredential,
-                    onImportTheSignIn: widget.onImportTheSignIn,
-                    onGrant: widget.onGrant,
-                    onLogIn: widget.onLogIn,
-                    onOpenWithThisDevice: widget.onOpenWithThisDevice,
-                    onFixInATerminal: widget.onFixInATerminal,
-                  ),
-                ],
-                // Beside the start, never in its way: what the vault lacks beside the agent holds nothing back.
-                if (starting.readiness?.missing case final missing? when missing.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: Space.wide),
-                  MissingCredentials(
-                    missing: missing,
-                    machine: widget.machine.isEmpty ? 'The machine' : widget.machine,
-                    onStore: widget.onStoreTheMissing,
-                  ),
-                ],
-                const SizedBox(height: Space.normal),
-                // Out of the way of a first start: a name, more credentials, keeping it as a job.
-                Theme(
-                  data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                  child: ExpansionTile(
-                    key: const Key('start-more'),
-                    tilePadding: EdgeInsets.zero,
-                    childrenPadding: EdgeInsets.zero,
-                    expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                    initiallyExpanded: continuing != null || starting.from != null,
-                    title: const Text('More options'),
-                    subtitle: const Text('More credentials, keeping it to start again'),
-                    children: <Widget>[
-                      _MoreCredentials(starting: starting),
-                      const SizedBox(height: Space.wide),
-                      _KeepAsTemplate(starting: starting, onKeep: widget.onKeep),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+        },
+        firstStep: _opensOn,
+        given: () => starting.givenByThePerson,
+        action: 'Start it',
+        actionKey: const Key('start-go'),
+        actionWords: () => starting.continuing == null ? 'Start it' : 'Continue it',
+        start: _start,
+        steps: <WizardStep>[
+          WizardStep(
+            title: 'Repositories',
+            words: 'Which repository the work starts in.',
+            shown: () => _choosesARepository,
+            check: () => starting.repositoryProblem,
+            summary: () => <String>[
+              if (!starting.needsARepository)
+                'This machine names no repository of the project to choose.'
+              else
+                starting.repository ?? 'None is chosen yet.',
+            ],
+            panel: _repositoryPanel,
           ),
-        ),
-        actions: <Widget>[
-          TextButton(
-            key: const Key('start-not-now'),
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Not now'),
+          WizardStep(
+            title: 'The task',
+            words: 'Who works on it, how you take part, and what to ask for.',
+            // With a credential given, what the machine holds may be that one: its step stays within reach to take it
+            // back, and holds the start itself.
+            check: () => starting.credentials.isEmpty ? starting.taskProblem : starting.givenProblem,
+            summary: _taskSummary,
+            panel: _taskPanel,
           ),
-          if (_signsInFirst(starting))
-            FilledButton(
-              key: const Key('start-sign-in-first'),
-              onPressed: () => widget.onLogIn!(starting.chosenAgent!),
-              child: const Text('Sign in first'),
-            )
-          else
-            FilledButton(
-              key: const Key('start-go'),
-              onPressed: starting.ready
-                  ? () {
-                      widget.onStart();
-                      Navigator.of(context).pop(true);
-                    }
-                  : null,
-              child: Text(continuing == null ? 'Start it' : 'Continue it'),
-            ),
+          WizardStep(
+            title: 'More options',
+            words: 'More credentials, and keeping these choices to start again. Nothing here is needed.',
+            check: () => starting.credentials.isEmpty ? null : starting.machineProblem,
+            summary: () => <String>[
+              if (starting.credentials.isEmpty) 'No credential beyond what its project gives it.',
+              for (final given in starting.credentials.entries) '${given.key} for ${given.value}',
+            ],
+            panel: _morePanel,
+          ),
         ],
       );
     },
+  );
+
+  /// What is started, for the review: every choice of the step, and what starting costs where it starts all the same.
+  List<String> _taskSummary() {
+    final starting = widget.starting;
+    final agent = starting.chosenAgent;
+    final named = agent == null ? starting.agentToRun : _nameOf(agent);
+    return <String>[
+      if (starting.continuing case final task?) 'Goes on with ${task.shown}' else 'Name: ${starting.name}',
+      if (named == null)
+        'Agent: none yet'
+      else
+        'Agent: $named${starting.machineChose ? ', as the machine chooses' : ''}',
+      'Model: ${starting.model.isEmpty ? 'the default' : starting.model}',
+      if (starting.mode case final mode?) _modeWords(mode),
+      if (starting.takesAPrompt) ...<String>[
+        'Asked to: ${starting.prompt.trim()}',
+        'At most ${starting.minutesText} minutes',
+      ],
+      ?starting.whatItWouldCost,
+    ];
+  }
+
+  /// The project work starts in, with the way to another where the window chose it.
+  List<Widget> _projectRow(BuildContext context) => <Widget>[
+    if (widget.onChangeProject case final change? when widget.starting.continuing == null)
+      Padding(
+        padding: const EdgeInsets.only(bottom: Space.normal),
+        child: Wrap(
+          spacing: Space.small,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            Text('Project', style: Theme.of(context).textTheme.labelLarge),
+            Text(widget.starting.project?.name ?? 'not read', key: const Key('start-project-chosen')),
+            TextButton(
+              key: const Key('start-project-change'),
+              onPressed: () {
+                Navigator.of(context).pop(false);
+                change();
+              },
+              child: const Text('change'),
+            ),
+          ],
+        ),
+      ),
+  ];
+
+  Widget _repositoryPanel(BuildContext context) {
+    final starting = widget.starting;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        ..._projectRow(context),
+        if (starting.needsARepository) ...<Widget>[
+          Text('Which repository', style: Theme.of(context).textTheme.labelLarge),
+          if (starting.openedForRepository != null && !_changingRepository)
+            Wrap(
+              spacing: Space.small,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                Text(starting.repository!, key: const Key('start-repository-chosen')),
+                TextButton(
+                  key: const Key('start-repository-change'),
+                  onPressed: () => setState(() => _changingRepository = true),
+                  child: const Text('Change'),
+                ),
+              ],
+            )
+          else
+            _WhichRepository(starting: starting),
+        ],
+      ],
+    );
+  }
+
+  Widget _taskPanel(BuildContext context) {
+    final starting = widget.starting;
+    final continuing = starting.continuing;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        if (continuing != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Space.normal),
+            child: Text(
+              'What it was asked to do last time is below. Continuing means asking '
+              'for something more, so it is here to be edited rather than sent as '
+              'it stands.',
+              key: const Key('start-continuing'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        if (starting.apartFromElsewhere case final apart?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Space.normal),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(Space.normal),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.tertiaryContainer,
+                borderRadius: BorderRadius.circular(Radii.small),
+              ),
+              child: Text(apart, key: const Key('start-apart-from-elsewhere')),
+            ),
+          ),
+        if (starting.problem != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Space.normal),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(Space.normal),
+              decoration: BoxDecoration(
+                border: Border.all(color: Theme.of(context).colorScheme.outlineVariant, width: Sizes.divider),
+                color: Theme.of(context).colorScheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(Radii.small),
+              ),
+              child: Text(starting.problem!, key: const Key('start-problem')),
+            ),
+          ),
+        if (starting.mayAskWhetherAgain)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Space.normal),
+            child: OutlinedButton.icon(
+              key: const Key('start-ask-whether-again'),
+              onPressed: () => starting.askAgain(),
+              icon: const Icon(Icons.refresh, size: Sizes.rowIcon),
+              label: const Text('Ask again whether work can start'),
+            ),
+          ),
+        ..._projectRow(context),
+        // What a start needs comes first, above the fold: a sign-in nobody saw was why a
+        // new person started a shell where the agent said "Not logged in".
+        // On a machine with sign-ins of its own: its own login, waited on here.
+        if (_signsInHere(starting))
+          SignInPanel(signingIn: starting.signIn, onOpenTheVault: widget.onOpenWithThisDevice),
+        if (_signsInFirst(starting))
+          _SignInFirst(
+            starting: starting,
+            onLogIn: widget.onLogIn!,
+            onStoreTheCredential: widget.onStoreTheCredential,
+            onImportTheSignIn: widget.onImportTheSignIn,
+          ),
+        // Answered before anything is created, and shown before the button. Three of
+        // its outcomes are different actions — choose a provider, store a secret,
+        // unlock the vault — and sending somebody to the wrong one costs more than
+        // saying nothing would.
+        if (starting.readiness != null &&
+            !starting.readiness!.ready &&
+            !_signsInFirst(starting) &&
+            !(starting.signIn.served == true && starting.signIn.heldByCanStart) &&
+            !starting.readinessIsAboutTheName &&
+            !starting.readinessIsAboutTheRepository) ...<Widget>[
+          _NotReady(
+            starting: starting,
+            onStoreTheCredential: widget.onStoreTheCredential,
+            onImportTheSignIn: widget.onImportTheSignIn,
+            onGrant: widget.onGrant,
+            onLogIn: widget.onLogIn,
+            onOpenWithThisDevice: widget.onOpenWithThisDevice,
+            onFixInATerminal: widget.onFixInATerminal,
+          ),
+          const SizedBox(height: Space.normal),
+        ],
+        // Beside the start, never in its way: what the vault lacks beside the agent holds nothing back.
+        if (starting.readiness?.missing case final missing? when missing.isNotEmpty) ...<Widget>[
+          MissingCredentials(
+            missing: missing,
+            machine: widget.machine.isEmpty ? 'The machine' : widget.machine,
+            onStore: widget.onStoreTheMissing,
+          ),
+          const SizedBox(height: Space.normal),
+        ],
+        // Required, and filled in from the repository.
+        if (continuing == null) ...<Widget>[
+          const SizedBox(height: Space.wide),
+          TextField(
+            key: const Key('start-name'),
+            controller: _nameShown(starting.name),
+            decoration: InputDecoration(
+              labelText: 'A name for this run',
+              border: const OutlineInputBorder(),
+              helperText:
+                  'Filled in from the repository; change it if you like. It names '
+                  'this piece of work and its container on the machine.',
+              errorText: starting.nameProblem,
+            ),
+            onChanged: starting.callIt,
+          ),
+        ],
+        const SizedBox(height: Space.wide),
+        Text('Which agent', style: Theme.of(context).textTheme.labelLarge),
+        if (starting.busy)
+          const Reading(words: 'Asking the machine what it has…')
+        else if (starting.agents.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: Space.small),
+            child: Text(
+              'None is installed on this machine. That is a state, not a failure, '
+              'and nothing can be started until one is.',
+              key: Key('start-no-agents'),
+            ),
+          )
+        else
+          DropdownButtonFormField<String>(
+            key: const Key('start-agent'),
+            initialValue: starting.agent,
+            isExpanded: true,
+            itemHeight: null,
+            decoration: const InputDecoration(border: OutlineInputBorder()),
+            selectedItemBuilder: (context) => <Widget>[
+              Text(starting.machineMayChoose ? 'The machine chooses' : 'Choose an agent'),
+              for (final agent in starting.agentsInOrder) Text(_nameOf(agent), overflow: TextOverflow.ellipsis),
+            ],
+            items: <DropdownMenuItem<String>>[
+              const DropdownMenuItem<String>(child: Text('The machine chooses')),
+              for (final agent in starting.agentsInOrder)
+                DropdownMenuItem<String>(
+                  value: agent.name,
+                  child: StartAgentChoice(agent: agent),
+                ),
+            ],
+            onChanged: starting.chooseAgent,
+          ),
+        if (starting.machineChoice case final words?)
+          Padding(
+            padding: const EdgeInsets.only(top: Space.tight),
+            child: Text(words, key: const Key('start-machine-chose')),
+          ),
+        // Shown, never dropped: an agent missing from a list looks exactly like one
+        // that was never installed, and only one of those is worth fixing.
+        for (final failure in starting.failures.entries)
+          Padding(
+            padding: const EdgeInsets.only(top: Space.tight),
+            child: Text(
+              '${failure.key} could not be read: ${failure.value}',
+              key: const Key('start-agent-failure'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        // The provider's default is filled in once the machine says which provider runs; sent only
+        // when it holds one.
+        const SizedBox(height: Space.normal),
+        StartModelField(
+          fieldKey: const Key('start-model'),
+          controller: _modelShown(starting.model),
+          help: starting.modelHelp,
+          onChanged: starting.chooseModel,
+        ),
+        if (starting.modelWords case final words?)
+          Padding(
+            padding: const EdgeInsets.only(top: Space.tight),
+            child: Text(words, key: const Key('start-model-words')),
+          ),
+        const SizedBox(height: Space.wide),
+        Text('How you are involved', style: Theme.of(context).textTheme.labelLarge),
+        _WhichMode(starting: starting),
+        // Only where it belongs: a greyed box for the two ways a person drives took the
+        // room the start's buttons needed on a small window.
+        if (starting.takesAPrompt) ...<Widget>[
+          const SizedBox(height: Space.normal),
+          TextField(
+            key: const Key('start-prompt'),
+            controller: _prompt,
+            maxLines: 4,
+            minLines: 2,
+            decoration: const InputDecoration(
+              labelText: 'What to ask it to do',
+              border: OutlineInputBorder(),
+              helperText: 'It runs on its own until this is done or its time is up.',
+            ),
+            onChanged: starting.ask,
+          ),
+          const SizedBox(height: Space.normal),
+          TextField(
+            key: const Key('start-minutes'),
+            controller: _minutesShown(starting.minutesText),
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: 'Minutes it may run',
+              border: const OutlineInputBorder(),
+              helperText: 'The longest it may run: a whole number, 1 or more.',
+              errorText: starting.minutesProblem,
+            ),
+            onChanged: starting.allowMinutes,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _morePanel(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: <Widget>[
+      _MoreCredentials(starting: widget.starting),
+      const SizedBox(height: Space.wide),
+      _KeepAsTemplate(starting: widget.starting, onKeep: widget.onKeep),
+    ],
   );
 }
 
@@ -712,6 +792,14 @@ class _WhichRepository extends StatelessWidget {
   }
 }
 
+/// What a way of taking part is called, in its choice and in the review.
+String _modeWords(Mode mode) => switch (mode) {
+  Mode.agent => 'A shell, driven by hand',
+  Mode.unattended => 'Unattended, against a prompt',
+  Mode.shell => 'A bare shell, without the agent',
+  _ => mode.name,
+};
+
 /// The ways of being involved: with the agent, by default, or leaving it to run on its own.
 class _WhichMode extends StatelessWidget {
   const _WhichMode({required this.starting});
@@ -732,26 +820,26 @@ class _WhichMode extends StatelessWidget {
     // place. A shell is offered only to work that was started as one before.
     choices: <Choice<Mode>>[
       // Called a shell, as a person reads it, and the agent is started in it.
-      const Choice(
+      Choice(
         Mode.agent,
-        'A shell, driven by hand',
+        _modeWords(Mode.agent),
         id: 'start-mode-agent',
         means:
             'A terminal in the container with the agent already started in it. Leaving the '
             'agent (/exit) leaves you in the shell. No time limit: it runs until it is stopped.',
       ),
-      const Choice(
+      Choice(
         Mode.unattended,
-        'Unattended, against a prompt',
+        _modeWords(Mode.unattended),
         id: 'start-mode-unattended',
         means:
             'It runs on its own, at most for the minutes below. A run still going then is ended, and what it made '
             'is kept.',
       ),
       if (starting.mode == Mode.shell)
-        const Choice(
+        Choice(
           Mode.shell,
-          'A bare shell, without the agent',
+          _modeWords(Mode.shell),
           id: 'start-mode-shell',
           means:
               'A terminal in the container. The agent does not start: nothing runs until you run it. '

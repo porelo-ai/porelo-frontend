@@ -6,6 +6,7 @@ import 'i_store_the_credential_from_the_start.dart';
 
 /// Usage: I store {'https://ci.example.org/'} on the host from the start
 Future<void> iStoreOnTheHostFromTheStart(WidgetTester tester, String address) async {
+  await World.toStartStep(tester, StartPage.task);
   askedBeforeStoring = World.backend.canStartAsked;
   await World.tapInView(tester, storeMissingKey(address));
 }

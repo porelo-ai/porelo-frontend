@@ -4,6 +4,7 @@ import '../support/world.dart';
 
 /// Usage: I store the credential from the start
 Future<void> iStoreTheCredentialFromTheStart(WidgetTester tester) async {
+  await World.toStartStep(tester, StartPage.task);
   askedBeforeStoring = World.backend.canStartAsked;
   await World.tapInView(tester, 'store-the-credential');
 }

@@ -58,6 +58,7 @@ import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/identity.dart' show IdentityModel;
 import 'package:porelo_frontend/src/ui/porelo_app.dart';
+import 'package:porelo_frontend/src/ui/start_work_view.dart' show StartWorkDialog;
 
 import 'planning.dart' show WindowPlanningSource, planningFixture;
 
@@ -3835,6 +3836,21 @@ class RecordingNotifier implements Notifier {
   void act() => opening[raised.last.id]?.call();
 }
 
+/// The pages of the start dialog, in their order.
+enum StartPage {
+  /// Which repository.
+  repository,
+
+  /// Who works on it, how, and on what.
+  task,
+
+  /// More credentials, and keeping it as a job.
+  more,
+
+  /// Every answer, and the start.
+  review,
+}
+
 /// What one scenario's steps share.
 class World {
   /// The backend under test.
@@ -4771,13 +4787,55 @@ class World {
     await settle(tester);
   }
 
-  /// Opens the start form's "More options", where a name, more credentials and keeping it as a job
-  /// are, unless it is open already.
-  static Future<void> openMoreOptions(WidgetTester tester) async {
-    if (find.byKey(const Key('start-credentials')).evaluate().isNotEmpty) return;
-    await tester.ensureVisible(find.byKey(const Key('start-more')));
-    await tester.pump();
-    await tester.tap(find.text('More options'));
+  /// Goes to the start dialog's "More options", where more credentials and keeping it as a job are.
+  static Future<void> openMoreOptions(WidgetTester tester) => toStartStep(tester, StartPage.more);
+
+  /// Goes to [step] of the open start dialog, by *Next* and *Back* as a person does; nothing where no start dialog is
+  /// open. A step that holds what comes after it fails the test, unless it [mayBeHeld].
+  static Future<void> toStartStep(WidgetTester tester, StartPage step, {bool mayBeHeld = false}) async {
+    int? shown() {
+      final words = find.descendant(
+        of: find.byType(StartWorkDialog),
+        matching: find.textContaining(RegExp('^Step [1-4] of 4 ')),
+      );
+      return words.evaluate().isEmpty ? null : int.parse(tester.widget<Text>(words.first).data![5]) - 1;
+    }
+
+    for (var at = shown(); at != null && at != step.index;) {
+      final button = find.byKey(Key(at < step.index ? 'wizard-next' : 'wizard-back'));
+      if (button.evaluate().isEmpty || tester.widget<ButtonStyleButton>(button).onPressed == null) {
+        if (mayBeHeld) return;
+        fail('the start dialog does not go on from step ${at + 1} to ${step.name}');
+      }
+      await tester.tap(button);
+      await settle(tester);
+      final now = shown();
+      if (now == at) fail('the start dialog stays on step ${at + 1}');
+      at = now;
+    }
+  }
+
+  /// Presses the start on the start dialog's review.
+  static Future<void> pressStart(WidgetTester tester) async {
+    await toStartStep(tester, StartPage.review);
+    await tester.tap(find.byKey(const Key('start-go')));
+    await settle(tester);
+  }
+
+  /// Leaves the start dialog, answering its question where it asks about what was given.
+  static Future<void> leaveTheStart(WidgetTester tester) async {
+    await tester.tap(
+      find.descendant(of: find.byType(StartWorkDialog), matching: find.byKey(const Key('wizard-leave'))),
+    );
+    await settle(tester);
+    await confirmLeaving(tester);
+  }
+
+  /// Answers the question whether to leave a wizard, where it is asked.
+  static Future<void> confirmLeaving(WidgetTester tester) async {
+    final confirm = find.byKey(const Key('wizard-confirm-leave'));
+    if (confirm.evaluate().isEmpty) return;
+    await tester.tap(confirm);
     await settle(tester);
   }
 

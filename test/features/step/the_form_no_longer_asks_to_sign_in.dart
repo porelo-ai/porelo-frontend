@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/world.dart';
+
 /// Usage: the form no longer asks to sign in
 Future<void> theFormNoLongerAsksToSignIn(WidgetTester tester) async {
+  await World.toStartStep(tester, StartPage.task);
   expect(find.byKey(const Key('start-sign-in')), findsNothing);
-  expect(find.byKey(const Key('start-go')), findsOneWidget);
+  expect(tester.widget<FilledButton>(find.byKey(const Key('wizard-next'))).onPressed, isNotNull);
 }

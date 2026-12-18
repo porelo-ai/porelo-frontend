@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/src/ui/start_work_view.dart' show StartWorkDialog;
 
 import '../support/e2e.dart';
 import 'the_test_machine_has_a_repository_to_work_on.dart';
@@ -70,12 +71,12 @@ Future<void> iStartWorkOnTheRepositoryInDefaultFromTheInterfaceAndPutTheStartAwa
   await pumpUntil(
     tester,
     () =>
-        find.byKey(const Key('start-go')).evaluate().isNotEmpty ||
+        find.byType(StartWorkDialog).evaluate().isNotEmpty ||
         find.byKey(const Key('default-problem')).evaluate().isNotEmpty,
     timeout: const Duration(seconds: 60),
     what: 'the machine to put $name into default and the start to open',
   );
   expect(find.byKey(const Key('default-problem')), findsNothing);
-  await tester.tap(find.widgetWithText(TextButton, 'Not now').last);
+  await tester.tap(find.byKey(const Key('wizard-leave')));
   await pumpFor(tester);
 }

@@ -20,9 +20,9 @@ Future<void> iSignInToTheAgentOfTheFirstCarriedRepositoryFromNewWork(WidgetTeste
   // The form asks the host whether its agent is signed in; the sign-in is offered, and pressable, only once it has.
   final signIn = find.byKey(const Key('start-sign-in-button'));
   final anyway = find.byKey(const Key('start-sign-in-anyway'));
-  final go = find.byKey(const Key('start-go'));
-  bool pressable(Finder button) =>
-      button.evaluate().isNotEmpty && tester.widget<ButtonStyleButton>(button.first).onPressed != null;
+  // Goes on only where nothing holds the start, a missing sign-in among it.
+  final go = find.byKey(const Key('wizard-next'));
+  bool pressable(Finder button) => isPressable(tester, button);
   await pumpUntil(
     tester,
     () => pressable(signIn) || pressable(go) || anyway.evaluate().isNotEmpty,

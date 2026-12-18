@@ -88,7 +88,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     notifyListeners();
     // One left to work in has nothing to choose, as on opening.
     final offered = offeredRepositories;
-    if (repository == null && offered.length == 1) chooseRepository(offered.single);
+    if (repository == null && offered.length == 1) _takeRepository(offered.single);
   }
 
   /// Forgets what a machine said it has, for a start opened afresh.
@@ -139,6 +139,10 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     return here.namedTheProject && itself ? branch : null;
   }
 
+  /// Whether the person gave or changed anything since the form was opened. What the machine's answers fill in is
+  /// not theirs, so leaving the form never asks about it.
+  bool givenByThePerson = false;
+
   /// Whether a repository has to be chosen: whenever the machine named any. A machine older than
   /// repositories per project names none and is sent none.
   bool get needsARepository => (project?.workRepositories ?? const <String>[]).isNotEmpty;
@@ -164,6 +168,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// Takes the time limit typed for unattended work.
   void allowMinutes(String typed) {
+    givenByThePerson = true;
     minutesText = typed;
     notifyListeners();
   }
@@ -261,6 +266,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// Takes what was typed as the model. Emptied, it follows the provider's default again.
   void chooseModel(String typed) {
+    givenByThePerson = true;
     model = typed.trim();
     _modelChosen = model.isNotEmpty;
     _modelCarried = false;
@@ -365,12 +371,14 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// Gives the work [entry] for [destination], replacing what that entry was for before.
   void grant(String entry, String destination) {
+    givenByThePerson = true;
     credentials = <String, String>{...credentials, entry: destination};
     _askAgainAboutCredentials();
   }
 
   /// Takes [entry] away from the work again.
   void withdraw(String entry) {
+    givenByThePerson = true;
     credentials = <String, String>{...credentials}..remove(entry);
     _askAgainAboutCredentials();
   }
@@ -493,6 +501,9 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// Why it could not be read or started, in words.
   String? problem;
 
+  /// What [problem] says of a failed question whether work can start, taken back once the machine answers it.
+  String? _askProblem;
+
   /// Whether work can start here, as the daemon answers it. Null until it has been asked.
   ///
   /// Asked when the dialog opens and again when the agent changes, never cached for the session:
@@ -507,24 +518,78 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// offered rather than sent and regretted.
   bool get takesAPrompt => mode == Mode.unattended;
 
-  /// Whether there is enough to start with.
+  /// Whether there is enough to start with: nothing is left to say of the repository or of the task.
+  bool get ready => repositoryProblem == null && taskProblem == null;
+
+  /// Why the choice of repository holds the start, or null when it does not.
+  String? get repositoryProblem =>
+      needsARepository && repository == null ? 'Choose which repository the work starts in.' : null;
+
+  /// Why what is said of the task holds the start, or null when nothing does: first what is still to give, then what
+  /// the machine answers.
   ///
   /// An unattended run with no prompt is the one combination that would start something and then
   /// have nothing for it to do.
-  bool get ready =>
-      !_asking &&
-      project != null &&
-      agentToRun != null &&
-      mode != null &&
-      (!needsARepository || repository != null) &&
-      (!takesAPrompt || prompt.trim().isNotEmpty) &&
-      minutesProblem == null &&
-      nameProblem == null &&
-      (continuing != null || name.isNotEmpty) &&
-      !refusedOutright &&
-      !needsASignIn &&
-      !signIn.holdsTheStart &&
-      !(_canStartFailed && signIn.served != false);
+  String? get taskProblem => givenProblem ?? machineProblem;
+
+  /// Why what the person gives for the task holds the start, or null when nothing of it does.
+  String? get givenProblem {
+    if (project == null) return 'No project is selected.';
+    if (busy) return 'Wait for the machine to say which agents it has.';
+    if (nameProblem case final problem?) return problem;
+    if (continuing == null && name.isEmpty) return 'Give this run a name.';
+    if (mode == null) return 'Choose how you take part.';
+    if (takesAPrompt && prompt.trim().isEmpty) return 'Say what to ask it to do.';
+    return minutesProblem;
+  }
+
+  /// Why the machine's answers hold the start, or null when they do not.
+  String? get machineProblem {
+    if (_asking) return 'Wait for the machine to say whether work can start.';
+    if (agentToRun == null) {
+      return agents.isEmpty ? 'No agent is known on this machine to run it.' : 'Choose the agent that runs it.';
+    }
+    if (refusedOutright) return readiness!.whatToDo;
+    if (needsASignIn) return 'Sign in to $_agentShown first.';
+    if (signIn.holdsTheStart) {
+      if (signIn.asking) return 'Wait for the machine to say whether $_agentShown is signed in.';
+      return signIn.state == 'NOT_SIGNED_IN' || signIn.heldByCanStart
+          ? 'Sign in to $_agentShown first.'
+          : 'The machine does not say that $_agentShown is signed in, and nothing starts before it does.';
+    }
+    return mayAskWhetherAgain ? 'The machine did not say whether work can start. Ask it again.' : null;
+  }
+
+  String get _agentShown => chosenAgent?.label.isNotEmpty ?? false ? chosenAgent!.label : agentToRun ?? 'the agent';
+
+  /// Whether the machine failed to say whether work can start, and that holds the start until it is asked again.
+  bool get mayAskWhetherAgain => _canStartFailed && signIn.served != false;
+
+  /// Asks the machine once more whether work can start with what the form holds now, right before the start.
+  ///
+  /// Completes when it answered, and [ready] then says whether it may start. Throws [StartHeld] where no answer about
+  /// these choices came, or where it says a cost the person has not seen: **nothing starts on an earlier answer**.
+  Future<void> confirm() async {
+    final on = _machine;
+    if (on == null) throw const StartHeld('the machine this form was opened on is gone.');
+    final costBefore = _costShown;
+    switch (await _askWhetherItCanStart(on)) {
+      case _Asked.answered:
+        if (ready && _costShown != null && _costShown != costBefore) {
+          throw StartHeld('${readiness!.whatToDo} $whatItWouldCost Press again to start it all the same.');
+        }
+      case _Asked.notServed:
+        // A machine older than the question is started on as before.
+        break;
+      case _Asked.failed:
+        throw StartHeld(_askProblem ?? 'the machine did not say whether work can start.');
+      case _Asked.superseded:
+        throw const StartHeld('the machine was asked about other choices meanwhile. Press again.');
+    }
+  }
+
+  /// Which cost of starting anyway is on screen, or null where none is.
+  (String, String)? get _costShown => whatItWouldCost == null ? null : (readiness!.outcome.name, readiness!.credential);
 
   /// Whether the machine's answer to whether work can start says what the agent signs in with is missing, for an
   /// agent of the machine's own sign-in or not: that answer wins for a start.
@@ -732,7 +797,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     // A project with one repository to work in has nothing to choose: asked anyway, right after
     // the person chose it in the dialog before, it read as asked twice.
     if (this.project == project && offeredRepositories.length == 1 && this.repository == null) {
-      chooseRepository(offeredRepositories.single);
+      _takeRepository(offeredRepositories.single);
     }
   }
 
@@ -805,6 +870,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// Asked again rather than kept: what `CanStart` answers turns on which agent was chosen, and
   /// an answer from the previous one is worse than none.
   void chooseAgent(String? name) {
+    givenByThePerson = true;
     agent = name;
     _agentIsGone = false;
     readiness = null;
@@ -819,8 +885,13 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     if (machine != null) unawaited(_askWhetherItCanStart(machine));
   }
 
-  /// Chooses the repository the work starts in.
+  /// Chooses the repository the work starts in, as the person does.
   void chooseRepository(String name) {
+    givenByThePerson = true;
+    _takeRepository(name);
+  }
+
+  void _takeRepository(String name) {
     if (_notCarried.contains(name)) return;
     repository = name;
     _suggestAName();
@@ -841,12 +912,14 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// Chooses how somebody is involved.
   void chooseMode(Mode chosen) {
+    givenByThePerson = true;
     mode = chosen;
     notifyListeners();
   }
 
   /// Takes what was typed as the template's name.
   void callTheTemplate(String typed) {
+    givenByThePerson = true;
     templateName = typed.trim();
     notifyListeners();
   }
@@ -873,6 +946,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// Takes what was typed as the name, and asks the machine about it once nothing here objects.
   void callIt(String typed) {
+    givenByThePerson = true;
     name = typed.trim();
     // Typed by the person: no longer replaced by a suggestion when the repository changes.
     _named = name.isNotEmpty;
@@ -883,6 +957,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// Takes what was typed as the thing to ask for.
   void ask(String typed) {
+    givenByThePerson = true;
     prompt = typed;
     notifyListeners();
   }
@@ -973,6 +1048,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   void _forgetReadiness() {
     _opening++;
     _agentIsGone = false;
+    givenByThePerson = false;
+    _askProblem = null;
     readiness = null;
     _readinessName = null;
     _canStartFailed = false;
@@ -1058,9 +1135,9 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// **The name goes with it only when nothing here objects to it**: a name refused on this side is
   /// already said, and asking about it would only put the machine's copy of the same sentence
   /// beside it.
-  Future<void> _askWhetherItCanStart(FleetBackend backend) async {
+  Future<_Asked> _askWhetherItCanStart(FleetBackend backend) async {
     final where = project;
-    if (where == null || !where.canBeActedOn) return;
+    if (where == null || !where.canBeActedOn) return _Asked.failed;
     final asking = ++_asked;
     final about = name.isEmpty || _localNameProblem != null ? null : name;
     _questionsOut++;
@@ -1073,14 +1150,14 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
         credentials: credentials,
       );
       // Typing moves faster than a machine answers.
-      if (asking != _asked) return;
+      if (asking != _asked) return _Asked.superseded;
       // Refused for an agent the machine lists as installed: measured on the test machine while another task
       // was starting, and gone when asked again. Asked again once, a moment later, rather than
       // leaving *Start it* off over an answer the machine itself contradicts.
       if (answer.outcome.name == 'UNKNOWN_AGENT' && !_askedAgain && agents.any((each) => each.name == agent)) {
         _askedAgain = true;
         await Future<void>.delayed(pollEvery(askAgainAfter));
-        if (asking != _asked) return;
+        if (asking != _asked) return _Asked.superseded;
         return await _askWhetherItCanStart(backend);
       }
       _askedAgain = false;
@@ -1090,43 +1167,52 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
         } on Object {
           published = const <String>[];
         }
-        if (asking != _asked) return;
+        if (asking != _asked) return _Asked.superseded;
       }
       readiness = answer.naming(agent);
       _readinessName = about;
       _canStartFailed = false;
+      _takeBackTheAskProblem();
       _fitTheModel();
       // Asked before the question counts as answered: nothing starts while the sign-in is not read.
       await _followTheAgent();
+      return asking == _asked ? _Asked.answered : _Asked.superseded;
     } on VarlinkDisconnected {
       // Nothing to say: the dialog already shows what it could not read, and a second sentence
       // about the same lost connection is noise at the moment somebody is trying to work.
-      if (asking == _asked) {
-        _canStartFailed = true;
-        _fitTheModel();
-        await _followTheAgent();
-      }
+      if (asking != _asked) return _Asked.superseded;
+      _canStartFailed = true;
+      _takeBackTheAskProblem();
+      _fitTheModel();
+      await _followTheAgent();
+      return _Asked.failed;
     } on FeatureNotSupported {
       // A backend older than `CanStart`. Nothing is claimed either way, which is what leaving it
       // null means — better than asserting readiness nobody measured. The sign-in is still read.
-      if (asking == _asked) {
-        _canStartFailed = false;
-        _fitTheModel();
-        await _followTheAgent();
-      }
+      if (asking != _asked) return _Asked.superseded;
+      _canStartFailed = false;
+      _takeBackTheAskProblem();
+      _fitTheModel();
+      await _followTheAgent();
+      return asking == _asked ? _Asked.notServed : _Asked.superseded;
     } on VarlinkException catch (refusal) {
       // The machine could not answer the question: said, never left to escape. This is asked from
       // an open dialog nobody awaits, so an error let through here reaches nobody at all.
-      if (asking == _asked) {
-        problem = _refused(refusal, 'whether work can start');
-        _canStartFailed = true;
-        _fitTheModel();
-        await _followTheAgent();
-      }
+      if (asking != _asked) return _Asked.superseded;
+      problem = _askProblem = _refused(refusal, 'whether work can start');
+      _canStartFailed = true;
+      _fitTheModel();
+      await _followTheAgent();
+      return _Asked.failed;
     } finally {
       _questionsOut--;
       notifyListeners();
     }
+  }
+
+  void _takeBackTheAskProblem() {
+    if (_askProblem != null && problem == _askProblem) problem = null;
+    _askProblem = null;
   }
 
   static String _refused(VarlinkException refusal, String what) {
@@ -1234,6 +1320,33 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       }
     }
   }
+}
+
+/// What became of one question whether work can start.
+enum _Asked {
+  /// The machine answered it.
+  answered,
+
+  /// The machine is older than the question.
+  notServed,
+
+  /// No answer came.
+  failed,
+
+  /// A later question took its place, so its answer says nothing of the form as it is now.
+  superseded,
+}
+
+/// Why a start that was pressed did not go out, in words that follow "The start failed: ".
+class StartHeld implements Exception {
+  /// Constructor taking the words.
+  const StartHeld(this.words);
+
+  /// Why, for a person.
+  final String words;
+
+  @override
+  String toString() => words;
 }
 
 /// A start as pressed: what was on the form, and the machine it was opened on.

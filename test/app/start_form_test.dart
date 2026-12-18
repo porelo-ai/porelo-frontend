@@ -157,7 +157,10 @@ class _Window implements MachineWindow {
     publishedHostKeys: publishedHostKeys,
     startInDefault: () async => steps.add('default'),
     projectOf: (_) => taskProject,
-    begin: began.add,
+    begin: (machine) {
+      began.add(machine);
+      return true;
+    },
     showForm: (handlers) async {
       this.handlers = handlers;
       steps.add('show ${handlers.machine}');

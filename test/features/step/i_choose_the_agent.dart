@@ -5,6 +5,7 @@ import '../support/world.dart';
 
 /// Usage: I choose the agent {'An Agent'}
 Future<void> iChooseTheAgent(WidgetTester tester, String agent) async {
+  await World.toStartStep(tester, StartPage.task);
   await tester.tap(find.byKey(const Key('start-agent')));
   await World.settle(tester);
   // Matched loosely and taken last: an agent is listed with its version beside it when it

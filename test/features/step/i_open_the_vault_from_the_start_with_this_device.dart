@@ -5,6 +5,7 @@ import '../support/world.dart';
 
 /// Usage: I open the vault from the start with this device {'for an hour'}
 Future<void> iOpenTheVaultFromTheStartWithThisDevice(WidgetTester tester, String howLong) async {
+  await World.toStartStep(tester, StartPage.task);
   askedBeforeOpening = World.backend.canStartAsked;
   await World.reach(tester, find.byKey(const Key('open-with-this-device')));
   await tester.tap(find.byKey(const Key('open-with-this-device')));

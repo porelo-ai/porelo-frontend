@@ -1,8 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/world.dart';
+
 import 'package:porelo_frontend/src/ui/choice_field.dart';
 
 /// Usage: the way of taking part chosen is {'A shell, driven by hand'}
 Future<void> theWayOfTakingPartChosenIs(WidgetTester tester, String label) async {
+  await World.toStartStep(tester, StartPage.task);
   final field = tester
       .widgetList<ChoiceField<Object?>>(find.byWidgetPredicate((each) => each is ChoiceField))
       .where((each) => each.id == 'start-mode')

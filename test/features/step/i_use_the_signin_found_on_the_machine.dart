@@ -5,6 +5,7 @@ import '../support/world.dart';
 
 /// Usage: I use the sign-in found on the machine
 Future<void> iUseTheSigninFoundOnTheMachine(WidgetTester tester) async {
+  await World.toStartStep(tester, StartPage.task);
   askedBeforeStoring = World.backend.canStartAsked;
   await World.tapInView(tester, 'start-import');
 }

@@ -29,7 +29,7 @@ Future<StartWork> _open(
       home: Scaffold(
         body: StartWorkDialog(
           starting: starting,
-          onStart: () {},
+          onStart: () => true,
           onKeep: () {},
           onImportTheSignIn: onImport,
           onStoreTheCredential: onStore,

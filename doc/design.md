@@ -516,6 +516,19 @@ The wizard asks one question per page, and a page opens only once the one before
   and the refused repository's rows stay, marked out of date, until it answers again, also on a watch's first answer.
 - An agent `SIGNED_IN` whose `foundVia` is `vault` reads on the start dialog as signed in through the Porelo-Vault.
 
+### Starting work
+
+- Work is started in the `Wizard`: *Repositories*, *The task*, *More options*, then its review, where *Start it* stands.
+  It opens on the task where the repository is known or the only one offered. Continued work has no first step while
+  the machine still has its repository, and the review says *Continue it*.
+- Each step says why it holds the start (`StartWork.repositoryProblem`, `taskProblem`), and `ready` is both being
+  silent. What the machine lacks, refuses or could not say stands at the top of the task.
+- **The press asks `CanStart` once more on the choices as they stand, and nothing starts on an earlier answer**: a
+  refusal, a cost not shown before or no answer keeps the review open with the reason. A machine older than
+  `CanStart` is started on without it.
+- Leaving asks only about what the person gave (`StartWork.givenByThePerson`), never about what the machine's answers
+  filled in.
+
 ### Saved rentals
 
 - A saved rental made before one-click joining stays visible for give-back or setup again.

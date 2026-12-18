@@ -75,7 +75,7 @@ Future<StartWork> _start(
       home: Scaffold(
         body: StartWorkDialog(
           starting: starting,
-          onStart: () {},
+          onStart: () => true,
           onKeep: () {},
           machine: 'build',
           onStoreTheMissing: onStoreTheMissing,
@@ -144,7 +144,7 @@ void main() {
       ),
       findsOne,
     );
-    expect(tester.widget<FilledButton>(find.byKey(const Key('start-go'))).onPressed, isNotNull);
+    expect(tester.widget<FilledButton>(find.byKey(const Key('wizard-next'))).onPressed, isNotNull);
   });
 
   // Harm: the person makes a credential for another instance than the one the host's builds read.

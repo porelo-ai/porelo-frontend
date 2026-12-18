@@ -35,8 +35,7 @@ Future<void> _start(WidgetTester tester) async {
   await tester.enterText(find.byKey(const Key('start-name')), 'check');
   await tester.enterText(find.byKey(const Key('start-prompt')), 'Check the change');
   await World.settle(tester);
-  await tester.tap(find.byKey(const Key('start-go')));
-  await World.settle(tester);
+  await World.pressStart(tester);
   expect(World.backend.starts, hasLength(1), reason: 'the fixture must actually launch work');
 }
 
@@ -170,8 +169,7 @@ void main() {
     expect(World.backend.starts, hasLength(1), reason: 'opening the form must not launch work');
     expect(World.elsewhere.starts, isEmpty, reason: 'the selected machine must remain untouched');
 
-    await tester.tap(find.byKey(const Key('start-go')));
-    await World.settle(tester);
+    await World.pressStart(tester);
     expect(World.backend.starts, hasLength(2), reason: 'confirmation launches once on the original backend');
     final sent = World.backend.starts.last;
     expect(

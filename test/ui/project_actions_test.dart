@@ -4,6 +4,7 @@ import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/ui/command_menu.dart';
+import 'package:porelo_frontend/src/ui/start_work_view.dart';
 
 import '../features/step/the_project_has_the_repositories.dart';
 import '../features/support/world.dart';
@@ -21,7 +22,7 @@ Future<void> _project(WidgetTester tester) async {
 Future<void> _start(WidgetTester tester) async {
   World.starting.chooseAgent('an-agent');
   await World.settle(tester);
-  await World.tapInView(tester, 'start-go');
+  await World.pressStart(tester);
 }
 
 void main() {
@@ -48,6 +49,12 @@ void main() {
   testWidgets('a row start keeps its repository until Change chooses another', (tester) async {
     await _project(tester);
     await World.fromARepositorysMenu(tester, 'payments-api', 'start-in');
+    expect(
+      find.byKey(const Key('start-name')),
+      findsOneWidget,
+      reason: 'its repository is known: the task comes first',
+    );
+    await World.toStartStep(tester, StartPage.repository);
     expect(find.byKey(const Key('start-repository')), findsNothing);
     expect(find.byKey(const Key('start-repository-change')), findsOneWidget);
     expect(find.text('payments-api'), findsWidgets);
@@ -57,6 +64,7 @@ void main() {
     World.shell.goTo(Section.project);
     await World.settle(tester);
     await World.fromARepositorysMenu(tester, 'payments-api', 'start-in');
+    await World.toStartStep(tester, StartPage.repository);
     await World.tapInView(tester, 'start-repository-change');
     await World.choose(tester, 'start-repository', 'start-repository-billing-api');
     await _start(tester);
@@ -67,6 +75,7 @@ void main() {
   testWidgets('the row button and menu start work in the same repository', (tester) async {
     await _project(tester);
     await World.tapInView(tester, 'repository-billing-api');
+    await World.toStartStep(tester, StartPage.repository);
     expect(find.byKey(const Key('start-repository-change')), findsOneWidget);
     await _start(tester);
     expect(World.backend.starts.single.repository, 'billing-api');
@@ -82,13 +91,13 @@ void main() {
   testWidgets('the project start menu asks which repository to use', (tester) async {
     await _project(tester);
     await World.fromARepositorysMenu(tester, 'billing-api', 'start-in');
-    await World.tapInView(tester, 'start-not-now');
+    await World.leaveTheStart(tester);
     await World.tapInView(tester, 'project-menu');
     await World.tapInView(tester, 'work.start');
     expect(find.byKey(const Key('start-repository')), findsOneWidget);
     expect(find.byKey(const Key('start-repository-change')), findsNothing);
-    await _start(tester);
-    expect(World.backend.starts, isEmpty);
+    final next = find.byKey(const Key('wizard-next'));
+    expect(tester.widget<ButtonStyleButton>(next).onPressed, isNull, reason: 'none is chosen yet');
     await World.choose(tester, 'start-repository', 'start-repository-payments-api');
     await _start(tester);
     expect(World.backend.starts.single.repository, 'payments-api');
@@ -121,7 +130,7 @@ void main() {
     final row = find.byKey(const Key('repository-payments-api'));
     expect(tester.widget<ListTile>(row).onTap, isNull);
     await World.tapInView(tester, 'repository-payments-api');
-    expect(find.byKey(const Key('start-go')), findsNothing);
+    expect(find.byType(StartWorkDialog), findsNothing);
     expect(World.backend.starts, isEmpty);
     await tester.tap(find.byKey(const Key('repository-menu payments-api')));
     await World.settle(tester);

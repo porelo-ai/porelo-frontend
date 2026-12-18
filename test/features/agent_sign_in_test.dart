@@ -12,7 +12,6 @@ import './step/the_machine_says_is.dart';
 import './step/i_start_work_in_this_project.dart';
 import './step/i_call_it.dart';
 import './step/i_choose_the_agent.dart';
-import './step/i_start_it.dart';
 import './step/starting_is_not_offered_yet.dart';
 import './step/nothing_was_started.dart';
 import './step/asking_whether_agents_are_signed_in_fails_with.dart';
@@ -41,6 +40,7 @@ import './step/the_last_signin_was_forced.dart';
 import './step/the_machine_has_signins_of_its_own.dart';
 import './step/the_machine_is_chosen_behind_the_form.dart';
 import './step/the_terminal_of_the_signin_is_on_the_machine_its_form_was_opened_on.dart';
+import './step/i_start_it.dart';
 import './step/the_start_reached_only_the_machine_its_form_was_opened_on.dart';
 import './step/no_signin_reached_the_machine.dart';
 import './step/the_machine_refuses_the_start_as.dart';
@@ -69,7 +69,6 @@ void main() {
       await iStartWorkInThisProject(tester);
       await iCallIt(tester, 'schema-work');
       await iChooseTheAgent(tester, 'An Agent');
-      await iStartIt(tester);
       await startingIsNotOfferedYet(tester);
       await nothingWasStarted(tester);
     });
@@ -81,7 +80,6 @@ void main() {
       await iStartWorkInThisProject(tester);
       await iCallIt(tester, 'schema-work');
       await iChooseTheAgent(tester, 'An Agent');
-      await iStartIt(tester);
       await startingIsNotOfferedYet(tester);
       await nothingWasStarted(tester);
     });
@@ -93,7 +91,6 @@ void main() {
       await iStartWorkInThisProject(tester);
       await iCallIt(tester, 'schema-work');
       await iChooseTheAgent(tester, 'An Agent');
-      await iStartIt(tester);
       await startingIsNotOfferedYet(tester);
       await nothingWasStarted(tester);
     });
@@ -106,7 +103,6 @@ void main() {
       await iStartWorkInThisProject(tester);
       await iCallIt(tester, 'schema-work');
       await iChooseTheAgent(tester, 'An Agent');
-      await iStartIt(tester);
       await startingIsNotOfferedYet(tester);
       await nothingWasStarted(tester);
     });
@@ -119,7 +115,6 @@ void main() {
         await iStartWorkInThisProject(tester);
         await iCallIt(tester, 'schema-work');
         await iChooseTheAgent(tester, 'An Agent');
-        await iStartIt(tester);
         await startingIsNotOfferedYet(tester);
         await nothingWasStarted(tester);
       },
@@ -135,7 +130,6 @@ void main() {
       await iPress(tester, 'Sign in');
       await iCloseTheTerminalOfTheSignin(tester);
       await theSigninEndsAs(tester, 'NOT_SIGNED_IN');
-      await iStartIt(tester);
       await startingIsNotOfferedYet(tester);
       await nothingWasStarted(tester);
     });
@@ -150,7 +144,6 @@ void main() {
         await iPress(tester, 'Sign in');
         await iCloseTheTerminalOfTheSignin(tester);
         await theSigninEndsAs(tester, 'NOTHING_TO_COLLECT');
-        await iStartIt(tester);
         await startingIsNotOfferedYet(tester);
         await nothingWasStarted(tester);
       },
@@ -166,7 +159,6 @@ void main() {
       await iPress(tester, 'Sign in');
       await iCloseTheTerminalOfTheSignin(tester);
       await theSigninEndsAs(tester, 'VAULT_LOCKED');
-      await iStartIt(tester);
       await startingIsNotOfferedYet(tester);
       await nothingWasStarted(tester);
     });
@@ -181,7 +173,6 @@ void main() {
       await iPress(tester, 'Sign in');
       await iCloseTheTerminalOfTheSignin(tester);
       await theSigninEndsAs(tester, 'TIMED_OUT');
-      await iStartIt(tester);
       await startingIsNotOfferedYet(tester);
       await nothingWasStarted(tester);
     });
@@ -196,7 +187,6 @@ void main() {
       await iPress(tester, 'Sign in');
       await iCloseTheTerminalOfTheSignin(tester);
       await theSigninEndsAs(tester, 'SIGNING_UP');
-      await iStartIt(tester);
       await startingIsNotOfferedYet(tester);
       await nothingWasStarted(tester);
     });
@@ -211,7 +201,6 @@ void main() {
       await iPress(tester, 'Sign in');
       await iCloseTheTerminalOfTheSignin(tester);
       await theSigninEndsAs(tester, 'cut');
-      await iStartIt(tester);
       await startingIsNotOfferedYet(tester);
       await nothingWasStarted(tester);
     });
@@ -237,7 +226,6 @@ void main() {
       await iPress(tester, 'Sign in');
       await iCloseTheTerminalOfTheSignin(tester);
       await theSigninEndsAs(tester, 'SIGNED_IN');
-      await iStartIt(tester);
       await startingIsNotOfferedYet(tester);
       await nothingWasStarted(tester);
     });
@@ -259,7 +247,6 @@ void main() {
         await iStartWorkInThisProject(tester);
         await iCallIt(tester, 'schema-work');
         await iChooseTheAgent(tester, 'An Agent');
-        await iStartIt(tester);
         await startingIsNotOfferedYet(tester);
         await nothingWasStarted(tester);
       },
@@ -362,7 +349,7 @@ void main() {
       },
     );
     testWidgets(
-      '''Outline: leaving the form during a sign-in starts nothing and leaves the sign-in running ('Not now')''',
+      '''Outline: leaving the form during a sign-in starts nothing and leaves the sign-in running ('Leave')''',
       (tester) async {
         await bddSetUp(tester);
         await theMachineSaysIs(tester, 'an-agent', 'NOT_SIGNED_IN');
@@ -371,7 +358,7 @@ void main() {
         await iChooseTheAgent(tester, 'An Agent');
         await iPress(tester, 'Sign in');
         await iCloseTheTerminalOfTheSignin(tester);
-        await iLeaveTheStartFormBy(tester, 'Not now');
+        await iLeaveTheStartFormBy(tester, 'Leave');
         await theSigninIsNoLongerWaitedOn(tester);
         await theSigninEndsAs(tester, 'SIGNED_IN');
         await nothingWasStarted(tester);
