@@ -76,11 +76,29 @@ const String filterRemovalWarning =
     'Without the message filter, messages from outside reach the agents unscreened: a message can carry '
     'instructions an agent follows.';
 
-/// The words of [action] on a button and in a run's head.
-String actionTitle(InstallationAction action) => switch (action) {
-  InstallFeature(:final feature) => 'Install ${featureTitle(feature)}',
-  RemoveFeature(:final feature) => 'Take out ${featureTitle(feature)}',
-};
+/// What the call [arguments] of the entry changes, in words, with the features its plan's [parts] install beside those
+/// named; null for a call this window does not know.
+String? callTitle(List<String> arguments, {Iterable<String?> parts = const []}) {
+  final named = arguments.skip(1).takeWhile((each) => !each.startsWith('--')).toList();
+  if (named.any((each) => !featureOrder.contains(each))) return null;
+  final titles = _listed(named.map(featureTitle).toList());
+  switch (arguments.firstOrNull) {
+    case 'install' when named.isNotEmpty:
+      final beside = [
+        for (final each in featureOrder)
+          if (!named.contains(each) && parts.contains(each)) featureTitle(each),
+      ];
+      return 'Install $titles${beside.isEmpty ? '' : ', with ${_listed(beside)}'}';
+    case 'remove':
+      final setup = arguments.contains('--with-setup');
+      if (named.isEmpty) return setup ? 'Take out the set-up' : null;
+      return 'Take out $titles${setup ? ', with the set-up' : ''}';
+  }
+  return null;
+}
+
+String _listed(List<String> words) =>
+    words.length < 2 ? words.join() : '${words.take(words.length - 1).join(', ')} and ${words.last}';
 
 /// The console line that runs [action] as root on [machine], typed where the person types: on this computer under
 /// `pkexec`, on a host in its own console under `sudo`, and on Windows for a WSL distribution through `wsl.exe` as root.

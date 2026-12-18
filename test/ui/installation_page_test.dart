@@ -84,7 +84,7 @@ void main() {
     );
     expect(find.byKey(const ValueKey<String>('feature-command forge')), findsNothing);
     expect(_state(tester, 'kvm'), contains('absent'));
-    expect(_state(tester, 'vm-pool'), contains('its install stopped halfway'));
+    expect(_state(tester, 'vm-pool'), contains('Its install stopped halfway'));
     expect(_state(tester, 'filter'), contains('being installed now'));
     expect(find.byKey(const ValueKey<String>('feature-command filter')), findsNothing, reason: 'a run is going on');
     // Harm: a second change is typed while one runs, and the two step on each other.

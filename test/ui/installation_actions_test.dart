@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/installation.dart';
@@ -17,9 +18,11 @@ Future<({List<InstallationAction> asked, MachineInstallation installation})> _pa
   WidgetTester tester, {
   required Installation said,
   Machine machine = _wsl,
+  double width = 1280,
+  VoidCallback? onReadAgain,
 }) async {
   tester.view
-    ..physicalSize = const Size(1280, 800)
+    ..physicalSize = Size(width, 800)
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final installation = MachineInstallation()..said = said;
@@ -43,7 +46,7 @@ Future<({List<InstallationAction> asked, MachineInstallation installation})> _pa
               stale: false,
               filter: filter,
             ),
-            onReadAgain: () {},
+            onReadAgain: onReadAgain ?? () {},
             run: installation.run,
             onAct: asked.add,
             onGo: (_) {},
@@ -132,17 +135,26 @@ void main() {
     expect(asked.arguments, ['remove', 'filter', '--unsafe-confirmed']);
   });
 
-  testWidgets('each feature offers the change its state allows', (tester) async {
-    await _page(tester, said: _local);
-    expect(tester.widget<TextButton>(find.byKey(const ValueKey<String>('feature-act matrix'))).child, isA<Text>());
-    expect(
-      find.descendant(of: find.byKey(const ValueKey<String>('feature-act forge')), matching: find.text('Install')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: find.byKey(const ValueKey<String>('feature-act matrix')), matching: find.text('Take out')),
-      findsOneWidget,
-    );
+  // Harm: a person on a host cannot change a feature there, or reads which kind it is in words that mean nothing.
+  testWidgets('each feature offers the change its state allows, on every kind of installation', (tester) async {
+    for (final kind in InstallationKind.values) {
+      await _page(
+        tester,
+        said: Installation(
+          kind: kind,
+          features: const <Feature>[
+            Feature(name: 'matrix', state: FeatureState.installed),
+            Feature(name: 'forge', state: FeatureState.absent),
+            Feature(name: 'kvm', state: FeatureState.installed, before: true),
+          ],
+        ),
+      );
+      expect(_button('matrix', 'Take out'), findsOneWidget, reason: '$kind');
+      expect(_button('forge', 'Install'), findsOneWidget, reason: '$kind');
+      expect(find.byKey(const ValueKey<String>('feature-act kvm')), findsNothing, reason: '$kind');
+      expect(find.textContaining(RegExp('minimal|full installation', caseSensitive: false)), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   // Harm: a second change is started while one runs, and the two step on each other.
@@ -169,11 +181,7 @@ void main() {
     );
     await tester.runAsync(() => run.plan(const InstallFeature('forge'), kind: InstallationKind.host));
     await tester.pump();
-    expect(
-      find.text('• Installing the forge (2 minutes)'),
-      findsOneWidget,
-      reason: 'the plan shows before anything runs',
-    );
+    expect(find.text('Installing the forge'), findsOneWidget, reason: 'the plan shows before anything runs');
     expect(tester.widget<TextButton>(find.byKey(const ValueKey<String>('feature-act forge'))).onPressed, isNull);
     expect(find.byKey(const Key('installation-go')), findsOneWidget, reason: 'the planned change waits for its yes');
     expect(find.text('It runs as root in the distribution.'), findsOneWidget);
@@ -308,6 +316,107 @@ void main() {
     }
   });
 
+  // Harm: a person is told a line to take the set-up out later that their machine does not take.
+  testWidgets('the question names the line of the machine it is asked of', (tester) async {
+    for (final machine in [_wsl, Machine.local()]) {
+      final it = await _page(tester, said: _local, machine: machine);
+      final run = _runWith(machine, it.installation, [
+        [
+          _planOf(['matrix']),
+          _unneeded,
+        ],
+      ]);
+      await tester.runAsync(() => run.plan(const RemoveFeature('matrix'), kind: InstallationKind.local));
+      await tester.pump();
+      await tester.pump();
+      expect(
+        tester.widget<SelectableText>(find.byKey(const ValueKey<String>('setup-question-command'))).data,
+        setupRemovalCommand(machine),
+        reason: machine.name,
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  // Harm: the page asks to take out what a host or another feature still needs, or waits for an answer never asked.
+  testWidgets('a removal that leaves the set-up needed asks nothing and can be started', (tester) async {
+    for (final (kind, lines) in [
+      (InstallationKind.local, <Map<String, Object?>>[]),
+      (InstallationKind.host, [_unneeded]),
+    ]) {
+      final it = await _page(tester, said: _local);
+      final run = _runWith(_wsl, it.installation, [
+        [
+          _planOf(['matrix']),
+          ...lines,
+        ],
+      ]);
+      await tester.runAsync(() => run.plan(const RemoveFeature('matrix'), kind: kind));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('setup-question')), findsNothing, reason: '$kind');
+      expect(find.byKey(const Key('installation-go')), findsOneWidget, reason: '$kind');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  // Harm: a person cannot read what is missing, or which half of a change was left, on a narrow window.
+  testWidgets('what a partial feature misses is read whole at a narrow width', (tester) async {
+    await _page(
+      tester,
+      width: 390,
+      said: const Installation(
+        kind: InstallationKind.local,
+        features: <Feature>[
+          Feature(
+            name: 'matrix',
+            state: FeatureState.partial,
+            missing: ['its gate', 'the group porelo-matrix', 'its settings', 'its bridge to the message filter'],
+          ),
+          Feature(name: 'forge', state: FeatureState.partial, stopped: 'installing'),
+        ],
+      ),
+    );
+    for (final words in ['its bridge to the message filter', 'install stopped halfway']) {
+      final text = find.textContaining(words);
+      expect(text, findsOneWidget);
+      expect(tester.renderObject<RenderParagraph>(text).didExceedMaxLines, isFalse, reason: words);
+    }
+  });
+
+  // Harm: a program whose pipes a child still holds stops the page for ever, or is read on after the window closed.
+  testWidgets('a program that left its pipes open ends the reading, and nothing is read after dispose', (tester) async {
+    for (final (machine, words) in [(_overSsh, 'porelo-account alice 1000'), (_wsl, '{"v": 1, "state": "note"}')]) {
+      for (final disposed in [false, true]) {
+        final started = <EntryProcess>[];
+        final run = InstallationRun(
+          EntryWay.to(machine)!,
+          start: (command) async {
+            final entry = EntryProcess(command);
+            started.add(entry);
+            return entry;
+          },
+        );
+        unawaited(run.plan(const InstallFeature('forge'), kind: InstallationKind.minimal));
+        await tester.pump();
+        final entry = started.single..rawLine(words);
+        await tester.pump();
+        expect(entry.read, isTrue);
+        if (disposed) run.dispose();
+        entry.leave(0);
+        await tester.pump();
+        if (!disposed) await tester.pump(const Duration(seconds: 3));
+        // The binding itself fails on a timer left at the end.
+        expect(entry.read, isFalse, reason: '${machine.name}, disposed: $disposed');
+        if (!disposed) {
+          run.dispose();
+          await tester.pump();
+          expect(started.last.read, isFalse);
+        }
+      }
+    }
+  });
+
   // Harm: a machine meant as a host for several people becomes one person's computer, and nobody was told before.
   testWidgets('a first install over ssh says what the machine becomes, and no other plan does', (tester) async {
     for (final (machine, kind, parts, said) in [
@@ -315,6 +424,7 @@ void main() {
       (_overSsh, InstallationKind.local, ['matrix'], false),
       (_overSsh, InstallationKind.host, ['setup', 'matrix'], false),
       (_wsl, InstallationKind.minimal, ['setup', 'matrix'], false),
+      (Machine.local(), InstallationKind.minimal, ['setup', 'matrix'], false),
     ]) {
       final it = await _page(tester, said: _local, machine: machine);
       final run = _runWith(machine, it.installation, [
@@ -330,5 +440,132 @@ void main() {
       );
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  // Harm: a person cannot tell how far a run as root has got, and starts something over it or cuts it off.
+  testWidgets('a running installation shows what is done, what runs and what is still to come', (tester) async {
+    final ticks = <Timer>[];
+    await runZoned(
+      () async {
+        final it = await _page(tester, said: _local);
+        late EntryProcess entry;
+        var here = DateTime.utc(2026, 12, 13, 8);
+        final run = it.installation.runOr(
+          () => InstallationRun(
+            EntryWay.to(_wsl)!,
+            start: (command) async => entry = EntryProcess(command),
+            now: () => here,
+          ),
+        );
+        await tester.runAsync(() async {
+          unawaited(run.follow('20261213T101731Z-f553c3d6'));
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          entry
+            ..line({'state': 'run', 'run': '20261213T101731Z-f553c3d6', 'now': '2026-12-13T08:00:00.000Z'})
+            ..line(_planOf(['setup', 'matrix', 'forge']))
+            ..line({'state': 'started', 'task': 'setup', 'msg': '', 'text': 'Doing setup', 'seconds': 5})
+            ..line({'state': 'step', 'task': 'setup', 'result': 'done'})
+            ..line({'state': 'started', 'task': 'matrix', 'msg': '', 'at': '2026-12-13T07:59:58.000Z'})
+            ..line({'state': 'started', 'task': 'Start the gate', 'msg': ''});
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        });
+        await tester.pump();
+        for (final part in ['setup', 'matrix', 'forge']) {
+          expect(find.byKey(ValueKey<String>('installation-step $part')), findsOneWidget, reason: part);
+        }
+        expect(find.text('running for 2 s'), findsOneWidget);
+        String left() => tester.widget<Text>(find.byKey(const Key('installation-run-left'))).data!;
+        expect(left(), 'about 8 s left in all');
+        expect(find.text('Start the gate'), findsNothing);
+        await tester.tap(find.byKey(const ValueKey<String>('installation-step-open matrix')));
+        await tester.pump();
+        expect(find.text('Start the gate'), findsOneWidget);
+        here = here.add(const Duration(seconds: 2));
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text('running for 4 s'), findsOneWidget, reason: 'the time moves with no line coming');
+        expect(left(), 'about 6 s left in all');
+        expect(ticks.single.isActive, isTrue);
+        // Harm: a run cut off still looks as if it went on.
+        await tester.runAsync(() async {
+          entry.end(255);
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        });
+        await tester.pump();
+        expect(find.textContaining('running for'), findsNothing);
+        expect(find.text('not known how it ended'), findsOneWidget);
+        expect(find.byKey(const Key('installation-run-left')), findsNothing);
+        expect(ticks.single.isActive, isFalse, reason: 'the panel still stands, and nothing moves in it');
+      },
+      zoneSpecification: ZoneSpecification(
+        createPeriodicTimer: (self, parent, zone, period, run) {
+          final timer = parent.createPeriodicTimer(zone, period, run);
+          ticks.add(timer);
+          return timer;
+        },
+      ),
+    );
+  });
+
+  // Harm: a second change is started over one that still runs as root, or nothing can ever be changed again.
+  testWidgets('a run lost sight of holds every change until it is read again or left', (tester) async {
+    var again = 0;
+    final it = await _page(tester, said: _local, width: 390, onReadAgain: () => again++);
+    late EntryProcess entry;
+    final kept = <String?>[];
+    final run = it.installation.runOr(
+      () =>
+          InstallationRun(EntryWay.to(_wsl)!, start: (command) async => entry = EntryProcess(command), keep: kept.add),
+    );
+    await tester.runAsync(() async {
+      unawaited(run.follow('20261213T101731Z-f553c3d6'));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      entry.end(255);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    });
+    await tester.pump();
+    final act = find.byKey(const ValueKey<String>('feature-act forge'));
+    expect(tester.widget<TextButton>(act).onPressed, isNull);
+    expect(find.byKey(const Key('installation-run-holds')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('installation-run-read-again')));
+    expect(again, 1);
+    for (final leaves in [false, true]) {
+      await tester.tap(find.byKey(const Key('installation-run-leave')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('may still go on'), findsWidgets);
+      await tester.tap(find.byKey(Key(leaves ? 'leave-run-leave' : 'leave-run-keep')));
+      await tester.pumpAndSettle();
+      expect(kept, leaves ? [null] : isEmpty);
+    }
+    expect(find.byKey(const Key('installation-run-holds')), findsNothing);
+    expect(tester.widget<TextButton>(act).onPressed, isNotNull);
+  });
+
+  // Harm: a feature is taken out or installed again on a state that is no longer so.
+  testWidgets('features read before a run are said to be of before, and offer no change', (tester) async {
+    final it = await _page(tester, said: _local);
+    expect(find.byKey(const Key('installation-from-before')), findsNothing);
+    it.installation.changedByARun();
+    await tester.pump();
+    expect(find.byKey(const Key('installation-from-before')), findsOneWidget);
+    for (final name in featureOrder) {
+      expect(find.byKey(ValueKey<String>('feature $name')), findsOneWidget);
+      expect(find.byKey(ValueKey<String>('feature-act $name')), findsNothing, reason: name);
+      expect(find.byKey(ValueKey<String>('feature-command $name')), findsNothing, reason: name);
+    }
+  });
+
+  // Harm: a login that never answers leaves the window reading for ever, and no other change can be asked.
+  testWidgets('a login that is not answered in time ends the asking', (tester) async {
+    late EntryProcess entry;
+    final run = InstallationRun(EntryWay.to(_overSsh)!, start: (command) async => entry = EntryProcess(command));
+    addTearDown(run.dispose);
+    unawaited(run.plan(const InstallFeature('forge'), kind: InstallationKind.minimal));
+    await tester.pump(const Duration(seconds: 19));
+    expect(run.busy, isTrue);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 3));
+    expect(entry.command.first, contains('ssh'));
+    expect(run.phase, InstallationRunPhase.broken);
+    expect(run.problem, contains('no answer in time'));
   });
 }

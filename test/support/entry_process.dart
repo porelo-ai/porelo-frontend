@@ -36,6 +36,12 @@ class EntryProcess extends Fake implements Process {
     _exit.complete(code);
   }
 
+  /// Ends the program while a child of it, such as ssh's master, still holds its pipes.
+  void leave(int code) => _exit.complete(code);
+
+  /// Whether somebody still reads what it writes.
+  bool get read => _output.hasListener || _errors.hasListener;
+
   @override
   bool kill([ProcessSignal signal = ProcessSignal.sigterm]) => true;
   @override

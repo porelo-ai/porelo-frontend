@@ -145,7 +145,9 @@ class SetupSettings {
     if (stored['installationRuns'] case final Map<String, Object?> runs) {
       for (final MapEntry(:key, :value) in runs.entries) {
         // A run's name is what the entry printed: kept only where it is one plain word, as `follow` takes it.
-        if (value is String && RegExp(r'^[A-Za-z0-9._-]{1,64}$').hasMatch(value)) _installationRuns[key] = value;
+        if (value is String && RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$').hasMatch(value)) {
+          _installationRuns[key] = value;
+        }
       }
     }
     _hostUps.clear();

@@ -27,6 +27,10 @@ void main() {
       consoleCommand(_wsl, const InstallFeature('forge', person: 'alice')),
       'wsl.exe -d Ubuntu -u root --exec /usr/libexec/porelo-host/installation install forge --person alice',
     );
+    expect(
+      setupRemovalCommand(Machine.local()),
+      '${Machine.local().isThisComputer ? 'pkexec' : 'sudo'} /usr/libexec/porelo-host/installation remove --with-setup',
+    );
     expect(setupRemovalCommand(_host), 'sudo /usr/libexec/porelo-host/installation remove --with-setup');
     expect(
       setupRemovalCommand(_wsl),

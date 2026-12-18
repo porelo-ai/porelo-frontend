@@ -8,6 +8,7 @@ import 'package:porelo_host/porelo_host.dart';
 import '../client/host_identity.dart';
 import 'product.dart';
 import 'settings.dart';
+import 'step_times.dart';
 import 'task_certifying.dart';
 import 'host_protocol.dart';
 import '../wire/limit_factors.dart';
@@ -148,8 +149,6 @@ class HostAttemptRecord {
     return 'Earlier attempt, ${time(startedAt)}–${time(endedAt ?? startedAt)}';
   }
 }
-
-String _duration(int seconds) => seconds < 60 ? '$seconds s' : '${(seconds / 60).ceil()} min';
 
 /// One `porelo-host` command the interface runs, read line by line: the steps as they come, the
 /// one stop, and how it ended.
@@ -355,31 +354,19 @@ class HostSession extends ChangeNotifier {
   }
 
   /// The explanation shown once a running step exceeds its usual duration.
-  String? get stepOverrun {
-    final elapsed = stepSecondsRunning;
-    final expected = _currentRecord?.seconds;
-    if (elapsed == null || expected == null || elapsed <= expected) return null;
-    return 'taking longer than the usual ${_duration(expected)}, running for ${_duration(elapsed)}';
-  }
+  String? get stepOverrun => overrunWords(running: stepSecondsRunning, usual: _currentRecord?.seconds);
 
   /// The estimate for all steps still ahead of the current one.
   int? get secondsAfterStep {
     final at = plan.indexWhere((step) => step.task == _currentStep?.step);
     if (at < 0) return null;
-    var total = 0;
-    for (final step in plan.skip(at + 1)) {
-      if (step.seconds == null) return null;
-      total += step.seconds!;
-    }
-    return total;
+    return timeAhead(plan.skip(at + 1).map((step) => step.seconds));
   }
 
   /// The overall estimate, with an overrun's remaining work explicitly after the current step.
   String? get timeLeftText {
     final overrun = stepOverrun != null;
-    final seconds = overrun ? secondsAfterStep : secondsLeft;
-    if (seconds == null) return null;
-    return 'about ${_duration(seconds)} left ${overrun ? 'after this step' : 'in all'}';
+    return timeLeftWords(overrun ? secondsAfterStep : secondsLeft, overdue: overrun);
   }
 
   /// Renders a step's local start time, words, and its completed duration or current overrun.
@@ -394,7 +381,7 @@ class HostSession extends ChangeNotifier {
     final parts = <String>['$time ${record.text}', ...details];
     if (record.endedAt case final ended?) {
       final seconds = ended.difference(record.startedAt).inSeconds;
-      parts.add('${record.step.state.name}, took ${_duration(seconds < 0 ? 0 : seconds)}');
+      parts.add('${record.step.state.name}, took ${shortTime(seconds < 0 ? 0 : seconds)}');
     } else if (identical(record, _currentRecord)) {
       if (stepOverrun case final overrun?) parts.add(overrun);
     }
@@ -417,8 +404,7 @@ class HostSession extends ChangeNotifier {
     final seconds = _currentRecord?.seconds;
     if (seconds == null || _currentRecord == null) return null;
     if (_currentStep?.state == StepState.done || state == HostRunState.done) return 0;
-    final elapsed = stepSecondsRunning ?? 0;
-    return (seconds - elapsed).clamp(0, seconds);
+    return stepTimeLeft(running: stepSecondsRunning ?? 0, usual: seconds);
   }
 
   /// About the whole run, including conditional tasks until a later task begins.

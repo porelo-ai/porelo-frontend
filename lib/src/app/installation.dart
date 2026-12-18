@@ -12,6 +12,13 @@ class MachineInstallation extends ChangeNotifier {
   /// What the machine last said, or null before it was read or when it could not be.
   Installation? said;
 
+  /// What it said before, while it is read anew or while a read is still awaited after a run; never the present state.
+  Installation? last;
+
+  /// Whether the installation is still to be read after a run: a read the connection was lost for stays awaited.
+  bool get awaited => _awaited;
+  bool _awaited = false;
+
   /// When [said] was read.
   DateTime? readAt;
 
@@ -43,16 +50,36 @@ class MachineInstallation extends ChangeNotifier {
     super.dispose();
   }
 
+  /// Says that a run changed the installation: what was read before is of before, and so is any answer on its way.
+  void changedByARun() {
+    _asked = null;
+    _awaited = true;
+    last = said ?? last;
+    said = null;
+    problem = null;
+    busy = false;
+    notifyListeners();
+  }
+
+  /// Says that the read awaited after a run is tried no more on this connection: its problem stands alone, as nothing
+  /// comes that the features of before would wait for.
+  void givesUpWaiting() {
+    last = null;
+    notifyListeners();
+  }
+
   /// Reads the machine's installation.
   Future<void> look(FleetBackend backend) async {
     final asked = _asked = Object();
     busy = true;
     // What an earlier read found says nothing of this one, which may fail.
+    last = said ?? last;
     said = null;
     problem = null;
     notifyListeners();
     Installation? answer;
     String? why;
+    var lost = false;
     try {
       answer = await backend.installation();
     } on VarlinkException catch (refusal) {
@@ -63,6 +90,7 @@ class MachineInstallation extends ChangeNotifier {
           : 'Refused: ${refusal.simpleName}.';
     } on VarlinkDisconnected catch (ex) {
       why = 'Lost contact with the machine: ${ex.message}.';
+      lost = true;
     } on FeatureNotSupported {
       why = 'The Porelo on this machine cannot say what is installed: it is older than this window.';
     } on FormatException catch (ex) {
@@ -70,6 +98,9 @@ class MachineInstallation extends ChangeNotifier {
     }
     if (!identical(asked, _asked)) return;
     said = answer;
+    if (!lost) _awaited = false;
+    // Only a read that still comes keeps what was known before.
+    if (!_awaited) last = null;
     problem = why;
     readAt = answer == null ? readAt : DateTime.now();
     busy = false;
@@ -79,6 +110,8 @@ class MachineInstallation extends ChangeNotifier {
   /// Forgets what was read, and any answer still on its way: it was of a machine no longer shown.
   void forget() {
     _asked = null;
+    _awaited = false;
+    last = null;
     said = null;
     readAt = null;
     problem = null;

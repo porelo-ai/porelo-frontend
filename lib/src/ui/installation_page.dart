@@ -7,6 +7,7 @@ import '../app/installation.dart';
 import '../app/installation_commands.dart';
 import '../app/installation_run.dart';
 import '../app/machines.dart';
+import '../app/step_times.dart';
 import 'expandable_list_row.dart';
 import 'filtered_list_section.dart';
 import 'tokens.dart';
@@ -59,10 +60,12 @@ class InstallationPage extends StatelessWidget {
   /// Restarts a WSL distribution after a run that touched its set-up, after its own question.
   final VoidCallback? onRestartDistribution;
 
-  /// Whether a change may be asked now: nothing is going on, and the machine's entry is reached from here.
+  /// Whether a change may be asked now: nothing is going on, or may still go on, and the machine's entry is reached
+  /// from here.
   bool get _canAct =>
       onAct != null &&
       !(run?.busy ?? false) &&
+      !(run?.mayGoOn ?? false) &&
       run?.phase != InstallationRunPhase.asking &&
       run?.phase != InstallationRunPhase.planned;
 
@@ -96,7 +99,9 @@ class InstallationPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final said = installation.said;
+    // While it is read anew, or still to be read after a run, what was known before stays, said to be of before.
+    final said = installation.said ?? installation.last;
+    final before = installation.said == null && said != null;
     final features = said == null
         ? const <Feature>[]
         : [
@@ -119,7 +124,7 @@ class InstallationPage extends StatelessWidget {
         read: said != null,
         busy: installation.busy,
         problem: installation.problem == null ? null : 'Could not read what is installed. ${installation.problem}',
-        staleRows: head.stale,
+        staleRows: head.stale || before,
         actions: <Widget>[
           OutlinedButton(
             key: const Key('installation-read-again'),
@@ -135,20 +140,33 @@ class InstallationPage extends StatelessWidget {
               run: shown,
               machine: machine,
               onGo: onGo,
+              onReadAgain: installation.busy ? null : onReadAgain,
               onRestartDistribution: onRestartDistribution,
+            ),
+          if (before)
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.small),
+              child: Text(
+                installation.busy
+                    ? 'These features are as read before. They are being read again.'
+                    : 'These features are as read before the change. They are read again once ${machine.name} answers.',
+                key: const Key('installation-from-before'),
+              ),
             ),
         ],
         emptyWords: 'Porelo named no feature.',
         rows: <FilteredRow>[
           for (final feature in features)
             (
-              words: '${featureTitle(feature.name)} ${feature.name} ${_stateWords(feature)}',
+              words:
+                  '${featureTitle(feature.name)} ${feature.name} ${_stateWords(feature)} ${_partialWords(feature) ?? ''}',
               child: _FeatureRow(
                 machine: machine,
                 kind: said!.kind,
                 person: plainLogin(run?.person ?? person),
                 feature: feature,
-                changing: _changing(features),
+                // Nothing is offered on what may no longer be so.
+                changing: before || _changing(features),
                 onAct: _canAct ? (action) => _act(context, action) : null,
               ),
             ),
@@ -167,14 +185,19 @@ String _stateWords(Feature feature) => switch (feature.state) {
   FeatureState.absent => 'absent',
   FeatureState.installing => 'being installed now',
   FeatureState.removing => 'being taken out now',
-  FeatureState.partial => switch (feature.stopped) {
-    'removing' => 'partial: its removal stopped halfway',
-    'installing' => 'partial: its install stopped halfway',
-    _ when feature.missing.isEmpty => 'partial: what is missing was not said',
-    _ => 'partial: missing ${feature.missing.join(', ')}',
-  },
+  FeatureState.partial => 'partial',
   FeatureState.unread => 'could not read',
 };
+
+/// Why [feature] is partial, for the row's own lines, where it is read whole; null for any other state.
+String? _partialWords(Feature feature) => feature.state != FeatureState.partial
+    ? null
+    : switch (feature.stopped) {
+        'removing' => 'Its removal stopped halfway.',
+        'installing' => 'Its install stopped halfway.',
+        _ when feature.missing.isEmpty => 'What is missing was not said.',
+        _ => 'Missing: ${feature.missing.join(', ')}',
+      };
 
 /// One feature: how it stands, who holds it, and the console line that changes it.
 class _FeatureRow extends StatelessWidget {
@@ -237,6 +260,7 @@ class _FeatureRow extends StatelessWidget {
         children: <Widget>[
           if (feature.state == FeatureState.unread && feature.reason != null)
             Text(feature.reason!, key: const Key('feature-unread-reason')),
+          if (_partialWords(feature) case final why?) Text(why, key: const Key('feature-partial-why')),
           if (feature.holders.isNotEmpty) ...[
             Text(
               feature.holders.length == 1 ? 'Held by:' : 'Held by ${feature.holders.length}:',
@@ -335,6 +359,7 @@ class _RunPanel extends StatefulWidget {
     required this.run,
     required this.machine,
     required this.onGo,
+    required this.onReadAgain,
     required this.onRestartDistribution,
     super.key,
   });
@@ -342,6 +367,9 @@ class _RunPanel extends StatefulWidget {
   final InstallationRun run;
   final Machine machine;
   final void Function(String? password)? onGo;
+
+  /// Reads the installation again, and follows a run lost sight of; null while it is being read.
+  final VoidCallback? onReadAgain;
   final VoidCallback? onRestartDistribution;
 
   @override
@@ -352,13 +380,72 @@ class _RunPanelState extends State<_RunPanel> {
   // The password lives in this field alone, and only until it is handed to the run.
   final _password = TextEditingController();
 
+  /// The steps opened to their parts, by task.
+  final _opened = <String>{};
+
+  /// Moves the running step's time, only while one runs.
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick();
+  }
+
+  @override
+  void didUpdateWidget(_RunPanel old) {
+    super.didUpdateWidget(old);
+    _tick();
+  }
+
+  void _tick() {
+    if (widget.run.runningStep == null) {
+      _ticker?.cancel();
+      _ticker = null;
+      return;
+    }
+    _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
   /// Whether the question about the set-up is open, so a rebuild opens no second one.
   bool _questionOpen = false;
 
   @override
   void dispose() {
+    _ticker?.cancel();
     _password.dispose();
     super.dispose();
+  }
+
+  /// Leaves a run that may still go on, once the person read that it may.
+  Future<void> _leave() async {
+    final run = widget.run;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const Key('leave-run-question'),
+        title: const Text('Leave this run?'),
+        content: Text(
+          'The run may still go on: this window no longer shows how it ends, and another change could meet it on '
+          '${widget.machine.name}.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            key: const Key('leave-run-keep'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Keep it'),
+          ),
+          TextButton(
+            key: const Key('leave-run-leave'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Leave this run'),
+          ),
+        ],
+      ),
+    );
+    if (sure ?? false) run.leave();
   }
 
   /// Asks whether the set-up nothing needs any more goes too. Closing the question leaves everything as it is.
@@ -380,17 +467,6 @@ class _RunPanelState extends State<_RunPanel> {
     await run.answer(setupToo: tooGoes);
   }
 
-  /// The title of [action], with the features its plan installs beside the one asked.
-  static String _title(InstallationRun run, InstallationAction action) {
-    final parts = {for (final step in run.planned) step.part};
-    final beside = [
-      if (action is InstallFeature)
-        for (final name in featureOrder)
-          if (name != action.feature && parts.contains(name)) featureTitle(name),
-    ];
-    return beside.isEmpty ? actionTitle(action) : '${actionTitle(action)}, with ${beside.join(' and ')}';
-  }
-
   @override
   Widget build(BuildContext context) {
     final run = widget.run;
@@ -400,7 +476,7 @@ class _RunPanelState extends State<_RunPanel> {
     }
     final action = run.action;
     final theme = Theme.of(context);
-    final title = action == null ? 'A change of this machine\'s installation' : _title(run, action);
+    final title = run.title ?? 'A change of this machine\'s installation';
     return Card(
       margin: const EdgeInsets.only(bottom: Space.normal),
       child: Padding(
@@ -439,11 +515,10 @@ class _RunPanelState extends State<_RunPanel> {
         final total = run.planned.fold<int>(0, (sum, step) => sum + (step.seconds ?? 0));
         return <Widget>[
           Text(
-            run.planned.isEmpty ? 'It names no step.' : 'It takes these steps, about ${_minutes(total)}:',
+            run.planned.isEmpty ? 'It names no step.' : 'It takes these steps, about ${shortTime(total)}:',
             key: const Key('installation-run-plan'),
           ),
-          for (final step in run.planned)
-            Text('• ${step.text}${step.seconds == null ? '' : ' (${_minutes(step.seconds!)})'}'),
+          ..._steps(run),
           if (action is RemoveFeature)
             Padding(
               padding: const EdgeInsets.only(top: Space.tight),
@@ -512,6 +587,7 @@ class _RunPanelState extends State<_RunPanel> {
         ];
       case InstallationRunPhase.running:
         return <Widget>[
+          if (run.timeLeft case final left?) Text(left, key: const Key('installation-run-left')),
           Text(
             run.run == null ? 'Starting it.' : 'Running. It goes on if this window closes, and is followed again.',
             key: const Key('installation-run-running'),
@@ -555,23 +631,165 @@ class _RunPanelState extends State<_RunPanel> {
       case InstallationRunPhase.broken:
         return <Widget>[
           Text(run.problem ?? 'It did not end done.', key: const Key('installation-run-problem'), style: error),
+          if (run.mayGoOn) ...[
+            const Text(
+              'No other change is offered until its end is read or it is left.',
+              key: Key('installation-run-holds'),
+            ),
+            const SizedBox(height: Space.small),
+            Wrap(
+              spacing: Space.small,
+              children: <Widget>[
+                FilledButton(
+                  key: const Key('installation-run-read-again'),
+                  onPressed: widget.onReadAgain,
+                  child: const Text('Read again'),
+                ),
+                TextButton(
+                  key: const Key('installation-run-leave'),
+                  onPressed: () => unawaited(_leave()),
+                  child: const Text('Leave this run'),
+                ),
+              ],
+            ),
+          ],
           ..._steps(run),
         ];
     }
   }
 
   List<Widget> _steps(InstallationRun run) => <Widget>[
+    const SizedBox(height: Space.tight),
     for (final step in run.steps)
-      if (step.text != null)
-        Text(
-          '${switch (step.state) {
-            'started' => '…',
-            'failed' => '✗',
-            _ => '✓',
-          }} ${step.text}',
-          key: ValueKey<String>('installation-step ${step.task}'),
-        ),
+      _StepRow(
+        key: ValueKey<String>('installation-step ${step.planned.task}'),
+        step: step,
+        words: _words(run, step),
+        open: _opened.contains(step.planned.task),
+        onOpen: step.parts.isEmpty
+            ? null
+            : () => setState(() {
+                if (!_opened.remove(step.planned.task)) _opened.add(step.planned.task);
+              }),
+      ),
+    const SizedBox(height: Space.tight),
   ];
 
-  static String _minutes(int seconds) => seconds < 90 ? '$seconds seconds' : '${(seconds / 60).round()} minutes';
+  /// Where [step] stands, in words; a step the run never said anything of is never said to be done.
+  static String _words(InstallationRun run, RunStep step) {
+    final usual = step.planned.seconds;
+    switch (step.state) {
+      case RunStepState.toCome:
+        final about = usual == null ? '' : ', about ${shortTime(usual)}';
+        return switch (run.phase) {
+          InstallationRunPhase.planned => usual == null ? '' : 'about ${shortTime(usual)}',
+          InstallationRunPhase.running => 'to come$about',
+          InstallationRunPhase.done || InstallationRunPhase.broken => 'not known whether it ran',
+          _ => 'did not run',
+        };
+      case RunStepState.running:
+        final running = run.secondsRunning(step);
+        return overrunWords(running: running, usual: usual) ??
+            (running == null ? 'running' : 'running for ${shortTime(running)}');
+      case RunStepState.done:
+        return step.took == null ? 'done' : 'done, took ${shortTime(step.took!)}';
+      case RunStepState.skipped:
+        return 'skipped, nothing to do';
+      case RunStepState.failed:
+        return 'failed';
+      case RunStepState.unfinished:
+        return 'not known how it ended';
+    }
+  }
+}
+
+/// One step of a run: its mark, its words and where it stands; a click opens it to its inner tasks and output.
+class _StepRow extends StatelessWidget {
+  const _StepRow({required this.step, required this.words, required this.open, required this.onOpen, super.key});
+
+  final RunStep step;
+  final String words;
+  final bool open;
+
+  /// Opens or closes it; null while it has nothing to show.
+  final VoidCallback? onOpen;
+
+  static (IconData, Color) _mark(RunStepState state, ColorScheme scheme) => switch (state) {
+    RunStepState.toCome => (Icons.radio_button_unchecked, scheme.outline),
+    RunStepState.running => (Icons.sync, scheme.tertiary),
+    RunStepState.done => (Icons.check_circle_outline, scheme.primary),
+    RunStepState.skipped => (Icons.remove_circle_outline, scheme.outline),
+    RunStepState.failed => (Icons.error_outline, scheme.error),
+    RunStepState.unfinished => (Icons.help_outline, scheme.error),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final (icon, colour) = _mark(step.state, theme.colorScheme);
+    final small = theme.textTheme.bodySmall;
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.tight),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Icon(icon, size: Sizes.mark, color: colour),
+          const SizedBox(width: Space.small),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(step.planned.text),
+                if (words.isNotEmpty) Text(words, style: small),
+              ],
+            ),
+          ),
+          if (onOpen != null) Icon(open ? Icons.expand_less : Icons.expand_more, size: Sizes.mark),
+        ],
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (onOpen == null)
+          row
+        else
+          Semantics(
+            button: true,
+            expanded: open,
+            child: InkWell(
+              key: ValueKey<String>('installation-step-open ${step.planned.task}'),
+              onTap: onOpen,
+              child: row,
+            ),
+          ),
+        if (open && onOpen != null)
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: Sizes.runParts),
+            // The newest stands at the bottom, in sight, and only what is in sight is built.
+            child: ListView.builder(
+              key: ValueKey<String>('installation-step-parts ${step.planned.task}'),
+              shrinkWrap: true,
+              reverse: true,
+              padding: const EdgeInsets.only(left: Space.wide, bottom: Space.small),
+              itemCount: step.parts.length,
+              itemBuilder: (context, index) {
+                final part = step.parts[step.parts.length - 1 - index];
+                final (icon, colour) = _mark(part.state, theme.colorScheme);
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    part.isTask
+                        ? Icon(icon, size: Sizes.mark, color: colour)
+                        : const SizedBox(width: Sizes.mark, height: Sizes.mark),
+                    const SizedBox(width: Space.small),
+                    Expanded(child: Text(part.text, style: small)),
+                  ],
+                );
+              },
+            ),
+          ),
+      ],
+    );
+  }
 }

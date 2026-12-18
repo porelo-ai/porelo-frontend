@@ -348,6 +348,9 @@ abstract final class Space {
 
 /// Fixed sizes that carry a decision rather than a measurement.
 abstract final class Sizes {
+  /// The most height the parts of one step of a run take before they scroll.
+  static const double runParts = 240;
+
   /// A leaf head may scroll in a short window, leaving room for its content.
   static const double leafHeadHeightFraction = 0.65;
 

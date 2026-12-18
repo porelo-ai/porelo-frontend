@@ -79,7 +79,7 @@ class Step {
       return null;
     }
     if (decoded is! Map<String, Object?>) return null;
-    final at = _readInstant(decoded['at']);
+    final at = readInstant(decoded['at']);
     if (decoded.containsKey('at') && at == null) return null;
     if (decoded['state'] == 'host') {
       if (decoded['v'] != 1) return null;
@@ -145,7 +145,8 @@ class Step {
   String toString() => toLine();
 }
 
-DateTime? _readInstant(Object? value) {
+/// The instant [value] names, or null for one without its zone or of no calendar: guessed, it would be off by hours.
+DateTime? readInstant(Object? value) {
   if (value is! String) return null;
   final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:[Zz]|[+-](\d{2}):(\d{2}))$')
       .firstMatch(value);

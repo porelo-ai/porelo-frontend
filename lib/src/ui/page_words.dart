@@ -87,7 +87,7 @@ const Map<String, PageWords> pageWords = {
       title: 'What is Installation?',
       words:
           'What this machine carries of Porelo: each feature as it stands, who holds it, and what installs or takes it '
-          'out. The first one that needs it sets the machine up too. A feature that stood there before Porelo stays. '
+          'out. The first one that needs it sets the machine up too. A change shows its steps, the time left and how it ended. A feature that stood there before Porelo stays. '
           'What could not be read is said so, never as absent.',
     ),
   ],

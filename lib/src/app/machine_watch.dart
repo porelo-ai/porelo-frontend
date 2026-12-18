@@ -45,6 +45,8 @@ class MachineWatch {
     required this.notWatchedYet,
     required this.unlock,
     required this.open,
+    this.startEntry,
+    this.pauses = const [Duration(seconds: 1), Duration(seconds: 2), Duration(seconds: 4), Duration(seconds: 8)],
   });
 
   /// The machines watched.
@@ -113,6 +115,13 @@ class MachineWatch {
   /// Whether the window is still open.
   final bool Function() open;
 
+  /// Starts the installation's entry; null for a real process, so a test runs none.
+  final StartEntry? startEntry;
+
+  /// How long is waited before each new try of an installation still to be read after a run, while its machine is
+  /// connected; after the last, the problem stands.
+  final List<Duration> pauses;
+
   /// The tools of each machine, made on first use.
   final tools = <Machine, MachineTools>{};
 
@@ -123,6 +132,15 @@ class MachineWatch {
   Map<String, DateTime?> _listsRead = const {};
   bool? _identitiesReadFor;
   VoidCallback? _readingOnceWatched;
+
+  /// The fleet each machine was last seen connected with, by the machine's name.
+  final _connected = <String, FleetModel>{};
+
+  /// How often each machine became connected, by its name: a follow begun on an earlier connection broke off with it.
+  final _connections = <String, int>{};
+
+  /// The wait for the next try of an installation still to be read after a run, by the machine's name.
+  final _waits = <String, Timer>{};
 
   static List<Listenable> _modelsOf(MachineTools of) => [
     of.vault,
@@ -161,6 +179,7 @@ class MachineWatch {
     for (final machine in tools.keys.toList()) {
       if (watched.contains(machine)) continue;
       release(tools.remove(machine)!);
+      _waits.remove(machine.name)?.cancel();
       forgetPages(machine);
       for (final section in MachineSection.values) {
         final key = ShellPlace(Section.machine, machine: machine, machineSection: section).key;
@@ -174,6 +193,7 @@ class MachineWatch {
   /// connections prepared once it is another.
   void machineChanged() {
     dropForgottenTools();
+    _seeConnections();
     tellListsReadAnew();
     // A push of a machine no longer watched has nobody to say its answer to.
     centralReleases.forget(keep: {for (final each in machines.all) each.name});
@@ -228,7 +248,9 @@ class MachineWatch {
   }
 
   /// Reads [section] of [machine] through its tools, once it is watched, and notes when it was read.
-  Future<void> readMachineSection(Machine machine, MachineSection section) async {
+  Future<void> readMachineSection(Machine machine, MachineSection section) => _read(machine, section);
+
+  Future<void> _read(Machine machine, MachineSection section, {bool followsAgain = true}) async {
     if (!open() || !machines.all.contains(machine)) return;
     final fleet = machines.watching(machine);
     if (fleet == null) {
@@ -252,7 +274,8 @@ class MachineWatch {
           await of.readiness.look(fleet.backend);
         case MachineSection.installation:
           await of.installation.look(fleet.backend);
-          _followKeptRun(machine, of);
+          // A read that a run's own end asked for follows nothing, or a follow that breaks at once would never end.
+          if (followsAgain && stillWatching(machine, of)) _followKeptRun(machine, of);
         case MachineSection.tasks:
         case MachineSection.projects:
         case MachineSection.console:
@@ -279,14 +302,19 @@ class MachineWatch {
     final way = EntryWay.to(machine);
     if (way == null || !machines.all.contains(machine)) return null;
     return toolsFor(machine).installation.runOr(
-      () => InstallationRun(way, keep: (run) => unawaited(machines.settings.keepInstallationRun(machine.name, run))),
+      () => InstallationRun(
+        way,
+        start: startEntry,
+        keep: (run) => unawaited(machines.settings.keepInstallationRun(machine.name, run)),
+      ),
     );
   }
 
   /// Reads [action]'s plan on [machine]; nothing runs before the person's yes.
   Future<void> planInstallation(Machine machine, InstallationAction action) async {
     final run = installationRunOf(machine);
-    if (run == null || run.busy) return;
+    // A run that may still go on says itself why nothing else is asked.
+    if (run == null || run.busy || run.mayGoOn) return;
     // The kind decides whether a person is named and a set-up asked about, so nothing is asked while it is not known.
     final kind = toolsFor(machine).installation.said?.kind;
     if (kind == null) return run.cannot('What is installed on ${machine.name} is not read. Read it again first.');
@@ -297,21 +325,77 @@ class MachineWatch {
   Future<void> goInstallation(Machine machine, String? password) async {
     final run = installationRunOf(machine);
     if (run == null) return;
-    await run.go(password: password);
-    if (open()) await readMachineSection(machine, MachineSection.installation);
+    final of = toolsFor(machine);
+    final on = _connections[machine.name];
+    if (await run.go(password: password)) await _afterFollowing(machine, of, on);
   }
 
-  /// Follows the run a restart of the window left going on [machine], and reads the installation again at its end.
+  /// What comes after a run on [machine] was followed from its connection [on] to where it ended or broke off: one that
+  /// broke off with a connection that was replaced meanwhile is followed again on the new one, as nothing else would;
+  /// else the installation is read.
+  Future<void> _afterFollowing(Machine machine, MachineTools of, int? on) async {
+    if (!stillWatching(machine, of)) return;
+    if ((of.installation.run?.mayGoOn ?? false) &&
+        _connected.containsKey(machine.name) &&
+        on != _connections[machine.name]) {
+      return _followKeptRun(machine, of);
+    }
+    await _readAfterARun(machine, of);
+  }
+
+  /// Reads the installation a run on [machine] changed: now, or once the machine is connected again.
+  Future<void> _readAfterARun(Machine machine, MachineTools of) async {
+    if (!stillWatching(machine, of)) return;
+    of.installation.changedByARun();
+    await _readWhatIsAwaited(machine, of);
+  }
+
+  /// Reads the installation still awaited after a run. Where the connection was lost for that read alone, nothing else
+  /// tells when it can be made, so it is tried again after each of [pauses]; [tried] counts those tries.
+  Future<void> _readWhatIsAwaited(Machine machine, MachineTools of, {int tried = 0}) async {
+    _waits.remove(machine.name)?.cancel();
+    if (!stillWatching(machine, of) || !of.installation.awaited) return;
+    if (machines.watching(machine)?.reachability != Reachability.connected) return;
+    await _read(machine, MachineSection.installation, followsAgain: false);
+    if (!stillWatching(machine, of) || !of.installation.awaited || of.installation.busy) return;
+    // A lost machine is read once it is connected again.
+    if (machines.watching(machine)?.reachability != Reachability.connected) return;
+    if (tried >= pauses.length) return of.installation.givesUpWaiting();
+    _waits.remove(machine.name)?.cancel();
+    _waits[machine.name] = Timer(pauses[tried], () => unawaited(_readWhatIsAwaited(machine, of, tried: tried + 1)));
+  }
+
+  /// Sees which machines became connected since the last change: there a run lost sight of is followed again, and an
+  /// installation still to be read after a run is read.
+  void _seeConnections() {
+    _connected.removeWhere((name, _) => !machines.all.any((each) => each.name == name));
+    for (final machine in machines.all) {
+      final fleet = machines.watching(machine);
+      if (fleet == null || fleet.reachability != Reachability.connected) {
+        _connected.remove(machine.name);
+        _waits.remove(machine.name)?.cancel();
+        continue;
+      }
+      if (identical(_connected[machine.name], fleet)) continue;
+      _connected[machine.name] = fleet;
+      _connections.update(machine.name, (count) => count + 1, ifAbsent: () => 1);
+      final of = tools[machine];
+      if (of == null || !open()) continue;
+      if (of.installation.run?.phase == InstallationRunPhase.broken) _followKeptRun(machine, of);
+      unawaited(_readWhatIsAwaited(machine, of));
+    }
+  }
+
+  /// Follows the run kept for [machine], one a restart of the window left or one lost sight of, and reads the
+  /// installation again at its end.
   void _followKeptRun(Machine machine, MachineTools of) {
     final kept = machines.settings.installationRun(machine.name);
     if (kept == null) return;
     final run = installationRunOf(machine);
-    if (run == null || run.phase != InstallationRunPhase.idle) return;
-    unawaited(
-      run.follow(kept).then((_) {
-        if (open() && stillWatching(machine, of)) unawaited(readMachineSection(machine, MachineSection.installation));
-      }),
-    );
+    if (run == null) return;
+    if (run.phase != InstallationRunPhase.idle && run.phase != InstallationRunPhase.broken) return;
+    final on = _connections[machine.name];
+    unawaited(run.follow(kept).then((_) => _afterFollowing(machine, of, on)));
   }
 
   /// Waits for a section asked of [machine] while it is listed and not watched yet, and reads it once the machine is
@@ -376,6 +460,12 @@ class MachineWatch {
     unawaited(readIdentitiesHere());
   }
 
-  /// Ends the wait for a machine to be watched.
-  void dispose() => stopReadingOnceWatched();
+  /// Ends the wait for a machine to be watched, and every wait for another try.
+  void dispose() {
+    stopReadingOnceWatched();
+    for (final wait in _waits.values) {
+      wait.cancel();
+    }
+    _waits.clear();
+  }
 }

@@ -164,6 +164,9 @@ The IDL carries the detail, a comment per method and per field. The shape of it:
   `porelo feature holders --json` gives it. `InstallationUnread(reason)` refuses the whole answer, said with its reason.
 - `before` and `missing` come with every feature; an answer without them is refused. A feature with `before` is said to
   be already on this machine and is not offered to be taken out.
+- After a change the window reads `Installation()` once more, waiting for the connection where the change ended it; until
+  the answer is there the features read before stay, said to be of before, and no change is offered. A call that loses
+  the connection while the machine stays connected is tried four more times over 15 seconds, then its problem stands.
 - `kind` is not shown. It decides the call of the installation's entry: wherever it is not `host` an install names the
   machine's own login with `--person`, and a removal after which nothing needs the set-up asks whether that goes too.
 - A kind or a state the window does not know is refused by its name, and a refused or unserved call is said as not
