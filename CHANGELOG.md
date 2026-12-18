@@ -169,6 +169,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A save made on the *Planning* screen is made once, also when its answer is lost: the screen then looks up what became of it and shows how it ended, and the same save pressed again makes nothing new. Where the planner no longer knows what became of it, the screen says so and asks to look at the board before it is sent again.
 - The planning pages of this computer offer to start the planner's service where it does not run, also once it stopped while the window is open, where they said only that it does not answer.
 - Starting a task again whose record names no mode, or one this version does not know, asks how you are involved instead of sending an empty mode, which a Porelo that reads calls strictly refuses.
 - A waiting push's checks are asked for always naming the repository it waits in, which the machine requires: a Porelo that reads calls strictly no longer refuses the summary. Where the machine names no repository for a push, its row says the checks are not reported, and nothing is asked.

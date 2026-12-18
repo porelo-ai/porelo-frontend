@@ -160,9 +160,15 @@ class WindowPlanningSource extends MockPlanningSource {
   final List<({String? agent, String? model})> discussionsAsked = [];
 
   @override
-  Future<PlanningDiscussion> discussIdea(String project, String idea, {String? agent, String? model}) async {
+  Future<PlanningDiscussion> discussIdea(
+    String project,
+    String idea, {
+    String? agent,
+    String? model,
+    String? requestKey,
+  }) async {
     discussionsAsked.add((agent: agent, model: model));
-    final discussion = await super.discussIdea(project, idea, agent: agent, model: model);
+    final discussion = await super.discussIdea(project, idea, agent: agent, model: model, requestKey: requestKey);
     final offer = discussion.start.offer;
     // Read as the screen reads the planner's answer, so a start the planner could not send is refused here too.
     final start = switch ((discussionRefusal, discussionWaits)) {
@@ -349,6 +355,7 @@ class WindowPlanningSource extends MockPlanningSource {
     Map<String, String> seen, {
     required String digest,
     bool confirm = false,
+    String? requestKey,
   }) async {
     final running = _running(project, moves);
     if (running.isNotEmpty && !confirm) {
@@ -357,7 +364,7 @@ class WindowPlanningSource extends MockPlanningSource {
         'detail': 'Work is running; a move that stops it must be confirmed.',
       });
     }
-    final reply = await super.saveMoves(project, moves, seen, digest: digest, confirm: confirm);
+    final reply = await super.saveMoves(project, moves, seen, digest: digest, confirm: confirm, requestKey: requestKey);
     // A save that changes nothing names no save and queues nothing to remember.
     if (reply.save case final save?) _itemsQueued[save] = {for (final move in moves) move.id};
     if (running.isEmpty) return reply;
