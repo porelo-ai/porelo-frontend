@@ -94,10 +94,40 @@ void main() {
     expect(await line(second), 'hello\n');
   });
 
-  // Harm: a service that is not running is told as one nobody answers, so the block retries what will not come.
-  test('no file is absent', () async {
-    final connection = await hostWith().connect(here, _service);
-    await expectLater(connection.open(), refusedAs(BlockConnectFailure.absent, 'planner.sock'));
+  // Harm: a service that does not run is answered with a connection, so a block takes it for reached and never offers
+  // to start it.
+  test('a service that is not there is refused as absent before any connection is given', () async {
+    final host = hostWith();
+    await expectLater(host.connect(here, _service), refusedAs(BlockConnectFailure.absent, 'planner.sock'));
+    Directory('${runtime.path}/porelo-planner').createSync();
+    await expectLater(host.connect(here, _service), refusedAs(BlockConnectFailure.absent, 'planner.sock'));
+  });
+
+  // Harm: a service stopped while the window is open leaves the block on a connection that never answers again.
+  test('done ends once the service left, and a connect after its return is answered', () async {
+    await serve();
+    final host = hostWith();
+    final connection = await host.connect(here, _service);
+    var ended = false;
+    unawaited(connection.done.then((_) => ended = true));
+    await (await connection.open()).close();
+    await pumpEventQueue();
+    expect(ended, isFalse);
+    await servers.removeLast().close();
+    final left = File('${runtime.path}/porelo-planner/planner.sock');
+    if (left.existsSync()) left.deleteSync();
+    await expectLater(connection.open(), refusedAs(BlockConnectFailure.absent));
+    await pumpEventQueue();
+    expect(ended, isTrue);
+    await serve();
+    expect(await line(await (await host.connect(here, _service)).open()), 'hello\n');
+  });
+
+  // Harm: a way that cannot be read fails the connect itself, which a block does not take for a service to start.
+  test('a way that cannot be read is told by the open, not by the connect', () async {
+    await serve();
+    final connection = await hostWith(read: (path) => throw StateError('not read')).connect(here, _service);
+    await expectLater(connection.open(), throwsStateError);
   });
 
   // Harm: a stale socket is told as a missing service, so the person looks for a start that is not the fault.

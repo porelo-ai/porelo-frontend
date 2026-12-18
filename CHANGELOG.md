@@ -167,6 +167,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The planning pages of this computer offer to start the planner's service where it does not run, also once it stopped while the window is open, where they said only that it does not answer.
 - Starting a task again whose record names no mode, or one this version does not know, asks how you are involved instead of sending an empty mode, which a Porelo that reads calls strictly refuses.
 - A waiting push's checks are asked for always naming the repository it waits in, which the machine requires: a Porelo that reads calls strictly no longer refuses the summary. Where the machine names no repository for a push, its row says the checks are not reported, and nothing is asked.
 - On Windows, the window starts again with its blocks: a block's way to a service of this computer asks for the account only once there is a socket to prove, so a computer without a runtime directory says so in words instead of failing on a POSIX call it lacks.

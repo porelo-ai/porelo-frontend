@@ -381,7 +381,8 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   /// Connects to a service of this computer over its socket in the account's runtime directory, which each open proves
   /// the account's own; and to one on a machine of a host card on Linux through one more forward on the card's master,
   /// to the service's socket in the runtime directory of the account this window logs in as there, which ends once the
-  /// machine's connection is let go. Not offered elsewhere yet. A service that cannot be is refused as such first.
+  /// machine's connection is let go. Not offered elsewhere yet. A service that cannot be is refused as such first, and
+  /// one of this computer that is not there as absent; any other fault of its way is told by the open it meets.
   @override
   Future<BlockConnection> connect(String machine, BlockService service) async {
     if (BlockService.check(service) case final wrong?) throw wrong;
@@ -390,6 +391,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
       final connection = _way.connection(machine, service);
       _connections.add(connection);
       unawaited(connection.done.then((_) => _connections.remove(connection)));
+      await connection.refuseAbsent();
       return connection;
     }
     if (named.hostCard == null || desk.isWindows) _notOffered('connecting to ${service.socket} on ${named.name}');

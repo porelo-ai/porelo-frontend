@@ -105,7 +105,8 @@ class LocalServiceWay {
   }
 }
 
-/// A block's way to one service of this computer: each [open] proves the socket again and makes a socket of its own.
+/// A block's way to one service of this computer: each [open] proves the socket again and makes a socket of its own. It
+/// is [done] once an open finds that the service left.
 class LocalConnection implements BlockConnection {
   LocalConnection._(this.machine, this.service, this._way);
 
@@ -118,8 +119,29 @@ class LocalConnection implements BlockConnection {
   final LocalServiceWay _way;
   final _done = Completer<void>();
 
+  /// Refuses a service that is not there, letting the way go. Only that: a socket not proven yet, or that nobody listens
+  /// on yet, may be one of a service just starting, and the next [open] asks again.
+  Future<void> refuseAbsent() async {
+    try {
+      await _way.prove(service);
+    } on Object catch (fault) {
+      if (fault is! BlockConnectRefused || fault.failure != BlockConnectFailure.absent) return;
+      close();
+      rethrow;
+    }
+  }
+
   @override
   Future<Socket> open() async {
+    try {
+      return await _open();
+    } on BlockConnectRefused catch (refused) {
+      if (refused.failure == BlockConnectFailure.absent) close();
+      rethrow;
+    }
+  }
+
+  Future<Socket> _open() async {
     if (_done.isCompleted) {
       throw BlockConnectRefused(
         BlockConnectFailure.unreachable,
