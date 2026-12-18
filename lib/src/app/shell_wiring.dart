@@ -116,6 +116,7 @@ class ShellWiring {
     required this.toolMachine,
     required this.signInOn,
     required this.openSession,
+    required this.startRefusedLate,
     required this.onReady,
     required this.say,
     required this.openNeedsYou,
@@ -317,6 +318,9 @@ class ShellWiring {
   /// Opens a session on work of a machine.
   final void Function(Task task, Machine machine) openSession;
 
+  /// What follows a start the machine refused once it fetched its repositories, by its operation.
+  final void Function(String operation) startRefusedLate;
+
   /// What follows a server just prepared.
   final Future<void> Function(String host) onReady;
 
@@ -445,6 +449,7 @@ class ShellWiring {
       notWatchedYet: notWatchedYet,
       showNewTerminal: showNewTerminal,
       openSession: openSession,
+      refusedLate: startRefusedLate,
       changed: changed,
       open: open,
     );

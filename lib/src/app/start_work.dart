@@ -7,7 +7,7 @@ import 'agent_sign_in.dart';
 import 'fleet_backend.dart';
 import 'quiet_after_dispose.dart';
 import 'shown_address.dart';
-import 'start_refusals.dart' show SignInNeeded, checkoutRefusedWords;
+import 'start_refusals.dart' show SignInNeeded, checkoutRefusedWords, startRefusalWords;
 import 'task_names.dart';
 import 'templates.dart';
 import '../wire/limit_factors.dart';
@@ -157,14 +157,18 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       }
       return;
     }
+    await _askAboutTheWay();
+  }
+
+  Future<void> _askAboutTheWay() async {
     final machine = _machine;
-    if (machine == null) return;
+    if (machine == null || !inANewCheckout) return;
     final asked = ++_waysAsked;
     askingAboutTheWay = true;
     notifyListeners();
     String? problem;
     try {
-      problem = await machine.whyNoSources(chosen.needs);
+      problem = await machine.whyNoSources(way.needs);
     } on Object catch (error) {
       problem = 'The machine could not say whether it starts work this way: ${saidShown('$error')}';
     }
@@ -186,6 +190,159 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     checkoutName = '';
     _checkoutNamed = false;
     wayProblem = null;
+    goneCheckout = null;
+    _refusal = null;
+  }
+
+  /// The checkout Porelo made for the work or the job opened here, by its name, where the machine no longer has it;
+  /// null otherwise.
+  String? goneCheckout;
+
+  /// Whether the machine has [name] as a checkout Porelo made: a repository of the same name is not it.
+  static bool _hasTheCheckout(Project project, String name) =>
+      project.repositoryStates.any((each) => each.name == name && each.keptHere == true);
+
+  /// What a new checkout would be put together from in place of the one that is gone; null where the work's record
+  /// does not name every repository.
+  List<ChosenSource>? get madeAnewFrom {
+    final where = project;
+    final sources = (continuing ?? restarting)?.sources;
+    if (goneCheckout == null || where == null || sources == null) return null;
+    // Without a branch: the record names the one the work went to, not the one it began on.
+    return _chosenFrom(where, [for (final each in sources) (each.address, null, each.directory)]);
+  }
+
+  /// Whether this goes on with work of a checkout that is gone: it starts in no other repository instead.
+  bool get belongsToTheGoneCheckout => goneCheckout != null && (continuing != null || restarting != null);
+
+  /// Goes on as new work in a new checkout of the same repositories, whose branches, folder and name are asked anew.
+  Future<void> makeItAnew() async {
+    final where = project;
+    final again = madeAnewFrom;
+    if (where == null || again == null) return;
+    givenByThePerson = true;
+    final gone = goneCheckout;
+    _forgetTheWay();
+    goneCheckout = gone;
+    way = _wayIn(where);
+    sources = again;
+    repository = null;
+    continuing = null;
+    restarting = null;
+    // The work before keeps its name: this is another.
+    name = '';
+    _named = false;
+    _theRepositoriesChanged();
+    await _askAboutTheWay();
+  }
+
+  static StartWay _wayIn(Project project) => project.name == defaultProject ? StartWay.myForges : StartWay.theProjects;
+
+  /// [sources] as a start in [project] names them, by address in Default and by the repository's name elsewhere; null
+  /// unless all can be.
+  static List<ChosenSource>? _chosenFrom(Project project, List<(String?, String?, String)> sources) {
+    final chosen = <ChosenSource>[];
+    for (final (address, branch, directory) in sources) {
+      if (address == null || address.isEmpty || directory.isEmpty) return null;
+      final named = _wayIn(project) == StartWay.myForges
+          ? address
+          : project.repositoryStates.where((each) => sameAddress(each.upstream, address)).firstOrNull?.name;
+      if (named == null) return null;
+      final own = ChosenSource(named).takes == directory;
+      chosen.add(ChosenSource(named, branch: branch, directory: own ? null : directory));
+    }
+    return chosen.isEmpty ? null : List<ChosenSource>.unmodifiable(chosen);
+  }
+
+  _Refusal? _refusal;
+
+  SourceCheck? _refusedOnStarting(ChosenSource source) => switch (_refusal) {
+    _Refusal(error: SourcesRefused(:final checks), :final choices) when choices._sources.contains(source) =>
+      checks.where((each) => !each.ready && each.directory == source.takes).firstOrNull,
+    _ => null,
+  };
+
+  /// What the machine said of the repository chosen [at] this place: what it refused while it started the work, until
+  /// that repository is changed, else its answer to whether work can start.
+  SourceCheck? checkOf(int at) => _refusedOnStarting(sources[at]) ?? sourceChecks.elementAtOrNull(at);
+
+  /// Why the machine refused exactly these choices when it started the work, or null where it did not. **An answer that
+  /// work can start does not take it back**: the machine finds it only once it fetches.
+  String? get refusedOnStarting {
+    final refusal = _refusal;
+    if (refusal == null) return null;
+    final choices = refusal.choices;
+    switch (refusal.error) {
+      case CheckoutRefused(:final reason, :final detail) when choices._newCheckout != null:
+        return inANewCheckout && newCheckout == choices._newCheckout
+            ? 'The new checkout could not be made: ${checkoutRefusedWords(reason, saidShown(detail))}'
+            : null;
+      case SourcesRefused(:final checks) when inANewCheckout:
+        if (sources.any((each) => _refusedOnStarting(each) != null)) {
+          return 'A repository could not take part when the work was started; its row says why.';
+        }
+        final onARow = checks.any(
+          (check) => !check.ready && choices._sources.any((each) => each.takes == check.directory),
+        );
+        return !onARow && listEquals(sources, choices._sources)
+            ? startRefusalWords(refusal.error, machine: 'the machine')
+            : null;
+      default:
+        return !inANewCheckout && choices._newCheckout == null && repository == choices._repository
+            ? startRefusalWords(refusal.error, machine: 'the machine')
+            : null;
+    }
+  }
+
+  /// Lets the same choices be started once more, after what was refused was put right elsewhere.
+  void tryAgainAsItIs() {
+    _refusal = null;
+    readiness = null;
+    notifyListeners();
+    final machine = _machine;
+    if (machine != null) unawaited(_askWhetherItCanStart(machine));
+  }
+
+  /// Opens it again on [choices], which [refusal] refused once the form had closed, asking [backend] everything anew.
+  Future<void> openAgain(FleetBackend backend, Project project, StartChoices choices, Object refusal) async {
+    this.project = project;
+    openedForRepository = null;
+    _forgetTheWay();
+    _offerEvery();
+    checkout = choices._checkout;
+    way = choices._way;
+    sources = choices._sources;
+    checkoutFolder = choices._newCheckout?.folder;
+    checkoutName = choices._newCheckout?.name ?? '';
+    _checkoutNamed = checkoutName.isNotEmpty;
+    repository = choices._repository;
+    continuing = choices._continuing;
+    restarting = choices._restarting;
+    from = choices._from;
+    templateName = choices._templateName;
+    agent = choices._agent;
+    mode = choices._mode;
+    prompt = choices._prompt;
+    name = choices._name;
+    _named = name.isNotEmpty;
+    problem = null;
+    _forgetTheModel();
+    if (choices._modelChosen) {
+      model = choices._model;
+      _modelChosen = true;
+      _modelFor = choices._modelFor;
+      _modelCarried = choices._modelCarried;
+    }
+    _forgetReadiness();
+    _refusal = _Refusal(refusal, choices);
+    final reading = _reading(backend);
+    // An opening empties these two, which belong to this very start.
+    credentials = choices._credentials;
+    minutesText = choices._minutesText;
+    // All of it was given by the person before.
+    givenByThePerson = true;
+    notifyListeners();
+    await reading;
   }
 
   /// Puts [source] into the new checkout, or in the place of the one with its address; [typed] while a person still
@@ -768,10 +925,12 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// Why the choice of repository holds the start, or null when it does not.
   String? get repositoryProblem => inANewCheckout
-      ? _sourcesProblem ?? _refusedSources
+      ? _sourcesProblem ?? _refusedSources ?? refusedOnStarting
+      : goneCheckout != null && repository == null
+      ? 'The checkout ${saidShown(goneCheckout!)} is no longer on this machine.'
       : needsARepository && repository == null
       ? 'Choose which repository the work starts in.'
-      : null;
+      : refusedOnStarting;
 
   /// Why what is said of the task holds the start, or null when nothing does: first what is still to give, then what
   /// the machine answers.
@@ -1019,7 +1178,14 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     _offerEvery();
     // Where the job was named to start — unless the project no longer has that repository, when
     // it is chosen again rather than sent to be refused.
-    repository = project.workRepositories.contains(template.repository) ? _carried(template.repository) : null;
+    final anew = template.sources.isNotEmpty && !_hasTheCheckout(project, template.repository);
+    repository = !anew && project.workRepositories.contains(template.repository) ? _carried(template.repository) : null;
+    if (anew) {
+      goneCheckout = template.repository;
+      way = template.ofTheProject ? StartWay.theProjects : StartWay.myForges;
+      sources = template.sources;
+      checkoutName = suggestedCheckoutName(sources);
+    }
     continuing = null;
     restarting = null;
     from = template;
@@ -1032,7 +1198,9 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     _forgetTheModel();
     _forgetReadiness();
     notifyListeners();
-    await _reading(backend);
+    final reading = _reading(backend);
+    await _askAboutTheWay();
+    await reading;
   }
 
   /// Opens it on a project, and reads what agents the machine has.
@@ -1101,7 +1269,9 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     _forgetTheWay();
     _offerEvery();
     // Continued where it worked: the same repository, not a new choice; a checkout made for it is one of its own.
-    repository = _carried(task.checkoutMade?.repository ?? project.repositoryOf(task));
+    final made = task.checkoutMade?.repository;
+    if (made != null && !_hasTheCheckout(project, made)) goneCheckout = made;
+    repository = goneCheckout == null ? _carried(made ?? project.repositoryOf(task)) : null;
     continuing = restarting ? null : task;
     this.restarting = restarting ? task : null;
     from = null;
@@ -1163,7 +1333,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   void _takeRepository(String name) {
     // What the machine said late of one repository never joins several chosen since.
-    if (_notCarried.contains(name) || inANewCheckout) return;
+    if (_notCarried.contains(name) || inANewCheckout || belongsToTheGoneCheckout) return;
     repository = name;
     _suggestAName();
     readiness = null;
@@ -1204,17 +1374,48 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     // By name, the machine's choice too: a job kept is the agent seen here, not whichever is signed in later.
     final which = agentToRun;
     final how = mode;
-    // Kept without them it would start in one repository, or in none.
-    if (inANewCheckout) return null;
-    if (where == null || which == null || how == null || templateName.isEmpty) return null;
+    if (where == null || which == null || how == null || templateName.isEmpty || templateProblem != null) return null;
+    final kept = _keptSources ?? const <ChosenSource>[];
     return Template(
       name: templateName,
-      project: where.name,
+      // Where the work is: repositories of the person's own forges start in Default, whatever project was open.
+      project: startsIn!,
       agent: which,
       mode: how,
       prompt: takesAPrompt ? prompt.trim() : '',
-      repository: repository ?? '',
+      repository: inANewCheckout ? checkoutName : repository ?? '',
+      sources: kept,
+      ofTheProject: kept.isNotEmpty && (inANewCheckout ? way : _wayIn(where)) == StartWay.theProjects,
     );
+  }
+
+  /// Why these choices cannot be kept as a job, in words, or null where nothing of them is in the way.
+  String? get templateProblem {
+    if (!inANewCheckout) {
+      return _isAMadeCheckout && _keptSources == null
+          ? 'This checkout cannot be kept as a job: where each of its repositories comes from is not known or not '
+                'confirmed.'
+          : null;
+    }
+    if (sources.isEmpty || checkoutNameProblem != null) return 'Choose the repositories and the checkout’s name first.';
+    return way == StartWay.myForges && sources.any((each) => carriesASecret(each.address))
+        ? 'An address with a name or a password in it is not kept.'
+        : null;
+  }
+
+  Repository? get _repositoryChosen => project?.repositoryStates.where((each) => each.name == repository).firstOrNull;
+
+  bool get _isAMadeCheckout => _repositoryChosen?.keptHere == true && _repositoryChosen?.subtrees != null;
+
+  /// The repositories a job kept now holds, **all or none**: those chosen, or those of the made checkout it starts in.
+  List<ChosenSource>? get _keptSources {
+    if (inANewCheckout) return sources;
+    final subtrees = _repositoryChosen?.subtrees;
+    if (!_isAMadeCheckout || subtrees == null || !subtrees.every((each) => each.addressConfirmed)) return null;
+    final kept = _chosenFrom(project!, [for (final each in subtrees) (each.address, each.branch, each.directory)]);
+    return kept != null && _wayIn(project!) == StartWay.myForges && kept.any((each) => carriesASecret(each.address))
+        ? null
+        : kept;
   }
 
   /// Takes what was typed as the name, and asks the machine about it once nothing here objects.
@@ -1266,6 +1467,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       agent: agentToRun,
       signsIn: signIn.served == true,
       send: _labelled(_startOn(on)),
+      choices: StartChoices._(this),
     );
   }
 
@@ -1647,10 +1849,14 @@ class StartPress {
     required this.mode,
     required this.repository,
     required this.send,
+    required this.choices,
     this.agent,
     this.signsIn = false,
     this.sources = const <ChosenSource>[],
   });
+
+  /// Everything chosen, to open the form on it again.
+  final StartChoices choices;
 
   /// The repositories put together in a new checkout; empty for a start in one repository.
   final List<ChosenSource> sources;
@@ -1681,6 +1887,62 @@ class StartPress {
 
   /// Sends the `Start`, to [on].
   final Stream<StartEvent> Function() send;
+}
+
+/// What a form held when its start was pressed, kept while the start runs: the form itself closes with the press.
+class StartChoices {
+  StartChoices._(StartWork form)
+    : project = form.project!,
+      _checkout = form.checkout,
+      _way = form.way,
+      _sources = form.sources,
+      _newCheckout = form.newCheckout,
+      _repository = form.repository,
+      _continuing = form.continuing,
+      _restarting = form.restarting,
+      _from = form.from,
+      _templateName = form.templateName,
+      _agent = form.agent,
+      _mode = form.mode,
+      _prompt = form.prompt,
+      _minutesText = form.minutesText,
+      _name = form.name,
+      _model = form.model,
+      _modelChosen = form._modelChosen,
+      _modelCarried = form._modelCarried,
+      _modelFor = form._modelFor,
+      _credentials = form.credentials;
+
+  /// The project the form was opened in.
+  final Project project;
+
+  final CheckoutHere? _checkout;
+  final StartWay _way;
+  final List<ChosenSource> _sources;
+  final NewCheckout? _newCheckout;
+  final String? _repository;
+  final Task? _continuing;
+  final Task? _restarting;
+  final Template? _from;
+  final String _templateName;
+  final String? _agent;
+  final Mode? _mode;
+  final String _prompt;
+  final String _minutesText;
+  final String _name;
+  final String _model;
+  final bool _modelChosen;
+  final bool _modelCarried;
+  final String _modelFor;
+  final Map<String, String> _credentials;
+}
+
+/// What the machine refused of [choices] while it started them.
+class _Refusal {
+  const _Refusal(this.error, this.choices);
+
+  final Object error;
+  final StartChoices choices;
 }
 
 /// A checkout on this computer that work was asked to start from: the branch it is on, null where it is detached,

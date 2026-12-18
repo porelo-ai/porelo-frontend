@@ -35,6 +35,10 @@ class Subtree {
   /// The build source kept for it; null where none is kept.
   final SourceBuild? build;
 
+  /// Whether a start uses [address]: kept by the person, or of a checkout the machine made. Any other way to have
+  /// found it, one this build does not know included, only suggests it.
+  bool get addressConfirmed => address != null && const <String>{'kept', 'made'}.contains(addressFrom);
+
   /// Constructor taking every field.
   const Subtree({
     required this.directory,

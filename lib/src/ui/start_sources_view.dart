@@ -110,7 +110,7 @@ class StartSourcesPanel extends StatelessWidget {
                 starting: starting,
                 sources: sources,
                 source: source,
-                check: starting.sourceChecks.elementAtOrNull(at),
+                check: starting.checkOf(at),
                 machine: machine,
                 onStoreTheMissing: onStoreTheMissing,
               ),
@@ -701,7 +701,7 @@ List<String> sourcesSummary(StartWork starting, StartSources? sources, {required
       _inASentence(branchShown(source, sources?.defaultBranchOf(source.address, branchesOfSource(starting, source)))),
       'in ${saidShown(source.takes)}/',
     ].join(', '),
-    if (starting.sourceChecks.elementAtOrNull(at) case final check? when check.ready) ?sourceCheckWords(check),
+    if (starting.checkOf(at) case final check? when check.ready) ?sourceCheckWords(check),
   ],
   if (starting.checkoutName.isNotEmpty)
     'A new checkout ${saidShown(starting.checkoutName)} in '

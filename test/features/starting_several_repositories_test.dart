@@ -37,6 +37,10 @@ import './step/i_cannot_go_on.dart';
 import './step/nobody_can_check_the_push_to_the_repository.dart';
 import './step/i_call_the_new_checkout.dart';
 import './step/the_machine_cannot_start_several_repositories.dart';
+import './step/the_start_is_refused_as_the_repository_holds_a_submodule.dart';
+import './step/i_leave_without_starting.dart';
+import './step/the_job_is_already_named_on_the_checkout_of.dart';
+import './step/i_choose_the_command.dart';
 
 void main() {
   group('''Starting work on several repositories in a new checkout''', () {
@@ -182,6 +186,50 @@ void main() {
       await iPutIntoTheNewCheckout(tester, 'acme/shop');
       await iStartIt(tester);
       await theLaunchWasInWithTheCheckoutOf(tester, 'default', 'shop', 'acme/shop');
+    });
+    testWidgets(
+      '''a repository refused after the dialog closed opens the same choices again with the refusal on its row''',
+      (tester) async {
+        await bddSetUp(tester);
+        await iStartWorkInThisProject(tester);
+        await iGoBackToTheRepositories(tester);
+        await iLetTheRepositoriesComeFrom(tester, 'From my forges');
+        await iPutIntoTheNewCheckout(tester, 'fuinorg/utils4j');
+        await iPutIntoTheNewCheckout(tester, 'acme/shop');
+        await iStartIt(tester);
+        await theStartIsRefusedAsTheRepositoryHoldsASubmodule(tester, 'shop');
+        await theNewCheckoutIsCalled(tester, 'utils4j-shop');
+        await itSays(tester, 'submodule');
+        await itSays(tester, 'A repository could not take part when the work was started');
+        await iCannotGoOn(tester);
+        await iPress(tester, 'Try it again as it is');
+        await itDoesNotSay(tester, 'A repository could not take part when the work was started');
+      },
+    );
+    testWidgets('''a start refused that was left can be changed from its own page''', (tester) async {
+      await bddSetUp(tester);
+      await iStartWorkInThisProject(tester);
+      await iGoBackToTheRepositories(tester);
+      await iLetTheRepositoriesComeFrom(tester, 'From my forges');
+      await iPutIntoTheNewCheckout(tester, 'acme/shop');
+      await iStartIt(tester);
+      await theStartIsRefusedAsTheRepositoryHoldsASubmodule(tester, 'shop');
+      await iLeaveWithoutStarting(tester);
+      await iPress(tester, 'Change the repositories');
+      await theNewCheckoutIsCalled(tester, 'shop');
+      await iCannotGoOn(tester);
+    });
+    testWidgets('''a job on several repositories makes its checkout anew where the machine has it no longer''', (
+      tester,
+    ) async {
+      await bddSetUp(tester);
+      await theJobIsAlreadyNamedOnTheCheckoutOf(tester, 'nightly', 'utils4j-shop', 'fuinorg/utils4j, acme/shop@next');
+      await iSelectTheProject(tester, 'default');
+      await iChooseTheCommand(tester, 'Run nightly in default');
+      await itSays(tester, 'The checkout utils4j-shop is not on this machine.');
+      await theNewCheckoutIsCalled(tester, 'utils4j-shop');
+      await iStartIt(tester);
+      await theLaunchWasInWithTheCheckoutOf(tester, 'default', 'utils4j-shop', 'fuinorg/utils4j, acme/shop@next');
     });
   });
 }

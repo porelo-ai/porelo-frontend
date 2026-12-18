@@ -421,6 +421,14 @@ class _ShellState extends State<Shell> {
       toolMachine: () => _toolMachine,
       signInOn: (signIn, machine) => _startTerminals.signInOn(signIn, machine),
       openSession: (task, machine) => _openSession(task, on: machine),
+      startRefusedLate: (id) {
+        // Only where its operation is still what the person looks at: elsewhere its page offers the same.
+        final onScreen = switch (widget.services.shell.opened) {
+          OperationOpened(id: final shown) => shown == id,
+          _ => false,
+        };
+        if (onScreen && (ModalRoute.of(context)?.isCurrent ?? true)) _chooseAgain(id);
+      },
       onReady: (host) => _hostActions.hostReady(host, connect: _connectHost, say: _say),
       say: _say,
       openNeedsYou: _openNeedsYou,
@@ -1440,6 +1448,13 @@ class _ShellState extends State<Shell> {
         openStartAgents(context, starting: starting, onLogIn: onLogIn, onStoreTheMissing: onStoreTheMissing),
     open: () => mounted,
   );
+
+  /// Opens the choices again of the start an operation ran, which the machine refused once it fetched them.
+  void _chooseAgain(String operation) {
+    if (_wiring.starts.refusedStarts[operation] case final refused?) {
+      unawaited(_startForm.openAgain(refused.machine, refused.pressed, refused.refusal));
+    }
+  }
 
   /// Starts work in [project] from a machine's page: taken first if need be. Answers why it cannot start, or null.
   Future<String?> _startFromTheMachinePage(String host, String project) => _workActions.startFromTheMachinePage(
@@ -2722,6 +2737,7 @@ class _ShellState extends State<Shell> {
       focusNode: _openedFocus,
       runs: _wiring.starts.runs,
       signInsAfterAFailedStart: _wiring.starts.signInsAfterAFailedStart,
+      chooseAgain: (id) => _wiring.starts.refusedStarts.containsKey(id) ? () => _chooseAgain(id) : null,
       notWatchedYet: _notWatchedYet,
       storeOnTheHost: (machine, missing) => _startTerminals.storeOnTheHost(machine, missing),
       restoreTheMirror: _restoreTheMirror,

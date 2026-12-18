@@ -125,3 +125,40 @@ Feature: Starting work on several repositories in a new checkout
         When I put {'acme/shop'} into the new checkout
         And I start it
         Then the launch was in {'default'} with the checkout {'shop'} of {'acme/shop'}
+
+    # Harm: everything chosen is lost where the machine finds a submodule only after fetching.
+    Scenario: a repository refused after the dialog closed opens the same choices again with the refusal on its row
+        When I start work in this project
+        And I go back to the repositories
+        And I let the repositories come from {'From my forges'}
+        And I put {'fuinorg/utils4j'} into the new checkout
+        And I put {'acme/shop'} into the new checkout
+        And I start it
+        And the start is refused as the repository {'shop'} holds a submodule
+        Then the new checkout is called {'utils4j-shop'}
+        And it says {'submodule'}
+        And it says {'A repository could not take part when the work was started'}
+        And I cannot go on
+        When I press {'Try it again as it is'}
+        Then it does not say {'A repository could not take part when the work was started'}
+
+    Scenario: a start refused that was left can be changed from its own page
+        When I start work in this project
+        And I go back to the repositories
+        And I let the repositories come from {'From my forges'}
+        And I put {'acme/shop'} into the new checkout
+        And I start it
+        And the start is refused as the repository {'shop'} holds a submodule
+        And I leave without starting
+        And I press {'Change the repositories'}
+        Then the new checkout is called {'shop'}
+        And I cannot go on
+
+    Scenario: a job on several repositories makes its checkout anew where the machine has it no longer
+        Given the job {'nightly'} is already named on the checkout {'utils4j-shop'} of {'fuinorg/utils4j, acme/shop@next'}
+        When I select the project {'default'}
+        And I choose the command {'Run nightly in default'}
+        Then it says {'The checkout utils4j-shop is not on this machine.'}
+        And the new checkout is called {'utils4j-shop'}
+        When I start it
+        Then the launch was in {'default'} with the checkout {'utils4j-shop'} of {'fuinorg/utils4j, acme/shop@next'}

@@ -290,7 +290,7 @@ class ProjectPage extends StatelessWidget {
               onShown: services.shell.shown,
               unavailable: watched && job.startable
                   ? waitWhyNot ?? notAnswering(services.machines.watching(machine))
-                  : 'This job cannot start here.',
+                  : 'This job cannot start here${job.whyNot == null ? '' : ': ${job.whyNot}'}.',
               onPressed: () {
                 ports.openPageProject(machine, project.name);
                 unawaited(ports.startFromTemplate(job));

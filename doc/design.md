@@ -539,6 +539,12 @@ The wizard asks one question per page, and a page opens only once the one before
   `CanStart` is started on without it.
 - *Repositories* chooses the way (`StartSourcesPanel`): one repository, *From my forges* or *The project's*, the last
   only where the project has several here. Work continued or restarted keeps its checkout and has no such choice.
+- A job (`Template`) on several repositories keeps them all with their branches and the name of their checkout, never
+  a folder. It starts in that checkout, and where the machine has it no longer, in a new one; repositories stored in a
+  form this cannot read make the job not startable and are kept as they were.
+- A start refused once the machine fetched its repositories (`SourcesRefused`, `CheckoutRefused`) opens the form again
+  on the same choices (`StartWork.openAgain`). The refusal holds until what it names is changed or tried again, since
+  an answer that work can start does not know of it.
 - A list the machine reads (`SearchedRows`) has one question out at a time: what is typed meanwhile is asked next from
   the same reading, and a page that failed keeps the rows and says how many are still missing.
 - A start goes one way alone (`StartWay`): one repository, or several put together in a new checkout. Every change of

@@ -26,6 +26,18 @@ String? addressShown(String address) {
   return cleaned == null ? null : lineShownWithin(cleaned, mostSaidCharacters);
 }
 
+/// Whether [address] carries more than where it leads, or cannot be read, so that it is never written down: a user name
+/// over https, a password, a query or a fragment. The user of an ssh address is part of where it leads.
+bool carriesASecret(String address) {
+  final said = address.trim();
+  if (addressShown(said) == null || said.contains(_dropped)) return true;
+  final at = said.indexOf('://');
+  final where = at < 0 ? said : said.substring(at + 3).split('/').first;
+  final sign = where.lastIndexOf('@');
+  if (sign < 0) return false;
+  return where.substring(0, sign).contains(':') || at >= 0 && !said.substring(0, at).toLowerCase().endsWith('ssh');
+}
+
 /// [text] with every address in it cleaned as [addressShown] does, one it cannot read replaced by [addressNotShown].
 String withoutAddressSecrets(String text) => text.replaceAllMapped(_word, (match) => _wordShown(match[0]!));
 

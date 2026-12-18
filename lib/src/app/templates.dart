@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
 import 'settings.dart';
+import 'shown_address.dart';
 
 /// One recurring job, named.
 ///
@@ -23,7 +24,20 @@ class Template {
     required this.mode,
     required this.prompt,
     this.repository = '',
-  });
+    this.sources = const <ChosenSource>[],
+    this.ofTheProject = false,
+  }) : _unread = null;
+
+  const Template._unread({
+    required this.name,
+    required this.project,
+    required this.agent,
+    required this.mode,
+    required this.prompt,
+    required this.repository,
+    required this._unread,
+  }) : sources = const <ChosenSource>[],
+       ofTheProject = false;
 
   /// What somebody calls this job.
   final String name;
@@ -44,18 +58,74 @@ class Template {
   /// repositories existed, or on a machine that names none.
   final String repository;
 
+  /// The repositories its checkout [repository] was put together from, each with its branch; empty for a job in one
+  /// repository. **No folder is kept**: it is one machine's, and the job may run on another.
+  final List<ChosenSource> sources;
+
+  /// Whether [sources] are named as the project's repositories rather than by their addresses.
+  final bool ofTheProject;
+
+  /// What was stored of the repositories where this cannot read it, kept as it was; null where it can.
+  final Map<String, Object?>? _unread;
+
   /// Reads one from what was stored.
   ///
   /// Tolerant in the same way a reply is: a template stored by a later build with fields this one
   /// does not know renders rather than throwing, and one missing a field reads as empty.
-  factory Template.fromStored(Map<String, Object?> stored) => Template(
-    name: _text(stored['name']),
-    project: _text(stored['project']),
-    agent: _text(stored['agent']),
-    mode: Mode(_text(stored['mode'])),
-    prompt: _text(stored['prompt']),
-    repository: _text(stored['repository']),
-  );
+  ///
+  /// **Its repositories are read whole or not at all**: a job with one missing would work on less than was kept.
+  factory Template.fromStored(Map<String, Object?> stored) {
+    final name = _text(stored['name']);
+    final project = _text(stored['project']);
+    final agent = _text(stored['agent']);
+    final mode = Mode(_text(stored['mode']));
+    final prompt = _text(stored['prompt']);
+    final repository = _text(stored['repository']);
+    if (!stored.containsKey('sources')) {
+      return Template(name: name, project: project, agent: agent, mode: mode, prompt: prompt, repository: repository);
+    }
+    final from = stored['sourcesFrom'];
+    final sources = _sourcesOf(stored['sources'], ofTheProject: from == _fromTheProject);
+    if (sources == null || repository.isEmpty || from != _fromTheProject && from != _fromForges) {
+      return Template._unread(
+        name: name,
+        project: project,
+        agent: agent,
+        mode: mode,
+        prompt: prompt,
+        repository: repository,
+        unread: <String, Object?>{'sources': stored['sources'], 'sourcesFrom': ?from},
+      );
+    }
+    return Template(
+      name: name,
+      project: project,
+      agent: agent,
+      mode: mode,
+      prompt: prompt,
+      repository: repository,
+      sources: sources,
+      ofTheProject: from == _fromTheProject,
+    );
+  }
+
+  static const _fromTheProject = 'project';
+  static const _fromForges = 'forges';
+
+  static List<ChosenSource>? _sourcesOf(Object? stored, {required bool ofTheProject}) {
+    if (stored is! List || stored.isEmpty) return null;
+    final read = <ChosenSource>[];
+    for (final each in stored) {
+      if (each is! Map) return null;
+      final address = each['address'];
+      final branch = each['branch'];
+      final directory = each['directory'];
+      if (address is! String || address.isEmpty || !ofTheProject && carriesASecret(address)) return null;
+      if (branch is! String? || directory is! String? || branch == '' || directory == '') return null;
+      read.add(ChosenSource(address, branch: branch, directory: directory));
+    }
+    return List<ChosenSource>.unmodifiable(read);
+  }
 
   /// How it is written down.
   Map<String, Object?> get stored => <String, Object?>{
@@ -65,18 +135,30 @@ class Template {
     'mode': mode.name,
     'prompt': prompt,
     if (repository.isNotEmpty) 'repository': repository,
+    if (sources.isNotEmpty) ...<String, Object?>{
+      'sources': <Map<String, Object?>>[for (final each in sources) each.toWire()],
+      'sourcesFrom': ofTheProject ? _fromTheProject : _fromForges,
+    },
+    ...?_unread,
   };
 
   /// Whether this template could start anything at all.
   ///
   /// An unattended job with no prompt would start something and give it nothing to do, which is
   /// the one combination the start dialog already refuses.
-  bool get startable =>
-      name.isNotEmpty &&
-      project.isNotEmpty &&
-      agent.isNotEmpty &&
-      mode.recognized &&
-      (mode != Mode.unattended || prompt.trim().isNotEmpty);
+  bool get startable => whyNot == null;
+
+  /// Why it could start nothing, in words, or null where it can.
+  String? get whyNot {
+    if (_unread != null) return 'what was kept of its repositories cannot be read; keep the job again';
+    return name.isNotEmpty &&
+            project.isNotEmpty &&
+            agent.isNotEmpty &&
+            mode.recognized &&
+            (mode != Mode.unattended || prompt.trim().isNotEmpty)
+        ? null
+        : 'this job is missing something it needs to run';
+  }
 
   static String _text(Object? value) => value is String ? value : '';
 }

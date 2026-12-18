@@ -133,11 +133,15 @@ class OperationOutputView extends StatefulWidget {
     this.run,
     this.restart,
     this.signIn,
+    this.chooseAgain,
     super.key,
   });
 
   /// The sign-in offered where a start failed while its agent read not signed in, or null.
   final Widget? signIn;
+
+  /// Opens the choices of a start again whose repositories the machine refused, or null where it refused none.
+  final VoidCallback? chooseAgain;
 
   /// The unattended task this operation started, when it is a task start.
   final UnattendedRun? run;
@@ -303,6 +307,18 @@ class _OperationOutputViewState extends State<OperationOutputView> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.normal),
             child: signIn,
+          ),
+        if (widget.chooseAgain case final chooseAgain?)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.normal),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton(
+                key: const Key('operation-choose-again'),
+                onPressed: chooseAgain,
+                child: const Text('Change the repositories'),
+              ),
+            ),
           ),
         if (operation.readProblem case final problem?)
           Padding(

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../app/start_sources.dart';
+import '../app/shown_address.dart' show saidShown;
 import '../app/start_work.dart';
 import '../app/templates.dart';
 import 'choice_field.dart';
@@ -158,7 +159,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
   /// Whether the first step has something to choose.
   bool get _choosesARepository {
     final starting = widget.starting;
-    if (_mayTakeSeveral) return true;
+    if (_mayTakeSeveral || starting.goneCheckout != null || starting.refusedOnStarting != null) return true;
     return starting.needsARepository && (_goesOnIn == null || starting.repository != _goesOnIn);
   }
 
@@ -170,7 +171,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     super.initState();
     final starting = widget.starting;
     _goesOnIn = starting.continuing == null ? null : starting.repository;
-    _opensOn = starting.inANewCheckout
+    _opensOn = starting.inANewCheckout || starting.goneCheckout != null || starting.refusedOnStarting != null
         ? 0
         : starting.repositoryProblem == null || starting.offeredRepositories.length == 1
         ? 1
@@ -351,6 +352,8 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         ..._projectRow(context),
+        if (starting.goneCheckout case final gone?) _GoneCheckout(starting: starting, gone: gone),
+        if (starting.refusedOnStarting case final refused?) _RefusedOnStarting(starting: starting, words: refused),
         if (_mayTakeSeveral)
           StartSourcesPanel(
             starting: starting,
@@ -361,7 +364,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             onStoreTheMissing: widget.onStoreTheMissing,
             oneRepository: _oneRepository(context),
           )
-        else
+        else if (!starting.belongsToTheGoneCheckout)
           _oneRepository(context),
       ],
     );
@@ -906,6 +909,75 @@ class _WhichMode extends StatelessWidget {
   );
 }
 
+/// Says that the checkout the work or the job had is gone, and offers to make it anew.
+class _GoneCheckout extends StatelessWidget {
+  const _GoneCheckout({required this.starting, required this.gone});
+
+  final StartWork starting;
+  final String gone;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = saidShown(gone);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Space.normal),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            starting.inANewCheckout
+                ? 'The checkout $name is not on this machine. It is made anew from the repositories below: look at '
+                      'their branches, and at the folder and the name of the new one.'
+                : starting.madeAnewFrom == null
+                ? 'The checkout $name is no longer on this machine, and the record of the work does not name every '
+                      'repository it was made of. Start new work to choose them.'
+                : 'The checkout $name is no longer on this machine. It can be made anew from the same repositories, as '
+                      'new work under a name of its own.',
+            key: const Key('start-checkout-gone'),
+          ),
+          if (starting.madeAnewFrom != null) ...<Widget>[
+            const SizedBox(height: Space.small),
+            OutlinedButton(
+              key: const Key('start-make-anew'),
+              onPressed: () => unawaited(starting.makeItAnew()),
+              child: const Text('Make the checkout anew'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Says what the machine refused once it had begun the start, and lets the same choices be tried once more.
+class _RefusedOnStarting extends StatelessWidget {
+  const _RefusedOnStarting({required this.starting, required this.words});
+
+  final StartWork starting;
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: Space.normal),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          words,
+          key: const Key('start-refused-late'),
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+        const SizedBox(height: Space.small),
+        OutlinedButton(
+          key: const Key('start-try-again'),
+          onPressed: starting.tryAgainAsItIs,
+          child: const Text('Try it again as it is'),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Keeping what is on screen as a recurring job.
 ///
 /// Deliberately at the bottom and deliberately small: a template is worth naming after the choices
@@ -945,12 +1017,14 @@ class _KeepAsTemplateState extends State<_KeepAsTemplate> {
             // asked — there is no scheduler, and a job kept here starts when somebody starts
             // it. Both facts a person would otherwise assume wrongly are said in the helper.
             labelText: 'Save these choices as a job, under a name',
-            errorText: widget.starting.inANewCheckout ? 'A start on several repositories is not kept as a job.' : null,
+            errorText: widget.starting.templateName.isEmpty ? null : widget.starting.templateProblem,
+            errorMaxLines: 3,
             hintText: 'nightly-tests',
             border: const OutlineInputBorder(),
             helperText:
-                'For starting the same again with one click: it keeps the repository, '
-                'the agent, the mode and the prompt — nothing else. It stays with you rather '
+                'For starting the same again with one click: it keeps the repository, or the '
+                'several with their branches, the agent, the mode and the prompt — nothing else. '
+                'It is a job of the project ${widget.starting.startsIn ?? ''} and stays with you rather '
                 'than with the project, and nothing starts it but you. Not the name of this run.',
           ),
           onChanged: (typed) {

@@ -283,9 +283,7 @@ List<Command> commandsFor({
         group: 'Work',
         home: Home.templateTile,
         run: () => startFromTemplate(job),
-        unavailable: !job.startable
-            ? 'this job is missing something it needs to run'
-            : selectedProjectWaits ?? StartWork.whyNot(selectedProject?.project),
+        unavailable: job.whyNot ?? selectedProjectWaits ?? StartWork.whyNot(selectedProject?.project),
       ),
     Command(
       id: 'detail.open',

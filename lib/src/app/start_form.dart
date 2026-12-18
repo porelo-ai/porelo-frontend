@@ -222,10 +222,11 @@ class StartForm {
     await offerToStart(onChangeProject: onChangeProject);
   }
 
-  /// The other machines where work of the project called [name] runs, as each last said.
-  List<String> runningElsewhere(String name) => <String>[
+  /// The machines other than [than], the one acted on unless another is named, where work of the project called [name]
+  /// runs, as each last said.
+  List<String> runningElsewhere(String name, {Machine? than}) => <String>[
     for (final machine in machines.all)
-      if (machine != machines.current &&
+      if (machine != (than ?? machines.current) &&
           (machines.watching(machine)?.tasks.any((task) => task.runningWork && task.project == name) ?? false))
         machine.name,
   ];
@@ -251,6 +252,22 @@ class StartForm {
     final project = (task == null ? null : projectOf(task)) ?? fleet.selectedProject?.project;
     if (task == null || project == null) return;
     unawaited(starting.continueFrom(fleet.backend, project, task));
+    await offerToStart();
+  }
+
+  /// Opens the form again on the choices of a start the machine refused once it fetched them, on the machine that
+  /// refused it; does nothing while another start is being chosen, or where that machine is not watched now.
+  Future<void> openAgain(Machine machine, StartPress pressed, Object refusal) async {
+    if (!open() || starting.project != null || !machines.all.contains(machine)) return;
+    final fleet = machines.watching(machine);
+    if (fleet == null) return notWatchedYet(machine);
+    final choices = pressed.choices;
+    final project = _listed(choices.project.name, on: fleet) ?? choices.project;
+    if (waitWhyNot(machine, project.name) case final waits?) return fleet.say(waits);
+    starting.publishedHostKeys = publishedHostKeys;
+    starting.runningElsewhere = runningElsewhere(project.name, than: machine);
+    unawaited(starting.openAgain(fleet.backend, project, choices, refusal));
+    unawaited(terminals.offerWhatTheHostHas(project.name));
     await offerToStart();
   }
 

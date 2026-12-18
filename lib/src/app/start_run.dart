@@ -29,6 +29,7 @@ class StartRun {
     required this.notWatchedYet,
     required this.showNewTerminal,
     required this.openSession,
+    required this.refusedLate,
     required this.changed,
     required this.open,
   });
@@ -59,6 +60,13 @@ class StartRun {
 
   /// Opens a session on [Task], on [Machine].
   final void Function(Task task, Machine machine) openSession;
+
+  /// Told once a start failed for what is said in [refusedStarts], so that its form can open again.
+  final void Function(String operation) refusedLate;
+
+  /// The starts the machine refused for their repositories or their checkout once it fetched them, by operation, with
+  /// the machine, what was pressed and the refusal: their choices are still there to be changed.
+  final refusedStarts = <String, ({Machine machine, StartPress pressed, Object refusal})>{};
 
   /// Redraws what shows a sign-in offered after a failed start.
   final VoidCallback changed;
@@ -100,7 +108,19 @@ class StartRun {
       for (final task in fleet.tasks)
         if (task.project == project && task.running) task.name,
     };
-    final operation = operations.run(title: pressed.title, machine: machine.name, output: pressed.send());
+    late final Operation operation;
+    operation = operations.run(
+      title: pressed.title,
+      machine: machine.name,
+      output: pressed.send().handleError((Object error, StackTrace stack) {
+        refusedStarts[operation.id] = (machine: machine, pressed: pressed, refusal: error);
+        // After the operation itself ended with it.
+        Timer.run(() {
+          if (open()) refusedLate(operation.id);
+        });
+        Error.throwWithStackTrace(error, stack);
+      }, test: (error) => error is SourcesRefused || error is CheckoutRefused),
+    );
     if (pressed.mode == Mode.unattended) {
       runs[operation.id] = UnattendedRun(
         machine: machine,

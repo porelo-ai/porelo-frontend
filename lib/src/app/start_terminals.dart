@@ -281,7 +281,8 @@ class StartTerminals {
       [?words, ?notCarriedWords].isEmpty ? null : [?words, ?notCarriedWords].join(' '),
     );
     if (notCarried.isNotEmpty) offerOnly(starting.project!.workRepositories.toSet(), null);
-    final host = machines.current.hostCard?.name;
+    // Of the machine the form was opened on, whichever is looked at meanwhile.
+    final host = (starting.openedOn == null ? machines.current : startMachine)?.hostCard?.name;
     final connections = hostConnections();
     if (host == null || connections == null || project == defaultProject) return;
     // The form's own machine, which the question is about, whichever is chosen meanwhile.

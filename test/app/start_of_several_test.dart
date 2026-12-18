@@ -205,7 +205,16 @@ void main() {
       'prompt': 'more',
       'checkoutMade': {'path': '/srv/made/api-web', 'project': 'checkout', 'repository': 'api-web'},
     });
-    await starting.continueFrom(machine, machine.theProjectsItHas.first, task);
+    final listed = Project.from(const <String, dynamic>{
+      'name': 'checkout',
+      'securityClass': 'standard',
+      'mirror': '/srv/mirror',
+      'repositories': [
+        {'name': 'checkout'},
+        {'name': 'api-web', 'keptHere': true},
+      ],
+    });
+    await starting.continueFrom(machine, listed, task);
     expect(starting.repository, 'api-web');
     expect(starting.newCheckout, isNull);
   });
@@ -289,15 +298,11 @@ void main() {
     expect(starting.newCheckout, isNull);
   });
 
-  // Harm: a job kept from these choices starts in one repository, or in none.
-  test('a start of several repositories is not kept as a job that would lose them', () async {
+  test('going back to one repository asks the machine again about that one', () async {
     await choose(StartWay.myForges, const [_utils]);
-    starting.callTheTemplate('mine');
-    expect(starting.asTemplate, isNull);
     await starting.chooseWay(StartWay.oneRepository);
     await pumpEventQueue();
-    expect(starting.asTemplate, isNotNull);
-    expect(starting.ready, isTrue, reason: 'the machine was asked again about the one repository');
+    expect(starting.ready, isTrue, reason: '${starting.repositoryProblem} ${starting.taskProblem}');
   });
 
   test('what Start refuses of the repositories is said for each that holds it', () {
