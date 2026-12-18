@@ -6,7 +6,9 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_host/porelo_host.dart' show PlannedStep;
 
-import 'connections.dart' show onTheMachine;
+import '../client/models/wire.dart';
+import '../wire/limit_factors.dart';
+import 'connections.dart' show onTheMachine, quoteForAShell;
 import 'installation_commands.dart';
 import 'machines.dart';
 import 'wsl.dart';
@@ -32,8 +34,9 @@ sealed class EntryLine {
       // A run's name goes back to the machine as an argument of `follow`: one plain word, or no run at all.
       'run' => RegExp(r'^[A-Za-z0-9._-]{1,64}$').hasMatch(text('run')) ? RunLine(text('run')) : null,
       'plan' => switch (PlannedStep.readMany(decoded['steps'])) {
-        final steps? => PlanLine(steps),
-        null => null,
+        // A step that does not say whether it sets the machine up makes no plan a person can judge.
+        final steps? when steps.every((step) => step.part != null) => PlanLine(steps),
+        _ => null,
       },
       'started' || 'ok' || 'changed' || 'skipped' || 'failed' => StepLine(
         task: text('task'),
@@ -46,6 +49,12 @@ sealed class EntryLine {
         for (final each in decoded['holders'] is List ? decoded['holders']! as List : const <Object?>[])
           if (each is Map<String, dynamic>) FeatureHolder.from(each),
       ]),
+      'unneeded' => UnneededLine(
+        packages: wireStrings(decoded, 'packages'),
+        groups: wireStrings(decoded, 'groups'),
+        people: wireStrings(decoded, 'people'),
+        msg: text('msg'),
+      ),
       'unchecked' => UncheckedLine(text('feature'), text('msg')),
       'refused' => RefusedLine(text('msg')),
       'end' => decoded['exit'] is int ? EndLine(decoded['exit']! as int) : null,
@@ -72,6 +81,24 @@ final class PlanLine extends EntryLine {
 
   /// Each described step with its words and usual seconds.
   final List<PlannedStep> steps;
+}
+
+/// What no feature would need after a removal, beside its plan: the set-up Porelo added.
+final class UnneededLine extends EntryLine {
+  /// The line naming each part.
+  const UnneededLine({required this.packages, required this.groups, required this.people, required this.msg});
+
+  /// The packages Porelo added that nothing else needs.
+  final List<String> packages;
+
+  /// The groups Porelo made.
+  final List<String> groups;
+
+  /// The logins Porelo put into them.
+  final List<String> people;
+
+  /// The entry's own sentence.
+  final String msg;
 }
 
 /// A task's start or end.
@@ -177,6 +204,22 @@ class EntryWay {
   /// The account's own command listing [action]'s steps; it runs nothing.
   List<String>? plan(InstallationAction action) => _asTheAccount([installationEntry, 'plan', ...action.arguments]);
 
+  /// The account's own command that says its login and uid on one marked line, so no word of a profile is taken for
+  /// them; over ssh it never prompts.
+  List<String>? account() {
+    const script = r'echo "porelo-account $(id -un) $(id -u)"';
+    if (_kind != _Kind.host) return _asTheAccount(const ['sh', '-c', script]);
+    if (machine.host.startsWith('-')) return null;
+    return [
+      openSsh('ssh'),
+      ...machine.loginSshOptions,
+      '-o',
+      'BatchMode=yes',
+      machine.host,
+      'sh -c ${quoteForAShell(script)}',
+    ];
+  }
+
   /// The account's own command following [run] from its first line to its end.
   List<String>? follow(String run) => _asTheAccount([installationEntry, 'follow', run]);
 
@@ -210,6 +253,9 @@ enum InstallationRunPhase {
 
   /// Its plan is being read.
   planning,
+
+  /// Its plan came with a set-up nothing needs afterwards, waiting for the person's answer whether it goes too.
+  asking,
 
   /// Its plan is shown, waiting for the person's yes.
   planned,
@@ -261,6 +307,18 @@ class InstallationRun extends ChangeNotifier {
   /// The steps its plan lists.
   List<PlannedStep> planned = const [];
 
+  /// What nothing needs after the planned removal, while the person is asked about it.
+  UnneededLine? unneeded;
+
+  /// The machine's own login, once it was read for an install.
+  String? person;
+
+  /// The installation's kind the change was asked on, which a set-up question needs.
+  InstallationKind? _kind;
+
+  /// Whether the plan sets the machine up, or takes its set-up out.
+  bool get touchesSetup => planned.any((step) => step.part == 'setup');
+
   /// The run followed, once started.
   String? run;
 
@@ -285,9 +343,91 @@ class InstallationRun extends ChangeNotifier {
   /// Whether a step is going on that the person waits for.
   bool get busy => phase == InstallationRunPhase.planning || phase == InstallationRunPhase.running;
 
-  /// Reads [asked]'s plan; nothing runs.
-  Future<void> plan(InstallationAction asked) async {
-    if (_disposed || busy) return;
+  /// Reads [asked]'s plan on an installation of [kind]; nothing runs. An install names the machine's own login, but on
+  /// a host, which refuses one.
+  ///
+  /// Nothing is replaced: a change being read, asked about or planned is left with [drop] first.
+  Future<void> plan(InstallationAction asked, {required InstallationKind kind}) async {
+    if (_disposed || busy || phase == InstallationRunPhase.asking || phase == InstallationRunPhase.planned) return;
+    _kind = kind;
+    if (asked is InstallFeature && kind != InstallationKind.host) {
+      final account = way.account();
+      _reset(asked);
+      if (account == null) return _broken('Nothing here reaches the installation of ${way.machine.name}.');
+      _set(InstallationRunPhase.planning);
+      final login = await _readPerson(account);
+      if (login == null) return;
+      person = login;
+      return _plan(InstallFeature(asked.feature, person: login));
+    }
+    await _plan(asked);
+  }
+
+  /// Answers whether the set-up nothing needs any more goes too: its plan is read anew with it, or stays as it is.
+  Future<void> answer({required bool setupToo}) async {
+    final asked = action;
+    if (phase != InstallationRunPhase.asking || asked is! RemoveFeature) return;
+    if (setupToo) {
+      return _plan(RemoveFeature(asked.feature, unsafeConfirmed: asked.unsafeConfirmed, withSetup: true));
+    }
+    unneeded = null;
+    _set(InstallationRunPhase.planned);
+  }
+
+  /// The login [command] reads on the machine, or null after saying why it cannot be the person's.
+  Future<String?> _readPerson(List<String> command) async {
+    final name = way.machine.name;
+    final out = StringBuffer();
+    final errors = StringBuffer();
+    var code = -1;
+    try {
+      final process = await _start(command);
+      if (_disposed) {
+        process.kill();
+        return null;
+      }
+      _process = process;
+      const decoder = Utf8Decoder(allowMalformed: true);
+      final read = Future.wait([
+        process.stdout.transform(decoder).forEach(out.write),
+        process.stderr.transform(decoder).forEach(errors.write),
+      ]).then((_) {}, onError: (Object _) {});
+      unawaited(process.stdin.close().then((_) {}, onError: (Object _) {}));
+      code = await process.exitCode.timeout(
+        machineWait(const Duration(seconds: 20), machine: name),
+        onTimeout: () {
+          process.kill(ProcessSignal.sigkill);
+          errors.write('It gave no answer in time.');
+          return -1;
+        },
+      );
+      // A child such as ssh's master can hold the pipes open long after the program ended.
+      await read.timeout(const Duration(seconds: 2), onTimeout: () {});
+    } on ProcessException catch (ex) {
+      errors.write(ex.message);
+    } finally {
+      _process = null;
+    }
+    if (_disposed) return null;
+    final said = RegExp(r'^porelo-account (\S+) (\d{1,10})\r?$', multiLine: true).firstMatch('$out');
+    if (code != 0 || said == null) {
+      final why = '$errors'.trim();
+      _broken('Which login works on $name could not be read.${why.isEmpty ? '' : ' ${_lastLines(why)}'}');
+      return null;
+    }
+    final login = said[1]!;
+    final uid = int.parse(said[2]!);
+    if (uid < 1000 || plainLogin(login) == null) {
+      problem =
+          'The login on $name is $login, with uid $uid. An installation is made for a person\'s own login, with a '
+          'plain name and a uid of 1000 or more, so nothing was asked of it.';
+      _set(InstallationRunPhase.refused);
+      return null;
+    }
+    return login;
+  }
+
+  Future<void> _plan(InstallationAction asked) async {
     final command = way.plan(asked);
     _reset(asked);
     if (command == null) return _broken('Nothing here reaches the installation of ${way.machine.name}.');
@@ -300,6 +440,10 @@ class InstallationRun extends ChangeNotifier {
           case PlanLine():
             planned = line.steps;
             read = true;
+          case UnneededLine():
+            unneeded = line;
+          case NoteLine():
+            notes.add(line.msg);
           // The entry refuses a plan it cannot make with a failed line of its own.
           case StepLine(state: 'failed'):
             failedStep = line;
@@ -312,7 +456,11 @@ class InstallationRun extends ChangeNotifier {
     if (_ended(result.code)) return;
     // Nothing runs as root on a plan that was not read: an answer without one is no plan.
     if (!read) return _broken('The installation of ${way.machine.name} gave no plan it could read.');
-    _set(InstallationRunPhase.planned);
+    // A host's set-up goes only with the host, and the filter never needed one.
+    final asks =
+        asked is RemoveFeature && !asked.withSetup && asked.feature != 'filter' && _kind != InstallationKind.host;
+    if (!asks) unneeded = null;
+    _set(unneeded == null ? InstallationRunPhase.planned : InstallationRunPhase.asking);
   }
 
   /// Leaves a plan the person does not want, or a run's outcome that was read: another change may be asked.
@@ -320,6 +468,7 @@ class InstallationRun extends ChangeNotifier {
     if (busy) return;
     action = null;
     planned = const [];
+    unneeded = null;
     run = null;
     steps.clear();
     held.clear();
@@ -408,7 +557,7 @@ class InstallationRun extends ChangeNotifier {
             lost = true;
           case NoteLine():
             notes.add(line.msg);
-          case RunLine() || RefusedLine():
+          case RunLine() || RefusedLine() || UnneededLine():
             break;
         }
       },
@@ -464,8 +613,8 @@ class InstallationRun extends ChangeNotifier {
         _set(InstallationRunPhase.refused);
       case 126 || 127 when action != null && phase == InstallationRunPhase.planning:
         problem =
-            'The installation of ${way.machine.name} cannot be changed from here: the package '
-            'porelo-host-collection is not installed there.';
+            'Porelo\'s installation on ${way.machine.name} is incomplete: what changes its features is missing '
+            'there. Install Porelo there again.';
         _set(InstallationRunPhase.refused);
       default:
         problem ??= 'The installation ended with $code.';
@@ -483,7 +632,13 @@ class InstallationRun extends ChangeNotifier {
     try {
       process = await _start(command);
     } on ProcessException catch (ex) {
-      if (!_disposed) _broken('${command.first} could not be started: ${ex.message}.');
+      if (_disposed) return null;
+      // On this computer no shell stands between, which would say 126 or 127 of an entry that is not there.
+      if (command.first == installationEntry && phase == InstallationRunPhase.planning) {
+        _ended(127);
+      } else {
+        _broken('${command.first} could not be started: ${ex.message}.');
+      }
       return null;
     }
     if (_disposed) {
@@ -535,6 +690,7 @@ class InstallationRun extends ChangeNotifier {
   void _reset(InstallationAction asked) {
     action = asked;
     planned = const [];
+    unneeded = null;
     run = null;
     steps.clear();
     held.clear();

@@ -10,7 +10,7 @@ void main() {
       () => Installation.from(const {
         'kind': 'local',
         'features': [
-          {'name': 'forge', 'state': 'half'},
+          {'name': 'forge', 'state': 'half', 'before': false, 'missing': <String>[]},
         ],
       }),
       throwsA(isA<FormatException>().having((ex) => ex.message, 'message', allOf(contains('forge'), contains('half')))),
@@ -24,7 +24,7 @@ void main() {
         () => Installation.from({
           'kind': 'local',
           'features': [
-            {'name': 'forge', 'state': 'partial', 'stopped': stopped},
+            {'name': 'forge', 'state': 'partial', 'before': false, 'missing': <String>[], 'stopped': stopped},
           ],
         }),
         throwsA(isA<FormatException>()),
@@ -34,57 +34,57 @@ void main() {
   });
 
   // Harm: a filter package left half installed refuses the whole reply, and no feature of the machine is shown.
-  test('a partial feature with no stopped run is read as a package half installed', () {
+  test('a partial feature with no stopped run is read as one Porelo set nothing up in', () {
     final read = Installation.from(const {
       'kind': 'host',
       'features': [
-        {'name': 'filter', 'state': 'partial', 'stopped': null},
+        {'name': 'filter', 'state': 'partial', 'before': false, 'missing': <String>[], 'stopped': null},
       ],
     });
     expect(read.features.single.state, FeatureState.partial);
     expect(read.features.single.stopped, isNull);
   });
 
-  // Harm: the window says a step of its own where porelo and the planner say another, or none at all.
-  test('a minimal installation is read with porelo\'s step and command, and refused without them', () {
-    const step = 'Install the full installation, so this computer can chat and plan.';
-    const command = 'sudo /usr/libexec/porelo-host/installation full --person alice';
-    final read = Installation.from(const {'kind': 'minimal', 'features': <Object>[], 'step': step, 'command': command});
-    expect(read.step, step);
-    expect(read.command, command);
-    for (final missing in [
-      {'step': step},
-      {'command': command},
-      {'step': ' ', 'command': command},
+  // Harm: a feature that stood before Porelo is offered to be taken out, since nothing said whose it is.
+  test('a feature without before or missing is refused', () {
+    for (final fields in [
+      {'before': false},
+      {'missing': <String>[]},
+      {'before': 'no', 'missing': <String>[]},
+      {
+        'before': false,
+        'missing': [1],
+      },
     ]) {
       expect(
-        () => Installation.from({'kind': 'minimal', 'features': <Object>[], ...missing}),
-        throwsA(isA<FormatException>()),
-        reason: '$missing',
+        () => Installation.from({
+          'kind': 'minimal',
+          'features': [
+            {'name': 'kvm', 'state': 'installed', ...fields},
+          ],
+        }),
+        throwsA(isA<FormatException>().having((ex) => ex.message, 'message', contains('kvm'))),
+        reason: '$fields',
       );
     }
-    expect(
-      () => Installation.from(const {'kind': 'local', 'features': <Object>[], 'step': step, 'command': command}),
-      throwsA(isA<FormatException>()),
-    );
   });
 
   // Harm: the window refuses what porelo really sends, and a minimal machine reads as not readable.
   test('the reply porelo gives for a minimal machine is read whole', () {
     final read = Installation.from(
       jsonDecode(
-        '{"kind":"minimal","features":[{"name":"matrix","state":"absent","holders":[]},'
-        '{"name":"forge","state":"absent","holders":[]},{"name":"kvm","state":"absent","holders":[]},'
-        '{"name":"vm-pool","state":"absent","holders":[]},{"name":"filter","state":"absent","holders":[]}],'
-        '"step":"The full installation needs the package porelo-host-collection first, then one step: run its '
-        'entry as root for frontend.","command":"sudo /usr/libexec/porelo-host/installation full --person frontend"}',
+        '{"kind":"minimal","features":[{"name":"matrix","state":"partial","before":false,'
+        '"missing":["its gate","the group porelo-matrix"],"holders":[]},'
+        '{"name":"forge","state":"absent","before":false,"missing":[],"holders":[]},'
+        '{"name":"kvm","state":"installed","before":true,"missing":[],"holders":[]},'
+        '{"name":"vm-pool","state":"absent","before":false,"missing":[],"holders":[]},'
+        '{"name":"filter","state":"installed","before":false,"missing":[],"holders":[]}]}',
       ) as Map<String, dynamic>,
     );
     expect(read.kind, InstallationKind.minimal);
     expect(read.features.map((each) => each.name), ['matrix', 'forge', 'kvm', 'vm-pool', 'filter']);
-    expect(read.features.every((each) => each.state == FeatureState.absent), isTrue);
-    expect(read.step, startsWith('The full installation needs the package porelo-host-collection first'));
-    expect(read.command, 'sudo /usr/libexec/porelo-host/installation full --person frontend');
+    expect(read.features.first.missing, ['its gate', 'the group porelo-matrix']);
+    expect(read.features.where((each) => each.before).map((each) => each.name), ['kvm']);
   });
 
   test('a holder with no process number is said without one', () {
@@ -107,6 +107,8 @@ void main() {
         {
           'name': 'matrix',
           'state': 'installed',
+          'before': false,
+          'missing': <String>[],
           'holders': [
             {
               'holder': 'porelod',
@@ -120,10 +122,10 @@ void main() {
             {'holder': null, 'user': null, 'pid': 6161, 'start': null, 'since': null, 'why': null, 'comm': null},
           ],
         },
-        {'name': 'forge', 'state': 'partial', 'stopped': 'removing'},
-        {'name': 'kvm', 'state': 'unread', 'reason': 'kvm.json cannot be read'},
-        {'name': 'vm-pool', 'state': 'removing'},
-        {'name': 'filter', 'state': 'absent'},
+        {'name': 'forge', 'state': 'partial', 'before': false, 'missing': <String>[], 'stopped': 'removing'},
+        {'name': 'kvm', 'state': 'unread', 'before': false, 'missing': <String>[], 'reason': 'kvm.json cannot be read'},
+        {'name': 'vm-pool', 'state': 'removing', 'before': false, 'missing': <String>[]},
+        {'name': 'filter', 'state': 'absent', 'before': false, 'missing': <String>[]},
       ],
     });
     expect(read.kind, InstallationKind.host);

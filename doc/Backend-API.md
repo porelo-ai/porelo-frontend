@@ -159,10 +159,13 @@ The IDL carries the detail, a comment per method and per field. The shape of it:
 - `Installation()`, read when the machine's *Installation* entry opens and again on its *Read again*: `kind` (`minimal`,
   `local` or `host`) and each of the five features (`matrix`, `forge`, `kvm`, `vm-pool`, `filter`) with its `state`
   (`installed`, `absent`, `installing`, `removing`, `partial` with the run that `stopped`, or with none
-  where the filter's package stands half installed, or `unread` with its `reason`) and its `holders`, each as
+  where Porelo set nothing up in it yet, or `unread` with its `reason`), `before` (every part stood there before
+  Porelo), `missing` (the parts a partial one lacks, in words to show) and its `holders`, each as
   `porelo feature holders --json` gives it. `InstallationUnread(reason)` refuses the whole answer, said with its reason.
-- Under `minimal` alone, `step` (one sentence naming the step to the full installation) and `command` (its console
-  command) are shown as porelo gives them; a minimal answer without both, or another kind with either, is refused.
+- `before` and `missing` come with every feature; an answer without them is refused. A feature with `before` is said to
+  be already on this machine and is not offered to be taken out.
+- `kind` is not shown. It decides the call of the installation's entry: wherever it is not `host` an install names the
+  machine's own login with `--person`, and a removal after which nothing needs the set-up asks whether that goes too.
 - A kind or a state the window does not know is refused by its name, and a refused or unserved call is said as not
   read: neither is ever shown as minimal or absent. A feature the answer leaves out is shown as not read.
 - The window reads porelo-host's records only through this call, never from the files.

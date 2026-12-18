@@ -2109,8 +2109,6 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
   /// What the machine says is installed. Set by the scenario; a refusal to throw where [installationRefused] is set.
   Installation theInstallationItReports = const Installation(
     kind: InstallationKind.minimal,
-    step: 'Install the full installation, so this computer can chat and plan.',
-    command: 'sudo /usr/libexec/porelo-host/installation full --person alice',
     features: <Feature>[
       Feature(name: 'matrix', state: FeatureState.absent),
       Feature(name: 'forge', state: FeatureState.absent),

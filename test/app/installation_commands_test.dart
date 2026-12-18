@@ -24,17 +24,13 @@ void main() {
     );
     expect(consoleCommand(_host, const RemoveFeature('kvm')), 'sudo /usr/libexec/porelo-host/installation remove kvm');
     expect(
-      consoleCommand(_wsl, const FullInstallation('alice')),
-      'wsl.exe -d Ubuntu -u root --exec /usr/libexec/porelo-host/installation full --person alice',
+      consoleCommand(_wsl, const InstallFeature('forge', person: 'alice')),
+      'wsl.exe -d Ubuntu -u root --exec /usr/libexec/porelo-host/installation install forge --person alice',
     );
+    expect(setupRemovalCommand(_host), 'sudo /usr/libexec/porelo-host/installation remove --with-setup');
     expect(
-      consoleCommand(_wsl, const MinimalInstallation()),
-      'wsl.exe -d Ubuntu -u root --exec /usr/libexec/porelo-host/installation minimal',
+      setupRemovalCommand(_wsl),
+      'wsl.exe -d Ubuntu -u root --exec /usr/libexec/porelo-host/installation remove --with-setup',
     );
-  });
-
-  test('the step between minimal and full is offered on a computer a person works on, never on a host', () {
-    expect(offersTheStep(_wsl), isTrue);
-    expect(offersTheStep(_host), isFalse);
   });
 }

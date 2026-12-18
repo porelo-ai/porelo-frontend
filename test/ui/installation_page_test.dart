@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
+import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 
 import '../features/support/world.dart';
@@ -52,7 +53,6 @@ void main() {
     );
     expect(find.textContaining('InstallationUnread: /etc/porelo-host/host.yml is not root'), findsOneWidget);
     expect(find.text('absent'), findsNothing);
-    expect(find.byKey(const Key('installation-minimal-words')), findsNothing, reason: 'never read as minimal');
     expect(tester.takeException(), isNull);
   });
 
@@ -77,7 +77,6 @@ void main() {
         ],
       ),
     );
-    expect(find.byKey(const Key('installation-kind')), findsOneWidget);
     expect(_state(tester, 'matrix'), contains('installed'));
     expect(
       _state(tester, 'forge'),
@@ -91,7 +90,6 @@ void main() {
     // Harm: a second change is typed while one runs, and the two step on each other.
     expect(find.byKey(const ValueKey<String>('feature-command kvm')), findsNothing, reason: 'a run is going on');
     expect(find.byKey(const ValueKey<String>('feature-command matrix')), findsNothing, reason: 'a run is going on');
-    expect(find.byKey(const ValueKey<String>('installation-step-command')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -110,6 +108,9 @@ void main() {
 
   // Harm: a removal refused by a holder comes as a surprise, or a holder's lock with no record is hidden.
   testWidgets('a held feature names each holder, and each change shows its console line', (tester) async {
+    final before = desk;
+    desk = LinuxDesk({...before.environment, 'USER': 'alice'});
+    addTearDown(() => desk = before);
     await _openInstallation(
       tester,
       (backend) => backend.theInstallationItReports = const Installation(
@@ -136,28 +137,8 @@ void main() {
     expect(forge, contains('python3 (bob), process 5151: gave no reason'));
     String line(String key) => tester.widget<SelectableText>(find.byKey(ValueKey<String>(key))).data!;
     expect(line('feature-command forge'), endsWith('/usr/libexec/porelo-host/installation remove forge'));
-    expect(line('feature-command matrix'), endsWith('/usr/libexec/porelo-host/installation install matrix'));
-    expect(tester.takeException(), isNull);
-  });
-
-  // Harm: a person on a minimal installation is offered a feature that cannot be installed there.
-  testWidgets('a minimal installation says chat and plans need the full one, and offers no feature', (tester) async {
-    await _openInstallation(tester);
-    expect(find.byKey(const Key('installation-minimal-words')), findsOneWidget);
-    // Harm: the window names another step than porelo and the planner do.
-    expect(
-      tester.widget<Text>(find.byKey(const Key('installation-step-words'))).data,
-      'Install the full installation, so this computer can chat and plan.',
-    );
-    expect(
-      tester.widget<SelectableText>(find.byKey(const ValueKey<String>('installation-step-command'))).data,
-      'sudo /usr/libexec/porelo-host/installation full --person alice',
-    );
-    expect(find.textContaining('Type it in a terminal'), findsOneWidget);
-    for (final feature in ['matrix', 'forge', 'kvm', 'vm-pool', 'filter']) {
-      expect(_state(tester, feature), contains('absent'));
-      expect(find.byKey(ValueKey<String>('feature-command $feature')), findsNothing, reason: feature);
-    }
+    // Harm: the line typed names no login, and the entry refuses it.
+    expect(line('feature-command matrix'), endsWith('installation install matrix --person alice'));
     expect(tester.takeException(), isNull);
   });
 

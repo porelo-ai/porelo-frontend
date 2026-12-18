@@ -171,7 +171,7 @@ DateTime? _readInstant(Object? value) {
 /// A task's identity, words and usual duration in the collection's ordered plan.
 class PlannedStep {
   /// Declares an estimate at the place that defines the work.
-  const PlannedStep(this.task, this.text, {this.seconds, this.when = false});
+  const PlannedStep(this.task, this.text, {this.seconds, this.when = false, this.part});
 
   /// Identity used to match progress, independent of skipped tasks or arrival order.
   final String task;
@@ -185,8 +185,17 @@ class PlannedStep {
   /// Whether this task may be skipped; its estimate counts until a later task starts.
   final bool when;
 
+  /// Which part of an installation it belongs to: `setup` or a feature's name; null in a host's preparation.
+  final String? part;
+
   /// The collection's wire representation.
-  Map<String, Object> toJson() => {'task': task, 'text': text, 'seconds': ?seconds, if (when) 'when': true};
+  Map<String, Object> toJson() => {
+    'task': task,
+    'text': text,
+    'seconds': ?seconds,
+    if (when) 'when': true,
+    'part': ?part,
+  };
 
   /// Validates the whole plan before accepting any of it.
   static List<PlannedStep>? readMany(Object? value) {
@@ -199,15 +208,17 @@ class PlannedStep {
       final text = item['text'];
       final seconds = item['seconds'];
       final when = item['when'];
+      final part = item['part'];
       if (task is! String ||
           task.isEmpty ||
           text is! String ||
           item.containsKey('seconds') && (seconds is! int || seconds < 0) ||
           item.containsKey('when') && when is! bool ||
+          item.containsKey('part') && (part is! String || part.isEmpty) ||
           !names.add(task)) {
         return null;
       }
-      result.add(PlannedStep(task, text, seconds: seconds as int?, when: when == true));
+      result.add(PlannedStep(task, text, seconds: seconds as int?, when: when == true, part: part as String?));
     }
     return result;
   }

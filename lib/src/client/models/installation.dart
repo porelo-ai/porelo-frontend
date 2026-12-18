@@ -2,13 +2,13 @@ import 'wire.dart';
 
 /// Which installation a machine has.
 enum InstallationKind {
-  /// Porelo from its package alone: no feature is installed, and chat and plans need the full installation.
+  /// Porelo from its package alone: what most features need is not set up.
   minimal,
 
-  /// The full installation on a computer where a person works: a laptop, a WSL distribution, a VM.
+  /// Set up as a computer of one's own: a laptop, a WSL distribution, a VM.
   local,
 
-  /// The full installation on a host that serves remote people.
+  /// Set up as a host that serves remote people.
   host,
 }
 
@@ -26,7 +26,8 @@ enum FeatureState {
   /// A run is taking it out now.
   removing,
 
-  /// A run that installed or took it out stopped halfway; which one is [Feature.stopped].
+  /// Some of its parts are there: after a run that stopped halfway, which one is [Feature.stopped], or because they
+  /// stood there before Porelo.
   partial,
 
   /// Not read: whether it is there is not known, which is never the same as absent.
@@ -80,16 +81,29 @@ class FeatureHolder {
 /// One feature of a machine: the Matrix homeserver, the forge, KVM, the VM pool or the message filter.
 class Feature {
   /// Constructor taking every field.
-  const Feature({required this.name, required this.state, this.stopped, this.reason, this.holders = const []});
+  const Feature({
+    required this.name,
+    required this.state,
+    this.stopped,
+    this.reason,
+    this.before = false,
+    this.missing = const [],
+    this.holders = const [],
+  });
 
-  /// Reads one from a reply, refusing a state this build does not know.
+  /// Reads one from a reply, refusing a state this build does not know and one that does not say whose it is.
   factory Feature.from(Map<String, dynamic> map) {
     final name = wireString(map, 'name');
     final said = wireString(map, 'state');
     final state = FeatureState.values.where((each) => each.name == said).firstOrNull;
     if (state == null) throw FormatException('The feature $name came in a state this window does not know: "$said".');
     final stopped = wireOptional(map, 'stopped');
-    // A partial feature with no stopped run is a package the package database holds half installed.
+    final before = map['before'];
+    final missing = map['missing'];
+    if (before is! bool || missing is! List || missing.any((part) => part is! String)) {
+      throw FormatException('The feature $name came without whether it stood there before Porelo, or what it lacks.');
+    }
+    // A partial feature with no stopped run is one Porelo set nothing up in yet.
     if (state == FeatureState.partial && stopped != null && stopped != 'installing' && stopped != 'removing') {
       throw FormatException(
         'The feature $name came partial, stopped while "$stopped", which this window does not know.',
@@ -100,6 +114,8 @@ class Feature {
       state: state,
       stopped: state == FeatureState.partial ? stopped : null,
       reason: wireOptional(map, 'reason'),
+      before: before,
+      missing: missing.cast<String>(),
       holders: wireList(map, 'holders').map(FeatureHolder.from).toList(),
     );
   }
@@ -110,12 +126,18 @@ class Feature {
   /// How it stands.
   final FeatureState state;
 
-  /// For a partial feature, the run that stopped halfway: `installing` or `removing`; null where the feature's package
-  /// stands half installed in the package database.
+  /// For a partial feature, the run that stopped halfway: `installing` or `removing`; null where Porelo set
+  /// nothing up in it yet.
   final String? stopped;
 
   /// For an unread feature, why it was not read.
   final String? reason;
+
+  /// Whether every part of it stood on the machine before Porelo, which then never takes it out.
+  final bool before;
+
+  /// For a partial feature, the parts that are not there, in words to show.
+  final List<String> missing;
 
   /// Every program that holds it now.
   final List<FeatureHolder> holders;
@@ -124,28 +146,14 @@ class Feature {
 /// What is installed on one machine, as porelo reads it from the installation and the holders' records.
 class Installation {
   /// Constructor taking both.
-  const Installation({required this.kind, required this.features, this.step, this.command});
+  const Installation({required this.kind, required this.features});
 
-  /// Reads one from a reply, refusing a kind this build does not know, and a minimal one that does not say its step.
+  /// Reads one from a reply, refusing a kind this build does not know.
   factory Installation.from(Map<String, dynamic> map) {
     final said = wireString(map, 'kind');
     final kind = InstallationKind.values.where((each) => each.name == said).firstOrNull;
     if (kind == null) throw FormatException('The installation came as a kind this window does not know: "$said".');
-    final step = wireOptional(map, 'step');
-    final command = wireOptional(map, 'command');
-    final minimal = kind == InstallationKind.minimal;
-    if (minimal && (step == null || step.trim().isEmpty || command == null || command.trim().isEmpty)) {
-      throw const FormatException('The minimal installation came without its step to the full one.');
-    }
-    if (!minimal && (step != null || command != null)) {
-      throw FormatException('The $said installation came with a step to the full one, which only a minimal one has.');
-    }
-    return Installation(
-      kind: kind,
-      features: wireList(map, 'features').map(Feature.from).toList(),
-      step: step,
-      command: command,
-    );
+    return Installation(kind: kind, features: wireList(map, 'features').map(Feature.from).toList());
   }
 
   /// Which installation it is.
@@ -153,10 +161,4 @@ class Installation {
 
   /// Each feature, in the order porelo gives them.
   final List<Feature> features;
-
-  /// For a minimal installation, porelo's sentence naming the step to the full one; null for the others.
-  final String? step;
-
-  /// For a minimal installation, the console command porelo names for that step; null for the others.
-  final String? command;
 }

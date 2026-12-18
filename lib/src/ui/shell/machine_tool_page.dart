@@ -106,7 +106,7 @@ class MachineToolPage extends StatelessWidget {
   /// Reads the machine's installation again.
   final VoidCallback onReadInstallation;
 
-  /// The login of the person on this computer, for the step to the full installation; null where not known.
+  /// The login of the person on this computer, for the console line of an install; null where not known.
   final String? person;
 
   /// Asks the plan of a change of the machine's installation; null where nothing here runs its entry.
@@ -115,7 +115,7 @@ class MachineToolPage extends StatelessWidget {
   /// Starts the planned change, with the administrator's password where needed.
   final void Function(String? password)? onInstallationGo;
 
-  /// Restarts the WSL distribution after the step to the full installation, after its own question.
+  /// Restarts the WSL distribution after a run that touched its set-up, after its own question.
   final VoidCallback? onRestartDistribution;
 
   @override

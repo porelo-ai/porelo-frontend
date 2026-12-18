@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
@@ -41,8 +43,8 @@ class InstallationPage extends StatelessWidget {
   /// Reads it again.
   final VoidCallback onReadAgain;
 
-  /// The login of the person who works on the machine, for the step to the full local installation; null where it is
-  /// not known here, as for a WSL distribution.
+  /// The machine's login, for the console line of an install, where the window knows it without asking the machine:
+  /// this computer's own; null for any other.
   final String? person;
 
   /// The run of the machine's installation entry, where one was asked or is going.
@@ -54,11 +56,15 @@ class InstallationPage extends StatelessWidget {
   /// Starts the planned action, with the administrator's password where the machine's way in needs it.
   final void Function(String? password)? onGo;
 
-  /// Restarts a WSL distribution after the step to the full installation, after its own question.
+  /// Restarts a WSL distribution after a run that touched its set-up, after its own question.
   final VoidCallback? onRestartDistribution;
 
   /// Whether a change may be asked now: nothing is going on, and the machine's entry is reached from here.
-  bool get _canAct => onAct != null && !(run?.busy ?? false) && run?.phase != InstallationRunPhase.planned;
+  bool get _canAct =>
+      onAct != null &&
+      !(run?.busy ?? false) &&
+      run?.phase != InstallationRunPhase.asking &&
+      run?.phase != InstallationRunPhase.planned;
 
   Future<void> _act(BuildContext context, InstallationAction action) async {
     if (action is RemoveFeature && action.feature == 'filter' && !action.unsafeConfirmed) {
@@ -114,7 +120,6 @@ class InstallationPage extends StatelessWidget {
         busy: installation.busy,
         problem: installation.problem == null ? null : 'Could not read what is installed. ${installation.problem}',
         staleRows: head.stale,
-        subtitle: said == null ? null : installationTitle(said.kind),
         actions: <Widget>[
           OutlinedButton(
             key: const Key('installation-read-again'),
@@ -132,7 +137,6 @@ class InstallationPage extends StatelessWidget {
               onGo: onGo,
               onRestartDistribution: onRestartDistribution,
             ),
-          if (said != null) ..._kind(context, said, features),
         ],
         emptyWords: 'Porelo named no feature.',
         rows: <FilteredRow>[
@@ -142,6 +146,7 @@ class InstallationPage extends StatelessWidget {
               child: _FeatureRow(
                 machine: machine,
                 kind: said!.kind,
+                person: plainLogin(run?.person ?? person),
                 feature: feature,
                 changing: _changing(features),
                 onAct: _canAct ? (action) => _act(context, action) : null,
@@ -155,89 +160,18 @@ class InstallationPage extends StatelessWidget {
   /// Whether a run changes the installation now, when no other change is offered.
   static bool _changing(List<Feature> features) =>
       features.any((each) => each.state == FeatureState.installing || each.state == FeatureState.removing);
-
-  List<Widget> _kind(BuildContext context, Installation said, List<Feature> features) {
-    final kind = said.kind;
-    // The step to the full installation is porelo's own: its sentence and its command, so every part of Porelo that
-    // names it says the same.
-    final login = person?.trim() ?? '';
-    final full = kind == InstallationKind.minimal && !_changing(features) ? said : null;
-    final step = !_changing(features) && kind == InstallationKind.local && offersTheStep(machine)
-        ? const MinimalInstallation()
-        : null;
-    final noneInstalled = features.every((each) => each.state == FeatureState.absent);
-    return <Widget>[
-      Text(installationTitle(kind), key: const Key('installation-kind'), style: Theme.of(context).textTheme.titleSmall),
-      if (kind == InstallationKind.minimal)
-        Padding(
-          padding: const EdgeInsets.only(top: Space.tight),
-          child: Text(
-            noneInstalled
-                ? 'No feature is installed. Chat and plans need the full installation.'
-                : 'Chat and plans need the full installation.',
-            key: const Key('installation-minimal-words'),
-          ),
-        ),
-      if (full != null) ...[
-        Padding(
-          padding: const EdgeInsets.only(top: Space.small),
-          child: Text(full.step ?? '', key: const Key('installation-step-words')),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: Space.tight),
-          child: Text(switch (machine.kind) {
-            'wsl' => 'Type it in a terminal inside the distribution ${machine.distribution}:',
-            _ when machine.isThisComputer => 'Type it in a terminal on this computer:',
-            _ => 'Type it in a terminal on ${machine.name}:',
-          }),
-        ),
-        _Command(line: full.command ?? '', id: 'installation-step-command'),
-        // Where the window reaches the entry itself, it takes the step too; a WSL distribution's login is read from
-        // the distribution when its plan is asked.
-        if (offersTheStep(machine))
-          _stepButton(context, FullInstallation(login), enabled: login.isNotEmpty || machine.kind == 'wsl'),
-        if (machine.kind == 'wsl')
-          const Text(
-            'The full installation is made for Ubuntu 26.04; on another system only the minimal one is offered.',
-          ),
-      ],
-      if (step != null) ...[
-        const Padding(
-          padding: EdgeInsets.only(top: Space.small),
-          child: Text('The step back to the minimal installation, on the console:'),
-        ),
-        _Command(line: consoleCommand(machine, step), id: 'installation-step-command'),
-        _stepButton(context, step, enabled: true),
-      ],
-      const SizedBox(height: Space.small),
-    ];
-  }
-
-  /// The button that takes [step] through the entry, where a change may be asked; nothing where none may.
-  Widget _stepButton(BuildContext context, InstallationAction step, {required bool enabled}) => onAct == null
-      ? const SizedBox.shrink()
-      : Padding(
-          padding: const EdgeInsets.only(top: Space.tight),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton(
-              key: const Key('installation-step'),
-              onPressed: _canAct && enabled ? () => _act(context, step) : null,
-              child: Text(actionTitle(step)),
-            ),
-          ),
-        );
 }
 
 String _stateWords(Feature feature) => switch (feature.state) {
-  FeatureState.installed => 'installed',
+  FeatureState.installed => feature.before ? 'already on this machine' : 'installed',
   FeatureState.absent => 'absent',
   FeatureState.installing => 'being installed now',
   FeatureState.removing => 'being taken out now',
   FeatureState.partial => switch (feature.stopped) {
     'removing' => 'partial: its removal stopped halfway',
     'installing' => 'partial: its install stopped halfway',
-    _ => 'partial: its package is not wholly installed',
+    _ when feature.missing.isEmpty => 'partial: what is missing was not said',
+    _ => 'partial: missing ${feature.missing.join(', ')}',
   },
   FeatureState.unread => 'could not read',
 };
@@ -247,6 +181,7 @@ class _FeatureRow extends StatelessWidget {
   const _FeatureRow({
     required this.machine,
     required this.kind,
+    required this.person,
     required this.feature,
     required this.changing,
     required this.onAct,
@@ -254,6 +189,9 @@ class _FeatureRow extends StatelessWidget {
 
   final Machine machine;
   final InstallationKind kind;
+
+  /// The machine's own login, which an install names but on a host; null while it is not known.
+  final String? person;
   final Feature feature;
   final void Function(InstallationAction action)? onAct;
 
@@ -270,16 +208,22 @@ class _FeatureRow extends StatelessWidget {
       FeatureState.partial => (Icons.warning_amber_outlined, scheme.error, 'degraded'),
       FeatureState.unread => (Icons.help_outline, scheme.error, 'not answering'),
     };
-    // A minimal installation changes no feature: the step to the full one comes first.
-    final action = kind == InstallationKind.minimal || changing
+    final action = changing
         ? null
         : switch (feature.state) {
-            FeatureState.installed => RemoveFeature(feature.name),
+            // What stood there before Porelo is not Porelo's to take out.
+            FeatureState.installed => feature.before ? null : RemoveFeature(feature.name),
             FeatureState.absent => InstallFeature(feature.name),
             FeatureState.partial =>
               feature.stopped == 'removing' ? RemoveFeature(feature.name) : InstallFeature(feature.name),
             FeatureState.installing || FeatureState.removing || FeatureState.unread => null,
           };
+    // A line that would be refused is left out: an install names the machine's login, but on a host.
+    final typed = switch (action) {
+      InstallFeature() when kind != InstallationKind.host =>
+        person == null ? null : InstallFeature(feature.name, person: person),
+      _ => action,
+    };
     return LeafListRow(
       key: ValueKey<String>('feature ${feature.name}'),
       leading: Icon(icon, size: Sizes.mark, color: colour),
@@ -300,7 +244,7 @@ class _FeatureRow extends StatelessWidget {
             ),
             for (final holder in feature.holders) Text(holder.words),
           ],
-          if (action != null) _Command(line: consoleCommand(machine, action), id: 'feature-command ${feature.name}'),
+          if (typed != null) _Command(line: consoleCommand(machine, typed), id: 'feature-command ${feature.name}'),
         ],
       ),
       trailing: action == null
@@ -332,6 +276,59 @@ class _Command extends StatelessWidget {
   );
 }
 
+/// The question whether the set-up no feature needs any more goes with the last one: yes, no, or null where it was left.
+class _SetupQuestion extends StatelessWidget {
+  const _SetupQuestion({required this.machine, required this.unneeded});
+
+  final Machine machine;
+  final UnneededLine unneeded;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    key: const Key('setup-question'),
+    scrollable: true,
+    title: const Text('Take out the set-up too?'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        if (unneeded.msg.trim().isNotEmpty) Text(unneeded.msg),
+        if (unneeded.packages.isNotEmpty)
+          Text('Packages: ${unneeded.packages.join(', ')}', key: const Key('setup-question-packages')),
+        if (unneeded.groups.isNotEmpty) Text('Groups: ${unneeded.groups.join(', ')}'),
+        if (unneeded.people.isNotEmpty) Text('Logins taken out of them: ${unneeded.people.join(', ')}'),
+        const SizedBox(height: Space.small),
+        Text(
+          'The window does not ask again once it is kept. It can be taken out later by hand, in a terminal '
+          '${machine.kind == 'wsl'
+              ? 'on Windows'
+              : machine.needsATunnel
+              ? 'on ${machine.name}'
+              : 'on this computer'}:',
+        ),
+        _Command(line: setupRemovalCommand(machine), id: 'setup-question-command'),
+      ],
+    ),
+    actions: <Widget>[
+      TextButton(
+        key: const Key('setup-question-leave'),
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Not now'),
+      ),
+      TextButton(
+        key: const Key('setup-question-keep'),
+        onPressed: () => Navigator.of(context).pop(false),
+        child: const Text('Keep the set-up'),
+      ),
+      TextButton(
+        key: const Key('setup-question-take-out'),
+        onPressed: () => Navigator.of(context).pop(true),
+        child: const Text('Take it out too'),
+      ),
+    ],
+  );
+}
+
 /// One run of the entry: its plan and the yes before anything runs, then its steps live, and how it ended.
 class _RunPanel extends StatefulWidget {
   const _RunPanel({
@@ -355,18 +352,55 @@ class _RunPanelState extends State<_RunPanel> {
   // The password lives in this field alone, and only until it is handed to the run.
   final _password = TextEditingController();
 
+  /// Whether the question about the set-up is open, so a rebuild opens no second one.
+  bool _questionOpen = false;
+
   @override
   void dispose() {
     _password.dispose();
     super.dispose();
   }
 
+  /// Asks whether the set-up nothing needs any more goes too. Closing the question leaves everything as it is.
+  Future<void> _ask() async {
+    final run = widget.run;
+    final unneeded = run.unneeded;
+    if (!mounted || unneeded == null || run.phase != InstallationRunPhase.asking) {
+      _questionOpen = false;
+      return;
+    }
+    final tooGoes = await showDialog<bool>(
+      context: context,
+      builder: (context) => _SetupQuestion(machine: widget.machine, unneeded: unneeded),
+    );
+    _questionOpen = false;
+    // A page left meanwhile asks again once it is shown.
+    if (!mounted || run.phase != InstallationRunPhase.asking) return;
+    if (tooGoes == null) return run.drop();
+    await run.answer(setupToo: tooGoes);
+  }
+
+  /// The title of [action], with the features its plan installs beside the one asked.
+  static String _title(InstallationRun run, InstallationAction action) {
+    final parts = {for (final step in run.planned) step.part};
+    final beside = [
+      if (action is InstallFeature)
+        for (final name in featureOrder)
+          if (name != action.feature && parts.contains(name)) featureTitle(name),
+    ];
+    return beside.isEmpty ? actionTitle(action) : '${actionTitle(action)}, with ${beside.join(' and ')}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final run = widget.run;
+    if (run.phase == InstallationRunPhase.asking && !_questionOpen) {
+      _questionOpen = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_ask()));
+    }
     final action = run.action;
     final theme = Theme.of(context);
-    final title = action == null ? 'A change of this machine\'s installation' : actionTitle(action);
+    final title = action == null ? 'A change of this machine\'s installation' : _title(run, action);
     return Card(
       margin: const EdgeInsets.only(bottom: Space.normal),
       child: Padding(
@@ -397,6 +431,10 @@ class _RunPanelState extends State<_RunPanel> {
         return const [];
       case InstallationRunPhase.planning:
         return const [Text('Reading what it would do. Nothing runs yet.', key: Key('installation-run-planning'))];
+      case InstallationRunPhase.asking:
+        return const [
+          Text('Waiting for your answer whether the set-up goes too.', key: Key('installation-run-asking')),
+        ];
       case InstallationRunPhase.planned:
         final total = run.planned.fold<int>(0, (sum, step) => sum + (step.seconds ?? 0));
         return <Widget>[
@@ -410,18 +448,23 @@ class _RunPanelState extends State<_RunPanel> {
             Padding(
               padding: const EdgeInsets.only(top: Space.tight),
               child: Text(
-                'What goes with it: ${featureTitle(action.feature)} and all it keeps on this machine. A program that '
+                'What goes with it: ${featureTitle(action.feature)} and all it keeps on this machine'
+                '${action.withSetup ? ', and the set-up nothing needs any more' : ''}. A program that '
                 'holds it stops the removal, and then nothing is removed.',
                 key: const Key('installation-run-goes'),
               ),
             ),
-          if (action is MinimalInstallation)
+          if (action is InstallFeature &&
+              action.person != null &&
+              run.touchesSetup &&
+              widget.machine.needsATunnel &&
+              widget.machine.kind != 'wsl')
             const Padding(
               padding: EdgeInsets.only(top: Space.tight),
               child: Text(
-                'What goes with it: every feature, your login\'s place in the group, and what the full installation '
-                'added. A program that holds a feature stops it, and then nothing is removed.',
-                key: Key('installation-run-goes'),
+                'This machine becomes a computer of your own. One meant as a host for several people is set up as a '
+                'server instead, under Add a machine.',
+                key: Key('installation-run-own-computer'),
               ),
             ),
           const SizedBox(height: Space.small),
@@ -479,7 +522,7 @@ class _RunPanelState extends State<_RunPanel> {
         return <Widget>[
           const Text('Done.', key: Key('installation-run-done')),
           ..._steps(run),
-          if (action is FullInstallation || action is MinimalInstallation) ...[
+          if (run.touchesSetup) ...[
             Text(
               widget.machine.kind == 'wsl'
                   ? 'It takes effect at the next start of the distribution.'

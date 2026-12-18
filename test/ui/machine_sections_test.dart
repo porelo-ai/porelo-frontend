@@ -587,7 +587,7 @@ void main() {
           expect(World.backend.healthAsked, before, reason: 'checking the leaf cannot probe the current machine');
           expect(World.elsewhere.healthAsked, ownBefore + 1);
         case MachineSection.installation:
-          expect(find.byKey(const Key('installation-kind')), findsOneWidget);
+          expect(find.byKey(const ValueKey<String>('feature matrix')), findsOneWidget);
           final before = World.backend.installationAsked;
           final ownBefore = World.elsewhere.installationAsked;
           await World.tapInView(tester, 'installation-read-again');
