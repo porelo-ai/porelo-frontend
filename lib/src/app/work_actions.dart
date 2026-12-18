@@ -156,6 +156,8 @@ class WorkActions {
     unawaited(starting.open(fleet.backend, project, checkout: checkout));
     if (repository != null) starting.chooseRepository(repository);
     unawaited(starting.chooseWay(way));
+    // What the form opens on is the window's choice, so leaving it untouched asks about nothing.
+    starting.givenByThePerson = false;
     unawaited(offerWhatTheHostHas(project.name));
     await offerToStart();
   }

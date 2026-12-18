@@ -2,9 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/ui/start_work_view.dart';
 
+import '../features/step/i_press_the_start_tile.dart';
+import '../features/step/i_select_the_project.dart';
+import '../features/step/i_start_work_in_default_on.dart';
 import '../features/step/i_start_work_in_this_project.dart';
 import '../features/step/reading_the_agents_is_slow.dart';
 import '../features/step/the_machine_has_answered.dart';
+import '../features/step/the_machine_has_the_project_default.dart';
 import '../features/step/the_project_has_the_repositories.dart';
 import '../features/support/world.dart';
 
@@ -69,6 +73,35 @@ void main() {
     await World.leaveTheStart(tester);
     await iStartWorkInThisProject(tester);
     await _pressLeave(tester);
+    expect(find.byType(StartWorkDialog), findsNothing);
+  });
+
+  // Harm: a person who only named the repository the form opens on is warned that values of theirs are dropped.
+  testWidgets('leaving asks nothing about the repository the form was opened on', (tester) async {
+    await World.startBackend(World.work);
+    await theMachineHasTheProjectDefault(tester);
+    await World.startApp(tester);
+    await iSelectTheProject(tester, 'default');
+    await iPressTheStartTile(tester);
+    await iStartWorkInDefaultOn(tester, 'git@example.org:acme/tools.git');
+    expect(World.starting.repository, 'tools');
+    await _pressLeave(tester);
+    expect(find.byKey(const Key('wizard-confirm-leave')), findsNothing);
+    expect(find.byType(StartWorkDialog), findsNothing);
+  });
+
+  // Harm: the same, where the form opens on several repositories of the person's forges.
+  testWidgets('leaving asks nothing about the way the form was opened on', (tester) async {
+    await World.startBackend(World.work);
+    await theMachineHasTheProjectDefault(tester);
+    await World.startApp(tester);
+    await iSelectTheProject(tester, 'default');
+    await iPressTheStartTile(tester);
+    await tester.tap(find.byKey(const Key('default-several')));
+    await World.settle(tester);
+    expect(find.byType(StartWorkDialog), findsOneWidget);
+    await _pressLeave(tester);
+    expect(find.byKey(const Key('wizard-confirm-leave')), findsNothing);
     expect(find.byType(StartWorkDialog), findsNothing);
   });
 }
