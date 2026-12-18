@@ -133,10 +133,11 @@ String startRefusalWords(Object error, {required String machine}) {
 }
 
 /// Why a new checkout cannot be made where it was asked for, in words, with the machine's own [detail] for a reason
-/// this build does not know.
+/// this build does not know and for a taken name, which the folder, a repository or a kept gate may hold.
 String checkoutRefusedWords(String reason, String detail) => switch (reason) {
   'FOLDER_MISSING' => 'the folder for the checkout is not there. Choose another.',
   'NOT_WRITABLE' => 'the folder for the checkout cannot be written. Choose another.',
+  'NAME_TAKEN' when detail.isNotEmpty => detail.endsWith('.') ? detail : '$detail.',
   'NAME_TAKEN' => 'the folder already holds something of that name. Give the checkout another name.',
   'NAME_REFUSED' => 'the checkout cannot have that name${detail.isEmpty ? '.' : ': $detail'}',
   'NO_FOLDER_HERE' => 'this machine makes checkouts only in its own place. Choose no folder.',

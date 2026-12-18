@@ -1796,6 +1796,9 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
   /// Why a new checkout is refused where it was asked for, as the wire's word; null while it is not.
   String? checkoutRefusedAs;
 
+  /// What the machine says of that refusal beside its word.
+  String checkoutRefusedWhy = '';
+
   /// Checks only so many of the sources, as a machine that misreads the question; null for all.
   int? checksOnly;
 
@@ -1853,7 +1856,11 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
       agent: answer.agent,
       provider: answer.provider,
       credential: answer.credential,
-      detail: ready ? '' : 'the machine refuses it',
+      detail: ready
+          ? ''
+          : refusedAs == null
+          ? 'the machine refuses it'
+          : checkoutRefusedWhy,
       agentSource: answer.agentSource,
       sources: checks,
       checkoutReason: refusedAs ?? '',

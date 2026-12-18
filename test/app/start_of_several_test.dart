@@ -262,6 +262,17 @@ void main() {
     expect(starting.ready, isFalse);
   });
 
+  // Harm: a person told that the folder holds the name looks there and finds nothing, where the machine keeps the
+  // gate of an earlier repository of that name.
+  test('a name the machine holds elsewhere is said as the machine says it', () async {
+    machine
+      ..checkoutRefusedAs = 'NAME_TAKEN'
+      ..checkoutRefusedWhy = "'default' had a repository called 'utils' before, whose gate is kept: take another name";
+    await choose(StartWay.myForges, const [_utils]);
+    expect(starting.repositoryProblem, contains('whose gate is kept: take another name.'));
+    expect(starting.repositoryProblem, isNot(contains('the folder already holds')));
+  });
+
   // Harm: a yes that checked one of two repositories starts both.
   test('a yes without a check for each repository holds the start', () async {
     machine.checksOnly = 1;
