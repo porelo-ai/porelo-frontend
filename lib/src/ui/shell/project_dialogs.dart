@@ -18,7 +18,8 @@ import '../repositories_view.dart';
 
 /// The repositories the machine acted on works on in the Default project, in `default`: a repository named, or one
 /// worked on before, and work started on it through [onStartWork]; a project its first start names is started on
-/// that machine through [startProject], whichever is selected by then. Says so where the machine is not watched yet.
+/// that machine through [startProject], whichever is selected by then; [onStartOnSeveral] starts on several of the
+/// person's forges' at once. Says so where the machine is not watched yet.
 Future<void> askTheDefaultProject(
   BuildContext context, {
   required Machines machines,
@@ -28,6 +29,7 @@ Future<void> askTheDefaultProject(
   required List<String> Function(ForgeEntry entry) usedBy,
   required Future<void> Function(String project, {List<String> notes, CheckoutHere? checkout}) startProject,
   Future<void> Function(String repository, CheckoutHere? checkout)? onStartWork,
+  Future<void> Function()? onStartOnSeveral,
 }) async {
   // The machine that was asked: a project its first start names is that machine's, whichever is selected by then.
   final asked = machines.current;
@@ -49,6 +51,7 @@ Future<void> askTheDefaultProject(
       return picked;
     },
     onStartWork: onStartWork,
+    onStartOnSeveral: onStartOnSeveral,
     thisComputer: asked.isThisComputer,
     onStartProject: (project, notes, checkout) async {
       if (machines.current != asked) machines.select(asked);

@@ -404,6 +404,9 @@ abstract final class Sizes {
   /// How wide the whole of a held terminal copy stands in its dialog: lines of a terminal, not a sentence.
   static const heldCopyWhole = 720.0;
 
+  /// The most height the repositories to choose from take in the start's first step.
+  static const sourceRows = 240.0;
+
   /// A tab of *Running*, tall enough to be hit with a pointer or a finger.
   static const runningTab = 44.0;
 

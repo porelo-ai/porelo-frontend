@@ -3,7 +3,7 @@ import 'package:porelo_frontend/client.dart';
 
 import 'agent_sign_in.dart';
 import 'fleet_backend.dart';
-import 'shown_text.dart';
+import 'shown_address.dart';
 
 /// Start refused because the agent's model credential is missing on the machine; nothing was made. Carries what to
 /// call the agent where the window knows it, so every path that says it names the agent alike.
@@ -98,13 +98,13 @@ String startRefusalWords(Object error, {required String machine}) {
           '${text('model').isEmpty ? '' : ' (${text('model')})'} and starts again only with it; nothing was started.',
     SourcesRefused(:final checks) => switch ([
       for (final check in checks)
-        if (!check.ready) '${startWordsShown(check.directory)}: ${sentence(startWordsShown(check.detail))}',
+        if (!check.ready) '${saidShown(check.directory)}: ${sentence(saidShown(check.detail))}',
     ]) {
       final held when held.isNotEmpty => 'Nothing was started on $machine. ${held.join(' ')}',
       _ => '$machine refused the repositories of the start and did not say which; nothing was started.',
     },
     CheckoutRefused(:final reason, :final detail) =>
-      'Nothing was started on $machine: ${checkoutRefusedWords(reason, startWordsShown(detail))}',
+      'Nothing was started on $machine: ${checkoutRefusedWords(reason, saidShown(detail))}',
     VarlinkException(simpleName: 'NoSuchTask') =>
       '$machine has no task${text('task').isEmpty ? '' : ' ${text('task')}'}.',
     VarlinkException(simpleName: 'RightsChanged') =>

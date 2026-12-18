@@ -106,6 +106,7 @@ class WorkActions {
     String? repository,
     List<String> notes = const <String>[],
     CheckoutHere? checkout,
+    StartWay way = StartWay.oneRepository,
     required void Function(String words) say,
     required void Function() notWatchedYet,
     required String? Function(Machine machine, String project) waitWhyNot,
@@ -154,6 +155,7 @@ class WorkActions {
     starting.runningElsewhere = runningElsewhere(project.name);
     unawaited(starting.open(fleet.backend, project, checkout: checkout));
     if (repository != null) starting.chooseRepository(repository);
+    unawaited(starting.chooseWay(way));
     unawaited(offerWhatTheHostHas(project.name));
     await offerToStart();
   }

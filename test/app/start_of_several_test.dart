@@ -183,6 +183,33 @@ void main() {
     expect(starting.readiness, same(said));
   });
 
+  test('a name typed can be emptied, and is suggested again once the repositories change', () async {
+    await starting.open(machine, machine.theProjectsItHas.first);
+    await starting.chooseWay(StartWay.myForges);
+    starting
+      ..putIn(const ChosenSource('https://forge.example.org/me/api.git'))
+      ..callTheCheckout('a')
+      ..callTheCheckout('');
+    expect(starting.checkoutName, '');
+    expect(starting.checkoutNameProblem, 'Give the new checkout a name.');
+    starting.putIn(const ChosenSource('https://forge.example.org/me/web.git'));
+    expect(starting.checkoutName, 'api-web');
+  });
+
+  // Harm: work goes on in another checkout than the one made for it.
+  test('work in a checkout made for it goes on in that one', () async {
+    final task = Task.from(const <String, dynamic>{
+      'name': 'c',
+      'project': 'checkout',
+      'task': 'old',
+      'prompt': 'more',
+      'checkoutMade': {'path': '/srv/made/api-web', 'project': 'checkout', 'repository': 'api-web'},
+    });
+    await starting.continueFrom(machine, machine.theProjectsItHas.first, task);
+    expect(starting.repository, 'api-web');
+    expect(starting.newCheckout, isNull);
+  });
+
   // Harm: each letter of a name has the machine ask every forge again.
   test('a name being typed is asked about once', () async {
     await choose(StartWay.myForges, const [_utils]);

@@ -3,13 +3,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
+import '../app/start_sources.dart';
 import '../app/start_work.dart';
 import '../app/templates.dart';
 import 'choice_field.dart';
 import 'reading.dart';
 import 'tokens.dart';
 import 'missing_credentials_view.dart';
+import 'pick_a_file.dart';
 import 'sign_in_panel.dart';
+import 'start_sources_view.dart';
 import 'wizard.dart';
 import '../app/links.dart';
 
@@ -32,6 +35,8 @@ Future<bool> openStartWork(
   Future<void> Function()? onFixInATerminal,
   Future<void> Function(MissingCredential missing)? onStoreTheMissing,
   String machine = '',
+  bool thisComputer = false,
+  PickAFolder pickAFolder = pickFolderWithTheDesktop,
   VoidCallback? onChangeProject,
 }) async =>
     await showDialog<bool>(
@@ -49,6 +54,8 @@ Future<bool> openStartWork(
         onFixInATerminal: onFixInATerminal,
         onStoreTheMissing: onStoreTheMissing,
         machine: machine,
+        thisComputer: thisComputer,
+        pickAFolder: pickAFolder,
       ),
     ) ??
     false;
@@ -68,9 +75,17 @@ class StartWorkDialog extends StatefulWidget {
     this.onFixInATerminal,
     this.onStoreTheMissing,
     this.machine = '',
+    this.thisComputer = false,
+    this.pickAFolder = pickFolderWithTheDesktop,
     this.onChangeProject,
     super.key,
   });
+
+  /// Whether the work runs on this computer: only there does a folder picked here mean anything.
+  final bool thisComputer;
+
+  /// Asks the desktop for the folder a new checkout is made in.
+  final PickAFolder pickAFolder;
 
   /// Closes the form to choose another project, where the window chose the project itself; null where the person did.
   final VoidCallback? onChangeProject;
@@ -130,9 +145,20 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
   /// The repository work goes on in: where the machine still has it, continuing never moves it to another.
   late final String? _goesOnIn;
 
+  /// What several repositories are chosen from; null for a form opened on no machine.
+  late final StartSources? _sources = switch (widget.starting.openedOn) {
+    final machine? => StartSources(machine),
+    _ => null,
+  };
+
+  /// Whether several repositories can be put together: never for work that has its checkout already.
+  bool get _mayTakeSeveral =>
+      _sources != null && widget.starting.continuing == null && widget.starting.restarting == null;
+
   /// Whether the first step has something to choose.
   bool get _choosesARepository {
     final starting = widget.starting;
+    if (_mayTakeSeveral) return true;
     return starting.needsARepository && (_goesOnIn == null || starting.repository != _goesOnIn);
   }
 
@@ -144,7 +170,11 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     super.initState();
     final starting = widget.starting;
     _goesOnIn = starting.continuing == null ? null : starting.repository;
-    _opensOn = starting.repositoryProblem == null || starting.offeredRepositories.length == 1 ? 1 : 0;
+    _opensOn = starting.inANewCheckout
+        ? 0
+        : starting.repositoryProblem == null || starting.offeredRepositories.length == 1
+        ? 1
+        : 0;
   }
 
   /// The name field, showing a suggestion that came in since, but never replacing what is being typed.
@@ -186,6 +216,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     _minutes.dispose();
     _name.dispose();
     _model.dispose();
+    _sources?.dispose();
     super.dispose();
   }
 
@@ -219,8 +250,8 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       return Wizard(
         title: switch ((starting.continuing, starting.from)) {
           (final Task task, _) => 'Continue ${task.shown}',
-          (_, final Template job) => 'Run ${job.name} in ${starting.project?.name ?? ''}',
-          _ => 'Start work in ${starting.project?.name ?? ''}',
+          (_, final Template job) => 'Run ${job.name} in ${starting.startsIn ?? ''}',
+          _ => 'Start work in ${starting.startsIn ?? ''}',
         },
         firstStep: _opensOn,
         given: () => starting.givenByThePerson,
@@ -231,11 +262,13 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
         steps: <WizardStep>[
           WizardStep(
             title: 'Repositories',
-            words: 'Which repository the work starts in.',
+            words: 'Which repository the work starts in, or which ones it works on together.',
             shown: () => _choosesARepository,
             check: () => starting.repositoryProblem,
             summary: () => <String>[
-              if (!starting.needsARepository)
+              if (starting.inANewCheckout)
+                ...sourcesSummary(starting, _sources, machine: widget.machine)
+              else if (!starting.needsARepository)
                 'This machine names no repository of the project to choose.'
               else
                 starting.repository ?? 'None is chosen yet.',
@@ -318,7 +351,31 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         ..._projectRow(context),
-        if (starting.needsARepository) ...<Widget>[
+        if (_mayTakeSeveral)
+          StartSourcesPanel(
+            starting: starting,
+            sources: _sources!,
+            machine: widget.machine.isEmpty ? 'the machine' : widget.machine,
+            thisComputer: widget.thisComputer,
+            pickAFolder: widget.pickAFolder,
+            onStoreTheMissing: widget.onStoreTheMissing,
+            oneRepository: _oneRepository(context),
+          )
+        else
+          _oneRepository(context),
+      ],
+    );
+  }
+
+  Widget _oneRepository(BuildContext context) {
+    final starting = widget.starting;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        if (!starting.needsARepository)
+          const Text('This machine names no repository of the project to choose.')
+        else ...<Widget>[
           Text('Which repository', style: Theme.of(context).textTheme.labelLarge),
           if (starting.openedForRepository != null && !_changingRepository)
             Wrap(
@@ -882,14 +939,15 @@ class _KeepAsTemplateState extends State<_KeepAsTemplate> {
         child: TextField(
           key: const Key('template-name'),
           controller: _name,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             // **Not "a recurring job".** That wording reads as *recurring on its own*, and
             // it misled the backend into answering a question about schedules that nobody
             // asked — there is no scheduler, and a job kept here starts when somebody starts
             // it. Both facts a person would otherwise assume wrongly are said in the helper.
             labelText: 'Save these choices as a job, under a name',
+            errorText: widget.starting.inANewCheckout ? 'A start on several repositories is not kept as a job.' : null,
             hintText: 'nightly-tests',
-            border: OutlineInputBorder(),
+            border: const OutlineInputBorder(),
             helperText:
                 'For starting the same again with one click: it keeps the repository, '
                 'the agent, the mode and the prompt — nothing else. It stays with you rather '

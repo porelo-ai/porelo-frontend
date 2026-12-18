@@ -6,7 +6,7 @@ import 'package:porelo_frontend/client.dart';
 import 'agent_sign_in.dart';
 import 'fleet_backend.dart';
 import 'quiet_after_dispose.dart';
-import 'shown_text.dart';
+import 'shown_address.dart';
 import 'start_refusals.dart' show SignInNeeded, checkoutRefusedWords;
 import 'task_names.dart';
 import 'templates.dart';
@@ -142,6 +142,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     givenByThePerson = true;
     _forgetTheWay();
     way = chosen;
+    // Another way is no longer the job it was opened from.
+    from = null;
     repository = null;
     openedForRepository = null;
     checkout = null;
@@ -164,7 +166,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     try {
       problem = await machine.whyNoSources(chosen.needs);
     } on Object catch (error) {
-      problem = 'The machine could not say whether it starts work this way: ${startWordsShown('$error')}';
+      problem = 'The machine could not say whether it starts work this way: ${saidShown('$error')}';
     }
     if (asked != _waysAsked) return;
     askingAboutTheWay = false;
@@ -191,6 +193,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   void putIn(ChosenSource source, {bool typed = false}) {
     if (!inANewCheckout) return;
     givenByThePerson = true;
+    _checkoutNamed = _checkoutNamed && checkoutName.isNotEmpty;
     final at = sources.indexWhere((each) => each.address == source.address);
     sources = List<ChosenSource>.unmodifiable(
       at < 0
@@ -205,6 +208,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   void takeOut(String address) {
     if (!inANewCheckout) return;
     givenByThePerson = true;
+    _checkoutNamed = _checkoutNamed && checkoutName.isNotEmpty;
     sources = List<ChosenSource>.unmodifiable(sources.where((each) => each.address != address));
     _theRepositoriesChanged();
     _askAboutTheSources();
@@ -215,7 +219,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     if (!inANewCheckout) return;
     givenByThePerson = true;
     checkoutName = typed.trim();
-    _checkoutNamed = checkoutName.isNotEmpty;
+    // Emptied, it stays empty while somebody types: a suggestion put back at once could never be replaced.
+    _checkoutNamed = true;
     _theRepositoriesChanged();
     _askAboutTheSources(typed: true);
   }
@@ -297,7 +302,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     StartOutcome.sourcesRefused => 'A repository cannot take part as chosen; its row says why.',
     StartOutcome.checkoutRefused =>
       'The new checkout cannot be made: '
-          '${checkoutRefusedWords(readiness!.checkoutReason, startWordsShown(readiness!.detail))}',
+          '${checkoutRefusedWords(readiness!.checkoutReason, saidShown(readiness!.detail))}',
     _ => null,
   };
 
@@ -1095,8 +1100,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     checkout = null;
     _forgetTheWay();
     _offerEvery();
-    // Continued where it worked: the same repository, not a new choice.
-    repository = _carried(project.repositoryOf(task));
+    // Continued where it worked: the same repository, not a new choice; a checkout made for it is one of its own.
+    repository = _carried(task.checkoutMade?.repository ?? project.repositoryOf(task));
     continuing = restarting ? null : task;
     this.restarting = restarting ? task : null;
     from = null;
@@ -1484,7 +1489,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     } on Exception catch (error) {
       // An answer that cannot be read, or none in time, is no answer.
       if (asking != _asked) return _Asked.superseded;
-      problem = _askProblem = 'The machine could not say whether work can start: ${startWordsShown('$error')}';
+      problem = _askProblem = 'The machine could not say whether work can start: ${saidShown('$error')}';
       _canStartFailed = true;
       _fitTheModel();
       await _followTheAgent();

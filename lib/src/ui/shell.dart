@@ -1005,19 +1005,23 @@ class _ShellState extends State<Shell> {
   /// Starts work in `default`: a repository named, or one worked on before, and work started on it.
   Future<void> _startInDefault() => _askTheDefault(
     onStartWork: (repository, checkout) => _startWorkIn(defaultProject, repository: repository, checkout: checkout),
+    onStartOnSeveral: () => _startWorkIn(defaultProject, way: StartWay.myForges),
   );
 
-  Future<void> _askTheDefault({Future<void> Function(String repository, CheckoutHere? checkout)? onStartWork}) =>
-      askTheDefaultProject(
-        context,
-        machines: widget.services.machines,
-        fleet: _fleet,
-        notWatchedYet: _notWatchedYet,
-        forges: _forges,
-        usedBy: _usedBy,
-        startProject: _startWorkIn,
-        onStartWork: onStartWork,
-      );
+  Future<void> _askTheDefault({
+    Future<void> Function(String repository, CheckoutHere? checkout)? onStartWork,
+    Future<void> Function()? onStartOnSeveral,
+  }) => askTheDefaultProject(
+    context,
+    machines: widget.services.machines,
+    fleet: _fleet,
+    notWatchedYet: _notWatchedYet,
+    forges: _forges,
+    usedBy: _usedBy,
+    startProject: _startWorkIn,
+    onStartWork: onStartWork,
+    onStartOnSeveral: onStartOnSeveral,
+  );
 
   /// [project]'s address as last read, empty where none is known: it then matches no forge.
   ///
@@ -1430,7 +1434,8 @@ class _ShellState extends State<Shell> {
     startInDefault: _startInDefault,
     projectOf: (task) => _projectOf(task)?.project,
     begin: (machine) => _wiring.starts.begin(machine),
-    showForm: (handlers) => showTheStartForm(context, widget.services.starting, handlers),
+    showForm: (handlers) =>
+        showTheStartForm(context, widget.services.starting, handlers, pickAFolder: widget.services.pickAFolder),
     showAgents: (starting, {required onLogIn, required onStoreTheMissing}) =>
         openStartAgents(context, starting: starting, onLogIn: onLogIn, onStoreTheMissing: onStoreTheMissing),
     open: () => mounted,
@@ -1453,11 +1458,13 @@ class _ShellState extends State<Shell> {
     String? repository,
     List<String> notes = const <String>[],
     CheckoutHere? checkout,
+    StartWay way = StartWay.oneRepository,
   }) => _workActions.startWorkIn(
     name,
     repository: repository,
     notes: notes,
     checkout: checkout,
+    way: way,
     say: _say,
     notWatchedYet: _notWatchedYet,
     waitWhyNot: _waitWhyNot,

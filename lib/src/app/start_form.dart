@@ -26,6 +26,7 @@ class StartFormHandlers {
     required this.onStart,
     required this.onKeep,
     required this.machine,
+    this.thisComputer = false,
     this.onStoreTheCredential,
     this.onImportTheSignIn,
     this.onLogIn,
@@ -44,6 +45,9 @@ class StartFormHandlers {
 
   /// The name of the machine the form was opened on.
   final String machine;
+
+  /// Whether that machine is this computer, where a folder picked here means something.
+  final bool thisComputer;
 
   /// Stores the credential starting said is missing, on the machine.
   final Future<void> Function()? onStoreTheCredential;
@@ -284,6 +288,7 @@ class StartForm {
             ? (missing) => terminals.storeTheMissingToStart(machine, missing)
             : null,
         machine: machine.name,
+        thisComputer: machine.isThisComputer,
       ),
     );
     // Left however it was left: only the wait is dropped, and the sign-in goes on on the machine, which is said.

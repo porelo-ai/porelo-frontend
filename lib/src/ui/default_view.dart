@@ -22,13 +22,14 @@ PickAFolder pickACheckout = pickFolderWithTheDesktop;
 /// a repository is named — typed, or picked at a forge beside the field — and work starts
 /// on it, the repository going into `default` on the way. Without it, it lists what is there to take
 /// out. [pickAtAForge] opens the person's repositories at a forge, and hands the one picked back with
-/// the forge it is on.
+/// the forge it is on. [onStartOnSeveral] goes on to a start on several repositories at once.
 Future<void> showTheDefault(
   BuildContext context, {
   required FleetBackend machine,
   required String machineName,
   Future<({ForgeRepository repository, Forge forge})?> Function()? pickAtAForge,
   Future<void> Function(String repository, CheckoutHere? checkout)? onStartWork,
+  Future<void> Function()? onStartOnSeveral,
   bool thisComputer = false,
   Future<void> Function(String project, List<String> notes, CheckoutHere? checkout)? onStartProject,
 }) => showDialog<void>(
@@ -38,6 +39,7 @@ Future<void> showTheDefault(
     machineName: machineName,
     pickAtAForge: pickAtAForge,
     onStartWork: onStartWork,
+    onStartOnSeveral: onStartOnSeveral,
     thisComputer: thisComputer,
     onStartProject: onStartProject,
     pickAFolder: pickACheckout,
@@ -86,6 +88,7 @@ class DefaultDialog extends StatefulWidget {
     required this.machineName,
     this.pickAtAForge,
     this.onStartWork,
+    this.onStartOnSeveral,
     this.thisComputer = false,
     this.onStartProject,
     this.pickAFolder = pickFolderWithTheDesktop,
@@ -105,6 +108,9 @@ class DefaultDialog extends StatefulWidget {
   /// Starts work on the repository named, once it is in `default`, with the checkout here it was named from, if
   /// any; null where the dialog only lists what is there to take out.
   final Future<void> Function(String repository, CheckoutHere? checkout)? onStartWork;
+
+  /// Goes on to a start on several repositories of the person's forges; null where it is not offered.
+  final Future<void> Function()? onStartOnSeveral;
 
   /// Whether the machine is the window's own computer: only there is a checkout's question asked, as no
   /// plugin runs on another machine and a path here means nothing there.
@@ -431,6 +437,19 @@ class _DefaultDialogState extends State<DefaultDialog> {
                   (repositories ?? const <DefaultRepository>[]).isEmpty ? 'Which repository' : 'Or another one',
                   style: text.titleSmall,
                 ),
+                if (widget.onStartOnSeveral case final several?) ...<Widget>[
+                  const SizedBox(height: Space.tight),
+                  OutlinedButton(
+                    key: const Key('default-several'),
+                    onPressed: _busy
+                        ? null
+                        : () {
+                            Navigator.of(context).pop();
+                            unawaited(several());
+                          },
+                    child: const Text('Several from my forges'),
+                  ),
+                ],
                 if (widget.thisComputer && widget.onStartProject != null) ...<Widget>[
                   const SizedBox(height: Space.tight),
                   OutlinedButton(
