@@ -235,8 +235,8 @@ abstract final class BuildsSaid {
   ];
 
   /// The headline over the repositories of [task], from the machine's `built` alone: passed is never worked out here
-  /// from the repositories' own verdicts, and never said while one of them may not hold the work. Null outside an
-  /// online project, where no build is followed.
+  /// from the repositories' own verdicts, and never said while one of them may not hold the work or its builds could not
+  /// be read, which the machine's word leaves out. Null outside an online project, where no build is followed.
   static BuildLine? _overSeveral(Task task) {
     if (!task.online) return null;
     final sources = task.sources;
@@ -251,9 +251,15 @@ abstract final class BuildsSaid {
         if (const {'failure', 'cancelled'}.contains(source.builds?.firstOrNull?.verdict))
           SourcesSaid.heading(source.directory, place),
     ];
+    final unread = <String>[
+      for (final (place, source) in sources.indexed)
+        if ((source.push?.pushed ?? false) && (source.builds == null || (source.buildProblem ?? '').isNotEmpty))
+          SourcesSaid.heading(source.directory, place),
+    ];
     final (look, headline) = switch (task.built) {
       null => (BuildLook.none, 'Builds not said'),
       'success' when missing.isNotEmpty => (BuildLook.none, 'Not every repository got the work'),
+      'success' when unread.isNotEmpty => (BuildLook.none, 'Not every build could be read'),
       'success' => (BuildLook.passed, 'Every repository’s build passed'),
       'pending' => (BuildLook.running, 'Builds not finished'),
       'failure' => (BuildLook.failed, 'Build failed'),
@@ -266,6 +272,7 @@ abstract final class BuildsSaid {
         '${sources.length} ${sources.length == 1 ? 'repository' : 'repositories'}',
         if (failed.isNotEmpty) 'failed in ${failed.join(', ')}',
         if (missing.isNotEmpty) 'not known to hold the work: ${missing.join(', ')}',
+        if (unread.isNotEmpty) 'builds not read: ${unread.join(', ')}',
       ].join(' · '),
     );
   }

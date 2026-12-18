@@ -120,6 +120,21 @@ void main() {
       expect(line.detail, contains('not known to hold the work: vendor/deep/lib'));
     });
 
+    // Harm: the tile says every repository passed while nobody could read the build of one, which the machine's word
+    // leaves out.
+    test('never says passed while the builds of a pushed repository could not be read', () {
+      BuildLine line(String built, {String state = 'pushed'}) => BuildsSaid.onTheTile(
+        _task([
+          _source(push: _pushed('pushed')),
+          _source(directory: 'vendor/deep/lib', push: _pushed(state), problem: 'not reachable'),
+        ], built: built),
+      )!;
+      expect((line('success').look, line('success').headline), (BuildLook.none, 'Not every build could be read'));
+      expect(line('success').detail, contains('builds not read: vendor/deep/lib'));
+      expect(line('failure').look, BuildLook.failed);
+      expect(line('success', state: 'unchanged').look, BuildLook.passed, reason: 'it has no build to read');
+    });
+
     test('is not there outside an online project', () {
       expect(tile('success', securityClass: 'guarded'), isNull);
       expect(tile('success', securityClass: ''), isNull);
