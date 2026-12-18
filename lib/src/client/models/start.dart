@@ -1,4 +1,5 @@
 import 'credentials.dart';
+import 'start_sources.dart';
 import 'tasks.dart';
 import 'wire.dart';
 
@@ -71,6 +72,7 @@ final class StartStep extends StartEvent {
     required this.waitingOn,
     required this.cause,
     this.container,
+    this.directory = '',
   });
 
   /// The step's identity; unknown names remain usable identities.
@@ -94,6 +96,12 @@ final class StartStep extends StartEvent {
   /// not say.
   final String? container;
 
+  /// On `CHECKOUT`, the directory whose repository is fetched and added; empty otherwise.
+  final String directory;
+
+  /// What tells this step from the others of its start: one for each directory where the step names one.
+  String get identity => directory.isEmpty ? step : '$step $directory';
+
   /// Reads each field without assuming the peer sent its declared type.
   factory StartStep.from(Map<String, dynamic> map) => StartStep(
     step: wireString(map, 'step'),
@@ -104,6 +112,7 @@ final class StartStep extends StartEvent {
     container: map['container'] is String && (map['container'] as String).isNotEmpty
         ? map['container'] as String
         : null,
+    directory: wireString(map, 'directory'),
   );
 
   /// The fields kept with the operation's record.
@@ -113,6 +122,7 @@ final class StartStep extends StartEvent {
     'text': text,
     'waitingOn': waitingOn,
     'cause': cause,
+    if (directory.isNotEmpty) 'directory': directory,
   };
 }
 
@@ -587,6 +597,12 @@ class StartOutcome {
   /// The upstream could not be read for another cause; `detail` carries git's own last line.
   static const upstreamUnreadable = StartOutcome('UPSTREAM_UNREADABLE');
 
+  /// A repository of the start cannot take part; `sources` says which and why.
+  static const sourcesRefused = StartOutcome('SOURCES_REFUSED');
+
+  /// The new checkout cannot be made where it was asked for; `checkoutReason` says why.
+  static const checkoutRefused = StartOutcome('CHECKOUT_REFUSED');
+
   /// In `default`, the repository's `porelo.yml` sets what this machine has not allowed; `settingsToAllow` lists
   /// only what changed, and `settingsHash` is what an allowance of exactly that names.
   static const settingsNotAllowed = StartOutcome('SETTINGS_NOT_ALLOWED');
@@ -815,6 +831,24 @@ class Readiness {
   /// where none is missing, off a host, with a shut vault, and from a Porelo older than the field.
   final List<MissingCredential> missing;
 
+  /// One check for each repository the start would work on, in the order they were asked about; empty for a start on
+  /// one repository alone, and **where the question never got that far, which is no check passed**.
+  final List<SourceCheck> sources;
+
+  /// With `CHECKOUT_REFUSED`, why, as the machine's word: `FOLDER_MISSING`, `NOT_WRITABLE`, `NAME_TAKEN`,
+  /// `NAME_REFUSED` or `NO_FOLDER_HERE`, or one this build does not know; empty otherwise.
+  final String checkoutReason;
+
+  /// Whether the machine says work can start on exactly [asked]: a check passed for each of them, in their order.
+  bool readyFor(List<ChosenSource> asked) =>
+      ready &&
+      sources.length == asked.length &&
+      sources.every((each) => each.ready) &&
+      <int>[
+        for (var at = 0; at < asked.length; at++)
+          if (sources[at].directory != asked[at].takes) at,
+      ].isEmpty;
+
   /// Constructor taking every field.
   const Readiness({
     required this.ready,
@@ -836,6 +870,8 @@ class Readiness {
     this.file = '',
     this.commit = '',
     this.missing = const <MissingCredential>[],
+    this.sources = const <SourceCheck>[],
+    this.checkoutReason = '',
   });
 
   /// The same answer, naming [chosen] where the machine named no agent: a refusal about an agent
@@ -862,6 +898,8 @@ class Readiness {
           file: file,
           commit: commit,
           missing: missing,
+          sources: sources,
+          checkoutReason: checkoutReason,
         );
 
   /// Reads one from a reply.
@@ -889,6 +927,8 @@ class Readiness {
     file: wireString(map, 'file'),
     commit: wireString(map, 'commit'),
     missing: wireList(map, 'missing').map(MissingCredential.from).toList(),
+    sources: SourceCheck.allOf(map['sources']),
+    checkoutReason: wireString(map, 'checkoutReason'),
   );
 
   /// What to do about it, in one line, or empty when there is nothing to do.

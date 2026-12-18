@@ -8,6 +8,7 @@ import 'contract_capabilities.dart';
 import 'models.dart';
 import 'porelo_session.dart';
 import 'refusals.dart';
+import 'sources_api.dart';
 import 'start_progress.dart';
 
 /// What one machine has to run agents with: the ones it can use, the ones it cannot, and the ones
@@ -202,7 +203,10 @@ class TasksApi {
     List<String>? rights,
     List<String>? readLanded,
     bool? projectServices,
+    List<ChosenSource>? sources,
+    NewCheckout? checkout,
   }) async* {
+    await _sayWhereSourcesAreNotTaken('Start', sources, checkout, repository ?? from, _capabilities.startDeclares);
     // Never dropped where the machine lacks them: without its rights a start would take the machine's default
     // set, and without its place, account or services it would be another start than the one ordered.
     for (final (input, named) in <(String, bool)>[
@@ -277,10 +281,30 @@ class TasksApi {
       'rights': ?rights,
       'readLanded': ?readLanded,
       'projectServices': ?projectServices,
+      'sources': ?sources?.map((each) => each.toWire()).toList(),
+      'checkout': ?checkout?.toWire(),
       // Only a help to find the task again: a machine that keeps none starts the same task without it.
       if (callerKey != null && await _capabilities.startDeclares('callerKey')) 'callerKey': callerKey,
     };
     yield* _session.callMore('Start', parameters).map(StartProgress.from);
+  }
+
+  /// Throws where [method] would take fewer repositories than chosen: a machine that does not declare the inputs would
+  /// start without them, and an empty list is a start nobody chose.
+  Future<void> _sayWhereSourcesAreNotTaken(
+    String method,
+    List<ChosenSource>? sources,
+    NewCheckout? checkout,
+    String? alone,
+    Future<bool> Function(String input) declares,
+  ) async {
+    if (sources == null && checkout == null) return;
+    if (sources == null || sources.isEmpty || checkout == null || alone != null) {
+      throw ArgumentError('several repositories are started with at least one of them and a new checkout alone');
+    }
+    for (final input in const <String>['sources', 'checkout']) {
+      if (!await declares(input)) throw FeatureNotSupported('$method($input)');
+    }
   }
 
   /// Answers a start's [StartProgress.certify]: the certificate this computer's agent made, or why not.
@@ -428,19 +452,31 @@ class TasksApi {
     String? repository,
     Map<String, String>? credentials,
     bool? allRepositories,
-  }) async => Readiness.from(
-    await _session.call('CanStart', {
-      'allRepositories': ?allRepositories,
-      'project': ?project,
-      'agent': ?agent,
-      'task': ?task,
-      'provider': ?provider,
-      'credentialType': ?credentialType,
-      'repository': ?repository,
-      // Sent only when there are some, so a machine older than them never meets the parameter.
-      if (credentials != null && credentials.isNotEmpty) 'credentials': credentials,
-    }),
-  );
+    List<ChosenSource>? sources,
+    NewCheckout? checkout,
+  }) async {
+    await _sayWhereSourcesAreNotTaken('CanStart', sources, checkout, repository, _capabilities.canStartDeclares);
+    final reply = await _session.call(
+      'CanStart',
+      {
+        'allRepositories': ?allRepositories,
+        'project': ?project,
+        'agent': ?agent,
+        'task': ?task,
+        'provider': ?provider,
+        'credentialType': ?credentialType,
+        'repository': ?repository,
+        // Sent only when there are some, so a machine older than them never meets the parameter.
+        if (credentials != null && credentials.isNotEmpty) 'credentials': credentials,
+        'sources': ?sources?.map((each) => each.toWire()).toList(),
+        'checkout': ?checkout?.toWire(),
+        // Each source is asked at its forge before the machine answers.
+      },
+      true,
+      sources == null ? null : SourcesApi.asksOutside,
+    );
+    return Readiness.from(reply);
+  }
 
   /// The result file [task] handed back at its end, with its content: kept until the task's next start or its removal.
   Future<TaskResult> result(String task) async => TaskResult.from(await _session.call('Result', {'task': task}));

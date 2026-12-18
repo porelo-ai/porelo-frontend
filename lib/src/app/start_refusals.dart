@@ -3,6 +3,7 @@ import 'package:porelo_frontend/client.dart';
 
 import 'agent_sign_in.dart';
 import 'fleet_backend.dart';
+import 'shown_text.dart';
 
 /// Start refused because the agent's model credential is missing on the machine; nothing was made. Carries what to
 /// call the agent where the window knows it, so every path that says it names the agent alike.
@@ -45,6 +46,7 @@ Object startRefusalSaid(Object error) => switch (error) {
     detail: '${error.parameters['detail'] ?? ''}',
     fix: '${error.parameters['fix'] ?? ''}',
   ),
+  VarlinkException(simpleName: 'SourcesRefused' || 'CheckoutRefused') => sourceRefusal(error),
   VarlinkException(simpleName: 'SignInNeeded') => SignInNeeded(
     '${error.parameters['agent'] ?? ''}',
     running: switch (error.parameters['running']) {
@@ -94,6 +96,15 @@ String startRefusalWords(Object error, {required String machine}) {
     VarlinkException(simpleName: 'MadeWithAnother') =>
       '${_task(text('task'))} was made with ${text('agent').isEmpty ? 'another agent' : text('agent')}'
           '${text('model').isEmpty ? '' : ' (${text('model')})'} and starts again only with it; nothing was started.',
+    SourcesRefused(:final checks) => switch ([
+      for (final check in checks)
+        if (!check.ready) '${startWordsShown(check.directory)}: ${sentence(startWordsShown(check.detail))}',
+    ]) {
+      final held when held.isNotEmpty => 'Nothing was started on $machine. ${held.join(' ')}',
+      _ => '$machine refused the repositories of the start and did not say which; nothing was started.',
+    },
+    CheckoutRefused(:final reason, :final detail) =>
+      'Nothing was started on $machine: ${checkoutRefusedWords(reason, startWordsShown(detail))}',
     VarlinkException(simpleName: 'NoSuchTask') =>
       '$machine has no task${text('task').isEmpty ? '' : ' ${text('task')}'}.',
     VarlinkException(simpleName: 'RightsChanged') =>
@@ -120,6 +131,17 @@ String startRefusalWords(Object error, {required String machine}) {
     _ => '$said',
   };
 }
+
+/// Why a new checkout cannot be made where it was asked for, in words, with the machine's own [detail] for a reason
+/// this build does not know.
+String checkoutRefusedWords(String reason, String detail) => switch (reason) {
+  'FOLDER_MISSING' => 'the folder for the checkout is not there. Choose another.',
+  'NOT_WRITABLE' => 'the folder for the checkout cannot be written. Choose another.',
+  'NAME_TAKEN' => 'the folder already holds something of that name. Give the checkout another name.',
+  'NAME_REFUSED' => 'the checkout cannot have that name${detail.isEmpty ? '.' : ': $detail'}',
+  'NO_FOLDER_HERE' => 'this machine makes checkouts only in its own place. Choose no folder.',
+  _ => detail.isEmpty ? 'the checkout cannot be made there.' : detail,
+};
 
 /// Whether [error] is a refusal Start answered, named or typed, rather than a fault on the way to the machine.
 bool isStartRefusal(Object error) =>

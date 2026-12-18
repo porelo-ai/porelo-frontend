@@ -526,6 +526,9 @@ The wizard asks one question per page, and a page opens only once the one before
 - **The press asks `CanStart` once more on the choices as they stand, and nothing starts on an earlier answer**: a
   refusal, a cost not shown before or no answer keeps the review open with the reason. A machine older than
   `CanStart` is started on without it.
+- A start goes one way alone (`StartWay`): one repository, or several put together in a new checkout. Every change of
+  the way, a repository, its branch or directory, the folder or the name drops what the machine said and asks anew, and
+  an answer still out for the choices before is never taken.
 - Leaving asks only about what the person gave (`StartWork.givenByThePerson`), never about what the machine's answers
   filled in.
 

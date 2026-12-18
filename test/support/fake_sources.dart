@@ -1,0 +1,187 @@
+import 'dart:async';
+
+import 'package:porelo_frontend/client.dart';
+
+/// The forges, branches and subtrees a machine reaches, for a window without one: it searches, pages and keeps its
+/// readings as the daemon does, and refuses what it was told to refuse.
+class FakeSources implements SourcesApi {
+  /// The repositories the person's credentials reach, in the machine's order.
+  List<ReachedRepository> reached = <ReachedRepository>[];
+
+  /// The forges that cannot list theirs.
+  List<ForgeRefusal> refusing = <ForgeRefusal>[];
+
+  /// The branches of each repository, by its address or its name in the project; one not named here is empty.
+  Map<String, List<String>> branches = <String, List<String>>{};
+
+  /// The default branch of each repository, keyed as [branches].
+  Map<String, String> defaults = <String, String>{};
+
+  /// How many rows one answer holds.
+  int rows = 100;
+
+  /// What each call fails with, by its method's name, until it is taken out.
+  final Map<String, Object> failing = <String, Object>{};
+
+  /// Holds the answer of each call back, by its method's name, until the test completes it.
+  final Map<String, Completer<void>> held = <String, Completer<void>>{};
+
+  /// Every call, as its method's name and what it named.
+  final List<String> asked = <String>[];
+
+  /// The subtrees of the checkout on the machine, by its path or its repository's name.
+  Map<String, SubtreeListing> checkouts = <String, SubtreeListing>{};
+
+  /// What each directory's pull ends as, by directory; `pulled` where none is named.
+  Map<String, SubtreePull> pulls = <String, SubtreePull>{};
+
+  final _readings = <String, List<Object>>{};
+
+  /// Forgets every reading, as the machine does after its time.
+  void forgetReadings() => _readings.clear();
+
+  Future<void> _answering(String method, String what) async {
+    asked.add('$method $what'.trim());
+    await held[method]?.future;
+    if (failing[method] case final failure?) throw failure;
+  }
+
+  (List<T>, String, ForgePaged?) _first<T extends Object>(List<T> all, String? search, String Function(T) name) {
+    final found = [
+      for (final each in all)
+        if (name(each).toLowerCase().contains((search ?? '').toLowerCase())) each,
+    ];
+    final reading = 'reading-${_readings.length + 1}';
+    _readings[reading] = all;
+    if (found.length <= rows) return (found, reading, null);
+    final page = 'page-${_readings.length + 1}';
+    _readings[page] = found;
+    return (found.take(rows).toList(), reading, ForgePaged(reading: page, total: found.length, next: rows));
+  }
+
+  List<T> _kept<T>(String reading) =>
+      _readings[reading]?.cast<T>() ??
+      (throw ForgeReadingGone(VarlinkException('org.fuin.porelo.Tasks1.ForgeReadingGone', {'reading': reading})));
+
+  PageOfRows<T> _page<T>(String reading, int from) {
+    final all = _kept<T>(reading);
+    final next = from + rows;
+    return (rows: all.skip(from).take(rows).toList(), next: next < all.length ? next : null);
+  }
+
+  @override
+  Future<ForgeListing> forgeRepositories({String? search, String? reading}) async {
+    await _answering('ForgeRepositories', search ?? '');
+    final all = reading == null ? reached : _kept<ReachedRepository>(reading);
+    final (found, kept, paged) = _first(all, search, (each) => each.fullName);
+    return ForgeListing(repositories: found, refused: refusing, reading: kept, paged: paged);
+  }
+
+  @override
+  Future<PageOfRows<ReachedRepository>> forgeRepositoriesPage(String reading, int from) async {
+    await _answering('ForgeRepositoriesPage', '$from');
+    return _page(reading, from);
+  }
+
+  @override
+  Future<BranchListing> repositoryBranches(BranchesOf of, {String? search, String? reading}) async {
+    final key = of.address ?? of.repository!;
+    await _answering('RepositoryBranches', search == null ? key : '$key $search');
+    final all = reading == null
+        ? [for (final name in branches[key] ?? const <String>[]) BranchRow(name, 'commit-of-$name')]
+        : _kept<BranchRow>(reading);
+    final (found, kept, paged) = _first(all, search, (each) => each.name);
+    return BranchListing(branches: found, defaultBranch: defaults[key], reading: kept, paged: paged);
+  }
+
+  @override
+  Future<PageOfRows<BranchRow>> repositoryBranchesPage(String reading, int from) async {
+    await _answering('RepositoryBranchesPage', '$from');
+    return _page(reading, from);
+  }
+
+  String _checkout(CheckoutAt at) => at.path ?? at.repository!;
+
+  @override
+  Future<SubtreeListing> subtrees(CheckoutAt at) async {
+    final key = _checkout(at);
+    await _answering('Subtrees', key);
+    return checkouts[key] ??
+        (throw VarlinkException('org.fuin.porelo.Tasks1.NoSuchCheckout', <String, dynamic>{'checkout': key}));
+  }
+
+  void _put(String checkout, Subtree changed) {
+    final before = checkouts[checkout]!;
+    checkouts[checkout] = SubtreeListing(
+      subtrees: [for (final each in before.subtrees) each.directory == changed.directory ? changed : each],
+      submodules: before.submodules,
+      origin: before.origin,
+      branch: before.branch,
+    );
+  }
+
+  @override
+  Future<Subtree> keepSubtreeSource(
+    CheckoutAt at, {
+    required String directory,
+    required String address,
+    String? branch,
+    SourceBuild? build,
+  }) async {
+    final key = _checkout(at);
+    await _answering('KeepSubtreeSource', '$key $directory $address${branch == null ? '' : ' $branch'}');
+    final before = checkouts[key]!.subtrees.singleWhere((each) => each.directory == directory);
+    final kept = Subtree(
+      directory: directory,
+      address: address,
+      addressFrom: 'kept',
+      branch: branch ?? before.branch ?? 'main',
+      split: before.split,
+      squashed: before.squashed,
+      moved: before.moved,
+      movedWhy: before.movedWhy,
+      build: build ?? before.build,
+    );
+    _put(key, kept);
+    return kept;
+  }
+
+  @override
+  Future<bool> forgetSubtreeSource(CheckoutAt at, String directory) async {
+    final key = _checkout(at);
+    await _answering('ForgetSubtreeSource', '$key $directory');
+    final before = checkouts[key]!.subtrees.singleWhere((each) => each.directory == directory);
+    _put(key, Subtree(directory: directory, split: before.split, squashed: before.squashed));
+    return before.addressFrom == 'kept';
+  }
+
+  @override
+  Stream<SubtreePull> pullSubtrees(CheckoutAt at, List<String> directories) async* {
+    final key = _checkout(at);
+    asked.add('PullSubtrees $key ${directories.join(' ')}');
+    if (failing['PullSubtrees'] case final failure?) throw failure;
+    for (final directory in directories) {
+      yield SubtreePull(directory: directory, state: 'pulling');
+      await held['PullSubtrees']?.future;
+      final end = pulls[directory] ?? SubtreePull(directory: directory, state: 'pulled', commit: 'new-$directory');
+      if (end.current) {
+        final before = checkouts[key]!.subtrees.singleWhere((each) => each.directory == directory);
+        _put(
+          key,
+          Subtree(
+            directory: directory,
+            address: before.address,
+            addressFrom: before.addressFrom,
+            remote: before.remote,
+            branch: before.branch,
+            split: end.commit.isEmpty ? before.split : end.commit,
+            squashed: before.squashed,
+            moved: false,
+            build: before.build,
+          ),
+        );
+      }
+      yield end;
+    }
+  }
+}

@@ -1,0 +1,295 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/client.dart';
+import 'package:porelo_frontend/src/app/start_refusals.dart';
+import 'package:porelo_frontend/src/app/start_work.dart';
+
+import '../features/support/world.dart';
+
+const _utils = ChosenSource('https://forge.example.org/me/utils.git');
+const _shop = ChosenSource('https://forge.example.org/me/shop.git', branch: 'next');
+
+void main() {
+  setUpAll(() => StartWork.askAfterTyping = Duration.zero);
+
+  late FakeBackend machine;
+  late StartWork starting;
+
+  setUp(() async {
+    machine = FakeBackend(const <Task>[]);
+    starting = StartWork();
+    addTearDown(starting.dispose);
+    await starting.open(machine, machine.theProjectsItHas.first);
+    starting.chooseMode(Mode.agent);
+  });
+
+  Future<void> choose(StartWay way, List<ChosenSource> sources) async {
+    await starting.chooseWay(way);
+    sources.forEach(starting.putIn);
+    await pumpEventQueue();
+  }
+
+  Future<void> start() async {
+    final pressed = starting.press()!;
+    unawaited(pressed.send().drain<void>());
+    await pumpEventQueue();
+  }
+
+  test('repositories of the person\'s forges start in Default, with their branches and the new checkout', () async {
+    await choose(StartWay.myForges, const [_utils, _shop]);
+    starting.makeItIn('/home/me/work');
+    await pumpEventQueue();
+    expect(starting.ready, isTrue, reason: '${starting.repositoryProblem} ${starting.taskProblem}');
+    await start();
+    expect(machine.starts.single.project, 'default');
+    expect(machine.starts.single.repository, isNull);
+    expect(machine.startedSources.single?.sources, const [_utils, _shop]);
+    expect(machine.startedSources.single?.checkout, const NewCheckout('utils-shop', folder: '/home/me/work'));
+  });
+
+  test('the project\'s own repositories start in the project', () async {
+    await choose(StartWay.theProjects, const [ChosenSource('api'), ChosenSource('web')]);
+    await start();
+    expect(machine.starts.single.project, 'checkout');
+    expect(machine.startedSources.single?.checkout, const NewCheckout('api-web'));
+  });
+
+  for (final (names, suggested) in const [
+    (['utils'], 'utils'),
+    (['utils', 'Shop'], 'utils-shop'),
+    (['utils', 'shop', 'web.git'], 'utils-shop-web'),
+    (['utils', 'shop', 'web', 'api'], 'utils-shop-plus-2'),
+    (['utils', 'shop', 'web', 'api', 'docs'], 'utils-shop-plus-3'),
+  ]) {
+    test('the checkout of ${names.length} is suggested as $suggested', () {
+      expect(
+        suggestedCheckoutName([for (final name in names) ChosenSource('https://forge.example.org/me/$name')]),
+        suggested,
+      );
+    });
+  }
+
+  test('a directory given names its part, and a name the person typed stays', () async {
+    await choose(StartWay.myForges, const [ChosenSource('git@forge.example.org:me/utils.git', directory: 'tools')]);
+    expect(starting.checkoutName, 'tools');
+    expect(starting.name, 'tools', reason: 'the work is called after it');
+    starting
+      ..callTheCheckout('mine')
+      ..putIn(_shop);
+    expect(starting.checkoutName, 'mine');
+  });
+
+  // Harm: work starts with other repositories than the ones the machine said yes to.
+  final changes = <String, void Function(StartWork)>{
+    'a repository more': (starting) => starting.putIn(const ChosenSource('https://forge.example.org/me/web.git')),
+    'a repository less': (starting) => starting.takeOut(_shop.address),
+    'another branch': (starting) => starting.putIn(ChosenSource(_shop.address, branch: 'other')),
+    'another directory': (starting) => starting.putIn(ChosenSource(_shop.address, directory: 'store')),
+    'another folder': (starting) => starting.makeItIn('/srv/elsewhere'),
+    'another name': (starting) => starting.callTheCheckout('elsewhere'),
+  };
+  for (final MapEntry(key: what, value: change) in changes.entries) {
+    test('an answer still out before $what never makes the start ready', () async {
+      await choose(StartWay.myForges, const [_utils, _shop]);
+      expect(starting.ready, isTrue);
+      final early = machine.heldReadiness = Completer<void>();
+      unawaited(starting.askAgain());
+      await pumpEventQueue();
+      final late = machine.heldReadiness = Completer<void>();
+      change(starting);
+      await pumpEventQueue();
+      expect(starting.readiness, isNull, reason: 'what was said is about other choices');
+      early.complete();
+      await pumpEventQueue();
+      expect(starting.readiness, isNull);
+      expect(starting.ready, isFalse);
+      late.complete();
+      await pumpEventQueue();
+      expect(starting.ready, isTrue, reason: '${starting.repositoryProblem} ${starting.taskProblem}');
+      expect(machine.askedAboutSources.last?.sources, starting.sources);
+      expect(machine.askedAboutSources.last?.checkout, starting.newCheckout);
+    });
+  }
+
+  // Harm: a machine too old for it starts work without the repositories chosen.
+  test('a machine without the calls says so, and is neither asked nor started', () async {
+    machine.sourcesNotServed = 'This machine needs a newer Porelo.';
+    await choose(StartWay.myForges, const [_utils]);
+    expect(starting.repositoryProblem, 'This machine needs a newer Porelo.');
+    expect(starting.press(), isNull);
+    expect(machine.askedAboutSources.whereType<Object>(), isEmpty);
+  });
+
+  for (final mode in const [Mode.shell, Mode.agent, Mode.unattended]) {
+    test('a repository the machine refuses holds a start as ${mode.name}, with no way around it', () async {
+      machine.sourceOutcomes['shop'] = SourceOutcome.pushRefused;
+      await choose(StartWay.myForges, const [_utils, _shop]);
+      starting
+        ..chooseMode(mode)
+        ..ask('do it');
+      await pumpEventQueue();
+      expect(starting.ready, isFalse);
+      expect(starting.whatItWouldCost, isNull);
+      expect(starting.repositoryProblem, contains('its row says why'));
+      expect(starting.sourceChecks.map((each) => each.ready), [true, false]);
+    });
+  }
+
+  // Harm: the form breaks while it is still being filled in, or says the machine answered what nobody asked.
+  test('a way without a repository yet says only that one is missing', () async {
+    starting.chooseAgent('an-agent');
+    await choose(StartWay.myForges, const []);
+    expect(starting.taskProblem, isNull);
+    expect(starting.ready, isFalse);
+    expect(starting.repositoryProblem, 'Choose at least one repository.');
+  });
+
+  // Harm: what a machine says late of one repository goes out beside the several chosen since.
+  test('a repository left as the only one offered never joins several chosen since', () async {
+    final project = Project.from(const <String, dynamic>{
+      'name': 'porelo',
+      'file': '/home/me/porelo/project.yml',
+      'repositories': <String>['porelo-project', 'core', 'web'],
+    });
+    machine.theProjectsItHas = <Project>[project];
+    await starting.open(machine, project);
+    starting.chooseMode(Mode.agent);
+    await choose(StartWay.myForges, const [_utils]);
+    starting.offerOnly(const {'core'}, null);
+    await pumpEventQueue();
+    expect(starting.repository, isNull);
+    expect(starting.ready, isTrue, reason: '${starting.repositoryProblem} ${starting.taskProblem}');
+  });
+
+  test('work continued or restarted stays in its checkout, and one repository keeps its answer', () async {
+    final task = Task.from(const <String, dynamic>{
+      'name': 'c',
+      'project': 'checkout',
+      'task': 'old',
+      'mode': 'UNATTENDED',
+      'prompt': 'more',
+    });
+    await starting.restartFrom(machine, machine.theProjectsItHas.first, task);
+    await starting.chooseWay(StartWay.myForges);
+    expect(starting.inANewCheckout, isFalse);
+    await starting.open(machine, machine.theProjectsItHas.first);
+    final said = starting.readiness;
+    expect(said, isNotNull);
+    starting
+      ..callTheCheckout('elsewhere')
+      ..makeItIn('/srv')
+      ..takeOut(_utils.address);
+    expect(starting.readiness, same(said));
+  });
+
+  // Harm: each letter of a name has the machine ask every forge again.
+  test('a name being typed is asked about once', () async {
+    await choose(StartWay.myForges, const [_utils]);
+    final before = machine.askedAboutSources.length;
+    for (final typed in const ['m', 'mi', 'min', 'mine']) {
+      starting.callTheCheckout(typed);
+      expect(starting.taskProblem, 'Wait for the machine to say whether work can start.');
+    }
+    await pumpEventQueue();
+    expect(machine.askedAboutSources.length, before + 1);
+    expect(machine.askedAboutSources.last?.checkout.name, 'mine');
+    expect(starting.ready, isTrue);
+  });
+
+  test('a place the machine refuses holds the start and says why', () async {
+    machine.checkoutRefusedAs = 'NAME_TAKEN';
+    await choose(StartWay.myForges, const [_utils]);
+    expect(starting.repositoryProblem, contains('already holds something of that name'));
+    expect(starting.ready, isFalse);
+  });
+
+  // Harm: a yes that checked one of two repositories starts both.
+  test('a yes without a check for each repository holds the start', () async {
+    machine.checksOnly = 1;
+    await choose(StartWay.myForges, const [_utils, _shop]);
+    expect(starting.readiness?.ready, isTrue);
+    expect(starting.ready, isFalse);
+    expect(starting.mayAskWhetherAgain, isTrue);
+  });
+
+  for (final (how, failure) in <(String, Object)>[
+    ('is refused', const VarlinkException('org.fuin.porelo.Tasks1.Failed', {'message': 'no'})),
+    ('is too late', TimeoutException('nothing came')),
+    ('cannot be read', const FormatException('no such shape')),
+    ('is not served', const FeatureNotSupported('CanStart(sources)')),
+  ]) {
+    test('a question that $how holds the start until it is asked again', () async {
+      machine.readinessFails = failure;
+      await choose(StartWay.myForges, const [_utils]);
+      expect(starting.ready, isFalse);
+      expect(starting.taskProblem, contains('did not say whether work can start'));
+      expect(starting.mayAskWhetherAgain, isTrue);
+      machine.readinessFails = null;
+      await starting.askAgain();
+      expect(starting.ready, isTrue, reason: '${starting.repositoryProblem} ${starting.taskProblem}');
+    });
+  }
+
+  test('a checkout without a repository, a name or a whole path is not asked about', () async {
+    await choose(StartWay.myForges, const []);
+    expect(starting.repositoryProblem, 'Choose at least one repository.');
+    starting.putIn(_utils);
+    starting.callTheCheckout('No Such');
+    expect(starting.repositoryProblem, contains('lowercase'));
+    starting
+      ..callTheCheckout('fine')
+      ..makeItIn('relative/folder');
+    expect(starting.repositoryProblem, contains('whole path'));
+    await pumpEventQueue();
+    final before = machine.canStartAsked;
+    await starting.askAgain();
+    expect(machine.canStartAsked, before);
+  });
+
+  // Harm: the next start silently carries the repositories of the one before.
+  test('a form opened again, for a task too, starts with one repository', () async {
+    await choose(StartWay.myForges, const [_utils]);
+    await starting.open(machine, machine.theProjectsItHas.first);
+    expect(starting.inANewCheckout, isFalse);
+    expect(starting.sources, isEmpty);
+    await choose(StartWay.myForges, const [_utils]);
+    await starting.continueFrom(
+      machine,
+      machine.theProjectsItHas.first,
+      Task.from(const <String, dynamic>{'name': 'c', 'project': 'checkout', 'task': 'old', 'prompt': 'more'}),
+    );
+    expect(starting.newCheckout, isNull);
+  });
+
+  // Harm: a job kept from these choices starts in one repository, or in none.
+  test('a start of several repositories is not kept as a job that would lose them', () async {
+    await choose(StartWay.myForges, const [_utils]);
+    starting.callTheTemplate('mine');
+    expect(starting.asTemplate, isNull);
+    await starting.chooseWay(StartWay.oneRepository);
+    await pumpEventQueue();
+    expect(starting.asTemplate, isNotNull);
+    expect(starting.ready, isTrue, reason: 'the machine was asked again about the one repository');
+  });
+
+  test('what Start refuses of the repositories is said for each that holds it', () {
+    final said = startRefusalWords(
+      const VarlinkException('org.fuin.porelo.Tasks1.SourcesRefused', {
+        'sources': [
+          {'directory': 'utils', 'outcome': 'READY', 'detail': 'fine'},
+          {'directory': 'shop', 'outcome': 'SUBMODULE', 'detail': 'it holds a submodule'},
+        ],
+      }),
+      machine: 'saturn',
+    );
+    expect(said, 'Nothing was started on saturn. shop: it holds a submodule.');
+    expect(
+      startRefusalWords(
+        const VarlinkException('org.fuin.porelo.Tasks1.CheckoutRefused', {'reason': 'FOLDER_MISSING'}),
+        machine: 'saturn',
+      ),
+      'Nothing was started on saturn: the folder for the checkout is not there. Choose another.',
+    );
+  });
+}

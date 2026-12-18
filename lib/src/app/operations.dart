@@ -336,7 +336,7 @@ class Operation {
       ..linesLost = stored['linesLost'] is int ? stored['linesLost'] as int : 0
       ..steps.addEntries(<MapEntry<String, StartStep>>[
         if (steps is List)
-          for (final step in steps.whereType<Map<String, dynamic>>().map(StartStep.from)) MapEntry(step.step, step),
+          for (final step in steps.whereType<Map<String, dynamic>>().map(StartStep.from)) MapEntry(step.identity, step),
       ]);
   }
 }
@@ -943,7 +943,7 @@ class Operations extends ChangeNotifier {
       (event) {
         switch (event) {
           case StartStep():
-            operation.steps[event.step] = event;
+            operation.steps[event.identity] = event;
           case StartLine(:final line) || String() && final line:
             operation.output.add(line);
           default:

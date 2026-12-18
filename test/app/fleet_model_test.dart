@@ -11,6 +11,12 @@ import 'package:porelo_frontend/src/wire/limit_factors.dart';
 /// A backend that is reachable and useless: the socket opens and nothing is ever answered.
 class _Wedged implements FleetBackend {
   @override
+  SourcesApi get sources => throw UnimplementedError();
+
+  @override
+  Future<String?> whyNoSources(List<String> methods) => throw UnimplementedError();
+
+  @override
   Future<TakenProject> takeProject(String project) async => const TakenProject();
 
   @override
@@ -43,6 +49,8 @@ class _Wedged implements FleetBackend {
     Map<String, String>? credentials,
     bool? now,
     String? from,
+    List<ChosenSource>? sources,
+    NewCheckout? newCheckout,
   }) => const Stream<StartEvent>.empty();
 
   @override
@@ -494,6 +502,8 @@ class _Wedged implements FleetBackend {
     String? task,
     String? repository,
     Map<String, String>? credentials,
+    List<ChosenSource>? sources,
+    NewCheckout? newCheckout,
   }) async =>
       const Readiness(ready: true, outcome: StartOutcome.ready, agent: '', provider: '', credential: '', detail: '');
 
@@ -542,6 +552,12 @@ class _Wedged implements FleetBackend {
 /// it does not list at all.
 class _Machine implements FleetBackend {
   @override
+  SourcesApi get sources => throw UnimplementedError();
+
+  @override
+  Future<String?> whyNoSources(List<String> methods) => throw UnimplementedError();
+
+  @override
   Future<TakenProject> takeProject(String project) async => const TakenProject();
 
   @override
@@ -588,6 +604,8 @@ class _Machine implements FleetBackend {
     Map<String, String>? credentials,
     bool? now,
     String? from,
+    List<ChosenSource>? sources,
+    NewCheckout? newCheckout,
   }) => const Stream<StartEvent>.empty();
 
   @override
@@ -1048,6 +1066,8 @@ class _Machine implements FleetBackend {
     String? task,
     String? repository,
     Map<String, String>? credentials,
+    List<ChosenSource>? sources,
+    NewCheckout? newCheckout,
   }) async =>
       const Readiness(ready: true, outcome: StartOutcome.ready, agent: '', provider: '', credential: '', detail: '');
 

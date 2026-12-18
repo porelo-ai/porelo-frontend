@@ -214,6 +214,26 @@ The IDL carries the detail, a comment per method and per field. The shape of it:
   repositories *New work* offers; where one is absent it says what it said before or *not reported*, never 0 and never
   up to date
 
+### A start of several repositories
+
+- `Start` and `CanStart` take `sources`, each an `address` with an optional `branch` and `directory`, and `checkout`, a
+  `name` with an optional `folder`: both or neither, and then no `repository` and no `from`. The project is `default`
+  for the person's own forges, and otherwise the project whose repositories they name.
+- Both inputs are looked for in `Start` and in `CanStart` before either is called; a machine that lacks one, or a call
+  that lists the rows, says so in words and is sent nothing.
+- **The start goes only on `READY` with one `READY` check for each source, in their order**: a failed, late, unreadable
+  or missing answer holds it in every mode, and so does an outcome the window does not know. `pushChecked` other than
+  `true` is a warning, never a refusal.
+- `ForgeRepositories` and `RepositoryBranches` answer a `reading`, which a later search gives again, and `paged` where
+  there are more rows; `ForgeRepositoriesPage` and `RepositoryBranchesPage` read on by the `reading` in `paged`. A row
+  that cannot be read, or a page that does not move on, is a failure, never a shorter list.
+- `Subtrees` names a checkout by its path, or by project and repository; `KeepSubtreeSource`, `ForgetSubtreeSource` and
+  `PullSubtrees` take it the same way. An `addressFrom` of `remote` or `project` is a suggestion until it is kept.
+- The calls that ask several forges or addresses are given three minutes.
+- `SourcesRefused`, `CheckoutRefused`, `NotThatSource`, `ForgeReadingGone` and `CheckoutNotClean` are each a refusal of
+  their own. A step `CHECKOUT` names its `directory`, and one run shows one for each.
+- `AccountSettings.checkouts` is the machine's place for checkouts; absent, it is not known.
+
 ### Running tasks
 
 - `Start` creates or brings back and streams the build; `Stop` keeps it; `Remove`.

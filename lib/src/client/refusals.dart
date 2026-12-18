@@ -239,3 +239,74 @@ class CentralPushRefusal extends VarlinkException {
     _ => const <String>[],
   };
 }
+
+/// Repositories of a start cannot take part: nothing was made. [checks] says which and why, as `CanStart` would.
+class SourcesRefused extends VarlinkException {
+  /// Constructor taking the refusal as it came.
+  SourcesRefused(VarlinkException refusal)
+    : checks = SourceCheck.allOf(refusal.parameters['sources']),
+      super(refusal.name, refusal.parameters);
+
+  /// What the machine found about each repository.
+  final List<SourceCheck> checks;
+}
+
+/// The new checkout cannot be made where it was asked for: nothing was made.
+class CheckoutRefused extends VarlinkException {
+  /// Constructor taking the refusal as it came.
+  CheckoutRefused(VarlinkException refusal)
+    : reason = '${refusal.parameters['reason'] ?? ''}',
+      detail = '${refusal.parameters['detail'] ?? ''}',
+      super(refusal.name, refusal.parameters);
+
+  /// Why not, as the machine names it (see [Readiness.checkoutReason]).
+  final String reason;
+
+  /// Why not, in the machine's words.
+  final String detail;
+}
+
+/// The address does not hold the subtree, or could not be asked; nothing was kept.
+class NotThatSource extends VarlinkException {
+  /// Constructor taking the refusal as it came.
+  NotThatSource(VarlinkException refusal)
+    : address = '${refusal.parameters['address'] ?? ''}',
+      detail = '${refusal.parameters['detail'] ?? ''}',
+      super(refusal.name, refusal.parameters);
+
+  /// The address that was given.
+  final String address;
+
+  /// Which of the two it is, in the machine's words.
+  final String detail;
+}
+
+/// The reading of a list is no longer kept on the machine: it is asked anew without it.
+class ForgeReadingGone extends VarlinkException {
+  /// Constructor taking the refusal as it came.
+  ForgeReadingGone(VarlinkException refusal) : super(refusal.name, refusal.parameters);
+}
+
+/// The checkout holds work that is not committed, so nothing in it was changed.
+class CheckoutNotClean extends VarlinkException {
+  /// Constructor taking the refusal as it came.
+  CheckoutNotClean(VarlinkException refusal)
+    : files = switch (refusal.parameters['files']) {
+        final List<dynamic> files => files.whereType<String>().toList(growable: false),
+        _ => const <String>[],
+      },
+      super(refusal.name, refusal.parameters);
+
+  /// The files that are not committed, as the machine names them.
+  final List<String> files;
+}
+
+/// [error] as what it says, where it is a refusal about the repositories of a start or of a checkout.
+Object sourceRefusal(Object error) => switch (error) {
+  VarlinkException(simpleName: 'SourcesRefused') => SourcesRefused(error),
+  VarlinkException(simpleName: 'CheckoutRefused') => CheckoutRefused(error),
+  VarlinkException(simpleName: 'NotThatSource') => NotThatSource(error),
+  VarlinkException(simpleName: 'ForgeReadingGone') => ForgeReadingGone(error),
+  VarlinkException(simpleName: 'CheckoutNotClean') => CheckoutNotClean(error),
+  _ => error,
+};

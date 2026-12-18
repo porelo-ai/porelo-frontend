@@ -16,25 +16,49 @@ class ContractCapabilities {
   Future<bool>? _startFrom;
 
   /// Whether Start declares `steps`, asked once.
-  Future<bool> get startsSteps => _startSteps ??= _declaresStartInput('steps');
+  Future<bool> get startsSteps => _startSteps ??= _declares('Start', 'steps');
 
   /// Whether Start declares `certify`, asked once.
-  Future<bool> get startsCertify => _startCertify ??= _declaresStartInput('certify');
+  Future<bool> get startsCertify => _startCertify ??= _declares('Start', 'certify');
 
   /// Whether Start declares `from`, asked once.
-  Future<bool> get startsFrom => _startFrom ??= _declaresStartInput('from');
+  Future<bool> get startsFrom => _startFrom ??= _declares('Start', 'from');
 
-  final _startDeclared = <String, Future<bool>>{};
+  final _asked = <(String, String?), Future<bool>>{};
 
   /// Whether Start declares [input], asked once; a read that failed is forgotten, so the next ask reads again.
-  Future<bool> startDeclares(String input) async {
-    final asked = _startDeclared[input] ??= _declaresStartInput(input);
+  Future<bool> startDeclares(String input) => _once('Start', input);
+
+  /// Whether CanStart declares [input]; asked as for [startDeclares].
+  Future<bool> canStartDeclares(String input) => _once('CanStart', input);
+
+  /// Whether the machine declares [method] at all; asked as for [startDeclares].
+  Future<bool> declaresMethod(String method) => _once(method, null);
+
+  Future<bool> _once(String method, String? input) async {
+    final key = (method, input);
+    final asked = _asked[key] ??= _declares(method, input);
     try {
       return await asked;
     } on Object {
-      if (identical(_startDeclared[input], asked)) _startDeclared.remove(input);
+      if (identical(_asked[key], asked)) _asked.remove(key);
       rethrow;
     }
+  }
+
+  /// Why this machine's Porelo cannot start work on several repositories whose rows [methods] list, in words, or null
+  /// where it can: what it lacks is said before anything is chosen, and never left out of a start.
+  Future<String?> whyNoSources(List<String> methods) async {
+    final has = await Future.wait(<Future<bool>>[
+      for (final input in const <String>['sources', 'checkout']) ...<Future<bool>>[
+        startDeclares(input),
+        canStartDeclares(input),
+      ],
+      for (final method in methods) declaresMethod(method),
+    ]);
+    return has.every((each) => each)
+        ? null
+        : "This machine's Porelo cannot start work on several repositories at once; it needs a newer Porelo.";
   }
 
   /// Why this machine's Porelo cannot start a discussion of an idea - every repository of a project read only - in
@@ -52,7 +76,7 @@ class ContractCapabilities {
     return null;
   }
 
-  Future<bool> _declaresStartInput(String input) async {
+  Future<bool> _declares(String method, String? input) async {
     final String description;
     try {
       description = await _session.contract();
@@ -63,8 +87,9 @@ class ContractCapabilities {
       rethrow;
     }
     final idl = description.replaceAll(RegExp(r'#[^\n]*'), '');
-    final start = RegExp(r'\bmethod\s+Start\s*\(').firstMatch(idl);
+    final start = RegExp('\\bmethod\\s+$method\\s*\\(').firstMatch(idl);
     if (start == null) return false;
+    if (input == null) return true;
     var depth = 1;
     final inputs = StringBuffer();
     for (var at = start.end; at < idl.length; at++) {

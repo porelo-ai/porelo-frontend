@@ -120,6 +120,31 @@ void main() {
     expect(find.text("waits on the room's homeserver"), findsNothing);
   });
 
+  // Harm: a repository that failed to be added is hidden behind the next one's state, or lost with the window.
+  testWidgets('each repository of a new checkout keeps a step of its own, after a restart too', (tester) async {
+    final (:backend, :operation) = await start(tester);
+    StartStep adding(String directory, String state) => StartStep(
+      step: 'CHECKOUT',
+      state: state,
+      text: 'Adding $directory',
+      waitingOn: '',
+      cause: state == 'FAILED' ? 'it is gone' : '',
+      directory: directory,
+    );
+    backend.launch.add(adding('utils', 'STARTED'));
+    backend.launch.add(adding('utils', 'FAILED'));
+    backend.launch.add(adding('shop', 'DONE'));
+    await tester.pump();
+    expect(find.text('Adding utils'), findsOneWidget);
+    expect(find.text('it is gone'), findsOneWidget);
+    expect(find.text('Adding shop'), findsOneWidget);
+    final reopened = Operation.fromStored(operation.toStored())!;
+    expect(
+      [for (final each in reopened.steps.values) (each.directory, each.state)],
+      [('utils', 'FAILED'), ('shop', 'DONE')],
+    );
+  });
+
   // Harm: reopening a failed operation must not lose its dependency's cause.
   test('the saved operation retains step order and the failed dependency', () {
     final operation = Operation(id: 'start', title: 'Start work', startedAt: DateTime.fromMillisecondsSinceEpoch(0))

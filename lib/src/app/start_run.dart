@@ -112,7 +112,10 @@ class StartRun {
       );
     }
     shell.openOperation(operation.id);
-    if (byHand) unawaited(_workInItOnceUp(machine, operation, project, named, runningBefore));
+    if (byHand) {
+      // In a checkout made for it the project holds work of any kind: only the one of its name is meant.
+      unawaited(_workInItOnceUp(machine, operation, project, named, pressed.sources.isEmpty ? runningBefore : null));
+    }
     final agent = pressed.agent;
     if (pressed.signsIn && agent != null) unawaited(_offerASignInIfItFails(machine, pressed.on, operation, agent));
     return true;
@@ -153,13 +156,13 @@ class StartRun {
   }
 
   /// Opens the session on the work a start brought up on [machine], once the start has finished well: the one of
-  /// the name it was given, or else the one of that project that was not running before.
+  /// the name it was given, or else the one of that project that was not [runningBefore], where that was read.
   Future<void> _workInItOnceUp(
     Machine machine,
     Operation operation,
     String project,
     String named,
-    Set<String> runningBefore,
+    Set<String>? runningBefore,
   ) async {
     final ended = Completer<void>();
     void check() {
@@ -178,7 +181,7 @@ class StartRun {
     final up = fleet.tasks.where((task) => task.project == project && task.running).toList();
     final task =
         (named.isEmpty ? null : up.where((each) => each.task == named).firstOrNull) ??
-        up.where((each) => !runningBefore.contains(each.name)).firstOrNull;
+        (runningBefore == null ? null : up.where((each) => !runningBefore.contains(each.name)).firstOrNull);
     if (task == null) return;
     // The start's own terminal may have ended with it, and a look would then say none is open: the
     // person came to meet the agent, so a new one opens, as *Open a new terminal* does.

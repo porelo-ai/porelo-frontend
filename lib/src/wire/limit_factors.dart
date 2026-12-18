@@ -59,13 +59,14 @@ List<String> limitsArgumentsHere() => switch (machineLimits.lineOf(null)) {
 /// The person's own decisions about how long something holds, from their account's config.yml as its `porelod` read it:
 /// whole days, each 1 to 3650.
 class AccountSettings {
-  /// Constructor taking each of the five, in days.
+  /// Constructor taking each of the five, in days, and the place for checkouts where the machine names it.
   const AccountSettings({
     required this.certificateDays,
     required this.cardDays,
     required this.renewNoticeDays,
     required this.askedAboutDays,
     required this.keptDays,
+    this.checkouts,
   });
 
   /// The longest a task certificate may live (task.certificate_days).
@@ -82,6 +83,10 @@ class AccountSettings {
 
   /// How long run records are kept (records.kept_days).
   final int keptDays;
+
+  /// Where a new checkout is made when its start names no folder (checkouts.dir), an absolute path; null where the
+  /// machine names none, which is never shown as a place.
+  final String? checkouts;
 
   /// Reads one from an AccountSettings() reply; a field that is missing or out of 1 to 3650 is refused, never
   /// replaced by its default.
@@ -100,6 +105,10 @@ class AccountSettings {
       renewNoticeDays: days('renewNoticeDays'),
       askedAboutDays: days('askedAboutDays'),
       keptDays: days('keptDays'),
+      checkouts: switch (map['checkouts']) {
+        final String place when place.startsWith('/') => place,
+        _ => null,
+      },
     );
   }
 
@@ -110,10 +119,11 @@ class AccountSettings {
       other.cardDays == cardDays &&
       other.renewNoticeDays == renewNoticeDays &&
       other.askedAboutDays == askedAboutDays &&
-      other.keptDays == keptDays;
+      other.keptDays == keptDays &&
+      other.checkouts == checkouts;
 
   @override
-  int get hashCode => Object.hash(certificateDays, cardDays, renewNoticeDays, askedAboutDays, keptDays);
+  int get hashCode => Object.hash(certificateDays, cardDays, renewNoticeDays, askedAboutDays, keptDays, checkouts);
 }
 
 /// What each machine's account settings are, as it last gave them.

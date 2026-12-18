@@ -53,6 +53,9 @@ class StartProgress {
   /// final reply of such a start and null otherwise. A word a later Porelo adds is kept as it came.
   final String? reason;
 
+  /// The checkout this start made, on the final reply; null where it made none.
+  final MadeCheckout? checkoutMade;
+
   /// Constructor taking every field.
   const StartProgress({
     this.line,
@@ -71,6 +74,7 @@ class StartProgress {
     this.baseSource,
     this.nameNote,
     this.reason,
+    this.checkoutMade,
   });
 
   /// The same reply, carrying [lines] as what the launch printed.
@@ -91,6 +95,7 @@ class StartProgress {
     baseSource: baseSource,
     nameNote: nameNote,
     reason: reason,
+    checkoutMade: checkoutMade,
   );
 
   /// Reads one from a reply.
@@ -128,6 +133,7 @@ class StartProgress {
       baseSource: baseSource is String && baseSource.isNotEmpty ? baseSource : null,
       nameNote: nameNote is String && nameNote.isNotEmpty ? nameNote : null,
       reason: reason is String && reason.isNotEmpty ? reason : null,
+      checkoutMade: MadeCheckout.read(map['checkoutMade']),
     );
   }
 

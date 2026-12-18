@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'carrying.dart';
+import '../../support/fake_sources.dart';
 import '../../support/session_recording.dart';
 import 'legacy_forge_key.dart';
 export 'legacy_forge_key.dart';
@@ -562,8 +563,11 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
     Map<String, String>? credentials,
     bool? now,
     String? from,
+    List<ChosenSource>? sources,
+    NewCheckout? newCheckout,
   }) {
-    if (project != null) mustBeAProject(project);
+    if (project != null && !(sources != null && project == defaultProject)) mustBeAProject(project);
+    startedSources.add(sources == null ? null : (sources: sources, checkout: newCheckout!));
     launched.add(dryRun);
     startedNow.add(now);
     startedMinutes.add(minutes);
@@ -1765,6 +1769,42 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
   /// Every repository `CanStart` was asked about, null where none was sent.
   final List<String?> askedAboutRepositories = <String?>[];
 
+  /// The forges, branches and subtrees this machine reaches.
+  @override
+  final FakeSources sources = FakeSources();
+
+  /// Why this machine cannot start work on several repositories; null where it can.
+  String? sourcesNotServed;
+
+  @override
+  Future<String?> whyNoSources(List<String> methods) async => sourcesNotServed;
+
+  /// What `CanStart` was asked of several repositories, null for each question about one.
+  final List<({List<ChosenSource> sources, NewCheckout checkout})?> askedAboutSources =
+      <({List<ChosenSource> sources, NewCheckout checkout})?>[];
+
+  /// What each start named of several repositories, null for a start in one.
+  final List<({List<ChosenSource> sources, NewCheckout checkout})?> startedSources =
+      <({List<ChosenSource> sources, NewCheckout checkout})?>[];
+
+  /// What the machine finds of a source, by its directory; ready where none is named.
+  final Map<String, SourceOutcome> sourceOutcomes = <String, SourceOutcome>{};
+
+  /// The directories whose push could not be asked for.
+  final Set<String> pushNotAsked = <String>{};
+
+  /// Why a new checkout is refused where it was asked for, as the wire's word; null while it is not.
+  String? checkoutRefusedAs;
+
+  /// Checks only so many of the sources, as a machine that misreads the question; null for all.
+  int? checksOnly;
+
+  /// What `CanStart` throws in place of an answer; null while it answers.
+  Object? readinessFails;
+
+  /// Holds each `CanStart` asked while it is set, until the test completes it.
+  Completer<void>? heldReadiness;
+
   @override
   Future<Readiness> canStart({
     String? project,
@@ -1772,12 +1812,66 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
     String? task,
     String? repository,
     Map<String, String>? credentials,
+    List<ChosenSource>? sources,
+    NewCheckout? newCheckout,
+  }) async {
+    if ((sources == null) != (newCheckout == null)) throw StateError('sources and their checkout go together');
+    if (sources != null && repository != null) throw StateError('one repository beside several');
+    askedAboutSources.add(sources == null ? null : (sources: sources, checkout: newCheckout!));
+    await heldReadiness?.future;
+    if (readinessFails case final failure?) throw failure;
+    final answer = await _canStartInOne(
+      project: project,
+      agent: agent,
+      task: task,
+      repository: repository,
+      credentials: credentials,
+      inANewCheckout: sources != null,
+    );
+    if (sources == null || !answer.ready) return answer;
+    final checks = <SourceCheck>[
+      for (final source in sources.take(checksOnly ?? sources.length))
+        SourceCheck(
+          directory: source.takes,
+          address: source.address,
+          branch: source.branch,
+          outcome: sourceOutcomes[source.takes] ?? SourceOutcome.ready,
+          pushChecked: !pushNotAsked.contains(source.takes),
+          detail: 'said of ${source.takes}',
+        ),
+    ];
+    final refusedAs = checkoutRefusedAs;
+    final ready = refusedAs == null && checks.every((each) => each.ready);
+    return Readiness(
+      ready: ready,
+      outcome: ready
+          ? StartOutcome.ready
+          : refusedAs == null
+          ? StartOutcome.sourcesRefused
+          : StartOutcome.checkoutRefused,
+      agent: answer.agent,
+      provider: answer.provider,
+      credential: answer.credential,
+      detail: ready ? '' : 'the machine refuses it',
+      agentSource: answer.agentSource,
+      sources: checks,
+      checkoutReason: refusedAs ?? '',
+    );
+  }
+
+  Future<Readiness> _canStartInOne({
+    String? project,
+    String? agent,
+    String? task,
+    String? repository,
+    Map<String, String>? credentials,
+    bool inANewCheckout = false,
   }) async {
     canStartAsked++;
     askedAboutCredentials.add(credentials ?? const <String, String>{});
     final failing = canStartFails;
     if (failing != null) throw VarlinkException('org.fuin.porelo.Tasks1.Failed', <String, dynamic>{'message': failing});
-    if (project != null) mustBeAProject(project);
+    if (project != null && !(inANewCheckout && project == defaultProject)) mustBeAProject(project);
     askedAboutNames.add(task);
     askedAboutRepositories.add(repository);
     if (refusesTheAgent > 0 && agent != null) {
@@ -1793,7 +1887,7 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
     }
     // As a Porelo with repositories per project answers: a project that names repositories needs one chosen.
     final named = theProjectsItHas.where((each) => each.name == project).firstOrNull?.repositories;
-    if (repository == null && named != null && named.isNotEmpty) {
+    if (!inANewCheckout && repository == null && named != null && named.isNotEmpty) {
       return Readiness(
         ready: false,
         outcome: StartOutcome.noRepositoryChosen,

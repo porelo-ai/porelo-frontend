@@ -20,6 +20,8 @@ class _Older extends FakeBackend {
     String? task,
     String? repository,
     Map<String, String>? credentials,
+    List<ChosenSource>? sources,
+    NewCheckout? newCheckout,
   }) async => throw const FeatureNotSupported('CanStart');
 }
 

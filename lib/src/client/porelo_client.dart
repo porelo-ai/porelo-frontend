@@ -12,6 +12,7 @@ import 'installation_api.dart';
 import 'models.dart';
 import 'porelo_session.dart';
 import 'settings_api.dart';
+import 'sources_api.dart';
 import 'start_progress.dart';
 import 'tasks_api.dart';
 import 'vault_api.dart';
@@ -24,6 +25,7 @@ export 'gate_api.dart';
 export 'installation_api.dart';
 export 'refusals.dart';
 export 'settings_api.dart';
+export 'sources_api.dart';
 export 'start_progress.dart';
 export 'tasks_api.dart';
 export 'vault_api.dart';
@@ -58,6 +60,7 @@ class PoreloClient {
     : _session = PoreloSession(backend, interfaceName, answerWithin, machine) {
     _capabilities = ContractCapabilities(_session);
     _tasks = TasksApi(_session, _capabilities);
+    sources = SourcesApi(_session);
     _gate = GateApi(_session);
     _clearance = ClearanceApi(_session);
     _vault = VaultApi(_session);
@@ -68,6 +71,10 @@ class PoreloClient {
   final PoreloSession _session;
   late final ContractCapabilities _capabilities;
   late final TasksApi _tasks;
+
+  /// The repositories a start can be made of, and the subtrees of a checkout.
+  late final SourcesApi sources;
+
   late final GateApi _gate;
   late final ClearanceApi _clearance;
   late final VaultApi _vault;
@@ -134,6 +141,9 @@ class PoreloClient {
 
   /// See [ContractCapabilities.whyNoDiscussion].
   Future<String?> whyNoDiscussion() => _capabilities.whyNoDiscussion();
+
+  /// See [ContractCapabilities.whyNoSources].
+  Future<String?> whyNoSources(List<String> methods) => _capabilities.whyNoSources(methods);
 
   /// See [TasksApi.tasks].
   Future<List<Task>> tasks() => _tasks.tasks();
@@ -259,7 +269,11 @@ class PoreloClient {
     List<String>? rights,
     List<String>? readLanded,
     bool? projectServices,
+    List<ChosenSource>? sources,
+    NewCheckout? checkout,
   }) => _tasks.start(
+    sources: sources,
+    checkout: checkout,
     task: task,
     project: project,
     agent: agent,
@@ -397,7 +411,11 @@ class PoreloClient {
     String? repository,
     Map<String, String>? credentials,
     bool? allRepositories,
+    List<ChosenSource>? sources,
+    NewCheckout? checkout,
   }) => _tasks.canStart(
+    sources: sources,
+    checkout: checkout,
     project: project,
     agent: agent,
     task: task,

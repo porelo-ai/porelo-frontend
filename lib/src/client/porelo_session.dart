@@ -35,19 +35,20 @@ class PoreloSession {
     return description is String ? description : '';
   }
 
-  /// One call on a connection of its own, answered within [answerWithin]; [qualify] puts the agreed interface before
-  /// [method].
+  /// One call on a connection of its own, answered within [within], or [answerWithin] where none is given; [qualify]
+  /// puts the agreed interface before [method].
   Future<Map<String, dynamic>> call(
     String method, [
     Map<String, dynamic> parameters = const {},
     bool qualify = true,
+    Duration? within,
   ]) async {
     final connection = await backend.open();
     try {
       return await connection.call(
         qualify ? '$interfaceName.$method' : method,
         parameters,
-        serviceWait(answerWithin, machine: machine),
+        serviceWait(within ?? answerWithin, machine: machine),
       );
     } on VarlinkException catch (ex) {
       if (ex.isMethodNotFound) throw FeatureNotSupported(method);

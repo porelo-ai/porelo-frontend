@@ -6,10 +6,40 @@ import 'package:porelo_frontend/client.dart';
 import 'agent_sign_in.dart';
 import 'fleet_backend.dart';
 import 'quiet_after_dispose.dart';
-import 'start_refusals.dart' show SignInNeeded;
+import 'shown_text.dart';
+import 'start_refusals.dart' show SignInNeeded, checkoutRefusedWords;
 import 'task_names.dart';
 import 'templates.dart';
 import '../wire/limit_factors.dart';
+
+/// Where the repositories of a start come from.
+enum StartWay {
+  /// One repository of the project, in the machine's copy of it.
+  oneRepository,
+
+  /// Several repositories the person's own forge credentials reach, in a new checkout of the Default project.
+  myForges,
+
+  /// Several of the project's repositories, in a new checkout of that project.
+  theProjects;
+
+  /// The machine's calls that list what this way offers; none for one repository, which the project names.
+  List<String> get needs => switch (this) {
+    oneRepository => const <String>[],
+    myForges => const <String>['ForgeRepositories', 'ForgeRepositoriesPage', ..._branches],
+    theProjects => _branches,
+  };
+
+  static const _branches = <String>['RepositoryBranches', 'RepositoryBranchesPage'];
+}
+
+/// The name suggested for the checkout of [sources]: their directories joined, from four on the first two and how many
+/// more there are.
+String suggestedCheckoutName(List<ChosenSource> sources) {
+  final all = <String>[for (final each in sources) each.takes];
+  final named = all.length < 4 ? all : <String>[...all.take(2), 'plus', '${all.length - 2}'];
+  return named.isEmpty ? '' : suggestedTaskName(named.join('-'), const <String>{});
+}
 
 /// Starting work: which project, which agent, which way of being involved, and what to ask for.
 ///
@@ -38,6 +68,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   @override
   void dispose() {
+    _typing?.cancel();
     signIn
       ..removeListener(notifyListeners)
       ..dispose();
@@ -72,6 +103,203 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// Why the project's other repositories are not offered, one line per reason; null where all are.
   String? notOfferedWords;
+
+  /// Where the work's repositories come from.
+  StartWay way = StartWay.oneRepository;
+
+  /// The repositories chosen for a new checkout, in their order; empty for a start in one repository.
+  List<ChosenSource> sources = const <ChosenSource>[];
+
+  /// The folder the new checkout is made in, on the machine; null for the machine's own place for checkouts.
+  String? checkoutFolder;
+
+  /// The new checkout's name, which its repository has too.
+  String checkoutName = '';
+
+  bool _checkoutNamed = false;
+
+  /// Why the machine cannot start work the way chosen, in words; null where it can.
+  String? wayProblem;
+
+  /// Whether the machine is asked whether it can start work the way chosen.
+  bool askingAboutTheWay = false;
+
+  int _waysAsked = 0;
+
+  /// Whether the work starts on repositories put together in a new checkout.
+  bool get inANewCheckout => way != StartWay.oneRepository;
+
+  /// The project the work belongs to: Default for repositories of the person's own forges, else the one opened.
+  String? get startsIn => way == StartWay.myForges && project != null ? defaultProject : project?.name;
+
+  /// Where the new checkout is made, as the start names it; null for a start in one repository.
+  NewCheckout? get newCheckout => inANewCheckout ? NewCheckout(checkoutName, folder: checkoutFolder) : null;
+
+  /// Chooses where the repositories come from. What another way held is dropped: **a start goes one way alone**.
+  Future<void> chooseWay(StartWay chosen) async {
+    // Work continued or restarted stays in the checkout it has.
+    if (chosen == way || continuing != null || restarting != null) return;
+    givenByThePerson = true;
+    _forgetTheWay();
+    way = chosen;
+    repository = null;
+    openedForRepository = null;
+    checkout = null;
+    _theRepositoriesChanged();
+    if (chosen == StartWay.oneRepository) {
+      if (offeredRepositories.length == 1) return _takeRepository(offeredRepositories.single);
+      final machine = _machine;
+      if (machine != null && repositoryProblem == null) {
+        unawaited(_askTheModels(machine));
+        unawaited(_askWhetherItCanStart(machine));
+      }
+      return;
+    }
+    final machine = _machine;
+    if (machine == null) return;
+    final asked = ++_waysAsked;
+    askingAboutTheWay = true;
+    notifyListeners();
+    String? problem;
+    try {
+      problem = await machine.whyNoSources(chosen.needs);
+    } on Object catch (error) {
+      problem = 'The machine could not say whether it starts work this way: ${startWordsShown('$error')}';
+    }
+    if (asked != _waysAsked) return;
+    askingAboutTheWay = false;
+    wayProblem = problem;
+    notifyListeners();
+    _askAboutTheSources();
+  }
+
+  void _forgetTheWay() {
+    _waysAsked++;
+    _typing?.cancel();
+    _typing = null;
+    askingAboutTheWay = false;
+    way = StartWay.oneRepository;
+    sources = const <ChosenSource>[];
+    checkoutFolder = null;
+    checkoutName = '';
+    _checkoutNamed = false;
+    wayProblem = null;
+  }
+
+  /// Puts [source] into the new checkout, or in the place of the one with its address; [typed] while a person still
+  /// types.
+  void putIn(ChosenSource source, {bool typed = false}) {
+    if (!inANewCheckout) return;
+    givenByThePerson = true;
+    final at = sources.indexWhere((each) => each.address == source.address);
+    sources = List<ChosenSource>.unmodifiable(
+      at < 0
+          ? <ChosenSource>[...sources, source]
+          : <ChosenSource>[...sources.take(at), source, ...sources.skip(at + 1)],
+    );
+    _theRepositoriesChanged();
+    _askAboutTheSources(typed: typed);
+  }
+
+  /// Takes the repository at [address] out of the new checkout.
+  void takeOut(String address) {
+    if (!inANewCheckout) return;
+    givenByThePerson = true;
+    sources = List<ChosenSource>.unmodifiable(sources.where((each) => each.address != address));
+    _theRepositoriesChanged();
+    _askAboutTheSources();
+  }
+
+  /// Takes what was typed as the new checkout's name.
+  void callTheCheckout(String typed) {
+    if (!inANewCheckout) return;
+    givenByThePerson = true;
+    checkoutName = typed.trim();
+    _checkoutNamed = checkoutName.isNotEmpty;
+    _theRepositoriesChanged();
+    _askAboutTheSources(typed: true);
+  }
+
+  /// Chooses the folder on the machine the new checkout is made in; null for the machine's own place.
+  void makeItIn(String? folder) {
+    if (!inANewCheckout) return;
+    givenByThePerson = true;
+    checkoutFolder = folder;
+    _theRepositoriesChanged();
+    _askAboutTheSources();
+  }
+
+  /// Drops what was said of the repositories before: no answer about them, one still out included, ever makes this
+  /// start ready.
+  void _theRepositoriesChanged() {
+    _typing?.cancel();
+    _typing = null;
+    _asked++;
+    _modelsAsked++;
+    readiness = null;
+    _models = null;
+    _canStartFailed = false;
+    _takeBackTheAskProblem();
+    if (!_modelChosen) {
+      model = '';
+      _modelFor = '';
+    }
+    if (!_checkoutNamed) checkoutName = suggestedCheckoutName(sources);
+    _readTheNamesTaken();
+    _suggestAName();
+    notifyListeners();
+  }
+
+  void _askAboutTheSources({bool typed = false}) {
+    if (_machine == null || _sourcesProblem != null) return;
+    if (typed) {
+      _typing = Timer(askAfterTyping, _askAboutTheSources);
+      notifyListeners();
+      return;
+    }
+    _typing = null;
+    final machine = _machine!;
+    unawaited(_askTheModels(machine));
+    unawaited(_askWhetherItCanStart(machine));
+  }
+
+  /// How long after the last letter typed about a new checkout the machine is asked: it then asks every repository's
+  /// forge, which must not happen for each letter.
+  static Duration askAfterTyping = const Duration(milliseconds: 400);
+
+  Timer? _typing;
+
+  /// What is still to say of the new checkout before the machine is asked about it, or null when nothing is.
+  String? get _sourcesProblem {
+    if (askingAboutTheWay) return 'Wait for the machine to say whether it starts work this way.';
+    if (wayProblem case final problem?) return problem;
+    if (sources.isEmpty) return 'Choose at least one repository.';
+    if (sources.any((each) => each.takes.isEmpty)) return 'Give each repository a directory.';
+    if (checkoutNameProblem case final problem?) return problem;
+    final folder = checkoutFolder;
+    return folder == null || folder.startsWith('/') ? null : 'Name the folder by its whole path.';
+  }
+
+  /// Why the new checkout cannot have the name on screen, or null when it can.
+  String? get checkoutNameProblem => checkoutName.isEmpty
+      ? 'Give the new checkout a name.'
+      : RegExp(r'^[a-z0-9]([a-z0-9-]*[a-z0-9])?$').hasMatch(checkoutName)
+      ? null
+      : 'The name of a checkout holds only lowercase letters, digits and "-", and starts and ends with a letter or '
+            'a digit.';
+
+  /// What the machine said of each repository chosen, in their order; empty while it said nothing of these.
+  List<SourceCheck> get sourceChecks =>
+      inANewCheckout && readiness?.sources.length == sources.length ? readiness!.sources : const <SourceCheck>[];
+
+  /// What the machine refuses of the repositories or the place of the new checkout, or null when nothing of them.
+  String? get _refusedSources => switch (readiness?.outcome) {
+    StartOutcome.sourcesRefused => 'A repository cannot take part as chosen; its row says why.',
+    StartOutcome.checkoutRefused =>
+      'The new checkout cannot be made: '
+          '${checkoutRefusedWords(readiness!.checkoutReason, startWordsShown(readiness!.detail))}',
+    _ => null,
+  };
 
   /// Offers only [taken], the repositories the machine has, saying [words] of the others: a task started in one it
   /// does not have would have nothing to work in.
@@ -145,7 +373,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// Whether a repository has to be chosen: whenever the machine named any. A machine older than
   /// repositories per project names none and is sent none.
-  bool get needsARepository => (project?.workRepositories ?? const <String>[]).isNotEmpty;
+  bool get needsARepository => !inANewCheckout && (project?.workRepositories ?? const <String>[]).isNotEmpty;
 
   /// What an unattended run is asked to do.
   String prompt = '';
@@ -216,7 +444,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     // Counted as a question out: nothing starts on a model said for another repository before this one's is said.
     _questionsOut++;
     try {
-      final models = await backend.providerModels(where.name, repository: repository);
+      final models = await backend.providerModels(startsIn!, repository: repository);
       if (asked != _modelsAsked || !identical(backend, _machine)) return;
       _models = models;
       _fitTheModel();
@@ -336,12 +564,24 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// The names of the project's tasks on the machine, which a suggested name never reuses.
   Set<String> _taken = const <String>{};
 
+  /// The machine's tasks as last read for this form.
+  List<Task> _listed = const <Task>[];
+
+  void _readTheNamesTaken() {
+    final where = startsIn;
+    _taken = <String>{
+      for (final task in _listed)
+        if (task.project == where && task.task.isNotEmpty) task.task,
+    };
+  }
+
   /// Fills the name in from the repository (a task's name is required, and
   /// an unnamed start was called `shell`, which read as the wrong mode): its name, made one a task
   /// can have, and numbered on where a task of the project has it already. Never over a typed one.
   void _suggestAName() {
     if (_named || continuing != null) return;
-    name = suggestedTaskName(repository ?? project?.name ?? '', _taken);
+    final after = inANewCheckout && checkoutName.isNotEmpty ? checkoutName : null;
+    name = suggestedTaskName(after ?? repository ?? project?.name ?? '', _taken);
   }
 
   /// The task being continued, or null when this is new work.
@@ -522,8 +762,11 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   bool get ready => repositoryProblem == null && taskProblem == null;
 
   /// Why the choice of repository holds the start, or null when it does not.
-  String? get repositoryProblem =>
-      needsARepository && repository == null ? 'Choose which repository the work starts in.' : null;
+  String? get repositoryProblem => inANewCheckout
+      ? _sourcesProblem ?? _refusedSources
+      : needsARepository && repository == null
+      ? 'Choose which repository the work starts in.'
+      : null;
 
   /// Why what is said of the task holds the start, or null when nothing does: first what is still to give, then what
   /// the machine answers.
@@ -545,11 +788,19 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// Why the machine's answers hold the start, or null when they do not.
   String? get machineProblem {
-    if (_asking) return 'Wait for the machine to say whether work can start.';
+    if (_asking || _typing != null) return 'Wait for the machine to say whether work can start.';
+    if (inANewCheckout && _sourcesProblem == null && (readiness == null || _canStartFailed)) {
+      return 'The machine did not say whether work can start. Ask it again.';
+    }
     if (agentToRun == null) {
       return agents.isEmpty ? 'No agent is known on this machine to run it.' : 'Choose the agent that runs it.';
     }
-    if (refusedOutright) return readiness!.whatToDo;
+    if (refusedOutright) return _refusedSources ?? readiness!.whatToDo;
+    // Nothing is asked of the machine yet, which the repositories' own step says.
+    if (inANewCheckout && _sourcesProblem != null) return null;
+    if (inANewCheckout && !(readiness?.readyFor(sources) ?? false)) {
+      return 'The machine did not check every repository chosen, so nothing starts. Ask it again.';
+    }
     if (needsASignIn) return 'Sign in to $_agentShown first.';
     if (signIn.holdsTheStart) {
       if (signIn.asking) return 'Wait for the machine to say whether $_agentShown is signed in.';
@@ -563,7 +814,13 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   String get _agentShown => chosenAgent?.label.isNotEmpty ?? false ? chosenAgent!.label : agentToRun ?? 'the agent';
 
   /// Whether the machine failed to say whether work can start, and that holds the start until it is asked again.
-  bool get mayAskWhetherAgain => _canStartFailed && signIn.served != false;
+  bool get mayAskWhetherAgain =>
+      _canStartFailed && signIn.served != false ||
+      inANewCheckout &&
+          _sourcesProblem == null &&
+          !_asking &&
+          _typing == null &&
+          (_canStartFailed || readiness == null || readiness!.ready && !readiness!.readyFor(sources));
 
   /// Asks the machine once more whether work can start with what the form holds now, right before the start.
   ///
@@ -579,8 +836,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
           throw StartHeld('${readiness!.whatToDo} $whatItWouldCost Press again to start it all the same.');
         }
       case _Asked.notServed:
-        // A machine older than the question is started on as before.
-        break;
+        // A machine older than the question is started on as before, but for what it would have to check first.
+        if (inANewCheckout) throw const StartHeld('this machine cannot check several repositories before a start.');
       case _Asked.failed:
         throw StartHeld(_askProblem ?? 'the machine did not say whether work can start.');
       case _Asked.superseded:
@@ -653,7 +910,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   // (walk 9: said at once, not only when it is started).
   String? get _localNameProblem => taskNameProblem(
     name,
-    project: project?.name,
+    project: startsIn,
     taken: continuing != null ? const <String>{} : _taken.difference(<String>{?restarting?.task}),
   );
 
@@ -663,8 +920,11 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// nobody is watching it, so the daemon refuses it outright — and a button that is going to be
   /// refused is better not offered. The interactive modes are offered anyway: a person is right
   /// there, may know something this does not, and the cost is said rather than hidden.
+  ///
+  /// Nor is a start in a new checkout offered around anything the machine refuses: nothing would come up.
   bool get refusedOutright =>
       refusedForADestination ||
+      inANewCheckout && readiness != null && !readiness!.ready ||
       takesAPrompt &&
           readiness != null &&
           !readiness!.ready &&
@@ -699,8 +959,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     final answer = readiness;
     if (answer == null ||
         answer.ready ||
+        refusedOutright ||
         takesAPrompt ||
-        refusedForADestination ||
         readinessIsAboutTheName ||
         readinessIsAboutTheRepository) {
       return null;
@@ -750,6 +1010,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     this.project = project;
     openedForRepository = null;
     checkout = null;
+    _forgetTheWay();
     _offerEvery();
     // Where the job was named to start — unless the project no longer has that repository, when
     // it is chosen again rather than sent to be refused.
@@ -772,6 +1033,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// Opens it on a project, and reads what agents the machine has.
   Future<void> open(FleetBackend backend, Project project, {String? repository, CheckoutHere? checkout}) async {
     this.project = project;
+    _forgetTheWay();
     _offerEvery();
     openedForRepository = _carried(repository);
     this.checkout = checkout;
@@ -788,6 +1050,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     name = '';
     _named = false;
     _taken = const <String>{};
+    _listed = const <Task>[];
     problem = null;
     _forgetTheModel();
     _forgetReadiness();
@@ -830,6 +1093,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     this.project = project;
     openedForRepository = null;
     checkout = null;
+    _forgetTheWay();
     _offerEvery();
     // Continued where it worked: the same repository, not a new choice.
     repository = _carried(project.repositoryOf(task));
@@ -859,6 +1123,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     repository = null;
     openedForRepository = null;
     checkout = null;
+    _forgetTheWay();
     continuing = null;
     restarting = null;
     _offerEvery();
@@ -892,7 +1157,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   }
 
   void _takeRepository(String name) {
-    if (_notCarried.contains(name)) return;
+    // What the machine said late of one repository never joins several chosen since.
+    if (_notCarried.contains(name) || inANewCheckout) return;
     repository = name;
     _suggestAName();
     readiness = null;
@@ -933,6 +1199,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     // By name, the machine's choice too: a job kept is the agent seen here, not whichever is signed in later.
     final which = agentToRun;
     final how = mode;
+    // Kept without them it would start in one repository, or in none.
+    if (inANewCheckout) return null;
     if (where == null || which == null || how == null || templateName.isEmpty) return null;
     return Template(
       name: templateName,
@@ -965,8 +1233,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// What to call the operation this starts, for somebody reading the list an hour later.
   String get title => switch (mode) {
     Mode.unattended when continuing != null => 'Continue ${continuing!.shown}',
-    Mode.unattended => 'Run ${agentToRun ?? 'an agent'} in ${project?.name ?? ''}',
-    _ => 'Start work in ${project?.name ?? ''}',
+    Mode.unattended => 'Run ${agentToRun ?? 'an agent'} in ${startsIn ?? ''}',
+    _ => 'Start work in ${startsIn ?? ''}',
   };
 
   /// The stream the operation is built on. Empty when there is not enough to start with.
@@ -985,7 +1253,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     return StartPress(
       on: on,
       title: title,
-      project: where.name,
+      project: startsIn!,
+      sources: sources,
       named: name.trim(),
       mode: mode!,
       repository: repository,
@@ -1009,7 +1278,9 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// The `Start` of what the form holds now, sent to [backend] when called.
   Stream<StartEvent> Function() _startOn(FleetBackend backend) {
     final task = name.isEmpty ? null : name;
-    final project = this.project!.name;
+    final project = startsIn!;
+    final sources = inANewCheckout ? this.sources : null;
+    final newCheckout = this.newCheckout;
     final agent = this.agent;
     final mode = this.mode;
     // Only with `UNATTENDED`, and trimmed: a prompt of spaces is not a prompt.
@@ -1031,6 +1302,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       credentials: credentials,
       from: from,
       model: model,
+      sources: sources,
+      newCheckout: newCheckout,
     );
   }
 
@@ -1137,17 +1410,21 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// beside it.
   Future<_Asked> _askWhetherItCanStart(FleetBackend backend) async {
     final where = project;
-    if (where == null || !where.canBeActedOn) return _Asked.failed;
+    if (where == null || (!where.canBeActedOn && way != StartWay.myForges)) return _Asked.failed;
+    // Nothing is asked about a checkout still to be named: no answer could be about it.
+    if (inANewCheckout && _sourcesProblem != null) return _Asked.failed;
     final asking = ++_asked;
     final about = name.isEmpty || _localNameProblem != null ? null : name;
     _questionsOut++;
     try {
       final answer = await backend.canStart(
-        project: where.name,
+        project: startsIn,
         agent: agent,
         task: about,
         repository: repository,
         credentials: credentials,
+        sources: inANewCheckout ? sources : null,
+        newCheckout: newCheckout,
       );
       // Typing moves faster than a machine answers.
       if (asking != _asked) return _Asked.superseded;
@@ -1200,6 +1477,14 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       // an open dialog nobody awaits, so an error let through here reaches nobody at all.
       if (asking != _asked) return _Asked.superseded;
       problem = _askProblem = _refused(refusal, 'whether work can start');
+      _canStartFailed = true;
+      _fitTheModel();
+      await _followTheAgent();
+      return _Asked.failed;
+    } on Exception catch (error) {
+      // An answer that cannot be read, or none in time, is no answer.
+      if (asking != _asked) return _Asked.superseded;
+      problem = _askProblem = 'The machine could not say whether work can start: ${startWordsShown('$error')}';
       _canStartFailed = true;
       _fitTheModel();
       await _followTheAgent();
@@ -1291,17 +1576,14 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       // The names already in use in the project, as a person types them (`Task.task`, not the
       // container's name): a suggestion never reuses one, and a typed one is refused at once.
       try {
-        final where = project?.name;
         final listed = await backend.tasks();
         if (opening != _opening) return;
-        _taken = <String>{
-          for (final task in listed)
-            if (task.project == where && task.task.isNotEmpty) task.task,
-        };
+        _listed = listed;
       } on Object {
         if (opening != _opening) return;
-        _taken = const <String>{};
+        _listed = const <Task>[];
       }
+      _readTheNamesTaken();
       _suggestAName();
       await _readingWhatCanBeGiven(backend, opening);
       if (opening != _opening) return;
@@ -1362,7 +1644,11 @@ class StartPress {
     required this.send,
     this.agent,
     this.signsIn = false,
+    this.sources = const <ChosenSource>[],
   });
+
+  /// The repositories put together in a new checkout; empty for a start in one repository.
+  final List<ChosenSource> sources;
 
   /// The agent that runs, the person's or the machine's choice, or null where none was known.
   final String? agent;

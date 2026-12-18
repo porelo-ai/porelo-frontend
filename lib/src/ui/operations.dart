@@ -563,6 +563,7 @@ class _StartStepView extends StatelessWidget {
               children: <Widget>[
                 SelectableText(step.text),
                 if (!const <String>[
+                  'CHECKOUT',
                   'SOURCE',
                   'CHECKS',
                   'CREDENTIALS',

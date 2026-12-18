@@ -301,7 +301,16 @@ abstract interface class StartsWork {
     String? task,
     String? repository,
     Map<String, String>? credentials,
+    List<ChosenSource>? sources,
+    NewCheckout? newCheckout,
   });
+
+  /// What a start of several repositories is chosen from.
+  SourcesApi get sources;
+
+  /// Why the machine cannot start work on several repositories whose rows [methods] list, in words, or null where it
+  /// can.
+  Future<String?> whyNoSources(List<String> methods);
 
   /// Starts a task, streaming what it prints, one line per event.
   ///
@@ -315,6 +324,7 @@ abstract interface class StartsWork {
   /// nothing. With [now] it ends once the task exists, without waiting for its image to be built.
   /// [from] is the branch a checkout on this computer is on, for work started from that checkout: the machine cannot
   /// see it. Where the machine says which branch the work started from, and why, that is a line of its own.
+  /// [sources] are added to the checkout made as [newCheckout]: both or neither, and then no [repository].
   Stream<StartEvent> startTask({
     String? task,
     String? project,
@@ -329,6 +339,8 @@ abstract interface class StartsWork {
     Map<String, String>? credentials,
     bool? now,
     String? from,
+    List<ChosenSource>? sources,
+    NewCheckout? newCheckout,
   });
 
   /// Starts a listed task by its project file and its name within the project, and answers what
@@ -1042,6 +1054,8 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
     Map<String, String>? credentials,
     bool? now,
     String? from,
+    List<ChosenSource>? sources,
+    NewCheckout? newCheckout,
   }) async* {
     // Keep final output too, so a refusal returned without intermediate replies retains its words.
     var exitCode = 0;
@@ -1065,6 +1079,8 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
           credentials: credentials,
           now: now,
           from: from,
+          sources: sources,
+          checkout: newCheckout,
           certify: asksToCertify && !dryRun,
         )
         .transform(startRefusalsSaid);
@@ -1420,8 +1436,23 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
     String? task,
     String? repository,
     Map<String, String>? credentials,
-  }) =>
-      _opened().canStart(project: project, agent: agent, task: task, repository: repository, credentials: credentials);
+    List<ChosenSource>? sources,
+    NewCheckout? newCheckout,
+  }) => _opened().canStart(
+    project: project,
+    agent: agent,
+    task: task,
+    repository: repository,
+    credentials: credentials,
+    sources: sources,
+    checkout: newCheckout,
+  );
+
+  @override
+  SourcesApi get sources => _opened().sources;
+
+  @override
+  Future<String?> whyNoSources(List<String> methods) => _opened().whyNoSources(methods);
 
   @override
   Future<Panicked> panic({bool? dryRun}) => _opened().panic(dryRun: dryRun);
