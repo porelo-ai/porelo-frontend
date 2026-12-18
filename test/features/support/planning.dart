@@ -44,6 +44,81 @@ class WindowPlanningSource extends MockPlanningSource {
   /// Takes the machine's name.
   WindowPlanningSource(super.label);
 
+  final _givenWork = <String, Map<String, Map<String, dynamic>>>{};
+  final _givenIssueWork = <String, Map<String, Map<String, dynamic>>>{};
+
+  /// Answers [work] as the recorded run of [story] of [project] from now on, beside the board and never on it: to an
+  /// event `work`, sent at once where a window follows the project, and to a read of the story's work.
+  void giveStoryWork(String project, String story, Map<String, dynamic> work) {
+    (_givenWork[project] ??= {})[story] = work;
+    if (watchWork(project).value == null) return;
+    pushWork(project, {
+      'stories': [
+        {'story': story, 'work': work},
+      ],
+    });
+  }
+
+  /// Answers the facts [work] names as the work of [issue] of [project] from now on, beside the board and never on it:
+  /// to an event `work`, sent at once where a window follows the project, and to a read of the issue's work; a fact
+  /// given before and not named stays.
+  void giveIssueWork(String project, String issue, Map<String, dynamic> work) {
+    final given = ((_givenIssueWork[project] ??= {})[issue] ??= {})..addAll(work);
+    if (watchWork(project).value == null) return;
+    // The planner sends an issue's whole work each time, so the facts its board item keeps go with the ones given.
+    final item = [
+      for (final story in planningMaps(board(project), 'stories'))
+        if (story['issues'] is List) ...planningMaps(story, 'issues'),
+      if (board(project)['issues'] is List) ...planningMaps(board(project), 'issues'),
+    ].where((each) => each['id'] == issue).firstOrNull;
+    pushWork(project, {
+      'issues': [
+        ?mockIssueWork({...?item, 'id': issue, ...given}),
+      ],
+    });
+  }
+
+  /// The recorded run of [story] of [project] as the planner answers it now, or null where it has none.
+  Map<String, dynamic>? storyWorkOf(String project, String story) =>
+      planningMaps(
+            _withRuns(project, board(project)),
+            'stories',
+          ).where((each) => each['id'] == story).firstOrNull?['work']
+          as Map<String, dynamic>?;
+
+  /// [board] in the form the stand-in decides about runs in: a copy with the runs given here on its items.
+  Map<String, dynamic> _withRuns(String project, Map<String, dynamic> board) {
+    final (stories, issues) = (_givenWork[project], _givenIssueWork[project]);
+    if (stories == null && issues == null) return board;
+    List<Map<String, dynamic>> joined(Object? listed) => [
+      for (final issue in (listed as List).cast<Map<String, dynamic>>()) {...issue, ...?issues?[issue['id']]},
+    ];
+    return {
+      ...board,
+      'stories': [
+        for (final story in planningMaps(board, 'stories'))
+          {...story, if (story['issues'] is List) 'issues': joined(story['issues']), 'work': ?stories?[story['id']]},
+      ],
+      if (board['issues'] is List) 'issues': joined(board['issues']),
+    };
+  }
+
+  @override
+  WorkRead workTold(String project, Map<String, dynamic> board) => super.workTold(project, _withRuns(project, board));
+
+  /// The stand-in's decisions on the runs given here. What it decides it keeps and tells itself, so the runs given
+  /// before end with it.
+  @override
+  MockStoryWork get work => _work;
+  late final MockStoryWork _work = _GivenStoryWork(board, (project) => _withRuns(project, board(project)), (
+    project,
+    decided,
+  ) {
+    _givenWork.remove(project);
+    _givenIssueWork.remove(project);
+    push(project, decided);
+  });
+
   /// What the planner's list of projects counts for each project, as GET /projects answers it without a board:
   /// the items asking the person and the runs at work; a project without an entry has no count known.
   final Map<String, int> needsYouOf = {};
@@ -122,12 +197,9 @@ class WindowPlanningSource extends MockPlanningSource {
 
   @override
   Future<StoryWorkStatus> stopStoryWork(String project, String story, {String? run}) async {
-    final stories = planningMaps(board(project), 'stories').where((each) => each['id'] == story);
-    for (final each in stories) {
-      if (each['work'] case final Map<String, dynamic> work) {
-        for (final task in _atWork(work)) {
-          stopsContainer?.call(task['containerId'] as String);
-        }
+    if (storyWorkOf(project, story) case final work?) {
+      for (final task in _atWork(work)) {
+        stopsContainer?.call(task['containerId'] as String);
       }
     }
     return super.stopStoryWork(project, story, run: run);
@@ -299,14 +371,9 @@ class WindowPlanningSource extends MockPlanningSource {
           ],
         },
     ];
-    // The board's copy of each run stops, as the planner stops the runs once the confirmed save is queued.
-    for (final story in planningMaps(board(project), 'stories').where((story) => running.containsKey(story['id']))) {
-      if (story['work'] case final Map<String, dynamic> work) {
-        work['atWork'] = false;
-        for (final task in _atWork(work)) {
-          task['atWork'] = false;
-        }
-      }
+    // Each run stops, as the planner stops the runs once the confirmed save is queued.
+    for (final MapEntry(key: story, value: work) in running.entries) {
+      giveStoryWork(project, story, stoppedWork(work));
     }
     for (final run in named) {
       for (final task in (run['tasks'] as List).cast<Map<String, dynamic>>()) {
@@ -330,10 +397,9 @@ class WindowPlanningSource extends MockPlanningSource {
         if (move is StoryMove) move.story,
     };
     return {
-      for (final story in planningMaps(board(project), 'stories'))
-        if (story['work'] case final Map<String, dynamic> work
-            when ids.contains(story['id']) && work['atWork'] == true && _atWork(work).isNotEmpty)
-          story['id'] as String: work,
+      for (final story in ids)
+        if (storyWorkOf(project, story) case final work? when work['atWork'] == true && _atWork(work).isNotEmpty)
+          story: work,
     };
   }
 
@@ -342,6 +408,37 @@ class WindowPlanningSource extends MockPlanningSource {
       if (task['atWork'] == true) task,
   ];
 }
+
+/// The stand-in's decisions about runs, taken on a board joined with the runs a scenario gave beside it.
+class _GivenStoryWork extends MockStoryWork {
+  _GivenStoryWork(this._shown, super.boardFor, super.changed);
+
+  /// The board as the screen is shown it, without the runs given.
+  final Map<String, dynamic> Function(String project) _shown;
+
+  /// The versions a decision saw are of the board shown; each that still stands there is named as the joined board
+  /// has it, so only an item that changed is refused as changed.
+  @override
+  Map<String, dynamic> call(String method, Map<String, dynamic> parameters) {
+    final seen = parameters['seen'];
+    final project = parameters['project'];
+    if (seen is! Map || project is! String) return super.call(method, parameters);
+    final (shown, joined) = (mockItemVersions(_shown(project)), mockItemVersions(boardFor(project)));
+    return super.call(method, {
+      ...parameters,
+      'seen': {for (final MapEntry(:key, :value) in seen.entries) key: shown[key] == value ? joined[key] : value},
+    });
+  }
+}
+
+/// [work] as the planner answers it once its tasks have stopped.
+Map<String, dynamic> stoppedWork(Map<String, dynamic> work) => {
+  ...work,
+  'atWork': false,
+  'tasks': [
+    for (final task in (work['tasks'] as List? ?? const []).cast<Map<String, dynamic>>()) {...task, 'atWork': false},
+  ],
+};
 
 /// Pushes one complete answer for the scenario's known project.
 Future<void> pushPlanning(WidgetTester tester, Map<String, dynamic> snapshot) async {

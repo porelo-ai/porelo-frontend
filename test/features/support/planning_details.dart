@@ -31,6 +31,9 @@ Map<String, dynamic> mockStory(String id) =>
     planningMaps(World.planning.boards['checkout']!, 'stories').singleWhere((story) => story['id'] == id);
 Map<String, dynamic> _issue() => planningMaps(_story(), 'issues').singleWhere((issue) => issue['id'] == 'B541');
 
+/// Answers [findings] as those of the last reading of that issue, beside the board.
+void _giveFindings(List<Object> findings) => World.planning.giveIssueWork('checkout', 'B541', {'findings': findings});
+
 /// Sets up source fields explicitly reported by this scenario's machine.
 Future<void> startPlanningDetails(WidgetTester tester) async {
   await aBackendWithPlanning(tester);
@@ -41,12 +44,12 @@ Future<void> startPlanningDetails(WidgetTester tester) async {
   _browser = null;
   _browserAddress = null;
   _story()['description'] = '# Story source';
+  _giveFindings([
+    {'number': 7, 'severity': 'NOTE', 'text': 'Keep the explanation', 'file': 'lib/note.dart'},
+    {'number': 9, 'severity': 'BLOCKING', 'text': 'Check the boundary', 'file': 'lib/boundary.dart', 'line': 42},
+  ]);
   _issue().addAll({
     'whatMustBeTrue': 'Only confirmed work is published',
-    'findings': [
-      {'number': 7, 'severity': 'NOTE', 'text': 'Keep the explanation', 'file': 'lib/note.dart'},
-      {'number': 9, 'severity': 'BLOCKING', 'text': 'Check the boundary', 'file': 'lib/boundary.dart', 'line': 42},
-    ],
     'subAgents': [
       {'name': 'Reader', 'role': 'review', 'agent': 'Agent', 'model': 'Model', 'brief': 'Read the final changes'},
     ],
@@ -310,15 +313,15 @@ void refusePlanningDetails() => World.planning.detailFailure = mockRefusal('org.
 void omitPlanningIssues() => _story().remove('issues');
 
 /// Reports malformed numbers without discarding the reader's text.
-void incompletePlanningFindingNumbers() => _issue()['findings'] = [
+void incompletePlanningFindingNumbers() => _giveFindings([
   {'text': 'First unnumbered finding', 'severity': 'NOTE'},
   {'number': false, 'text': 'Second unnumbered finding', 'severity': 'BLOCKING'},
   {'number': 3, 'text': 'Repeated number first', 'severity': 'NOTE'},
   {'number': 3, 'text': 'Repeated number second', 'severity': 'NOTE'},
-];
+]);
 
 /// A list with malformed entries cannot certify that the reading is clean.
-void malformedPlanningFindings() => _issue()['findings'] = [false];
+void malformedPlanningFindings() => _giveFindings([false]);
 
 /// Scrolls a populated board while keeping the intended card reachable.
 Future<void> scrollPlanningBoard(WidgetTester tester) async {
@@ -429,7 +432,7 @@ Future<void> reportMalformedPlanningBlockers(WidgetTester tester) async {
 }
 
 /// Names work known on the scenario's machine, or work absent from its task list.
-void reportPlanningWork(bool known) => _story()['work'] = {
+void reportPlanningWork(bool known) => World.planning.giveStoryWork('checkout', 'ST291', {
   'tasks': [
     {
       'task': known ? 'porelo-checkout-shell' : 'missing-task',
@@ -456,7 +459,7 @@ void reportPlanningWork(bool known) => _story()['work'] = {
   'readingRounds': 2,
   'issueReadingRounds': <Map<String, dynamic>>[],
   'issues': <Map<String, dynamic>>[],
-};
+});
 
 /// Tests task reachability using the rendered button and explanation.
 Future<void> expectPlanningTask(WidgetTester tester, String name, String reason) async {
@@ -533,9 +536,9 @@ void expectPlanningMessageOnce(String words) {
 }
 
 /// Supplies a finding whose empty file must not create a separator before the line.
-void reportEmptyFindingFile() => _issue()['findings'] = [
+void reportEmptyFindingFile() => _giveFindings([
   {'number': 9, 'severity': 'BLOCKING', 'text': 'Check the line', 'file': '', 'line': 42},
-];
+]);
 
 /// A watch replacement starts a fresh read group and preserves the last answer on failure.
 Future<void> refusePlanningReplacement(WidgetTester tester, String part) async {
@@ -545,13 +548,13 @@ Future<void> refusePlanningReplacement(WidgetTester tester, String part) async {
 }
 
 /// Supplies known wire modes without inventing a coordinator name.
-void reportPlanningMode(String mode) => _story()['work'] = {
+void reportPlanningMode(String mode) => World.planning.giveStoryWork('checkout', 'ST291', {
   'tasks': [
     {'task': 'main', 'role': authorRole, 'readLanded': <String>[], 'mode': mode, 'atWork': true},
   ],
   'atWork': true,
   'coordinator': '',
-};
+});
 
 /// Opens one row's configured state menu and chooses a real destination, opening its *Move to* submenu first where
 /// the row also offers starts.

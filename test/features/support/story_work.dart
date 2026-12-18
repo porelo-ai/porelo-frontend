@@ -87,6 +87,8 @@ Future<void> workTap(WidgetTester tester, String key) async {
   if (key.startsWith('story-work-')) found = await workSee(tester, key);
   expect(found, findsOneWidget);
   await tester.ensureVisible(found);
+  // Brought to the top of a short phase, a card's control lies under the phase's own heading.
+  if (found.hitTestable().evaluate().isEmpty) await revealPlanning(tester, found, alignment: 0.5);
   await tester.tap(found);
   await World.settle(tester);
 }
@@ -124,6 +126,7 @@ Future<void> leaveTheOperation(WidgetTester tester) async {
 /// Uses a 390-wide component host while the test view remains 1280x800.
 Future<void> openNarrowWork(WidgetTester tester) async {
   final board = ProjectBoard(World.planning, 'checkout');
+  board.runs.planner = World.planning;
   await World.settle(tester);
   final work = planningStoryWork(board, board.stories.firstWhere((story) => story.id == 'ST291'), 'In analysis');
   addTearDown(() {
@@ -164,7 +167,7 @@ Future<void> prepareWork(WidgetTester tester, String condition) async {
       await pushPlanning(tester, board);
     case 'unknown work':
       final board = planningFixture();
-      planningMaps(board, 'stories').firstWhere((story) => story['id'] == 'ST291')['work'] = <String, dynamic>{};
+      World.planning.giveStoryWork('checkout', 'ST291', <String, dynamic>{});
       await pushPlanning(tester, board);
     case 'only unattended':
       final proposed = World.planning.work.call('ProposeStoryWork', {
@@ -224,7 +227,7 @@ Future<void> prepareWork(WidgetTester tester, String condition) async {
     case 'ended blocked':
       final board = planningFixture();
       planningStoryStands(board, 'ST291', 'In analysis');
-      planningMaps(board, 'stories').firstWhere((story) => story['id'] == 'ST291')['work'] = {
+      World.planning.giveStoryWork('checkout', 'ST291', {
         'atWork': false,
         'tasks': [
           {
@@ -239,7 +242,7 @@ Future<void> prepareWork(WidgetTester tester, String condition) async {
             },
           },
         ],
-      };
+      });
       await pushPlanning(tester, board);
     case 'started main task ended':
       final main = World.backend.tasksNow.firstWhere((task) => task.name.startsWith('mock-st291-porelo-author'));
@@ -262,16 +265,8 @@ Future<void> prepareWork(WidgetTester tester, String condition) async {
         );
       }
       // The planner follows its tasks itself, so its run ends with them.
-      for (final story in planningMaps(
-        World.planning.board('checkout'),
-        'stories',
-      ).where((each) => each['id'] == 'ST291')) {
-        if (story['work'] case final Map<String, dynamic> run) {
-          run['atWork'] = false;
-          for (final task in (run['tasks'] as List).cast<Map<String, dynamic>>()) {
-            task['atWork'] = false;
-          }
-        }
+      if (World.planning.storyWorkOf('checkout', 'ST291') case final run?) {
+        World.planning.giveStoryWork('checkout', 'ST291', stoppedWork(run));
       }
       await pushPlanning(tester, World.planning.board('checkout'));
     case 'stopped reading':
@@ -280,7 +275,12 @@ Future<void> prepareWork(WidgetTester tester, String condition) async {
       final board = planningFixture();
       final story = planningMaps(board, 'stories').firstWhere((story) => story['id'] == 'ST291');
       final issue = (story['issues'] as List).first as Map<String, dynamic>;
-      issue.addAll({'state': 'Reading', 'rounds': 3, 'roundsMost': 3, 'readingStopped': true});
+      issue['state'] = 'Reading';
+      World.planning.giveIssueWork('checkout', issue['id'] as String, {
+        'rounds': 3,
+        'roundsMost': 3,
+        'readingStopped': true,
+      });
       // An issue under reading puts its open story there, as the planner derives it.
       story['state'] = 'Reading';
       World.planning.work.findings[issue['id'] as String] = [
@@ -590,7 +590,7 @@ Future<void> proveWork(WidgetTester tester, String proof) async {
         find.descendant(of: workKey('open-attention'), matching: find.textContaining('B540 · porelo · reading')),
         findsNothing,
       );
-      final marks = jsonDecode(World.settings.blockValue('board', 'marks')!) as Map<String, dynamic>;
+      final marks = jsonDecode(World.settings.blockValue('plans', 'marks')!) as Map<String, dynamic>;
       expect(planningMaps(marks, 'readings').map((each) => each['issue']), ['B540'], reason: 'kept in the settings');
     case 'decision waits for echo':
       expect(find.text('Waiting for the board to confirm the decision.'), findsOneWidget);

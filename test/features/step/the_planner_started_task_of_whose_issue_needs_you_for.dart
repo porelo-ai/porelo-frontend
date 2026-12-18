@@ -18,8 +18,8 @@ Future<void> thePlannerStartedTaskOfWhoseIssueNeedsYouFor(
   final board = planningFixture();
   final reported = planningMaps(board, 'stories').singleWhere((each) => each['id'] == story);
   final issue = (reported['issues'] as List<dynamic>).first as Map<String, dynamic>;
-  issue['needsYou'] = true;
-  reported['work'] = <String, dynamic>{
+  World.planning.giveIssueWork('checkout', issue['id'] as String, {'needsYou': true});
+  World.planning.giveStoryWork('checkout', story, {
     'run': '00000000-0000-4000-9000-0000000000ab',
     'atWork': true,
     'tasks': [
@@ -43,7 +43,7 @@ Future<void> thePlannerStartedTaskOfWhoseIssueNeedsYouFor(
     'issues': [
       {'issue': issue['id'], 'reason': reason, 'needsYou': true, 'rounds': 0, 'roundsMost': 2},
     ],
-  };
+  });
   World.backend.bringsUp(Task.from({'name': container, 'task': name, 'project': 'checkout', 'running': true}));
   await pushPlanning(tester, board);
 }

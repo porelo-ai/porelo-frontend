@@ -120,6 +120,16 @@ void _holds(
         : request.method == 'GET' && RegExp(r'^/projects/[^/]+/work$').hasMatch(path);
     expect(allowed, isTrue, reason: 'the window asked ${request.method} ${request.path}');
   }
+  // The board stands still while the test watches, so a stopped reading's findings are read once each time it is shown.
+  final findings = <(String, String), int>{};
+  for (final request in proxy.requests) {
+    final read = RegExp(r'^/projects/([^/]+)/issues/([^/]+)/work(\?|$)').firstMatch(request.path);
+    if (read == null) continue;
+    findings.update((Uri.decodeComponent(read[1]!), read[2]!), (times) => times + 1, ifAbsent: () => 1);
+  }
+  for (final MapEntry(key: (project, issue), value: times) in findings.entries) {
+    expect(times, lessThanOrEqualTo(shownOver[project] ?? 0), reason: 'the work of $issue is read once per showing');
+  }
   expect(proxy.asked('GET', RegExp(r'^/projects/([^/]+)/stories(\?|$)')), isEmpty, reason: 'the board is never paged');
   final lists = proxy.requests.where((each) => each.method == 'GET' && each.path == '/projects').length;
   final most = DateTime.now().difference(since).inMilliseconds ~/ period.inMilliseconds + 1;
