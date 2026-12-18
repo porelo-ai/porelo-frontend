@@ -454,9 +454,24 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   List<SourceCheck> get sourceChecks =>
       inANewCheckout && readiness?.sources.length == sources.length ? readiness!.sources : const <SourceCheck>[];
 
+  /// Why the subtrees of the one repository's checkout hold the start, where the form shows them; null where it does
+  /// not.
+  String? Function()? subtreesProblem;
+
+  /// Drops what the machine said, an answer still out included: the checkout it is about changed since.
+  void dropTheAnswer() {
+    _asked++;
+    readiness = null;
+    // What was refused on starting was about the checkout before the change.
+    _refusal = null;
+    notifyListeners();
+  }
+
   /// What the machine refuses of the repositories or the place of the new checkout, or null when nothing of them.
   String? get _refusedSources => switch (readiness?.outcome) {
-    StartOutcome.sourcesRefused => 'A repository cannot take part as chosen; its row says why.',
+    // Only where each has a row to say why on.
+    StartOutcome.sourcesRefused when inANewCheckout || subtreesProblem?.call() != null =>
+      'A repository cannot take part as chosen; its row says why.',
     StartOutcome.checkoutRefused =>
       'The new checkout cannot be made: '
           '${checkoutRefusedWords(readiness!.checkoutReason, saidShown(readiness!.detail))}',
@@ -930,7 +945,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       ? 'The checkout ${saidShown(goneCheckout!)} is no longer on this machine.'
       : needsARepository && repository == null
       ? 'Choose which repository the work starts in.'
-      : refusedOnStarting;
+      : subtreesProblem?.call() ?? refusedOnStarting;
 
   /// Why what is said of the task holds the start, or null when nothing does: first what is still to give, then what
   /// the machine answers.
@@ -1101,11 +1116,13 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   ///
   /// So are settings of the repository's `porelo.yml` this machine has not allowed, or that nobody who may sign
   /// signed: the allowance or the signature is the decision, and a start around it would be one nobody made. And so is
-  /// a machine whose host settings cannot be read, where `Start` refuses whatever is asked.
+  /// a machine whose host settings cannot be read, where `Start` refuses whatever is asked, and a repository of the
+  /// checkout that cannot take part.
   bool get refusedForADestination => switch (readiness?.outcome) {
     StartOutcome.unknownDestination ||
     StartOutcome.settingsNotAllowed ||
     StartOutcome.settingsUnsigned ||
+    StartOutcome.sourcesRefused ||
     StartOutcome.hostUnread => true,
     _ => false,
   };

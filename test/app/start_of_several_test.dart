@@ -136,6 +136,28 @@ void main() {
     });
   }
 
+  // Harm: the window offers a start the machine refuses in every mode, and names a cost it does not have.
+  for (final mode in const [Mode.shell, Mode.agent, Mode.unattended]) {
+    test('a subtree the machine refuses holds a start in one repository as ${mode.name}', () async {
+      machine.nextReadiness = const Readiness(
+        ready: false,
+        outcome: StartOutcome.sourcesRefused,
+        agent: 'an-agent',
+        provider: '',
+        credential: '',
+        detail: 'lib was added without --squash',
+        agentSource: 'ONLY_ONE',
+      );
+      starting
+        ..chooseMode(mode)
+        ..ask('do it');
+      await starting.askAgain();
+      expect(starting.ready, isFalse);
+      expect(starting.whatItWouldCost, isNull);
+      expect(starting.taskProblem, 'lib was added without --squash');
+    });
+  }
+
   // Harm: the form breaks while it is still being filled in, or says the machine answered what nobody asked.
   test('a way without a repository yet says only that one is missing', () async {
     starting.chooseAgent('an-agent');

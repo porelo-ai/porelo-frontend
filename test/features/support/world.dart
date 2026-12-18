@@ -1828,7 +1828,8 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
       credentials: credentials,
       inANewCheckout: sources != null,
     );
-    if (sources == null || !answer.ready) return answer;
+    if (!answer.ready) return answer;
+    if (sources == null) return _withTheSubtreesOf(repository, answer);
     final checks = <SourceCheck>[
       for (final source in sources.take(checksOnly ?? sources.length))
         SourceCheck(
@@ -1858,6 +1859,55 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
       checkoutReason: refusedAs ?? '',
     );
   }
+
+  /// [answer] with a check for each subtree of [repository]'s checkout and each submodule beside one, as Porelo answers
+  /// it: refused unless every one is ready.
+  Readiness _withTheSubtreesOf(String? repository, Readiness answer) {
+    final held = sources.checkouts[repository];
+    if (held == null || held.subtrees.isEmpty) return answer;
+    SourceCheck check(String directory, SourceOutcome found, {String? address, String? branch}) => SourceCheck(
+      directory: directory,
+      address: address,
+      branch: branch,
+      outcome: sourceOutcomes[directory] ?? found,
+      pushChecked: !pushNotAsked.contains(directory),
+      detail: 'said of $directory',
+    );
+    final checks = <SourceCheck>[
+      for (final each in held.subtrees)
+        if (!subtreesNotChecked.contains(each.directory))
+          check(
+            each.directory,
+            !each.squashed
+                ? SourceOutcome.notSquashed
+                : each.address == null
+                ? SourceOutcome.addressUnknown
+                : const <String>{'kept', 'made'}.contains(each.addressFrom)
+                ? SourceOutcome.ready
+                : SourceOutcome.addressUnconfirmed,
+            address: each.address,
+            branch: each.branch,
+          ),
+      for (final each in held.submodules) check(each, SourceOutcome.submodule),
+      for (final each in sourceOutcomes.keys)
+        if (!held.submodules.contains(each) && held.subtrees.every((subtree) => subtree.directory != each))
+          check(each, sourceOutcomes[each]!),
+    ];
+    final ready = checks.every((each) => each.ready);
+    return Readiness(
+      ready: ready,
+      outcome: ready ? StartOutcome.ready : StartOutcome.sourcesRefused,
+      agent: answer.agent,
+      provider: answer.provider,
+      credential: answer.credential,
+      detail: ready ? '' : 'the machine refuses a subtree',
+      agentSource: answer.agentSource,
+      sources: checks,
+    );
+  }
+
+  /// The subtrees `CanStart` leaves without a check, as a machine that misreads the question.
+  final Set<String> subtreesNotChecked = <String>{};
 
   Future<Readiness> _canStartInOne({
     String? project,

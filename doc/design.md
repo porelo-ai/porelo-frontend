@@ -550,6 +550,17 @@ The wizard asks one question per page, and a page opens only once the one before
 - A start goes one way alone (`StartWay`): one repository, or several put together in a new checkout. Every change of
   the way, a repository, its branch or directory, the folder or the name drops what the machine said and asks anew, and
   an answer still out for the choices before is never taken.
+- A start in one repository on this computer shows the subtrees of its checkout under it (`CheckoutSubtrees`), a row for
+  each directory, and a row that holds the start says why. A start that came from a checkout here opens on the task and
+  goes back to the first step once the checkout turns out to hold subtrees, so that they are seen; without any, nothing
+  of them is said.
+- An address the checkout suggests stands in the row's field exactly as it would be sent: without a credential, but with
+  the user an ssh address needs. Nothing is kept without the press, and one typed over the suggestion is kept without
+  the suggestion's branch. `whyNotAnAddress` refuses a password, a query and a fragment before anything is sent.
+- One thing at a time changes a checkout or what is kept of it, and the first step waits for it. A pull goes on while
+  another repository is chosen, and its connection is closed with the form, which asks before it is left.
+- The first step waits for the first reading of the subtrees. One that failed holds the start only where the machine
+  named subtrees before; otherwise it is said, and the machine's own check decides.
 - Leaving asks only about what the person gave (`StartWork.givenByThePerson`), never about what the machine's answers
   filled in.
 

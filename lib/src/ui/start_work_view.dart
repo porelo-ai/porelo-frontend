@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
+import '../app/checkout_subtrees.dart';
 import '../app/start_sources.dart';
 import '../app/shown_address.dart' show saidShown;
 import '../app/start_work.dart';
 import '../app/templates.dart';
+import 'checkout_subtrees_view.dart';
 import 'choice_field.dart';
 import 'reading.dart';
 import 'tokens.dart';
@@ -152,6 +154,20 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     _ => null,
   };
 
+  /// The subtrees of the checkout the work starts in; null on another machine, whose disk is not this one's.
+  late final CheckoutSubtrees? _subtrees = widget.thisComputer ? CheckoutSubtrees(widget.starting) : null;
+
+  late final Listenable _changes = Listenable.merge(<Listenable?>[widget.starting, _subtrees]);
+
+  /// Set once to the first step, where a start from a checkout here turns out to hold subtrees.
+  final _toTheSubtrees = ValueNotifier<int?>(null);
+
+  void _showTheSubtrees() {
+    if (widget.starting.checkout != null && _opensOn != 0 && (_subtrees?.rows.isNotEmpty ?? false)) {
+      _toTheSubtrees.value = 0;
+    }
+  }
+
   /// Whether several repositories can be put together: never for work that has its checkout already.
   bool get _mayTakeSeveral =>
       _sources != null && widget.starting.continuing == null && widget.starting.restarting == null;
@@ -176,6 +192,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
         : starting.repositoryProblem == null || starting.offeredRepositories.length == 1
         ? 1
         : 0;
+    _changes.addListener(_showTheSubtrees);
   }
 
   /// The name field, showing a suggestion that came in since, but never replacing what is being typed.
@@ -217,6 +234,9 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     _minutes.dispose();
     _name.dispose();
     _model.dispose();
+    _changes.removeListener(_showTheSubtrees);
+    _toTheSubtrees.dispose();
+    _subtrees?.dispose();
     _sources?.dispose();
     super.dispose();
   }
@@ -245,7 +265,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: widget.starting,
+    animation: _changes,
     builder: (context, _) {
       final starting = widget.starting;
       return Wizard(
@@ -255,6 +275,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
           _ => 'Start work in ${starting.startsIn ?? ''}',
         },
         firstStep: _opensOn,
+        goBackTo: _toTheSubtrees,
         given: () => starting.givenByThePerson,
         action: 'Start it',
         actionKey: const Key('start-go'),
@@ -273,6 +294,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
                 'This machine names no repository of the project to choose.'
               else
                 starting.repository ?? 'None is chosen yet.',
+              if (_subtrees case final subtrees?) ...subtreesSummary(subtrees),
             ],
             panel: _repositoryPanel,
           ),
@@ -395,6 +417,12 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             )
           else
             _WhichRepository(starting: starting),
+          if (_subtrees case final subtrees?)
+            CheckoutSubtreesView(
+              subtrees: subtrees,
+              machine: widget.machine.isEmpty ? 'the machine' : widget.machine,
+              onStoreTheMissing: widget.onStoreTheMissing,
+            ),
         ],
       ],
     );
@@ -477,7 +505,10 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             !_signsInFirst(starting) &&
             !(starting.signIn.served == true && starting.signIn.heldByCanStart) &&
             !starting.readinessIsAboutTheName &&
-            !starting.readinessIsAboutTheRepository) ...<Widget>[
+            !starting.readinessIsAboutTheRepository &&
+            // Said on the first step, on the row of each directory.
+            !((_subtrees?.rows.isNotEmpty ?? false) &&
+                starting.readiness!.outcome == StartOutcome.sourcesRefused)) ...<Widget>[
           _NotReady(
             starting: starting,
             onStoreTheCredential: widget.onStoreTheCredential,

@@ -35,6 +35,9 @@ class FakeSources implements SourcesApi {
   /// What each directory's pull ends as, by directory; `pulled` where none is named.
   Map<String, SubtreePull> pulls = <String, SubtreePull>{};
 
+  /// What the next pull says, in place of what [pulls] makes of it.
+  Stream<SubtreePull>? nextPull;
+
   final _readings = <String, List<Object>>{};
 
   /// Forgets every reading, as the machine does after its time.
@@ -110,6 +113,57 @@ class FakeSources implements SourcesApi {
         (throw VarlinkException('org.fuin.porelo.Tasks1.NoSuchCheckout', <String, dynamic>{'checkout': key}));
   }
 
+  SubtreeListing _held(String checkout) =>
+      checkouts[checkout] ??
+      const SubtreeListing(
+        subtrees: <Subtree>[],
+        submodules: <String>[],
+        origin: 'https://example.org/it.git',
+        branch: 'main',
+      );
+
+  /// Puts [subtree] into the checkout of [checkout], which is there from then on.
+  void hold(String checkout, Subtree subtree) {
+    final before = _held(checkout);
+    checkouts[checkout] = SubtreeListing(
+      subtrees: [...before.subtrees, subtree],
+      submodules: before.submodules,
+      origin: before.origin,
+      branch: before.branch,
+    );
+  }
+
+  /// Puts a submodule at [directory] into the checkout of [checkout].
+  void holdASubmodule(String checkout, String directory) {
+    final before = _held(checkout);
+    checkouts[checkout] = SubtreeListing(
+      subtrees: before.subtrees,
+      submodules: [...before.submodules, directory],
+      origin: before.origin,
+      branch: before.branch,
+    );
+  }
+
+  /// Lets the source of [directory] have moved on or not; [moved] null where nobody could ask it, [why] saying so.
+  void move(String checkout, String directory, {required bool? moved, String? why}) {
+    final before = checkouts[checkout]!.subtrees.singleWhere((each) => each.directory == directory);
+    _put(
+      checkout,
+      Subtree(
+        directory: directory,
+        address: before.address,
+        addressFrom: before.addressFrom,
+        remote: before.remote,
+        branch: before.branch,
+        split: before.split,
+        squashed: before.squashed,
+        moved: moved,
+        movedWhy: why,
+        build: before.build,
+      ),
+    );
+  }
+
   void _put(String checkout, Subtree changed) {
     final before = checkouts[checkout]!;
     checkouts[checkout] = SubtreeListing(
@@ -159,6 +213,10 @@ class FakeSources implements SourcesApi {
   Stream<SubtreePull> pullSubtrees(CheckoutAt at, List<String> directories) async* {
     final key = _checkout(at);
     asked.add('PullSubtrees $key ${directories.join(' ')}');
+    if (nextPull case final said?) {
+      yield* said;
+      return;
+    }
     if (failing['PullSubtrees'] case final failure?) throw failure;
     for (final directory in directories) {
       yield SubtreePull(directory: directory, state: 'pulling');

@@ -228,7 +228,17 @@ The IDL carries the detail, a comment per method and per field. The shape of it:
   there are more rows; `ForgeRepositoriesPage` and `RepositoryBranchesPage` read on by the `reading` in `paged`. A row
   that cannot be read, or a page that does not move on, is a failure, never a shorter list.
 - `Subtrees` names a checkout by its path, or by project and repository; `KeepSubtreeSource`, `ForgetSubtreeSource` and
-  `PullSubtrees` take it the same way. An `addressFrom` of `remote` or `project` is a suggestion until it is kept.
+  `PullSubtrees` take it the same way. An `addressFrom` of `remote` or `project`, or one the window does not know, is a
+  suggestion until it is kept.
+- A start in a checkout on this computer sends `repository` alone. `Subtrees` is asked by project and repository once it
+  is chosen, and `CanStart.sources` holds a check for each subtree and for each submodule beside one: any that is not
+  `READY`, and a `READY` answer that leaves a subtree out, hold the start.
+- After `KeepSubtreeSource`, `ForgetSubtreeSource` and `PullSubtrees`, `Subtrees` and then `CanStart` are asked again.
+  Only `NotThatSource` is taken as nothing changed.
+- `Subtrees` that fails holds the start only where `Repository.subtrees` names some; `NoSuchCheckout` is otherwise no
+  fault, and a machine without the call starts as before.
+- `PullSubtrees` is sent for one directory at a time, and only its own `pulled` or `unchanged` counts as its end: no
+  word, an empty or an unknown state is said as not known. `moved` absent is said as not checked, with `movedWhy`.
 - The calls that ask several forges or addresses are given three minutes.
 - `SourcesRefused`, `CheckoutRefused`, `NotThatSource`, `ForgeReadingGone` and `CheckoutNotClean` are each a refusal of
   their own. A step `CHECKOUT` names its `directory`, and one run shows one for each.
