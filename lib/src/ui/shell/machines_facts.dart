@@ -79,8 +79,7 @@ class MachinesFacts extends StatelessWidget {
       commands: [
         ...commands.where(
           (command) =>
-              {'machines.add', 'refresh.all', 'everywhere.panic'}.contains(command.id) ||
-              command.id == 'host.prepare' && !inOrganization,
+              {'machines.add', 'refresh.all'}.contains(command.id) || command.id == 'host.prepare' && !inOrganization,
         ),
       ],
       primary: 'machines.add',

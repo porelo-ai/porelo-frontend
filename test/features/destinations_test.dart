@@ -7,12 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import './step/a_backend_with_work_on_it.dart';
 import './step/the_app_is_running.dart';
 import './step/i_go_to_the_work.dart';
-import './step/i_open_the_menu.dart';
-import './step/the_menu_offers.dart';
-import './step/i_choose_the_menu_entry.dart';
+import './step/i_choose_the_command.dart';
 import './step/the_destinations_of_the_machine_are_open.dart';
 import './step/the_machine_declares_the_destination_at.dart';
-import './step/i_choose_the_command.dart';
 import './step/it_says.dart';
 import './step/i_add_the_destination_at.dart';
 import './step/the_destination_cannot_be_written_yet.dart';
@@ -39,11 +36,9 @@ void main() {
       await iGoToTheWork(tester);
     }
 
-    testWidgets('''the machine's menu opens its destinations''', (tester) async {
+    testWidgets('''the command finder opens the destinations of the machine''', (tester) async {
       await bddSetUp(tester);
-      await iOpenTheMenu(tester, 'What this machine can be told to do');
-      await theMenuOffers(tester, 'Destinations — the services a credential can be for');
-      await iChooseTheMenuEntry(tester, 'Destinations — the services a credential can be for');
+      await iChooseTheCommand(tester, 'Destinations — the services a credential can be for');
       await theDestinationsOfTheMachineAreOpen(tester);
     });
     testWidgets('''each destination says where it is and where its key goes''', (tester) async {

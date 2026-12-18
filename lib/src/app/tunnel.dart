@@ -306,32 +306,7 @@ class Tunnel {
         await stopped.future;
         return;
       }
-      // A *socket*, not merely a file. Anything left at that path would otherwise read as a
-      // working forward — which is exactly what a leftover from a run that died looks like.
-      // Ours only once its process is seen listening there: a socket somebody else put at the path is waited past.
-      if (_process case final process?
-          when _made == null &&
-              FileSystemEntity.typeSync(machine.socketPath, followLinks: false) ==
-                  FileSystemEntityType.unixDomainSock) {
-        _made = madeBy(process.pid, machine.socketPath);
-      }
-      if (_made != null) {
-        final ownerOnly = await _ownerOnly();
-        if (generation != _generation) return;
-        if (!ownerOnly) {
-          // The one property of the transport that can be checked from here, and it is the one
-          // the requirement names. A forward anybody on the machine can read is not the thing
-          // that was asked for, so it is taken down rather than reported as working.
-          await _stopWhatWeStarted();
-          _removeWhatWeMade();
-          state = TunnelState.down;
-          problem = 'the endpoint could not be made readable by nobody but you';
-          return;
-        }
-        problem = null;
-        state = TunnelState.up;
-        return;
-      }
+      if (await _tookWhatItBound(generation)) return;
       await Future<void>.delayed(pollEvery(const Duration(milliseconds: 50)));
     }
     // Up, and nothing bound. Said as a wait rather than as a refusal, because it is neither a
@@ -343,6 +318,50 @@ class Tunnel {
     }
     state = TunnelState.down;
     problem = 'The connection was not ready within ${_untilItBinds.inSeconds} seconds.';
+    // Its ssh is left to go on, so a machine that was only starting is reached once it binds after all.
+    unawaited(_upOnceItBinds(generation, stopped));
+  }
+
+  /// Takes the endpoint the ssh of raise [generation] binds after the wait, for as long as that ssh is this tunnel's.
+  Future<void> _upOnceItBinds(int generation, Completer<void> stopped) async {
+    while (true) {
+      await Future<void>.delayed(pollEvery(const Duration(milliseconds: 500)));
+      if (generation != _generation || stopped.isCompleted || _process == null) return;
+      if (!await _tookWhatItBound(generation)) continue;
+      if (generation == _generation) onChanged?.call();
+      return;
+    }
+  }
+
+  /// Whether the raise [generation] has its end: its own ssh listens at the socket path, so it is up, or was taken down
+  /// since others could read it, or a newer raise took its place.
+  Future<bool> _tookWhatItBound(int generation) async {
+    // A *socket*, not merely a file. Anything left at that path would otherwise read as a
+    // working forward — which is exactly what a leftover from a run that died looks like.
+    // Ours only once its process is seen listening there: a socket somebody else put at the path is waited past.
+    if (_process case final process?
+        when _made == null &&
+            FileSystemEntity.typeSync(machine.socketPath, followLinks: false) == FileSystemEntityType.unixDomainSock) {
+      _made = madeBy(process.pid, machine.socketPath);
+    }
+    if (_made != null) {
+      final ownerOnly = await _ownerOnly();
+      if (generation != _generation) return true;
+      if (!ownerOnly) {
+        // The one property of the transport that can be checked from here, and it is the one
+        // the requirement names. A forward anybody on the machine can read is not the thing
+        // that was asked for, so it is taken down rather than reported as working.
+        await _stopWhatWeStarted();
+        _removeWhatWeMade();
+        state = TunnelState.down;
+        problem = 'the endpoint could not be made readable by nobody but you';
+        return true;
+      }
+      problem = null;
+      state = TunnelState.up;
+      return true;
+    }
+    return false;
   }
 
   Future<void> _raiseCard() async {

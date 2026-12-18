@@ -968,12 +968,11 @@ change and delete in the one below, and the owner acts rarely. A Project Admin o
 their own level, which the Organization Admin does under *Organization*. A machine leaves the organization by its Machine
 Admin or an Organization Admin.
 
-A project is put on a machine, and taken off it, from the organization's row of that project, by that machine's Machine
-Admin alone. An Organization Admin does it by first naming themselves its Machine Admin, a signed change like any other.
-The machine's page lists its projects read only: it answers whether the machine carries one, and is no second way to
-change it. A Machine Admin changed or replaced by an Organization Admin takes effect on a running server at its next
-follow, without the former admin's confirmation. While `porelo org` names no `organization_admins`, owners act as
-Organization Admins.
+A project is put on a machine by that machine's Machine Admin alone, from the project's row or page or from the
+machine's *Projects* page, all through one flow and one signed change, and taken off from the same three places. An
+Organization Admin does it by first naming themselves its Machine Admin, a signed change like any other. A Machine Admin
+changed or replaced by an Organization Admin takes effect on a running server at its next follow, without the former
+admin's confirmation. While `porelo org` names no `organization_admins`, owners act as Organization Admins.
 
 **What it costs:** a Machine Admin who is in no project of it reaches that project only from *Organization*, as
 `porelo project show` keeps a non-member out of *Projects*.

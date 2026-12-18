@@ -8,9 +8,8 @@ import '../support/new_person.dart';
 Future<void> theVaultIsOpen(WidgetTester tester) async {
   if (!walkingAsANewPerson) return;
   await pumpFor(tester, const Duration(seconds: 2));
-  final make = find.byKey(const Key('vault-act'));
-  final said = tester.widget<Tooltip>(find.ancestor(of: make, matching: find.byType(Tooltip)).first).message;
-  noteTheWindow(tester, 'after the store, its mark says: $said');
-  // The mark is the machine's answer, asked again once the terminal was put away.
-  expect(said, contains('is open'));
+  final vault = find.byKey(const Key('machine-figure vault'));
+  noteTheWindow(tester, 'after the store');
+  // The machine's answer, asked again once the terminal was put away.
+  expect(find.descendant(of: vault, matching: find.text('Open')), findsOneWidget);
 }

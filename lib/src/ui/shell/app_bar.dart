@@ -53,7 +53,7 @@ class ShellAppBar extends StatelessWidget implements PreferredSizeWidget {
   /// The building blocks' pages, which title their own places.
   final BlockShell? blocks;
 
-  /// Whether a machine is one an organization's card names, so its managing is its Machine Admins' list.
+  /// Whether a machine is one an organization's card names, so it has Machine Admins.
   final bool Function(Machine machine) hasMachineAdmins;
 
   /// Held by the window, so the keyboard returns to the menu button when the drawer closes.
@@ -85,11 +85,12 @@ class ShellAppBar extends StatelessWidget implements PreferredSizeWidget {
     final machine = services.machines.current;
     final project = fleet?.selectedProject;
     final title = switch (services.shell.section) {
-      Section.machine =>
-        services.shell.place.machineSection?.labelOn(
-              organizationCard: hasMachineAdmins(services.shell.place.machine ?? machine),
-            ) ??
-            (services.shell.itemMachine ?? machine).name,
+      Section.machine => switch (services.shell.place.machineSection) {
+        null => (services.shell.itemMachine ?? machine).name,
+        MachineSection.managing when !hasMachineAdmins(services.shell.place.machine ?? machine) =>
+          (services.shell.itemMachine ?? machine).name,
+        final section => section.label,
+      },
       Section.organization =>
         services.shell.place.organizationSection?.label ??
             services.shell.place.organization ??

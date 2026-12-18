@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../app/commands.dart';
 import '../../app/host_runs.dart';
 import '../../app/organization_source.dart';
 import '../key_recovery_dialog.dart';
@@ -11,8 +12,8 @@ import '../page_words.dart';
 import '../shell_services.dart';
 import '../placing_project_dialog.dart';
 
-/// An organization's page of the machine its card names as [host]: its head, its Machine Admins, and [work] and
-/// [machineProjects] where the machine's own page goes in it.
+/// An organization's page of the machine its card names as [host]: what the organization and this person's
+/// connection say of it, joined to what this window reads of the machine where it watches it.
 class MachineOnePage extends StatelessWidget {
   /// The page of [host], of [organization], with the flows it starts handed in.
   const MachineOnePage({
@@ -26,12 +27,11 @@ class MachineOnePage extends StatelessWidget {
     required this.defaultPath,
     required this.prepareThisMachine,
     required this.preparing,
-    required this.onProtocol,
+    required this.preparationCommands,
     required this.onGiveToken,
     required this.onStartWork,
     required this.onBack,
-    this.work,
-    this.machineProjects,
+    this.watched,
     this.onlyAdmins = false,
     this.path,
     this.explanationId,
@@ -70,8 +70,8 @@ class MachineOnePage extends StatelessWidget {
   /// The preparation running here for a host, if any.
   final HostPreparation? Function(String host) preparing;
 
-  /// Opens the protocol of a preparation.
-  final void Function(HostPreparation run) onProtocol;
+  /// What can be done with a preparation.
+  final List<Command> Function(HostPreparation run) preparationCommands;
 
   /// Gives the token a host asks for.
   final GiveHostToken onGiveToken;
@@ -82,11 +82,8 @@ class MachineOnePage extends StatelessWidget {
   /// Goes back to where the page was opened from.
   final VoidCallback onBack;
 
-  /// The machine's own page, shown in this one.
-  final Widget? work;
-
-  /// The rows of the projects on the machine, shown in this page.
-  final List<({String name, Widget row})>? machineProjects;
+  /// The machine as this window watches it, where it does.
+  final WatchedMachine? watched;
 
   /// Whether only the Machine Admins' list is drawn.
   final bool onlyAdmins;
@@ -102,22 +99,18 @@ class MachineOnePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final machine = services.machines.all.where((machine) => machine.hostCard?.name == host).firstOrNull;
     return ListenableBuilder(
-      // Read again as a preparation starts and ends, so the page offers its protocol, not a second start; and as the
-      // machine answers, for its head.
-      listenable: Listenable.merge([hostRuns, if (machine != null) ?services.machines.watching(machine)]),
+      // Read again as a preparation starts and ends, so the page offers its protocol, not a second start.
+      listenable: hostRuns,
       builder: (context, _) => OrganizationHostPage(
         onlyAdmins: onlyAdmins,
-        settings: explanationId == null ? null : services.settings,
+        settings: services.settings,
         explanationId: explanationId,
         explanation: explanationId == null ? const [] : explanation ?? pageWords[explanationId]!,
-        version: machine == null ? null : services.machines.watching(machine)?.info?.version,
-        lastAnswered: machine == null ? null : services.machines.watching(machine)?.lastAnswered,
         path: path ?? defaultPath(),
         onPrepare: prepareThisMachine(),
         preparing: preparing,
-        onProtocol: onProtocol,
+        preparationCommands: preparationCommands,
         key: ValueKey(host),
         organization: organization,
         connections: hostConnections,
@@ -126,8 +119,7 @@ class MachineOnePage extends StatelessWidget {
         keys: keys,
         refresh: refresh,
         host: host,
-        work: work,
-        machineProjects: machineProjects,
+        watched: watched,
         onBack: onBack,
       ),
     );

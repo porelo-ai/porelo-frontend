@@ -141,10 +141,10 @@ void main() {
             .first,
       );
       await tap('my-host build');
-      expect(find.byKey(const ValueKey('organization-host build')), findsOneWidget);
+      expect(find.byKey(const ValueKey('machine-page build')), findsOneWidget);
       if (leaveFirst) await tap('rail work');
       await tap('rail machines');
-      expect(find.byKey(const ValueKey('organization-host build')), findsNothing);
+      expect(find.byKey(const ValueKey('machine-page build')), findsNothing);
     }
 
     const second = Machine(name: 'elsewhere', socketPath: '/unused');

@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../app/commands/command.dart';
 import '../../app/fleet_model.dart';
 import '../../app/machine_tools.dart';
 import '../../app/machines.dart';
 import '../../app/organization_source.dart';
 import '../../app/shell_model.dart';
 import '../../app/ssh_console.dart';
-import '../facts_page.dart';
 import '../filtered_list_section.dart';
 import '../how_long.dart';
 import '../page_explanation.dart';
@@ -16,8 +16,9 @@ import '../ssh_console_view.dart';
 import '../status_line.dart';
 import '../tokens.dart';
 import 'not_watched_yet_page.dart';
+import 'put_project_here.dart';
 
-/// A page of one section of a machine: its Tasks, Projects, Vault, tool pages, Managing and Console, as the machine
+/// A page of one section of a machine: its Tasks, Projects, Vault, tool pages, Machine Admins and Console, as the machine
 /// answers or not.
 ///
 /// What the frame owns - the work list, the opened views, the pages' menus and flows - comes in as builders and
@@ -31,6 +32,8 @@ class MachineSectionPage extends StatelessWidget {
     required this.readAt,
     required this.filters,
     required this.organizationView,
+    required this.organization,
+    required this.putProjectHere,
     required this.pathOf,
     required this.opened,
     required this.facts,
@@ -64,14 +67,20 @@ class MachineSectionPage extends StatelessWidget {
   /// The organization this computer reads, where it reads one; asked when the console is drawn.
   final OrganizationView? Function() organizationView;
 
+  /// The organization itself, whose changes the Projects page follows; null where this computer reads none.
+  final Organization? organization;
+
+  /// What puts a project on a machine, or null where this person puts none on it.
+  final Command? Function(Machine machine) putProjectHere;
+
   /// The way back from a section of a machine.
   final List<LeafPathStep> Function(Machine machine) pathOf;
 
   /// What is open over the frame, or null where nothing is.
   final Widget? Function({Machine? on}) opened;
 
-  /// The machine's facts page, as the managing page where `managing`.
-  final Widget Function({bool managing, LeafHead? head}) facts;
+  /// The machine's own page.
+  final Widget Function() facts;
 
   /// The list of work of the one machine.
   final Widget Function(Machine machine) tasks;
@@ -89,7 +98,7 @@ class MachineSectionPage extends StatelessWidget {
   /// The rows of the projects on a machine.
   final List<({String name, Widget row})> Function(Machine machine) projectRows;
 
-  /// Whether a machine's managing is its Machine Admins' list.
+  /// Whether a machine has Machine Admins.
   final bool Function(Machine machine) hasMachineAdmins;
 
   /// An organization's page of a host.
@@ -111,7 +120,10 @@ class MachineSectionPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final machine = services.shell.place.machine!;
-    if (!services.machines.all.contains(machine)) return facts();
+    // A window that kept the place of a page a machine no longer has opens the machine itself.
+    if (!services.machines.all.contains(machine) || section == MachineSection.managing && !hasMachineAdmins(machine)) {
+      return facts();
+    }
     final fleet = services.machines.watching(machine);
     final explanationId = machineSectionPageId(section);
     if (fleet == null) {
@@ -174,7 +186,6 @@ class MachineSectionPage extends StatelessWidget {
               MachineSection.projects => ListView(
                 padding: const EdgeInsets.all(Space.normal),
                 children: [
-                  const WaitingAction(label: 'Put a project on…'),
                   FilteredListSection(
                     key: ValueKey('machine-projects ${machine.name}'),
                     title: 'Projects',
@@ -183,16 +194,13 @@ class MachineSectionPage extends StatelessWidget {
                   ),
                 ],
               ),
-              MachineSection.managing =>
-                hasMachineAdmins(machine)
-                    ? onePage(
-                        machine.hostCard!.name,
-                        onlyAdmins: true,
-                        path: pathOf(machine),
-                        explanationId: machineAdminsPageId,
-                        explanation: machineAdminsWords,
-                      )
-                    : facts(managing: true, head: head),
+              MachineSection.managing => onePage(
+                machine.hostCard!.name,
+                onlyAdmins: true,
+                path: pathOf(machine),
+                explanationId: machineAdminsPageId,
+                explanation: machineAdminsWords,
+              ),
               MachineSection.console => SshConsoleView(
                 // Its own state per machine: a login chosen on one machine's console is never carried to the next.
                 key: ValueKey<String>('ssh-console-view ${machine.name}'),
@@ -236,6 +244,13 @@ class MachineSectionPage extends StatelessWidget {
                     if (explained)
                       PageExplanation(id: explanationId, settings: services.settings, parts: pageWords[explanationId]!),
                     ...notices,
+                    // In the head, as a machine that does not answer has its rows below shut, and this needs no answer.
+                    if (over == null && section == MachineSection.projects)
+                      PutProjectHereButton(
+                        command: () => putProjectHere(machine),
+                        organization: organization,
+                        highlight: services.shell.highlight,
+                      ),
                   ],
                 ),
               ),

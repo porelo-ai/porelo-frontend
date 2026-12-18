@@ -14,7 +14,6 @@ import 'package:porelo_frontend/src/app/where_you_were.dart';
 import 'package:porelo_frontend/src/ui/agents_view.dart';
 import 'package:porelo_frontend/src/ui/attention_view.dart';
 import 'package:porelo_frontend/src/ui/authentication_view.dart';
-import 'package:porelo_frontend/src/ui/machine_details_page.dart';
 
 import '../features/support/world.dart';
 import '../features/support/tiles.dart';
@@ -61,7 +60,6 @@ void main() {
     await _tap(tester, 'machine-menu');
     await _tap(tester, 'machine.disconnect');
     expect(World.machines.all.singleWhere((machine) => machine.name == remote.name).disconnected, isTrue);
-    await _tap(tester, 'machine-menu');
     await _tap(tester, 'machine.connect');
     expect(World.machines.all.singleWhere((machine) => machine.name == remote.name).disconnected, isFalse);
   });
@@ -93,8 +91,11 @@ void main() {
       }
       await toTheMachines(tester);
       await _tap(tester, _parent(run.name));
-      expect(find.textContaining('Stopped'), findsWidgets);
-      for (final id in [interrupted ? 'host.goOn' : 'host.retry', 'host.takeDown', 'host.protocol']) {
+      expect(tester.widget<Text>(find.byKey(const Key('machine-signal-title'))).data, contains('setup'));
+      final onward = tester.widget<ButtonStyleButton>(find.byKey(const Key('machine-signal-action')));
+      expect((onward.child! as Text).data, interrupted ? 'Go on' : 'Try again');
+      expect(onward.onPressed, isNotNull);
+      for (final id in ['host.takeDown', 'host.protocol']) {
         expect(find.byKey(Key(id)), findsOneWidget);
       }
       await _tap(tester, 'host.protocol');
@@ -131,11 +132,11 @@ void main() {
         // A machine with a card is managed by its Machine Admins: the leaf is their list, not the machine's page again.
         expect(find.byKey(const Key('organization-host-admins build')), findsOneWidget);
         expect(find.text('hana'), findsOneWidget);
-        expect(find.byKey(const Key('organization-host build')), findsNothing);
+        expect(find.byKey(const Key('machine-page build')), findsNothing);
         return;
       }
-      expect(find.byKey(const Key('organization-host build')), findsOneWidget);
-      expect(find.byKey(const ValueKey('organization.openForge/build')), findsOneWidget, reason: 'a button in sight');
+      expect(find.byKey(const Key('machine-page build')), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('machine-kind'))).data, startsWith('Host of '));
     });
   }
 
@@ -391,8 +392,7 @@ void main() {
       await _tap(tester, _leaf(machine.name, leaf));
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await World.settle(tester);
-      expect(find.byKey(const Key('facts-page')), findsOneWidget);
-      expect(find.byType(MachineDetailsPage), findsNothing);
+      expect(find.byKey(const Key('machine-signal')), findsOneWidget);
       expect(World.shell.place.machine, machine);
       expect(World.shell.place.machineSection, isNull);
     });

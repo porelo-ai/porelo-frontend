@@ -261,7 +261,7 @@ CredentialInstance _instanceOrRefuse(CredentialChecked checked, String destinati
       throw OrganizationRefused(
         'Two credentials on this machine answer for the forge of $destination equally: '
         '${checked.collidesWith.join(' and ')}. No token was handed over. Forget one of them under Credentials, '
-        "on this machine's menu.",
+        'beside the machine in My machines.',
       );
     case 'INSTANCE_UNKNOWN' || 'INSTANCE_AMBIGUOUS':
       throw OrganizationRefused(
@@ -292,5 +292,5 @@ String _noTokenThereWords(CredentialRecord held) {
   };
   return 'The credential ${held.id} for ${held.instance.where} takes its token from $from, and $missing. '
       'No token was handed over.\n\n'
-      "$fix, or forget ${held.id} under Credentials, on this machine's menu.";
+      "$fix, or forget ${held.id} under Credentials, beside the machine in My machines.";
 }

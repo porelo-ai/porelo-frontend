@@ -7,7 +7,6 @@ import '../app/machines.dart';
 import '../app/organization_source.dart';
 import '../app/shell_model.dart';
 import '../app/ssh_console.dart';
-import 'machine_tree.dart';
 import 'tokens.dart';
 import 'window_size.dart';
 
@@ -21,6 +20,9 @@ typedef RailMachine = ({Machine machine, String? state});
 
 /// The first line of a machine's state while it waits for something that comes by itself.
 const _waiting = 'Waiting';
+
+/// A machine whose restart holds its work; its row shows the first word.
+const _heldByRestart = 'Held: restarted';
 
 /// What a listed machine's entry in the side bar says: its reach, and on a second line what its connection said.
 ///
@@ -43,7 +45,7 @@ String? railMachineState({
     return '$words\n$problem';
   }
   // An emergency stop's or the host's hold is named before a restart's: it is the one nothing but its own lift ends.
-  if (reach == Reachability.connected) return held ? 'Held' : (restarted ? 'Restarted' : null);
+  if (reach == Reachability.connected) return held ? 'Held' : (restarted ? _heldByRestart : null);
   if (reach == Reachability.connecting) return 'Connecting';
   return 'Not answering';
 }
@@ -77,7 +79,6 @@ class ShellRail extends StatefulWidget {
     required this.width,
     required this.onGo,
     required this.onRefresh,
-    required this.onStopEverywhere,
     super.key,
   });
 
@@ -96,7 +97,7 @@ class ShellRail extends StatefulWidget {
   /// Names with a watched daemon whose tools can be safely selected.
   final Set<String>? machinesWithSections;
 
-  /// Names of the machines an organization's card names, whose managing leaf is their Machine Admins.
+  /// Names of the machines an organization's card names, which alone have a leaf of their Machine Admins.
   final Set<String> machinesWithAdmins;
 
   /// Organizations read; the shape also accepts several.
@@ -131,9 +132,6 @@ class ShellRail extends StatefulWidget {
 
   /// Asks every machine again.
   final VoidCallback onRefresh;
-
-  /// Opens the global stop confirmation, absent when no machine answers.
-  final VoidCallback? onStopEverywhere;
 
   @override
   State<ShellRail> createState() => _ShellRailState();
@@ -232,10 +230,11 @@ class _ShellRailState extends State<ShellRail> {
         if ((widget.machinesWithSections?.contains(entry.machine.name) ?? true) &&
             widget.foldedOpen.contains(ShellPlace.machineKey(entry.machine.name)))
           for (final section in MachineSection.values)
-            if (section != MachineSection.console || sshConsoleOffered(entry.machine))
+            if ((section != MachineSection.console || sshConsoleOffered(entry.machine)) &&
+                (section != MachineSection.managing || widget.machinesWithAdmins.contains(entry.machine.name)))
               _TreeRow(
                 ShellPlace(Section.machine, machine: entry.machine, machineSection: section),
-                section.labelOn(organizationCard: widget.machinesWithAdmins.contains(entry.machine.name)),
+                section.label,
                 depth: 2,
               ),
         if (widget.foldedOpen.contains(ShellPlace.machineKey(entry.machine.name)))
@@ -448,10 +447,6 @@ class _ShellRailState extends State<ShellRail> {
                     label: const Text('Refresh'),
                   ),
                 ),
-                ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: WindowSize.fromContext(context).treeRowHeight),
-                  child: StopEverywhere(onPressed: widget.onStopEverywhere),
-                ),
               ],
             ),
           ),
@@ -549,71 +544,102 @@ class _ShellRailState extends State<ShellRail> {
                     : Space.small + Sizes.rowIcon + Space.small + row.depth * Space.normal,
                 right: Space.small,
               ),
-              child: Row(
-                children: [
-                  if (row.icon != null) ...[
-                    Icon(chosen ? row.selectedIcon : row.icon, size: Sizes.rowIcon),
-                    const SizedBox(width: Space.small),
-                  ],
-                  Expanded(
-                    child: Tooltip(
-                      message: row.label,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            row.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: chosen || ancestor ? FontWeight.bold : null,
-                            ),
+              child: LayoutBuilder(
+                builder: (context, room) {
+                  final labelStyle = theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: chosen || ancestor ? FontWeight.bold : null,
+                  );
+                  final wordStyle = theme.textTheme.labelSmall;
+                  final state = row.state;
+                  final inWords =
+                      state != null &&
+                      _fitsInWords(row.label, state, room.maxWidth, row.branch ? height : 0, labelStyle, wordStyle);
+                  return Row(
+                    children: [
+                      if (row.icon != null) ...[
+                        Icon(chosen ? row.selectedIcon : row.icon, size: Sizes.rowIcon),
+                        const SizedBox(width: Space.small),
+                      ],
+                      Expanded(
+                        child: Tooltip(
+                          message: row.label,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(row.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: labelStyle),
+                              if (row.state?.contains('\n') ?? false)
+                                Text(
+                                  row.state!.substring(row.state!.indexOf('\n') + 1),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: row.state!.startsWith('$_waiting\n')
+                                        ? theme.colorScheme.onSurfaceVariant
+                                        : theme.colorScheme.error,
+                                  ),
+                                ),
+                            ],
                           ),
-                          if (row.state?.contains('\n') ?? false)
-                            Text(
-                              row.state!.substring(row.state!.indexOf('\n') + 1),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: row.state!.startsWith('$_waiting\n')
-                                    ? theme.colorScheme.onSurfaceVariant
-                                    : theme.colorScheme.error,
-                              ),
-                            ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
-                  if (row.state case final state?) Tooltip(message: state, child: _stateMark(theme, state)),
-                  if (count != null)
-                    Padding(
-                      padding: const EdgeInsets.only(left: Space.tight),
-                      child: count,
-                    ),
-                  if (row.words case final words?)
-                    Padding(
-                      padding: const EdgeInsets.only(left: Space.tight),
-                      child: Text(words, style: theme.textTheme.labelSmall),
-                    ),
-                  if (row.branch)
-                    ExcludeFocus(
-                      child: IconButton(
-                        key: ValueKey('fold $treeKey'),
-                        tooltip: '${open ? 'Fold' : 'Unfold'} ${row.label}',
-                        // Inside the row's height, so a row with entries under it is as high as any other.
-                        constraints: BoxConstraints(minWidth: height, minHeight: height),
-                        style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                        icon: Icon(open ? Icons.expand_more : Icons.chevron_right, size: Sizes.rowIcon),
-                        onPressed: () => widget.onFold?.call(treeKey),
-                      ),
-                    ),
-                ],
+                      if (row.state case final state?)
+                        Tooltip(
+                          message: state,
+                          child: inWords ? Text(_stateWord(state), style: wordStyle) : _stateMark(theme, state),
+                        ),
+                      if (count != null)
+                        Padding(
+                          padding: const EdgeInsets.only(left: Space.tight),
+                          child: count,
+                        ),
+                      if (row.words case final words?)
+                        Padding(
+                          padding: const EdgeInsets.only(left: Space.tight),
+                          child: Text(words, style: theme.textTheme.labelSmall),
+                        ),
+                      if (row.branch)
+                        ExcludeFocus(
+                          child: IconButton(
+                            key: ValueKey('fold $treeKey'),
+                            tooltip: '${open ? 'Fold' : 'Unfold'} ${row.label}',
+                            // Inside the row's height, so a row with entries under it is as high as any other.
+                            constraints: BoxConstraints(minWidth: height, minHeight: height),
+                            style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                            icon: Icon(open ? Icons.expand_more : Icons.chevron_right, size: Sizes.rowIcon),
+                            onPressed: () => widget.onFold?.call(treeKey),
+                          ),
+                        ),
+                    ],
+                  );
+                },
               ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  /// A state in the words its row has room for.
+  static String _stateWord(String state) => state.split(':').first;
+
+  /// Whether [state] fits beside the whole of [label] in [width], where the row also holds [others].
+  bool _fitsInWords(String label, String state, double width, double others, TextStyle? labelStyle, TextStyle? style) {
+    // Two lines say why, which the mark's tooltip and the line below carry.
+    if (state.contains('\n')) return false;
+    double wide(String text, TextStyle? style) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      final found = painter.width;
+      painter.dispose();
+      return found;
+    }
+
+    return wide(label, labelStyle) + Space.small + wide(_stateWord(state), style) + others <= width;
   }
 
   bool _sameFolds(Set<String> other) => other.length == _lastFolds.length && other.containsAll(_lastFolds);
@@ -631,7 +657,7 @@ class _ShellRailState extends State<ShellRail> {
           ? Icons.cloud_outlined
           : stopped
           ? Icons.pause_circle_outline
-          : state == 'Restarted'
+          : state == _heldByRestart
           ? Icons.restart_alt
           : state == 'Held'
           ? Icons.pan_tool_outlined

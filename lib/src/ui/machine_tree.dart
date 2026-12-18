@@ -12,33 +12,6 @@ import 'tokens.dart';
 import 'window_size.dart';
 import 'filtered_list_section.dart';
 
-/// The stop for every machine at once, at the foot of the tree where it is always on screen: work is
-/// stopped, never removed.
-class StopEverywhere extends StatelessWidget {
-  /// Constructor taking what pressing it does, or null where nothing answers.
-  const StopEverywhere({required this.onPressed, super.key});
-
-  /// What pressing it does, or null where nothing answers.
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final red = Theme.of(context).colorScheme.error;
-    return Tooltip(
-      message: 'Stop everything on every machine (Ctrl+Shift+Alt+.)\nWork is stopped, never removed.',
-      child: TextButton.icon(
-        key: const Key('stop-everywhere'),
-        style: TextButton.styleFrom(
-          minimumSize: Size(Sizes.touchTarget, WindowSize.fromContext(context).treeRowHeight),
-        ),
-        onPressed: onPressed,
-        icon: Icon(Icons.pan_tool_outlined, size: Sizes.rowIcon, color: red),
-        label: Text('Stop everything', style: TextStyle(color: red)),
-      ),
-    );
-  }
-}
-
 /// What a machine holds of one repository of a project: its row's words, whether it carries it (null where nobody
 /// said), and why work cannot start in it there now, where it cannot.
 typedef OnTheMachine = ({String words, bool? carried, String? startRefused, CentralStanding? central});

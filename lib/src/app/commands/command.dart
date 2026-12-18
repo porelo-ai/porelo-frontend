@@ -8,11 +8,17 @@ enum Home {
   /// The title bar at the top of the window.
   appBar,
 
-  /// A button of its own in the machine's title.
+  /// A button of its own on the machine's page.
   machineTitle,
 
-  /// The menu in the machine's title.
+  /// The menu beside the machine's name on its page.
   machineMenu,
+
+  /// The head of the machine's Projects page.
+  machineProjects,
+
+  /// The machine's *Vault* page.
+  machineVault,
 
   /// The banner of a hold on the machine's page.
   machineHold,
@@ -78,6 +84,7 @@ class Command {
     this.hidden = false,
     this.danger = false,
     this.submenu,
+    this.detail,
     // The public named argument remains compatible with existing const commands.
     // ignore: prefer_initializing_formals
   }) : _unavailable = unavailable;
@@ -87,6 +94,9 @@ class Command {
   /// A menu with many entries is read by its groups: the entries a person reaches for most stand at the top, the
   /// rest one step further, under the name of what they do.
   final String? submenu;
+
+  /// What it does, in one line under its label in a menu, where the label alone does not say it.
+  final String? detail;
 
   /// Stable identifier, used to route a keystroke to this command.
   final String id;
@@ -132,55 +142,32 @@ class Command {
   bool get available => unavailable == null;
 
   /// The same command, unavailable for [reason] unless it already is for another.
-  Command unless(String? reason) => reason == null || unavailable != null
-      ? this
-      : Command(
-          id: id,
-          hidden: hidden,
-          label: label,
-          group: group,
-          shortcut: shortcut,
-          unavailable: reason,
-          unavailableNow: unavailableNow,
-          home: home,
-          checked: checked,
-          danger: danger,
-          submenu: submenu,
-          run: run,
-        );
-
-  /// The same command, standing in the submenu [name] of its menu, or in the menu itself for null.
-  Command inSubmenu(String? name) => Command(
-    id: id,
-    hidden: hidden,
-    label: label,
-    group: group,
-    shortcut: shortcut,
-    unavailable: _unavailable,
-    unavailableNow: unavailableNow,
-    home: home,
-    checked: checked,
-    danger: danger,
-    submenu: name,
-    run: run,
-  );
+  Command unless(String? reason) => reason == null || unavailable != null ? this : _copy(unavailable: reason);
 
   /// The same command, doing [first] before it runs.
-  Command after(VoidCallback first) => Command(
+  Command after(VoidCallback first) => _copy(
+    run: () {
+      first();
+      run();
+    },
+  );
+
+  /// The same command under the words of the place that offers it.
+  Command saying({String? label, String? detail}) => _copy(label: label, detail: detail);
+
+  Command _copy({String? label, String? detail, String? unavailable, VoidCallback? run}) => Command(
     id: id,
     hidden: hidden,
-    label: label,
+    label: label ?? this.label,
+    detail: detail ?? this.detail,
     group: group,
     shortcut: shortcut,
-    unavailable: _unavailable,
+    unavailable: unavailable ?? _unavailable,
     unavailableNow: unavailableNow,
     home: home,
     checked: checked,
     danger: danger,
     submenu: submenu,
-    run: () {
-      first();
-      run();
-    },
+    run: run ?? this.run,
   );
 }

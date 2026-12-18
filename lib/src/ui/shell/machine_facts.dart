@@ -1,64 +1,60 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:porelo_frontend/client.dart';
 
 import '../../app/commands.dart';
 import '../../app/fleet_model.dart';
 import '../../app/host_runs.dart';
+import '../../app/machine_page.dart';
 import '../../app/machine_tools.dart';
 import '../../app/machines.dart';
 import '../../app/shell_model.dart';
-import '../../app/vault.dart';
-import '../facts_page.dart';
-import '../host_held_notice.dart';
-import '../filtered_list_section.dart';
+import '../machine_page.dart';
+import '../machine_switcher.dart';
+import '../organization_host_pages.dart' show WatchedMachine;
 import '../page_explanation.dart';
-import '../page_words.dart';
 import '../refusal.dart';
 import '../shell_services.dart';
 import '../status_line.dart';
 
-import 'package:porelo_frontend/client.dart';
-
-import '../machine_switcher.dart';
-import '../machines_page.dart';
-
-/// A machine's facts page: its state, its vault, its work and its actions, or its managing page where [managing],
-/// or the page of its preparation while one runs.
-class MachineFacts extends StatelessWidget {
-  /// The page of the machine [pageMachine] resolves from the one the shell names.
+/// The page of one machine as this window reads it, or of its preparation while one runs, within the page its
+/// organization has of it where a card names it.
+///
+/// It reads the machine's health and vault once each time it is opened and each time the machine answers again, so what
+/// the page says of them was asked and never guessed.
+class MachineFacts extends StatefulWidget {
+  /// The page of [machine].
   const MachineFacts({
+    required this.machine,
     required this.services,
     required this.hostRuns,
-    required this.pageMachine,
     required this.openedOver,
     required this.preparationCommands,
     required this.toolsFor,
-    required this.keepTheVaultButtonTrue,
-    required this.managingPage,
+    required this.readSection,
+    required this.checkAgain,
+    required this.readAt,
+    required this.organizationName,
     required this.onOrganizationsPage,
-    required this.menuOf,
-    required this.panicOf,
-    required this.vaultButtons,
+    required this.commandsOf,
     required this.onePage,
     required this.onMyMachines,
-    this.managing = false,
-    this.head,
+    required this.onOpen,
+    required this.onOpenTask,
+    required this.onStartWork,
+    required this.onProjects,
     super.key,
   });
+
+  /// The machine the page is about.
+  final Machine machine;
 
   /// What the frame renders and acts on.
   final ShellServices services;
 
   /// The preparations of hosts running here.
   final HostRuns hostRuns;
-
-  /// Whether the page is the machine's managing page, drawn under [head].
-  final bool managing;
-
-  /// The head of a section page, drawn in place of the page's own.
-  final LeafHead? head;
-
-  /// The machine the page is about, resolved from the one the shell names.
-  final Machine Function(Machine named) pageMachine;
 
   /// What is open over the frame on a machine, or null where nothing is.
   final Widget? Function({Machine? on}) openedOver;
@@ -69,237 +65,183 @@ class MachineFacts extends StatelessWidget {
   /// The tools of a machine.
   final MachineTools Function(Machine machine) toolsFor;
 
-  /// Keeps the vault's button true to the machine's vault.
-  final void Function(Machine machine, FleetModel fleet) keepTheVaultButtonTrue;
+  /// Reads one section of a machine.
+  final Future<void> Function(Machine machine, MachineSection section) readSection;
 
-  /// The machine's managing page.
-  final Widget Function(Machine machine, FleetModel fleet, MachineTools tools, VaultState? vault, LeafHead head)
-  managingPage;
+  /// Reads everything the page says of a machine again, connecting to it first where it is not.
+  final void Function(Machine machine) checkAgain;
+
+  /// When each place was read last, by its key.
+  final Map<String, DateTime> readAt;
+
+  /// The name of the organization this computer reads, where it was read.
+  final String? Function() organizationName;
 
   /// Whether the machine's page is its organization's page of it.
   final bool Function(Machine machine) onOrganizationsPage;
 
-  /// The machine's menu.
-  final List<Command> Function(Machine machine) menuOf;
+  /// Every command of a machine.
+  final List<Command> Function(Machine machine) commandsOf;
 
-  /// The command that stops everything on the machine.
-  final Command Function(Machine machine) panicOf;
-
-  /// The vault's buttons of a machine.
-  final Widget Function(Machine machine, FleetModel fleet, Vault vault) vaultButtons;
-
-  /// An organization's page of a host, with `work` in it.
-  final Widget Function(String host, {Widget? work, String? explanationId}) onePage;
+  /// An organization's page of a host, with what this window watches of it.
+  final Widget Function(String host, {WatchedMachine? watched}) onePage;
 
   /// Goes to *My machines*.
   final VoidCallback onMyMachines;
 
+  /// Opens one of the machine's sections.
+  final void Function(Machine machine, MachineSection section) onOpen;
+
+  /// Opens a task of the machine.
+  final void Function(Machine machine, Task task) onOpenTask;
+
+  /// Starts work on the machine.
+  final void Function(Machine machine) onStartWork;
+
+  /// Opens the projects a person can put on a machine.
+  final VoidCallback onProjects;
+
+  @override
+  State<MachineFacts> createState() => _MachineFactsState();
+}
+
+class _MachineFactsState extends State<MachineFacts> {
+  /// The connection whose health and vault were asked for; null until it answers, and again once it went away.
+  FleetModel? _asked;
+
+  @override
+  void didUpdateWidget(MachineFacts old) {
+    super.didUpdateWidget(old);
+    if (old.machine != widget.machine) _asked = null;
+  }
+
+  void _readWhatItSays(Machine machine, FleetModel? fleet) {
+    if (fleet == null || fleet.reachability != Reachability.connected) {
+      _asked = null;
+      return;
+    }
+    if (identical(_asked, fleet)) return;
+    _asked = fleet;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(widget.readSection(machine, MachineSection.vault));
+      unawaited(widget.readSection(machine, MachineSection.health));
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final head = this.head;
-    final machine = pageMachine(services.shell.itemMachine ?? services.machines.current);
-    final preparation = hostRuns.preparing.where((run) => run.name == machine.name).firstOrNull;
+    final services = widget.services;
+    final machine = widget.machine;
+    final path = <LeafPathStep>[(label: 'My machines', go: widget.onMyMachines)];
+    final watched = services.machines.all.contains(machine);
+    final onOrg = widget.onOrganizationsPage(machine);
+    final preparation = widget.hostRuns.preparing.where((run) => run.name == machine.name).firstOrNull;
     if (preparation != null) {
-      final over = openedOver(on: machine);
-      if (over != null) return over;
-      return FactsPage(
-        title: preparation.name,
-        settings: services.settings,
-        explanationId: 'machine',
-        explanation: pageWords['machine']!,
-        highlight: services.shell.highlight,
-        facts: [
-          (label: 'State', value: hostPreparationWords(preparation), known: true),
-          (
-            label: 'Setup',
-            value: preparation.problem ?? preparation.session.fix ?? preparation.session.stepText,
-            known: true,
+      if (widget.openedOver(on: machine) case final over?) return over;
+      if (onOrg) return widget.onePage(machine.hostCard!.name);
+      return ListenableBuilder(
+        listenable: widget.hostRuns,
+        builder: (context, _) => MachinePage(
+          page: preparationPage(
+            preparation,
+            commands: widget.preparationCommands(preparation),
+            organization: preparation.record.hostName.isEmpty ? null : widget.organizationName(),
+            address: preparation.record.givenAddress,
           ),
-        ],
-        commands: preparationCommands(preparation),
+          path: path,
+          settings: services.settings,
+          onOpen: (_) {},
+          highlight: services.shell.highlight,
+          onShown: services.shell.shown,
+        ),
       );
     }
-    final watched = services.machines.all.contains(machine);
     final fleet = watched ? services.machines.watching(machine) : null;
-    final tools = watched ? toolsFor(machine) : null;
-    final ownVault = tools?.vault;
-    Widget withStatus(Widget page) => !watched
-        ? page
-        : Column(
-            children: [
-              Expanded(child: page),
-              StatusLine(
-                fleet: fleet,
-                operations: services.operations,
-                machine: machine.name,
-                cannotNotify: services.notifications.problem,
-                highlighted: services.shell.highlight == 'operations.show',
-                onShowOperations: services.shell.openOperations,
-              ),
-            ],
-          );
-    if (fleet case final ownFleet?) {
-      keepTheVaultButtonTrue(machine, ownFleet);
-      if (ownFleet.refusal case final refusal?) return withStatus(RefusalView(refusal: refusal, fleet: ownFleet));
-      final over = openedOver(on: machine);
-      if (over != null) return withStatus(over);
-    }
-    final vault = ownVault?.about == machine.name ? ownVault?.state : null;
-    final read = fleet?.listRead ?? false;
-    if (managing && head != null && fleet != null && !onOrganizationsPage(machine)) {
-      return withStatus(managingPage(machine, fleet, tools!, vault, head));
-    }
-    final onOrg = onOrganizationsPage(machine);
-    // The page's one head draws its explanation: the managing head where there is one, else the organization's page
-    // of the machine where it is drawn in that, else this page's own.
-    final explanationId = head != null
-        ? machineSectionPageId(MachineSection.managing)
-        : onOrg
-        ? null
-        : 'machine';
-    final page = FactsPage(
-      embedded: onOrg,
-      title: machine.name,
-      settings: explanationId == null ? null : services.settings,
-      explanationId: explanationId,
-      explanation: explanationId == null ? const [] : pageWords[explanationId]!,
-      head: head == null
-          ? null
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                PageHead(
-                  title: MachineSection.managing.label,
-                  id: explanationId,
-                  settings: services.settings,
-                  path: head.path,
-                  pathKey: head.pathKey,
-                  subtitle:
-                      '${_reachWords(machine, fleet)}'
-                      ' · Porelo ${fleet?.info?.version ?? 'not read'}',
-                ),
-                ...head.notices,
-              ],
+    final tools = watched ? widget.toolsFor(machine) : null;
+    return ListenableBuilder(
+      listenable: Listenable.merge([?fleet, ?tools?.vault, ?tools?.vault.devices, ?tools?.readiness]),
+      builder: (context, _) {
+        _readWhatItSays(machine, fleet);
+        final over = switch (fleet?.refusal) {
+          final refusal? => RefusalView(refusal: refusal, fleet: fleet!),
+          null => watched ? widget.openedOver(on: machine) : null,
+        };
+        if (!watched) return _page(machine, null, null, path, onOrg);
+        return Column(
+          children: [
+            Expanded(child: over ?? _page(machine, fleet, tools, path, onOrg)),
+            StatusLine(
+              fleet: fleet,
+              operations: services.operations,
+              machine: machine.name,
+              cannotNotify: services.notifications.problem,
+              highlighted: services.shell.highlight == 'operations.show',
+              onShowOperations: services.shell.openOperations,
             ),
-      // A machine with an organization's card is named, with its state and version, in its page's one head.
-      identity: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (!onOrg)
-            Text('${machine.where}${machineKind(services.machines, machine)}', key: const Key('machine-kind')),
-          // What the host says of the work it holds back: the same message the Needs you row draws.
-          if (fleet != null) HostHeldNotice(fleet: fleet, host: machine.name, saysNotKnown: true),
-        ],
-      ),
-      highlight: services.shell.highlight,
-      path: [(label: 'My machines', go: onMyMachines)],
-      busy: (fleet?.busy ?? false) || (ownVault?.busy ?? false),
-      facts: [
-        if (!onOrg) ...[
-          (label: 'Last read', value: 'not read — the connection does not report a read time', known: false),
-          (
-            label: 'Porelo',
-            value: fleet?.info?.version ?? 'not read — Porelo has not answered',
-            known: fleet?.info != null,
-          ),
-          (label: 'State', value: _reachWords(machine, fleet), known: true),
-        ],
-        (
-          label: 'Vault',
-          value: vault == null
-              ? 'not read — this machine has not answered about its vault'
-              : !vault.exists
-              ? 'No vault yet'
-              : vault.readable
-              ? 'Open · ${vault.credentials.length} entries'
-              : 'Shut · entry count not read',
-          known: vault != null,
-        ),
-        (label: 'Tasks', value: read ? '${fleet?.tasks.length}' : 'not read — Porelo has not answered', known: read),
-        (
-          label: 'Projects',
-          value: read
-              ? '${projectsOnMachine(services.machines, machine).length}'
-              : 'not read — Porelo has not answered',
-          known: read,
-        ),
-        (
-          label: 'Health',
-          value: tools?.readiness.health != null
-              ? tools!.readiness.verdict
-              : 'not read — run Check whether this machine can run anything',
-          known: tools?.readiness.health != null,
-        ),
-        (
-          label: 'Address',
-          value: machine.where.isEmpty ? (machine.whyNotReachableHere ?? 'not stored in frontend.json') : machine.where,
-          known: machine.where.isNotEmpty,
-        ),
-      ],
-      commands: watched
-          ? [
-              for (final command in [...menuOf(machine), panicOf(machine)])
-                if ({
-                      'fleet.refresh',
-                      'vault.shut',
-                      'vault.passphrase',
-                      'vault.make',
-                      'machine.doctor',
-                      'machine.panic',
-                      'machine.stop',
-                      'machine.clear',
-                    }.contains(command.id) ||
-                    command.id.contains('takeDown'))
-                  if (command.id != 'vault.shut' || vault?.readable == true)
-                    if (command.id != 'vault.passphrase' || vault?.readable != true)
-                      command.unless(
-                        command.id.startsWith('vault.') && vault == null
-                            ? 'This machine has not answered about its vault.'
-                            : null,
-                      ),
-            ]
-          : [],
-      primary: managing
-          ? 'machine.stop'
-          : vault?.readable == false
-          ? 'vault.passphrase'
-          : 'fleet.refresh',
-      menuCommands: watched
-          ? menuOf(machine)
-                .where(
-                  (command) =>
-                      !{
-                        'fleet.refresh',
-                        'vault.shut',
-                        'vault.passphrase',
-                        'vault.make',
-                        'machine.doctor',
-                        'machine.stop',
-                        'machine.clear',
-                      }.contains(command.id) &&
-                      !command.id.contains('takeDown'),
-                )
-                .map(
-                  (command) => command.unless(
-                    command.id.startsWith('vault.') && command.id != 'vault.show' && vault == null
-                        ? 'This machine has not answered about its vault.'
-                        : null,
-                  ),
-                )
-                .toList()
-          : [],
-      tools: fleet != null && ownVault != null && vault != null ? vaultButtons(machine, fleet, ownVault) : null,
+          ],
+        );
+      },
     );
-    return withStatus(
-      onOrg ? onePage(machine.hostCard!.name, work: page, explanationId: head == null ? 'machine' : null) : page,
+  }
+
+  Widget _page(Machine machine, FleetModel? fleet, MachineTools? tools, List<LeafPathStep> path, bool onOrg) {
+    final services = widget.services;
+    final tunnel = services.machines.tunnels.of(machine);
+    final projects = projectsOnMachine(services.machines, machine).map((project) => project.name).toSet();
+    final page = machinePage(
+      machine: machine,
+      fleet: fleet,
+      readiness: tools?.readiness,
+      vault: tools?.vault,
+      commands: fleet == null && tools == null ? const [] : widget.commandsOf(machine),
+      acts: MachinePageActs(
+        checkAgain: () => widget.checkAgain(machine),
+        open: (section) => widget.onOpen(machine, section),
+        openProjects: widget.onProjects,
+        openMachines: widget.onMyMachines,
+      ),
+      listed: services.machines.all.contains(machine),
+      projects: projects.length,
+      organization: machine.hostCard == null ? null : widget.organizationName(),
+      reached:
+          '${machine.needsATunnel
+              ? 'ssh'
+              : machine.kind == 'wsl'
+              ? 'WSL on this computer'
+              : 'its socket on this computer'}'
+          '${machineKind(services.machines, machine)}',
+      tunnel: tunnel == null ? null : (problem: tunnel.problem, admitting: tunnel.admitting),
+      healthReadAt:
+          widget.readAt[ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.health).key],
+    );
+    final busy = (fleet?.busy ?? false) || (tools?.vault.busy ?? false);
+    if (onOrg) {
+      return widget.onePage(
+        machine.hostCard!.name,
+        watched: WatchedMachine(
+          page: page,
+          fleet: fleet,
+          projects: projects,
+          busy: busy,
+          onOpen: (section) => widget.onOpen(machine, section),
+          onOpenTask: (task) => widget.onOpenTask(machine, task),
+          highlight: services.shell.highlight,
+          onShown: services.shell.shown,
+        ),
+      );
+    }
+    return MachinePage(
+      page: page,
+      path: path,
+      settings: services.settings,
+      fleet: fleet,
+      busy: busy,
+      onOpen: (section) => widget.onOpen(machine, section),
+      onOpenTask: (task) => widget.onOpenTask(machine, task),
+      startWork: ({required filled}) => StartWorkButton(filled: filled, onPressed: () => widget.onStartWork(machine)),
+      highlight: services.shell.highlight,
+      onShown: services.shell.shown,
     );
   }
 }
-
-/// What a machine's page says of its reach. A server prepared with no project has no daemon by design, which is
-/// not a fault, so it is never said to be not answering.
-String _reachWords(Machine machine, FleetModel? fleet) => machine.serverOnly
-    ? noProjectYet
-    : fleet?.reachability == Reachability.connected
-    ? 'Connected'
-    : 'Not answering';

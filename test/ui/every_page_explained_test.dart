@@ -92,6 +92,29 @@ class _Guard {
   }
 }
 
+/// Goes to a machine's own page, whose words its information button leads to, through what else stands behind it.
+extension on _Guard {
+  Future<void> visitMachine(String name, FutureOr<void> Function() go) async {
+    const id = 'machine';
+    World.shell.close();
+    await World.settle(tester);
+    await go();
+    await World.settle(tester);
+    final beside = _keyed('explanation-open ');
+    if (beside.isNotEmpty || find.byKey(const Key('machine-details-open')).evaluate().length != 1) {
+      wrong.add('$name shows i $beside, and not its information button alone');
+      return;
+    }
+    final open = _keyed('explanation-fold ');
+    if (_seen.add(id) && open.length != 1) wrong.add('$name shows cards $open, not its own standing open');
+    if (open.isNotEmpty) await _tap('explanation-fold $id');
+    await _tap('machine-details-open');
+    await _tap('explanation-open $id');
+    final again = _keyed('explanation-fold ');
+    if (again.length != 1 || again.single != id) wrong.add('$name opens $again from its information, not [$id]');
+  }
+}
+
 void main() {
   // Harm: a page ships with no way to learn what it is or what a person does there, or with two that say different
   // things, or with an i that opens nothing.
@@ -114,7 +137,10 @@ void main() {
         Section.attention => 'needs-you',
         _ => section.name,
       };
-      await guard.visit('section ${section.name}', id, () {
+      final visit = section == Section.machine
+          ? guard.visitMachine
+          : (String name, FutureOr<void> Function() go) => guard.visit(name, id, go);
+      await visit('section ${section.name}', () {
         switch (section) {
           case Section.machine:
             World.shell.choosePlace(ShellPlace(Section.machine, machine: machine));
@@ -131,9 +157,12 @@ void main() {
     final machineSections = <MachineSection>{};
     for (final section in MachineSection.values) {
       machineSections.add(section);
-      await guard.visit(
+      // This machine has no Machine Admins, so their old place is its own page.
+      final visit = section == MachineSection.managing
+          ? guard.visitMachine
+          : (String name, FutureOr<void> Function() go) => guard.visit(name, machineSectionPageId(section), go);
+      await visit(
         'machine ${section.name}',
-        machineSectionPageId(section),
         () => World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: section)),
       );
     }
@@ -246,12 +275,11 @@ void main() {
     await World.settle(tester);
     final guard = _Guard(tester);
 
-    await guard.visit(
+    await guard.visitMachine(
       'a machine with a card',
-      'machine',
       () => World.shell.choosePlace(ShellPlace(Section.machine, machine: machine)),
     );
-    expect(find.byKey(const ValueKey('organization-host build')), findsOneWidget);
+    expect(find.byKey(const ValueKey('machine-page build')), findsOneWidget);
     await guard.visit(
       'its Machine Admins',
       machineAdminsPageId,
@@ -268,14 +296,14 @@ void main() {
       ),
     );
     // A machine of the organization this window does not hold opens as the organization's page of it.
-    await guard.visit('a machine of the organization', 'machine', () async {
+    await guard.visitMachine('a machine of the organization', () async {
       World.shell.choosePlace(
         ShellPlace(Section.organization, organization: view.name, organizationSection: OrganizationSection.machines),
       );
       await World.settle(tester);
       await World.tapInView(tester, 'my-host spare');
     });
-    expect(find.byKey(const ValueKey('organization-host spare')), findsOneWidget);
+    expect(find.byKey(const ValueKey('machine-page spare')), findsOneWidget);
     await guard.visit('a project of the organization', 'organization-project', () async {
       World.shell.goTo(Section.projects);
       await World.settle(tester);

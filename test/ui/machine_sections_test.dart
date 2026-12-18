@@ -8,17 +8,13 @@ import 'package:porelo_frontend/src/app/device_key.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
-import 'package:porelo_frontend/src/app/tunnel.dart';
 import 'package:porelo_frontend/src/ui/authentication_view.dart';
 import 'package:porelo_frontend/src/ui/command_menu.dart';
-import 'package:porelo_frontend/src/ui/facts_page.dart';
-import 'package:porelo_frontend/src/ui/machine_details_page.dart';
 import 'package:porelo_frontend/src/ui/agents_view.dart';
 import 'package:porelo_frontend/src/ui/connections_view.dart';
 import 'package:porelo_frontend/src/ui/destinations_view.dart';
 import 'package:porelo_frontend/src/ui/host_readiness_view.dart';
 import 'package:porelo_frontend/src/ui/vault_view.dart';
-import 'package:porelo_frontend/src/ui/vault_actions.dart';
 import 'package:porelo_frontend/src/ui/operations.dart';
 import 'package:porelo_frontend/src/ui/page_explanation.dart';
 import 'package:porelo_frontend/src/ui/work_page.dart';
@@ -95,6 +91,12 @@ Future<void> _open(WidgetTester tester, MachineSection section) async {
   await World.tapInView(tester, 'rail ${ShellPlace.machineKey(_second.name)} ${section.name}');
 }
 
+/// The sections every machine has; Machine Admins stand only on one an organization's card names.
+final _sections = MachineSection.values.where((section) => section != MachineSection.managing).toList();
+
+/// Opens the page of the second machine itself.
+Future<void> _openPage(WidgetTester tester) => toTheMachinesPage(tester, _second.name);
+
 void main() {
   // Harm: a machine's tasks read as all work, so a person stops or starts work on the wrong machine.
   testWidgets("a machine's Tasks leaf names its path, its title and that machine's tasks", (tester) async {
@@ -130,34 +132,25 @@ void main() {
     );
   });
 
-  // Harm: a directly restored managing page never reads the vault of the machine it names.
-  testWidgets('Managing reads its own vault without selecting its machine', (tester) async {
+  // Harm: a directly restored machine page never reads the vault of the machine it names.
+  testWidgets("a machine's page reads its own vault without selecting its machine", (tester) async {
     final first = await _start(tester);
+    World.elsewhere.theHealthItReports = const Health(ready: true, probes: []);
     final before = World.backend.storeAsked.length;
-    World.shell.choosePlace(
-      const ShellPlace(Section.machine, machine: _second, machineSection: MachineSection.managing),
-    );
+    World.shell.choosePlace(const ShellPlace(Section.machine, machine: _second));
     await World.settle(tester);
     expect(World.elsewhere.storeAsked, contains('credentials'));
     expect(World.backend.storeAsked.length, before);
-    final vaultTile = find.byKey(const ValueKey('managing-tile vault'));
-    expect(
-      tester.widget<Text>(find.descendant(of: vaultTile, matching: find.byKey(const Key('tile-value')))).data,
-      'Open',
-    );
-    expect(
-      tester.widget<Text>(find.descendant(of: vaultTile, matching: find.byKey(const Key('tile-detail')))).data,
-      '1 entry',
-    );
-    // The page's actions open and shut the vault; no lone lock stands beside them.
-    expect(find.byType(VaultButtons), findsNothing);
+    final vault = find.byKey(const ValueKey('machine-figure vault'));
+    expect(find.descendant(of: vault, matching: find.text('Open')), findsOneWidget);
+    expect(find.descendant(of: vault, matching: find.text('1 entry')), findsOneWidget);
     expect(World.machines.current, first);
   });
 
   // Harm: an emergency action becomes disabled or stops the title-bar machine instead of its leaf.
-  testWidgets('Managing can panic its own machine while another is current', (tester) async {
+  testWidgets("a machine's page can panic its own machine while another is current", (tester) async {
     final first = await _start(tester);
-    await _open(tester, MachineSection.managing);
+    await _openPage(tester);
     World.machines.select(first);
     await World.settle(tester);
     await World.tapInView(tester, 'machine.panic');
@@ -168,9 +161,9 @@ void main() {
   });
 
   // Harm: a scoped keyboard command is disabled or refreshes the title-bar machine instead.
-  testWidgets('Managing refresh shortcut reaches its own machine', (tester) async {
+  testWidgets("a machine's page refresh shortcut reaches its own machine", (tester) async {
     final first = await _start(tester);
-    await _open(tester, MachineSection.managing);
+    await _openPage(tester);
     World.machines.select(first);
     await World.settle(tester);
     final ownBefore = World.elsewhere.projectsListed;
@@ -183,69 +176,77 @@ void main() {
   });
 
   // Harm: the finder reveals a leaf command on a different machine's facts and executes it there.
-  testWidgets('the finder keeps a managing command on the leaf machine', (tester) async {
+  testWidgets("the finder runs a command of the page on the page's machine", (tester) async {
     final first = await _start(tester);
-    await _open(tester, MachineSection.managing);
+    await _openPage(tester);
     World.machines.select(first);
     await World.settle(tester);
     final ownBefore = World.elsewhere.healthAsked;
     final firstBefore = World.backend.healthAsked;
     await iChooseTheCommand(tester, 'Check whether this machine can run anything');
-    expect(World.elsewhere.healthAsked, ownBefore + 1);
+    expect(World.elsewhere.healthAsked, greaterThan(ownBefore));
     expect(World.backend.healthAsked, firstBefore);
     expect(World.shell.place.machine, _second);
     expect(World.machines.current, first);
   });
 
   // Harm: scoped daemon checks or destructive previews are refused or sent to a different machine.
-  for (final id in ['machine.doctor', 'machine.clear', 'fleet.refresh']) {
-    testWidgets('Managing runs $id on its own machine while another is current', (tester) async {
-      final first = await _start(tester);
-      await _open(tester, MachineSection.managing);
-      World.machines.select(first);
-      await World.settle(tester);
-      final firstHealth = World.backend.healthAsked;
-      final ownHealth = World.elsewhere.healthAsked;
-      final firstProjects = World.backend.projectsListed;
-      final ownProjects = World.elsewhere.projectsListed;
-      await World.tapInView(tester, id);
-      switch (id) {
-        case 'machine.doctor':
-          expect(World.elsewhere.healthAsked, ownHealth + 1);
-          expect(World.backend.healthAsked, firstHealth);
-        case 'machine.clear':
-          expect(World.elsewhere.clears, [(project: null, dryRun: true, force: false)]);
-          expect(World.backend.clears, isEmpty);
-        case 'fleet.refresh':
-          expect(World.elsewhere.projectsListed, greaterThan(ownProjects));
-          expect(World.backend.projectsListed, firstProjects);
-      }
-      expect(World.machines.current, first);
-    });
-  }
+  testWidgets("a machine's page clears and checks its own machine while another is current", (tester) async {
+    final first = await _start(tester);
+    await _openPage(tester);
+    World.machines.select(first);
+    await World.settle(tester);
+    final firstHealth = World.backend.healthAsked;
+    final ownHealth = World.elsewhere.healthAsked;
+    final firstProjects = World.backend.projectsListed;
+    final ownProjects = World.elsewhere.projectsListed;
+    World.elsewhere.theHealthItReports = const Health(ready: true, probes: []);
+    await iChooseTheCommand(tester, 'Read this machine again');
+    expect(World.elsewhere.projectsListed, greaterThan(ownProjects));
+    expect(World.backend.projectsListed, firstProjects);
+    await World.tapInView(tester, 'machine.clear');
+    expect(World.elsewhere.clears, [(project: null, dryRun: true, force: false)]);
+    expect(World.backend.clears, isEmpty);
+    await World.tapInView(tester, 'clearing-close');
+    await iChooseTheCommand(tester, 'Check whether this machine can run anything');
+    expect(World.elsewhere.healthAsked, greaterThan(ownHealth));
+    expect(World.backend.healthAsked, firstHealth);
+    expect(World.machines.current, first);
+  });
 
-  // Harm: the vault's header/menu or the managing page changes or opens another machine's vault.
-  for (final section in [MachineSection.managing, MachineSection.vault]) {
+  // Harm: the machine's page or its vault page changes or opens another machine's vault.
+  for (final onThePage in [true, false]) {
     for (final state in ['open', 'locked', 'missing']) {
-      testWidgets('${section.name} acts on its own $state vault while another machine is current', (tester) async {
+      // An open vault is shut on its own page.
+      if (onThePage && state == 'open') continue;
+      testWidgets("${onThePage ? 'the page' : 'the vault page'} acts on its own $state vault while another machine is "
+          'current', (tester) async {
         final first = await _start(tester);
+        World.elsewhere.theHealthItReports = const Health(ready: true, probes: []);
         World.elsewhere.theStoreIs = VaultState(
           vault: '/unused',
           exists: state != 'missing',
           readable: state != 'locked',
           credentials: const [],
         );
-        await _open(tester, section);
+        onThePage ? await _openPage(tester) : await _open(tester, MachineSection.vault);
         World.machines.select(first);
         await World.settle(tester);
         if (state == 'open') {
-          if (section == MachineSection.vault) await World.tapInView(tester, 'vault-actions');
+          await World.tapInView(tester, 'vault-actions');
           await World.tapInView(tester, 'vault.shut');
           await World.tapInView(tester, 'vault-confirm');
           expect(World.elsewhere.storeAsked, contains('lock'));
           expect(World.backend.storeAsked, isNot(contains('lock')));
         } else {
-          await World.tapInView(tester, state == 'missing' ? 'vault.make' : 'vault.passphrase');
+          await World.tapInView(
+            tester,
+            onThePage
+                ? 'machine-signal-action'
+                : state == 'missing'
+                ? 'vault.make'
+                : 'vault.passphrase',
+          );
           expect(World.terminals, isNotEmpty);
           expect(World.terminals.last.command, contains(_second.host));
         }
@@ -254,42 +255,29 @@ void main() {
     }
   }
 
-  // Harm: stopping everything stands between harmless entries in the normal color, above clearing and forgetting.
-  testWidgets("the machine's page ends its menu with stopping everything, clearing and forgetting, all as danger", (
-    tester,
-  ) async {
+  // Harm: what takes something away stands between harmless entries of a menu, one slip from them.
+  testWidgets('what takes something away stands apart on the page and in no menu', (tester) async {
     await _start(tester);
-    // The machine's details page stands under a project's place whose project has gone, until it moves on to the
-    // list of projects: one frame is enough to read its menu.
-    World.fleet.selectProject(null);
-    World.shell.goTo(Section.project);
-    await tester.pump();
-    final page = find.byType(MachineDetailsPage);
-    final menu = tester.widget<CommandMenu>(find.descendant(of: page, matching: find.byKey(const Key('machine-menu'))));
-    final shown = [for (final (name, held) in commandMenuLayout(menu.commands)) name ?? held.single.id];
-    expect(shown.sublist(shown.length - 3), ['machine.panic', 'machine.clear', 'machine.forget']);
-    for (final id in ['machine.panic', 'machine.clear', 'machine.forget']) {
-      expect(menu.commands.singleWhere((command) => command.id == id).danger, isTrue, reason: id);
-    }
-    await World.settle(tester);
-  });
-
-  // Harm: the machine's page draws stopping everything as a harmless button.
-  testWidgets("the machine's page marks stopping everything as danger", (tester) async {
-    await _start(tester);
-    World.shell.choosePlace(ShellPlace(Section.machine, machine: World.machines.current));
-    await World.settle(tester);
-    final facts = tester.widget<FactsPage>(find.byType(FactsPage));
-    expect(facts.commands.singleWhere((command) => command.id == 'machine.panic').danger, isTrue);
+    await _openPage(tester);
+    final menu = tester.widget<CommandMenu>(find.byKey(const Key('machine-menu')));
+    expect(menu.commands, isNotEmpty);
+    expect(menu.commands.where((command) => command.danger), isEmpty);
+    final dangers = find
+        .descendant(
+          of: find.byKey(const Key('machine-dangers')),
+          matching: find.byWidgetPredicate((widget) => widget is ButtonStyleButton),
+        )
+        .evaluate()
+        .map((element) => (element.widget.key! as ValueKey<String>).value);
+    expect(dangers, ['machine.panic', 'machine.clear', 'machine.forget']);
   });
 
   // Harm: forgetting a leaf removes the selected machine rather than the machine being managed.
-  testWidgets('Managing forgets its own machine while another is current', (tester) async {
+  testWidgets("a machine's page forgets its own machine while another is current", (tester) async {
     final first = await _start(tester);
-    await _open(tester, MachineSection.managing);
+    await _openPage(tester);
     World.machines.select(first);
     await World.settle(tester);
-    await World.tapInView(tester, 'machine-menu');
     await World.tapInView(tester, 'machine.forget');
     await World.tapInView(tester, 'forget-it');
     expect(World.machines.all, [first]);
@@ -430,7 +418,7 @@ void main() {
   });
 
   // Harm: an unopened socket is used by a leaf and escapes as an unhandled StateError.
-  for (final section in MachineSection.values) {
+  for (final section in _sections) {
     testWidgets('a never-connected machine can open ${section.name} without asking an unopened socket', (tester) async {
       final backend = _GuardedBackend()..absent = const VarlinkDisconnected('No daemon');
       await _start(tester, secondBackend: backend);
@@ -534,9 +522,9 @@ void main() {
   });
 
   // Harm: confirming a stop on one machine stops another machine selected while the dialog waits.
-  testWidgets('Managing keeps its emergency stop on the machine whose stop was previewed', (tester) async {
+  testWidgets("a machine's page keeps its emergency stop on the machine whose stop was previewed", (tester) async {
     final first = await _start(tester);
-    await _open(tester, MachineSection.managing);
+    await _openPage(tester);
     await World.tapInView(tester, 'machine.panic');
     World.machines.select(first);
     await World.settle(tester);
@@ -546,7 +534,7 @@ void main() {
   });
 
   // Harm: a leaf can display another machine's data or send a command to its daemon.
-  for (final section in MachineSection.values) {
+  for (final section in _sections) {
     testWidgets('each section of a machine reads that machine: ${section.name}', (tester) async {
       final first = await _start(tester);
       await _open(tester, section);
@@ -594,15 +582,7 @@ void main() {
           expect(World.backend.installationAsked, before, reason: 'reading the leaf cannot read the current machine');
           expect(World.elsewhere.installationAsked, ownBefore + 1);
         case MachineSection.managing:
-          expect(find.textContaining('elsewhere'), findsWidgets);
-          final stop = tester.widget<ButtonStyleButton>(find.byKey(const Key('machine.stop')));
-          expect(stop.onPressed, isNotNull, reason: 'the leaf must be able to stop its own host');
-          await World.tapInView(tester, 'machine.stop');
-          await World.tapInView(tester, 'stop-it');
-          expect(World.stopsAsked, [Tunnels.stopCommandFor(_second)]);
-          expect(World.backend.absent, isNull);
-          expect(World.elsewhere.absent, isA<VarlinkDisconnected>());
-          expect(World.machines.current, first);
+          break;
         case MachineSection.console:
           await World.tapInView(tester, 'ssh-console-open');
           expect(World.terminals.last.command, ['ssh', '-t', _second.host], reason: 'the console opens on its machine');
@@ -637,7 +617,7 @@ void main() {
         );
       }
 
-      for (final section in MachineSection.values) {
+      for (final section in _sections) {
         World.shell.choosePlace(ShellPlace(Section.machine, machine: _second, machineSection: section));
         await World.settle(tester);
         expect(find.byKey(ValueKey('machine-section-path ${_second.name}')), findsOneWidget, reason: section.name);
@@ -689,17 +669,13 @@ void main() {
         MachineSection.installation,
         MachineSection.credentials,
         MachineSection.agents,
-        MachineSection.managing,
       ]) {
         World.shell.choosePlace(ShellPlace(Section.machine, machine: _second, machineSection: section));
         await World.settle(tester);
         final head = find.byType(PageHead);
         expect(head, findsOneWidget, reason: section.name);
         // A phone names the page in its title bar instead of a large title.
-        if (section == MachineSection.managing) {
-          // Managing is titled by its machine; the path names the section.
-          expect(tester.widget<PageHead>(head).title, _second.name);
-        } else if (width >= 600) {
+        if (width >= 600) {
           expect(tester.widget<Text>(find.byKey(const Key('leaf-title'))).data, section.label);
         } else {
           expect(find.text(section.label), findsWidgets, reason: section.name);
@@ -723,17 +699,6 @@ void main() {
             expectRow('Second agent');
             expectRow('Second provider');
           case MachineSection.managing:
-            // One page: its head and its facts and actions, never a second page's path and title under a head.
-            expect(
-              find.descendant(of: find.byKey(const Key('facts-page')), matching: find.byType(PageHead)),
-              findsOneWidget,
-            );
-            expect(
-              find.descendant(of: find.byKey(const Key('facts-page')), matching: find.text('My machines')),
-              findsOneWidget,
-              reason: 'the path is drawn once',
-            );
-            expect(find.byKey(const Key('machine.stop')), findsOneWidget);
           case MachineSection.tasks:
           case MachineSection.projects:
           case MachineSection.console:
@@ -756,100 +721,6 @@ void main() {
     expect(drawn.subtitle, isNot(contains('never-render-this-value')));
     expect(find.textContaining('never-render-this-value', findRichText: true), findsNothing);
     expect(find.byType(EditableText), findsOneWidget, reason: 'only the filter takes text; no value is in a field');
-  });
-
-  // Harm: a managing page drawn as two heads and loose lines hides which machine it manages and why an action waits.
-  for (final width in [1280.0, 390.0]) {
-    testWidgets('Managing names its machine once, with its facts as tiles: $width', (tester) async {
-      await _start(tester);
-      tester.view.physicalSize = Size(width, 1600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      World.shell.choosePlace(
-        const ShellPlace(Section.machine, machine: _second, machineSection: MachineSection.managing),
-      );
-      await World.settle(tester);
-      final head = find.byType(PageHead);
-      expect(head, findsOneWidget, reason: 'the head appears once');
-      final drawn = tester.widget<PageHead>(head);
-      expect(drawn.title, _second.name);
-      expect(drawn.subtitle, contains('Porelo '));
-      final path = find.descendant(of: head, matching: find.byKey(ValueKey('machine-section-path ${_second.name}')));
-      expect(find.descendant(of: path, matching: find.text('Managing this machine')), findsOneWidget);
-      expect(
-        find.descendant(of: head, matching: find.byType(StateChip)),
-        findsOneWidget,
-        reason: 'its state',
-      );
-      expect(find.byType(VaultButtons), findsNothing, reason: 'no lone lock icon');
-      expect(find.byIcon(Icons.pending_outlined), findsNothing);
-      for (final tile in ['connection', 'vault', 'work', 'health']) {
-        final found = find.byKey(ValueKey('managing-tile $tile'));
-        expect(found, findsOneWidget, reason: tile);
-        for (final part in ['label', 'value', 'detail']) {
-          expect(
-            find.descendant(of: found, matching: find.byKey(Key('tile-$part'))),
-            findsOneWidget,
-            reason: '$tile $part',
-          );
-        }
-      }
-      String tileText(String tile, String part) => tester
-          .widget<Text>(
-            find.descendant(of: find.byKey(ValueKey('managing-tile $tile')), matching: find.byKey(Key('tile-$part'))),
-          )
-          .data!;
-      expect(tileText('vault', 'value'), 'Open');
-      expect(tileText('vault', 'detail'), startsWith('1 entr'));
-      expect(tileText('connection', 'value'), 'Connected');
-      expect(tileText('connection', 'detail'), _second.where);
-      expect(find.byKey(const Key('vault.make')), findsNothing, reason: 'a vault that exists is not made again');
-      final danger = find.byKey(const Key('danger-zone'));
-      expect(danger, findsOneWidget);
-      final dangerous = find
-          .descendant(of: danger, matching: find.byWidgetPredicate((widget) => widget is ButtonStyleButton))
-          .evaluate()
-          .map((element) => (element.widget.key! as ValueKey<String>).value)
-          .toSet();
-      expect(dangerous, {'machine.panic', 'machine.clear'});
-      // Below the page's explanation, which stands open the first time.
-      expect(find.textContaining('Last read: ', skipOffstage: false), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
-  }
-
-  // Harm: a greyed action's reason stands apart from it, so a person cannot tell which action waits and why.
-  testWidgets("Managing says a waiting action's reason beside its button", (tester) async {
-    final backend = _GuardedBackend()..absent = const VarlinkDisconnected('No daemon');
-    await _start(tester, secondBackend: backend);
-    World.shell.choosePlace(
-      const ShellPlace(Section.machine, machine: _second, machineSection: MachineSection.managing),
-    );
-    await World.settle(tester);
-    final actions = find.byWidgetPredicate(
-      (widget) =>
-          widget.key is ValueKey<String> && (widget.key! as ValueKey<String>).value.startsWith('managing-action '),
-    );
-    expect(actions, findsWidgets);
-    var waiting = 0;
-    for (final action in actions.evaluate().toList()) {
-      final button = find.descendant(
-        of: find.byWidget(action.widget),
-        matching: find.byWidgetPredicate((widget) => widget is ButtonStyleButton),
-      );
-      if (tester.widget<ButtonStyleButton>(button.first).onPressed != null) continue;
-      waiting++;
-      expect(
-        find.descendant(of: find.byWidget(action.widget), matching: find.textContaining('Not now: ')),
-        findsOneWidget,
-        reason: '${action.widget.key}',
-      );
-    }
-    expect(waiting, greaterThan(0), reason: 'a machine that does not answer has actions that wait');
-    final loose = find.textContaining('This machine has not answered about its vault.');
-    for (final line in loose.evaluate()) {
-      expect(find.ancestor(of: find.byWidget(line.widget), matching: actions), findsWidgets);
-    }
   });
 
   // Harm: secret values can leak through a vault page or a misplaced machine's vault.

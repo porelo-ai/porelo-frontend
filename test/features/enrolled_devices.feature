@@ -9,10 +9,10 @@ Feature: Opening the store with an enrolled device, never with a passphrase
         And the app is running
         And I go to the work
 
-    Scenario: a device that is not enrolled is offered enrolling in the machine's menu, not in the title
-        Then enrolling is offered in the machine's menu
+    Scenario: a device that is not enrolled is offered enrolling in the vault's menu, not in the title
+        Then enrolling is offered in the vault's menu
         And the title bar carries no enrolling
-        And the store's lock says {'The vault is open. Shut it.'}
+        And the machine's page says of its vault {'Open'}
 
     Scenario: enrolling keeps a key here and the machine lists this device
         When I enroll this device as {'laptop'}
@@ -21,7 +21,7 @@ Feature: Opening the store with an enrolled device, never with a passphrase
         And I show the vault
         Then it says {'laptop — this device'}
         And this device keeps the key the machine was given
-        And enrolling is unavailable in the machine's menu because {'enrolled already'}
+        And enrolling is unavailable in the vault's menu because {'enrolled already'}
 
     Scenario: before a device is enrolled, it says what its key is kept in
         When I begin enrolling this device
@@ -34,21 +34,22 @@ Feature: Opening the store with an enrolled device, never with a passphrase
         Then the key this device keeps is nowhere on screen
 
     # On a machine whose socket somebody else forwards: nothing here can reach its porelo, so there is
-    # no terminal to open it in either, and the lock can only say where it is opened.
+    # no terminal to open it in either, and the vault's page can only say so.
     # A vault made again keeps the node and loses its devices: a key kept here for the old one is not
-    # an enrollment, and the lock must not send it.
+    # an enrollment, and opening must not send it.
     Scenario: a key kept for a slot the machine no longer has is not taken for an enrollment
         Given the store is shut
         And this device keeps a key the machine no longer has a slot for
-        Then the store's lock says {'Shut. Open it with its passphrase, in a terminal on the machine'}
-        And enrolling is unavailable in the machine's menu because {'the vault is shut'}
+        Then enrolling is unavailable in the vault's menu because {'the vault is shut'}
+        When I open the store from the machine's page
+        Then a terminal runs {'porelo vault unlock'} on the machine
 
     Scenario: a shut store and a device that is not enrolled say where it is opened instead
         Given the store is shut
         And the machine is a socket somebody else forwards
-        Then the store's lock says {'The vault is shut, and this device is not enrolled. Unlock it at the machine with `porelo vault unlock`, then enroll this device.'}
-        And the store's lock does nothing
-        And enrolling is unavailable in the machine's menu because {'the vault is shut'}
+        When I open the store from the machine's page
+        Then it says {'forwarded by somebody else, so nothing here reaches its porelo'}
+        And enrolling is unavailable in the vault's menu because {'the vault is shut'}
 
     # No default length: a bound that crept in would decide how often somebody is asked, and so would
     # its absence. Opening is refused until a length is chosen.
@@ -69,7 +70,7 @@ Feature: Opening the store with an enrolled device, never with a passphrase
         Then the machine was asked to open it for {60} minutes
         And it says {'The vault is open until'}
         When I close the answer
-        Then the store's lock says {'The vault is open. Shut it.'}
+        Then the machine's page says of its vault {'Open'}
 
     Scenario: opening it until it is shut asks for no bound
         When I enroll this device as {'laptop'}
@@ -97,7 +98,7 @@ Feature: Opening the store with an enrolled device, never with a passphrase
         And I show the vault
         And I revoke {'laptop'}
         Then this device keeps no key for the machine
-        And enrolling is offered in the machine's menu
+        And enrolling is offered in the vault's menu
 
     # The way in when every device is gone. Revoking it from a window that may have lost its devices
     # is not offered; it is changed at the machine.
@@ -106,20 +107,20 @@ Feature: Opening the store with an enrolled device, never with a passphrase
         Then it says {'The passphrase, used at the machine.'}
         And the recovery passphrase cannot be revoked from here
 
-    Scenario: a machine whose Porelo predates devices has the lock, and says why not enrolling
+    Scenario: a machine whose Porelo predates devices says its vault, and why not enrolling
         Given the machine cannot enroll devices yet
-        Then the store's lock says {'The vault is open. Shut it.'}
-        And enrolling is unavailable in the machine's menu because {'cannot enroll devices yet'}
+        Then the machine's page says of its vault {'Open'}
+        And enrolling is unavailable in the vault's menu because {'cannot enroll devices yet'}
         When I show the vault
         Then it says {'that arrives with a later Porelo'}
 
-    # Whatever the title shows, the machine's menu has all three.
-    Scenario: the machine's menu shuts the store too
+    # A machine nothing here reaches the porelo of is still shut from here, over its socket.
+    Scenario: the vault of a forwarded socket is shut from its page
         Given the machine is a socket somebody else forwards
-        When I shut the store from the machine's menu
+        When I shut the store
         Then it says {'The vault is shut.'}
         When I close the answer
-        Then the store's lock says {'The vault is shut, and this device is not enrolled. Unlock it at the machine with `porelo vault unlock`, then enroll this device.'}
+        Then the machine's page says of its vault {'Shut'}
 
     Scenario: a key the machine already took is said as enrolled already, and makes no second slot
         Given the key of this device reached the machine as {'desk'} and its answer did not
@@ -150,6 +151,7 @@ Feature: Opening the store with an enrolled device, never with a passphrase
         And I close the answer
         And I shut the store
         And I close the answer
+        And I open the details of {'this machine'}
         And the machine takes away the slot of {'laptop'}
         And I open the store with this device {'for an hour'}
         Then it says {'it was revoked, or never enrolled on this machine'}

@@ -146,11 +146,10 @@ void main() {
       reason: "the rail's count beside Work counts running work alone",
     );
 
-    World.shell.choosePlace(
-      ShellPlace(Section.machine, machine: World.machines.all.first, machineSection: MachineSection.managing),
-    );
+    World.shell.choosePlace(ShellPlace(Section.machine, machine: World.machines.all.first));
     await World.settle(tester);
-    expect(find.text('1 task running'), findsOneWidget, reason: "the machine's Work card counts running work alone");
+    final tasks = find.byKey(const Key('machine-figure tasks'));
+    expect(find.descendant(of: tasks, matching: find.text('1 running')), findsOneWidget);
   });
 
   // Harm: a done task whose terminal was closed reads as one with no terminal open, which asks a person to open one.

@@ -30,11 +30,12 @@ class _ClearingDialog extends StatelessWidget {
       final scheme = Theme.of(context).colorScheme;
       final what = clearing.project ?? 'everything Porelo put there';
       final preview = clearing.preview;
+      final words = clearing.words;
       final cleared = clearing.cleared;
-      final over = cleared != null && !cleared.refused;
+      final over = cleared != null;
       return AlertDialog(
         key: const Key('clearing-dialog'),
-        title: Text('Clear ${clearing.machineName} of $what'),
+        title: Text('Clear ${clearing.machineName} of $what?'),
         content: SizedBox(
           width: Sizes.dialog,
           child: DialogScroll(
@@ -50,29 +51,47 @@ class _ClearingDialog extends StatelessWidget {
                     style: TextStyle(color: scheme.error),
                   ),
                 if (preview == null && clearing.problem == null) const Text('Asking the machine what would go…'),
-                if (preview != null && cleared == null) ...<Widget>[
-                  Text('This goes, on ${clearing.machineName}:', style: text.titleSmall),
-                  for (final item in preview.items)
+                if (words != null && cleared == null) ...<Widget>[
+                  if (clearing.changed)
                     Text(
-                      item.status == 'FOR_A_PERSON'
-                          ? '${item.what}\n${item.why}'
-                          : '· ${_kind(item.kind)} ${item.what}',
-                      key: ValueKey<String>('clearing-would ${item.what}'),
+                      'Nothing was removed: what is there changed since it was shown. This is how it stands now.',
+                      key: const Key('clearing-changed'),
+                      style: TextStyle(color: scheme.error),
                     ),
+                  if (words.takesAnything) ...<Widget>[
+                    Text('This goes, on ${clearing.machineName}:'),
+                    for (final (:id, words: line) in words.goes)
+                      Padding(
+                        key: ValueKey<String>('clearing-would $id'),
+                        padding: const EdgeInsets.only(left: Space.small),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: Space.small,
+                          children: [
+                            const ExcludeSemantics(child: Text('•')),
+                            Expanded(child: Text(line)),
+                          ],
+                        ),
+                      ),
+                  ] else
+                    Text('Nothing can be cleared on ${clearing.machineName} now.', key: const Key('clearing-nothing')),
+                  if (words.warnings.isNotEmpty)
+                    Container(
+                      key: const Key('clearing-warning'),
+                      margin: const EdgeInsets.symmetric(vertical: Space.small),
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(Space.normal),
+                      decoration: BoxDecoration(
+                        color: scheme.errorContainer,
+                        borderRadius: BorderRadius.circular(Radii.small),
+                      ),
+                      child: Text(words.warnings.join('\n'), style: TextStyle(color: scheme.onErrorContainer)),
+                    ),
+                  for (final item in preview!.items)
+                    if (item.status == 'FOR_A_PERSON') Text('${item.what}\n${item.why}'),
                   for (final key in preview.keys) Text(key.title),
-                  const SizedBox(height: Space.small),
-                  Text(
-                    'Its vault, its keys and what is installed stay: clearing is not uninstalling.',
-                    style: text.bodySmall,
-                  ),
+                  Text(words.stays, style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
                 ],
-                if (cleared != null && cleared.refused)
-                  Text(
-                    'Nothing was removed: work there is unreviewed or still running. Clearing it all the '
-                    'same throws that work away.',
-                    key: const Key('clearing-refused'),
-                    style: TextStyle(color: scheme.error),
-                  ),
                 if (over) ...<Widget>[
                   for (final item in cleared.items)
                     Text(
@@ -97,17 +116,19 @@ class _ClearingDialog extends StatelessWidget {
           ),
         ),
         actions: <Widget>[
-          TextButton(
+          // Keeping it is the safe answer, and what a stray Return gives.
+          FilledButton(
             key: const Key('clearing-close'),
+            autofocus: true,
             onPressed: () => Navigator.of(context).pop(),
-            child: Text(over ? 'Done' : 'Cancel'),
+            child: Text(over ? 'Done' : 'Keep it'),
           ),
-          if (!over && preview != null)
+          if (!over && (words?.takesAnything ?? false))
             FilledButton(
               key: const Key('clearing-go'),
               style: FilledButton.styleFrom(backgroundColor: scheme.error, foregroundColor: scheme.onError),
-              onPressed: clearing.busy ? null : () => unawaited(clearing.clearIt(force: cleared?.refused ?? false)),
-              child: Text(cleared?.refused ?? false ? 'Clear it all the same' : 'Clear it'),
+              onPressed: clearing.busy ? null : () => unawaited(clearing.clearIt()),
+              child: const Text('Clear it'),
             ),
         ],
       );
@@ -125,7 +146,7 @@ class _ClearingDialog extends StatelessWidget {
     'gate' => 'the gate',
     'homeserver' => 'the homeserver',
     'conversation' => 'the conversation',
-    'transport' => 'the transport’s state:',
+    'transport' => 'of your messages:',
     'mailbox' => 'the mailbox',
     final other => other,
   };

@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_host/porelo_host.dart' show HostCardSsh;
-import 'package:porelo_frontend/client.dart' show Project;
+import 'package:porelo_frontend/client.dart' show Project, defaultProject;
+import 'package:porelo_frontend/src/app/commands.dart';
 import 'package:porelo_frontend/src/app/host_progress.dart';
 import 'package:porelo_frontend/src/app/links.dart';
+import 'package:porelo_frontend/src/app/machine_page.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/ui/organization_host_pages.dart';
 import 'package:porelo_frontend/src/ui/placing_project_dialog.dart' show GiveHostToken;
@@ -81,135 +83,119 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  for (final onPage in [false, true]) {
-    group(onPage ? "opening a machine's forge from its page" : "opening a machine's forge from its row", () {
-      late List<Uri> opened;
+  group("opening a machine's forge from its row", () {
+    late List<Uri> opened;
 
-      setUp(() {
-        opened = [];
-        final previous = openLink;
-        openLink = (address) async => opened.add(address);
-        addTearDown(() => openLink = previous);
-      });
-
-      Future<void> menu(WidgetTester tester, _ForgeConnections connections, {OrganizationView? view}) async {
-        tester.view.physicalSize = const Size(1280, 800);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-        addTearDown(connections.dispose);
-        final organization = Organization(FixtureOrganization(view ?? organizationFor('mia')));
-        addTearDown(organization.dispose);
-        await organization.refresh();
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: onPage
-                  ? OrganizationHostPage(
-                      organization: organization,
-                      host: 'build',
-                      connections: connections,
-                      onBack: () {},
-                    )
-                  : OrganizationPage(organization: organization, connections: connections, onHost: (_) {}),
-            ),
-          ),
-        );
-        await tester.pump();
-        // On the page it is a button in sight; on the row it stays in the row's menu.
-        if (onPage) return;
-        final button = find.byTooltip('What can be done with build');
-        await tester.ensureVisible(button);
-        await tester.pump();
-        await tester.tap(button);
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 300));
-      }
-
-      bool offered(WidgetTester tester) => onPage
-          ? tester.widget<ButtonStyleButton>(find.byKey(const ValueKey('organization.openForge/build'))).onPressed !=
-                null
-          : tester
-                .widget<MenuItemButton>(
-                  find.ancestor(of: find.text('Open its forge'), matching: find.byType(MenuItemButton)),
-                )
-                .enabled;
-
-      // Harm: the browser reaches a rejected address or another machine's forge.
-      testWidgets('a connected host opens the forwarded address from its own card', (tester) async {
-        await menu(tester, _ForgeConnections(connected: true));
-        await tester.tap(find.text('Open its forge'));
-        await tester.pump();
-        expect(opened, [Uri.parse('http://build.localhost:9471/')]);
-      });
-
-      // Harm: a browser opens a local port that no longer belongs to this connection.
-      testWidgets('a disconnected host keeps the command disabled with its connection reason', (tester) async {
-        await menu(tester, _ForgeConnections(connected: false));
-        expect(offered(tester), isFalse);
-        expect(find.textContaining('Connect first: the forge is reached through the connection'), findsOneWidget);
-        await tester.tap(find.text('Open its forge'));
-        await tester.pump();
-        expect(opened, isEmpty);
-      });
-
-      // Harm: a person is sent to connect to reach a forge the machine does not run.
-      testWidgets('a host the organization lists without a forge says so before any connection', (tester) async {
-        const plain = OrganizationHost(
-          name: 'build',
-          address: '203.0.113.7',
-          port: 22,
-          hostKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcH',
-          admins: ['mia'],
-        );
-        await menu(tester, _ForgeConnections(connected: false), view: organizationFor('mia', host: plain));
-        expect(find.textContaining('This host has no forge.'), findsOneWidget);
-        expect(find.textContaining('Connect first'), findsNothing);
-      });
-
-      // Harm: a host running no forge opens an unrelated service on a guessed port.
-      testWidgets('a connected host without a forge keeps the command disabled and says why', (tester) async {
-        await menu(tester, _ForgeConnections(connected: true, webPort: null));
-        expect(offered(tester), isFalse);
-        expect(find.textContaining('This host has no forge.'), findsOneWidget);
-        await tester.tap(find.text('Open its forge'));
-        await tester.pump();
-        expect(opened, isEmpty);
-      });
-
-      // Harm: an entry left open through a disconnect opens a port after its forward has ended.
-      testWidgets('disconnecting while the menu is open prevents the browser from opening', (tester) async {
-        final connections = _ForgeConnections(connected: true);
-        await menu(tester, connections);
-        await connections.disconnect('build');
-        await tester.pump();
-        await tester.tap(find.text('Open its forge'));
-        await tester.pump();
-        expect(opened, isEmpty);
-      });
-
-      // Harm: a kept card outlives its tunnel and opens a port whose forward has ended.
-      testWidgets('a lost tunnel disables the command even while its card is kept', (tester) async {
-        final connections = _ForgeConnections(connected: true).._loseForward();
-        await menu(tester, connections);
-        expect(offered(tester), isFalse);
-        expect(find.textContaining('Connect first: the forge is reached through the connection'), findsOneWidget);
-        await tester.tap(find.text('Open its forge'));
-        await tester.pump();
-        expect(opened, isEmpty);
-      });
-
-      // Harm: an entry left open through a lost tunnel opens a local port without its forward.
-      testWidgets('losing the tunnel while the menu is open prevents the browser from opening', (tester) async {
-        final connections = _ForgeConnections(connected: true);
-        await menu(tester, connections);
-        connections._loseForward();
-        await tester.pump();
-        await tester.tap(find.text('Open its forge'));
-        await tester.pump();
-        expect(opened, isEmpty);
-      });
+    setUp(() {
+      opened = [];
+      final previous = openLink;
+      openLink = (address) async => opened.add(address);
+      addTearDown(() => openLink = previous);
     });
-  }
+
+    Future<void> menu(WidgetTester tester, _ForgeConnections connections, {OrganizationView? view}) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(connections.dispose);
+      final organization = Organization(FixtureOrganization(view ?? organizationFor('mia')));
+      addTearDown(organization.dispose);
+      await organization.refresh();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: OrganizationPage(organization: organization, connections: connections, onHost: (_) {}),
+          ),
+        ),
+      );
+      await tester.pump();
+      final button = find.byTooltip('What can be done with build');
+      await tester.ensureVisible(button);
+      await tester.pump();
+      await tester.tap(button);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    bool offered(WidgetTester tester) => tester
+        .widget<MenuItemButton>(find.ancestor(of: find.text('Open its forge'), matching: find.byType(MenuItemButton)))
+        .enabled;
+
+    // Harm: the browser reaches a rejected address or another machine's forge.
+    testWidgets('a connected host opens the forwarded address from its own card', (tester) async {
+      await menu(tester, _ForgeConnections(connected: true));
+      await tester.tap(find.text('Open its forge'));
+      await tester.pump();
+      expect(opened, [Uri.parse('http://build.localhost:9471/')]);
+    });
+
+    // Harm: a browser opens a local port that no longer belongs to this connection.
+    testWidgets('a disconnected host keeps the command disabled with its connection reason', (tester) async {
+      await menu(tester, _ForgeConnections(connected: false));
+      expect(offered(tester), isFalse);
+      expect(find.textContaining('Connect first: the forge is reached through the connection'), findsOneWidget);
+      await tester.tap(find.text('Open its forge'));
+      await tester.pump();
+      expect(opened, isEmpty);
+    });
+
+    // Harm: a person is sent to connect to reach a forge the machine does not run.
+    testWidgets('a host the organization lists without a forge says so before any connection', (tester) async {
+      const plain = OrganizationHost(
+        name: 'build',
+        address: '203.0.113.7',
+        port: 22,
+        hostKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcH',
+        admins: ['mia'],
+      );
+      await menu(tester, _ForgeConnections(connected: false), view: organizationFor('mia', host: plain));
+      expect(find.textContaining('This host has no forge.'), findsOneWidget);
+      expect(find.textContaining('Connect first'), findsNothing);
+    });
+
+    // Harm: a host running no forge opens an unrelated service on a guessed port.
+    testWidgets('a connected host without a forge keeps the command disabled and says why', (tester) async {
+      await menu(tester, _ForgeConnections(connected: true, webPort: null));
+      expect(offered(tester), isFalse);
+      expect(find.textContaining('This host has no forge.'), findsOneWidget);
+      await tester.tap(find.text('Open its forge'));
+      await tester.pump();
+      expect(opened, isEmpty);
+    });
+
+    // Harm: an entry left open through a disconnect opens a port after its forward has ended.
+    testWidgets('disconnecting while the menu is open prevents the browser from opening', (tester) async {
+      final connections = _ForgeConnections(connected: true);
+      await menu(tester, connections);
+      await connections.disconnect('build');
+      await tester.pump();
+      await tester.tap(find.text('Open its forge'));
+      await tester.pump();
+      expect(opened, isEmpty);
+    });
+
+    // Harm: a kept card outlives its tunnel and opens a port whose forward has ended.
+    testWidgets('a lost tunnel disables the command even while its card is kept', (tester) async {
+      final connections = _ForgeConnections(connected: true).._loseForward();
+      await menu(tester, connections);
+      expect(offered(tester), isFalse);
+      expect(find.textContaining('Connect first: the forge is reached through the connection'), findsOneWidget);
+      await tester.tap(find.text('Open its forge'));
+      await tester.pump();
+      expect(opened, isEmpty);
+    });
+
+    // Harm: an entry left open through a lost tunnel opens a local port without its forward.
+    testWidgets('losing the tunnel while the menu is open prevents the browser from opening', (tester) async {
+      final connections = _ForgeConnections(connected: true);
+      await menu(tester, connections);
+      connections._loseForward();
+      await tester.pump();
+      await tester.tap(find.text('Open its forge'));
+      await tester.pump();
+      expect(opened, isEmpty);
+    });
+  });
 
   group("a forge that stopped answering through this computer's forward", () {
     late List<Uri> opened;
@@ -252,7 +238,7 @@ void main() {
       return connections;
     }
 
-    const dead = "The host's forge gives no answer through this computer's forward";
+    const dead = "It gives no answer through this computer's forward";
 
     // Harm: the page says Connected while its forge answers nothing, and the person is left with an empty browser tab.
     testWidgets('the page says so, and Open its forge raises the forward anew before opening', (tester) async {
@@ -266,14 +252,11 @@ void main() {
       expect(find.textContaining(dead), findsNothing, reason: 'it answers again');
     });
 
-    // Harm: a forge that answers has its working forward taken down for nothing.
-    testWidgets('a forge that answers is opened without raising anything', (tester) async {
+    // Harm: a page warns of a forge that answers, and the person raises a working forward anew for nothing.
+    testWidgets('a forge that answers stands on the page with no warning', (tester) async {
       final connections = await page(tester, answers: true);
-      expect(find.textContaining(dead), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('organization.openForge/build')));
-      await World.settle(tester);
+      expect(find.byKey(const ValueKey('organization.forgeDead')), findsNothing);
       expect(connections.raised, isEmpty);
-      expect(opened, [Uri.parse('http://build.localhost:9471/')]);
     });
 
     // Harm: a forward that cannot be raised again opens nothing and says nothing.
@@ -699,7 +682,7 @@ void main() {
       Future<String?> Function(String host, String? project)? onStartWork,
       OrganizationHost shown = buildHost,
       void Function(String host)? onPrepare,
-      List<({String name, Widget row})>? machineProjects,
+      WatchedMachine? watched,
     }) async {
       final source = FixtureOrganization(organizationFor(me, moreProjects: moreProjects, host: shown));
       final organization = Organization(source);
@@ -716,7 +699,7 @@ void main() {
           onGiveToken: onGiveToken,
           onPrepare: onPrepare,
           onStartWork: onStartWork,
-          machineProjects: machineProjects,
+          watched: watched,
         ),
       );
       return (source: source, connections: made);
@@ -755,8 +738,8 @@ void main() {
     }
 
     // Harm: a machine admin's standing is detached from the person at the tablet boundary.
-    // The card is the window less the page's padding (24): 503 gives a 479 card, 504 a 480 one.
-    for (final window in [503.0, 504.0]) {
+    // The card is the window less the page's padding (32): 511 gives a 479 card, 512 a 480 one.
+    for (final window in [511.0, 512.0]) {
       testWidgets('a Machine Admin chip follows the full card width: $window', (tester) async {
         await page(tester, 'hana');
         tester.view.physicalSize = Size(window, 1600);
@@ -769,12 +752,12 @@ void main() {
         );
         expect(
           tester.getSize(section).width,
-          window - 24,
+          window - 32,
           reason: 'the chip follows the full card, after page padding',
         );
         final name = tester.getRect(find.text('hana (you)'));
         final chip = tester.getRect(find.descendant(of: row, matching: find.byType(Chip)));
-        if (window == 504) {
+        if (window == 512) {
           expect(chip.left, greaterThanOrEqualTo(name.right));
         } else {
           expect(chip.top, greaterThanOrEqualTo(name.bottom));
@@ -940,22 +923,24 @@ void main() {
     testWidgets('a machine with no address offers preparing it, and entering them by hand second', (tester) async {
       String? prepared;
       await page(tester, 'olive', host: 'spare', onPrepare: (host) => prepared = host);
-      expect(find.text('Change address and key…'), findsNothing);
-      expect(find.text('Enter address and key…'), findsOneWidget);
+      expect(_menuOf(tester), contains('Enter address and key…'));
+      expect(_menuOf(tester), isNot(contains('Change address and key…')));
       await pressOrganizationAction(tester, 'prepareHost');
       expect(prepared, 'spare');
     });
 
     testWidgets('a machine with an address offers changing them, and not preparing it', (tester) async {
       await page(tester, 'hana', onPrepare: (_) {});
-      expect(find.text('Change address and key…'), findsOneWidget);
+      expect(_menuOf(tester), contains('Change address and key…'));
       expect(_action('prepareHost'), findsNothing);
     });
 
     // Harm: a person who may not manage a host is offered what the store refuses.
     testWidgets('a member sees the host and their connection, and no management', (tester) async {
       await page(tester, 'mia');
+      await _tap(tester, find.byKey(const Key('machine-details-open')));
       expect(find.textContaining('203.0.113.7:22'), findsOneWidget);
+      await _tap(tester, find.byKey(const Key('machine-details-close')));
       expect(find.text('demo'), findsOneWidget);
       expect(find.text('hana'), findsOneWidget);
       for (final id in ['changeHost', 'refreshHost', 'addHostAdmin', 'removeHostAdmin/hana']) {
@@ -1192,7 +1177,7 @@ void main() {
         tester.widget<Text>(find.byKey(ValueKey('organization.projectSource/$project'))).data!;
 
     String connectionWords(WidgetTester tester) =>
-        tester.widget<Text>(find.byKey(const ValueKey('organization.connectionWords'))).data!;
+        tester.widget<Text>(find.byKey(const Key('machine-signal-words'))).data!;
 
     bool rowOffersToken(WidgetTester tester, String project) => tester
         .widgetList<CommandMenu>(find.byType(CommandMenu))
@@ -1207,13 +1192,17 @@ void main() {
       handOnTickEvery = null;
       addTearDown(() => handOnTickEvery = const Duration(seconds: 20));
       final connections = await handedOn(DateTime.now);
+      final started = <String?>[];
       await page(
         tester,
         'hana',
         connections: connections,
         moreProjects: hers,
         shown: carrying(),
-        onStartWork: (_, _) async => null,
+        onStartWork: (_, project) async {
+          started.add(project);
+          return null;
+        },
       );
       expect(chip(tester, 'web'), 'Token given, being taken');
       expect(find.text('Waiting for your token'), findsNothing);
@@ -1224,8 +1213,8 @@ void main() {
       expect(said, isNot(matches(RegExp('Ready to work on:[^.]*web'))));
       expect(said, isNot(contains('Waiting before')));
       expect(said, contains('Taking with the token you gave: web.'));
-      expect(find.text('Start work in api'), findsOneWidget);
-      expect(find.textContaining('Start work in web'), findsNothing, reason: 'nothing of it taken yet');
+      await _tap(tester, find.byKey(const ValueKey('organization.startWork/build')));
+      expect(started, ['api'], reason: 'nothing of web is taken yet');
     });
 
     // Harm: a token that did not help is never asked for again, and the Machine Admin does not learn why.
@@ -1437,7 +1426,7 @@ void main() {
       expect(find.descendant(of: taken, matching: find.textContaining('waits for your')), findsNothing);
       final waiting = find.byKey(const ValueKey('organization.carried/split/split-web'));
       expect(find.descendant(of: waiting, matching: find.textContaining('waits for your')), findsOneWidget);
-      final said = tester.widget<Text>(find.byKey(const ValueKey('organization.connectionWords'))).data!;
+      final said = tester.widget<Text>(find.byKey(const Key('machine-signal-words'))).data!;
       expect(said, contains('Ready to work on: split'));
       expect(said, isNot(contains('Waiting before build takes them: split')));
     });
@@ -1465,7 +1454,7 @@ void main() {
         connections: connections,
         shown: const OrganizationHost(name: 'build', admins: ['mia'], projects: ['demo']),
       );
-      String said() => tester.widget<Text>(find.byKey(const ValueKey('organization.connectionWords'))).data!;
+      String said() => tester.widget<Text>(find.byKey(const Key('machine-signal-words'))).data!;
       expect(said(), isNot(contains('Ready to work on: demo')));
       made.source.view = organizationFor('mia');
       await tester.widget<OrganizationHostPage>(find.byType(OrganizationHostPage)).organization.refresh();
@@ -1533,7 +1522,7 @@ void main() {
     testWidgets('a kept connection that is down says so, and offers Connect', (tester) async {
       final connections = _DownConnections(['build']);
       await page(tester, 'hana', connections: connections);
-      final said = tester.widget<Text>(find.byKey(const ValueKey('organization.connectionWords'))).data!;
+      final said = tester.widget<Text>(find.byKey(const Key('machine-signal-words'))).data!;
       expect(said, contains('is down'));
       expect(_action('connect/build'), findsOneWidget);
     });
@@ -1542,7 +1531,7 @@ void main() {
     testWidgets('the page does not say Connected while its connection is not up', (tester) async {
       final connections = FixtureConnections(['build'])..waiting.add('build');
       await page(tester, 'hana', connections: connections);
-      final said = tester.widget<Text>(find.byKey(const ValueKey('organization.connectionWords'))).data!;
+      final said = tester.widget<Text>(find.byKey(const Key('machine-signal-words'))).data!;
       expect(said, isNot(startsWith('Connected')));
     });
 
@@ -1683,7 +1672,7 @@ void main() {
         ..hearTokenWait('build', waits: true)
         ..refuseNext = const OrganizationRefused('build could not say how far it has come.');
       await page(tester, 'hana', connections: connections);
-      final said = tester.widget<Text>(find.byKey(const ValueKey('organization.connectionWords'))).data!;
+      final said = tester.widget<Text>(find.byKey(const Key('machine-signal-words'))).data!;
       expect(said, isNot(contains('is down')));
     });
 
@@ -1741,7 +1730,7 @@ void main() {
       await tester.pumpAndSettle();
       hold.complete();
       await tester.pumpAndSettle();
-      final said = tester.widget<Text>(find.byKey(const ValueKey('organization.connectionWords'))).data!;
+      final said = tester.widget<Text>(find.byKey(const Key('machine-signal-words'))).data!;
       expect(said, contains('Ready to work on: demo'));
     });
 
@@ -2226,36 +2215,23 @@ void main() {
       expect(find.text('retired'), findsNothing, reason: 'the state after the read, without a wait');
     });
 
-    // Harm: a machine without the start is asked to run it anyway, or the person cannot tell why it is not offered.
-    testWidgets('a machine without the start greys Read the organization now with its reason and runs nothing', (
-      tester,
-    ) async {
-      const why = "build's Porelo offers no start of its read of the organization";
-      final connections = FixtureConnections(['build'])..noFollowNow = why;
+    // Harm: a machine without the start is asked to run it anyway.
+    testWidgets('a machine without the start is not offered Read the organization now', (tester) async {
+      final connections = FixtureConnections(['build'])
+        ..noFollowNow = "build's Porelo offers no start of its read of the organization";
       await page(tester, 'mia', connections: connections);
-      final button = find.byKey(const ValueKey('organization.readNow/build'));
-      await tester.ensureVisible(button);
-      expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
-      expect(
-        tester.widget<Text>(find.byKey(const ValueKey('organization.noReadNowWhy'))).data,
-        'Read the organization now: $why',
-      );
-      await tester.tap(button, warnIfMissed: false);
-      await tester.pumpAndSettle();
-      expect(connections.asked, isNot(contains('followNow build')));
+      expect(_action('readNow/build'), findsNothing);
     });
 
-    // Harm: a machine that turns out to offer no start says its reason twice, or keeps a stale answer beside it.
-    testWidgets('a machine that answers it offers no start says so once, greyed', (tester) async {
+    // Harm: a machine that turns out to offer no start seems to have read, or goes on offering what cannot run.
+    testWidgets('a machine that answers it offers no start says so, and it is offered no more', (tester) async {
       const why = 'porelo: host follow is unavailable; update the host program to one supporting org follow-now';
       final connections = FixtureConnections(['build'])..followUnavailable = why;
       await page(tester, 'mia', connections: connections);
       await pressOrganizationAction(tester, 'readNow/build');
       expect(connections.asked, contains('followNow build'));
-      final button = find.byKey(const ValueKey('organization.readNow/build'));
-      expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
-      expect(find.byKey(const ValueKey('organization.readNowWhy')), findsNothing);
-      expect(find.textContaining(why), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const ValueKey('organization.readNowWhy'))).data, contains(why));
+      expect(_action('readNow/build'), findsNothing);
     });
 
     // Harm: a person cannot tell whether this computer is connected, what that means, or how to go on from it.
@@ -2279,7 +2255,7 @@ void main() {
     });
 
     // Harm: a machine that says it is ready for a project leads into the Default project, asking for an address.
-    testWidgets('Start work names the one project and starts in it', (tester) async {
+    testWidgets('Start work starts in the one project there is', (tester) async {
       final started = <String?>[];
       await page(
         tester,
@@ -2290,7 +2266,6 @@ void main() {
           return null;
         },
       );
-      expect(find.text('Start work in demo'), findsOneWidget);
       await _tap(tester, find.byKey(const ValueKey('organization.startWork/build')));
       expect(started, ['demo']);
     });
@@ -2330,30 +2305,37 @@ void main() {
       expect(find.text('build does not list demo yet.'), findsOneWidget);
     });
 
-    // Harm: a page tells a person both that a project is on the machine and that none is.
-    testWidgets("the machine's projects and the organization's are one list, each saying where it comes from", (
-      tester,
-    ) async {
-      await page(tester, 'mia', machineProjects: [(name: 'default', row: const Text('the machine lists default'))]);
-      expect(find.text('Projects'), findsOneWidget);
-      expect(find.text('Projects on this machine'), findsNothing);
-      expect(find.text('the machine lists default'), findsOneWidget);
-      expect(
-        tester.widget<Text>(find.byKey(const ValueKey('organization.projectSource/default'))).data,
-        startsWith('Listed by the machine'),
+    // Harm: a project the organization put on the machine and the machine did not take yet stands on no page at all.
+    testWidgets('a watched machine says what is on its way to it, and not again what it lists itself', (tester) async {
+      WatchedMachine watches(Set<String> projects) => WatchedMachine(
+        page: MachinePageModel(
+          name: 'build',
+          kind: 'Host',
+          signal: MachineSignal(
+            MachineStanding.ready,
+            title: 'Ready to work',
+            words: '',
+            action: Command(id: 'signal.check', label: 'Check again', group: 'Machine', run: () {}),
+          ),
+        ),
+        fleet: null,
+        projects: projects,
+        busy: false,
+        onOpen: (_) {},
+        onOpenTask: (_) {},
       );
-      expect(
-        tester.widget<Text>(find.byKey(const ValueKey('organization.projectSource/demo'))).data,
-        startsWith('From the organization'),
-      );
-      expect(find.textContaining('No projects on this machine yet'), findsNothing);
+      final connections = FixtureConnections(['build']);
+      await page(tester, 'mia', connections: connections, watched: watches({defaultProject}));
+      expect(find.byKey(const ValueKey('organization.projectSource/demo')), findsOneWidget);
+      await page(tester, 'mia', connections: connections, watched: watches({defaultProject, 'demo'}));
+      expect(find.byKey(const ValueKey('organization.projectSource/demo')), findsNothing);
     });
 
     // Harm: a person looks for Start work with nothing saying why it is not there.
     testWidgets('a page that offers no Start work says what stands in its way', (tester) async {
       await page(tester, 'mia', connections: FixtureConnections(), onStartWork: (_, _) async => null);
       expect(find.byKey(const ValueKey('organization.startWork/build')), findsNothing);
-      expect(find.byKey(const ValueKey('organization.noStartWhy')), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('machine-signal-title'))).data, 'Not connected');
     });
 
     // Harm: a press that shows nothing for a minute is pressed again, and starts a second piece of work.
@@ -2400,6 +2382,11 @@ void main() {
     });
   });
 }
+
+/// What the menu beside the machine's name offers.
+List<String> _menuOf(WidgetTester tester) => [
+  for (final command in tester.widget<CommandMenu>(find.byKey(const Key('machine-menu'))).commands) command.label,
+];
 
 /// Connections to a machine that, once [unreadable], refuses every read of how far it has come.
 class _Unreadable extends FixtureConnections {

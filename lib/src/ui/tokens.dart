@@ -121,6 +121,12 @@ abstract final class Primitives {
   /// A near-black olive, the text on [oliveContainer].
   static const Color onOliveContainer = Color(0xFF112000);
 
+  /// A pale amber, behind what waits in the light mode.
+  static const Color brownContainer = Color(0xFFF3E4CB);
+
+  /// A deep amber, behind what waits in the dark mode.
+  static const Color amberContainer = Color(0xFF3A2A0C);
+
   /// A pale red, behind what failed in the light mode.
   static const Color deepRedContainer = Color(0xFFFFD9DF);
 
@@ -187,6 +193,9 @@ abstract final class Primitives {
   /// Sixteen logical pixels.
   static const double space4 = 16;
 
+  /// Twenty logical pixels.
+  static const double space5 = 20;
+
   /// Twenty-four logical pixels.
   static const double space6 = 24;
 
@@ -234,7 +243,6 @@ abstract final class StateColours {
       'failed' ||
       'not connected' ||
       'not connected; state unknown' ||
-      'incompatible backend' ||
       'interrupted' ||
       'not answering' ||
       'refused' ||
@@ -250,6 +258,14 @@ abstract final class StateColours {
   static ({Color working, Color waiting, Color stopped}) of(ColorScheme scheme) => scheme.brightness == Brightness.dark
       ? (working: Primitives.lime, waiting: Primitives.amber, stopped: Primitives.muted)
       : (working: Primitives.olive, waiting: Primitives.brown, stopped: Primitives.steel);
+
+  /// What a state's round mark stands on.
+  static ({Color good, Color waits, Color bad, Color unknown}) behindMark(ColorScheme scheme) => (
+    good: scheme.tertiaryContainer,
+    waits: scheme.brightness == Brightness.dark ? Primitives.amberContainer : Primitives.brownContainer,
+    bad: scheme.errorContainer,
+    unknown: scheme.surfaceContainerHighest,
+  );
 }
 
 /// The colours of a console, which follow the window's light or dark but are its own: an agent's
@@ -341,6 +357,9 @@ abstract final class Space {
 
   /// Inside a pane, around its content.
   static const wide = Primitives.space4;
+
+  /// Inside a card of a page, and between its cards.
+  static const card = Primitives.space5;
 
   /// Around something that stands on its own.
   static const loose = Primitives.space6;
@@ -434,6 +453,21 @@ abstract final class Sizes {
   /// What an icon button in a list's header measures on a desktop window.
   static const iconTarget = 32.0;
 
+  /// The names down the side of a machine's details.
+  static const detailLabel = 112.0;
+
+  /// The round mark of how a machine stands.
+  static const signalMark = 48.0;
+
+  /// The icon in [signalMark].
+  static const signalIcon = 26.0;
+
+  /// The mark of one step of a setup.
+  static const stepMark = 18.0;
+
+  /// The line around what waits for the person.
+  static const waitingBorder = Primitives.focusLine;
+
   /// What anything to press measures in a window narrow enough to be a tablet or a phone.
   static const touchTarget = 44.0;
 
@@ -514,6 +548,9 @@ abstract final class Sizes {
 
   /// Leaves the selected tree row near the top when it is revealed.
   static const treeScrollAlignment = 0.25;
+
+  /// How much of a card its action takes at most, beside the words it belongs to.
+  static const double cardActionShare = 0.5;
 
   /// The drawer never covers the entire phone.
   static const drawerFraction = 0.85;

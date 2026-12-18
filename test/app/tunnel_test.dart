@@ -455,6 +455,42 @@ void main() {
     expect(tunnel.problem, isNotNull);
   });
 
+  // Harm: a machine that was starting answers again, and is said to be out of reach for as long as the window runs.
+  test('a forward that binds only after the wait is up then, and its old words go', () async {
+    final socket = '${where.path}/late.sock';
+    final late = Completer<void>();
+    var told = 0;
+    final tunnel = Tunnel(
+      machineAt(socket),
+      // Its own file shows when it may bind, so the wait is over first however slow this machine is.
+      start: (command) => Process.start('sh', [
+        '-c',
+        'while [ ! -e "\$1.go" ]; do sleep 0.05; done; exec python3 -c "\$2" "\$1"',
+        'sh',
+        socket,
+        'import socket,sys,time,os; os.umask(0o177); s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1]); s.listen(); time.sleep(60)',
+      ]),
+      appears: const Duration(milliseconds: 100),
+      onChanged: () {
+        told++;
+        if (!late.isCompleted) late.complete();
+      },
+    );
+    addTearDown(tunnel.drop);
+
+    await tunnel.raise();
+    expect(tunnel.state, TunnelState.down);
+    expect(tunnel.problem, contains('not ready'));
+
+    File('$socket.go').createSync();
+    await late.future.timeout(const Duration(seconds: 20));
+    expect(tunnel.state, TunnelState.up);
+    expect(tunnel.problem, isNull);
+    expect(told, 1);
+    await tunnel.drop();
+    expect(FileSystemEntity.typeSync(socket), FileSystemEntityType.notFound, reason: 'its own endpoint goes with it');
+  });
+
   test('a forward that never binds gives up and says so', () async {
     final tunnel = Tunnel(
       machineAt('${where.path}/never.sock'),

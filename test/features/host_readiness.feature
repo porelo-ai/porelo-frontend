@@ -52,7 +52,7 @@ Feature: Checking whether a machine can run work at all
     Scenario: the same check can be run again on demand
         When I check whether this machine can run anything
         And I check the machine again
-        Then the machine was asked twice whether it can run anything
+        Then the machine was asked again whether it can run anything
 
     # Preparing a machine means installing packages and writing under /etc, which is root on the
     # node — and a machine that is not ready usually has no daemon to ask in the first place.
@@ -63,4 +63,4 @@ Feature: Checking whether a machine can run work at all
     Scenario: a daemon too old to answer says so rather than showing a machine with nothing wrong
         Given the machine cannot answer whether it can run anything
         When I check whether this machine can run anything
-        Then it says {'this backend has no Doctor'}
+        Then it says {'Porelo has no Doctor'}

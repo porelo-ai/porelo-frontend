@@ -300,7 +300,7 @@ List<Command> workCommands({
       home: Home.tileMenu,
       submenu: 'Name',
       run: () {},
-      unavailable: 'the backend has no method for renaming work',
+      unavailable: 'Porelo has no method for renaming work',
     ),
     Command(
       id: 'work.remove',

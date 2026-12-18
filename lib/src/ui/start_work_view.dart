@@ -584,8 +584,8 @@ class _MoreCredentials extends StatelessWidget {
           const Text('This machine cannot list destinations.', key: Key('start-credentials-unsupported')),
         if (starting.destinations != null && places.length == starting.providers.length)
           const Text(
-            'No destination is declared on this machine. One is added under Destinations, in '
-            "the machine's menu.",
+            'No destination is declared on this machine. One is added under Credentials, '
+            'beside the machine in My machines.',
             key: Key('start-no-destinations'),
           ),
         if (places.isNotEmpty && starting.vaultEntries.isEmpty)

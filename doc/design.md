@@ -317,6 +317,11 @@ is; a second consumer of the client code is what would change that.
 
 - A project is on one host at a time, and a Machine Admin decides which projects a host carries, never which persons:
   every member of a project is on its host.
+- A host's *Projects* page offers its Machine Admin *Put a project on it…*: a choice of the organization's projects that
+  have a Git repository and that no machine carries whole, with those whose placing waits on this host, then the same
+  dialog, signed change and following as from the project's own page, with the page's machine chosen and no other
+  offered. Nobody else sees it, and it is not shown where the organization is not read. It stands in the page's head, so
+  a host that does not answer offers it too.
 - *Connect* makes one connection per host, whatever number of projects it carries, from the address, port and host key
   in the organization.
 - Other programs read what it writes, so that stays as it is: `frontend.json`'s `machines` with each machine's `host`,
@@ -555,24 +560,47 @@ The wizard asks one question per page, and a page opens only once the one before
   read again, and offers no change while it shows it, since a change carries the revision of the read it was made on;
   a read again that fails keeps the last read and says so.
 
+### A machine's page
+
+A machine has one page, in this order: what waits for the person, how it stands, *Start work…*, and what takes something
+away. How it stands is one signal, the worst that is so, with the one action that helps: being set up, not answering, not
+read, an unknown protocol, unable to run work, its vault shut or none, work held, ready. What was not read is said as not
+known, never as fine, and the figures of a machine that does not answer are named as the last known. An action that cannot
+be taken is left out; the command finder keeps naming it, with its reason. How the machine is reached, its socket and when
+it was read stand only behind the information button, since a picture of the page is often shown to others. What the page
+says is decided in `lib/src/app/machine_page.dart`, which draws nothing, and drawn in `lib/src/ui/machine_page.dart`; an
+organization's host adds its own signal, waits and menu entries to the same page.
+
+Stopping everything on every machine stands once, in the title bar, at every width; stopping everything on one machine
+stands once, on that machine's page.
+
 ### A restarted host
 
 A host that says a hold of kind `restart` stands after its restart (`doc/Backend-API.md`, *A restarted host's held starts*)
 shows one message in three places drawn from the same model, so they appear and go together: the host's page, a row of
-*Needs you* (kind `hostRestarted`, one per host, resolved once the hold is gone) and the mark *Restarted* at the host's own
-row of the tree. The message (`lib/src/ui/host_held_notice.dart`) says which host was restarted and when, with the date
+*Needs you* (kind `hostRestarted`, one per host, resolved once the hold is gone) and the word *Held* at the host's own
+row of the tree, which says *Held: restarted* when pointed at. The message (`lib/src/ui/host_held_notice.dart`) says which host was restarted and when, with the date
 where it is not today, and that work it interrupted and work that starts by itself wait until the person lets them go on;
 its *Go on* asks once, "Let <host> go on?", saying that every project of the person's account on this host continues and
 that other accounts and hosts are not touched, and lifts the hold that was read, on that host alone. A hold of a kind the
 window does not know is shown by its word with its own *Go on*. A host that does not answer shows no message, no mark and
-no *Go on*; its page says it is not known whether it was restarted or holds work back. Nothing of it reaches the planning
-screen.
+no *Go on*; its page says that it does not answer. Nothing of it reaches the planning screen.
+
+A machine's row in the tree says how it stands in words, *Held*, *Not answering* or *In preparation*, where they fit beside
+its whole name, and by a sign with the same words behind it where they do not.
+
+### Clearing a machine
+
+The question before a clearing (`lib/src/app/clearing_words.dart`) is the daemon's dry run in words: the tasks and how many
+of them run, the projects, the images and what else goes, each by name, and what stays. The dry run refuses as the
+clearing would, so a task that holds commits nobody reviewed is named before anything is removed, and the yes to that
+question is the one that clears it. What changed while the question stood is asked anew, and nothing is removed until then.
 
 ### An emergency stop's hold, and the host's
 
 An emergency stop holds back every start on its machine that runs with nobody attending, the person's own included,
 until the person lifts it (`doc/Backend-API.md`). The same message stands in the same three places as a restart's, above
-it and apart from it, and neither ends the other: a banner on the machine's page with since when and who set it, the row
+it and apart from it, and neither ends the other: a card on the machine's page with since when and who set it, the row
 in *Needs you* titled *Emergency stop*, and the mark *Held* at the machine's row of the tree. Its *Let it run on* asks
 once, "Let <host> run on?", saying that work that starts by itself may start again there and that nothing the stop
 stopped starts by this, and lifts the hold that was read, on that machine alone; one that no longer stands counts as

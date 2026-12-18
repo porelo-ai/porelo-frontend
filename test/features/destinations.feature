@@ -7,10 +7,8 @@ Feature: The services a credential can be for, managed from here
         And the app is running
         And I go to the work
 
-    Scenario: the machine's menu opens its destinations
-        When I open the menu {'What this machine can be told to do'}
-        Then the menu offers {'Destinations — the services a credential can be for'}
-        When I choose the menu entry {'Destinations — the services a credential can be for'}
+    Scenario: the command finder opens the destinations of the machine
+        When I choose the command {'Destinations — the services a credential can be for'}
         Then the destinations of the machine are open
 
     # Where requests go and where the key goes in them: what a person needs to tell two apart.

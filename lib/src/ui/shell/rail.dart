@@ -35,7 +35,6 @@ class RailPanel extends StatelessWidget {
     required this.onPlace,
     required this.onGo,
     required this.onRefresh,
-    required this.onStopEverywhere,
     super.key,
   });
 
@@ -83,9 +82,6 @@ class RailPanel extends StatelessWidget {
 
   /// Asks every machine again.
   final VoidCallback onRefresh;
-
-  /// Opens the global stop confirmation.
-  final VoidCallback onStopEverywhere;
 
   String? _machineState(Machine machine) {
     if (!services.machines.all.contains(machine)) return 'Not connected yet';
@@ -188,12 +184,6 @@ class RailPanel extends StatelessWidget {
         width: width,
         onGo: onGo,
         onRefresh: onRefresh,
-        onStopEverywhere:
-            services.machines.all.any(
-              (each) => services.machines.watching(each)?.reachability == Reachability.connected,
-            )
-            ? onStopEverywhere
-            : null,
       );
     },
   );

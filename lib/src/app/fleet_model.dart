@@ -416,6 +416,10 @@ class FleetModel extends ChangeNotifier {
   bool get listRead => _listRead;
   bool _listRead = false;
 
+  /// Whether a connection was made and what is there is being read for the first time on it.
+  bool get opening => _opening;
+  bool _opening = false;
+
   /// The work under the selected project.
   List<Task> get workInView => selectedProject?.tasks ?? const <Task>[];
 
@@ -425,6 +429,7 @@ class FleetModel extends ChangeNotifier {
     if (!onItsOwn) _askedTry = true;
     _reachability = Reachability.connecting;
     _listRead = false;
+    _opening = true;
     _say('Connecting to ${backend.label}.', LogLevel.debug, onItsOwn);
     try {
       final held = onItsOwn ? mayPrepareOnItsOwn?.call() : null;
@@ -442,6 +447,8 @@ class FleetModel extends ChangeNotifier {
       // Whatever its watches said before is asked again on this connection.
       pullRequests.reconnected();
       await _readOnce();
+      _opening = false;
+      _notify();
       // Dropped while it was connecting — a stored list replacing the machine the window opened
       // with does that. Following now would listen through what dispose() already closed.
       if (_disposed) return;
@@ -451,6 +458,7 @@ class FleetModel extends ChangeNotifier {
       authorizations.watch(backend);
     } on VarlinkDisconnected catch (ex) {
       _reachability = Reachability.unreachable;
+      _opening = false;
       _holds = null;
       _say(
         hostReachability == HostReachability.reached || hostReachability == HostReachability.waitingForKey
@@ -462,6 +470,7 @@ class FleetModel extends ChangeNotifier {
       _tryAgainLater();
     } on StateError catch (ex) {
       _reachability = Reachability.incompatible;
+      _opening = false;
       _say(ex.message, LogLevel.warn, onItsOwn);
     }
   }
@@ -756,7 +765,7 @@ class FleetModel extends ChangeNotifier {
           // Per feature, not per connection: this backend is older, so the list stops arriving
           // by itself and everything else carries on.
           _live = false;
-          _say('This backend cannot push changes; refresh to see them.', LogLevel.info);
+          _say('This machine\'s Porelo cannot push changes; refresh to see them.', LogLevel.info);
           return;
         }
         if (error is VarlinkDisconnected) {

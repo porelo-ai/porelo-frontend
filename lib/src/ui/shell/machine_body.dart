@@ -3,19 +3,16 @@ import 'package:flutter/material.dart';
 import '../../app/commands.dart';
 import '../../app/fleet_model.dart';
 import '../../app/host_progress.dart';
-import '../../app/machine_tools.dart';
 import '../../app/machines.dart';
 import '../../app/organization_source.dart';
 import '../../app/shell_model.dart';
-import '../machine_details_page.dart';
 import '../organization_host_pages.dart';
 import '../shell_services.dart';
-import '../../app/vault.dart';
 
-/// What the machine's page shows when it is a machine's own page or a project's page on it: the project's page where
-/// a project is open, else the machine's, as the organization's page of it where its card names one.
+/// A project's page on one machine.
 class MachineBody extends StatelessWidget {
-  /// The page of [selected], or of the machine the shell's item names; [fleet] is the selected machine's.
+  /// The page of the project open on [selected], or on the machine the shell's item names; [fleet] is the selected
+  /// machine's.
   const MachineBody({
     required this.selected,
     required this.fleet,
@@ -30,15 +27,6 @@ class MachineBody extends StatelessWidget {
     required this.pageProjectCommands,
     required this.projectPage,
     required this.onOrganizationsPage,
-    required this.keepTheVaultButtonTrue,
-    required this.allCommands,
-    required this.menuOf,
-    required this.scopeProblem,
-    required this.openPageProject,
-    required this.toolsFor,
-    required this.vaultButtons,
-    required this.onePageOf,
-    required this.waitWords,
     super.key,
   });
 
@@ -90,37 +78,9 @@ class MachineBody extends StatelessWidget {
   /// Whether a machine's page is its organization's page of it.
   final bool Function(Machine machine) onOrganizationsPage;
 
-  /// Keeps the vault's button true to a machine's vault.
-  final void Function(Machine machine, FleetModel fleet) keepTheVaultButtonTrue;
-
-  /// Every command of the frame.
-  final List<Command> Function() allCommands;
-
-  /// A machine's menu.
-  final List<Command> Function(Machine machine) menuOf;
-
-  /// Why a command cannot act on the item the page is about, or null.
-  final String? Function(Command command) scopeProblem;
-
-  /// Opens a project's page on a machine, from the place named.
-  final void Function(Machine machine, String project, {ShellPlace? from}) openPageProject;
-
-  /// The tools of a machine.
-  final MachineTools Function(Machine machine) toolsFor;
-
-  /// A machine's vault buttons.
-  final Widget Function(Machine machine, FleetModel fleet, Vault vault) vaultButtons;
-
-  /// An organization's page of a host, with the machine's page in it.
-  final Widget Function(String host, {Widget? work, List<({String name, Widget row})>? machineProjects}) onePageOf;
-
-  /// What a project waits for on a machine, in words.
-  final String? Function(Machine machine, String project) waitWords;
-
   @override
   Widget build(BuildContext context) {
     final machine = services.shell.itemMachine ?? selected;
-    final watched = services.machines.all.contains(machine);
     final projectName = services.shell.itemProject ?? fleet?.selectedProject?.name;
     final project = projectsOnMachine(
       services.machines,
@@ -128,7 +88,7 @@ class MachineBody extends StatelessWidget {
     ).where((project) => project.name == projectName).firstOrNull;
     // A project's page whose project went - removed, cleared - goes back to the
     // list of projects rather than showing its machine's page under the project's name (walk 9).
-    if (services.shell.section == Section.project && project == null) {
+    if (project == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (shellMounted() &&
             services.shell.section == Section.project &&
@@ -136,63 +96,22 @@ class MachineBody extends StatelessWidget {
           services.shell.goTo(Section.projects);
         }
       });
+      return const SizedBox.shrink();
     }
-    if (services.shell.section == Section.project && project != null) {
-      final commands = pageProjectCommands(machine, project);
-      final from = identical(projectOpenedAt, services.shell.place) && projectFrom?.machine?.name == machine.name
-          ? projectFrom
-          : null;
-      if (from != null && onOrganizationsPage(machine)) {
-        return HostProgressReading(
-          key: ValueKey('project-on-machine ${machine.name}/${project.name}'),
-          organization: organization!,
-          connections: hostConnections,
-          host: machine.hostCard!.name,
-          builder: (context, progress, why) =>
-              projectPage(machine, project, commands, highlight, from: from, progress: progress, notRead: why),
-        );
-      }
-      return projectPage(machine, project, commands, highlight, from: from);
+    final commands = pageProjectCommands(machine, project);
+    final from = identical(projectOpenedAt, services.shell.place) && projectFrom?.machine?.name == machine.name
+        ? projectFrom
+        : null;
+    if (from != null && onOrganizationsPage(machine)) {
+      return HostProgressReading(
+        key: ValueKey('project-on-machine ${machine.name}/${project.name}'),
+        organization: organization!,
+        connections: hostConnections,
+        host: machine.hostCard!.name,
+        builder: (context, progress, why) =>
+            projectPage(machine, project, commands, highlight, from: from, progress: progress, notRead: why),
+      );
     }
-    final own = services.machines.watching(machine);
-    if (own != null) keepTheVaultButtonTrue(machine, own);
-    final onOrg = onOrganizationsPage(machine);
-    final details = MachineDetailsPage(
-      key: ValueKey('machine ${machine.name}'),
-      embedded: onOrg,
-      machine: machine,
-      machines: services.machines,
-      commands: watched
-          ? [
-              // Stopping everything first: dangerous entries go last in the order they come, so it leads clearing
-              // and forgetting there.
-              for (final command in [
-                ...allCommands().where((command) => command.id == 'machine.panic'),
-                ...menuOf(machine),
-              ])
-                command.unless(scopeProblem(command)),
-            ]
-          : const [],
-      highlight: highlight,
-      onShown: services.shell.shown,
-      onBack: () => services.shell.goTo(Section.machines),
-      onProject: (project) => openPageProject(machine, project, from: ShellPlace(Section.machine, machine: machine)),
-      projectCommands: (project) => pageProjectCommands(machine, project),
-      tools: own != null ? vaultButtons(machine, own, toolsFor(machine).vault) : null,
-    );
-    return onOrg
-        ? onePageOf(
-            machine.hostCard!.name,
-            work: details,
-            machineProjects: machineProjectRows(
-              machine: machine,
-              machines: services.machines,
-              onProject: (project) =>
-                  openPageProject(machine, project, from: ShellPlace(Section.machine, machine: machine)),
-              projectCommands: (project) => pageProjectCommands(machine, project),
-              waits: (project) => waitWords(machine, project.name),
-            ),
-          )
-        : details;
+    return projectPage(machine, project, commands, highlight, from: from);
   }
 }

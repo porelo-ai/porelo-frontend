@@ -29,6 +29,7 @@ class ShellCommandPorts {
     required this.blockLogFiles,
     required this.blockLevelRefusals,
     required this.organizationFactsCommands,
+    required this.putProjectHere,
     required this.chooseTreePlace,
     required this.openTheLog,
     required this.tellTheBlocksLevel,
@@ -41,6 +42,7 @@ class ShellCommandPorts {
     required this.unlockFor,
     required this.takeDown,
     required this.giveUpHost,
+    required this.runSetupAgain,
     required this.openHostRun,
     required this.openTheTakeDownDialog,
     required this.actOn,
@@ -131,6 +133,9 @@ class ShellCommandPorts {
   /// The organization's facts' own commands.
   final List<Command> Function() organizationFactsCommands;
 
+  /// What puts a project on a machine, or null where this person puts none on it.
+  final Command? Function(Machine machine) putProjectHere;
+
   /// Goes to a place of the tree.
   final void Function(ShellPlace place, bool branch, {bool selectMachine}) chooseTreePlace;
 
@@ -166,6 +171,9 @@ class ShellCommandPorts {
 
   /// Gives a host up for good.
   final Future<void> Function(String host) giveUpHost;
+
+  /// Asks, then runs a ready host's setup again.
+  final Future<void> Function(Machine machine) runSetupAgain;
 
   /// Opens a host's setup run.
   final Future<void> Function(HostPreparation run) openHostRun;
@@ -347,8 +355,8 @@ class ShellCommandPorts {
   /// Asks the user work is run as.
   final Future<void> Function() askTheWorkUser;
 
-  /// Adds a user to watch.
-  final Future<void> Function() addAUser;
+  /// Adds a user to watch, on the machine whose page asks where one is named.
+  final Future<void> Function({Machine? on}) addAUser;
 
   /// Makes a machine's vault.
   final Future<void> Function({Machine? on}) makeTheVault;

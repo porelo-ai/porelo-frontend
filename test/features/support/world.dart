@@ -2251,16 +2251,33 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
     clears.add((project: project, dryRun: dryRun == true, force: force == true));
     final refused = clearRefusesUnforced && force != true;
     final status = dryRun == true || refused ? 'WOULD_REMOVE' : 'REMOVED';
+    final there = await tasks();
     final projects = <String>[
       for (final each in theProjectsItHas)
         if (project == null || each.name == project) each.name,
     ];
     final cleared = Cleared(
-      refused: refused && dryRun != true,
+      // A dry run refuses as the clearing would, and still lists what force takes.
+      refused: refused,
       items: <ClearedItem>[
         for (final name in projects) ...<ClearedItem>[
-          ClearedItem(kind: 'task', what: 'porelo-$name-shell', status: status),
-          ClearedItem(kind: 'follow', what: name, status: status),
+          if (refused && there.any((task) => task.project == name && (task.waiting > 0 || task.running)))
+            ClearedItem(
+              kind: 'project',
+              what: name,
+              status: 'NOT_REMOVED',
+              why: there.any((task) => task.project == name && task.waiting > 0)
+                  ? '1 push(es) reached the gate and nobody reviewed them. Nothing else has them: review or reject '
+                        'them, or say force.; nothing was removed - clear it with --force to remove that too'
+                  : '1 task(s) are still up. Stop them, or say force.; nothing was removed - clear it with --force to '
+                        'remove that too',
+            ),
+          ClearedItem(kind: 'MIRROR', what: '/srv/$name/.porelo/mirror', status: status),
+          if (theProjectsItHas.any((each) => each.name == name && each.prepared))
+            ClearedItem(kind: 'IMAGE', what: 'porelo/$name', status: status),
+          ClearedItem(kind: 'REGISTRY', what: '/home/alice/.config/porelo/projects/$name', status: status),
+          for (final task in there)
+            if (task.project == name) ClearedItem(kind: 'TASK', what: task.name, status: status),
         ],
         if (project == null)
           ClearedItem(

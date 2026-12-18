@@ -14,9 +14,6 @@ import './step/i_choose_the_command.dart';
 import './step/it_says.dart';
 import './step/the_credential_is_marked_not_protected.dart';
 import './step/the_credential_is_not_marked_not_protected.dart';
-import './step/i_open_the_menu.dart';
-import './step/the_menu_offers.dart';
-import './step/i_choose_the_menu_entry.dart';
 import './step/the_connections_of_the_machine_are_open.dart';
 import './step/i_add_a_connection_to.dart';
 import './step/going_on_is_not_offered_yet.dart';
@@ -97,17 +94,9 @@ void main() {
       await theCredentialIsMarkedNotProtected(tester, 'token-gitlab');
       await theCredentialIsNotMarkedNotProtected(tester, 'key-github');
     });
-    testWidgets('''the machine's menu opens its connections''', (tester) async {
+    testWidgets('''the command finder opens the connections of the machine''', (tester) async {
       await bddSetUp(tester);
-      await iOpenTheMenu(tester, 'What this machine can be told to do');
-      await theMenuOffers(tester, 'Connections — how this machine connects out');
-      await iChooseTheMenuEntry(tester, 'Connections — how this machine connects out');
-      await theConnectionsOfTheMachineAreOpen(tester);
-    });
-    testWidgets('''an entry of a submenu is chosen without looking for it first''', (tester) async {
-      await bddSetUp(tester);
-      await iOpenTheMenu(tester, 'What this machine can be told to do');
-      await iChooseTheMenuEntry(tester, 'Connections — how this machine connects out');
+      await iChooseTheCommand(tester, 'Connections — how this machine connects out');
       await theConnectionsOfTheMachineAreOpen(tester);
     });
     testWidgets('''what a credential is, is chosen and never read off its address''', (tester) async {

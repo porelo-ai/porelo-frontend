@@ -6,7 +6,7 @@ import 'i_open_the_command_finder.dart';
 import '../support/tiles.dart';
 import '../support/world.dart';
 
-/// Usage: I choose the command {'Refresh from the backend'}
+/// Usage: I choose the command {'Read this machine again'}
 Future<void> iChooseTheCommand(WidgetTester tester, String command) async {
   await iOpenTheCommandFinder(tester);
   // Typing first is how a finder is used, and it keeps the wanted entry on screen whatever the

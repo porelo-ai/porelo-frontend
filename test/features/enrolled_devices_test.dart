@@ -7,21 +7,22 @@ import 'package:flutter_test/flutter_test.dart';
 import './step/a_backend_with_work_on_it.dart';
 import './step/the_app_is_running.dart';
 import './step/i_go_to_the_work.dart';
-import './step/enrolling_is_offered_in_the_machines_menu.dart';
+import './step/enrolling_is_offered_in_the_vaults_menu.dart';
 import './step/the_title_bar_carries_no_enrolling.dart';
-import './step/the_stores_lock_says.dart';
+import './step/the_machines_page_says_of_its_vault.dart';
 import './step/i_enroll_this_device_as.dart';
 import './step/it_says.dart';
 import './step/i_close_the_answer.dart';
 import './step/i_show_the_vault.dart';
 import './step/this_device_keeps_the_key_the_machine_was_given.dart';
-import './step/enrolling_is_unavailable_in_the_machines_menu_because.dart';
+import './step/enrolling_is_unavailable_in_the_vaults_menu_because.dart';
 import './step/i_begin_enrolling_this_device.dart';
 import './step/the_key_this_device_keeps_is_nowhere_on_screen.dart';
 import './step/the_store_is_shut.dart';
 import './step/this_device_keeps_a_key_the_machine_no_longer_has_a_slot_for.dart';
+import './step/i_open_the_store_from_the_machines_page.dart';
+import './step/a_terminal_runs_on_the_machine.dart';
 import './step/the_machine_is_a_socket_somebody_else_forwards.dart';
-import './step/the_stores_lock_does_nothing.dart';
 import './step/i_shut_the_store.dart';
 import './step/i_begin_opening_the_store_with_this_device.dart';
 import './step/it_cannot_be_opened_until_a_length_is_chosen.dart';
@@ -33,7 +34,6 @@ import './step/i_revoke.dart';
 import './step/this_device_keeps_no_key_for_the_machine.dart';
 import './step/the_recovery_passphrase_cannot_be_revoked_from_here.dart';
 import './step/the_machine_cannot_enroll_devices_yet.dart';
-import './step/i_shut_the_store_from_the_machines_menu.dart';
 import './step/the_key_of_this_device_reached_the_machine_as_and_its_answer_did_not.dart';
 import './step/the_machine_holds_devices.dart';
 import './step/the_keystore_of_this_device_refuses_with.dart';
@@ -41,6 +41,7 @@ import './step/no_key_was_sent_to_the_machine.dart';
 import './step/the_machine_refuses_enrolling_with.dart';
 import './step/the_connection_goes_while_enrolling.dart';
 import './step/this_device_keeps_a_key_for_the_machine.dart';
+import './step/i_open_the_details_of.dart';
 import './step/the_machine_takes_away_the_slot_of.dart';
 import './step/i_begin_revoking.dart';
 import './step/it_does_not_say.dart';
@@ -54,13 +55,13 @@ void main() {
       await iGoToTheWork(tester);
     }
 
-    testWidgets('''a device that is not enrolled is offered enrolling in the machine's menu, not in the title''', (
+    testWidgets('''a device that is not enrolled is offered enrolling in the vault's menu, not in the title''', (
       tester,
     ) async {
       await bddSetUp(tester);
-      await enrollingIsOfferedInTheMachinesMenu(tester);
+      await enrollingIsOfferedInTheVaultsMenu(tester);
       await theTitleBarCarriesNoEnrolling(tester);
-      await theStoresLockSays(tester, 'The vault is open. Shut it.');
+      await theMachinesPageSaysOfItsVault(tester, 'Open');
     });
     testWidgets('''enrolling keeps a key here and the machine lists this device''', (tester) async {
       await bddSetUp(tester);
@@ -70,7 +71,7 @@ void main() {
       await iShowTheVault(tester);
       await itSays(tester, 'laptop — this device');
       await thisDeviceKeepsTheKeyTheMachineWasGiven(tester);
-      await enrollingIsUnavailableInTheMachinesMenuBecause(tester, 'enrolled already');
+      await enrollingIsUnavailableInTheVaultsMenuBecause(tester, 'enrolled already');
     });
     testWidgets('''before a device is enrolled, it says what its key is kept in''', (tester) async {
       await bddSetUp(tester);
@@ -88,19 +89,17 @@ void main() {
       await bddSetUp(tester);
       await theStoreIsShut(tester);
       await thisDeviceKeepsAKeyTheMachineNoLongerHasASlotFor(tester);
-      await theStoresLockSays(tester, 'Shut. Open it with its passphrase, in a terminal on the machine');
-      await enrollingIsUnavailableInTheMachinesMenuBecause(tester, 'the vault is shut');
+      await enrollingIsUnavailableInTheVaultsMenuBecause(tester, 'the vault is shut');
+      await iOpenTheStoreFromTheMachinesPage(tester);
+      await aTerminalRunsOnTheMachine(tester, 'porelo vault unlock');
     });
     testWidgets('''a shut store and a device that is not enrolled say where it is opened instead''', (tester) async {
       await bddSetUp(tester);
       await theStoreIsShut(tester);
       await theMachineIsASocketSomebodyElseForwards(tester);
-      await theStoresLockSays(
-        tester,
-        'The vault is shut, and this device is not enrolled. Unlock it at the machine with `porelo vault unlock`, then enroll this device.',
-      );
-      await theStoresLockDoesNothing(tester);
-      await enrollingIsUnavailableInTheMachinesMenuBecause(tester, 'the vault is shut');
+      await iOpenTheStoreFromTheMachinesPage(tester);
+      await itSays(tester, 'forwarded by somebody else, so nothing here reaches its porelo');
+      await enrollingIsUnavailableInTheVaultsMenuBecause(tester, 'the vault is shut');
     });
     testWidgets('''opening it asks how long, and chooses nothing for the person''', (tester) async {
       await bddSetUp(tester);
@@ -121,7 +120,7 @@ void main() {
       await theMachineWasAskedToOpenItForMinutes(tester, 60);
       await itSays(tester, 'The vault is open until');
       await iCloseTheAnswer(tester);
-      await theStoresLockSays(tester, 'The vault is open. Shut it.');
+      await theMachinesPageSaysOfItsVault(tester, 'Open');
     });
     testWidgets('''opening it until it is shut asks for no bound''', (tester) async {
       await bddSetUp(tester);
@@ -149,7 +148,7 @@ void main() {
       await iShowTheVault(tester);
       await iRevoke(tester, 'laptop');
       await thisDeviceKeepsNoKeyForTheMachine(tester);
-      await enrollingIsOfferedInTheMachinesMenu(tester);
+      await enrollingIsOfferedInTheVaultsMenu(tester);
     }, tags: ['linux']);
     testWidgets('''the recovery passphrase is listed and cannot be revoked from here''', (tester) async {
       await bddSetUp(tester);
@@ -157,24 +156,21 @@ void main() {
       await itSays(tester, 'The passphrase, used at the machine.');
       await theRecoveryPassphraseCannotBeRevokedFromHere(tester);
     });
-    testWidgets('''a machine whose Porelo predates devices has the lock, and says why not enrolling''', (tester) async {
+    testWidgets('''a machine whose Porelo predates devices says its vault, and why not enrolling''', (tester) async {
       await bddSetUp(tester);
       await theMachineCannotEnrollDevicesYet(tester);
-      await theStoresLockSays(tester, 'The vault is open. Shut it.');
-      await enrollingIsUnavailableInTheMachinesMenuBecause(tester, 'cannot enroll devices yet');
+      await theMachinesPageSaysOfItsVault(tester, 'Open');
+      await enrollingIsUnavailableInTheVaultsMenuBecause(tester, 'cannot enroll devices yet');
       await iShowTheVault(tester);
       await itSays(tester, 'that arrives with a later Porelo');
     });
-    testWidgets('''the machine's menu shuts the store too''', (tester) async {
+    testWidgets('''the vault of a forwarded socket is shut from its page''', (tester) async {
       await bddSetUp(tester);
       await theMachineIsASocketSomebodyElseForwards(tester);
-      await iShutTheStoreFromTheMachinesMenu(tester);
+      await iShutTheStore(tester);
       await itSays(tester, 'The vault is shut.');
       await iCloseTheAnswer(tester);
-      await theStoresLockSays(
-        tester,
-        'The vault is shut, and this device is not enrolled. Unlock it at the machine with `porelo vault unlock`, then enroll this device.',
-      );
+      await theMachinesPageSaysOfItsVault(tester, 'Shut');
     });
     testWidgets('''a key the machine already took is said as enrolled already, and makes no second slot''', (
       tester,
@@ -214,6 +210,7 @@ void main() {
       await iCloseTheAnswer(tester);
       await iShutTheStore(tester);
       await iCloseTheAnswer(tester);
+      await iOpenTheDetailsOf(tester, 'this machine');
       await theMachineTakesAwayTheSlotOf(tester, 'laptop');
       await iOpenTheStoreWithThisDevice(tester, 'for an hour');
       await itSays(tester, 'it was revoked, or never enrolled on this machine');

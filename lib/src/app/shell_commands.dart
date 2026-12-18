@@ -121,6 +121,7 @@ class ShellCommands {
         {
           Home.machineTitle,
           Home.machineMenu,
+          Home.machineVault,
           Home.projectMenu,
           Home.repositoryRow,
           Home.startTile,
@@ -131,6 +132,7 @@ class ShellCommands {
         command.id.startsWith('work.') ||
         command.id.startsWith('vault.') ||
         command.id.startsWith('machine.') ||
+        command.id.startsWith('fleet.') ||
         command.id.startsWith('agents.');
     if (scoped &&
         {Section.machine, Section.project}.contains(shell.section) &&
@@ -157,6 +159,7 @@ class ShellCommands {
     viewActions: [
       ..._viewActions(),
       ...ports.organizationFactsCommands(),
+      ?ports.putProjectHere(ports.machinePlaceOwner() ?? machines.current),
       myKeyCommand(open: () => ports.chooseTreePlace(const ShellPlace(Section.cards), false)),
       for (final (name, path) in ports.blockLogFiles())
         Command(
@@ -331,7 +334,7 @@ class ShellCommands {
       clearTheMachine: () => unawaited(ports.clearTheMachine(on: machine)),
       vault: vault,
       actOnTheVault: (act) => unawaited(ports.actOnTheVault(act, on: machine)),
-      addAUser: () => unawaited(ports.addAUser()),
+      addAUser: () => unawaited(ports.addAUser(on: machine)),
       unlockWithThePassphrase: unlockCommandFor(machine) != null ? () => unawaited(ports.unlockMachine(machine)) : null,
       makeTheVault: makeCommandFor(machine) != null ? () => unawaited(ports.makeTheVault(on: machine)) : null,
     );
@@ -382,7 +385,11 @@ class ShellCommands {
           run: () => unawaited(machine.disconnected ? machines.reconnect(machine) : machines.disconnect(machine)),
         ),
       if (machines.all.contains(machine) && machine.kind == 'host' && settings.hostUp(machine.hostProject) != null)
-        runHostSetupAgainCommand(project: machine.hostProject, hostRuns: hostRuns),
+        runHostSetupAgainCommand(
+          project: machine.hostProject,
+          hostRuns: hostRuns,
+          run: () => unawaited(ports.runSetupAgain(machine)),
+        ),
       if (run != null)
         hostProtocolCommand(
           project: run.project,

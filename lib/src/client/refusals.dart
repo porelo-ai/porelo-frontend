@@ -19,7 +19,7 @@ class FeatureNotSupported implements Exception {
   const FeatureNotSupported(this.method);
 
   @override
-  String toString() => 'this backend has no $method';
+  String toString() => 'this machine\'s Porelo has no $method';
 }
 
 /// The machine could not start a sign-in of [agent], and says why: [reason] (`NO_SUCH_AGENT`, `UNSUPPORTED`,

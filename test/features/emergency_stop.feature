@@ -17,7 +17,7 @@ Feature: Stopping everything on a machine, and naming what survives
     Scenario: it never stops anything on the first press
         When I ask to stop everything
         Then nothing has been stopped
-        And it says {'This would stop the 3 pieces of work that are running'}
+        And it says {'These three tasks on this machine stop at once:'}
         And it says {'your own unattended starts included, until you let it run on'}
 
     Scenario: leaving is the default, so a stray Return carries nothing
@@ -58,7 +58,7 @@ Feature: Stopping everything on a machine, and naming what survives
         When I ask to stop everything
         Then it does not claim everything will stop cleanly
 
-    Scenario: the stop for every machine is on the rail, and it asks first
+    Scenario: the stop for every machine is in the title bar, and it asks first
         When I ask to stop everything on every machine
         Then nothing has been stopped
         And it says {'Stop everything on every machine?'}

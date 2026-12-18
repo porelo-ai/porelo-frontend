@@ -263,7 +263,6 @@ class MachineWatch {
     await of.run(() async {
       switch (section) {
         case MachineSection.vault:
-        case MachineSection.managing:
           await of.vault.lookAt(fleet.backend, machine.name);
         case MachineSection.credentials:
           await of.connections.lookAt(fleet.backend, machine.name);
@@ -278,13 +277,14 @@ class MachineWatch {
           if (followsAgain && stillWatching(machine, of)) _followKeptRun(machine, of);
         case MachineSection.tasks:
         case MachineSection.projects:
+        case MachineSection.managing:
         case MachineSection.console:
           break;
       }
     });
     if (!stillWatching(machine, of)) return;
     final read = switch (section) {
-      MachineSection.vault || MachineSection.managing => of.vault.state != null && of.vault.problem == null,
+      MachineSection.vault => of.vault.state != null && of.vault.problem == null,
       MachineSection.credentials => of.connections.problem == null,
       MachineSection.agents => of.inventory.asked && of.inventory.problem == null && of.authentication.problem == null,
       MachineSection.health => of.readiness.health != null && of.readiness.problem == null,

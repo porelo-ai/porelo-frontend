@@ -104,8 +104,10 @@ Future<Machine?> askForAMachineWatchedBy(
   required MachineKind? only,
   required Future<Started> Function(Machine) starting,
   required void Function() thenConnections,
+  String server = '',
 }) => askForAMachine(
   only: only,
+  server: server,
   context,
   // As the side bar lists them: this machine is listed though nothing was saved for it.
   taken: listedMachines(services.machines).map((each) => each.name),

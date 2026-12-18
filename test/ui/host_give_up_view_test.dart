@@ -185,7 +185,7 @@ void main() {
   });
 
   // Harm: give-up is not where a server's other lasting actions are, or is offered where it cannot run.
-  test("the Server submenu offers giving the host up, in the danger colour, or says why not", () {
+  test("a server's commands offer giving the host up, in the danger colour, or says why not", () {
     final settings = Settings(MemorySettingsStore());
     addTearDown(settings.dispose);
     const machine = Machine(name: 'orchard', socketPath: '', kind: 'host', host: '203.0.113.7');

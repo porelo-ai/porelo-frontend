@@ -33,9 +33,9 @@ const Map<String, PageWords> pageWords = {
     (
       title: "What is a machine's page?",
       words:
-          'One machine: whether it answers, and what it holds at a glance. Where this window holds it, its '
-          'sections go further: Tasks, Projects, Vault, Credentials, Agents & providers, Health, Installation and Managing '
-          'this machine.',
+          'One machine: what waits for you there, whether it can run work and what to do about it, and what it holds at '
+          'a glance. Its sections go further: Tasks, Projects, Vault, Credentials, Agents & providers, Health and '
+          'Installation.',
     ),
   ],
   'machine-tasks': [
@@ -49,7 +49,9 @@ const Map<String, PageWords> pageWords = {
   'machine-projects': [
     (
       title: 'What is Projects?',
-      words: 'The projects on this machine. Open one to see its repositories and saved jobs, and to start work on it.',
+      words:
+          'The projects on this machine. Open one to see its repositories and saved jobs, and to start work on it. On a '
+          "machine of an organization, its Machine Admin also puts one of the organization's projects on it here.",
     ),
   ],
   'machine-vault': [
@@ -89,15 +91,6 @@ const Map<String, PageWords> pageWords = {
           'What this machine carries of Porelo: each feature as it stands, who holds it, and what installs or takes it '
           'out. The first one that needs it sets the machine up too. A change shows its steps, the time left and how it ended. A feature that stood there before Porelo stays. '
           'What could not be read is said so, never as absent.',
-    ),
-  ],
-  'machine-managing': [
-    (
-      title: 'What is Managing this machine?',
-      words:
-          'Its connection, vault, work and health at a glance, and what can be done with it: check it, read it '
-          'again, open or shut its vault, stop Porelo on it, stop everything on it, or clear it of what Porelo put '
-          'there.',
     ),
   ],
   'machine-console': [
@@ -196,7 +189,7 @@ const Map<String, PageWords> pageWords = {
 /// The name the Machine Admins page of a machine an organization's card names keeps its explanation under.
 const machineAdminsPageId = 'machine-admins';
 
-/// The words of Managing this machine where an organization's card names the machine: its Machine Admins.
+/// The words of the Machine Admins of a machine an organization's card names.
 const PageWords machineAdminsWords = [
   (
     title: 'What is Machine Admins?',

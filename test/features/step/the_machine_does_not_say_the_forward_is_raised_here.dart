@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/tiles.dart';
@@ -7,15 +6,5 @@ import '../support/tiles.dart';
 Future<void> theMachineDoesNotSayTheForwardIsRaisedHere(WidgetTester tester, String name) async {
   // Which kind a machine is decides what happens when it stops answering and when the window
   // closes, so its page says it rather than leaving it to be inferred.
-  await toTheMachinesPage(tester, name);
-  // A line that is not there says nothing either, which would pass this for the wrong reason.
-  expect(find.byKey(const Key('machine-kind')), findsOneWidget);
-  expect(
-    find.descendant(
-      of: find.byKey(const Key('machine-kind')),
-      matching: find.textContaining('forward raised here'),
-      matchRoot: true,
-    ),
-    findsNothing,
-  );
+  expect(await howItIsReached(tester, name), isNot(contains('forward raised here')));
 }

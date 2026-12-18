@@ -40,7 +40,6 @@ void main() {
             width: width < 600 ? width : 280,
             onGo: (_) {},
             onRefresh: () {},
-            onStopEverywhere: null,
           ),
         ),
       ),

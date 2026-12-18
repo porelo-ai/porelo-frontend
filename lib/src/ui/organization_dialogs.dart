@@ -539,6 +539,7 @@ class OrganizationPersonDialog extends StatefulWidget {
     this.nameHint,
     this.check,
     this.people,
+    this.person,
     this.base,
     this.changeFor,
     this.helper = 'Any person of the organization whose card is not revoked.',
@@ -592,6 +593,9 @@ class OrganizationPersonDialog extends StatefulWidget {
   /// Who can be chosen, where it is not every person whose card holds roles.
   final List<String>? people;
 
+  /// Who is chosen already when it opens, one of those who can be.
+  final String? person;
+
   /// The revision it is made against, where it is not the organization's as last read.
   final String? base;
 
@@ -604,7 +608,7 @@ class OrganizationPersonDialog extends StatefulWidget {
 
 class _OrganizationPersonDialogState extends State<OrganizationPersonDialog> {
   final _name = TextEditingController();
-  String? _person;
+  late String? _person = widget.person;
 
   @override
   void dispose() {
@@ -783,17 +787,22 @@ List<OrganizationHost> hostsAdministeredBy(OrganizationView view) => !view.holds
 /// Puts [project] on one of the machines this person administers, then follows that machine until it carries the
 /// project or says why not. A project just put on a machine waits for a token: once it was taken, the machine is
 /// asked to fetch at once. Asked again while a machine of this person's waits for the token for it, it follows that
-/// placing at once where nothing of the project is left to put on, and says so beside the choice otherwise.
+/// placing at once where nothing of the project is left to put on, and says so beside the choice otherwise. Asked for
+/// one [host], that machine is chosen already and no other is offered, followed or given a token.
 Future<void> putProjectOnAMachine(
   BuildContext context, {
   required Organization organization,
   required String project,
+  String? host,
   HostConnections? connections,
   GiveHostToken? onGiveToken,
 }) async {
   final view = organization.view;
   if (view == null) return;
-  final mine = hostsAdministeredBy(view);
+  final mine = [
+    for (final each in hostsAdministeredBy(view))
+      if (host == null || each.name == host) each,
+  ];
   final waiting = [
     for (final wait in projectWaits(view, connections, project))
       if (mine.any((host) => host.name == wait.host)) wait,
@@ -820,7 +829,8 @@ Future<void> putProjectOnAMachine(
     builder: (_) => OrganizationPersonDialog(
       organization,
       waitsForItsWrite: true,
-      people: [for (final host in hostsAdministeredBy(view)) host.name],
+      people: host == null ? [for (final host in mine) host.name] : [host],
+      person: host,
       helper: 'A repository is on one machine at a time.',
       title: 'Put $project on a machine',
       personLabel: 'Machine',

@@ -134,7 +134,7 @@ void main() {
     World.backend.sayHolds(HostHolds(holds: [_restart('r-1'), _emergency('e-1')]));
     await World.startApp(tester);
     await _page(tester);
-    await tester.tap(find.byKey(const Key('host-go-on')));
+    await World.tapInView(tester, 'host-go-on');
     await World.settle(tester);
     final stays = tester.widget<Text>(find.byKey(const Key('host-go-on-others'))).data!;
     expect(stays, contains('emergency stop'));

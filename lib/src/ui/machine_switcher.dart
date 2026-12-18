@@ -102,6 +102,7 @@ Future<Machine?> askForAMachine(
   MachineSetup? setup,
   String workUser = 'agent',
   MachineKind? only,
+  String server = '',
   Map<String, Object?>? draft,
   Future<void> Function(Map<String, Object?>? draft)? remember,
   OpenTerminal? openTerminal,
@@ -121,6 +122,7 @@ Future<Machine?> askForAMachine(
     setup: setup,
     workUser: workUser,
     only: only,
+    server: server,
     draft: draft,
     remember: remember,
     openTerminal: openTerminal,
@@ -142,6 +144,7 @@ class _AskForAMachine extends StatefulWidget {
     this.setup,
     this.workUser = 'agent',
     this.only,
+    this.server = '',
     this.draft,
     this.remember,
     this.openTerminal,
@@ -180,6 +183,9 @@ class _AskForAMachine extends StatefulWidget {
   /// The one kind this wizard is for, or null to let the person choose: the second wizard, which
   /// only adds a user, is this dialog with [MachineKind.newUser] and nothing else offered.
   final MachineKind? only;
+
+  /// The address a new user's setup starts with, as the machine whose page asked for it is reached; empty for none.
+  final String server;
 
   /// A setup a wizard started and did not finish, offered to be continued.
   final Map<String, Object?>? draft;
@@ -317,6 +323,7 @@ class _AskForAMachineState extends State<_AskForAMachine> {
       if (!same) {
         run?.removeListener(_runChanged);
         _run = _newRun();
+        if (_run!.host.isEmpty) _run!.host = widget.server;
       }
     }
     setState(() => _page = 1);

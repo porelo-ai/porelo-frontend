@@ -32,6 +32,7 @@ import './step/the_window_is_pixels_wide.dart';
 import './step/the_rail_is_shown.dart';
 import './step/i_open_the_machines.dart';
 import './step/i_pick_in_the_finder.dart';
+import './step/the_page_of_the_machine_is_open_with_marked.dart';
 import './step/the_menu_that_holds_is_open_with_it_marked.dart';
 import './step/the_title_is.dart';
 import './step/i_go_to_the_place.dart';
@@ -89,7 +90,7 @@ void main() {
     testWidgets('''one finder names actions belonging to a screen that is not open''', (tester) async {
       await bddSetUp(tester);
       await iOpenTheCommandFinder(tester);
-      await theCommandFinderNames(tester, 'Refresh from the backend');
+      await theCommandFinderNames(tester, 'Read this machine again');
       await theCommandFinderNames(tester, 'Open the selected work');
       await theCommandIsOfferedAsUnavailable(tester, 'Open the selected work');
     });
@@ -101,7 +102,7 @@ void main() {
     });
     testWidgets('''the status line says in words what the last action did''', (tester) async {
       await bddSetUp(tester);
-      await iChooseTheCommand(tester, 'Refresh from the backend');
+      await iChooseTheCommand(tester, 'Read this machine again');
       await theStatusLineMentions(tester, 'Refreshed');
     });
     testWidgets('''appearance is a choice and it survives a restart''', (tester) async {
@@ -121,8 +122,8 @@ void main() {
     testWidgets('''the finder goes to where an action lives and marks it there''', (tester) async {
       await bddSetUp(tester);
       await iOpenTheCommandFinder(tester);
-      await iPickInTheFinder(tester, 'Check whether this machine can run anything');
-      await theMenuThatHoldsIsOpenWithItMarked(tester, 'Check whether this machine can run anything');
+      await iPickInTheFinder(tester, 'Clear this machine of everything Porelo put there…');
+      await thePageOfTheMachineIsOpenWithMarked(tester, 'Clear…');
     });
     testWidgets('''the finder goes to an action in a submenu of a task's menu and marks it there''', (tester) async {
       await bddSetUp(tester);

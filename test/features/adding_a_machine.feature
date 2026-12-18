@@ -335,7 +335,7 @@ Feature: Adding a machine through a wizard that starts from what you have
     @linux
     Scenario: another user is added to a machine prepared before, and watched as a machine of its own
         When I cancel the dialog
-        And I choose the command {'Add another user that runs work…'}
+        And I choose the command {'Add a user…'}
         Then the wizard offers no kind to choose
         When I say it is called {'the build machine as other'}
         And I say the user that runs work is {'other'}

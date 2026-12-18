@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/e2e.dart';
@@ -35,16 +34,5 @@ Future<void> theInterfaceSaysWhatTheTestMachineNeedsToRunWork(WidgetTester teste
 }
 
 /// Asks through the command finder, as a person does.
-Future<void> askWhatTheMachineCanRun(WidgetTester tester) async {
-  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-  await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
-  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-  await pumpFor(tester);
-  await tester.enterText(find.byKey(const Key('command-query')), 'Check whether this machine can run');
-  await pumpFor(tester);
-  await tester.tap(find.widgetWithText(ListTile, 'Check whether this machine can run anything'));
-  await pumpFor(tester, const Duration(milliseconds: 800));
-  // The finder shows a machine's command in its menu; choosing it there is the person's act.
-  await tester.tap(find.byKey(const Key('highlighted')).first);
-  await pumpFor(tester);
-}
+Future<void> askWhatTheMachineCanRun(WidgetTester tester) =>
+    chooseInTheFinder(tester, 'Check whether this machine can run anything');

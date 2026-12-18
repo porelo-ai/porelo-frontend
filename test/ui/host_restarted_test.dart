@@ -165,7 +165,7 @@ void main() {
   });
 
   // Harm: a host that lost contact is shown as restarted or as released, from what it last said.
-  testWidgets('a host that does not answer shows no message and no Go on, and says it is not known', (tester) async {
+  testWidgets('a host that does not answer shows no message and no Go on, and says it does not answer', (tester) async {
     await World.startBackend(World.work);
     World.backend.sayHolds(_restart('r-1'));
     await World.startApp(tester);
@@ -176,7 +176,7 @@ void main() {
     await _page(tester);
     expect(_message, findsNothing);
     expect(find.byKey(const Key('host-go-on')), findsNothing);
-    expect(find.byKey(const Key('host-restart-not-known')), findsOneWidget);
+    expect(find.text('Not answering'), findsOneWidget);
     await _needs(tester);
     expect(_message, findsNothing);
     expect(find.byKey(const Key('host-go-on')), findsNothing);

@@ -8,9 +8,10 @@ import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/ui/machines_page.dart';
 
+import '../features/step/i_open_the_command_finder.dart';
+import '../features/step/the_command_is_unavailable_because.dart';
 import '../features/support/tiles.dart';
 import '../features/support/world.dart';
-import '../support/menu_entries.dart';
 
 /// A daemon that never answers, counting how often it was asked.
 class _Silent extends FakeBackend {
@@ -129,16 +130,9 @@ void main() {
     expect(tester.widget<Text>(find.byKey(const Key('status-line'))).data, startsWith('No project yet'));
     expect(find.byTooltip('No project yet'), findsWidgets);
     expect(find.byTooltip('Connecting'), findsNothing);
-    final refresh = find.byKey(const Key('fleet.refresh'));
-    expect(tester.widget<ButtonStyleButton>(refresh).onPressed, isNull);
-    expect(find.ancestor(of: refresh, matching: find.byTooltip(RegExp('^no project yet'))), findsOneWidget);
-    await World.tapInView(tester, 'machine-menu');
-    final reconnect = find.byKey(const ValueKey('fleet.reconnect'));
-    expect(menuEntryEnabled(tester, reconnect), isFalse);
-    expect(
-      find.descendant(of: reconnect, matching: find.textContaining('Unavailable: no project yet')),
-      findsOneWidget,
-    );
+    await iOpenTheCommandFinder(tester);
+    await theCommandIsUnavailableBecause(tester, 'Read this machine again', 'no project yet');
+    await theCommandIsUnavailableBecause(tester, 'Reconnect to this machine', 'no project yet');
   });
 
   // Harm: one server with no project keeps Work saying a machine is not answering.

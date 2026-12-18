@@ -26,7 +26,7 @@ import './step/i_open_it_here_with_its_passphrase.dart';
 import './step/a_terminal_runs_on_the_machine.dart';
 import './step/the_unlock_terminal_ends_and_is_put_away.dart';
 import './step/the_machine_is_asked_again_whether_the_store_is_open.dart';
-import './step/i_open_the_store_with_its_passphrase_from_the_lock.dart';
+import './step/i_open_the_store_from_the_machines_page.dart';
 import './step/the_machine_is_a_socket_somebody_else_forwards.dart';
 import './step/i_open_the_command_finder.dart';
 import './step/the_command_is_unavailable_because.dart';
@@ -34,7 +34,7 @@ import './step/the_machine_has_no_store_yet.dart';
 import './step/i_choose_the_command.dart';
 import './step/the_command_is_offered_as_unavailable.dart';
 import './step/it_does_not_say.dart';
-import './step/the_lock_does_not_show_an_open_store.dart';
+import './step/the_machines_page_says_of_its_vault.dart';
 import './step/i_make_it_here_with_a_passphrase.dart';
 import './step/the_store_holds_with_the_setting_as.dart';
 
@@ -111,15 +111,16 @@ void main() {
       await theUnlockTerminalEndsAndIsPutAway(tester);
       await theMachineIsAskedAgainWhetherTheStoreIsOpen(tester);
     });
-    testWidgets('''a shut store on a device that is not enrolled is opened from the lock by its passphrase''', (
-      tester,
-    ) async {
-      await bddSetUp(tester);
-      await theStoreIsShut(tester);
-      await theMachineIsReachedOverSshAs(tester, 'alice@vm');
-      await iOpenTheStoreWithItsPassphraseFromTheLock(tester);
-      await aTerminalRunsOnTheMachine(tester, 'ssh -t alice@vm porelo vault unlock');
-    });
+    testWidgets(
+      '''a shut store on a device that is not enrolled is opened from the machine's page by its passphrase''',
+      (tester) async {
+        await bddSetUp(tester);
+        await theStoreIsShut(tester);
+        await theMachineIsReachedOverSshAs(tester, 'alice@vm');
+        await iOpenTheStoreFromTheMachinesPage(tester);
+        await aTerminalRunsOnTheMachine(tester, 'ssh -t alice@vm porelo vault unlock');
+      },
+    );
     testWidgets('''a machine whose socket somebody else forwards is not offered a terminal to open it''', (
       tester,
     ) async {
@@ -140,16 +141,14 @@ void main() {
       await iOpenItHereWithItsPassphrase(tester);
       await aTerminalRunsOnTheMachine(tester, 'porelo vault unlock');
     });
-    testWidgets('''a machine with no store is offered to make one from the lock, in a terminal there''', (
-      tester,
-    ) async {
+    testWidgets('''a machine with no store is offered to make one on its page, in a terminal there''', (tester) async {
       await bddSetUp(tester);
       await theMachineIsReachedOverSshAs(tester, 'alice@vm');
       await theMachineHasNoStoreYet(tester);
-      await iOpenTheStoreWithItsPassphraseFromTheLock(tester);
+      await iOpenTheStoreFromTheMachinesPage(tester);
       await aTerminalRunsOnTheMachine(tester, 'ssh -t alice@vm porelo vault init');
     });
-    testWidgets('''a machine with no store makes it from the machine's menu, in a terminal there''', (tester) async {
+    testWidgets('''a machine with no store makes it from the finder, in a terminal there''', (tester) async {
       await bddSetUp(tester);
       await theMachineIsReachedOverSshAs(tester, 'alice@vm');
       await theMachineHasNoStoreYet(tester);
@@ -167,7 +166,7 @@ void main() {
       await iShowTheVault(tester);
       await itSays(tester, 'There is no vault yet');
       await itDoesNotSay(tester, 'It is open and holds nothing');
-      await theLockDoesNotShowAnOpenStore(tester);
+      await theMachinesPageSaysOfItsVault(tester, 'None');
     });
     testWidgets('''the store's own view makes one where there is none, and asks the machine afterwards''', (
       tester,

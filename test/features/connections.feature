@@ -19,17 +19,8 @@ Feature: How a machine connects out, and giving it a credential
         And the credential {'token-gitlab'} is marked not protected
         And the credential {'key-github'} is not marked not protected
 
-    # Where somebody looks for them without the finder: the machine's own menu, under the word itself.
-    Scenario: the machine's menu opens its connections
-        When I open the menu {'What this machine can be told to do'}
-        Then the menu offers {'Connections — how this machine connects out'}
-        When I choose the menu entry {'Connections — how this machine connects out'}
-        Then the connections of the machine are open
-
-    # Named straight away, as a person who knows where it is would reach it through its submenu.
-    Scenario: an entry of a submenu is chosen without looking for it first
-        When I open the menu {'What this machine can be told to do'}
-        And I choose the menu entry {'Connections — how this machine connects out'}
+    Scenario: the command finder opens the connections of the machine
+        When I choose the command {'Connections — how this machine connects out'}
         Then the connections of the machine are open
 
     # https may be a token or a login and password, so the address cannot decide it. Only the kinds the

@@ -1,21 +1,25 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:porelo_frontend/client.dart' show defaultProject;
+import 'package:porelo_frontend/client.dart' show Task, defaultProject;
 import 'package:porelo_host/porelo_host.dart' show checkedEd25519, isUsableHostAddress;
 
 import '../app/commands.dart';
+import '../app/fleet_model.dart' show FleetModel;
 import '../app/host_progress.dart';
 import '../app/host_page_token.dart';
 import '../app/host_runs.dart' show HostPreparation;
 import '../app/key_recovery.dart' show BackupScope;
+import '../app/machine_page.dart';
 import '../app/organization_source.dart';
 import '../app/settings.dart';
+import '../app/shell_model.dart' show MachineSection;
 import '../app/tunnel.dart' show Tunnel;
 import 'asking_button.dart';
 import 'command_menu.dart';
 import 'filtered_list_section.dart';
 import 'key_recovery_dialog.dart';
+import 'machine_page.dart';
 import 'machines_page.dart' show HostPreparationMark, hostPreparationWords;
 import 'organization_dialogs.dart';
 import 'organization_token_words.dart';
@@ -304,24 +308,66 @@ class LastConnectAttempt extends StatelessWidget {
     if (attempt == null) return const SizedBox.shrink();
     return TextButton(
       key: ValueKey('organization.attempt/$host'),
-      onPressed: () => unawaited(
-        showDialog<void>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text('The last Connect to $host'),
-            content: SingleChildScrollView(
-              child: SelectableText(
-                key: const Key('organization-attempt-lines'),
-                ['Began ${TimeOfDay.fromDateTime(attempt.at).format(context)}.', ...attempt.lines].join('\n'),
-              ),
-            ),
-            actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Close'))],
-          ),
-        ),
-      ),
+      onPressed: () => showLastAttempt(context, host: host, attempt: attempt),
       child: const Text('Show the last attempt'),
     );
   }
+}
+
+/// Shows what the last *Connect* to [host] said, line by line.
+void showLastAttempt(BuildContext context, {required String host, required ConnectAttempt attempt}) => unawaited(
+  showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('The last Connect to $host'),
+      content: SingleChildScrollView(
+        child: SelectableText(
+          key: const Key('organization-attempt-lines'),
+          ['Began ${TimeOfDay.fromDateTime(attempt.at).format(context)}.', ...attempt.lines].join('\n'),
+        ),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Close'))],
+    ),
+  ),
+);
+
+/// What the window that watches a machine adds to its organization's page of it.
+class WatchedMachine {
+  /// Constructor taking the machine's own page, its model and what leads away from it.
+  const WatchedMachine({
+    required this.page,
+    required this.fleet,
+    required this.projects,
+    required this.busy,
+    required this.onOpen,
+    required this.onOpenTask,
+    this.highlight,
+    this.onShown,
+  });
+
+  /// The machine's page as the window alone knows it.
+  final MachinePageModel page;
+
+  /// The machine's model, or null while it is not watched.
+  final FleetModel? fleet;
+
+  /// The projects the machine itself lists, by name.
+  final Set<String> projects;
+
+  /// Whether the machine is being asked right now.
+  final bool busy;
+
+  /// Opens one of the machine's sections.
+  final void Function(MachineSection section) onOpen;
+
+  /// Opens one of its tasks.
+  final void Function(Task task) onOpenTask;
+
+  /// The command the finder went to.
+  final String? highlight;
+
+  /// Told once the finder's command is on screen.
+  final VoidCallback? onShown;
 }
 
 /// One host: how it is reached, the projects it carries and its host admins, changed by its host admins alone, and the
@@ -338,14 +384,11 @@ class OrganizationHostPage extends StatefulWidget {
     this.onGiveToken,
     this.onStartWork,
     this.keys,
-    this.work,
-    this.machineProjects,
+    this.watched,
     this.onPrepare,
     this.preparing,
-    this.onProtocol,
+    this.preparationCommands,
     this.onlyAdmins = false,
-    this.version,
-    this.lastAnswered,
     this.settings,
     this.explanationId,
     this.explanation = const [],
@@ -366,20 +409,14 @@ class OrganizationHostPage extends StatefulWidget {
   /// own page again.
   final bool onlyAdmins;
 
-  /// The Porelo version the machine's daemon last said, null where it has not answered.
-  final String? version;
-
-  /// When the machine's daemon last answered this window, null where it has not.
-  final DateTime? lastAnswered;
-
   /// *Set up this machine…*, absent where this computer offers none.
   final void Function(String host)? onPrepare;
 
   /// The preparation running for a machine on this computer; null where none runs.
   final HostPreparation? Function(String host)? preparing;
 
-  /// Opens a running preparation's protocol.
-  final void Function(HostPreparation run)? onProtocol;
+  /// What can be done with a preparation.
+  final List<Command> Function(HostPreparation run)? preparationCommands;
 
   /// The organization.
   final Organization organization;
@@ -393,12 +430,9 @@ class OrganizationHostPage extends StatefulWidget {
   /// Gives the host admin's central token to the host; answers the words to show beside the button, if any.
   final GiveHostToken? onGiveToken;
 
-  /// What this computer does there: its work, daemon and vault, where the person's list holds the machine.
-  final Widget? work;
-
-  /// The projects the machine itself last listed, each with its row, where the person's list holds the machine:
-  /// they join the organization's in the page's one list of projects.
-  final List<({String name, Widget row})>? machineProjects;
+  /// The machine as this window watches it, null where it is on nobody's list here: its projects and Machine Admins have
+  /// no page of their own then, and stand on this one.
+  final WatchedMachine? watched;
 
   /// Starts work on the machine, absent where this computer cannot.
   final Future<String?> Function(String host, String? project)? onStartWork;
@@ -744,6 +778,7 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
       final isAdmin = view != null && host != null && view.holdsRoles && host.admins.contains(view.me);
       _tickWhile(isAdmin && (_progress?.projects.any((each) => _taking(each) != null) ?? false) && !widget.onlyAdmins);
       final path = widget.path.isEmpty ? <LeafPathStep>[(label: 'My machines', go: widget.onBack)] : widget.path;
+      if (!widget.onlyAdmins) return _page(view, host, isAdmin, path);
       final problems = [
         if (widget.organization.problem case final problem?) _Problem(problem),
         if (_refusal case final refusal?) _Problem(refusal),
@@ -754,96 +789,346 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
       final explained = id == null || settings == null || widget.explanation.isEmpty
           ? null
           : PageExplanation(id: id, settings: settings, parts: widget.explanation);
-      if (widget.onlyAdmins) {
-        return ListView(
-          key: ValueKey('organization-host-admins ${widget.host}'),
-          padding: const EdgeInsets.all(Space.normal),
-          children: [
-            OrganizationChangeMark(widget.organization),
-            if (view == null || host == null) ...[
-              PageHead(
-                title: 'Machine Admins',
-                titleInAppBar: false,
-                path: path,
-                subtitle: 'not read',
-                id: id,
-                settings: settings,
-              ),
-              ?explained,
-              ...problems,
-            ] else if (id == null || settings == null)
-              _admins(view, host, isAdmin, path: path, beforeRows: problems)
-            else
-              // The list is the page: its head draws the page's i and its words.
-              PageExplanationScope(
-                title: 'Machine Admins',
-                id: id,
-                settings: settings,
-                parts: widget.explanation,
-                child: _admins(view, host, isAdmin, path: path, beforeRows: problems),
-              ),
-          ],
-        );
-      }
       return ListView(
-        key: ValueKey('organization-host ${widget.host}'),
+        key: ValueKey('organization-host-admins ${widget.host}'),
         padding: const EdgeInsets.all(Space.normal),
         children: [
           OrganizationChangeMark(widget.organization),
-          PageHead(
-            title: widget.host,
-            titleInAppBar: false,
-            path: path,
-            pathKeys: const {'My machines': Key('organization-host-back'), 'Machines': Key('organization-host-back')},
-            titleChip: _stateChip(host),
-            subtitle: _headWords(),
-            id: id,
-            settings: settings,
-          ),
-          ?explained,
-          ...problems,
-          if (view != null && host != null) ...[
-            _connection(view, host),
-            if (isAdmin) ..._howItStands(view, host),
-            // Said to whoever reads the page here, Machine Admin or not: it is this computer's own run.
-            if (widget.preparing?.call(host.name) case final run?)
-              Text('This computer prepares it: ${_preparingWords(run)}', key: const ValueKey('organization.preparing')),
-            ?widget.work,
-            // One list of the machine's projects, then its managing as a section of its own, never between two lists.
-            const SizedBox(height: Space.normal),
+          if (view == null || host == null) ...[
+            PageHead(
+              title: 'Machine Admins',
+              titleInAppBar: false,
+              path: path,
+              subtitle: 'not read',
+              id: id,
+              settings: settings,
+            ),
+            ?explained,
+            ...problems,
+          ] else if (id == null || settings == null)
+            _admins(view, host, isAdmin, path: path, beforeRows: problems)
+          else
+            // The list is the page: its head draws the page's i and its words.
+            PageExplanationScope(
+              title: 'Machine Admins',
+              id: id,
+              settings: settings,
+              parts: widget.explanation,
+              child: _admins(view, host, isAdmin, path: path, beforeRows: problems),
+            ),
+        ],
+      );
+    },
+  );
+
+  /// The machine's page: what its organization and this person's connection say joined to what this window reads of it.
+  Widget _page(OrganizationView? view, OrganizationHost? host, bool isAdmin, List<LeafPathStep> path) {
+    final watched = widget.watched;
+    final run = widget.preparing?.call(widget.host);
+    final commands = run == null ? null : widget.preparationCommands?.call(run);
+    final page = run != null && commands != null
+        ? preparationPage(run, commands: commands, organization: view?.name, address: run.record.givenAddress)
+        : (watched?.page ?? _unwatched(view, host)).withOrganization(
+            signal: _signal(view, host, isAdmin),
+            first: [if (host != null) _readNowCommand(host)],
+            connection: host == null ? null : _connectionCommand(view!, host),
+            last: host == null ? const [] : _moreCommands(host, isAdmin),
+            details: host == null || view == null ? const [] : _details(view, host),
+          );
+    final connections = widget.connections;
+    final ready =
+        host != null &&
+        (connections?.connected(host.name) ?? false) &&
+        connections!.up(host.name) &&
+        !_waitsForItsToken(host.name);
+    return MachinePage(
+      page: page,
+      path: path,
+      settings: widget.settings,
+      fleet: watched?.fleet,
+      onOpen: watched?.onOpen ?? (_) {},
+      onOpenTask: watched?.onOpenTask,
+      highlight: watched?.highlight,
+      onShown: watched?.onShown,
+      busy: _acting || (watched?.busy ?? false),
+      waiting: run != null ? const [] : _waits(view, host, isAdmin),
+      answer: _answerLine(),
+      startWork: !ready || widget.onStartWork == null
+          ? null
+          : ({required filled}) => AskingButton(
+              key: const ValueKey('asking startWork'),
+              buttonKey: ValueKey('organization.startWork/${host.name}'),
+              answerKey: const ValueKey('organization.startWhy'),
+              filled: filled,
+              waiting: 'Starting work on ${host.name}, which can take a minute while it takes the project…',
+              first: () => _chooseWhereToStart(_readyProjects(view!, host).mine),
+              onAsk: _acting ? null : () => _startWork(host.name),
+              label: const Text('Start work…'),
+            ),
+      beneath: [
+        OrganizationChangeMark(widget.organization),
+        if (view != null && host != null)
+          if (watched == null) ...[
             _projects(view, host, isAdmin),
             if (!isAdmin)
               const Text(
                 "Where a project comes from the organization, that is the organization's word; only a connected "
                 'Machine Admin can read what the machine still carries.',
               ),
-            const SizedBox(height: Space.normal),
-            if (isAdmin) Text('Managing this machine', style: Theme.of(context).textTheme.titleMedium),
-            _reachRow(view, host, isAdmin),
             _admins(view, host, isAdmin),
-          ],
-        ],
-      );
+          ] else
+            ?_onItsWay(view, host, isAdmin, watched.projects),
+      ],
+    );
+  }
+
+  /// What a page says of a machine nothing here watches: its name and whose host it is, and nothing read of it.
+  MachinePageModel _unwatched(OrganizationView? view, OrganizationHost? host) => MachinePageModel(
+    name: widget.host,
+    kind: view == null ? 'A host of your organization' : 'Host of ${view.name}',
+    signal: MachineSignal(
+      MachineStanding.connected,
+      title: 'Connected',
+      words: host == null || view == null ? 'It was not read yet.' : _connectedWords(view, host),
+      action: _checkAgain,
+    ),
+    details: const [(label: 'Reached by', value: 'ssh', at: null, code: false)],
+  );
+
+  Command get _checkAgain => Command(
+    id: 'signal.check',
+    label: 'Check again',
+    group: 'Organization',
+    run: () {
+      unawaited(widget.organization.refresh());
+      final connections = widget.connections;
+      if (_isAdminHere && connections != null && connections.connected(widget.host)) {
+        unawaited(_read(() => connections.ask(widget.host)));
+      }
     },
   );
 
-  /// The machine's state beside its name, said of this computer's connection to it.
-  Widget _stateChip(OrganizationHost? host) {
+  /// What stands between this person and work on the machine, as their connection to it says; null where nothing does,
+  /// and what the window reads of the machine is the word.
+  MachineSignal? _signal(OrganizationView? view, OrganizationHost? host, bool isAdmin) {
+    if (view == null || host == null) {
+      return MachineSignal(
+        MachineStanding.notRead,
+        title: view == null ? 'Not read yet' : 'Not a machine of ${view.name}',
+        words: view == null
+            ? 'The organization was not read, so nothing is known of it here.'
+            : '${view.name} has no machine ${widget.host}.',
+        action: _checkAgain,
+      );
+    }
+    final name = host.name;
     final connections = widget.connections;
-    if (host == null || connections == null) return const StateChip('not read');
-    final waits = _waitsForItsToken(host.name);
-    if (!connections.connected(host.name) && !waits) return const StateChip('Not connected');
-    if (waits) return const StateChip('Waiting for its token', toneWords: 'waiting');
-    if (!connections.up(host.name)) return const StateChip('Connection down', toneWords: 'not connected');
-    return const StateChip('Connected');
+    if (host.hasNoReach && !(connections?.connected(name) ?? false)) {
+      return MachineSignal(
+        MachineStanding.notSetUp,
+        title: 'Not set up yet',
+        words: isAdmin
+            ? '$name is on the list of ${view.name}, and nothing was set up there.'
+            : 'Its Machine Admin has not entered its address yet: ${host.admins.join(', ')}.',
+        action: !isAdmin
+            ? _checkAgain
+            : widget.onPrepare == null
+            ? _addressCommand(host)
+            : _prepareCommand(host),
+        filled: isAdmin,
+      );
+    }
+    if (connections == null) return widget.watched == null ? _notConnected(view, host, null) : null;
+    final connected = connections.connected(name);
+    if (connected && connections.up(name) && !_waitsForItsToken(name)) return null;
+    return _notConnected(view, host, connections);
   }
 
-  /// Its Porelo and when it last answered, either of them said as not read where it is not known.
-  String _headWords() {
-    final answers = [?widget.lastAnswered, ?_answeredAt]..sort();
-    final last = answers.lastOrNull;
-    return 'Porelo ${widget.version ?? 'not read'} · last answered '
-        '${last == null ? 'not read' : TimeOfDay.fromDateTime(last.toLocal()).format(context)}';
+  MachineSignal _notConnected(OrganizationView view, OrganizationHost host, HostConnections? connections) {
+    final name = host.name;
+    final connected = connections?.connected(name) ?? false;
+    final waits = _waitsForItsToken(name);
+    final down = connected && !(connections?.up(name) ?? false) && !waits;
+    final connect = !connected || down ? _connect(view, host) : null;
+    return MachineSignal(
+      MachineStanding.notConnected,
+      title: waits
+          ? 'Waits for your token'
+          : down
+          ? 'Connection down'
+          : 'Not connected',
+      words: down
+          ? 'The connection to $name is down. Connect brings it back.'
+          : connected || waits
+          ? '$name makes your account once it has read the organization, up to five minutes after your project is on '
+                'it, and only once its admin has given it the token.'
+          : _whyNotConnect(host, connections) ??
+                'This computer has no connection to $name yet. You need one to work there; it is set up once, whatever '
+                    'number of projects the machine carries.',
+      action: connect ?? _checkAgain,
+      // Giving the token is what moves it on then, and stands above.
+      filled: connect != null && !waits,
+    );
+  }
+
+  Command _menuCommand({
+    required String id,
+    required String label,
+    String? detail,
+    String? unavailable,
+    required VoidCallback run,
+  }) => Command(
+    id: id,
+    label: label,
+    detail: detail,
+    group: 'Organization',
+    home: Home.machineMenu,
+    unavailable: unavailable,
+    run: run,
+  );
+
+  /// *Connect*, where this person has an account there to connect to; null otherwise.
+  Command? _connect(OrganizationView view, OrganizationHost host) =>
+      !view.myHosts.contains(host) || _whyNotConnect(host, widget.connections) != null
+      ? null
+      : _menuCommand(
+          id: 'organization.connect/${host.name}',
+          label: 'Connect',
+          detail: 'This window watches it again',
+          run: () => _ask(
+            'organization.connectWhy',
+            'Connecting to ${host.name}…',
+            () => _act(() => widget.connections!.connect(host.name), byAButton: true),
+          ),
+        );
+
+  Command? _connectionCommand(OrganizationView view, OrganizationHost host) {
+    final connections = widget.connections;
+    if (connections == null) return null;
+    // Not connected, Connect is what the signal offers, once.
+    if (!connections.connected(host.name)) return null;
+    return _menuCommand(
+      id: 'organization.disconnect/${host.name}',
+      label: 'Disconnect',
+      detail: 'This window stops watching it; its work goes on',
+      run: () => _ask(
+        'organization.connectWhy',
+        'Disconnecting from ${host.name}…',
+        () => _act(() => connections.disconnect(host.name), byAButton: true),
+      ),
+    );
+  }
+
+  Command _readNowCommand(OrganizationHost host) => _menuCommand(
+    id: 'organization.readNow/${host.name}',
+    label: 'Read the organization now',
+    detail: 'Takes over changes of ${widget.organization.view?.name ?? 'the organization'} at once',
+    unavailable: !(widget.connections?.connected(host.name) ?? false)
+        ? 'it is not connected'
+        : readOrganizationNowCommand(host: host.name, connections: widget.connections).unavailable,
+    run: () => _ask(
+      'organization.readNowWhy',
+      '${host.name} reads the organization, which can take some minutes…',
+      () => _readNow(host.name),
+    ),
+  );
+
+  Command _prepareCommand(OrganizationHost host) => _menuCommand(
+    id: 'organization.prepareHost',
+    label: 'Set up this machine…',
+    detail: 'Puts Porelo on it from this window',
+    run: () => widget.onPrepare!(host.name),
+  );
+
+  Command _addressCommand(OrganizationHost host) => _menuCommand(
+    id: 'organization.changeHost',
+    label: host.hasNoReach ? 'Enter address and key…' : 'Change address and key…',
+    detail: 'How everyone in the organization reaches it',
+    run: () => _show(HostAddressDialog(widget.organization, host)),
+  );
+
+  List<Command> _moreCommands(OrganizationHost host, bool isAdmin) {
+    final connections = widget.connections;
+    final connected = connections?.connected(host.name) ?? false;
+    final attempt = connected && connections!.up(host.name) ? null : connections?.lastAttempt(host.name);
+    return [
+      if (isAdmin && connected)
+        _menuCommand(
+          id: 'organization.refreshHost',
+          label: 'Fetch now',
+          detail: 'Fetches and applies the organization, and says what came of it',
+          run: () => _ask(
+            'organization.refreshWhy',
+            '${host.name} fetches and applies the organization…',
+            () => _fetchNow(host),
+          ),
+        ),
+      if (isAdmin) ...[if (host.hasNoReach && widget.onPrepare != null) _prepareCommand(host), _addressCommand(host)],
+      if (attempt != null)
+        _menuCommand(
+          id: 'organization.attempt/${host.name}',
+          label: 'Show the last attempt',
+          detail: 'What the last Connect said',
+          run: () => showLastAttempt(context, host: host.name, attempt: attempt),
+        ),
+    ];
+  }
+
+  Future<String?> _fetchNow(OrganizationHost host) async {
+    // Said of this fetch's own answer, not of whatever the page last read.
+    HostProgress? fetched;
+    final refusal = await _read(() async => fetched = await widget.connections!.refresh(host.name), byAButton: true);
+    return refusal ?? _fetchedWords(host.name, fetched);
+  }
+
+  List<MachineDetail> _details(OrganizationView view, OrganizationHost host) => [
+    (label: 'Organization', value: view.name, at: null, code: false),
+    (label: 'On its card', value: _reach(host), at: null, code: true),
+    (label: 'SSH host key', value: host.hostKey ?? 'not entered yet', at: null, code: true),
+    if (widget.connections?.up(host.name) ?? false)
+      (label: 'Your account', value: _connectedWords(view, host), at: null, code: false),
+  ];
+
+  /// What an action from the menu waits for, or what came of it, where the person looks next.
+  ({String key, String words, bool waiting})? _answer;
+
+  /// Asks the machine something from the menu, one thing at a time, and says what it waits for and what came of it.
+  void _ask(String key, String waiting, Future<String?> Function() ask) {
+    if (_acting) return;
+    setState(() => _answer = (key: key, words: waiting, waiting: true));
+    unawaited(() async {
+      String? words;
+      try {
+        words = await ask();
+      } finally {
+        if (mounted) setState(() => _answer = words == null ? null : (key: key, words: words, waiting: false));
+      }
+    }());
+  }
+
+  Widget? _answerLine() {
+    final answer = _answer;
+    if (answer == null) return null;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.small),
+      child: Row(
+        children: [
+          if (answer.waiting) ...[
+            const SizedBox.square(
+              dimension: Sizes.mark,
+              child: CircularProgressIndicator(strokeWidth: Sizes.spinnerStroke),
+            ),
+            const SizedBox(width: Space.small),
+          ],
+          Expanded(
+            child: Semantics(
+              liveRegion: true,
+              child: Text(answer.words, key: answer.waiting ? null : ValueKey(answer.key)),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   /// Whether the last word this window has of [host] is that it waits for its first token: the page's own read, the
@@ -872,128 +1157,179 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
         '${connected ? 'This page has not read it since.' : 'This window is not connected to it now; giving the token connects first.'}';
   }
 
-  /// What only a host admin can read: whether the host waits for their token, and who is locked out and until when.
-  List<Widget> _howItStands(OrganizationView view, OrganizationHost host) {
-    final connected = widget.connections?.connected(host.name) ?? false;
-    final progress = _progress;
-    final waits = _waitsForItsToken(host.name);
-    if (!connected && !waits) {
-      return const [
-        Text("Connect to this machine to read how far it has come; the list here is the organization's word."),
-      ];
-    }
+  /// What waits for the person at this machine beside its work: the token it asks for, and what was refused or broke.
+  List<Widget> _waits(OrganizationView? view, OrganizationHost? host, bool isAdmin) {
+    final problem = widget.organization.problem;
     return [
-      if (_acting) const Text('Waiting for the machine…'),
-      if (waits || (connected && _wantsToken)) ...[
-        if (waits) Text(organizationTokenWords(view, host.name)),
-        // Said of a word this page did not just read: when it was heard, and how the token reaches the machine.
-        if (waits && (!connected || !(progress?.waitsForToken ?? false)))
-          Text(
-            key: const ValueKey('organization.tokenWaitHeard'),
-            _waitHeardWords(host.name, organizationForgeName(view)),
-          ),
-        if (connected)
-          for (final project in progress?.projects ?? const <HostProjectProgress>[])
-            if (_asks(project)) ...[
-              Text(organizationTokenWords(view, host.name, project: project.project)),
-              // Said once as it comes, to a screen reader too: the token given was not enough.
-              if (widget.connections?.handedOn(host.name, project.project)?.notHelped case final why?)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    why,
-                    key: ValueKey('organization.notHelped/${project.project}'),
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
-                  ),
-                ),
-            ],
-        Align(
-          alignment: Alignment.centerLeft,
-          child: AskingButton(
-            buttonKey: const ValueKey('organization.giveToken'),
-            answerKey: const ValueKey('organization.tokenWhy'),
-            filled: true,
-            waiting: 'Giving ${host.name} your token, then asking how it stands…',
-            onAsk: _acting || widget.onGiveToken == null ? null : _giveToken,
-            label: Text('Give it my ${organizationForgeName(view)} token…'),
+      if (problem != null)
+        WaitingCard(
+          key: const ValueKey('organization.problem'),
+          title: 'The organization could not be read',
+          words: problem,
+          action: OutlinedButton(
+            key: const ValueKey('organization.readAgain'),
+            onPressed: () => unawaited(widget.organization.refresh()),
+            child: const Text('Read it again'),
           ),
         ),
-      ],
-      if (connected) ...[
-        if (progress?.refused case final refused?)
-          Text(
-            key: const ValueKey('organization.refused'),
-            'The machine refused its last fetch and stays on what it took before: $refused. '
-            'That can be a removal or a commit nobody allowed: look at which, it does not say.',
-          ),
-        for (final person in progress?.locked ?? const <HostLockedPerson>[])
-          Text(
-            key: ValueKey('organization.locked/${person.login}'),
-            '${person.login}: locked, account deleted on ${person.purgeOn}',
-          ),
+      if (_refusal case final refusal?)
+        WaitingCard(
+          key: const ValueKey('organization.refusal'),
+          title: '${widget.host} did not do what was asked',
+          words: refusal,
+        ),
+      if (view != null && host != null) ...[
+        if (isAdmin) ..._adminWaits(view, host),
+        if (_forgeAnswers == false) _deadForge(host),
       ],
     ];
   }
 
-  Widget _reachRow(OrganizationView view, OrganizationHost host, bool isAdmin) => Wrap(
-    crossAxisAlignment: WrapCrossAlignment.center,
-    spacing: Space.normal,
-    runSpacing: Space.small,
-    children: [
-      Text('Organization ${view.name} · ${_reach(host)} · SSH host key ${host.hostKey ?? 'not entered yet'}'),
-      if (isAdmin) ...[
-        if (widget.preparing?.call(host.name) case final run?) ...[
-          if (widget.onProtocol case final open?)
-            FilledButton(
-              key: const ValueKey('organization.hostProtocol'),
-              onPressed: () => open(run),
-              child: const Text('Open the protocol'),
+  /// What only a Machine Admin reads of the machine, and can do something about.
+  List<Widget> _adminWaits(OrganizationView view, OrganizationHost host) {
+    final name = host.name;
+    final connected = widget.connections?.connected(name) ?? false;
+    final progress = _progress;
+    final waits = _waitsForItsToken(name);
+    final said = progress?.projects ?? const <HostProjectProgress>[];
+    final asking = connected
+        ? [
+            for (final each in said)
+              if (_asks(each)) each,
+          ]
+        : const <HostProjectProgress>[];
+    final forge = organizationForgeName(view);
+    final named = [for (final each in asking) each.project];
+    final scheme = Theme.of(context).colorScheme;
+    return [
+      if (waits || (connected && _wantsToken))
+        WaitingCard(
+          key: const ValueKey('organization.needsToken'),
+          title: '$name needs your $forge token',
+          words: waits
+              ? 'Without it, it cannot read ${view.name}, so it makes no account and takes no project.'
+              : 'Without it, the ${named.length == 1 ? 'project' : 'projects'} ${_listed(named)} '
+                    '${named.length == 1 ? 'gets' : 'get'} no new repositories.',
+          more: [
+            // Said of a word this page did not just read: when it was heard, and how the token reaches the machine.
+            if (waits && (!connected || !(progress?.waitsForToken ?? false)))
+              Text(key: const ValueKey('organization.tokenWaitHeard'), _waitHeardWords(name, forge)),
+            for (final each in asking)
+              // Said once as it comes, to a screen reader too: the token given was not enough.
+              if (widget.connections?.handedOn(name, each.project)?.notHelped case final why?)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    why,
+                    key: ValueKey('organization.notHelped/${each.project}'),
+                    style: TextStyle(color: scheme.error),
+                  ),
+                ),
+          ],
+          action: AskingButton(
+            buttonKey: const ValueKey('organization.giveToken'),
+            answerKey: const ValueKey('organization.tokenWhy'),
+            waiting: 'Giving $name your token, then asking how it stands…',
+            onAsk: _acting || widget.onGiveToken == null ? null : _giveToken,
+            label: const Text('Give it your token…'),
+          ),
+        ),
+      if (connected) ...[
+        if (progress?.refused case final refused?)
+          WaitingCard(
+            key: const ValueKey('organization.refused'),
+            title: '$name refused its last fetch',
+            words:
+                'It stays on what it took before: $refused. That can be a removal or a commit nobody allowed: look at '
+                'which, it does not say.',
+            action: OutlinedButton(
+              key: const ValueKey('organization.fetchAgain'),
+              onPressed: _acting
+                  ? null
+                  : () => _ask(
+                      'organization.refreshWhy',
+                      '$name fetches and applies the organization…',
+                      () => _fetchNow(host),
+                    ),
+              child: const Text('Fetch now'),
             ),
-        ] else if (host.hasNoReach && widget.onPrepare != null)
-          FilledButton(
-            key: const ValueKey('organization.prepareHost'),
-            onPressed: () => widget.onPrepare!(host.name),
-            child: const Text('Set up this machine…'),
           ),
-        OutlinedButton(
-          key: const ValueKey('organization.changeHost'),
-          onPressed: () => _show(HostAddressDialog(widget.organization, host)),
-          child: Text(host.hasNoReach ? 'Enter address and key…' : 'Change address and key…'),
-        ),
-        Tooltip(
-          message: 'Fetch and apply the organization on this machine now, rather than at its next follow.',
-          child: AskingButton(
-            buttonKey: const ValueKey('organization.refreshHost'),
-            answerKey: const ValueKey('organization.refreshWhy'),
-            waiting: '${host.name} fetches and applies the organization…',
-            onAsk: _acting || !(widget.connections?.connected(host.name) ?? false)
-                ? null
-                : () async {
-                    // Said of this fetch's own answer, not of whatever the page last read.
-                    HostProgress? fetched;
-                    final refusal = await _read(
-                      () async => fetched = await widget.connections!.refresh(host.name),
-                      byAButton: true,
-                    );
-                    return refusal ?? _fetchedWords(host.name, fetched);
-                  },
-            label: const Text('Fetch now'),
+        for (final person in progress?.locked ?? const <HostLockedPerson>[])
+          WaitingCard(
+            key: ValueKey('organization.locked/${person.login}'),
+            title: 'The account of ${person.login} is locked',
+            words: '${person.login}: locked, account deleted on ${person.purgeOn}',
           ),
-        ),
+        // On a machine watched here its projects stand on a page of their own, which says nothing of these.
+        if (widget.watched != null)
+          for (final each in said)
+            if (each.hasNoAddress || each.state == 'refused' || each.state == 'held')
+              WaitingCard(
+                key: ValueKey('organization.projectStuck/${each.project}'),
+                title: each.state == 'held' ? '${each.project} stays on $name' : '${each.project} is not on $name',
+                words: '${sentence(_progressWords(view, host, each.project) ?? each.state)}.',
+              ),
       ],
-    ],
-  );
+    ];
+  }
 
-  Widget _projects(OrganizationView view, OrganizationHost host, bool isAdmin) {
+  static String _listed(List<String> names) =>
+      names.length < 2 ? names.join() : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+
+  Widget _deadForge(OrganizationHost host) {
+    final forge = openHostForgeCommand(
+      host: host.name,
+      connections: widget.connections,
+      hasForge: host.webPort != null,
+    );
+    return WaitingCard(
+      key: const ValueKey('organization.forgeDead'),
+      title: 'The forge of ${host.name} does not answer',
+      words: _raisedInVain
+          ? "It still gives no answer through this computer's forward, raised anew: its cause is on the host."
+          : "It gives no answer through this computer's forward. Open its forge raises the forward anew before it opens.",
+      action: AskingButton(
+        key: const ValueKey('asking openForge'),
+        buttonKey: ValueKey('organization.openForge/${host.name}'),
+        answerKey: const ValueKey('organization.forgeWhy'),
+        waiting: "Raising this computer's forward to ${host.name} anew, then opening its forge…",
+        onAsk: _acting || !forge.available ? null : _openForge,
+        label: Text(forge.label),
+      ),
+    );
+  }
+
+  /// The projects the organization puts on the machine and the machine does not list yet, with how far each is; null
+  /// where there is none.
+  Widget? _onItsWay(OrganizationView view, OrganizationHost host, bool isAdmin, Set<String> there) {
+    final missing = [
+      for (final name in host.projects)
+        if (!there.contains(name)) name,
+    ];
+    if (missing.isEmpty && _pendingProjects(host).isEmpty) return null;
+    return _projects(view, host, isAdmin, only: missing);
+  }
+
+  /// A project put on this machine or taken off it, or one repository of it, asked from here or elsewhere: its refusal
+  /// stands here too, or the dialog that asked closed on nothing.
+  List<Widget> _pendingProjects(OrganizationHost host) => [
+    for (final change in widget.organization.rowChanges)
+      if (change.input['host'] == host.name &&
+          (change.change == OrganizationChange.addProjectToHost ||
+              change.change == OrganizationChange.removeProjectFromHost))
+        OrganizationPendingRow(widget.organization, change),
+  ];
+
+  /// The organization's projects on the machine, or of them [only] those named.
+  Widget _projects(OrganizationView view, OrganizationHost host, bool isAdmin, {List<String>? only}) {
     final readsMachine = isAdmin && (widget.connections?.connected(host.name) ?? false);
-    final organizations = {
-      ...host.projects,
-      if (readsMachine)
-        for (final project in _progress?.projects ?? const <HostProjectProgress>[]) project.project,
-    };
-    final machines = {
-      for (final row in widget.machineProjects ?? const <({String name, Widget row})>[]) row.name: row.row,
-    };
+    final names =
+        only?.toSet() ??
+        {
+          ...host.projects,
+          if (readsMachine)
+            for (final project in _progress?.projects ?? const <HostProjectProgress>[]) project.project,
+        };
     // The organization's word on a project, and the machine's own where its Machine Admin reads it.
     String organizationWords(String name) => [
       _projectWords(view, name),
@@ -1002,66 +1338,37 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
         ?_progressWords(view, host, name),
       ],
     ].join(' · ');
-    // A project put on this machine or taken off it, or one repository of it, asked from here or elsewhere: its
-    // refusal stands here too, or the dialog that asked closed on nothing.
-    final pending = [
-      for (final change in widget.organization.rowChanges)
-        if (change.input['host'] == host.name &&
-            (change.change == OrganizationChange.addProjectToHost ||
-                change.change == OrganizationChange.removeProjectFromHost))
-          OrganizationPendingRow(widget.organization, change),
-    ];
+    final pending = _pendingProjects(host);
     final list = FilteredListSection(
-      title: 'Projects',
+      title: only == null ? 'Projects' : 'On their way to ${host.name}',
       leaf: true,
-      subtitle: counted({...machines.keys, ...organizations}.length, 'project', 'projects'),
+      subtitle: counted(names.length, 'project', 'projects'),
       storageId: 'host-projects ${host.name}',
       emptyWords: 'No projects on this machine yet. A project goes on a machine once the machine is prepared.',
       rows: [
-        for (final name in {...machines.keys, ...organizations})
+        for (final name in names)
           (
             words: name,
-            child: machines[name] != null
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      machines[name]!,
-                      Padding(
-                        padding: const EdgeInsets.only(left: Space.normal, bottom: Space.small),
-                        child: Text(
-                          key: ValueKey('organization.projectSource/$name'),
-                          organizations.contains(name)
-                              ? 'Listed by the machine and by the organization: ${organizationWords(name)}'
-                              : name == defaultProject
-                              ? "Listed by the machine: every machine's own Default project"
-                              : 'Listed by the machine; the organization does not name it here',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ),
-                      ..._carriedPart(host, name, isAdmin: isAdmin),
-                      if (readsMachine) ..._repositoryProgress(host, name),
-                    ],
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ItemListRow(
-                        leading: const Icon(Icons.folder_outlined),
-                        title: name,
-                        subtitleMaxLines: null,
-                        state: _progressChip(_progress?.of(name)),
-                        onOpen: null,
-                        menu: switch (_giveTokenFor(view, host, name)) {
-                          final give? => CommandMenu(commands: [give], tooltip: 'What can be done with $name'),
-                          null => null,
-                        },
-                        subtitleKey: ValueKey('organization.projectSource/$name'),
-                        subtitle: 'From the organization: ${organizationWords(name)}',
-                      ),
-                      ..._carriedPart(host, name, isAdmin: isAdmin),
-                      if (readsMachine) ..._repositoryProgress(host, name),
-                    ],
-                  ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ItemListRow(
+                  leading: const Icon(Icons.folder_outlined),
+                  title: name,
+                  subtitleMaxLines: null,
+                  state: _progressChip(_progress?.of(name)),
+                  onOpen: null,
+                  menu: switch (_giveTokenFor(view, host, name)) {
+                    final give? => CommandMenu(commands: [give], tooltip: 'What can be done with $name'),
+                    null => null,
+                  },
+                  subtitleKey: ValueKey('organization.projectSource/$name'),
+                  subtitle: 'From the organization: ${organizationWords(name)}',
+                ),
+                ..._carriedPart(host, name, isAdmin: isAdmin),
+                if (readsMachine) ..._repositoryProgress(host, name),
+              ],
+            ),
           ),
       ],
     );
@@ -1363,16 +1670,12 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
     };
   }
 
-  /// Where this person stands with the machine, first on the page as it concerns everyone.
-  Widget _connection(OrganizationView view, OrganizationHost host) {
-    final connections = widget.connections;
-    final connected = connections?.connected(host.name) ?? false;
-    final isUp = connections?.up(host.name) ?? false;
-    final waits = _waitsForItsToken(host.name);
-    final ready = connected && isUp && !waits;
-    // Kept here with its connection down: that is what Connect is for, as on the row.
-    final isDown = connected && !isUp && !waits;
-    final why = _whyNotConnect(host, connections);
+  /// The person's projects on the machine by how they stand there: ready to work on, waiting for a token or an address,
+  /// and being taken with a token just given.
+  ({List<String> mine, Set<String> waiting, Set<String> taking}) _readyProjects(
+    OrganizationView view,
+    OrganizationHost host,
+  ) {
     // A project the machine waits for a token for, with nothing of it taken, is never ready to work on, whatever is
     // listed; one with some of it taken is, while it waits for the rest.
     final waiting = {
@@ -1384,156 +1687,29 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
       for (final said in _progress?.projects ?? const <HostProjectProgress>[])
         if (_taking(said) != null && said.taken.isEmpty) said.project,
     };
-    final mine = [
-      for (final project in view.projects)
-        // A project carried in part may be on this machine and another, and the store names one host for it.
-        if ((project.host == host.name || host.projects.contains(project.name)) &&
-            !view.saysNoRepository(project) &&
-            !waiting.contains(project.name) &&
-            !taking.contains(project.name) &&
-            (project.admins.contains(view.me) || project.members.contains(view.me)))
-          project.name,
-    ];
-    final name = host.name;
-    final forge = openHostForgeCommand(host: name, connections: connections, hasForge: host.webPort != null);
-    final readNow = readOrganizationNowCommand(host: name, connections: connections);
-    final buttons = [
-      if (ready && widget.onStartWork != null)
-        AskingButton(
-          key: const ValueKey('asking startWork'),
-          buttonKey: ValueKey('organization.startWork/$name'),
-          answerKey: const ValueKey('organization.startWhy'),
-          filled: true,
-          waiting: 'Starting work on $name, which can take a minute while it takes the project…',
-          first: () => _chooseWhereToStart(mine),
-          onAsk: _acting ? null : () => _startWork(name),
-          label: Text(switch (mine) {
-            [] => 'Start work',
-            [final one] => 'Start work in $one',
-            _ => 'Start work…',
-          }),
-        ),
-      if (connected)
-        AskingButton(
-          key: const ValueKey('asking disconnect'),
-          buttonKey: ValueKey('organization.disconnect/$name'),
-          answerKey: const ValueKey('organization.connectWhy'),
-          waiting: 'Disconnecting from $name…',
-          onAsk: _acting ? null : () => _act(() => connections!.disconnect(name), byAButton: true),
-          label: const Text('Disconnect'),
-        ),
-      if ((!connected || isDown) && view.myHosts.contains(host))
-        AskingButton(
-          key: const ValueKey('asking connect'),
-          buttonKey: ValueKey('organization.connect/$name'),
-          answerKey: const ValueKey('organization.connectWhy'),
-          filled: true,
-          waiting: 'Connecting to $name…',
-          onAsk: _acting || why != null ? null : () => _act(() => connections!.connect(name), byAButton: true),
-          label: const Text('Connect'),
-        ),
-      Tooltip(
-        message: forge.unavailable ?? 'Open the forge of $name in the browser',
-        child: AskingButton(
-          key: const ValueKey('asking openForge'),
-          buttonKey: ValueKey('organization.openForge/$name'),
-          answerKey: const ValueKey('organization.forgeWhy'),
-          waiting: _forgeAnswers == false
-              ? "Raising this computer's forward to $name anew, then opening its forge…"
-              : 'Opening the forge of $name…',
-          onAsk: _acting || !forge.available ? null : _openForge,
-          label: Text(forge.label),
-        ),
-      ),
-      if (connected)
-        Tooltip(
-          message:
-              readNow.unavailable ??
-              'Have $name read the organization now, rather than at its next round within five minutes',
-          child: AskingButton(
-            key: ValueKey('asking readNow/$name'),
-            buttonKey: ValueKey('organization.readNow/$name'),
-            answerKey: const ValueKey('organization.readNowWhy'),
-            waiting: '$name reads the organization, which can take some minutes…',
-            onAsk: _acting || !readNow.available ? null : () => _readNow(name),
-            label: Text(readNow.label),
-          ),
-        ),
-      if (!ready && !_acting)
-        if (connections case final held?) LastConnectAttempt(held, name),
-    ];
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: Space.small),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            key: const ValueKey('organization.connectionWords'),
-            ready
-                ? 'Connected as ${view.me}.${mine.isEmpty ? '' : ' Ready to work on: ${mine.join(', ')}.'}'
-                      '${waiting.isEmpty ? '' : ' Waiting before $name takes them: ${waiting.join(', ')}.'}'
-                      '${taking.isEmpty ? '' : ' Taking with the token you gave: ${taking.join(', ')}.'}'
-                : isDown
-                ? 'Not connected now: the connection to $name is down. Connect brings it back.'
-                : connected
-                ? 'Not connected yet. $name makes your account once it has read the organization, up to five minutes after '
-                      'your project is on it, and only once its admin has given it the token.'
-                : why ??
-                      'This computer has no connection to $name yet. You need one to work there; it is set up once, '
-                          'whatever number of projects the machine carries.',
-          ),
-          if (connected)
-            Text(
-              "Disconnect ends this computer's connection only. Your account, work and vault there stay, and Connect "
-              'brings it back.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          if (_forgeAnswers == false)
-            Text(
-              key: const ValueKey('organization.forgeDead'),
-              _raisedInVain
-                  ? "The host's forge still gives no answer through this computer's forward, raised anew: its cause is "
-                        'on the host.'
-                  : "The host's forge gives no answer through this computer's forward. Open its forge raises the "
-                        'forward anew before it opens.',
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          const SizedBox(height: Space.small),
-          Wrap(spacing: Space.small, runSpacing: Space.small, children: buttons),
-          if (forge.unavailable case final why?)
-            Padding(
-              padding: const EdgeInsets.only(top: Space.small),
-              child: Text(
-                key: const ValueKey('organization.noForgeWhy'),
-                'Open its forge: $why',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
-          if (connected && readNow.unavailable != null)
-            Padding(
-              padding: const EdgeInsets.only(top: Space.small),
-              child: Text(
-                key: const ValueKey('organization.noReadNowWhy'),
-                '${readNow.label}: ${readNow.unavailable}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
-          // Where *Start work* is not offered, what stands in its way, said once beside where it would be.
-          if (!ready && widget.onStartWork != null && view.myHosts.contains(host))
-            Padding(
-              padding: const EdgeInsets.only(top: Space.small),
-              child: Text(
-                key: const ValueKey('organization.noStartWhy'),
-                'Start work comes ${!connected
-                    ? 'once this computer is connected to $name'
-                    : isDown
-                    ? 'once the connection to $name is up again'
-                    : 'once $name has made your account, after its Machine Admin gave it the token'}.',
-              ),
-            ),
-        ],
-      ),
+    return (
+      mine: [
+        for (final project in view.projects)
+          // A project carried in part may be on this machine and another, and the store names one host for it.
+          if ((project.host == host.name || host.projects.contains(project.name)) &&
+              !view.saysNoRepository(project) &&
+              !waiting.contains(project.name) &&
+              !taking.contains(project.name) &&
+              (project.admins.contains(view.me) || project.members.contains(view.me)))
+            project.name,
+      ],
+      waiting: waiting,
+      taking: taking,
     );
+  }
+
+  /// As whom the person is connected, and what they can work on there.
+  String _connectedWords(OrganizationView view, OrganizationHost host) {
+    final (:mine, :waiting, :taking) = _readyProjects(view, host);
+    return 'Connected as ${view.me}.'
+        '${mine.isEmpty ? '' : ' Ready to work on: ${mine.join(', ')}.'}'
+        '${waiting.isEmpty ? '' : ' Waiting before ${host.name} takes them: ${waiting.join(', ')}.'}'
+        '${taking.isEmpty ? '' : ' Taking with the token you gave: ${taking.join(', ')}.'}';
   }
 
   /// Starts work from this page in what the person has here: the one project, or the one they choose among several.
@@ -1571,8 +1747,8 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
     if (connections == null) return null;
     String? words;
     final refused = await _act(() async => words = await connections.followNow(host), byAButton: true);
-    // Greyed now, its reason stands once, beside the action, not twice.
-    if (connections.whyNotFollowNow(host) != null) return null;
+    // No longer offered, its reason is the answer: nothing else on the page says it.
+    if (connections.whyNotFollowNow(host) case final why?) return why;
     if (refused != null) return refused;
     if (!mounted || !_isAdminHere || !connections.connected(host)) return words;
     final unread = await _read(() => connections.progress(host), byAButton: true);

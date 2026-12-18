@@ -95,7 +95,7 @@ class ProjectDetailsPage extends StatelessWidget {
           titleInAppBar: true,
           path: machinePath ?? [(label: 'My projects', go: onBack)],
           // Opened from the machine, what the page says of it is only as good as the machine's answer.
-          titleChip: fromMachine ? StateChip(machineState) : null,
+          beside: [if (fromMachine) Flexible(child: StateChip(machineState))],
           id: settings == null ? null : 'project',
           settings: settings,
           subtitle: 'on ${machine.name}',

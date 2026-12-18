@@ -556,8 +556,8 @@ void main() {
     await World.settle(tester);
     await tester.tap(find.byKey(const ValueKey('my-host build')));
     await World.settle(tester);
-    expect(find.byKey(const ValueKey('organization-host build')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('organization-host-back')));
+    expect(find.byKey(const ValueKey('machine-page build')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('machine-page-back')));
     await World.settle(tester);
     expect(find.byKey(const Key('organization-page')), findsOneWidget);
     expect(

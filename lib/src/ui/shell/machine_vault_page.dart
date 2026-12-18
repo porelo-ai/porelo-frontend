@@ -51,7 +51,7 @@ class MachineVaultPage extends StatelessWidget {
   /// The page's head, drawn by the vault view.
   final LeafHead head;
 
-  /// The machine's menu, of which the vault's own commands are taken.
+  /// The machine's commands, of which the vault's own are taken.
   final List<Command> menu;
 
   /// What the frame renders and acts on.
@@ -77,9 +77,8 @@ class MachineVaultPage extends StatelessWidget {
     final backend = fleet.backend;
     final state = tools.vault.state;
     final commands = [
-      // The vault's own menu holds only the vault's actions, so they stand in it rather than in a submenu of it.
       for (final command in menu)
-        if (command.id.startsWith('vault.') && command.id != 'vault.show') command.inSubmenu(null),
+        if (command.id.startsWith('vault.') && command.id != 'vault.show') command,
     ];
     final primaryId = state?.exists == false
         ? 'vault.make'

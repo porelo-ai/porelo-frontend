@@ -241,18 +241,27 @@ Future<void> choose(WidgetTester tester, String field, String choice) async {
   ], reason: 'choosing $choice in $field');
 }
 
-/// Opens the connection wizard for the test machine, from its menu, once the machine has answered.
+/// Chooses the command that reads [label] in the command finder, as a person does, and presses it where the finder
+/// marks it, if it stands on a page rather than running at once.
+Future<void> chooseInTheFinder(WidgetTester tester, String label) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await pumpFor(tester);
+  await tester.enterText(find.byKey(const Key('command-query')), label);
+  await pumpFor(tester);
+  await tester.tap(find.widgetWithText(ListTile, label));
+  await pumpFor(tester, const Duration(milliseconds: 800));
+  final marked = find.byKey(const Key('highlighted'));
+  if (marked.evaluate().isEmpty) return;
+  await tester.tap(marked.first);
+  await pumpFor(tester);
+}
+
+/// Opens the connection wizard for the test machine, from the command finder, once the machine has answered.
 Future<void> openTheConnectionWizard(WidgetTester tester) async {
   await switchTo(tester, E2e.name);
-  await tester.tap(find.byKey(const Key('machine-menu')).first);
-  await pumpUntil(
-    tester,
-    () => find.byKey(const Key('submenu What it connects to')).evaluate().isNotEmpty,
-    what: 'the machine menu',
-  );
-  // Found is not in place: the menu is still growing, and a tap during it lands beside the entry.
-  await pumpFor(tester);
-  await chooseMenuEntry(tester, menuEntry('Connections — how this machine connects out'));
+  await chooseInTheFinder(tester, 'Connections — how this machine connects out');
   await tapInTheConnectionsMenu(tester, 'add-connection');
   await pumpUntil(
     tester,
@@ -315,19 +324,11 @@ Future<void> tapInTheConnectionsMenu(WidgetTester tester, String id) async {
   await tester.tap(entry.last);
 }
 
-/// Opens the machine's destinations from its menu, unless they are open already.
+/// Opens the machine's destinations from the command finder, unless they are open already.
 Future<void> openTheDestinations(WidgetTester tester) async {
   if (find.byKey(const Key('destinations-dialog')).evaluate().isNotEmpty) return;
   await switchTo(tester, E2e.name);
-  await tester.tap(find.byKey(const Key('machine-menu')).first);
-  await pumpUntil(
-    tester,
-    () => find.byKey(const Key('submenu What it connects to')).evaluate().isNotEmpty,
-    what: 'the machine menu',
-  );
-  // Found is not in place: the menu is still growing, and a tap during it lands beside the entry.
-  await pumpFor(tester);
-  await chooseMenuEntry(tester, menuEntry('Destinations — the services a credential can be for'));
+  await chooseInTheFinder(tester, 'Destinations — the services a credential can be for');
   await pumpUntil(
     tester,
     () =>

@@ -200,11 +200,11 @@ Feature: Daily work in front, setting up machines and projects apart
         Then the project's page offers {'Show what this project would open, creating nothing'}
         And the project's page offers {'What this project may reach'}
 
-    Scenario: a project's page shows the project, not a bar of its machine
+    Scenario: a project's page shows the project, not how its machine stands
         When I select the project {'billing'}
-        Then the machine's bar is shown {false}
+        Then the machine's own signal is shown {false}
         When I open the details of {'this machine'}
-        Then the machine's bar is shown {true}
+        Then the machine's own signal is shown {true}
 
     # Walk 9: Projects is the view of what projects there are. A project is one, on however
     # many machines, and so is Default; its page chooses which machine it shows.

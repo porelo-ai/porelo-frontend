@@ -16,7 +16,7 @@ import './step/i_watch_another_machine_called.dart';
 import './step/i_switch_to_the_machine.dart';
 import './step/the_machine_facts_stay_open_without_a_readiness_page.dart';
 import './step/i_check_the_machine_again.dart';
-import './step/the_machine_was_asked_twice_whether_it_can_run_anything.dart';
+import './step/the_machine_was_asked_again_whether_it_can_run_anything.dart';
 import './step/the_machine_cannot_answer_whether_it_can_run_anything.dart';
 
 void main() {
@@ -73,7 +73,7 @@ void main() {
       await bddSetUp(tester);
       await iCheckWhetherThisMachineCanRunAnything(tester);
       await iCheckTheMachineAgain(tester);
-      await theMachineWasAskedTwiceWhetherItCanRunAnything(tester);
+      await theMachineWasAskedAgainWhetherItCanRunAnything(tester);
     });
     testWidgets('''nothing here offers to fix the machine, and says so''', (tester) async {
       await bddSetUp(tester);
@@ -86,7 +86,7 @@ void main() {
       await bddSetUp(tester);
       await theMachineCannotAnswerWhetherItCanRunAnything(tester);
       await iCheckWhetherThisMachineCanRunAnything(tester);
-      await itSays(tester, 'this backend has no Doctor');
+      await itSays(tester, 'Porelo has no Doctor');
     });
   });
 }

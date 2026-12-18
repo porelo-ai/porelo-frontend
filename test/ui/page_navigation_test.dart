@@ -148,13 +148,16 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: MachineDetailsPage(
-              machine: second,
-              machines: World.machines,
-              commands: const [],
-              onBack: () {},
-              onProject: (project) => opened.add((machine: second, project: project)),
-              projectCommands: (_) => const [],
+            body: ListView(
+              children: [
+                for (final row in machineProjectRows(
+                  machine: second,
+                  machines: World.machines,
+                  onProject: (project) => opened.add((machine: second, project: project)),
+                  projectCommands: (_) => const [],
+                ))
+                  row.row,
+              ],
             ),
           ),
         ),

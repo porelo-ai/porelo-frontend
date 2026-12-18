@@ -2,74 +2,52 @@ import 'package:flutter/material.dart';
 
 import '../app/emergency_stop.dart';
 import '../app/fleet_backend.dart';
+import '../app/machine_page.dart' show countInWords;
 import 'tokens.dart';
-import 'window_size.dart';
 import 'dialog_scroll.dart';
-
-/// The button that cuts everything off, always on screen.
-///
-/// **Not in a menu.** Somebody reaching for this has just realized something is wrong and does not
-/// yet know what; a person in that minute does not go looking through menus. It is deliberately
-/// plain rather than loud: an alarm-colored button sitting on every screen all day stops being
-/// read, and this one has to be read the first time it matters.
-class EmergencyStopButton extends StatelessWidget {
-  /// Constructor taking what pressing it does.
-  const EmergencyStopButton({required this.onPressed, super.key});
-
-  /// Opens the confirmation. **Never stops anything by itself** — one press away from stopping a
-  /// machine is not a design, it is an accident waiting for a stray click.
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final red = Theme.of(context).colorScheme.error;
-    final icon = Icon(Icons.pan_tool_outlined, size: Sizes.rowIcon, color: red);
-
-    return Tooltip(
-      message:
-          'Stop everything on this machine (Ctrl+Shift+.)\n'
-          'Work is stopped, never removed.',
-      // The label goes on a narrow window; **the button never does.** An emergency stop that fell
-      // off the edge would be missing exactly when somebody reached for it — which is what a
-      // scenario about narrow windows caught, with the whole status line overflowing.
-      child: WindowSize.fromContext(context).statusLineShowsLabels
-          ? TextButton.icon(
-              key: const Key('stop-everything'),
-              onPressed: onPressed,
-              icon: icon,
-              label: Text('Stop everything', style: TextStyle(color: red)),
-            )
-          : IconButton(
-              key: const Key('stop-everything'),
-              onPressed: onPressed,
-              icon: icon,
-              visualDensity: VisualDensity.compact,
-            ),
-    );
-  }
-}
 
 /// Asks before stopping everything, then says what survived.
 ///
 /// Two things it will not do. **It never stops on the first press** — what would be stopped is
 /// shown first, and agreeing to it is a second, separate act. And **the stop is never the default
 /// choice**: leaving is, so a stray Return or a mis-aimed click carries nothing.
+///
+/// [machine] is the one it stops on, and [projectOf] says which project a stopped task is of, where that is known.
 Future<void> openEmergencyStop(
   BuildContext context, {
   required EmergencyStop stopping,
+  required String machine,
+  required String? Function(String task) projectOf,
   required VoidCallback onStopEverything,
 }) => showDialog<void>(
   context: context,
-  builder: (context) => EmergencyStopDialog(stopping: stopping, onStopEverything: onStopEverything),
+  builder: (context) => EmergencyStopDialog(
+    stopping: stopping,
+    machine: machine,
+    projectOf: projectOf,
+    onStopEverything: onStopEverything,
+  ),
 );
 
 /// The dialog itself, separated so it can be built directly in a test.
 class EmergencyStopDialog extends StatelessWidget {
-  /// Constructor taking the model and what agreeing does.
-  const EmergencyStopDialog({required this.stopping, required this.onStopEverything, super.key});
+  /// Constructor taking the model, the machine, which project a task is of, and what agreeing does.
+  const EmergencyStopDialog({
+    required this.stopping,
+    required this.machine,
+    required this.projectOf,
+    required this.onStopEverything,
+    super.key,
+  });
 
   /// What would be stopped, and what was.
   final EmergencyStop stopping;
+
+  /// The machine everything stops on.
+  final String machine;
+
+  /// The project of a task, or null where it is not known.
+  final String? Function(String task) projectOf;
 
   /// Stops everything.
   final VoidCallback onStopEverything;
@@ -85,7 +63,7 @@ class EmergencyStopDialog extends StatelessWidget {
       return AlertDialog(
         title: Text(
           done == null
-              ? 'Stop everything?'
+              ? 'Stop everything on $machine?'
               : stopping.stoppedAll
               ? 'Everything is stopped'
               : done.allSurviving.isNotEmpty
@@ -178,50 +156,37 @@ class EmergencyStopDialog extends StatelessWidget {
                       child: Text('· $step', key: const Key('how-to-recover')),
                     ),
                 ] else ...<Widget>[
-                  const Text(
-                    'This stops every piece of work on this machine at once, and everything '
-                    'helping it: what it can reach, what it can authenticate with, and what '
-                    'it can push.',
-                  ),
+                  if (stopping.busy)
+                    const Text('Asking what is running…')
+                  else if (preview != null) ...<Widget>[
+                    Text(key: const Key('what-would-stop'), switch (preview.stopped) {
+                      0 => 'Nothing is running on $machine, so this stops no work.',
+                      1 => 'This one task on $machine stops at once:',
+                      // "these", never a total: a task already stopped is not in the answer.
+                      final many => 'These ${countInWords(many)} tasks on $machine stop at once:',
+                    }),
+                    const SizedBox(height: Space.small),
+                    for (final task in preview.tasks)
+                      Padding(
+                        padding: const EdgeInsets.only(left: Space.small, top: Space.tight),
+                        child: Text(switch (projectOf(task.name)) {
+                          final project? => '· ${task.name}, project $project',
+                          null => '· ${task.name}',
+                        }, key: ValueKey('would-stop ${task.name}')),
+                      ),
+                  ],
                   const SizedBox(height: Space.normal),
                   // Said before the button, not after it. Somebody hesitating over this needs
                   // to know it is recoverable more than they need to know what it costs.
                   const Text(
-                    'Nothing is removed. Work comes back with the workspace, the branch and '
-                    'the commits it had.',
+                    'Nothing is removed: workspaces, logs and commits stay. You start each task again from its row. '
+                    'Other machines go on.',
                     key: Key('nothing-will-be-removed'),
                   ),
-                  if (stopping.busy) ...<Widget>[
+                  if (preview != null) ...<Widget>[
                     const SizedBox(height: Space.normal),
-                    const Text('Asking what is running…'),
-                  ] else if (preview != null) ...<Widget>[
-                    const SizedBox(height: Space.normal),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(Space.normal),
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(Radii.small),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            preview.stopped == 0
-                                ? 'Nothing is running, so this stops no work.'
-                                // "that are running", never a total: a task already stopped is
-                                // not in the answer, so a total would be one this call never saw.
-                                : 'This would stop the ${preview.stopped} '
-                                      '${preview.stopped == 1 ? 'piece' : 'pieces'} of work '
-                                      'that ${preview.stopped == 1 ? 'is' : 'are'} running.',
-                            key: const Key('what-would-stop'),
-                          ),
-                          const SizedBox(height: Space.small),
-                          // Said with nothing running too: the hold is what a stop changes on such a machine.
-                          Text(EmergencyStop.holdWords(preview), key: const Key('what-would-hold')),
-                        ],
-                      ),
-                    ),
+                    // Said with nothing running too: the hold is what a stop changes on such a machine.
+                    Text(EmergencyStop.holdWords(preview), key: const Key('what-would-hold')),
                   ],
                 ],
               ],
@@ -232,18 +197,17 @@ class EmergencyStopDialog extends StatelessWidget {
           if (done != null || stopping.unsupported)
             FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Right'))
           else ...<Widget>[
-            // The default, and the primary button: a stray Return leaves rather than stops a
-            // machine. The one that acts is deliberately the plainer of the two.
+            // The default: a stray Return leaves rather than stops a machine.
             FilledButton(
               key: const Key('leave-it-running'),
               autofocus: true,
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Leave it running'),
+              child: const Text('Let it run'),
             ),
-            TextButton(
+            FilledButton(
               key: const Key('stop-it-all'),
               onPressed: stopping.canStop ? onStopEverything : null,
-              style: TextButton.styleFrom(foregroundColor: scheme.error),
+              style: FilledButton.styleFrom(backgroundColor: scheme.error, foregroundColor: scheme.onError),
               child: const Text('Stop everything'),
             ),
           ],

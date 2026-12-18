@@ -8,5 +8,5 @@ Future<void> leavingItRunningIsTheDefault(WidgetTester tester) async {
   final leave = tester.widget<FilledButton>(find.byKey(const Key('leave-it-running')));
   expect(leave.autofocus, isTrue);
   expect(find.byKey(const Key('stop-it-all')), findsOneWidget);
-  expect(tester.widget<TextButton>(find.byKey(const Key('stop-it-all'))).autofocus, isFalse);
+  expect(tester.widget<FilledButton>(find.byKey(const Key('stop-it-all'))).autofocus, isFalse);
 }

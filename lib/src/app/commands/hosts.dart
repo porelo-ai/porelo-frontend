@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -25,7 +23,8 @@ List<Command> hostMachineCommands({
           ? 'Return this rental…'
           : 'Take Porelo off this machine…',
       group: 'Machine',
-      home: Home.machineMenu,
+      home: Home.machineTitle,
+      danger: true,
       run: takeDown,
       unavailable:
           _setupAgainUnavailable(hostRuns, machine.hostProject) ??
@@ -55,7 +54,7 @@ Command giveUpHostCommand({
   id: 'host.giveUp',
   label: 'Give this host up for good…',
   group: 'Machine',
-  home: Home.machineMenu,
+  home: Home.machineTitle,
   danger: true,
   run: () => run?.call(host),
   unavailable: run == null ? 'not from here' : (unavailable ?? (_) => 'not from here')(host),
@@ -72,7 +71,7 @@ Command forgetMachineCommand({
   id: 'machine.forget',
   label: label,
   group: 'Machine',
-  home: Home.machineMenu,
+  home: Home.machineTitle,
   danger: true,
   run: forget,
   unavailable:
@@ -97,7 +96,14 @@ Command hostPreparationCommand({
 
 /// Opens a preparing server's complete protocol and stop controls.
 Command hostProtocolCommand({required String project, required VoidCallback open, Home home = Home.machineRow}) =>
-    Command(id: 'host.protocol', label: 'Open the machine protocol', group: '$project server', home: home, run: open);
+    Command(
+      id: 'host.protocol',
+      label: 'Open the machine protocol',
+      detail: 'What its setup did, step by step',
+      group: '$project server',
+      home: home,
+      run: open,
+    );
 
 /// Opens a terminal on [machine] as the person's own account, over ssh, from its *SSH Console*.
 Command openSshConsoleCommand({required String machine, required VoidCallback open, String? unavailable}) => Command(
@@ -147,15 +153,17 @@ String? _setupAgainUnavailable(HostRuns? hostRuns, String project) {
       : null;
 }
 
-/// Runs the saved setup of a ready server after its previous attempt ended.
-Command runHostSetupAgainCommand({required String project, required HostRuns hostRuns}) => Command(
-  id: 'host.again',
-  label: 'Run its setup again',
-  group: '$project server',
-  home: Home.machineRow,
-  run: () => unawaited(hostRuns.again(project)),
-  unavailable: _setupAgainUnavailable(hostRuns, project) ?? hostRuns.againUnavailable(project),
-);
+/// Runs the saved setup of a ready server after its previous attempt ended; [run] asks first.
+Command runHostSetupAgainCommand({required String project, required HostRuns hostRuns, required VoidCallback run}) =>
+    Command(
+      id: 'host.again',
+      label: 'Run its setup again…',
+      detail: 'Asks first; brings the host to its setup as it is now',
+      group: '$project server',
+      home: Home.machineMenu,
+      run: run,
+      unavailable: _setupAgainUnavailable(hostRuns, project) ?? hostRuns.againUnavailable(project),
+    );
 
 /// Continues or gives back a retained server only after its previous command ended.
 List<Command> hostRecoveryCommands({

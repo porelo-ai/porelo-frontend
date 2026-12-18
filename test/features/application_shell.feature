@@ -35,7 +35,7 @@ Feature: Moving around the frame by keyboard and by pointer
 
     Scenario: one finder names actions belonging to a screen that is not open
         When I open the command finder
-        Then the command finder names {'Refresh from the backend'}
+        Then the command finder names {'Read this machine again'}
         And the command finder names {'Open the selected work'}
         And the command {'Open the selected work'} is offered as unavailable
 
@@ -45,7 +45,7 @@ Feature: Moving around the frame by keyboard and by pointer
         Then the appearance is {'dark'}
 
     Scenario: the status line says in words what the last action did
-        When I choose the command {'Refresh from the backend'}
+        When I choose the command {'Read this machine again'}
         Then the status line mentions {'Refreshed'}
 
     Scenario: appearance is a choice and it survives a restart
@@ -64,8 +64,8 @@ Feature: Moving around the frame by keyboard and by pointer
     # from nowhere.
     Scenario: the finder goes to where an action lives and marks it there
         When I open the command finder
-        And I pick {'Check whether this machine can run anything'} in the finder
-        Then the menu that holds {'Check whether this machine can run anything'} is open with it marked
+        And I pick {'Clear this machine of everything Porelo put there…'} in the finder
+        Then the page of the machine is open with {'Clear…'} marked
 
     Scenario: the finder goes to an action in a submenu of a task's menu and marks it there
         When I select the project {'checkout'}

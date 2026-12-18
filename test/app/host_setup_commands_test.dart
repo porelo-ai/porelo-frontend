@@ -74,7 +74,7 @@ void main() {
           takeDown: () {},
         ).singleWhere((command) => command.id == 'machine.takeDown'),
         forgetMachineCommand(canForget: true, forget: () {}, machine: machine, hostRuns: runs),
-        runHostSetupAgainCommand(project: 'demo', hostRuns: runs),
+        runHostSetupAgainCommand(project: 'demo', hostRuns: runs, run: () {}),
       ];
       expect(conflicting().map((command) => command.id), ['machine.takeDown', 'machine.forget', 'host.again']);
       expect(conflicting().every((command) => command.available), isTrue);

@@ -99,6 +99,16 @@ Future<void> toTheMachinesPage(WidgetTester tester, String machine) async {
   await closeWhatCoversThePage(tester);
 }
 
+/// What [machine]'s page says behind its information button about how it is reached.
+Future<String> howItIsReached(WidgetTester tester, String machine) async {
+  await toTheMachinesPage(tester, machine);
+  await World.tapInView(tester, 'machine-details-open');
+  final said = tester.widget<SelectableText>(find.byKey(const ValueKey('machine-detail Reached by'))).data!;
+  await tester.tap(find.byKey(const Key('machine-details-close')));
+  await World.settle(tester);
+  return said;
+}
+
 /// Opens navigation by its menu button when the tree is in a drawer.
 Future<void> openNavigationTree(WidgetTester tester) async {
   if (find.byKey(const Key('shell-rail')).hitTestable().evaluate().isNotEmpty) return;

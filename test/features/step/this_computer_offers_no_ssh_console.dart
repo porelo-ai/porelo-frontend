@@ -11,7 +11,7 @@ Future<void> thisComputerOffersNoSshConsole(WidgetTester tester) async {
   await toTheMachines(tester);
   await World.tapInView(tester, 'rail ${ShellPlace.machineKey(machine)}');
   expect(
-    find.byKey(ValueKey<String>('rail ${ShellPlace.machineKey(machine)} ${MachineSection.managing.name}')),
+    find.byKey(ValueKey<String>('rail ${ShellPlace.machineKey(machine)} ${MachineSection.projects.name}')),
     findsOneWidget,
     reason: 'its sections are shown',
   );

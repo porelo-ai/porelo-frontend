@@ -239,7 +239,6 @@ void main() {
             width: 280,
             onGo: (_) {},
             onRefresh: () {},
-            onStopEverywhere: null,
           ),
         ),
       ),

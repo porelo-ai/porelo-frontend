@@ -1,10 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../support/world.dart';
+import 'i_open_the_store_from_the_machines_page.dart';
 
 /// Usage: I begin opening the store with this device
-Future<void> iBeginOpeningTheStoreWithThisDevice(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key('vault-act')));
-  await World.settle(tester);
-}
+Future<void> iBeginOpeningTheStoreWithThisDevice(WidgetTester tester) => iOpenTheStoreFromTheMachinesPage(tester);

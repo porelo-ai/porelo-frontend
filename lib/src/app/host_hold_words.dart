@@ -114,10 +114,6 @@ String letRunOnReleases(String host) =>
     'Work that starts by itself may start on $host again, for every project of your account there. Nothing that was '
     'stopped starts by this: you start it again from its row.';
 
-/// Why the page cannot say whether the host was restarted or holds work back.
-String restartNotKnownWords(String host) =>
-    'It is not known whether $host was restarted or holds work back: it does not answer.';
-
 /// What became of [task] after a restart of its host, in words for its row and page; null where nothing is to be said:
 /// a task no restart took, or one brought back, which is the running task itself. A word this build does not know is said
 /// by itself.

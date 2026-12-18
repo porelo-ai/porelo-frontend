@@ -36,6 +36,8 @@ import '../app/push_approval.dart';
 import '../app/push_approval_acts.dart';
 import '../app/block_navigation.dart';
 import '../app/keyboard_home.dart';
+import 'machine_details_dialog.dart';
+import 'organization_host_pages.dart' show WatchedMachine;
 import 'shell/block_dialogs.dart';
 import 'shell/push_dialogs.dart';
 import '../app/machine_tools.dart';
@@ -69,7 +71,6 @@ import '../app/provider_import.dart';
 import '../app/running_shown.dart';
 import '../app/tree_place.dart';
 import 'shell/host_token_steps.dart';
-import 'shell/machine_vault_buttons.dart';
 import 'shell/organization_detail.dart';
 import 'shell/work_dialogs.dart';
 import '../app/forges_in_settings.dart';
@@ -138,6 +139,7 @@ import 'shell/machines_facts.dart';
 import 'shell/opened_view.dart';
 import 'shell/prepare_wizard.dart';
 import 'shell/project_page.dart';
+import 'shell/put_project_here.dart';
 import 'refusal.dart';
 import 'tokens.dart';
 import 'window_size.dart';
@@ -148,7 +150,6 @@ import 'host_held_notice.dart' show confirmLift;
 import 'shell/app_bar.dart';
 import 'shell/explained.dart';
 import 'shell/machine_area.dart';
-import 'shell/machine_managing.dart';
 import 'shell/my_projects.dart';
 import 'shell/needs_you.dart';
 import 'shell/new_work_dialogs.dart';
@@ -601,6 +602,7 @@ class _ShellState extends State<Shell> {
     blockLogFiles: () => _blocks?.logFiles ?? const <(String, String)>[],
     blockLevelRefusals: () => _blocks?.levelRefusals ?? const <String>[],
     organizationFactsCommands: _organizationFactsCommands,
+    putProjectHere: _putProjectHere,
     chooseTreePlace: _treePlace.choose,
     openTheLog: _openTheLog,
     tellTheBlocksLevel: _tellTheBlocksLevel,
@@ -614,6 +616,11 @@ class _ShellState extends State<Shell> {
     takeDown: _takeDown,
     giveUpHost: _giveUpHost,
     openHostRun: _openHostRun,
+    runSetupAgain: (machine) => askToRunSetupAgain(
+      context,
+      host: machine.name,
+      run: () => unawaited(_wiring.hostRuns.again(machine.hostProject)),
+    ),
     openTheTakeDownDialog: _openTheTakeDownDialog,
     actOn: _actOn,
     openFinder: _openFinder,
@@ -738,15 +745,6 @@ class _ShellState extends State<Shell> {
     if (!_wiring.watch.stillWatching(machine, tools) || fleet.reachability != Reachability.connected) return;
     await tools.run(() => tools.vault.lookAt(fleet.backend, machine.name));
   }
-
-  Widget _vaultButtonsFor(Machine machine, FleetModel fleet, Vault vault) => MachineVaultButtons(
-    machine: machine,
-    fleet: fleet,
-    vault: vault,
-    actOnTheVault: (act, on) => _actOnTheVault(act, on: on),
-    unlock: _unlockMachine,
-    make: (on) => _machineActs.makeTheVault(on: on),
-  );
 
   /// Asks to take Porelo off the machine [project] names, or, from [fromTheCard], off the one only its card names.
   Future<void> _openTheTakeDownDialog({required String project, HostUpRecord? fromTheCard}) => openHostTakeDownDialog(
@@ -901,7 +899,13 @@ class _ShellState extends State<Shell> {
   Future<void> _clearTheProject() => _projectActs.clearTheProject(
     openClearing: (fleet, project) => openClearing(
       context,
-      MachineClearing(fleet.backend, _forges, machineName: widget.services.machines.current.name, project: project),
+      MachineClearing(
+        fleet.backend,
+        _forges,
+        machineName: widget.services.machines.current.name,
+        project: project,
+        tasks: () => fleet.tasks,
+      ),
     ),
   );
 
@@ -921,7 +925,10 @@ class _ShellState extends State<Shell> {
     if (!mounted || !widget.services.machines.all.contains(machine)) return;
     final fleet = widget.services.machines.watching(machine);
     if (fleet == null) return _notWatchedYet(machine);
-    await openClearing(context, MachineClearing(fleet.backend, _forges, machineName: machine.name));
+    await openClearing(
+      context,
+      MachineClearing(fleet.backend, _forges, machineName: machine.name, tasks: () => fleet.tasks),
+    );
     if (mounted && widget.services.machines.all.contains(machine)) unawaited(fleet.refresh(quietly: true));
   }
 
@@ -1322,11 +1329,20 @@ class _ShellState extends State<Shell> {
 
   /// Opens the emergency stop for the machine being acted on, having first asked what it would
   /// stop. Agreeing is a second, separate act.
-  Future<void> _stopEverything({Machine? on}) => _machineActs.stopEverything(
-    on: on,
-    openStop: (stopping, backend) =>
-        openEmergencyStop(context, stopping: stopping, onStopEverything: () => stopping.stopEverything(backend)),
-  );
+  Future<void> _stopEverything({Machine? on}) {
+    final machine = on ?? widget.services.machines.current;
+    return _machineActs.stopEverything(
+      on: machine,
+      openStop: (stopping, backend) => openEmergencyStop(
+        context,
+        stopping: stopping,
+        machine: machine.name,
+        projectOf: (name) =>
+            widget.services.machines.watching(machine)?.tasks.where((task) => task.name == name).firstOrNull?.project,
+        onStopEverything: () => stopping.stopEverything(backend),
+      ),
+    );
+  }
 
   /// Asks to lift the emergency stop's hold on [on], or on the current machine where none is named.
   Future<void> _letItRunOn({Machine? on}) async {
@@ -1627,7 +1643,8 @@ class _ShellState extends State<Shell> {
 
   /// The second wizard: another user that runs work on a machine prepared before, watched as a
   /// machine of its own — its own daemon, tasks and vault.
-  Future<void> _addAUser() => _addAMachine(only: MachineKind.newUser);
+  Future<void> _addAUser({Machine? on}) =>
+      _addAMachine(only: MachineKind.newUser, server: on?.host.split('@').last ?? '');
 
   /// Asks which user a new machine runs work as: the one Porelo's setup script creates there.
   Future<void> _askTheWorkUser() async {
@@ -1642,11 +1659,12 @@ class _ShellState extends State<Shell> {
   DaemonLife get _daemonLife => DaemonLife(machines: widget.services.machines, operations: widget.services.operations);
 
   /// Asks for another machine to watch, starts watching it, and goes there.
-  Future<void> _addAMachine({MachineKind? only}) => _daemonLife.addAMachine(
+  Future<void> _addAMachine({MachineKind? only, String server = ''}) => _daemonLife.addAMachine(
     ask: (thenConnections) => askForAMachineWatchedBy(
       context,
       widget.services,
       only: only,
+      server: server,
       starting: _daemonLife.startAskedInTheDialog,
       thenConnections: thenConnections,
     ),
@@ -1831,7 +1849,7 @@ class _ShellState extends State<Shell> {
                             Section.machines =>
                               _organizationHost == null || _organization == null
                                   ? _machinesFacts()
-                                  : _machineOnePage(_organizationHost!, explanationId: 'machine'),
+                                  : _hostPage(_organizationHost!),
                             Section.projects => _projectsPage(),
                             Section.forges => _forgesPage(),
                             Section.organization =>
@@ -1894,7 +1912,7 @@ class _ShellState extends State<Shell> {
     open: () => mounted,
   );
 
-  /// Whether [machine] is one an organization's card names, so its managing is its Machine Admins' list.
+  /// Whether [machine] is one an organization's card names, so it has Machine Admins.
   bool _hasMachineAdmins(Machine machine) =>
       _onTheOrganizationsPage(machine) &&
       (_organization?.view?.hosts.any((host) => host.name == machine.hostCard!.name) ?? false);
@@ -1908,6 +1926,22 @@ class _ShellState extends State<Shell> {
     (label: machine.name, go: () => widget.services.shell.openMachine(machine)),
   ];
 
+  /// What puts a project on [machine], never on the current one, or null where this person puts none on it.
+  Command? _putProjectHere(Machine machine) => putProjectHereCommand(
+    machine: machine,
+    organization: _organization,
+    watched: () => widget.services.machines.watching(machine) != null,
+    run: (organization, host) => unawaited(
+      putAProjectOnHost(
+        context,
+        organization: organization,
+        host: host,
+        connections: _hostConnections,
+        onGiveToken: _tokens.give,
+      ),
+    ),
+  );
+
   Widget _machineSection(MachineSection section) => MachineSectionPage(
     section: section,
     services: widget.services,
@@ -1915,6 +1949,8 @@ class _ShellState extends State<Shell> {
     readAt: _sectionReadAt,
     filters: _sectionFilters,
     organizationView: () => _organization?.view,
+    organization: _organization,
+    putProjectHere: _putProjectHere,
     pathOf: _machineSectionPath,
     opened: _opened,
     facts: _machineFacts,
@@ -1932,6 +1968,12 @@ class _ShellState extends State<Shell> {
       ),
       projectCommands: (project) => _commandBuilder.pageProjectCommands(machine, project),
       waits: (project) => _hostTokenSteps.waitWords(machine, project.name),
+      takeOff: (project) => takeRepositoriesOffCommands(
+        context,
+        organization: _organization,
+        host: machine.hostCard?.name,
+        project: project.name,
+      ),
     ),
     hasMachineAdmins: _hasMachineAdmins,
     onePage: _machineOnePage,
@@ -2072,39 +2114,62 @@ class _ShellState extends State<Shell> {
         inOrganization: _organization != null,
       );
 
-  Widget _machineFacts({bool managing = false, LeafHead? head}) => MachineFacts(
+  /// The page of [of], or of the machine the place names.
+  Widget _machineFacts({Machine? of}) => MachineFacts(
+    machine: _pageMachine(of ?? widget.services.shell.itemMachine ?? widget.services.machines.current),
     services: widget.services,
     hostRuns: _wiring.hostRuns,
-    managing: managing,
-    head: head,
-    pageMachine: _pageMachine,
     openedOver: _opened,
     preparationCommands: (run) => _commandBuilder.preparationCommands(run),
     toolsFor: _wiring.watch.toolsFor,
-    keepTheVaultButtonTrue: _machineActs.keepTheVaultButtonTrue,
-    managingPage: _managingPage,
+    readSection: _wiring.watch.readMachineSection,
+    checkAgain: (machine) => unawaited(_checkAgain(machine)),
+    readAt: _sectionReadAt,
+    organizationName: () => _organization?.view?.name,
     onOrganizationsPage: _onTheOrganizationsPage,
-    menuOf: (machine) => _commandBuilder.machineMenu(on: machine),
-    panicOf: (machine) => _commandBuilder.machinePanic(machine),
-    vaultButtons: _vaultButtonsFor,
-    onePage: (host, {work, explanationId}) => _machineOnePage(host, work: work, explanationId: explanationId),
+    commandsOf: (machine) => [..._commandBuilder.machineMenu(on: machine), _commandBuilder.machinePanic(machine)],
+    onePage: _machineOnePage,
     onMyMachines: () => _treePlace.choose(const ShellPlace(Section.machines), true),
+    onOpen: (machine, section) => _treePlace.goToMachineSection(section, on: machine),
+    onOpenTask: _openTaskOf,
+    onStartWork: (machine) => unawaited(_newWork(on: machine)),
+    onProjects: () => _treePlace.choose(const ShellPlace(Section.projects), false),
   );
 
-  /// A machine's managing page: its head once, its facts as four tiles, its actions with the
-  /// reason a waiting one waits beside it, and what cannot be undone apart.
-  Widget _managingPage(Machine machine, FleetModel fleet, MachineTools tools, VaultState? vault, LeafHead head) =>
-      MachineManaging(
-        machine: machine,
-        fleet: fleet,
-        tools: tools,
-        vault: vault,
-        head: head,
-        services: widget.services,
-        menu: _commandBuilder.machineMenu(on: machine),
-        panic: _commandBuilder.machinePanic(machine),
-        sectionReadAt: _sectionReadAt,
-      );
+  /// Reads everything the page of [machine] says again: its work, its vault and whether it can run work. One that is
+  /// not connected is connected to first, and its page reads the rest once it answers.
+  Future<void> _checkAgain(Machine machine) async {
+    if (!mounted || !widget.services.machines.all.contains(machine)) return;
+    final fleet = widget.services.machines.watching(machine);
+    if (fleet == null) return _notWatchedYet(machine);
+    if (fleet.reachability != Reachability.connected) return fleet.connect();
+    await fleet.refresh();
+    if (!mounted) return;
+    await Future.wait([
+      for (final section in const [MachineSection.vault, MachineSection.health])
+        _wiring.watch.readMachineSection(machine, section),
+    ]);
+  }
+
+  /// Opens [task], which runs or waits on [machine], under Work.
+  void _openTaskOf(Machine machine, Task task) {
+    if (!_blockNavigation.beforeNavigation(Section.work, () => _openTaskOf(machine, task))) return;
+    final fleet = widget.services.machines.watching(machine);
+    if (fleet == null) return _notWatchedYet(machine);
+    widget.services.machines.select(machine);
+    fleet
+      ..selectProject(task.project)
+      ..selectTask(task.name);
+    widget.services.shell.goTo(Section.work);
+    _openWork();
+  }
+
+  /// The page of the machine an organization's card names as [host], opened from the organization.
+  Widget _hostPage(String host) =>
+      switch (widget.services.machines.all.where((machine) => machine.hostCard?.name == host).firstOrNull) {
+        final machine? => _machineFacts(of: machine),
+        null => _machineOnePage(host),
+      };
 
   List<Command> _organizationFactsCommands() => [
     ...organizationAddressCommands(context, _organization),
@@ -2169,7 +2234,6 @@ class _ShellState extends State<Shell> {
     onPlace: _treePlace.choose,
     onGo: _goToSection,
     onRefresh: () => unawaited(_wiring.refresh.refreshAll()),
-    onStopEverywhere: () => unawaited(_stopEverywhere()),
   );
 
   void _goToSection(Section section) {
@@ -2523,18 +2587,9 @@ class _ShellState extends State<Shell> {
     pageProjectCommands: (machine, project) => _commandBuilder.pageProjectCommands(machine, project),
     projectPage: _projectPage,
     onOrganizationsPage: _onTheOrganizationsPage,
-    keepTheVaultButtonTrue: _machineActs.keepTheVaultButtonTrue,
-    allCommands: ({bool ofBlocks = false}) => _commandBuilder.all(ofBlocks: ofBlocks),
-    menuOf: (machine) => _commandBuilder.machineMenu(on: machine),
-    scopeProblem: (command) => _commandBuilder.itemScopeProblem(command),
-    openPageProject: _pageProject.open,
-    toolsFor: _wiring.watch.toolsFor,
-    vaultButtons: _vaultButtonsFor,
-    onePageOf: (host, {work, machineProjects}) => _machineOnePage(host, work: work, machineProjects: machineProjects),
-    waitWords: _hostTokenSteps.waitWords,
   );
 
-  /// One server's one page, reached from either list: where a person stands, what they do there, and its managing.
+  /// One server's one page, reached from either list: where a person stands and what they do there.
   /// Opens *Set up a machine* through the one guard every way to it shares, so quick clicks open one wizard.
   Future<void> _prepareOnce({String? machineName, HostPreparation? startingOver}) async {
     final access = _wiring.hostRuns.hostAccess;
@@ -2588,8 +2643,7 @@ class _ShellState extends State<Shell> {
 
   Widget _machineOnePage(
     String host, {
-    Widget? work,
-    List<({String name, Widget row})>? machineProjects,
+    WatchedMachine? watched,
     bool onlyAdmins = false,
     List<LeafPathStep>? path,
     String? explanationId,
@@ -2606,12 +2660,11 @@ class _ShellState extends State<Shell> {
         _organizationDetailPath(_organizationHostFrom, const ShellPlace(Section.machines), _backFromOrganizationHost),
     prepareThisMachine: () => _prepareThisMachine,
     preparing: _preparingFor,
-    onProtocol: (run) => unawaited(_openHostRun(run)),
+    preparationCommands: (run) => _commandBuilder.preparationCommands(run),
     onGiveToken: _tokens.give,
     onStartWork: _machinePageStart.start,
     onBack: _backFromOrganizationHost,
-    work: work,
-    machineProjects: machineProjects,
+    watched: watched,
     onlyAdmins: onlyAdmins,
     path: path,
     explanationId: explanationId,

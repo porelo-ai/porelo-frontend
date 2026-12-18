@@ -57,6 +57,12 @@ FinderLanding landFound(
   if ({Home.machineTitle, Home.machineMenu, Home.machineHold, Home.statusLine}.contains(home)) {
     return FinderReveals(ShellPlace(Section.machine, machine: machine));
   }
+  if (home == Home.machineProjects) {
+    return FinderReveals(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.projects));
+  }
+  if (home == Home.machineVault) {
+    return FinderReveals(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.vault));
+  }
   if (home == Home.organizationRow && organization != null) {
     return FinderReveals(ShellPlace(Section.organization, organization: organization), unfold: true);
   }

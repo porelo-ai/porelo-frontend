@@ -15,7 +15,7 @@ Future<void> iOpenTheHostsPageInTheOrganization(WidgetTester tester) => pictured
   await pumpFor(tester);
   await pumpUntil(
     tester,
-    () => find.byKey(ValueKey('organization-host ${Rehearsal.hostName}')).evaluate().isNotEmpty,
+    () => find.byKey(ValueKey('machine-page ${Rehearsal.hostName}')).evaluate().isNotEmpty,
     what: 'the host page of the organization',
   );
 });

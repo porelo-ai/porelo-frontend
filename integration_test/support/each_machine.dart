@@ -431,6 +431,6 @@ Future<String> orderTheWork(WidgetTester tester, String project) async {
   return until.trim();
 }
 
-/// Whether the rail's row of [machine] carries the mark Restarted.
+/// Whether the rail's row of [machine] says that its restart holds its work.
 bool isMarkedRestarted(String machine) =>
-    find.descendant(of: machineEntry(machine), matching: find.text('Restarted')).evaluate().isNotEmpty;
+    find.descendant(of: machineEntry(machine), matching: find.byTooltip('Held: restarted')).evaluate().isNotEmpty;

@@ -1,0 +1,247 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/client.dart';
+import 'package:porelo_frontend/src/app/fleet_model.dart';
+import 'package:porelo_frontend/src/app/machines.dart';
+import 'package:porelo_frontend/src/app/shell_model.dart';
+
+import '../features/step/i_choose_the_command.dart';
+import '../features/support/tiles.dart';
+import '../features/support/world.dart';
+
+/// A machine reached over ssh, the one kind Porelo is stopped on from here.
+const _overSsh = Machine(
+  name: 'elsewhere',
+  socketPath: '/unused/elsewhere.sock',
+  host: 'runner@elsewhere.example.org',
+  remoteSocket: '/run/user/1000/porelo/porelod.sock',
+);
+
+HostHolds get _restarted => HostHolds(
+  holds: [StartsHold(kind: 'restart', id: 'r-1', since: DateTime.now().toUtc().toIso8601String())],
+  restartedAt: DateTime.now().subtract(const Duration(minutes: 5)),
+);
+
+/// One of the world's tasks, stopped by a restart and waiting for Go on.
+Task _heldTask(String name, String project) =>
+    Task.from(<String, dynamic>{...wire(World.aTask(name, project)), 'running': false, 'afterRestart': 'HELD'});
+
+Finder get _signal => find.byKey(const Key('machine-signal'));
+Finder _says(String words) => find.descendant(of: _signal, matching: find.text(words));
+
+Future<void> _page(WidgetTester tester, {String? machine}) =>
+    toTheMachinesPage(tester, machine ?? World.machines.current.name);
+
+void main() {
+  for (final width in [390.0, 1280.0]) {
+    // Harm: a person whose machine was restarted reads health and buttons first, and their work waits unseen.
+    testWidgets('work a restart holds is named above everything that can be pressed: $width', (tester) async {
+      await World.startBackend([...World.work, _heldTask('porelo-checkout-held', 'checkout')]);
+      World.backend.sayHolds(_restarted);
+      await World.startApp(tester);
+      tester.view.physicalSize = Size(width, 1400);
+      await World.settle(tester);
+      await _page(tester);
+      final task = find.byKey(const ValueKey('machine-held porelo-checkout-held'));
+      expect(task, findsOneWidget);
+      final at = tester.getTopLeft(task).dy;
+      expect(at, lessThan(tester.getTopLeft(_signal).dy));
+      expect(at, lessThan(tester.getTopLeft(find.byKey(const Key('host-go-on'))).dy));
+      expect(at, lessThan(tester.getTopLeft(find.byKey(const Key('machine.panic'))).dy));
+      // The task no restart took waits for nothing.
+      expect(find.byKey(const ValueKey('machine-held porelo-checkout-shell')), findsNothing);
+      expect(_says('Work is held'), findsOneWidget);
+    });
+  }
+
+  // Harm: a path that names the person's account on the machine stands on every picture taken of the page.
+  testWidgets('the socket and the read times stand only behind the information button', (tester) async {
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    final socket = World.machines.current.socketPath;
+    expect(socket, isNotEmpty);
+    await _page(tester);
+    expect(find.textContaining(socket), findsNothing);
+    expect(find.textContaining('Last read'), findsNothing);
+    await World.tapInView(tester, 'machine-details-open');
+    expect(find.textContaining(socket), findsOneWidget);
+    expect(find.text('Last read'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('machine-details-close')));
+    await World.settle(tester);
+    expect(find.textContaining(socket), findsNothing);
+  });
+
+  // Harm: a machine that went away is still called ready, its vault open and its figures as of now.
+  testWidgets('a machine that stopped answering is said to be, with its figures as the last known', (tester) async {
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    await _page(tester);
+    expect(_says('Ready to work'), findsOneWidget);
+    expect(find.byKey(const Key('machine-start-work')), findsOneWidget);
+
+    World.backend.absent = const VarlinkDisconnected('the line went away');
+    World.backend.lose();
+    await World.settle(tester);
+    expect(_says('Not answering'), findsOneWidget);
+    expect(_says('Ready to work'), findsNothing);
+    expect(find.text('Last known. It may have changed since.'), findsOneWidget);
+    expect(find.byKey(const Key('machine-start-work')), findsNothing);
+    expect(find.byKey(const Key('machine.panic')), findsNothing);
+    expect(find.byKey(const Key('machine.clear')), findsNothing);
+
+    // Harm: Try again reads a connection that is gone and never makes a new one.
+    World.backend.absent = null;
+    await World.tapInView(tester, 'machine-signal-action');
+    expect(World.fleet.reachability, Reachability.connected);
+    expect(_says('Ready to work'), findsOneWidget);
+  });
+
+  // Harm: Check again reads the health alone, and the page goes on calling a vault open that was shut meanwhile.
+  testWidgets('Check again reads the health, the work and the vault of its machine', (tester) async {
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    await _page(tester);
+    final health = World.backend.healthAsked;
+    final store = World.backend.storeAsked.length;
+    expect(health, greaterThan(0), reason: 'the page reads the health it speaks of when it is opened');
+    World.backend.theStoreIs = VaultState.from(const {
+      'vault': '/unused',
+      'exists': true,
+      'readable': false,
+      'credentials': <Object>[],
+    });
+    await World.tapInView(tester, 'machine-signal-action');
+    expect(World.backend.healthAsked, greaterThan(health));
+    expect(World.backend.storeAsked.length, greaterThan(store));
+    expect(_says('The vault is shut'), findsOneWidget);
+    expect(find.byKey(const Key('machine-start-work')), findsNothing);
+  });
+
+  // Harm: stopping or clearing a machine happens at the first press.
+  testWidgets('stopping everything and clearing ask first, and the safe answer changes nothing', (tester) async {
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    await _page(tester);
+    await World.tapInView(tester, 'machine.panic');
+    expect(find.byType(Dialog), findsOneWidget);
+    await tester.tap(find.byKey(const Key('leave-it-running')));
+    await World.settle(tester);
+    expect(find.byType(Dialog), findsNothing);
+    await World.tapInView(tester, 'machine.clear');
+    expect(find.byKey(const Key('clearing-dialog')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('clearing-close')));
+    await World.settle(tester);
+    expect(find.byKey(const Key('clearing-dialog')), findsNothing);
+    expect(World.fleet.tasks.where((task) => task.running), isNotEmpty);
+  });
+
+  // Harm: a person clears a machine on a question that names fewer tasks than go, or hides that commits nobody has
+  // reviewed are lost.
+  testWidgets('clearing names every task, project and image that goes, and who holds commits nobody reviewed', (
+    tester,
+  ) async {
+    await World.startBackend(World.work);
+    World.backend.clearRefusesUnforced = true;
+    await World.startApp(tester);
+    await _page(tester);
+    await World.tapInView(tester, 'machine.clear');
+    for (final said in [
+      'This goes, on ${World.machines.current.name}:',
+      '4 tasks with their workspaces, 3 of them running: porelo-checkout-shell, porelo-checkout-migrate, '
+          'porelo-billing-shell, porelo-billing-audit',
+      'the copies of 3 projects: checkout, unrecorded, billing',
+      '2 images: porelo/checkout, porelo/billing',
+      "Porelo's settings for this machine, and what it keeps of your account's messages",
+      'The vault, its keys and what is installed stay. So does the project default, without its tasks.',
+    ]) {
+      expect(find.text(said), findsOneWidget, reason: said);
+    }
+    expect(
+      find.textContaining(
+        'One task holds commits nobody has reviewed: porelo-checkout-migrate. Clearing throws them away.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('force'), findsNothing, reason: 'that is a word of the console');
+    expect(find.textContaining('still up'), findsNothing, reason: 'the list says which tasks run');
+    expect(World.backend.clears.every((each) => each.dryRun), isTrue, reason: 'nothing is gone before the answer');
+    await tester.tap(find.byKey(const Key('clearing-go')));
+    await World.settle(tester);
+    expect(World.backend.clears.last, (project: null, dryRun: false, force: true));
+  });
+
+  // Harm: work handed in while the question stands is thrown away by a yes that was given to something else.
+  testWidgets('a clearing whose warning changed while it was read removes nothing and asks anew', (tester) async {
+    await World.startBackend(World.work);
+    World.backend.clearRefusesUnforced = true;
+    await World.startApp(tester);
+    await _page(tester);
+    await World.tapInView(tester, 'machine.clear');
+    World.backend.bringsUp(World.aTask('porelo-billing-late', 'billing'));
+    await tester.tap(find.byKey(const Key('clearing-go')));
+    await World.settle(tester);
+    expect(find.byKey(const Key('clearing-changed')), findsOneWidget);
+    expect(find.textContaining('porelo-billing-late'), findsWidgets);
+    expect(World.backend.clears.every((each) => each.dryRun), isTrue);
+  });
+
+  // Harm: a user is added to another machine than the one whose page asked for it, or its address is asked again.
+  testWidgets("adding a user from a machine's page starts with that machine's address", (tester) async {
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    await World.machines.add(const Machine(name: 'bench', socketPath: '/unused', host: 'porelo@bench.example'));
+    await World.settle(tester);
+    await toTheMachinesPage(tester, 'bench');
+    await World.tapInView(tester, 'machine-menu');
+    await tester.tap(find.text('Add a user…'));
+    await World.settle(tester);
+    await tester.enterText(find.byKey(const Key('machine-name')), 'bench as other');
+    await World.settle(tester);
+    await World.tapInView(tester, 'wizard-next');
+    await World.tapInView(tester, 'use-person-identity');
+    await World.tapInView(tester, 'setup-next');
+    expect(tester.widget<TextField>(find.byKey(const Key('new-host'))).controller!.text, 'bench.example');
+  });
+
+  // Harm: the page says twice that a machine that went away is not known, once in a sentence about a restart.
+  testWidgets('a machine that does not answer says so once', (tester) async {
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    await _page(tester);
+    World.backend.absent = const VarlinkDisconnected('the line went away');
+    World.backend.lose();
+    await World.settle(tester);
+    expect(find.textContaining('not known'), findsOneWidget);
+  });
+
+  // Harm: an action the page no longer shows is found in the finder, which leads to a page without it: it can be run
+  // nowhere.
+  testWidgets('what only the finder offers runs from it', (tester) async {
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    await World.machines.add(_overSsh);
+    await World.settle(tester);
+    await _page(tester, machine: _overSsh.name);
+    await iChooseTheCommand(tester, 'Stop Porelo on this machine');
+    expect(find.byType(Dialog), findsOneWidget, reason: 'the finder opens the question itself');
+    await tester.tapAt(const Offset(2, 2));
+    await World.settle(tester);
+
+    final asked = World.elsewhere.healthAsked;
+    await iChooseTheCommand(tester, 'Check whether this machine can run anything');
+    expect(World.elsewhere.healthAsked, greaterThan(asked));
+    expect(World.shell.place.machineSection, MachineSection.health);
+  });
+
+  // Harm: a window that kept its old place comes up on a page that is no more, or on nothing.
+  testWidgets('the place of the former managing page opens the machine itself', (tester) async {
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    final machine = World.machines.current;
+    await tester.pump();
+    World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.managing));
+    await World.settle(tester);
+    expect(_signal, findsOneWidget);
+    expect(find.text('Managing this machine'), findsNothing);
+  });
+}

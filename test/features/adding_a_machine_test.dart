@@ -458,7 +458,7 @@ void main() {
     ) async {
       await bddSetUp(tester);
       await iCancelTheDialog(tester);
-      await iChooseTheCommand(tester, 'Add another user that runs work…');
+      await iChooseTheCommand(tester, 'Add a user…');
       await theWizardOffersNoKindToChoose(tester);
       await iSayItIsCalled(tester, 'the build machine as other');
       await iSayTheUserThatRunsWorkIs(tester, 'other');

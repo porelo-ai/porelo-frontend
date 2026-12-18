@@ -70,7 +70,7 @@ class Clearance extends ChangeNotifier {
       _arrived,
       onError: (Object error) {
         // An older daemon has no Prompts; that disables this one feature and nothing else.
-        problem = error is FeatureNotSupported ? 'This backend cannot report blocked connections.' : '$error';
+        problem = error is FeatureNotSupported ? 'This machine\'s Porelo cannot report blocked connections.' : '$error';
         _notify();
       },
     );

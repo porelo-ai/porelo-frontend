@@ -4,7 +4,6 @@ import '../app/commands.dart';
 import '../app/settings.dart';
 import 'page_explanation.dart';
 import 'machine_view.dart';
-import 'command_menu.dart';
 import 'tokens.dart';
 import 'window_size.dart';
 
@@ -18,17 +17,12 @@ class FactsPage extends StatelessWidget {
     required this.title,
     required this.facts,
     required this.commands,
-    this.head,
     this.path = const [],
     this.waiting = const [],
     this.warnings = const [],
-    this.menuCommands = const [],
     this.busy = false,
-    this.embedded = false,
     this.primary,
     this.highlight,
-    this.tools,
-    this.identity,
     this.settings,
     this.explanationId,
     this.explanation = const [],
@@ -37,9 +31,6 @@ class FactsPage extends StatelessWidget {
 
   /// The place's full title, wrapping on a desktop or tablet.
   final String title;
-
-  /// The page's own head in place of its path and title, where the page is a leaf of the tree.
-  final Widget? head;
 
   /// The ancestors linking back to their facts pages.
   final List<({String label, VoidCallback go})> path;
@@ -50,9 +41,6 @@ class FactsPage extends StatelessWidget {
   /// Existing commands and their unavailability reasons.
   final List<Command> commands;
 
-  /// Less frequent commands retained in the machine's existing menu.
-  final List<Command> menuCommands;
-
   /// Actions whose commands have not been served yet.
   final List<String> waiting;
 
@@ -62,20 +50,11 @@ class FactsPage extends StatelessWidget {
   /// Whether fresh observations are being read.
   final bool busy;
 
-  /// Shares the existing host page's scroll when its management is shown alongside these facts.
-  final bool embedded;
-
   /// The action called for by the state.
   final String? primary;
 
   /// The action revealed by the command finder.
   final String? highlight;
-
-  /// Existing machine controls retained beside its facts.
-  final Widget? tools;
-
-  /// The machine's connection identity, retained independently of its vault read.
-  final Widget? identity;
 
   /// Where this page's explanation is kept across a restart.
   final Settings? settings;
@@ -133,14 +112,9 @@ class FactsPage extends StatelessWidget {
     ];
     return ListView(
       key: const Key('facts-page'),
-      shrinkWrap: embedded,
-      primary: embedded ? false : null,
-      physics: embedded ? const NeverScrollableScrollPhysics() : null,
       padding: const EdgeInsets.all(Space.normal),
       children: [
-        ?head,
-        // Embedded in a page that names the place in its own head, it names it no second time.
-        if (head == null && !embedded && path.isNotEmpty)
+        if (path.isNotEmpty)
           Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
@@ -148,7 +122,7 @@ class FactsPage extends StatelessWidget {
               Text(title),
             ],
           ),
-        if (head == null && !embedded && (!phone || settings != null && explanationId != null))
+        if (!phone || settings != null && explanationId != null)
           Row(
             children: [
               if (!phone) Expanded(child: Text(title, style: theme.textTheme.headlineSmall)),
@@ -163,18 +137,6 @@ class FactsPage extends StatelessWidget {
             settings: settings,
             parts: explanation,
           ),
-        ?identity,
-        if (menuCommands.isNotEmpty)
-          Align(
-            alignment: Alignment.centerRight,
-            child: CommandMenu(
-              key: const Key('machine-menu'),
-              commands: menuCommands,
-              tooltip: 'What $title can be told to do',
-              highlight: highlight,
-            ),
-          ),
-        ?tools,
         if (busy) const LinearProgressIndicator(minHeight: Sizes.progressBar),
         const SizedBox(height: Space.normal),
         for (final warning in warnings)

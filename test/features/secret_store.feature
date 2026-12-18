@@ -64,10 +64,10 @@ Feature: Seeing and shutting the secret store, without showing a value
         When the unlock terminal ends and is put away
         Then the machine is asked again whether the store is open
 
-    Scenario: a shut store on a device that is not enrolled is opened from the lock by its passphrase
+    Scenario: a shut store on a device that is not enrolled is opened from the machine's page by its passphrase
         Given the store is shut
         And the machine is reached over ssh as {'alice@vm'}
-        When I open the store with its passphrase from the lock
+        When I open the store from the machine's page
         Then a terminal runs {'ssh -t alice@vm porelo vault unlock'} on the machine
 
     # A socket somebody else forwarded has no host behind it; a porelo run here would open another vault.
@@ -84,14 +84,13 @@ Feature: Seeing and shutting the secret store, without showing a value
         Then a terminal runs {'porelo vault unlock'} on the machine
 
     # A fresh machine has no store, and enrolling and opening both start from one being there.
-    Scenario: a machine with no store is offered to make one from the lock, in a terminal there
+    Scenario: a machine with no store is offered to make one on its page, in a terminal there
         Given the machine is reached over ssh as {'alice@vm'}
         And the machine has no store yet
-        When I open the store with its passphrase from the lock
+        When I open the store from the machine's page
         Then a terminal runs {'ssh -t alice@vm porelo vault init'} on the machine
 
-    # The machine's own page offers the first step among its commands.
-    Scenario: a machine with no store makes it from the machine's menu, in a terminal there
+    Scenario: a machine with no store makes it from the finder, in a terminal there
         Given the machine is reached over ssh as {'alice@vm'}
         And the machine has no store yet
         When I choose the command {'Make the vault, in a terminal'}
@@ -108,7 +107,7 @@ Feature: Seeing and shutting the secret store, without showing a value
         When I show the vault
         Then it says {'There is no vault yet'}
         And it does not say {'It is open and holds nothing'}
-        And the lock does not show an open store
+        And the machine's page says of its vault {'None'}
 
     Scenario: the store's own view makes one where there is none, and asks the machine afterwards
         Given the machine has no store yet

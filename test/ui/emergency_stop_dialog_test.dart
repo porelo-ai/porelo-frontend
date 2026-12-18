@@ -20,7 +20,12 @@ class _PreviewFails extends FakeBackend {
   }
 }
 
-Future<EmergencyStop> _open(WidgetTester tester, FakeBackend machine, List<int> pressed) async {
+Future<EmergencyStop> _open(
+  WidgetTester tester,
+  FakeBackend machine,
+  List<int> pressed, {
+  String? Function(String task)? projectOf,
+}) async {
   tester.view.physicalSize = const Size(1280, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -32,6 +37,8 @@ Future<EmergencyStop> _open(WidgetTester tester, FakeBackend machine, List<int> 
       home: Scaffold(
         body: EmergencyStopDialog(
           stopping: stop,
+          machine: 'bench',
+          projectOf: projectOf ?? (_) => null,
           onStopEverything: () {
             pressed.add(1);
             stop.stopEverything(machine);
@@ -70,6 +77,15 @@ void main() {
     await _open(tester, _PreviewFails(const FeatureNotSupported('Panic')), <int>[]);
     expect(find.byKey(const Key('stop-problem')), findsOneWidget);
     expect(find.byKey(const Key('stop-it-all')), findsNothing);
+  });
+
+  // Harm: a person agrees to stop tasks without being told which, and one they need at once is among them.
+  testWidgets('the question names each task that would stop, with its project', (tester) async {
+    final task = World.aTask('porelo-checkout-shell', 'checkout');
+    await _open(tester, FakeBackend([task]), <int>[], projectOf: (name) => name == task.name ? task.project : null);
+    expect(find.text('Stop everything on bench?'), findsOneWidget);
+    final line = tester.widget<Text>(find.byKey(const ValueKey('would-stop porelo-checkout-shell')));
+    expect(line.data, contains('project checkout'));
   });
 
   // Harm: the dialog of a preview that was read changes under a person who knows it.

@@ -385,6 +385,8 @@ Widget _entry(
               command.label,
               style: command.danger && command.available ? TextStyle(color: theme.colorScheme.error) : null,
             ),
+            if (command.detail case final detail? when command.available)
+              Text(detail, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
             if (command.unavailable case final reason?)
               // Without a color of its own, so it is drawn as grey as the entry it explains.
               Text('Unavailable: $reason', style: TextStyle(fontSize: theme.textTheme.bodySmall?.fontSize)),

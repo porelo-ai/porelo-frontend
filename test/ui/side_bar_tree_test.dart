@@ -145,7 +145,7 @@ void main() {
     expect(find.byKey(const Key('facts-page')), findsOneWidget);
     expect(find.byKey(const Key('machine-tree')), findsNothing);
     await _tap(tester, _machineKey());
-    expect(find.byKey(const Key('facts-page')), findsOneWidget);
+    expect(find.byKey(const Key('machine-signal')), findsOneWidget);
     expect(find.byKey(ValueKey('machine-projects ${World.machines.current.name}')), findsNothing);
   });
 
@@ -266,6 +266,15 @@ void main() {
         find.ancestor(of: find.byKey(const Key('stop-everywhere-bar')), matching: find.byType(AppBar)),
         findsOneWidget,
       );
+      // Once in the window: the side bar held it a second time, one slip from what stands beside it there.
+      if (width == 390) await _tap(tester, 'open-rail');
+      final rail = find.byKey(const Key('shell-rail'));
+      expect(rail, findsOneWidget);
+      expect(find.descendant(of: rail, matching: find.textContaining('Stop everything')), findsNothing);
+      if (width == 390) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await World.settle(tester);
+      }
       if (width != 1280) {
         await _tap(tester, 'bar-overflow');
         expect(find.text('Stop everything on every machine'), findsNothing);
@@ -344,7 +353,6 @@ void main() {
             width: 280,
             onGo: (_) {},
             onRefresh: () {},
-            onStopEverywhere: null,
           ),
         ),
       ),
@@ -401,10 +409,14 @@ void main() {
     await _start(tester);
     await _tap(tester, _leafKey('health'));
     await World.settle(tester);
+    World.elsewhere.theHealthItReports = const Health(
+      ready: false,
+      probes: [Probe(name: 'second-probe', state: 'MISSING', detail: 'Second machine', action: 'Install it there')],
+    );
     await World.machines.add(const Machine(name: 'elsewhere', socketPath: '/unused'));
     await World.settle(tester);
     await _tap(tester, _machineKey('elsewhere'));
-    expect(find.text('Health: not read — run Check whether this machine can run anything'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('machine-signal-title'))).data, 'Cannot run work');
   });
 
   // Harm: a restart loses the selected tool and the folds that make it reachable.

@@ -77,8 +77,8 @@ void main() {
     final end = await reconnecting(tester, selected: true);
 
     await iOpenTheCommandFinder(tester);
-    await theCommandIsUnavailableBecause(tester, 'Refresh from the backend', 'not answering yet: it is being opened');
-    await theCommandIsUnavailableBecause(tester, 'Reconnect to the backend', 'not answering yet: it is being opened');
+    await theCommandIsUnavailableBecause(tester, 'Read this machine again', 'not answering yet: it is being opened');
+    await theCommandIsUnavailableBecause(tester, 'Reconnect to this machine', 'not answering yet: it is being opened');
     await tester.tapAt(Offset.zero);
     await World.settle(tester);
     await end();

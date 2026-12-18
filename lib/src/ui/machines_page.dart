@@ -11,6 +11,7 @@ import '../app/fleet_model.dart';
 import '../app/machines.dart';
 import '../app/session.dart';
 import '../app/commands.dart';
+import 'machine_details_dialog.dart';
 import 'command_menu.dart';
 import 'expandable_list_row.dart';
 import 'host_dialog.dart';
@@ -163,7 +164,13 @@ class MachinesPage extends StatelessWidget {
           hostRuns != null &&
           machine.kind == 'host' &&
           machines.settings.hostUp(machine.hostProject) != null)
-        runHostSetupAgainCommand(project: machine.hostProject, hostRuns: hostRuns!),
+        runHostSetupAgainCommand(
+          project: machine.hostProject,
+          hostRuns: hostRuns!,
+          run: () => unawaited(
+            askToRunSetupAgain(context, host: machine.name, run: () => unawaited(hostRuns!.again(machine.hostProject))),
+          ),
+        ),
       if (watched)
         forgetMachineCommand(
           forget: () => onForget(machine),

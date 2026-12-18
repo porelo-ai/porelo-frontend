@@ -65,7 +65,7 @@ import './step/the_machine_can_be_removed_from_the_list.dart';
 import './step/i_choose_from_the_menu_of_the_project.dart';
 import './step/the_project_is_marked_as_silent.dart';
 import './step/the_projects_page_offers.dart';
-import './step/the_machines_bar_is_shown.dart';
+import './step/the_machines_own_signal_is_shown.dart';
 import './step/the_card_of_lists_the_machines.dart';
 
 void main() {
@@ -272,12 +272,12 @@ void main() {
       await theProjectsPageOffers(tester, 'Show what this project would open, creating nothing');
       await theProjectsPageOffers(tester, 'What this project may reach');
     });
-    testWidgets('''a project's page shows the project, not a bar of its machine''', (tester) async {
+    testWidgets('''a project's page shows the project, not how its machine stands''', (tester) async {
       await bddSetUp(tester);
       await iSelectTheProject(tester, 'billing');
-      await theMachinesBarIsShown(tester, false);
+      await theMachinesOwnSignalIsShown(tester, false);
       await iOpenTheDetailsOf(tester, 'this machine');
-      await theMachinesBarIsShown(tester, true);
+      await theMachinesOwnSignalIsShown(tester, true);
     });
     testWidgets('''a project on two machines is listed once, saying both, and its page chooses between them''', (
       tester,

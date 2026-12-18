@@ -3,13 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app/commands.dart';
-import '../app/fleet_model.dart';
-import '../app/machines.dart';
 import '../app/templates.dart';
-import '../app/tunnel.dart';
 import 'command_menu.dart';
-import 'emergency_stop_view.dart';
-import 'machine_switcher.dart';
 import 'tokens.dart';
 
 /// Marks where the finder went: an outline around it, and a key the way there can be followed by.
@@ -60,102 +55,6 @@ class _HighlightState extends State<Highlight> {
           borderRadius: BorderRadius.circular(Radii.medium),
         ),
         child: widget.child,
-      ),
-    );
-  }
-}
-
-/// The top of a machine: which one it is, how it is reached, its emergency stop and its menu.
-///
-/// The stop sits here rather than in the menu: somebody reaching for it has just realized
-/// something is wrong, and a person in that minute does not go looking through menus.
-class MachineTitle extends StatelessWidget {
-  /// Constructor taking the machine and what it can be told to do.
-  const MachineTitle({
-    required this.machine,
-    required this.fleet,
-    required this.kind,
-    required this.onStop,
-    required this.menu,
-    this.vault,
-    this.tunnel,
-    this.highlight,
-    this.onShown,
-    super.key,
-  });
-
-  /// The machine.
-  final Machine machine;
-
-  /// Its model.
-  final FleetModel fleet;
-
-  /// What kind of way in it is, and which node it shares, after its name.
-  final String kind;
-
-  /// Asks before stopping everything on it.
-  final VoidCallback onStop;
-
-  /// What the machine can be told to do.
-  final List<Command> menu;
-
-  /// The vault's button, beside the stop: whether this device can open it matters as
-  /// much as being able to stop what runs.
-  final Widget? vault;
-
-  /// The forward this interface raised for it, or null.
-  final Tunnel? tunnel;
-
-  /// The command the finder went to.
-  final String? highlight;
-
-  /// Called once a menu opened on [highlight].
-  final VoidCallback? onShown;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final info = fleet.info;
-    final where = <String>[machine.where, if (info != null) '${info.product} ${info.version}'].join('  ·  ');
-    return Container(
-      padding: const EdgeInsets.fromLTRB(Space.normal, Space.small, Space.small, Space.small),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: theme.dividerColor)),
-      ),
-      child: Row(
-        children: <Widget>[
-          ReachIcon(name: machine.name, fleet: fleet, tunnel: tunnel),
-          const SizedBox(width: Space.small),
-          Flexible(
-            child: Text(
-              machine.name,
-              key: const Key('machine-title'),
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-            ),
-          ),
-          const SizedBox(width: Space.normal),
-          Expanded(
-            child: Text(
-              '$where$kind',
-              key: const Key('machine-kind'),
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall,
-            ),
-          ),
-          ?vault,
-          Highlight(
-            active: highlight == 'machine.panic',
-            child: EmergencyStopButton(onPressed: fleet.reachability == Reachability.connected ? onStop : null),
-          ),
-          CommandMenu(
-            key: const Key('machine-menu'),
-            commands: menu,
-            tooltip: 'What ${machine.name} can be told to do',
-            highlight: highlight,
-            onShown: onShown,
-          ),
-        ],
       ),
     );
   }

@@ -223,17 +223,12 @@ class PageHead extends StatelessWidget {
     this.action,
     this.pathKeys = const {},
     this.pathKey = const Key('leaf-path'),
-    this.pathTitle,
-    this.titleChip,
+    this.beside = const [],
     super.key,
   });
 
-  /// The path line's last step where it names the page apart from its title, as a machine's
-  /// managing page titled by the machine's name.
-  final String? pathTitle;
-
-  /// A state beside the title, in words.
-  final Widget? titleChip;
+  /// What stands right beside the title at every width, as a machine's own information button and menu.
+  final List<Widget> beside;
 
   /// The path line's automation target.
   final Key pathKey;
@@ -288,7 +283,8 @@ class PageHead extends StatelessWidget {
               Flexible(
                 child: Text(title, key: titleKey ?? const Key('leaf-title'), style: text.headlineSmall),
               ),
-              if (titleChip != null) ...[const SizedBox(width: Space.small), Flexible(child: titleChip!)],
+              if (beside.isNotEmpty) const SizedBox(width: Space.small),
+              ...beside,
               if (!phone) ?info,
             ],
           ),
@@ -337,7 +333,7 @@ class PageHead extends StatelessWidget {
                       Text(step.label),
                     const Text('›'),
                   ],
-                  Text(pathTitle ?? title),
+                  Text(title),
                 ],
               ),
             ),

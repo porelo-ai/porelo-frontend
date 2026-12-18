@@ -59,6 +59,7 @@ Command openElementCommand() => Command(
 Command connectionCommand({required Machine machine, required VoidCallback run}) => Command(
   id: machine.disconnected ? 'machine.connect' : 'machine.disconnect',
   label: machine.disconnected ? 'Connect' : 'Disconnect',
+  detail: machine.disconnected ? 'This window watches it again' : 'This window stops watching it; its work goes on',
   group: 'Machine',
   home: Home.machineMenu,
   run: run,
@@ -101,6 +102,7 @@ List<Command> machineCommands({
     Command(
       id: 'machine.start',
       label: 'Start Porelo on this machine',
+      detail: 'Over your login there',
       group: 'Machine',
       home: Home.machineMenu,
       run: startTheDaemon,
@@ -117,7 +119,7 @@ List<Command> machineCommands({
       id: 'machine.stop',
       label: 'Stop Porelo on this machine',
       group: 'Machine',
-      home: Home.machineMenu,
+      home: Home.none,
       run: stopTheDaemon,
       unavailable: !reachedOverSsh ? 'its socket is forwarded by somebody else' : notConnected,
     ),
@@ -125,7 +127,7 @@ List<Command> machineCommands({
       id: 'machine.doctor',
       label: 'Check whether this machine can run anything',
       group: 'Machine',
-      home: Home.machineMenu,
+      home: Home.none,
       // Asked of the daemon, so a machine with none running is offered to start it first, where
       // this interface can: precisely then is the check most wanted.
       run: connected || startThenCheck == null || !(reachedOverSsh || canStart) ? checkTheMachine : startThenCheck,
@@ -135,9 +137,9 @@ List<Command> machineCommands({
     ),
     Command(
       id: 'fleet.refresh',
-      label: 'Refresh from the backend',
+      label: 'Read this machine again',
       group: 'Machine',
-      home: Home.machineMenu,
+      home: Home.none,
       shortcut: const SingleActivator(LogicalKeyboardKey.f5),
       run: () => unawaited(fleet?.refresh()),
       unavailable: fleet == null
@@ -148,9 +150,9 @@ List<Command> machineCommands({
     ),
     Command(
       id: 'fleet.reconnect',
-      label: 'Reconnect to the backend',
+      label: 'Reconnect to this machine',
       group: 'Machine',
-      home: Home.machineMenu,
+      home: Home.none,
       run: () => unawaited(fleet?.connect()),
       unavailable: fleet == null
           ? notWatchedYet
@@ -164,8 +166,7 @@ List<Command> machineCommands({
       id: 'vault.show',
       label: 'Show the vault',
       group: 'Machine',
-      home: Home.machineMenu,
-      submenu: 'Vault',
+      home: Home.none,
       run: showTheVault,
       unavailable: notConnected,
     ),
@@ -174,8 +175,7 @@ List<Command> machineCommands({
       id: 'vault.make',
       label: 'Make the vault, in a terminal',
       group: 'Machine',
-      home: Home.machineMenu,
-      submenu: 'Vault',
+      home: Home.machineVault,
       run: makeTheVault ?? () {},
       unavailable:
           notConnected ??
@@ -191,8 +191,7 @@ List<Command> machineCommands({
       id: 'vault.passphrase',
       label: 'Open the vault with its passphrase, in a terminal',
       group: 'Machine',
-      home: Home.machineMenu,
-      submenu: 'Vault',
+      home: Home.machineVault,
       run: unlockWithThePassphrase ?? () {},
       unavailable:
           notConnected ??
@@ -213,8 +212,7 @@ List<Command> machineCommands({
         id: id,
         label: label,
         group: 'Machine',
-        home: Home.machineMenu,
-        submenu: 'Vault',
+        home: Home.machineVault,
         run: () => actOnTheVault(act),
         unavailable: notConnected ?? vault.whyNot(act),
       ),
@@ -222,8 +220,7 @@ List<Command> machineCommands({
       id: 'machine.providers',
       label: 'Show what this machine can authenticate against',
       group: 'Machine',
-      home: Home.machineMenu,
-      submenu: 'What it connects to',
+      home: Home.none,
       run: showTheProviders,
       unavailable: notConnected,
     ),
@@ -232,8 +229,7 @@ List<Command> machineCommands({
       id: 'machine.connections',
       label: 'Connections — how this machine connects out',
       group: 'Machine',
-      home: Home.machineMenu,
-      submenu: 'What it connects to',
+      home: Home.none,
       run: showConnections ?? () {},
       unavailable: notConnected,
     ),
@@ -242,40 +238,38 @@ List<Command> machineCommands({
       id: 'machine.destinations',
       label: 'Destinations — the services a credential can be for',
       group: 'Machine',
-      home: Home.machineMenu,
-      submenu: 'What it connects to',
+      home: Home.none,
       run: showDestinations ?? () {},
       unavailable: showDestinations == null ? 'not offered here' : notConnected,
     ),
     // Needs no daemon: root logs in and Porelo's setup script makes the user, as for a new machine.
     Command(
       id: 'machine.addUser',
-      label: 'Add another user that runs work…',
+      label: 'Add a user…',
+      detail: 'A further account that runs work',
       group: 'Machine',
       home: Home.machineMenu,
-      submenu: 'Users and agents',
       run: addAUser,
     ),
     Command(
       id: 'agents.show',
       label: 'Show the agents installed here',
       group: 'Machine',
-      home: Home.machineMenu,
-      submenu: 'Users and agents',
+      home: Home.none,
       run: showAgents,
       unavailable: notConnected,
     ),
     // What a prepared host offers beyond any machine: its setup, its protocol, taking it down.
     for (final command in hostActions)
-      if (!_isConnection(command)) command.inSubmenu('Server'),
+      if (!_isConnection(command)) command,
     Command(
       id: 'machine.clear',
       label: 'Clear this machine of everything Porelo put there…',
       group: 'Machine',
-      home: Home.machineMenu,
+      home: Home.machineTitle,
       danger: true,
       run: clearTheMachine ?? () {},
-      unavailable: clearTheMachine == null ? 'not from here' : null,
+      unavailable: clearTheMachine == null ? 'not from here' : notConnected,
     ),
     forgetMachineCommand(canForget: canForget, forget: forget, machine: machine, hostRuns: hostRuns),
   ];

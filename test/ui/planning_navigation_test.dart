@@ -88,14 +88,14 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await World.settle(tester);
-    await tester.enterText(find.byKey(const Key('command-query')), 'Show the vault');
+    await tester.enterText(find.byKey(const Key('command-query')), 'Stop everything on this machine');
     await World.settle(tester);
-    await tester.tap(find.widgetWithText(ListTile, 'Show the vault'));
+    await tester.tap(find.widgetWithText(ListTile, 'Stop everything on this machine'));
     await World.settle(tester);
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.byType(PlanningScreen), findsNothing);
     final highlighted = find.byKey(const Key('highlighted'));
     expect(highlighted, findsOneWidget);
-    expect(find.descendant(of: highlighted, matching: find.text('Show the vault')), findsOneWidget);
+    expect(find.descendant(of: highlighted, matching: find.text('Stop everything…')), findsOneWidget);
   });
 }
