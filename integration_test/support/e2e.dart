@@ -43,7 +43,7 @@ Future<PoreloApp> showTheInterface(WidgetTester tester) async {
 /// Goes to one place of the rail - `work`, `attention`, `machines` or `projects` - as a person
 /// would: machines and projects are a place of setting up, apart from the daily work.
 Future<void> toThePlace(WidgetTester tester, String place) async {
-  if (place == 'planning') return _toThePlanning(tester);
+  if (place == 'planning') return _toTheBoard(tester);
   final entry = find.byKey(ValueKey<String>('rail $place'));
   if (entry.evaluate().isEmpty) {
     final menu = find.byTooltip('Open navigation menu');
@@ -59,17 +59,29 @@ Future<void> toThePlace(WidgetTester tester, String place) async {
   await pumpFor(tester);
 }
 
-/// Opens the board of the first machine whose Planning the side bar shows: Planning is an entry of each machine, so
-/// the machine is unfolded first where its rows are not shown.
-Future<void> _toThePlanning(WidgetTester tester) async {
-  final board = ' ${Uri.encodeComponent('1?view=board')}';
-  final entry = find.byWidgetPredicate(
-    (widget) => switch (widget.key) {
-      ValueKey<String>(:final value) => value.startsWith('rail block planning =') && value.endsWith(board),
-      _ => false,
-    },
+/// The first row of [block] (`board` or `plans`) among the rail's rows keyed under [under], any machine's by default.
+///
+/// Found by its words: its place moves with the project shown and the stories in review, and the row of an open story
+/// stands under the same block.
+Finder firstRowOf(String block, {String? under, bool skipOffstage = true}) {
+  final prefix = 'rail ${under ?? 'block $block ='}';
+  return find.ancestor(
+    of: find.text(block == 'board' ? 'Board' : 'Plans', skipOffstage: skipOffstage),
+    matching: find.byWidgetPredicate(
+      (widget) => switch (widget.key) {
+        ValueKey<String>(:final value) => value.startsWith(prefix),
+        _ => false,
+      },
+      skipOffstage: skipOffstage,
+    ),
   );
-  // An open machine's Planning shows once its planner answered its entries; a fold is a toggle, so the rows are let
+}
+
+/// Opens the board of the first machine whose rows the side bar shows: the board is an entry of each machine, so the
+/// machine is unfolded first where its rows are not shown.
+Future<void> _toTheBoard(WidgetTester tester) async {
+  final entry = firstRowOf('board');
+  // An open machine's Board shows once its block answered its entries; a fold is a toggle, so the rows are let
   // come before any is touched, and only a fold that unfolds is pressed.
   for (var each = 0; entry.evaluate().isEmpty && each < 30; each++) {
     await pumpFor(tester);
@@ -93,7 +105,7 @@ Future<void> _toThePlanning(WidgetTester tester) async {
       await pumpFor(tester);
     }
   }
-  await pumpUntil(tester, () => entry.evaluate().isNotEmpty, what: "a machine's Planning in the side bar");
+  await pumpUntil(tester, () => entry.evaluate().isNotEmpty, what: "a machine's Board in the side bar");
   await tester.ensureVisible(entry.first);
   await pumpFor(tester);
   await tester.tap(entry.first);

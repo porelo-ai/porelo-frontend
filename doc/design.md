@@ -709,26 +709,30 @@ interfaces, plain types and stand-ins;
 
 ## Planning
 
-- **Planning is porelo-planner's building block**, `PlanningBlock` of its Flutter package `porelo_planning`, taken by
-  `git:` at a pinned commit with `path: screen`, beside which `porelo_block` is the window's own. `lib/src/blocks.dart`
-  makes it, and no other code of the window names the planner, which `test/app/window_names_no_block_test.dart` holds.
-- **The block does all of it through the window's base functions**: it finds the planner and says where its service
-  stands, draws the board, a story and an issue, says the tasks its planner started, and shows its rows in *Needs
-  you*, its words on a task, its lines in *About* and its log under *Logs*. How is described where the block is kept.
-- **Planning is an entry of each machine**: the block answers *Planning* with *Board*, *Open work* and *Plans* below it
-  (a plan opened from *Plans* goes back to it) for each machine the window watches, and nothing for none, so the
-  window draws them under each machine beside its other rows
-  and no *Planning* row stands at the top of the rail. The place of a page names its machine and the page, and is kept
-  with the machine over a restart of the window; it is dropped where that machine is no longer listed. A place of an
-  older window that named no machine is kept as it was, and the block opens it as it chooses. Until the planner's
-  block answers per machine, the one pinned here still answers at the top.
-- **The block follows only the project it shows**: the planner reads and polls a project while a change stream of it
-  is open, so the block opens one for the project shown alone, and the window's *Refresh* (the rail's button and
-  Shift+F5) reaches the block, which reads that project anew; the window's quiet timer leaves the block alone. The
+- **Planning is two building blocks of porelo-planner**, the board (`board`) and the plans (`plans`), which
+  `planningBlocks` of its Flutter package `porelo_planning` gives together, taken by `git:` at a pinned commit with
+  `path: screen`, beside which `porelo_block` is the window's own. `lib/src/blocks.dart` makes them, and no other code
+  of the window names the planner, which `test/app/window_names_no_block_test.dart` holds.
+- **Each block has a host, a store and places of its own, and both use one connection** to this computer's planner,
+  which ends with the second of them. A block opens only its own pages, so a story or an issue opened from a plan is a
+  page of the plans, and leaving the board for *Plans* asks about an unsent move as leaving for any other page does.
+- **The blocks do all of it through the window's base functions**: they find the planner and say where its service
+  stands, draw the board, a story, an issue and the plans, say the tasks the planner started, and show their rows in
+  *Needs you* and their words on a task. What is said of the planner itself, its lines in *About* and its log under
+  *Logs*, comes from the board's block alone. How is described where the blocks are kept.
+- ***Board* and *Plans* are entries of each machine**: each block answers its own row for each machine the window
+  watches, and nothing for none, so the window draws both directly under each machine beside its other rows and none at
+  the top of the rail. The row of an open story or plan stands under the one it was opened from, since a row's parent
+  is always a row of the same block. The place of a page names its machine and the page, and is kept with the machine
+  over a restart of the window; it is dropped where that machine is no longer listed, or the window has no such block.
+  A place that names no machine is kept as it was, and the block opens it as it chooses.
+- **A block follows only the project it shows**: the planner reads and polls a project while a change stream of it
+  is open, so a block opens one for the project shown alone, and the window's *Refresh* (the rail's button and
+  Shift+F5) reaches the blocks, which read that project anew; the window's quiet timer leaves them alone. The
   rail's counts over every project come from the planner's list of projects, which loads no board.
   `test/features/planning_board.feature` holds both with several projects listed.
-- **The feature files that show planning run over the block** with the package's stand-in planner, as tests of the
-  whole; what the block does alone is tested in its own repository.
+- **The feature files that show planning run over both blocks** with the package's stand-in planner, as tests of the
+  whole; what a block does alone is tested in its own repository.
 - **The window's part** is what a block is given by *Building blocks* above: a pressed start opens its operation over
   the block's page; leaving a page that still saves asks in the block's words, and a second press asks whether to leave
   anyway; the row of a place newly opened is unfolded, the nearest place above it standing for one without a row, and a

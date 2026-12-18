@@ -980,8 +980,8 @@ admin's confirmation. While `porelo org` names no `organization_admins`, owners 
 ## Planning is porelo-planner's, and the window keeps none of its own
 
 The board, its moves, a story's work, its starts and reports and the way to the planner are porelo-planner's, written
-once in its Flutter package as a building block and tested there without the window. The window lists the block in
-`lib/src/blocks.dart` and names the planner nowhere else, so either changes without the other as long as the base
+once in its Flutter package as two building blocks and tested there without the window. The window lists them in
+`lib/src/blocks.dart` and names the planner nowhere else, so either side changes without the other as long as the base
 functions hold.
 
 **What it costs:** a change to planning is the planner's to make, and reaches the window only when the pin moves; the

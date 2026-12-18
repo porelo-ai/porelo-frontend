@@ -124,37 +124,9 @@ Map<String, dynamic> theDriversProbe(String name) {
   return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
 }
 
-/// The rows of the planning block under [machine] in the side bar, as the rail keys them; under no machine for null.
-Finder planningRowsOf(String? machine) => find.byWidgetPredicate(
-  (widget) => switch (widget.key) {
-    ValueKey<String>(:final value) => value.startsWith('rail ${ShellPlace.blockKey('planning', machine, '')}'),
-    _ => false,
-  },
-);
-
-/// The planning row under [machine] whose view is [view] (`board`, `openWork`), or Planning itself for null.
-///
-/// Told apart by the row's place, as the planner gives it: Planning `1?view=board` (on this computer the place of a
-/// story waiting for review), Board `1` (with its project and source on this computer), Open work `view=openWork`.
-Finder planningRowOf(String machine, {String? view, bool skipOffstage = true}) {
-  final prefix = 'rail ${ShellPlace.blockKey('planning', machine, '')}';
-  return find.byWidgetPredicate(
-    (widget) => switch (widget.key) {
-      ValueKey<String>(:final value) when value.startsWith(prefix) =>
-        _viewOf(Uri.decodeComponent(value.substring(prefix.length))) == (view ?? 'planning'),
-      _ => false,
-    },
-    skipOffstage: skipOffstage,
-  );
-}
-
-String _viewOf(String place) {
-  final query = Uri.parse(place).queryParameters;
-  if (query['view'] == 'openWork') return 'openWork';
-  // Planning stands at the board, or on this computer while stories wait for review at the review filter's place.
-  if (query['view'] == 'board' || query['filter'] == 'review') return 'planning';
-  return 'board';
-}
+/// The first row of [block] (`board` or `plans`) under [machine] in the side bar; at its top for null.
+Finder blockRowOf(String? machine, String block, {bool skipOffstage = true}) =>
+    firstRowOf(block, under: ShellPlace.blockKey(block, machine, ''), skipOffstage: skipOffstage);
 
 /// Unfolds [machine] under My machines, so its rows show, where it is folded; a machine already unfolded stays so.
 ///
@@ -176,14 +148,14 @@ Future<void> unfoldTheMachine(WidgetTester tester, String machine) async {
   await pumpUntil(tester, isOpen, what: 'the section of $machine unfolded');
 }
 
-/// Opens Planning of [machine] from the side bar, as a person clicks it.
+/// Opens the board of [machine] from the side bar, as a person clicks it.
 Future<void> openPlanningOf(WidgetTester tester, String machine) async {
   await unfoldTheMachine(tester, machine);
-  final row = planningRowOf(machine, skipOffstage: false);
+  final row = blockRowOf(machine, 'board', skipOffstage: false);
   await pumpUntil(
     tester,
     () => row.evaluate().isNotEmpty,
-    what: 'Planning under $machine',
+    what: 'Board under $machine',
     timeout: const Duration(minutes: 2),
   );
   await tapVisible(tester, row);
@@ -217,7 +189,7 @@ Future<void> tapVisible(WidgetTester tester, Finder finder, {Duration timeout = 
   await pumpFor(tester);
 }
 
-/// Opens Planning of [machine] and waits until its planner is reached, the page's head naming it: the state every
+/// Opens the board of [machine] and waits until its planner is reached, the page's head naming it: the state every
 /// line after the walk's first look at a machine relies on, made here so a line can start in a window with any place.
 Future<void> reachThePlanningOf(WidgetTester tester, String machine) async {
   await openPlanningOf(tester, machine);

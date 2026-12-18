@@ -7,25 +7,23 @@ import 'package:porelo_frontend/src/app/shell_model.dart';
 
 import '../features/support/world.dart';
 
-/// Planning with its Board and Open work, as a block answers them for one machine.
-List<BlockEntry> _planning() => const [
-  BlockEntry(id: 'planning', place: 'planning', label: 'Planning', icon: Icons.event_note, startsOpen: true),
-  BlockEntry(id: 'board', parent: 'planning', place: 'board', label: 'Board', icon: Icons.view_kanban),
-  BlockEntry(id: 'work', parent: 'planning', place: 'work', label: 'Open work', icon: Icons.work_outline),
+/// The first row of a block and one below it, as a block answers them for one machine.
+List<BlockEntry> _rows() => const [
+  BlockEntry(id: 'board', place: 'board', label: 'Board', icon: Icons.view_kanban, startsOpen: true),
+  BlockEntry(id: 'story', parent: 'board', place: 'story', label: 'A story', icon: Icons.article_outlined),
 ];
 
 void main() {
   late FakeBlock block;
   late BlockHost host;
 
-  /// A window whose block, standing in for the planner's (under an id of its own, beside the stand-in the feature steps
-  /// use), answers Planning for each of two machines and nothing for
-  /// none.
+  /// A window whose block, under an id of its own beside the planning blocks', answers its rows for each of two
+  /// machines and nothing for none.
   Future<void> start(WidgetTester tester, {bool alsoAtTheTop = false}) async {
     await World.startBackend(World.work);
     World.makeBlocks = (hostOf) {
       host = hostOf('machine-planning');
-      block = FakeBlock(id: 'machine-planning', name: 'Planning')
+      block = FakeBlock(id: 'machine-planning', name: 'Board')
         ..pages = (place, frame) => Text('page ${place.machine}/${place.place}');
       return [block];
     };
@@ -37,9 +35,9 @@ void main() {
     addTearDown(tester.view.reset);
     await World.machines.add(const Machine(name: 'elsewhere', socketPath: '/tmp/world-elsewhere.sock'));
     for (final machine in World.machines.all) {
-      block.entries(machine.name).value = _planning();
+      block.entries(machine.name).value = _rows();
     }
-    if (alsoAtTheTop) block.entries(null).value = _planning();
+    if (alsoAtTheTop) block.entries(null).value = _rows();
     await World.settle(tester);
     World.shell.toggleFold(ShellPlace.machineKey('elsewhere'));
     await World.settle(tester);
@@ -48,29 +46,27 @@ void main() {
   Finder row(String? machine, String place) =>
       find.byKey(ValueKey('rail ${ShellPlace.blockKey('machine-planning', machine, place)}'));
 
-  // Harm: a person with several machines finds one Planning at the top that cannot say whose board it shows, or finds
+  // Harm: a person with several machines finds one Board at the top that cannot say whose board it shows, or finds
   // none under a machine they watch.
-  testWidgets('Planning stands under each watched machine with Board and Open work, and none stands at the top', (
+  testWidgets('a block stands under each watched machine with the row below it, and none stands at the top', (
     tester,
   ) async {
     await start(tester);
     final names = [for (final machine in World.machines.all) machine.name];
     expect(names, hasLength(2));
     for (final name in names) {
-      expect(row(name, 'planning'), findsOneWidget, reason: 'Planning under $name');
       expect(row(name, 'board'), findsOneWidget, reason: 'Board under $name');
-      expect(row(name, 'work'), findsOneWidget, reason: 'Open work under $name');
+      expect(row(name, 'story'), findsOneWidget, reason: 'the row below Board under $name');
     }
-    expect(row(null, 'planning'), findsNothing);
     expect(row(null, 'board'), findsNothing);
   });
 
-  // Harm: a block that still answers for none leaves a Planning row at the top, as the old window drew it.
-  testWidgets('a block that still answers Planning for none is drawn at the top, so the answer is what moves it', (
+  // Harm: a block that still answers for none leaves a row at the top, as the old window drew it.
+  testWidgets('a block that still answers its rows for none is drawn at the top, so the answer is what moves it', (
     tester,
   ) async {
     await start(tester, alsoAtTheTop: true);
-    expect(row(null, 'planning'), findsOneWidget);
+    expect(row(null, 'board'), findsOneWidget);
   });
 
   // Harm: after a restart, the person's open planning of one machine is shown as another machine's, or as none.

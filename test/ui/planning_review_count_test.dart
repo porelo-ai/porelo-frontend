@@ -5,7 +5,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_planning/src/planning.dart' show PlanningFilter, PlanningPlace, PlanningView;
+import 'package:porelo_planning/porelo_planning.dart' show PlanningFilter;
 
 import '../features/support/world.dart';
 
@@ -14,7 +14,7 @@ Map<String, dynamic> _board({required int review}) => {
   'states': [
     {'name': 'Ready', 'kind': 'WAITING'},
     {'name': 'Implementing', 'kind': 'WORKING'},
-    {'name': 'Review', 'kind': 'WAITING'},
+    {'name': 'Review', 'kind': 'REVIEW'},
   ],
   'phases': [
     {
@@ -52,18 +52,9 @@ Map<String, dynamic> _board({required int review}) => {
 };
 
 void main() {
-  // The planning block's top row of this machine, which opens the review list while stories wait for review.
-  final reviewRow = find.byWidgetPredicate(
-    (widget) =>
-        widget is InkWell &&
-        widget.key is ValueKey<String> &&
-        (widget.key! as ValueKey<String>).value.startsWith('rail block planning =') &&
-        (widget.key! as ValueKey<String>).value.contains(Uri.encodeComponent('filter=review')),
-  );
-
-  // Harm: the stories waiting for the person's review are seen only on the board, so the row of Planning does not lead
-  // to them.
-  testWidgets("the planner's row opens the review list while stories wait over any project", (tester) async {
+  // Harm: the stories waiting for the person's review are seen only on the board, so the board's row does not lead to
+  // them.
+  testWidgets("the board's row opens the review list while stories wait over any project", (tester) async {
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
       Project.from({'name': 'checkout'}),
@@ -74,10 +65,10 @@ void main() {
     await World.startApp(tester);
     await World.settle(tester);
 
-    await tester.tap(reviewRow);
+    await tester.tap(World.boardRow());
     await World.settle(tester);
-    expect(World.shell.place.block, 'planning');
-    expect(World.planningPlace.filter, PlanningFilter.review);
+    expect(World.shell.place.block, 'board');
+    expect(World.boardPlace.filter, PlanningFilter.review);
   });
 
   // Harm: the row says stories wait, and pressing it shows a board where none waits.
@@ -96,27 +87,27 @@ void main() {
     await World.settle(tester);
     expect(World.planning.followed, {'checkout'});
 
-    await tester.tap(reviewRow);
+    await tester.tap(World.boardRow());
     await World.settle(tester);
-    expect(World.planningPlace.project, 'billing');
-    expect(World.planningPlace.filter, PlanningFilter.review);
+    expect(World.boardPlace.project, 'billing');
+    expect(World.boardPlace.filter, PlanningFilter.review);
   });
 
-  // Harm: the title bar says Planning whichever view is open, so it does not tell Board from Open work.
-  testWidgets('the title bar names the view opened under Planning', (tester) async {
+  // Harm: the title bar says the same for both blocks, so it does not tell the board from the plans.
+  testWidgets('the title bar names the board and the plans', (tester) async {
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
       Project.from({'name': 'checkout'}),
     ];
     World.planning.boards['checkout'] = _board(review: 1);
     await World.startApp(tester);
-    World.openPlanning();
+    World.openBoard();
     await World.settle(tester);
     final title = find.descendant(of: find.byType(AppBar), matching: find.text('Board'));
     expect(title, findsOneWidget);
 
-    World.openPlanning(const PlanningPlace(view: PlanningView.openWork));
+    World.openPlans();
     await World.settle(tester);
-    expect(find.descendant(of: find.byType(AppBar), matching: find.text('Open work')), findsOneWidget);
+    expect(find.descendant(of: find.byType(AppBar), matching: find.text('Plans')), findsOneWidget);
   });
 }

@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_planning/planning_fake.dart';
-import 'package:porelo_planning/src/planning.dart';
+import 'package:porelo_planning/src/plans.dart';
 
 import 'world.dart';
 
@@ -62,11 +62,11 @@ class WindowPlanningSource extends MockPlanningSource {
   };
 
   @override
-  Stream<PlanningSnapshot> watchStories(String project) {
+  Stream<BoardSnapshot> watchStories(String project) {
     final inner = super.watchStories(project);
-    StreamSubscription<PlanningSnapshot>? listened;
-    late final StreamController<PlanningSnapshot> outer;
-    outer = StreamController<PlanningSnapshot>(
+    StreamSubscription<BoardSnapshot>? listened;
+    late final StreamController<BoardSnapshot> outer;
+    outer = StreamController<BoardSnapshot>(
       onListen: () {
         following.update(project, (open) => open + 1, ifAbsent: () => 1);
         opened.update(project, (times) => times + 1, ifAbsent: () => 1);
@@ -250,18 +250,18 @@ class WindowPlanningSource extends MockPlanningSource {
   }
 
   @override
-  Future<PlanningMovePreview> previewMoves(String project, List<PlanningMove> moves) async {
+  Future<MovePreview> previewMoves(String project, List<BoardMove> moves) async {
     final preview = await super.previewMoves(project, moves);
     final running = [
       for (final MapEntry(key: story, value: work) in _running(project, moves).entries)
-        PlanningMoveWarning.from({
-          'kind': PlanningMoveWarning.runningWork,
+        MoveWarning.from({
+          'kind': MoveWarning.runningWork,
           'item': story,
           'run': work['run'],
           'tasks': [for (final task in _atWork(work)) task['task']],
         }),
     ];
-    return PlanningMovePreview(
+    return MovePreview(
       revision: preview.revision,
       digest: preview.digest,
       targets: preview.targets,
@@ -271,9 +271,9 @@ class WindowPlanningSource extends MockPlanningSource {
   }
 
   @override
-  Future<PlanningSaveQueued> saveMoves(
+  Future<SaveQueued> saveMoves(
     String project,
-    List<PlanningMove> moves,
+    List<BoardMove> moves,
     Map<String, String> seen, {
     required String digest,
     bool confirm = false,
@@ -314,7 +314,7 @@ class WindowPlanningSource extends MockPlanningSource {
       }
     }
     stopped.addAll(named);
-    return PlanningSaveQueued.from({
+    return SaveQueued.from({
       'save': reply.save,
       'items': [
         for (final item in reply.items) {'id': item.id, 'state': 'QUEUED'},
@@ -324,10 +324,10 @@ class WindowPlanningSource extends MockPlanningSource {
   }
 
   /// The run at work of each story [moves] moves, by story.
-  Map<String, Map<String, dynamic>> _running(String project, List<PlanningMove> moves) {
+  Map<String, Map<String, dynamic>> _running(String project, List<BoardMove> moves) {
     final ids = {
       for (final move in moves)
-        if (move is PlanningStoryMove) move.story,
+        if (move is StoryMove) move.story,
     };
     return {
       for (final story in planningMaps(board(project), 'stories'))

@@ -1,8 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/operations.dart' show OperationState;
 import 'package:porelo_frontend/src/app/shell_model.dart' show OperationOpened;
-import 'package:porelo_planning/src/planning.dart';
+import 'package:porelo_planning/src/board.dart';
+import 'package:porelo_planning/src/plans.dart';
 
 import 'planning.dart';
 import 'planning_details.dart';
@@ -120,7 +123,7 @@ Future<void> leaveTheOperation(WidgetTester tester) async {
 
 /// Uses a 390-wide component host while the test view remains 1280x800.
 Future<void> openNarrowWork(WidgetTester tester) async {
-  final board = PlanningBoard(World.planning, 'checkout');
+  final board = ProjectBoard(World.planning, 'checkout');
   await World.settle(tester);
   final work = planningStoryWork(board, board.stories.firstWhere((story) => story.id == 'ST291'), 'In analysis');
   addTearDown(() {
@@ -587,7 +590,8 @@ Future<void> proveWork(WidgetTester tester, String proof) async {
         find.descendant(of: workKey('open-attention'), matching: find.textContaining('B540 · porelo · reading')),
         findsNothing,
       );
-      expect(World.planningBlock.seen.readings.map((each) => each.issue), ['B540'], reason: 'kept in the settings');
+      final marks = jsonDecode(World.settings.blockValue('board', 'marks')!) as Map<String, dynamic>;
+      expect(planningMaps(marks, 'readings').map((each) => each['issue']), ['B540'], reason: 'kept in the settings');
     case 'decision waits for echo':
       expect(find.text('Waiting for the board to confirm the decision.'), findsOneWidget);
       expect(tester.widget<OutlinedButton>(workKey('reading-resolve B540 ONE_MORE_ROUND')).onPressed, isNull);

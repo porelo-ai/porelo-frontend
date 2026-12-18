@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/ui/page_explanation.dart';
-import 'package:porelo_planning/src/planning.dart';
+import 'package:porelo_planning/src/board.dart' show BoardPages;
 
 import '../features/step/a_backend_with_planning_details.dart';
 import '../features/support/planning.dart';
@@ -37,14 +37,13 @@ Future<void> _fromWork(WidgetTester tester) async {
 Future<void> _onTheBoard(WidgetTester tester) async {
   await aBackendWithPlanningDetails(tester);
   await World.startApp(tester);
-  await tester.tap(World.planningRow());
-  await World.settle(tester);
+  await World.pressBoardRow(tester);
 }
 
 /// The planning board shown in the window's Planning, with no story or issue open over it.
 void _expectBoard() {
-  expect(World.shell.place.block, 'planning');
-  expect(World.planningPlace.story, isNull);
+  expect(World.shell.place.block, 'board');
+  expect(World.boardPlace.story, isNull);
   expect(planningElement('board'), findsOneWidget);
   expect(planningElement('detail'), findsNothing);
 }
@@ -56,7 +55,7 @@ void main() {
 
     await _find(tester, 'Open story ST291');
 
-    expect(World.shell.place.block, 'planning');
+    expect(World.shell.place.block, 'board');
     await expectPlanningCrumbs(tester, 'Board,ST291');
     expectPlanningDetail('Story source');
     expectPlanningDetail('# Story source', present: false);
@@ -71,18 +70,22 @@ void main() {
       if (board) expect(find.descendant(of: page, matching: planningElement('board-info')), findsOneWidget);
       final info = find.descendant(
         of: page,
-        matching: find.byKey(const ValueKey<String>('explanation-open block planning')),
+        matching: find.byKey(const ValueKey<String>('explanation-open block board')),
       );
       expect(info, findsOneWidget, reason: 'the i stands in the screen');
-      // On the board beside the screen's own info button; on a detail page at the end of its breadcrumb.
-      final line = find.ancestor(of: info, matching: find.byType(board ? Row : Wrap)).first;
-      expect(find.descendant(of: line, matching: planningElement(board ? 'board-info' : 'crumb 0')), findsOneWidget);
+      // On the board in its toolbar; on a detail page at the end of its breadcrumb.
+      if (board) {
+        expect(find.descendant(of: planningElement('toolbar'), matching: info), findsOneWidget);
+      } else {
+        final line = find.ancestor(of: info, matching: find.byType(Wrap)).first;
+        expect(find.descendant(of: line, matching: planningElement('crumb 0')), findsOneWidget);
+      }
     }
 
     await _fromWork(tester);
-    World.openPlanning();
+    World.openBoard();
     await World.settle(tester);
-    expectOneTitle(find.byType(PlanningScreen), board: true);
+    expectOneTitle(find.byType(BoardPages), board: true);
     await _find(tester, 'Open story ST291');
     expectOneTitle(planningElement('detail'), board: false);
     await _find(tester, 'Open issue B541');
@@ -93,8 +96,8 @@ void main() {
   testWidgets('planning\'s first-time words stand under the page\'s title', (tester) async {
     await _onTheBoard(tester);
     // The words standing open, not the empty place a closed explanation keeps.
-    final words = find.byKey(const ValueKey<String>('explanation-fold block planning'));
-    expect(find.descendant(of: find.byType(PlanningScreen), matching: words), findsOneWidget);
+    final words = find.byKey(const ValueKey<String>('explanation-fold block board'));
+    expect(find.descendant(of: find.byType(BoardPages), matching: words), findsOneWidget);
     // The board's title is the window's app bar; the screen's toolbar follows the words.
     final head = find.descendant(of: find.byType(AppBar), matching: find.text('Board')).first;
     expect(tester.getTopLeft(words).dy, greaterThanOrEqualTo(tester.getBottomLeft(head).dy));

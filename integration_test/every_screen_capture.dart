@@ -16,6 +16,7 @@ import 'package:porelo_frontend/src/ui/porelo_app.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_mock/machine.dart';
 import 'package:porelo_mock/mock_daemon.dart';
+import 'package:porelo_planning/porelo_planning.dart' show BoardBlock, BoardPlace, PlansBlock, PlansPlace;
 
 /// The window sizes every screen is captured at: a phone, a small desktop window and a full screen.
 const _sizes = <Size>[Size(390, 844), Size(1024, 768), Size(1920, 1080)];
@@ -132,14 +133,19 @@ class _Screens {
     ]) {
       await _at(ShellPlace(section), 'place-${section.name}');
     }
-    await _at(
-      const ShellPlace(
-        Section.block,
-        block: 'planning',
-        blockPlace: BlockPlace(place: '1'),
-      ),
-      'place-planning',
-    );
+    for (final (block, place) in [
+      (BoardBlock.blockId, const BoardPlace().written),
+      (PlansBlock.blockId, const PlansPlace().written),
+    ]) {
+      await _at(
+        ShellPlace(
+          Section.block,
+          block: block,
+          blockPlace: BlockPlace(place: place),
+        ),
+        'place-$block',
+      );
+    }
   }
 
   Future<void> machineScreens() async {

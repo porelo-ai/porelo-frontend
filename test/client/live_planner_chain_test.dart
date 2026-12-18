@@ -7,8 +7,9 @@ import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_planning/planning_fake.dart' show MockPlanningClient;
 import 'package:porelo_planning/src/block/planner_project_list.dart';
-import 'package:porelo_planning/src/planning.dart';
-import 'package:porelo_planning/src/planning_machines.dart' show PlanningProjectEntry;
+import 'package:porelo_planning/src/board.dart';
+import 'package:porelo_planning/src/plans.dart';
+import 'package:porelo_planning/src/shared/planning_machines.dart' show PlanningProjectEntry;
 
 import 'planner_proxy.dart';
 
@@ -220,9 +221,11 @@ class _Window {
   _Window._(this._proxy, this._list, this._boards);
 
   static Future<_Window> start(CountingProxy proxy) async {
-    final source = HttpPlanningSource(proxy.open, label: 'chain');
+    final connection = PlannerConnection(proxy.open, label: 'chain');
+    final tracker = HttpTrackerSource(connection);
+    final planner = HttpPlannerSource(connection);
     final list = PlannerProjectList(period: () => const Duration(seconds: 20), polls: true);
-    list.use(source.listProjects);
+    list.use(connection.listProjects);
     await _until(() => list.value != null, 'the planner listed no projects');
     final client = MockPlanningClient(
       () => [
@@ -231,17 +234,18 @@ class _Window {
           connected: true,
           projects: [for (final entry in list.value ?? const <PlanningProjectEntry>[]) entry.name],
           projectEntries: list.value ?? const [],
-          source: source,
+          tracker: tracker,
+          planner: planner,
         ),
       ],
       changes: list,
       currentProvider: () => 'chain',
     );
-    return _Window._(proxy, list, PlanningBoards(client));
+    return _Window._(proxy, list, MachineBoards(client));
   }
 
   final PlannerProjectList _list;
-  final PlanningBoards _boards;
+  final MachineBoards _boards;
   final CountingProxy _proxy;
 
   /// Moves the screen refused as changed meanwhile, passed over; refreshes after which no new revision came.
@@ -313,7 +317,7 @@ class _Window {
     return null;
   }
 
-  Future<void> _moveSaved(PlanningBoard board, String story, String to, bool Function() refused) async {
+  Future<void> _moveSaved(ProjectBoard board, String story, String to, bool Function() refused) async {
     final sent = _proxy.requests.length;
     await board.move(story, to, revision: board.snapshot!.revision);
     // A move whose preview warns waits for the person's Confirm, which they give as part of the move.

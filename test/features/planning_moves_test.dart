@@ -61,6 +61,8 @@ import './step/the_planning_window_close_is_canceled.dart';
 import './step/the_window_asks_whether_to_close_anyway.dart';
 import './step/i_close_the_window_anyway.dart';
 import './step/the_planning_page_is_shown.dart';
+import './step/i_try_to_open_the_plans.dart';
+import './step/the_planning_block_shown_is.dart';
 import './step/planning_moves_were_sent.dart';
 import './step/no_planning_save_is_queued_yet.dart';
 import './step/the_planner_holds_the_planning_save_of_with.dart';
@@ -346,6 +348,19 @@ void main() {
       await thePlanningMoveReplyArrives(tester);
       await iTryToLeavePlanningMoves(tester);
       await theWorkPageIsShown(tester);
+    });
+    testWidgets('''Leaving the board for the plans while a move is unsent asks first''', (tester) async {
+      await bddSetUp(tester);
+      await thePlanningMoveReplyIsHeld(tester);
+      await iDragPlanningStoryTo(tester, 'ST293', 'Reopen');
+      await iTryToOpenThePlans(tester);
+      await planningAsksToWaitForTheSave(tester);
+      await iKeepEditingPlanningMoves(tester);
+      await thePlanningBlockShownIs(tester, 'board');
+      await planningStoryIsBeingSaved(tester, 'ST293');
+      await thePlanningMoveReplyArrives(tester);
+      await iTryToOpenThePlans(tester);
+      await thePlanningBlockShownIs(tester, 'plans');
     });
     testWidgets('''Two moves are sent before the first is answered''', (tester) async {
       await bddSetUp(tester);

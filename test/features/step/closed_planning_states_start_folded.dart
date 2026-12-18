@@ -7,6 +7,7 @@ import '../support/planning_details.dart';
 Future<void> closedPlanningStatesStartFolded(WidgetTester tester) async {
   // Done holds the closed states and starts folded: its boxes and their stories stand as tiles, without their titles.
   expect(planningElement('state Finished'), findsOneWidget);
+  await revealPlanning(tester, planningElement('state Rejected'));
   expect(planningElement('state Rejected'), findsOneWidget);
   await revealPlanning(tester, planningElement('card ST264'));
   expect(planningElement('card ST264'), findsOneWidget);

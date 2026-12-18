@@ -53,6 +53,9 @@ class BlockNavigation {
   /// The block's place whose row was unfolded last.
   String? _revealedPlace;
 
+  /// How many rows stood above the one unfolded last.
+  int _revealedUnder = 0;
+
   /// Asks the block whose page is shown before anything but another place of it takes its place; false while it asks,
   /// and [resume] goes on once the block allowed it.
   bool beforeNavigation(Section destination, VoidCallback resume, {String? block}) {
@@ -119,10 +122,12 @@ class BlockNavigation {
       _revealedPlace = null;
       return;
     }
-    if (_revealedPlace == place.key) return;
     final above = rowsAbove(place);
     if (above == null) return;
+    // A row above stands for the place until its own row is there, which another block's change can come before.
+    if (_revealedPlace == place.key && above.length <= _revealedUnder) return;
     _revealedPlace = place.key;
+    _revealedUnder = above.length;
     shell().unfold(above);
   }
 }

@@ -74,8 +74,7 @@ Future<({int open, int fold, int cards})> _openAndFold(WidgetTester tester) asyn
   World.shell.goTo(Section.work);
   await World.settle(tester);
   final open = await _timed(() async {
-    await tester.tap(World.planningRow());
-    await World.settle(tester);
+    await World.pressBoardRow(tester);
   });
   expect(find.byKey(const Key('planning-board')), findsOneWidget);
   var cards = _cardsBuilt();

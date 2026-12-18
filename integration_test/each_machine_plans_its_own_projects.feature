@@ -9,7 +9,7 @@ Feature: Each machine plans its own projects, walked through the window
     # Each author's work lands only when the person approves it at the gate, so the readers wait for the window.
     Scenario: each machine plans its own, through a stopped laptop and a restarted host
         Given the window runs on the laptop and watches the walk's machines
-        Then each watched machine has Planning with Board and Open work, and none stands at the top
+        Then each watched machine has Board and Plans, and none stands at the top
         When I open Planning of the laptop
         Then its head names the laptop and only the laptop's own project is offered
         When I open Planning of the host

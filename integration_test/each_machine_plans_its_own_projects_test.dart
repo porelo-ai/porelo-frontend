@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
 import './step/the_window_runs_on_the_laptop_and_watches_the_walks_machines.dart';
-import './step/each_watched_machine_has_planning_with_board_and_open_work_and_none_stands_at_the_top.dart';
+import './step/each_watched_machine_has_board_and_plans_and_none_stands_at_the_top.dart';
 import './step/i_open_planning_of_the_laptop.dart';
 import './step/its_head_names_the_laptop_and_only_the_laptops_own_project_is_offered.dart';
 import './step/i_open_planning_of_the_host.dart';
@@ -32,7 +32,7 @@ void main() {
   group('''Each machine plans its own projects, walked through the window''', () {
     testWidgets('''each machine plans its own, through a stopped laptop and a restarted host''', (tester) async {
       await theWindowRunsOnTheLaptopAndWatchesTheWalksMachines(tester);
-      await eachWatchedMachineHasPlanningWithBoardAndOpenWorkAndNoneStandsAtTheTop(tester);
+      await eachWatchedMachineHasBoardAndPlansAndNoneStandsAtTheTop(tester);
       await iOpenPlanningOfTheLaptop(tester);
       await itsHeadNamesTheLaptopAndOnlyTheLaptopsOwnProjectIsOffered(tester);
       await iOpenPlanningOfTheHost(tester);

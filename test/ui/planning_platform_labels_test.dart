@@ -40,8 +40,7 @@ void main() {
   testWidgets('macos is set and cleared through a story\'s Labels dialog, and its chip follows', (tester) async {
     await aBackendWithPlanningDetails(tester);
     await World.startApp(tester);
-    await tester.tap(World.planningRow());
-    await World.settle(tester);
+    await World.pressBoardRow(tester);
     await _find(tester, 'Open story $_story');
 
     await tester.tap(find.byKey(Key('planning-labels-edit $_story')));
@@ -70,13 +69,12 @@ void main() {
   testWidgets('the board shows windows and macos an item carries as chips', (tester) async {
     await aBackendWithPlanningDetails(tester);
     await World.startApp(tester);
-    await tester.tap(World.planningRow());
-    await World.settle(tester);
+    await World.pressBoardRow(tester);
     await _find(tester, 'Open story $_story');
     await _toggle(tester, _story, ['windows', 'macos']);
     await planningBack(tester);
 
-    expect(World.planningPlace.story, isNull, reason: 'the board is shown');
+    expect(World.boardPlace.story, isNull, reason: 'the board is shown');
     // The card's line shows what fits as chips and counts the rest; its tooltip names every label it carries.
     final line = find.byKey(Key('planning-labels-line $_story'));
     await revealPlanning(tester, line);

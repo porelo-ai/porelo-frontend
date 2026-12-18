@@ -6,8 +6,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_planning/planning_fake.dart' show MockPlanningClient;
 import 'package:porelo_planning/src/block/planner_project_list.dart';
-import 'package:porelo_planning/src/planning_machines.dart' show PlanningProjectEntry, PlanningProjectState;
-import 'package:porelo_planning/src/planning.dart';
+import 'package:porelo_planning/src/shared/planning_machines.dart' show PlanningProjectEntry, PlanningProjectState;
+import 'package:porelo_planning/src/board.dart';
+import 'package:porelo_planning/src/plans.dart';
 
 import 'planner_proxy.dart';
 
@@ -34,11 +35,13 @@ void main() {
     () async {
       final proxy = await CountingProxy.start(address);
       addTearDown(proxy.close);
-      final source = HttpPlanningSource(proxy.open, label: 'live');
+      final connection = PlannerConnection(proxy.open, label: 'live');
+      final tracker = HttpTrackerSource(connection);
+      final planner = HttpPlannerSource(connection);
       final list = PlannerProjectList(period: () => listPeriod, polls: true);
       addTearDown(list.dispose);
       final began = DateTime.now();
-      list.use(source.listProjects);
+      list.use(connection.listProjects);
       await _until(() => list.value != null, 'the planner listed no projects');
       // The projects planned here and read, and any the environment adds for a planner that lists fewer than two.
       List<String> open() => [
@@ -57,13 +60,14 @@ void main() {
             projects: open().toSet().toList(),
             // The list's counts, as the screen's LocalPlanner gives them: a project not shown is counted from them.
             projectEntries: list.value ?? const [],
-            source: source,
+            tracker: tracker,
+            planner: planner,
           ),
         ],
         changes: list,
         currentProvider: () => 'live',
       );
-      final boards = PlanningBoards(client);
+      final boards = MachineBoards(client);
       addTearDown(boards.dispose);
       final first = names.first;
       boards.select(first);
@@ -106,9 +110,11 @@ void _holds(
     final path = request.path.split('?').first;
     final allowed = shown.contains(Uri.decodeComponent(project))
         // A project shown is read from its stream alone, with its held saves when the stream says they changed, and
-        // read anew by a person's reload; nothing of it is read whole beside the stream. Its no-board work may have
-        // been read before it was shown, counted below.
-        ? request.method == 'GET' && RegExp(r'^/projects/[^/]+/(events|saves|work)$').hasMatch(path) ||
+        // read anew by a person's reload; nothing of it is read whole beside the stream but the work of one issue,
+        // whose findings a reading to decide on shows. Its no-board work may have been read before it was shown,
+        // counted below.
+        ? request.method == 'GET' &&
+                  RegExp(r'^/projects/[^/]+/(events|saves|work|issues/[^/]+/work)$').hasMatch(path) ||
               request.method == 'POST' && RegExp(r'^/projects/[^/]+/refresh$').hasMatch(path)
         // A project never shown is asked for its no-board work at most, and nothing else.
         : request.method == 'GET' && RegExp(r'^/projects/[^/]+/work$').hasMatch(path);

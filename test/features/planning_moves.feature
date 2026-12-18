@@ -258,6 +258,20 @@ Feature: Planning moves are saved at once
         And I try to leave planning moves
         Then the work page is shown
 
+    # Harm: the plans stand right below the board, so leaving for them is taken for another page of the board and a move
+    # still on its way is lost unseen.
+    Scenario: Leaving the board for the plans while a move is unsent asks first
+        Given the planning move reply is held
+        When I drag planning story {'ST293'} to {'Reopen'}
+        And I try to open the plans
+        Then planning asks to wait for the save
+        When I keep editing planning moves
+        Then the planning block shown is {'board'}
+        And planning story {'ST293'} is being saved
+        When the planning move reply arrives
+        And I try to open the plans
+        Then the planning block shown is {'plans'}
+
     # Harm: a second move waits in the window for the first answer, so it is lost when the window closes first.
     Scenario: Two moves are sent before the first is answered
         Given the planner queues planning moves

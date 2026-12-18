@@ -1,16 +1,29 @@
+import 'package:porelo_block/porelo_block.dart';
 import 'package:porelo_block/testing.dart';
 import 'package:porelo_frontend/src/ui/start_work_view.dart' show StartAgentChoice;
-import 'package:porelo_planning/src/planning.dart';
+import 'package:porelo_planning/src/block.dart';
+import 'package:porelo_planning/src/board.dart';
+import 'package:porelo_planning/src/plans.dart';
 import 'package:porelo_planning/src/block/block_window.dart';
+import 'package:porelo_planning/src/block/block_work.dart';
+import 'package:porelo_planning/src/block/block_key_certifier.dart';
 
 import '../features/support/world.dart';
 
-/// The planning screen over [boards] on the window's place, its work and its agents those of the window's block.
-PlanningScreen planningView({required PlanningBoards boards}) => PlanningScreen(
-  boards: boards,
-  host: BlockPlanningHost(_PlacedHost(), planner: null),
-  press: World.planningBlock.keys.pressing(runLength: (_) => pressRunLength),
-  taskChanges: World.planningBlock.work,
+/// The planning screen over [plans] on the window's place, its work and its agents asked through the board's host.
+PlanningScreen planningView({required MachinePlans plans}) => PlanningScreen(
+  plans: plans,
+  host: BlockPlanningHost(
+    _PlacedHost(),
+    planner: null,
+    read: BoardPlace.of,
+    open: (project) => BoardPlace(project: project),
+  ),
+  press: PlanKeys(
+    BlockKeyCertifier(World.boardHost, silence: () => const Duration(minutes: 10)),
+    machineOf: (source, project) => _machineOf(source, project)?.id,
+  ).pressing(runLength: (_) => pressRunLength),
+  taskChanges: BlockWork(World.boardHost, _machineOf),
   agents: blockAgents(),
 );
 
@@ -23,14 +36,14 @@ class _PlacedHost extends FakeBlockHost {
 
 /// A start form alone, outside the window, whose planner starts the tasks and which offers the board's machine's
 /// agents.
-StoryWork planningStoryWork(PlanningBoard board, PlanStory story, String to) =>
+StoryWork planningStoryWork(ProjectBoard board, BoardStory story, String to) =>
     StoryWork(board, story, to, agentChoices: const _MachinesAgents());
 
 class _MachinesAgents implements PlanningAgents {
   const _MachinesAgents();
 
   @override
-  Future<BlockAgents> on(PlanningSource source) async {
+  Future<BlockAgents> on(PlannerSource source) async {
     final listed = await World.backendOfPlanning(source).agentsOn();
     return BlockAgents([
       for (final agent in listed.agents) BlockAgent(agent.name, choice: StartAgentChoice(agent: agent)),
@@ -40,9 +53,11 @@ class _MachinesAgents implements PlanningAgents {
 
 /// The agents the machine of a source offers, as the block asks the window for them.
 PlanningAgents blockAgents() => BlockPlanningAgents(
-  World.planningBlock.host,
-  World.planningBlock.client,
-  project: () => World.planningPlace.project,
-  machineOf: (source, project) =>
-      World.planningBlock.host.machines.value.where((machine) => machine.name == source.label).firstOrNull,
+  World.boardHost,
+  World.planningClient,
+  project: () => World.boardPlace.project,
+  machineOf: _machineOf,
 );
+
+BlockMachine? _machineOf(PlannerSource source, String? project) =>
+    World.boardHost.machines.value.where((machine) => machine.name == source.label).firstOrNull;

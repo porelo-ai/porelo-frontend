@@ -33,7 +33,7 @@ void main() {
         'default': '/home/person/default-plans',
       };
     await World.startApp(tester);
-    World.openPlanning();
+    World.openBoard();
     await World.settle(tester);
     expect(find.byKey(const Key('items-directory')), findsOneWidget);
 

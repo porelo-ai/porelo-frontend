@@ -1,4 +1,5 @@
 import 'package:porelo_block/porelo_block.dart' show Block, BlockHost, BlockPlace;
+import 'package:porelo_block/testing.dart' show FakeBlock;
 import 'package:porelo_frontend/src/app/block_window.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 
@@ -61,10 +62,10 @@ import 'package:porelo_frontend/src/ui/porelo_app.dart';
 import 'planning.dart' show WindowPlanningSource, planningFixture;
 
 import 'package:porelo_planning/planning_fake.dart' show MockPlanningClient;
-import 'package:porelo_planning/src/block/block_place.dart';
 import 'package:porelo_planning/src/block/local_planner.dart' show LocalPlanner;
-import 'package:porelo_planning/src/planning.dart' show PlanningBlock, PlanningPlace, PlanningProvider, PlanningSource;
-import 'package:porelo_planning/src/planning_machines.dart' show PlanningProjectEntry, PlanningProjectState;
+import 'package:porelo_planning/porelo_planning.dart';
+import 'package:porelo_planning/src/plans.dart' show PlannerSource, PlanningProvider;
+import 'package:porelo_planning/src/shared/planning_machines.dart' show PlanningProjectEntry, PlanningProjectState;
 import 'package:porelo_frontend/src/wire/limit_factors.dart';
 
 /// A backend that answers whatever a scenario needs it to.
@@ -3855,7 +3856,7 @@ class World {
   }
 
   /// The backend whose machine serves [source].
-  static FleetBackend backendOfPlanning(PlanningSource source) => _planningBackends[source]!;
+  static FleetBackend backendOfPlanning(PlannerSource source) => _planningBackends[source]!;
 
   /// The planner's list of [projects] as the machine of [backend] serves it, with the counts its stand-in was given,
   /// as the window's planner block reads them from the planner's list of projects.
@@ -3888,7 +3889,8 @@ class World {
             connected: fleet.reachability == Reachability.connected,
             projects: [for (final project in fleet.listedProjects) project.name],
             projectEntries: planningEntriesOn(fleet.backend, fleet.listedProjects.map((project) => project.name)),
-            source: planningOn(fleet.backend),
+            tracker: planningOn(fleet.backend),
+            planner: planningOn(fleet.backend),
           ),
     ],
     changes: machines,
@@ -3909,7 +3911,8 @@ class World {
               connected: fleet.reachability == Reachability.connected,
               projects: [for (final project in fleet.listedProjects) project.name],
               projectEntries: planningEntriesOn(fleet.backend, fleet.listedProjects.map((project) => project.name)),
-              source: planningOn(fleet.backend),
+              tracker: planningOn(fleet.backend),
+              planner: planningOn(fleet.backend),
             ),
     ],
     changes: machines,
@@ -3920,29 +3923,64 @@ class World {
         .firstOrNull,
   );
 
-  /// The rail's row of Planning.
-  static Finder planningRow() => find.byWidgetPredicate(
-    (widget) => switch (widget.key) {
-      ValueKey<String>(:final value) =>
-        value.startsWith('rail block planning ') && value.endsWith(Uri.encodeComponent('?view=board')),
-      _ => false,
-    },
-  );
+  /// The rail's row of the board, of [machine] alone where one is named.
+  static Finder boardRow({String? machine}) => _rowOf(BoardBlock.blockId, 'Board', machine);
 
-  /// Opens the planning block's page at [place].
-  static void openPlanning([PlanningPlace place = const PlanningPlace()]) => shell.choosePlace(
-    ShellPlace(
-      Section.block,
-      block: 'planning',
-      blockPlace: BlockPlace(machine: machines.current.name, place: planningPlaceWritten(place)),
+  /// The rail's row of the plans, of [machine] alone where one is named.
+  static Finder plansRow({String? machine}) => _rowOf(PlansBlock.blockId, 'Plans', machine);
+
+  /// Found by its words: the place of a block's first row moves with the project shown and the stories in review.
+  static Finder _rowOf(String block, String words, String? machine) => find.ancestor(
+    of: find.text(words),
+    matching: find.byWidgetPredicate(
+      (widget) => switch (widget.key) {
+        ValueKey<String>(:final value) => value.startsWith(
+          machine == null ? 'rail block $block ' : 'rail block $block =${Uri.encodeComponent(machine)} ',
+        ),
+        _ => false,
+      },
     ),
   );
 
-  /// Where the planning block's page stands.
-  static PlanningPlace get planningPlace => planningPlaceOf(shell.place.blockPlace?.place);
+  /// Presses the rail's row of the board and shows every story: while stories wait for review the row leads to those.
+  static Future<void> pressBoardRow(WidgetTester tester) async {
+    await tester.tap(boardRow());
+    await settle(tester);
+    if (boardPlace.filter == null) return;
+    openBoard(boardPlace.filtered(null));
+    await settle(tester);
+  }
 
-  /// The planning block of the window shown, over [planningClientOf] its machines.
-  static PlanningBlock get planningBlock => _blocks!.blocks.named('planning')! as PlanningBlock;
+  /// Opens the board's block at [place].
+  static void openBoard([BoardPlace place = const BoardPlace()]) => _openBlock(BoardBlock.blockId, place.written);
+
+  /// Opens the plans' block at [place].
+  static void openPlans([PlansPlace place = const PlansPlace()]) => _openBlock(PlansBlock.blockId, place.written);
+
+  static void _openBlock(String block, String place) => shell.choosePlace(
+    ShellPlace(
+      Section.block,
+      block: block,
+      blockPlace: BlockPlace(machine: machines.current.name, place: place),
+    ),
+  );
+
+  /// Where the board's block stands; fails where another page is shown.
+  static BoardPlace get boardPlace => BoardPlace.of(_placeIn(BoardBlock.blockId));
+
+  /// Where the plans' block stands; fails where another page is shown.
+  static PlansPlace get plansPlace => PlansPlace.of(_placeIn(PlansBlock.blockId));
+
+  static String _placeIn(String block) {
+    expect(shell.place.block, block, reason: 'the page shown is the one of $block');
+    return shell.place.blockPlace!.place;
+  }
+
+  /// What the window gave the board's block to ask it through.
+  static late BlockHost boardHost;
+
+  /// The planner both planning blocks of the window shown draw, [planningClientOf] its machines.
+  static late MockPlanningClient planningClient;
 
   /// The projects the window told the planning are gone, in the order told.
   static final planningForgot = <String>[];
@@ -4164,11 +4202,11 @@ class World {
   /// Where somebody was, so a restart can put them back.
   static late WhereYouWere whereYouWere;
 
-  /// Whether the window has the planning block, over the stand-in's planning.
+  /// Whether the window has the planning screen's two blocks, over the stand-in's planning.
   static bool planningServed = true;
 
-  /// Whether the planning block reads other machines' boards from planners in memory, set before the app starts.
-  /// Otherwise it reaches each the window's way, which this window refuses for a machine it does not host, and which
+  /// Whether the planning blocks read other machines' boards from planners in memory, set before the app starts.
+  /// Otherwise they reach each the window's way, which this window refuses for a machine it does not host, and which
   /// says when a machine was forgotten.
   static bool othersInMemory = false;
 
@@ -4193,40 +4231,44 @@ class World {
     }
   }
 
-  /// The planners of other machines handed to each window's planning block.
+  /// The planners of other machines handed to each window's planning blocks.
   static final _handedOthers = Expando<List<MockPlanningClient>>();
 
-  /// The machines whose planner the current window's planning block asked for as another machine's, in order.
+  /// The machines whose planner the current window's planning blocks asked for as another machine's, in order.
   static final planningOthersAsked = <String>[];
+
+  /// Hands the planner in memory of another [machine], for the window's blocks to draw; the world ends it with them.
+  static MockPlanningClient planningOfOther(String machine) {
+    final client = planningClientOfMachine(machines, machine);
+    planningOthersAsked.add(machine);
+    _handed.add(client);
+    return client;
+  }
+
+  static var _handed = <MockPlanningClient>[];
+
+  static List<Block> _planning(BlockHost Function(String id) hostOf) {
+    boardHost = hostOf(BoardBlock.blockId);
+    planningClient = planningClientOf(machines);
+    return [
+      ...planningBlocks(hostOf, client: planningClient, othersOf: othersInMemory ? planningOfOther : null),
+      _ForgetsRecorded(),
+    ];
+  }
 
   static void _makeTheBlocks() {
     endBlocks(_blocks);
     planningForgot.clear();
     planningOthersAsked.clear();
-    final handed = <MockPlanningClient>[];
+    _handed = <MockPlanningClient>[];
     _blocks = BlockWindow.of(
-      (hostOf) => [
-        if (planningServed)
-          _RecordedPlanningBlock(
-            hostOf('planning'),
-            client: planningClientOf(machines),
-            othersOf: othersInMemory
-                ? (machine) {
-                    final client = planningClientOfMachine(machines, machine);
-                    planningOthersAsked.add(machine);
-                    handed.add(client);
-                    return client;
-                  }
-                : null,
-          ),
-        ...?makeBlocks?.call(hostOf),
-      ],
+      (hostOf) => [if (planningServed) ..._planning(hostOf), ...?makeBlocks?.call(hostOf)],
       machines: machines,
       shell: shell,
       settings: settings,
       log: blockLog.add,
     );
-    _handedOthers[_blocks!] = handed;
+    _handedOthers[_blocks!] = _handed;
   }
 
   /// What the window logged of its blocks.
@@ -5775,9 +5817,9 @@ class _EndsTheBlocksState extends State<_EndsTheBlocks> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// The planning block, which keeps which projects the window told it are gone.
-class _RecordedPlanningBlock extends PlanningBlock {
-  _RecordedPlanningBlock(super.host, {super.client, super.othersOf});
+/// A block without a page or a row, which keeps the projects the window told its blocks are gone.
+class _ForgetsRecorded extends FakeBlock {
+  _ForgetsRecorded() : super(id: 'forgets-recorded');
 
   @override
   Future<String?> forgetProject(String machine, String project) {

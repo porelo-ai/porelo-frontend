@@ -22,11 +22,13 @@ Future<void> theHostsPageAndNeedsYouSayItRestartedTheHostIsMarkedRestartedAndSta
       what: '$host marked Restarted',
       timeout: const Duration(minutes: 3),
     );
-    expect(
-      find.descendant(of: planningRowOf(host), matching: find.text('Restarted')),
-      findsNothing,
-      reason: 'Planning carries the mark of its machine',
-    );
+    for (final block in ['board', 'plans']) {
+      expect(
+        find.descendant(of: blockRowOf(host, block), matching: find.text('Restarted')),
+        findsNothing,
+        reason: 'the row of $block carries the mark of its machine',
+      );
+    }
     await tester.tap(machineEntry(host).first);
     await pumpFor(tester);
     await pumpUntilShown(tester, const Key('host-restarted-says'));

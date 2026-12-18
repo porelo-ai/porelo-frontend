@@ -70,13 +70,14 @@ void main() {
     expect(find.descendant(of: long, matching: find.text('Held')), findsNothing);
   });
 
-  // Harm: the planning row is marked as restarted, as if planning stood on the host's hold.
-  testWidgets('Planning has no mark: the host\'s own row alone carries it', (tester) async {
+  // Harm: a planning row is marked as restarted, as if planning stood on the host's hold.
+  testWidgets('Board and Plans have no mark: the host\'s own row alone carries it', (tester) async {
     await World.startBackend(World.work);
     World.backend.sayHolds(_restart());
     await World.startApp(tester);
     await toTheMachines(tester);
-    expect(find.text('Planning'), findsWidgets);
+    expect(World.boardRow(), findsOneWidget);
+    expect(World.plansRow(), findsOneWidget);
     expect(find.byTooltip('Held: restarted'), findsOneWidget);
   });
 }

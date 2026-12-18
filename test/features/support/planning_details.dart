@@ -9,7 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/links.dart';
 import 'package:porelo_frontend/src/ui/panes.dart';
 import 'package:porelo_planning/planning_fake.dart';
-import 'package:porelo_planning/src/planning.dart';
+import 'package:porelo_planning/src/board.dart' show BoardPages;
+import 'package:porelo_planning/src/plans.dart';
 
 import '../step/a_backend_with_planning.dart';
 import 'planning.dart';
@@ -17,7 +18,7 @@ import 'world.dart';
 import '../../support/menu_entries.dart';
 import '../../support/planning_embedding.dart';
 
-Completer<PlanStoryDetail>? _heldStory;
+Completer<StoryDetail>? _heldStory;
 List<double>? _boardOffsets;
 Set<String>? _folded;
 OverlayEntry? _browser;
@@ -280,14 +281,14 @@ Future<void> updatePlanningDetails(WidgetTester tester) async {
 
 /// Supplies an independently delayed answer for the lifecycle scenario.
 void delayPlanningStory() {
-  _heldStory = Completer<PlanStoryDetail>();
+  _heldStory = Completer<StoryDetail>();
   World.planning.readStory = (_, _) => _heldStory!.future;
 }
 
 /// Completes the old request only after its screen has been left.
 Future<void> releasePlanningStory(WidgetTester tester) async {
   expect(_heldStory, isNotNull);
-  _heldStory!.complete(PlanStoryDetail.from({'story': _story(), 'text': 'Late story source'}));
+  _heldStory!.complete(StoryDetail.from({'story': _story(), 'text': 'Late story source'}));
   await World.settle(tester);
 }
 
@@ -387,14 +388,14 @@ Future<void> openPlanningBrowser(WidgetTester tester, String label) async {
 
 /// Uses a narrow planning pane inside the required desktop test window.
 Future<void> narrowPlanningPane(WidgetTester tester) async {
-  final boards = PlanningBoards(World.planningClientOf(World.machines));
-  addTearDown(boards.dispose);
+  final plans = MachinePlans(World.planningClientOf(World.machines));
+  addTearDown(plans.dispose);
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
         body: Align(
           alignment: Alignment.topLeft,
-          child: SizedBox(width: 390, child: planningView(boards: boards)),
+          child: SizedBox(width: 390, child: planningView(plans: plans)),
         ),
       ),
     ),
@@ -482,10 +483,11 @@ void expectPlanningWorkOpened(WidgetTester tester, String name) {
   expect(planningElement('detail'), findsNothing);
 }
 
-/// Confirms from the rail's own semantics that its one selected row is Planning or a row under it: the view, or the
-/// story open under the view.
-void expectPlanningRail(WidgetTester tester) {
-  expect(World.planningRow(), findsOneWidget);
+/// Confirms from the rail's own semantics that its one selected row is one of [block]: its first row, or the story open
+/// under it.
+void expectPlanningRail(WidgetTester tester, {String block = 'board'}) {
+  expect(World.boardRow(), findsOneWidget);
+  expect(World.plansRow(), findsOneWidget);
   final selected = find.byWidgetPredicate(
     (widget) =>
         widget is InkWell &&
@@ -501,13 +503,13 @@ void expectPlanningRail(WidgetTester tester) {
         '${find.byType(InkWell).evaluate().map((each) => each.widget.key).whereType<ValueKey<String>>().map((key) => key.value).join(', ')}',
   );
   final key = (tester.widget(selected).key! as ValueKey<String>).value;
-  expect(key, startsWith('rail block planning '));
+  expect(key, startsWith('rail block $block '));
 }
 
 /// Removes the provider of the open page through the machine model.
 Future<void> removePlanningProvider(WidgetTester tester) async {
-  final view = tester.widget<PlanningScreen>(find.byType(PlanningScreen));
-  final place = World.planningPlace;
+  final view = tester.widget<BoardPages>(find.byType(BoardPages));
+  final place = World.boardPlace;
   final machine = World.machines.all.singleWhere((machine) => machine.name == place.source);
   // No use of the old boards after the source has been forgotten.
   expect(view.boards.at(place.source, place.project), isNotNull);

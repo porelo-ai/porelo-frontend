@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_planning/planning_fake.dart';
-import 'package:porelo_planning/src/planning.dart';
+import 'package:porelo_planning/src/board.dart';
 
 Future<void> _primeCancellation() async {
   final stream = StreamController<void>.broadcast();
@@ -17,10 +17,10 @@ void main() {
     test('planning errors reach their consumer clock, unsupported: $unsupported', () async {
       await _primeCancellation();
       late MockPlanningSource backend;
-      late PlanningBoard board;
+      late ProjectBoard board;
       fakeAsync((clock) {
         backend = MockPlanningSource();
-        board = PlanningBoard(backend, 'checkout');
+        board = ProjectBoard(backend, 'checkout');
         clock.flushMicrotasks();
         expect(board.live, isTrue);
         backend.fail(
@@ -49,10 +49,10 @@ void main() {
   test('planning completion is observed and backend teardown finishes across clocks', () async {
     await _primeCancellation();
     late MockPlanningSource backend;
-    late PlanningBoard board;
+    late ProjectBoard board;
     fakeAsync((clock) {
       backend = MockPlanningSource();
-      board = PlanningBoard(backend, 'checkout');
+      board = ProjectBoard(backend, 'checkout');
       clock.flushMicrotasks();
       expect(board.live, isTrue);
       unawaited(backend.end());
@@ -71,10 +71,10 @@ void main() {
   test('retry after a refusal re-watches within the consumer clock', () async {
     await _primeCancellation();
     late MockPlanningSource backend;
-    late PlanningBoard board;
+    late ProjectBoard board;
     fakeAsync((clock) {
       backend = MockPlanningSource();
-      board = PlanningBoard(backend, 'checkout');
+      board = ProjectBoard(backend, 'checkout');
       clock.flushMicrotasks();
       try {
         expect(board.live, isTrue);

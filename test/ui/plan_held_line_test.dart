@@ -109,18 +109,12 @@ void main() {
     await World.settle(tester);
     World.shell.toggleFold(ShellPlace.machineKey('elsewhere'));
     await World.settle(tester);
-    final board = find.byWidgetPredicate(
-      (widget) => switch (widget.key) {
-        ValueKey<String>(:final value) =>
-          value.startsWith('rail block planning =elsewhere ') && value.endsWith(Uri.encodeComponent('?view=board')),
-        _ => false,
-      },
-    );
+    final board = World.boardRow(machine: 'elsewhere');
     expect(board, findsOneWidget, reason: 'the board under elsewhere');
     await tester.ensureVisible(board);
     await tester.tap(board);
     await World.settle(tester);
-    final fold = find.byKey(const ValueKey<String>('explanation-fold block planning'));
+    final fold = find.byKey(const ValueKey<String>('explanation-fold block board'));
     if (fold.evaluate().isNotEmpty) {
       await tester.tap(fold);
       await World.settle(tester);

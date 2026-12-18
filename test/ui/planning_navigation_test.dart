@@ -11,7 +11,8 @@ import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/ui/shell_rail.dart';
 import 'package:porelo_frontend/src/ui/work_page.dart';
-import 'package:porelo_planning/src/planning.dart';
+import 'package:porelo_planning/src/board.dart';
+import 'package:porelo_planning/src/plans.dart' show RunsOfBoard;
 
 import '../features/support/world.dart';
 
@@ -42,9 +43,9 @@ Future<WorkView> _queuedPlanning(WidgetTester tester) async {
   World.planning.queueMoves = true;
   await World.startApp(tester);
   final work = tester.widget<WorkPage>(find.byType(WorkPage)).view;
-  World.openPlanning();
+  World.openBoard();
   await World.settle(tester);
-  final board = tester.widget<PlanningScreen>(find.byType(PlanningScreen)).boards.selected!;
+  final board = tester.widget<BoardPages>(find.byType(BoardPages)).boards.selected!;
   unawaited(board.move('StoryOne', 'Ready'));
   await World.settle(tester);
   expect(World.planning.queuedSaves, hasLength(1), reason: 'the move waits in the planner');
@@ -68,9 +69,9 @@ void main() {
   // Harm: opening a task from Planning waits on a move the planner holds, or loses the requested detail.
   testWidgets('opening planning work over a queued move changes selection and opens detail at once', (tester) async {
     await _queuedPlanning(tester);
-    final view = tester.widget<PlanningScreen>(find.byType(PlanningScreen));
+    final view = tester.widget<BoardPages>(find.byType(BoardPages));
     final board = view.boards.selected!;
-    view.taskChanges.open(board, 'porelo-checkout-migrate');
+    board.runs.taskChanges!.open(board, 'porelo-checkout-migrate');
     await World.settle(tester);
     expect(find.byType(AlertDialog), findsNothing);
     expect(World.shell.section, Section.work);
@@ -93,7 +94,7 @@ void main() {
     await tester.tap(find.widgetWithText(ListTile, 'Stop everything on this machine'));
     await World.settle(tester);
     expect(find.byType(AlertDialog), findsNothing);
-    expect(find.byType(PlanningScreen), findsNothing);
+    expect(find.byType(BoardPages), findsNothing);
     final highlighted = find.byKey(const Key('highlighted'));
     expect(highlighted, findsOneWidget);
     expect(find.descendant(of: highlighted, matching: find.text('Stop everything…')), findsOneWidget);
