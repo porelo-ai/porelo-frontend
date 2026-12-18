@@ -40,6 +40,8 @@ class OpenedViewPorts {
     required this.removeTheBackup,
     required this.look,
     required this.approve,
+    required this.approveAgain,
+    required this.reviewOf,
     required this.reject,
     required this.fetchHere,
     required this.keepKey,
@@ -86,6 +88,12 @@ class OpenedViewPorts {
   /// Approves the push shown.
   final Future<void> Function({Machine? on}) approve;
 
+  /// Approves again what did not reach every repository.
+  final Future<void> Function({Machine? on}) approveAgain;
+
+  /// Opens the review of the push a task has waiting.
+  final Future<void> Function(Task work, {Machine? on}) reviewOf;
+
   /// Rejects the push shown.
   final Future<void> Function({Machine? on}) reject;
 
@@ -130,9 +138,13 @@ Widget? openedView(ShellServices services, OpenedViewPorts ports, {Machine? on})
     case WorkOpened():
       final task = fleet?.selectedTask;
       if (fleet == null || task == null) return null;
+      final project = fleet.projectOf(task);
+      final repository = project?.repositoryOf(task);
       return WorkDetail(
         task: task,
-        repository: fleet.projectOf(task)?.repositoryOf(task),
+        repository: repository,
+        subtrees: project?.repositoryStates.where((each) => each.name == repository).firstOrNull?.subtrees,
+        onOpenTheReview: () => unawaited(ports.reviewOf(task, on: machine)),
         held: services.held,
         handing: ports.handing,
         handIns: ports.handIns,
@@ -175,6 +187,7 @@ Widget? openedView(ShellServices services, OpenedViewPorts ports, {Machine? on})
         onBack: services.shell.openGate,
         onClose: services.shell.close,
         onApprove: () => unawaited(ports.approve(on: machine)),
+        onApproveAgain: () => unawaited(ports.approveAgain(on: machine)),
         onReject: () => unawaited(ports.reject(on: machine)),
         login: login,
         sshConfig: sshConfig,

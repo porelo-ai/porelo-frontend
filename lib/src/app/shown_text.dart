@@ -50,12 +50,12 @@ const mostEndUnkeptCharacters = 300;
 /// done; this only says that the task's record of where its push ended is missing.
 String endUnkeptSaid(String? sentence) => switch (sentence?.trim()) {
   null || '' => '',
-  final said => " The push's end could not be kept: ${_shownWithin(said, mostEndUnkeptCharacters)}",
+  final said => " The push's end could not be kept: ${lineShownWithin(said, mostEndUnkeptCharacters)}",
 };
 
 /// [text] on one line, written out as [oneLineShown] does, and then cut to at most [most] shown characters: never
 /// inside a written-out character, which would leave half an escape that reads as text of the machine's.
-String _shownWithin(String text, int most) {
+String lineShownWithin(String text, int most) {
   final runes = text.runes;
   final taken = runes.length > most ? String.fromCharCodes(runes.take(most)) : text;
   final shown = oneLineShown(taken, most: most);

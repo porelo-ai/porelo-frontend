@@ -357,6 +357,7 @@ unchanged:
 ### Builds of a push
 
 - `Task.builds`, `buildReader`, `buildProblem`, `buildsCredential` (no method: `Watch` carries them)
+- `Task.sources` with each repository's own, and `Task.built` over all of them
 
 ### Files handed in
 
@@ -480,6 +481,27 @@ Worth knowing before designing around them:
   and keeps one with `CredentialDeclare` before it calls `Approve` again: kind `ssh-key` at the instance
   `CredentialCheck` names for the refused address, the exception `git` `push`, and `location` the fingerprint
   (`AGENT`) or the path (`FILE`).
+
+### A task on several repositories
+
+- **`Task.sources` names the repositories a checkout holds as directories (`TaskSource`)**, each with its `address`,
+  `branch`, last release (`push`, a `SourcePush`) and its own `builds`, `buildReader`, `buildProblem` and
+  `buildsCredential`. Empty is a task on one repository. Absent, while the project's `Repository.subtrees` names some,
+  is said as a Porelo that needs to be newer; a list with an entry that is no object is not read at all.
+- A `SourcePush.state` is `pushed` (its branch holds the work, from this release or an earlier one), `unchanged` (the
+  task changed nothing there), `refused` or `uncertain`; another word is shown as it comes. `pushed` without a `commit`
+  is not taken as pushed. `pushChecked` `false` is said until a push exists.
+- `Task.built` (`pending`, `success`, `failure`) is the tile's headline, never worked out from the repositories' own
+  verdicts; absent is said as not said. Builds are shown only in an online project, whatever the machine sends.
+- **`Approve` counts as a forward only where `sources` says `pushed` or `unchanged` of every repository of the task.**
+  `SourcePushRefused` (`name`, `sources`), any other state, a repository not named and no `sources` at all keep the
+  review open; approving again sends the same commit and branch. In an offline project no repository gets anything and
+  `sources` is absent, so the answer is judged as for one repository.
+- For a task with `checkoutMade` the window asks for no branch and sends none, and `forwarded` and `branch` come back
+  empty. A named branch is not checked here against `branch.pattern`: the machine refuses it, in its words.
+- `Review` and `Approve` answer `outsideSources`, the changed files of a made checkout that no repository gets: named
+  in the review before it is approved, and again after.
+- `Repository.keptHere` and `subtrees` (`Subtree`, its `build` a `SourceBuild`) describe a checkout Porelo made.
 
 ### Credentials and adapters
 

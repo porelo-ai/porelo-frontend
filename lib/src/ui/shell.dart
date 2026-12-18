@@ -2721,6 +2721,8 @@ class _ShellState extends State<Shell> {
       removeTheBackup: _removeTheBackup,
       look: (push, {on}) => _runningWork.look(push, on: on),
       approve: _pushApprovalActs.approve,
+      approveAgain: _pushApprovalActs.approveAgain,
+      reviewOf: (work, {on}) => _runningWork.reviewOf(work, on: on),
       reject: _pushApprovalActs.reject,
       fetchHere: _fetchHere,
       keepKey: _pushApprovalActs.keepKey,

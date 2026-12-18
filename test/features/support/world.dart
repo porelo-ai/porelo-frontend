@@ -3219,8 +3219,8 @@ diff --git a/lib/money.dart b/lib/money.dart
   /// The commit each forward named as reviewed, in order; null where it named none.
   final List<String?> approvedCommits = <String?>[];
 
-  final List<({String name, String branch, String? repository})> approvals =
-      <({String name, String branch, String? repository})>[];
+  final List<({String name, String? branch, String? repository})> approvals =
+      <({String name, String? branch, String? repository})>[];
 
   /// What each repository's gate holds, where the project names repositories. One that is not here
   /// answers [theGate] for the project's own and nothing for any other.
@@ -3428,6 +3428,7 @@ diff --git a/lib/money.dart b/lib/money.dart
       files: theRanking,
       asked: theInstruction,
       commits: theCommits,
+      outsideSources: outsideSources,
     );
   }
 
@@ -3521,11 +3522,79 @@ diff --git a/lib/money.dart b/lib/money.dart
     );
   }
 
+  /// Every approval asked for, refused ones too, with what it named.
+  final approvalsAsked = <({String? branch, String? commit})>[];
+
+  /// Whether the waiting push was decided from another window, so this machine knows no such push any more.
+  bool decidedElsewhere = false;
+
+  /// What the next approval leaves a repository of the task as, by its directory; every other one is pushed.
+  final releasesNext = <String, ({String state, String detail})>{};
+
+  /// Whether this machine's answer to an approval names no repository, as one older than them does.
+  bool saysNoSources = false;
+
+  /// The changed files of the waiting push that no repository gets.
+  List<String> outsideSources = <String>[];
+
+  /// What the machine says of a task beyond its plain row, by the task's name.
+  final _more = <String, Map<String, dynamic>>{};
+
+  /// Says [more] of [work] from now on, beside what was said of it before.
+  void sayOfTask(String work, Map<String, dynamic> more) {
+    final all = _more.putIfAbsent(work, () => <String, dynamic>{})..addAll(more);
+    publish(<Task>[
+      for (final task in _tasks)
+        if (task.name == work) Task.from(<String, dynamic>{...wire(task), ...all}) else task,
+    ]);
+  }
+
+  /// What the machine says of the repositories of [work].
+  List<Map<String, dynamic>> sourcesOf(String work) =>
+      (_more[work]?['sources'] as List<dynamic>? ?? const <dynamic>[]).cast<Map<String, dynamic>>();
+
+  /// Changes what the machine says of the repository in [directory] of [work].
+  void sayOfSource(String work, String directory, Map<String, dynamic> more) => sayOfTask(work, <String, dynamic>{
+    'sources': <Map<String, dynamic>>[
+      for (final each in sourcesOf(work))
+        if (each['directory'] == directory) <String, dynamic>{...each, ...more} else each,
+    ],
+  });
+
+  /// Releases the push [name] to each repository of its task and keeps what each got on the task, as the machine does;
+  /// null for a task on one repository.
+  List<Map<String, dynamic>>? _release(String name, String? branch) {
+    final work = _tasks.where((each) => each.task == name && sourcesOf(each.name).isNotEmpty).firstOrNull?.name;
+    if (work == null) return null;
+    final released = <Map<String, dynamic>>[
+      for (final each in sourcesOf(work))
+        if ((releasesNext[each['directory']] ?? (state: 'pushed', detail: '')) case final next)
+          <String, dynamic>{
+            'directory': each['directory'],
+            'address': each['address'],
+            'branch': branch ?? each['branch'],
+            'state': next.state,
+            'commit': next.state == 'pushed' ? '5d1f0c3b7a9e2468ace013579bdf02468ace0135' : '',
+            'at': next.state == 'pushed' ? '2026-01-02T03:04:05Z' : '',
+            'detail': next.detail,
+          },
+    ];
+    final pending = released.any((each) => each['state'] == 'refused' || each['state'] == 'uncertain');
+    releasesNext.clear();
+    sayOfTask(work, <String, dynamic>{
+      'waiting': pending ? 1 : 0,
+      'sources': <Map<String, dynamic>>[
+        for (final (place, each) in sourcesOf(work).indexed) <String, dynamic>{...each, 'push': released[place]},
+      ],
+    });
+    return released;
+  }
+
   @override
   Future<ForwardedPush> approve(
     String projectFile,
     String name,
-    String branch, {
+    String? branch, {
     String? repository,
     String? commit,
   }) async {
@@ -3542,6 +3611,19 @@ diff --git a/lib/money.dart b/lib/money.dart
         )) {
       throw VarlinkException('org.fuin.porelo.Tasks1.PushRefused', theKeyRefusal);
     }
+    approvalsAsked.add((branch: branch, commit: commit));
+    if (decidedElsewhere) {
+      throw VarlinkException('org.fuin.porelo.Tasks1.NoSuchPush', <String, dynamic>{'name': name});
+    }
+    final released = _release(name, branch);
+    if (released != null && released.any((each) => each['state'] == 'refused' || each['state'] == 'uncertain')) {
+      throw SourcePushRefused(
+        VarlinkException('org.fuin.porelo.Tasks1.SourcePushRefused', <String, dynamic>{
+          'name': name,
+          'sources': released,
+        }),
+      );
+    }
     approvals.add((name: name, branch: branch, repository: repository));
     approvedCommits.add(commit);
     projectsListedAtTheGate = projectsListed;
@@ -3551,7 +3633,14 @@ diff --git a/lib/money.dart b/lib/money.dart
       'seededFrom': '',
       'pending': <Map<String, dynamic>>[],
     });
-    return ForwardedPush(forwarded: name, branch: branch, endUnkept: endUnkept);
+    final made = branch == null;
+    return ForwardedPush.from(<String, dynamic>{
+      'forwarded': made ? '' : name,
+      'branch': branch ?? '',
+      'endUnkept': ?endUnkept,
+      if (!saysNoSources) 'sources': ?released,
+      if (outsideSources.isNotEmpty) 'outsideSources': outsideSources,
+    });
   }
 
   @override

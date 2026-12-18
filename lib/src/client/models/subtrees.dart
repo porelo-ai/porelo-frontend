@@ -3,14 +3,15 @@
 /// Read strictly: a subtree with a required field missing, or a field of another type, is not read at all, since a
 /// subtree read short would name a repository without an address or pass a history as squashed.
 class Subtree {
-  /// Its prefix in the checkout, without a slash at its end.
+  /// Its prefix in the checkout, of one or several components such as `vendor/lib`, without a slash at its end.
   final String directory;
 
   /// Where it comes from; null while the machine knows no address for it.
   final String? address;
 
   /// How the address was found: `remote`, `kept`, `project` or `made`, or a word this build does not know, kept as it
-  /// came. Null without an address.
+  /// came. Null without an address. Found by `remote` or `project` it is only a suggestion: no start uses it until the
+  /// person keeps it.
   final String? addressFrom;
 
   /// The checkout's remote the address is of, with [addressFrom] `remote`; null otherwise.

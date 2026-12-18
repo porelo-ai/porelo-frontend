@@ -1,5 +1,6 @@
 import 'messages.dart';
 import 'start.dart';
+import 'subtrees.dart';
 import 'tasks.dart';
 import 'wire.dart';
 
@@ -451,6 +452,11 @@ class Project {
       ? task.repository
       : ownRepository ?? (name == defaultProject ? repositories.firstOrNull : null);
 
+  /// Whether a push waiting in [repository], empty where the machine named none, is in the repository [task] works in:
+  /// one without a name stands for the project's own alone.
+  bool waitsWhere(String repository, Task task) =>
+      repositoryOf(task) == (repository.isEmpty ? ownRepository : repository);
+
   /// Constructor taking every field.
   const Project({
     required this.name,
@@ -759,6 +765,14 @@ class Repository {
   /// Why it stands so, as the host explains it, shown as it comes; null where it gives no reason.
   final String? hostWhy;
 
+  /// Whether it is a checkout Porelo made for the project on this machine, which no project file names and no other
+  /// machine offers; null where the machine does not say so.
+  final bool? keptHere;
+
+  /// The repositories the checkout holds as directories; null where the machine names none or sent a list this cannot
+  /// read, **which is not a checkout without any**.
+  final List<Subtree>? subtrees;
+
   /// Whether it is behind its upstream by an amount somebody can act on.
   bool get hasFallenBehind => behindReason == 'MEASURED' && behind > 0;
 
@@ -789,6 +803,8 @@ class Repository {
     this.centralWhy,
     this.hostState,
     this.hostWhy,
+    this.keptHere,
+    this.subtrees,
   });
 
   /// Reads one from a reply.
@@ -815,6 +831,8 @@ class Repository {
     centralWhy: _said(map, 'centralWhy'),
     hostState: _said(map, 'hostState'),
     hostWhy: _said(map, 'hostWhy'),
+    keptHere: map['keptHere'] is bool ? map['keptHere']! as bool : null,
+    subtrees: Subtree.listOf(map['subtrees']),
   );
 
   /// A count that may be absent: null where it is, or is no whole number of none or more, never 0.

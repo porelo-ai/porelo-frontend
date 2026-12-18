@@ -278,7 +278,7 @@ Feature: Reviewing what work pushed, and what it holds back
         And I open the waiting push
         And no ssh key is declared for the forge
         And I forward it onto the branch {'fix-rounding'}
-        Then it says {'No ssh key is declared for ssh://git@github.com/acme/money.git'}
+        Then it says {'No ssh key is declared for ssh://github.com/acme/money.git'}
         And no push went upstream
 
     Scenario: a key tried alone is answered, and nothing is pushed or kept

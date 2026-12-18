@@ -602,8 +602,9 @@ abstract interface class JudgesPushes {
   /// Forwards a waiting push upstream, onto a branch the caller names.
   ///
   /// **The only thing in this interface that sends anything anywhere**, and the branch is never
-  /// inferred: a push forwarded onto a guess is one nobody decided about.
-  Future<ForwardedPush> approve(String projectFile, String name, String branch, {String? repository, String? commit});
+  /// inferred: a push forwarded onto a guess is one nobody decided about. [branch] is null only for a task in a
+  /// checkout Porelo made, whose repositories each get the task's own branch.
+  Future<ForwardedPush> approve(String projectFile, String name, String? branch, {String? repository, String? commit});
 
   /// Tries a forward with one ssh key alone and writes nothing; see [PoreloClient.credentialTryPush].
   Future<TriedPush> credentialTryPush(
@@ -1832,8 +1833,13 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
   }) => _opened().reviewSummary(projectFile, name, repository: repository, commit: commit);
 
   @override
-  Future<ForwardedPush> approve(String projectFile, String name, String branch, {String? repository, String? commit}) =>
-      _opened().approve(projectFile, name, branch, repository: repository, commit: commit);
+  Future<ForwardedPush> approve(
+    String projectFile,
+    String name,
+    String? branch, {
+    String? repository,
+    String? commit,
+  }) => _opened().approve(projectFile, name, branch, repository: repository, commit: commit);
 
   @override
   Future<TriedPush> credentialTryPush(

@@ -100,6 +100,26 @@ class CommitSignatureRefused extends VarlinkException {
   final String detail;
 }
 
+/// Some repositories of a task on several did not get the approved work: [sources] says what each got, null where the
+/// machine's list could not be read whole. Those that got it keep it, and the approval stays pending.
+class SourcePushRefused extends VarlinkException {
+  /// Constructor taking the refusal as it came.
+  SourcePushRefused(VarlinkException refusal)
+    : push = '${refusal.parameters['name'] ?? ''}',
+      sources = SourcePush.listOf(refusal.parameters['sources']),
+      super(refusal.name, refusal.parameters);
+
+  /// [refusal] as what it says, where it is this one.
+  static Object typed(Object refusal) =>
+      refusal is VarlinkException && refusal.simpleName == 'SourcePushRefused' ? SourcePushRefused(refusal) : refusal;
+
+  /// The push it was for, by name.
+  final String push;
+
+  /// What each repository got.
+  final List<SourcePush>? sources;
+}
+
 /// A pull request list the machine gave in pages that do not fit together, or never end: [what] says how. Its watch
 /// ends with it, and it is not asked for again until the person asks or the machine is reached anew.
 class PullRequestsPagingBroken implements Exception {

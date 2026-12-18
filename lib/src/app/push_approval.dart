@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:porelo_frontend/client.dart';
 
 import 'fleet_model.dart';
@@ -15,7 +16,8 @@ typedef FirstBranch = ({String branch, String source});
 
 /// Forwards the push being judged at the gate onto a branch the person names: the task's own forge branch or the
 /// one last used offered first, the forge's branches read, the branch asked, the push forwarded and that branch kept
-/// for the next forward. **Never onto the branch of a push other than the one shown when it was asked.**
+/// for the next forward. A checkout Porelo made is approved without a branch: each of its repositories gets the task's
+/// own. **Never onto the branch of a push other than the one shown when it was asked.**
 class PushApproval {
   /// Constructor taking the gate judged at, the settings the last branch is kept in, and the machines watched.
   PushApproval({required this.gate, required this.settings, required this.machines});
@@ -46,18 +48,14 @@ class PushApproval {
     final machine = owner.name;
     final project = gate.project?.name;
     if (project == null) return null;
-    final taskBranch =
-        fleet.tasks
-            .where(
-              (task) =>
-                  task.project == project &&
-                  (task.repository == push.repository || gate.project?.repositoryOf(task) == push.repository) &&
-                  task.task == push.name &&
-                  task.forgeBranch.isNotEmpty,
-            )
-            .firstOrNull
-            ?.forgeBranch ??
-        '';
+    final tasks = _tasksOf(push, fleet);
+    final known = _agreedOf(push, tasks);
+    final directories = known?.directories;
+    if (known?.made ?? false) {
+      if (!stillOn() || !machines.all.contains(owner)) return null;
+      return (await gate.approve(fleet.backend, null, directories: directories)).said;
+    }
+    final taskBranch = tasks.where((task) => task.forgeBranch.isNotEmpty).firstOrNull?.forgeBranch ?? '';
     final lastBranch = settings.lastForwardedBranch(machine, project, push.repository, push.name);
     final initialBranch = taskBranch.isNotEmpty ? taskBranch : lastBranch ?? '';
     // The forge may answer late; by then another push, project or machine may be shown.
@@ -74,8 +72,57 @@ class PushApproval {
           : '',
     ));
     if (branch == null || !stillJudging()) return null;
-    final answer = await gate.approve(fleet.backend, branch);
+    final answer = await gate.approve(fleet.backend, branch, directories: directories);
     if (answer.forwarded) await rememberForward(machine, project, push, branch, say: say);
+    return answer.said;
+  }
+
+  /// The tasks of [fleet] the push shown came from: a name can stand on several containers over time.
+  List<Task> _tasksOf(PendingPush push, FleetModel fleet) => fleet.tasks
+      .where(
+        (task) =>
+            task.project == gate.project?.name &&
+            (gate.project?.waitsWhere(push.repository, task) ?? false) &&
+            task.task == push.name,
+      )
+      .toList();
+
+  /// What every one of [tasks] says of its checkout: whether Porelo made it, and its repositories' directories. Null
+  /// where they differ, since which of them the push is of is not known.
+  ({bool made, List<String>? directories})? _agreedOf(PendingPush push, List<Task> tasks) {
+    final all = <({bool made, List<String>? directories})>[
+      for (final task in tasks) (made: task.checkoutMade != null, directories: _directoriesOf(push, task)),
+    ];
+    final first = all.firstOrNull;
+    bool asTheFirst(({bool made, List<String>? directories}) each) =>
+        each.made == first?.made && setEquals(each.directories?.toSet(), first?.directories?.toSet());
+    return all.every(asTheFirst) ? first : null;
+  }
+
+  /// The directories of the repositories [task] works on, empty where they are several but not named; null for one
+  /// repository. A machine that says nothing of them on the task may still name them on its repository.
+  List<String>? _directoriesOf(PendingPush push, Task task) {
+    if (task.onSeveralRepositories) {
+      return <String>[for (final each in task.sources ?? const <TaskSource>[]) each.directory];
+    }
+    if (task.sources != null) return null;
+    final subtrees = gate.project?.repositoryStates.where((each) => each.name == push.repository).firstOrNull?.subtrees;
+    return subtrees == null || subtrees.isEmpty ? null : <String>[for (final each in subtrees) each.directory];
+  }
+
+  /// Approves again what did not reach every repository, the kept commit onto the kept branch, and keeps that branch
+  /// where it then went everywhere. A branch that cannot be kept is said by [say]. Answers what came of it.
+  Future<String> approveAgain(
+    Machine owner, {
+    required FleetModel fleet,
+    required void Function(String words) say,
+  }) async {
+    final push = gate.looking;
+    final held = gate.sourcesHeld;
+    final answer = await gate.approveAgain(fleet.backend);
+    if (answer.forwarded && push != null && held?.branch != null) {
+      await rememberForward(owner.name, held!.project, push, held.branch!, say: say);
+    }
     return answer.said;
   }
 
@@ -91,7 +138,11 @@ class PushApproval {
     final push = gate.looking;
     final project = gate.project?.name;
     final branch = gate.keyRefused?.branch;
-    final answer = await gate.keepKey(fleet.backend, key);
+    final answer = await gate.keepKey(
+      fleet.backend,
+      key,
+      directories: push == null ? null : _agreedOf(push, _tasksOf(push, fleet))?.directories,
+    );
     if (answer.forwarded && push != null && project != null && branch != null) {
       await rememberForward(owner.name, project, push, branch, say: say);
     }

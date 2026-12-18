@@ -14,6 +14,7 @@ import 'how_long.dart';
 import 'missing_credentials_view.dart';
 import 'page_explanation.dart';
 import 'task_drafts_view.dart';
+import 'task_sources_view.dart';
 import 'tokens.dart';
 
 /// The heading over a pane, so a pane is identifiable when it is the only one on screen.
@@ -95,6 +96,8 @@ class WorkDetail extends StatelessWidget {
     this.handIns,
     this.machine = '',
     this.onStoreTheBuildsCredential,
+    this.subtrees,
+    this.onOpenTheReview,
     this.backend,
     this.blockTasks,
     super.key,
@@ -105,6 +108,12 @@ class WorkDetail extends StatelessWidget {
 
   /// The name of the machine it runs on, as the window shows it.
   final String machine;
+
+  /// The repositories the machine names on the one the task works in; null where it names none.
+  final List<Subtree>? subtrees;
+
+  /// Opens the review of the push the task has waiting; null where this window has none.
+  final VoidCallback? onOpenTheReview;
 
   /// The connection to [machine], which lists the drafts the task showed; null where this window has none.
   final FleetBackend? backend;
@@ -215,7 +224,17 @@ class WorkDetail extends StatelessWidget {
                         for (final file in files) '${file.name}, ${HandingIn.inWords(file.bytes)}, by ${file.from}',
                   ].join('\n'),
                 ),
-              if (BuildsSaid.inTheDetail(task) case final lines when lines.isNotEmpty)
+              if (TaskSourcesView.shows(task, subtrees))
+                TaskSourcesView(
+                  task: task,
+                  machine: machine,
+                  subtrees: subtrees,
+                  onStoreTheBuildsCredential: onStoreTheBuildsCredential,
+                  onOpenTheReview: onOpenTheReview,
+                ),
+              // A checkout Porelo made is pushed nowhere itself, so without builds it has none to wait for.
+              if (BuildsSaid.inTheDetail(task) case final lines
+                  when lines.isNotEmpty && (task.checkoutMade == null || (task.builds?.isNotEmpty ?? false)))
                 _Field(key: const Key('builds'), name: 'Builds', value: lines.join('\n')),
               // The sentence stands in the builds above; here the host's command for what they wait for.
               if (task.buildsCredential case final missing?)

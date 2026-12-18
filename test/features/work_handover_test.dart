@@ -467,7 +467,7 @@ void main() {
       await iOpenTheWaitingPush(tester);
       await noSshKeyIsDeclaredForTheForge(tester);
       await iForwardItOntoTheBranch(tester, 'fix-rounding');
-      await itSays(tester, 'No ssh key is declared for ssh://git@github.com/acme/money.git');
+      await itSays(tester, 'No ssh key is declared for ssh://github.com/acme/money.git');
       await noPushWentUpstream(tester);
     });
     testWidgets('''a key tried alone is answered, and nothing is pushed or kept''', (tester) async {

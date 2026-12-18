@@ -1,11 +1,16 @@
 import 'package:porelo_frontend/client.dart';
 
+import 'shown_address.dart';
+import 'sources_said.dart';
+
 /// What the builds of a task's pushes say, in words, as the machine follows them at the forge.
 ///
 /// **Three states before any build, never guessed:** no reader follows this task (nothing is said),
 /// a reader follows it and nothing was pushed yet, and a reader is named but does not work. The
 /// machine says which through `buildReader` and `buildProblem`; a machine older than both says
 /// nothing, which is not *no builds*.
+///
+/// Every word of the machine's or the forge's is cleaned here, so a job's name with a line break forges no line.
 abstract final class BuildsSaid {
   /// What a work tile says about builds, or null when there is nothing to say: a headline that
   /// stands out, and the commit, the jobs and the age under it: the build is a step that matters, and
@@ -13,15 +18,18 @@ abstract final class BuildsSaid {
   ///
   /// A task that writes no code ([writesCode] false: one that reads or hands back a result) has no build
   /// line until it has pushed, so it never reads as a build that has not run.
+  ///
+  /// A task on several repositories has one headline over all of them, the machine's own `built`.
   static BuildLine? onTheTile(Task task, {DateTime? now, bool writesCode = true}) {
+    if (task.onSeveralRepositories) return _overSeveral(task);
     final reader = task.buildReader;
     if (reader == null || reader.isEmpty) return null;
     final problem = task.buildProblem ?? '';
-    if (problem.isNotEmpty) return BuildLine(BuildLook.none, 'Builds not followed', problem);
+    if (problem.isNotEmpty) return BuildLine(BuildLook.none, 'Builds not followed', saidShown(problem));
     final latest = task.builds?.firstOrNull;
     if (latest == null && !writesCode) return null;
     if (latest == null) {
-      return BuildLine(BuildLook.none, 'No build yet', 'no push yet; its builds are read from $reader');
+      return BuildLine(BuildLook.none, 'No build yet', 'no push yet; its builds are read from ${saidShown(reader)}');
     }
     final workflows = workflowsOf(latest);
     final runs = latest.runs;
@@ -32,10 +40,10 @@ abstract final class BuildsSaid {
       look,
       headline,
       <String>[
-        latest.short,
+        saidShown(latest.short),
         if (latest.jobs.isNotEmpty)
           '${latest.jobs.length} ${latest.jobs.length == 1 ? 'job' : 'jobs'}${failed > 0 ? ', $failed failed' : ''}',
-        if (latest.detail.isNotEmpty) latest.detail,
+        if (latest.detail.isNotEmpty) saidShown(latest.detail),
         ?age,
       ].join(' · '),
       workflows: workflows,
@@ -83,7 +91,7 @@ abstract final class BuildsSaid {
     // Said as it comes, never mapped onto one of the three: a verdict this interface does not
     // know is not a pass, a failure or a run.
     'cancelled' || 'unknown' => (BuildLook.none, 'Build $verdict'),
-    final other => (BuildLook.none, 'Build: $other'),
+    final other => (BuildLook.none, 'Build: ${saidShown(other)}'),
   };
 
   /// What a commit's verdict of success says. The machine's verdict covers only the workflow runs
@@ -112,7 +120,7 @@ abstract final class BuildsSaid {
         'failure' => (BuildLook.failed, 'failed'),
         'queued' || 'running' => (BuildLook.running, 'running'),
         '' => (BuildLook.none, 'no verdict given'),
-        final other => (BuildLook.none, other),
+        final other => (BuildLook.none, saidShown(other)),
       };
       return <WorkflowLine>[WorkflowLine(_notReported, look, words, named: false)];
     }
@@ -129,7 +137,9 @@ abstract final class BuildsSaid {
           : _unnamed;
       results.putIfAbsent(workflow, () => <String>[]).add(job.result);
     }
-    return <WorkflowLine>[for (final MapEntry(key: name, value: jobs) in results.entries) _workflow(name, jobs)];
+    return <WorkflowLine>[
+      for (final MapEntry(key: name, value: jobs) in results.entries) _workflow(saidShown(name), jobs),
+    ];
   }
 
   static const _notReported = 'workflow not reported by the machine';
@@ -146,13 +156,13 @@ abstract final class BuildsSaid {
 
   /// One run, with its own verdict; a result not known here is said as the forge says it, and is no pass.
   static WorkflowLine _run(BuildRun run) {
-    final name = run.name.trim().isEmpty ? _unnamed : run.name;
+    final name = run.name.trim().isEmpty ? _unnamed : saidShown(run.name);
     final result = run.result;
     if (result == 'success') return WorkflowLine(name, BuildLook.passed, 'passed');
     if (_failed.contains(result)) return WorkflowLine(name, BuildLook.failed, 'failed');
     if (_notStarted.contains(result)) return WorkflowLine(name, BuildLook.running, 'not started');
     if (_underway.contains(result)) return WorkflowLine(name, BuildLook.running, 'running');
-    return WorkflowLine(name, BuildLook.none, result.isEmpty ? 'no result given' : result);
+    return WorkflowLine(name, BuildLook.none, result.isEmpty ? 'no result given' : saidShown(result));
   }
 
   static WorkflowLine _workflow(String name, List<String> results) {
@@ -162,7 +172,7 @@ abstract final class BuildsSaid {
     // A job skipped beside one that passed is the workflow choosing not to run it, not a fault.
     final other = results.where((result) => result != 'success' && result != 'skipped');
     if (other.isEmpty) return WorkflowLine(name, BuildLook.passed, 'passed');
-    final said = other.first.isEmpty ? 'no result given' : other.first;
+    final said = other.first.isEmpty ? 'no result given' : saidShown(other.first);
     return WorkflowLine(name, BuildLook.none, said);
   }
 
@@ -181,30 +191,93 @@ abstract final class BuildsSaid {
   static List<String> inTheDetail(Task task) {
     final reader = task.buildReader;
     if (reader == null || reader.isEmpty) return const [];
-    final problem = task.buildProblem ?? '';
-    final builds = task.builds ?? const <Build>[];
-    return <String>[
-      if (problem.isNotEmpty) 'not followed: $problem',
-      if (problem.isEmpty && builds.isEmpty) 'no push yet; read from $reader',
-      for (final build in builds) ...<String>[
-        '${build.short}: ${_verdict(build)}${build.since.isEmpty ? '' : ', since ${build.since}'}',
-        if (build.underway)
-          '  no jobs yet'
-        else
-          for (final job in build.jobs)
-            '  ${job.name}: ${job.result}, ${job.log.isEmpty ? 'no log here' : 'log in /porelo/files/${job.log}'}',
-      ],
+    return _lines(
+      reader: reader,
+      problem: task.buildProblem ?? '',
+      builds: task.builds ?? const <Build>[],
+      none: 'no push yet',
+    );
+  }
+
+  /// The lines one repository of a task on several shows of its own branch's builds; empty when there is nothing to
+  /// say. Builds are followed only in an online project, so in any other nothing is said, whatever the machine sends.
+  static List<String> ofASource(Task task, TaskSource source) {
+    final reader = source.buildReader;
+    if (!task.online || (reader != null && reader.isEmpty)) return const [];
+    final builds = source.builds;
+    if (reader == null || builds == null) return const ['the machine did not say its builds'];
+    return _lines(
+      reader: reader,
+      problem: source.buildProblem ?? '',
+      builds: builds,
+      // Without a push there is no build to wait for, and its row says how the push stands.
+      none: (source.push?.pushed ?? false) ? 'no build read yet' : null,
+    );
+  }
+
+  static List<String> _lines({
+    required String reader,
+    required String problem,
+    required List<Build> builds,
+    required String? none,
+  }) => <String>[
+    if (problem.isNotEmpty) 'not followed: ${saidShown(problem)}',
+    if (problem.isEmpty && builds.isEmpty && none != null) '$none; read from ${saidShown(reader)}',
+    for (final build in builds) ...<String>[
+      '${saidShown(build.short)}: ${_verdict(build)}${build.since.isEmpty ? '' : ', since ${saidShown(build.since)}'}',
+      if (build.underway)
+        '  no jobs yet'
+      else
+        for (final job in build.jobs)
+          '  ${saidShown(job.name)}: ${saidShown(job.result)}, '
+              '${job.log.isEmpty ? 'no log here' : 'log in /porelo/files/${saidShown(job.log)}'}',
+    ],
+  ];
+
+  /// The headline over the repositories of [task], from the machine's `built` alone: passed is never worked out here
+  /// from the repositories' own verdicts, and never said while one of them may not hold the work. Null outside an
+  /// online project, where no build is followed.
+  static BuildLine? _overSeveral(Task task) {
+    if (!task.online) return null;
+    final sources = task.sources;
+    if (sources == null) return const BuildLine(BuildLook.none, 'Builds not said', SourcesSaid.unread);
+    final missing = <String>[
+      for (final (place, source) in sources.indexed)
+        // One never released lacks the work as much as one that refused it.
+        if (!(source.push?.settled ?? false)) SourcesSaid.heading(source.directory, place),
     ];
+    final failed = <String>[
+      for (final (place, source) in sources.indexed)
+        if (const {'failure', 'cancelled'}.contains(source.builds?.firstOrNull?.verdict))
+          SourcesSaid.heading(source.directory, place),
+    ];
+    final (look, headline) = switch (task.built) {
+      null => (BuildLook.none, 'Builds not said'),
+      'success' when missing.isNotEmpty => (BuildLook.none, 'Not every repository got the work'),
+      'success' => (BuildLook.passed, 'Every repository’s build passed'),
+      'pending' => (BuildLook.running, 'Builds not finished'),
+      'failure' => (BuildLook.failed, 'Build failed'),
+      final other => (BuildLook.none, 'Builds: ${saidShown(other)}'),
+    };
+    return BuildLine(
+      look,
+      headline,
+      <String>[
+        '${sources.length} ${sources.length == 1 ? 'repository' : 'repositories'}',
+        if (failed.isNotEmpty) 'failed in ${failed.join(', ')}',
+        if (missing.isNotEmpty) 'not known to hold the work: ${missing.join(', ')}',
+      ].join(' · '),
+    );
   }
 
   static String _verdict(Build build) {
     final failed = build.jobs.where((job) => job.result == 'failure').length;
-    final verdict = build.verdict.isEmpty ? 'no verdict given' : build.verdict;
+    final verdict = build.verdict.isEmpty ? 'no verdict given' : saidShown(build.verdict);
     return <String>[
       verdict,
       if (build.jobs.isNotEmpty) '${build.jobs.length} ${build.jobs.length == 1 ? 'job' : 'jobs'}',
       if (failed > 0) '$failed failed',
-      if (build.detail.isNotEmpty) build.detail,
+      if (build.detail.isNotEmpty) saidShown(build.detail),
     ].join(', ');
   }
 }

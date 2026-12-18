@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -6,7 +7,9 @@ import 'package:porelo_frontend/src/app/fleet_model.dart';
 import 'package:porelo_frontend/src/app/gate.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/push_approval.dart';
+import 'package:porelo_frontend/src/app/push_approval_acts.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
+import 'package:porelo_frontend/src/app/shell_model.dart';
 
 import '../features/support/world.dart';
 
@@ -81,6 +84,25 @@ class _RefusesTheDrop extends FakeBackend {
     String? repository,
     String? reason,
   }) async => throw const VarlinkException('org.fuin.porelo.Tasks1.NoSuchPush', <String, dynamic>{});
+}
+
+/// A machine that answers an approval only once [answering] is completed.
+class _AnswersLate extends FakeBackend {
+  _AnswersLate(super.tasks);
+
+  final answering = Completer<void>();
+
+  @override
+  Future<ForwardedPush> approve(
+    String projectFile,
+    String name,
+    String? branch, {
+    String? repository,
+    String? commit,
+  }) async {
+    await answering.future;
+    return super.approve(projectFile, name, branch, repository: repository, commit: commit);
+  }
 }
 
 /// What the forge lists for the push's repository.
@@ -285,6 +307,154 @@ void main() {
     expect(log.last, startsWith('say The branch could not be kept for the next forward: '));
     expect(log.last, contains('No space left on device'));
     expect(said, contains('was forwarded to porelo/migrate'));
+  });
+
+  group('a task on several repositories', () {
+    const sources = <dynamic>[
+      <String, dynamic>{
+        'directory': 'libs/core',
+        'address': 'https://forge.example.org/core',
+        'branch': 'porelo/migrate',
+      },
+      <String, dynamic>{
+        'directory': 'apps/web',
+        'address': 'https://forge.example.org/web',
+        'branch': 'porelo/migrate',
+      },
+    ];
+
+    test('in a checkout Porelo made is approved without a branch asked, sent or kept', () async {
+      final o = await _open();
+      o.backend.sayOfTask('porelo-checkout-migrate', const <String, dynamic>{
+        'sources': sources,
+        'checkoutMade': <String, dynamic>{'path': '/srv/all', 'project': 'checkout', 'repository': 'all'},
+      });
+      await pumpEventQueue();
+      final log = <String>[];
+
+      final said = await _approve(o, log);
+
+      expect(log, isEmpty);
+      expect(o.backend.approvals.single.branch, isNull);
+      expect(said, contains('apps/web: pushed to porelo/migrate'));
+      expect(_kept(o), isNull);
+    });
+
+    // Harm: the branch of a forward that did not go everywhere is offered next time as one that worked.
+    test('keeps the branch only once every repository has the work', () async {
+      final o = await _open();
+      o.backend.sayOfTask('porelo-checkout-migrate', const <String, dynamic>{'sources': sources});
+      await pumpEventQueue();
+      o.backend.releasesNext['apps/web'] = (state: 'refused', detail: 'no write access');
+
+      await _approve(o, <String>[]);
+      expect(_kept(o), isNull);
+      expect(o.backend.approvals, isEmpty);
+
+      await o.approval.approveAgain(o.owner, fleet: o.fleet, say: (_) {});
+      expect(_kept(o), 'porelo/migrate');
+      expect(o.backend.approvalsAsked.map((each) => each.branch), <String>['porelo/migrate', 'porelo/migrate']);
+    });
+
+    const made = <String, dynamic>{'path': '/srv/all', 'project': 'checkout', 'repository': 'all'};
+
+    /// The gate's push with a second container of the same work, of which the machine says [more] instead.
+    Future<_Open> withAnother(Map<String, dynamic> more, {Map<String, dynamic> of = const <String, dynamic>{}}) =>
+        _open(
+          machine: (tasks) => FakeBackend(<Task>[
+            for (final task in tasks)
+              if (task.task == 'migrate') ...<Task>[
+                Task.from(<String, dynamic>{...wire(task), 'name': 'porelo-checkout-migrate-2', ...more}),
+                Task.from(<String, dynamic>{...wire(task), ...of}),
+              ] else
+                task,
+          ]),
+        );
+
+    // Harm: an earlier container of that name decides where the work goes, and the person is never asked.
+    for (final (what, more, of) in <(String, Map<String, dynamic>, Map<String, dynamic>)>[
+      ('only one was made by Porelo', {'sources': sources, 'checkoutMade': made}, {}),
+      (
+        'they name other repositories',
+        {'sources': sources, 'checkoutMade': made},
+        {
+          'sources': <dynamic>[sources.first],
+          'checkoutMade': made,
+        },
+      ),
+      ('only one is on several repositories', {'sources': sources}, {}),
+    ]) {
+      test('of two containers of one name asks the branch and takes no directories where $what', () async {
+        final o = await withAnother(more, of: of);
+        final log = <String>[];
+
+        final said = await _approve(o, log);
+
+        expect(log, contains(startsWith('ask migrate')));
+        expect(o.backend.approvals.single.branch, 'porelo/migrate');
+        expect(said, contains('was forwarded to porelo/migrate'));
+      });
+    }
+
+    test('of two containers that agree asks no branch for a checkout Porelo made', () async {
+      const both = <String, dynamic>{'sources': sources, 'checkoutMade': made};
+      final o = await withAnother(both, of: both);
+      final log = <String>[];
+      await _approve(o, log);
+      expect(log, isEmpty);
+      expect(o.backend.approvalsAsked.single.branch, isNull);
+    });
+
+    // Harm: the review closes under an approval still on its way, and with it what that one comes back with.
+    test('a second press while the first is on its way leaves the review open and is said', () async {
+      late _AnswersLate late;
+      final o = await _open(machine: (tasks) => late = _AnswersLate(tasks));
+      o.backend
+        ..sayOfTask('porelo-checkout-migrate', const <String, dynamic>{'sources': sources, 'checkoutMade': made})
+        ..releasesNext['apps/web'] = (state: 'refused', detail: 'no write access');
+      await pumpEventQueue();
+      final said = <String>[];
+      final shell = ShellModel();
+      addTearDown(shell.dispose);
+      var moves = 0;
+      shell.addListener(() => moves++);
+      final acts = PushApprovalActs(
+        approval: () => o.approval,
+        machines: () => o.machines,
+        gate: () => o.gate,
+        shell: () => shell,
+        forges: () => throw StateError('no branch is asked'),
+        notWatchedYet: (_) {},
+        say: (words, {on}) => said.add(words),
+        placeOwner: () => null,
+        askWhichBranch: (push, offered, first, {required upstream, required toOrigin}) async => null,
+        askWhy: () async => null,
+        open: () => true,
+      );
+
+      final first = acts.approve();
+      await acts.approve().timeout(const Duration(seconds: 5), onTimeout: () {});
+
+      expect(said.single, contains('on its way'));
+      expect(moves, 0);
+      late.answering.complete();
+      await first;
+      expect(said.last, contains('Not every repository got'));
+      expect(moves, 0);
+    });
+
+    test('is no forward where the machine does not say what each got', () async {
+      final o = await _open();
+      o.backend
+        ..sayOfTask('porelo-checkout-migrate', const <String, dynamic>{'sources': sources})
+        ..saysNoSources = true;
+      await pumpEventQueue();
+
+      final said = await _approve(o, <String>[]);
+
+      expect(said, contains('needs to be newer'));
+      expect(_kept(o), isNull);
+    });
   });
 
   test('remembering a forward keeps the branch for that push of that project on that machine', () async {

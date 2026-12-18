@@ -641,7 +641,7 @@ class _Pages implements FleetBackend {
   Future<ForwardedPush> approve(
     String projectFile,
     String name,
-    String branch, {
+    String? branch, {
     String? repository,
     String? commit,
   }) async {
@@ -719,7 +719,7 @@ class _OneOfTwoGatesReadable implements FleetBackend {
   Future<ForwardedPush> approve(
     String projectFile,
     String name,
-    String branch, {
+    String? branch, {
     String? repository,
     String? commit,
   }) async {

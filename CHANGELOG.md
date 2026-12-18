@@ -9,6 +9,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- A refused forward's address, and any address inside a machine's words on a push or a build, is shown without its user information, query and fragment, and one that cannot be read is not shown. A build's reader, verdicts, jobs and logs are written out on one line, so a job's name with a line break no longer forges a line.
 - A recorded session's earlier output writes out the characters drawn as nothing, as the rest of the window does, where it left some unseen and deleted others without a sign.
 - Text from outside shown in one line, such as task reports and a push's end, also writes out the deprecated format characters, the Hangul fillers and the interlinear annotation marks, which passed unseen.
 - Where this computer's porelo-planner refuses the *Planning* board for want of the person's forge token, the planning screen's offer hands the token from the system secret store into this computer's Porelo-Vault, as an organization's hand-on does: only for this computer's own planner, only for a forge named as an https address alone, one hand-on at a time, and following a declaration the vault holds for that forge without changing it; one naming another source is refused in words. The log names the forge's host, never the token.
@@ -268,6 +269,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Work on several repositories shows one row for each: its directory, address and branch, whether its changes wait for review, were pushed, refused and why, may not have arrived, or that the task changed nothing there, and in an online project its own build with the failed jobs' logs. The tile shows the machine's one word over all builds, and never says passed while a repository may lack the work. Approving says what each repository got; where one did not get it the review stays open, and *Approve again* sends the same commit and branch. Work in a checkout Porelo made is approved without a branch asked, and changed files no repository gets are named in the review and after approving. A machine whose Porelo is too old to say so is named as that.
 - The *Planning* screen's rail row *Plans* counts and lists every plan of the machine, running, drafted and ended, from which a plan opens by its id, a settled draft is released, a draft deleted and a running plan renamed or ended; a plan is drafted from chosen issues, and its picture takes changes by dragging a bar, taking an issue or a story out, and setting a lane's sub-agents, the WIP limit, the end and the usage.
 - The *Planning* board's Labels dialog offers the platform labels windows and macos, under their own heading beside the topics, and the board shows them as chips.
 - A start that ended without its task says its cause in a sentence written from the machine's word, beside the exit code, also in its operation; a word the window does not know is shown by itself.

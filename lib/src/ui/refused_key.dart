@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../app/gate.dart';
+import '../app/shown_address.dart';
 import 'tokens.dart';
 
 /// A forward the machine refused for its ssh key, and the way through it: what happened, which key,
@@ -68,7 +69,7 @@ class RefusedKey extends StatelessWidget {
           const SizedBox(height: Space.small),
           Text(
             'Choose the key to forward ${refusal.branch} with. Try one first: it is tried alone, and '
-            'nothing is pushed or kept. Keeping one keeps it for ${refused.address} only.',
+            'nothing is pushed or kept. Keeping one keeps it for ${_address(refused)} only.',
           ),
           const SizedBox(height: Space.small),
           if (gate.keysProblem case final why?)
@@ -114,29 +115,33 @@ class RefusedKey extends StatelessWidget {
   /// What happened, in this interface's words, from the refusal's outcome.
   static String happened(PushRefused refused, String machine) => switch (refused.outcome) {
     'NO_CREDENTIAL' =>
-      'No ssh key is declared for ${refused.address}, so Porelo did not let ssh pick one by itself, '
+      'No ssh key is declared for ${_address(refused)}, so Porelo did not let ssh pick one by itself, '
           'and did not try the push.',
     'KEY_UNAVAILABLE' =>
-      'The key declared for ${refused.address} cannot be used on $machine as it stands, so the push '
+      'The key declared for ${_address(refused)} cannot be used on $machine as it stands, so the push '
           'was not tried.',
     'PUSH_REFUSED' => switch (refused.forge) {
       'DEPLOY_KEY' =>
-        '${refused.address} refused the push. The forge knows the key as a deploy key, which may not '
+        '${_address(refused)} refused the push. The forge knows the key as a deploy key, which may not '
             'push there.',
-      _ => '${refused.address} refused the push with the key it was given.',
+      _ => '${_address(refused)} refused the push with the key it was given.',
     },
     // An outcome added later: the machine's own sentence, which never carries the forge's line.
-    _ => refused.message.isEmpty ? 'The machine refused the forward to ${refused.address}.' : refused.message,
+    _ =>
+      refused.message.isEmpty ? 'The machine refused the forward to ${_address(refused)}.' : saidShown(refused.message),
   };
+
+  /// The address as it is drawn; what is sent back to the machine stays the one it named.
+  static String _address(PushRefused refused) => addressShown(refused.address) ?? 'the upstream';
 
   /// Which key was used, by fingerprint and where it lives; null where none was declared.
   static String? usedKey(PushRefused refused) {
     if (refused.source.isEmpty && refused.fingerprint.isEmpty) return null;
     final where = switch (refused.source) {
       'AGENT' => 'held by the ssh-agent',
-      'FILE' when refused.id.isNotEmpty => 'the file ${refused.id}',
+      'FILE' when refused.id.isNotEmpty => 'the file ${saidShown(refused.id)}',
       'FILE' => 'a file',
-      'VAULT' when refused.id.isNotEmpty => 'the vault entry ${refused.id}',
+      'VAULT' when refused.id.isNotEmpty => 'the vault entry ${saidShown(refused.id)}',
       'VAULT' => 'the vault',
       _ => refused.source.isEmpty ? '' : refused.source.toLowerCase(),
     };
@@ -211,7 +216,7 @@ class _KeyRow extends StatelessWidget {
             ),
           // What the forge answered, as only the machine can say it.
           if (tried != null && !tried.accepted && tried.message.isNotEmpty)
-            SelectableText(tried.message, style: Theme.of(context).textTheme.bodySmall),
+            SelectableText(saidShown(tried.message), style: Theme.of(context).textTheme.bodySmall),
           if (notTried != null) Text(notTried, key: Key('refused-key-not-tried-$id')),
         ],
       ),

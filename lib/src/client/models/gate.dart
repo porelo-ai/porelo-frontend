@@ -1,6 +1,7 @@
 import 'package:porelo_host/porelo_host.dart' show quoteForAShell;
 
 import 'projects.dart';
+import 'task_sources.dart';
 import 'wire.dart';
 
 /// Where the daemon confirms a waiting push went.
@@ -18,8 +19,25 @@ class ForwardedPush {
   /// end was kept or there was nothing to keep.
   final String? endUnkept;
 
+  /// What each repository of a task on several got; null where the answer names none, and where [sourcesUnread].
+  final List<SourcePush>? sources;
+
+  /// Whether the answer names repositories in a shape that cannot be read whole.
+  final bool sourcesUnread;
+
+  /// The changed files that lie in no repository's directory, which no repository got.
+  final List<String> outsideSources;
+
   /// Constructor taking only what the answer carries.
-  const ForwardedPush({required this.forwarded, required this.branch, this.pullRequest, this.endUnkept});
+  const ForwardedPush({
+    required this.forwarded,
+    required this.branch,
+    this.pullRequest,
+    this.endUnkept,
+    this.sources,
+    this.sourcesUnread = false,
+    this.outsideSources = const <String>[],
+  });
 
   /// Reads Approve's answer without deriving a ref from its incoming name.
   factory ForwardedPush.from(Map<String, dynamic> map) => ForwardedPush(
@@ -27,6 +45,9 @@ class ForwardedPush {
     branch: wireString(map, 'branch'),
     pullRequest: map['pullRequest'] is String ? map['pullRequest'] as String : null,
     endUnkept: endUnkeptOf(map),
+    sources: SourcePush.listOf(map['sources']),
+    sourcesUnread: map['sources'] != null && SourcePush.listOf(map['sources']) == null,
+    outsideSources: outsideSourcesOf(map),
   );
 }
 
@@ -436,6 +457,7 @@ class PushReview {
     this.commit,
     this.cut,
     this.paged,
+    this.outsideSources = const <String>[],
   });
 
   /// The unified diff, in the order of [files].
@@ -462,6 +484,9 @@ class PushReview {
 
   /// How much of each part there is, where a part holds only its first page; null where all of it is here.
   final ReviewPaged? paged;
+
+  /// The changed files of a checkout Porelo made that lie in no repository's directory, which no repository gets.
+  final List<String> outsideSources;
 }
 
 /// Where a `Review`'s diff was cut to fit one answer: it ends at a file boundary, and the files in

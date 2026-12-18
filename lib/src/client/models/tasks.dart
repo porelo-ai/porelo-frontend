@@ -2,7 +2,9 @@ import 'authorizations.dart';
 import 'clearance.dart';
 import 'holds.dart';
 import 'start.dart';
+import 'subtrees.dart';
 import 'task_output.dart';
+import 'task_sources.dart';
 import 'wire.dart';
 
 /// What became of a stop or a removal.
@@ -427,6 +429,10 @@ class Task {
     this.buildReader,
     this.buildProblem,
     this.buildsCredential,
+    this.sources,
+    this.sourcesUnread = false,
+    this.built,
+    this.checkoutMade,
     this.noAgent = false,
   });
 
@@ -513,6 +519,23 @@ class Task {
   /// sentence. Null where nothing is missing, and from a machine or a record older than the field.
   final MissingCredential? buildsCredential;
 
+  /// The repositories its checkout holds as directories, each with its last release and its builds; empty for a task on
+  /// one repository. Null from a machine that does not say, and where [sourcesUnread].
+  final List<TaskSource>? sources;
+
+  /// Whether the machine sent its repositories in a shape that cannot be read whole: not one repository, and not none.
+  final bool sourcesUnread;
+
+  /// Whether the work of a task with [sources] counts as built, in the machine's word: `pending`, `success`, `failure`,
+  /// or one this build does not know. **Null is not passed**: the machine did not say.
+  final String? built;
+
+  /// The checkout Porelo made for it; null where it works in one of the person's.
+  final MadeCheckout? checkoutMade;
+
+  /// Whether it works on repositories that each get their own push and build.
+  bool get onSeveralRepositories => sourcesUnread || (sources?.isNotEmpty ?? false);
+
   /// Reads one from a reply.
   factory Task.from(Map<String, dynamic> map) => Task(
     name: wireString(map, 'name'),
@@ -586,6 +609,10 @@ class Task {
     buildsCredential: map['buildsCredential'] is Map<String, dynamic>
         ? MissingCredential.from(map['buildsCredential'] as Map<String, dynamic>)
         : null,
+    sources: TaskSource.listOf(map['sources']),
+    sourcesUnread: map['sources'] != null && TaskSource.listOf(map['sources']) == null,
+    built: map['built'] is String ? map['built'] as String : null,
+    checkoutMade: MadeCheckout.read(map['checkoutMade']),
     noAgent: map['noAgent'] == true,
   );
 }

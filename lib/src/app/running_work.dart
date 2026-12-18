@@ -262,6 +262,27 @@ class RunningWork {
     await gate.look(fleet.backend, push);
   }
 
+  /// Opens the review of the push [work] has waiting on [on], or that project's gate where none of it waits any more.
+  Future<void> reviewOf(Task work, {Machine? on}) async {
+    final machine = on ?? machines.current;
+    final fleet = machines.watching(machine);
+    if (fleet == null) return notWatchedYet(machine);
+    final project = fleet.projectOf(work);
+    if (project == null) return;
+    // A review acts on the machine selected, so it is the work's own before anything of it is shown.
+    machines.select(machine);
+    shell.openGate();
+    await gate.lookAt(fleet.backend, project);
+    if (!open() || !machines.all.contains(machine) || gate.project?.name != project.name) return;
+    final push = gate.waiting
+        .where((each) => each.name == work.task && project.waitsWhere(each.repository, work))
+        .firstOrNull;
+    // The gate shown says what could not be read; whether the work waits there is then not known.
+    if (push == null && gate.problem != null) return;
+    if (push == null) return fleet.say('The work of ${work.shown} no longer waits for review.');
+    await look(push, on: machine);
+  }
+
   /// Opens a terminal on [on] (the machine acted on where none is named) with what the refusal of a key names to run,
   /// shown first and started only when the person says so; then reads the keys again.
   Future<void> refusedKeyInATerminal({Machine? on}) async {

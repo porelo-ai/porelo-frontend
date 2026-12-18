@@ -642,7 +642,7 @@ class PoreloClient {
   Future<ForwardedPush> approve(
     String project,
     String name,
-    String branch, {
+    String? branch, {
     String? upstream,
     String? repository,
     String? commit,

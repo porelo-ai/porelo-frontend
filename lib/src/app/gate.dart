@@ -10,7 +10,9 @@ import 'diff.dart';
 import 'fleet_backend.dart';
 import 'hand_in.dart' show HandingIn;
 import 'push_trial.dart' show PushTrial;
+import 'shown_address.dart' show saidShown;
 import 'shown_text.dart' show endUnkeptSaid;
+import 'sources_said.dart';
 
 /// A push that left the list of waiting ones because a task holding the right to reject rejected it, with who and when.
 ///
@@ -68,6 +70,43 @@ class PushRejected {
 
   @override
   int get hashCode => Object.hash(task, subject, name, repository, at);
+}
+
+/// An approval after which not every repository of the task is known to hold the work, kept with what it was for: the
+/// machine, project, push, commit and branch. Approving again sends that commit and branch and nothing else.
+@immutable
+class SourcesHeld {
+  /// Constructor taking every field.
+  const SourcesHeld({
+    required this.machine,
+    required this.project,
+    required this.push,
+    required this.commit,
+    required this.branch,
+    required this.directories,
+    required this.sources,
+  });
+
+  /// The machine it was approved on.
+  final FleetBackend machine;
+
+  /// The project of the push.
+  final String project;
+
+  /// The push, by [PendingPush.id].
+  final String push;
+
+  /// The commit that was approved.
+  final String commit;
+
+  /// The branch that was named; null where none is, for a checkout Porelo made.
+  final String? branch;
+
+  /// The directories of the task's repositories; null where the task is not known to have several.
+  final List<String>? directories;
+
+  /// What each repository got; null where the machine did not say.
+  final List<SourcePush>? sources;
 }
 
 /// What is waiting at one project's gate, and what is being made of it.
@@ -214,9 +253,18 @@ class Gate extends ChangeNotifier {
     return 'Only part of the diff is read';
   }
 
+  /// The approvals sent and not answered yet, each by its machine, project and push: kept apart from [busy], which a
+  /// list being read sets too.
+  final _approvalsSent = <(FleetBackend, String, String)>{};
+
+  /// Whether the push looked at has an approval on its way.
+  bool get approvalOnItsWay =>
+      _from != null && _approvalsSent.contains((_from!, project?.name ?? '', looking?.id ?? ''));
+
   /// Why the push cannot be forwarded from here now, in words; null where it can.
   String? get forwardRefused {
     if (looking == null) return 'No push is open.';
+    if (approvalOnItsWay) return 'Its approval is already on its way, so it is not sent again.';
     final read = _read;
     if (read == null) {
       return busy
@@ -272,6 +320,25 @@ class Gate extends ChangeNotifier {
   /// The forward the machine just refused for its ssh key, with the branch it was for; null otherwise.
   ({PushRefused refused, String branch})? keyRefused;
 
+  SourcesHeld? _sourcesHeld;
+
+  /// The approval that did not reach every repository; null unless the machine, project, push and commit it was for
+  /// are all the ones shown now.
+  SourcesHeld? get sourcesHeld {
+    final held = _sourcesHeld;
+    if (held == null ||
+        !identical(held.machine, _from) ||
+        held.project != project?.name ||
+        held.push != looking?.id ||
+        held.commit != reviewed) {
+      return null;
+    }
+    return held;
+  }
+
+  /// The changed files of the push looked at that no repository gets, as its review names them.
+  List<String> outsideSources = const <String>[];
+
   /// The keys the machine's account has, from its ssh-agent and its files, read when a forward is
   /// refused for its key and again on [readKeys]. Never with a value.
   List<SshKey> keys = const <SshKey>[];
@@ -313,6 +380,7 @@ class Gate extends ChangeNotifier {
       _listChecks = const <String, ChecksRead>{};
       _rejectedByTasks.clear();
       _decidedHere.clear();
+      _sourcesHeld = null;
     }
     final round = ++_round;
     _from = backend;
@@ -348,6 +416,7 @@ class Gate extends ChangeNotifier {
     asked = null;
     commits = null;
     checks = null;
+    outsideSources = const <String>[];
   }
 
   /// Opens one waiting push, so it can be judged before it is forwarded.
@@ -360,6 +429,7 @@ class Gate extends ChangeNotifier {
   Future<void> _look(FleetBackend backend, PendingPush push, {String? against, required bool afterAMove}) async {
     if (!identical(looking, push)) withoutLineEndings = false;
     looking = push;
+    if (_sourcesHeld?.push != push.id) _sourcesHeld = null;
     final looks = ++_looks;
     _forgetTheRefusal();
     _forgetTheReview();
@@ -401,6 +471,8 @@ class Gate extends ChangeNotifier {
         afterAMove: afterAMove,
       );
       _read = read;
+      if (_sourcesHeld?.commit != read.commit) _sourcesHeld = null;
+      outsideSources = review.outsideSources;
       // Read beside the lists, at the commit this review is of; none where it names none.
       if (read.commit case final commit?) {
         checks = const ChecksRead.reading();
@@ -702,22 +774,56 @@ class Gate extends ChangeNotifier {
   ///
   /// Sends the commit the review shown is of, never the one the waiting push named before it was read: a
   /// push that moved since is then refused, not forwarded unseen.
-  Future<({bool forwarded, String said})> approve(FleetBackend backend, String branch) async {
+  ///
+  /// [directories] names the repositories of a task on several, null for any other. Its work counts as forwarded only
+  /// where the machine says of each that it holds the work or had none to get; else [sourcesHeld] keeps what it said.
+  /// [branch] is null only for a checkout Porelo made.
+  Future<({bool forwarded, String said})> approve(
+    FleetBackend backend,
+    String? branch, {
+    List<String>? directories,
+  }) async {
     final file = project?.name;
     final push = looking;
     if (file == null || push == null) return (forwarded: false, said: '');
     final refused = forwardRefused;
     final commit = reviewed;
     if (refused != null || commit == null) return (forwarded: false, said: refused ?? '');
+    final offline = project?.securityClass == 'offline';
+    SourcesHeld held(List<SourcePush>? sources) => SourcesHeld(
+      machine: backend,
+      project: file,
+      push: push.id,
+      commit: commit,
+      branch: branch,
+      directories: directories,
+      sources: sources,
+    );
+    var forwarded = false;
     var said = '';
     // A way through an earlier refusal is for that forward; this one is answered on its own.
     _forgetTheRefusal();
+    final sent = (backend, file, push.id);
+    _approvalsSent.add(sent);
+    final round = _round;
     await _asking(() async {
       final ForwardedPush answer;
       try {
-        answer = await backend.approve(file, push.name, branch, repository: _where(push), commit: commit);
+        try {
+          answer = await backend.approve(file, push.name, branch, repository: _where(push), commit: commit);
+        } finally {
+          _approvalsSent.remove(sent);
+          // Opened again meanwhile, the review still says it is on its way: it is drawn anew.
+          if (round != _round && hasListeners) notifyListeners();
+        }
+      } on SourcePushRefused catch (refusal) {
+        _sourcesHeld = held(refusal.sources);
+        said = _notEverywhere(push, refusal.sources, directories);
+        return;
       } on VarlinkException catch (refusal) {
-        if (refusal.simpleName == 'PushRefused') {
+        // A key is tried and kept for one named branch; without one the machine's words are said.
+        if (refusal.simpleName == 'PushRefused' && branch != null) {
+          _sourcesHeld = null;
           // Nothing went upstream; what to do about the key is shown beside the review, not as a line.
           keyRefused = (refused: PushRefused.from(refusal.parameters), branch: branch);
           tried = const <String, TriedPush>{};
@@ -729,12 +835,39 @@ class Gate extends ChangeNotifier {
         if (refusal.simpleName == 'MovedSinceReview') {
           looking = null;
           await _readAgain(backend, file);
+        } else if (_sourcesHeld != null) {
+          // Another window may have decided it meanwhile: what is kept goes once the push no longer waits.
+          try {
+            await _readAgain(backend, file);
+          } on Exception {
+            // The refusal itself is what is said.
+          }
         }
         rethrow;
       }
-      said = answer.branch.isEmpty
-          ? '${push.subject} was forwarded.'
-          : '${push.subject} was forwarded to ${answer.branch}.';
+      final sources = answer.sources;
+      final outside = SourcesSaid.outsideSaid(answer.outsideSources);
+      final several = directories != null || answer.sourcesUnread || (sources?.isNotEmpty ?? false);
+      // In an offline project no repository gets anything, so the machine names none.
+      final noneToName = offline && sources == null && !answer.sourcesUnread;
+      if (several && !noneToName && !SourcesSaid.allSettled(sources, directories ?? const <String>[])) {
+        _sourcesHeld = held(sources);
+        said = '${_notEverywhere(push, sources, directories)}$outside';
+        return;
+      }
+      forwarded = true;
+      _sourcesHeld = null;
+      final wentNowhereItself = answer.forwarded.isEmpty && answer.branch.isEmpty;
+      said = switch (sources) {
+        final sources? when several && wentNowhereItself =>
+          '${saidShown(push.subject)} was approved. ${SourcesSaid.lines(sources)}.',
+        _ when noneToName && wentNowhereItself =>
+          '${saidShown(push.subject)} was approved. In an offline project no repository gets it.',
+        _ when answer.branch.isEmpty => '${push.subject} was forwarded.',
+        _ => '${push.subject} was forwarded to ${answer.branch}.',
+      };
+      if (several && !wentNowhereItself && sources != null) said = '$said ${SourcesSaid.lines(sources)}.';
+      said = '$said$outside';
       final pullRequest = answer.pullRequest;
       if (pullRequest != null && pullRequest.isNotEmpty) said = '$said Pull request: $pullRequest.';
       said = '$said${endUnkeptSaid(answer.endUnkept)}';
@@ -745,7 +878,28 @@ class Gate extends ChangeNotifier {
     });
     // Once the call itself went through, that is what happened — whatever reading the gate again
     // then found.
-    return (forwarded: said.isNotEmpty, said: said.isNotEmpty ? said : (problem ?? said));
+    return (forwarded: forwarded, said: said.isNotEmpty ? said : (problem ?? said));
+  }
+
+  /// What is said of an approval of [push] after which not every repository is known to hold the work.
+  static String _notEverywhere(PendingPush push, List<SourcePush>? sources, List<String>? directories) {
+    final subject = saidShown(push.subject);
+    if (sources == null) return '$subject is not taken as forwarded. ${SourcesSaid.needsNewer}';
+    final all = <String>[
+      SourcesSaid.lines(sources),
+      SourcesSaid.unanswered(sources, directories ?? const <String>[]),
+    ].where((each) => each.isNotEmpty);
+    return 'Not every repository got $subject. ${all.join('; ')}.';
+  }
+
+  /// Approves again what [sourcesHeld] keeps: the same commit onto the same branch. Nothing is sent where what is shown
+  /// is no longer what was approved. No push is forced, so a repository that holds the work already stays as it is.
+  Future<({bool forwarded, String said})> approveAgain(FleetBackend backend) async {
+    final held = sourcesHeld;
+    if (held == null || !identical(held.machine, backend)) {
+      return (forwarded: false, said: 'What is shown is no longer what was approved, so nothing was sent.');
+    }
+    return approve(backend, held.branch, directories: held.directories);
   }
 
   /// Reads the account's keys again: one the agent took on since, from an unlocked KeePassXC, then shows.
@@ -813,7 +967,7 @@ class Gate extends ChangeNotifier {
   }
 
   /// Keeps [key] for the refused forward's address, and only then forwards again onto the same branch.
-  Future<({bool forwarded, String said})> keepKey(FleetBackend backend, SshKey key) async {
+  Future<({bool forwarded, String said})> keepKey(FleetBackend backend, SshKey key, {List<String>? directories}) async {
     final refusal = keyRefused;
     if (refusal == null || looking == null) return (forwarded: false, said: '');
     var kept = false;
@@ -842,7 +996,7 @@ class Gate extends ChangeNotifier {
       kept = true;
     });
     if (!kept) return (forwarded: false, said: problem ?? '');
-    return approve(backend, refusal.branch);
+    return approve(backend, refusal.branch, directories: directories);
   }
 
   void _forgetTheRefusal() {
@@ -888,6 +1042,7 @@ class Gate extends ChangeNotifier {
         false => ' No task of that name is here any more, so nobody was told.',
         null => '',
       };
+      _sourcesHeld = null;
       said = '${push.subject} was dropped. The work is still in the mirror.$told${endUnkeptSaid(done.endUnkept)}';
       _decidedHere.add(push.id);
       looking = null;
@@ -923,6 +1078,7 @@ class Gate extends ChangeNotifier {
     }
     // Only a list that was replaced by this read says what is gone from it.
     if (mine != _round || identical(before, waiting)) return;
+    _forgetWhatNoLongerWaits();
     final decided = Set<String>.of(_decidedHere);
     _decidedHere.clear();
     final readIn = names.isEmpty ? const <String>{''} : repositories.toSet();
@@ -934,6 +1090,20 @@ class Gate extends ChangeNotifier {
           push,
     ];
     await Future.wait(<Future<void>>[for (final push in gone) _askWhyGone(backend, file, push, mine)]);
+  }
+
+  /// Forgets [sourcesHeld] once the list read says its push was decided elsewhere or holds another commit; a repository
+  /// whose gate could not be read says neither.
+  void _forgetWhatNoLongerWaits() {
+    final held = _sourcesHeld;
+    if (held == null) return;
+    final now = waiting.where((each) => each.id == held.push).firstOrNull;
+    final where = held.push.contains(':') ? held.push.substring(0, held.push.indexOf(':')) : '';
+    if (now == null) {
+      if (where.isEmpty || repositories.contains(where)) _sourcesHeld = null;
+    } else if (!held.commit.startsWith(now.commit)) {
+      _sourcesHeld = null;
+    }
   }
 
   /// Asks the machine how a push that left the list ended, and keeps a notice where a task rejected it.
@@ -1112,6 +1282,11 @@ class Gate extends ChangeNotifier {
       '${refusal.parameters['branch']} already holds '
           '${_short(refusal.parameters['at'])}, from earlier work. Nothing was forwarded. Forward it '
           'onto another branch, such as ${refusal.parameters['branch']}-2.',
+    // The project's own rule on branch names, which only the machine checks.
+    'BranchRefused' =>
+      'The project takes no branch named ${saidShown('${refusal.parameters['branch'] ?? ''}')}: it must match '
+          '${saidShown('${refusal.parameters['pattern'] ?? 'a pattern the machine did not say'}')}. '
+          'Nothing was forwarded.',
     'Failed' => '${refusal.parameters['message'] ?? 'It did not work.'}',
     // The numbers are the machine's: what the answer would take, and what one answer may.
     'ReviewTooLarge' =>

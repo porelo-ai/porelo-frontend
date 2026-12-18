@@ -115,7 +115,8 @@ Built in Porelo, not served yet.
 
 `Approve` returns the incoming push name in `forwarded`, the destination `branch` and an optional `pullRequest`; it
 returns neither the forwarded commit nor its retained ref under `refs/porelo/forwarded/`. The interface reports the
-confirmed branch and cannot name that ref.
+confirmed branch and cannot name that ref. For a task on several repositories each `SourcePush` in `sources` names the
+`commit` its repository got, but no retained ref either.
 
 ### A repository's own settings in Default
 

@@ -342,6 +342,17 @@ is; a second consumer of the client code is what would change that.
   the central forge: through the machine's own `PushToCentral`, after the person agreed to the commits it names.
 - The host refuses what a person's role does not allow, and the page says it in the machine's words.
 
+### Work on several repositories
+
+- A task's page shows one row for each repository it works on. Work waiting at the gate leads the row, and the push
+  before it stands only as the last release, so an old push is never read as the work that waits.
+- Nothing is approved from that page: a repository that did not get the work offers the review, where the person reads
+  what goes out. The review keeps what each repository got for the machine, project, push, commit and branch it was
+  approved with, and shows it only while those are the ones on screen.
+- Every word of the machine's is cleaned where it is worded (`saidShown`), so the page, the status line and the
+  window's log show the same text: addresses without user information, query and fragment, unsafe characters written
+  out, at most 300 characters.
+
 ### Forge forwarding
 
 - *Open its forge*, on a connected host's row and machine page, opens the host's forge through the window's forward at

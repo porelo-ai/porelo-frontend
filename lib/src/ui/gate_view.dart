@@ -15,6 +15,7 @@ import '../app/push_trial.dart' show PushTrial, isFullCommit;
 import 'panes.dart';
 import 'reading.dart';
 import 'refused_key.dart';
+import 'release_notices.dart';
 import 'selection_list.dart';
 import 'tokens.dart';
 import 'dialog_scroll.dart';
@@ -313,6 +314,7 @@ class ReviewView extends StatelessWidget {
     required this.onClose,
     required this.onApprove,
     required this.onReject,
+    this.onApproveAgain,
     this.login,
     this.sshConfig,
     this.machine = '',
@@ -381,6 +383,9 @@ class ReviewView extends StatelessWidget {
   /// Forwards it, after asking which branch.
   final VoidCallback onApprove;
 
+  /// Approves the same commit again after it did not reach every repository.
+  final VoidCallback? onApproveAgain;
+
   /// Drops the request.
   final VoidCallback onReject;
 
@@ -410,7 +415,7 @@ class ReviewView extends StatelessWidget {
                   children: !gate.listsWhole
                       // Nothing of a list that is not whole is drawn: a part of it would be taken for all of it.
                       ? <Widget>[
-                          ..._refusedKey(),
+                          ..._notices(),
                           // First: whether its checks finished decides how the rest is read.
                           if (gate.checks case final checks?) _Checks(checks: checks, push: push, gate: gate),
                           Padding(
@@ -426,7 +431,7 @@ class ReviewView extends StatelessWidget {
                         ]
                       : gate.ranked.isEmpty
                       ? <Widget>[
-                          ..._refusedKey(),
+                          ..._notices(),
                           // First: whether its checks finished decides how the rest is read.
                           if (gate.checks case final checks?) _Checks(checks: checks, push: push, gate: gate),
                           WhoMadeIt(push: push, commits: gate.commits),
@@ -442,7 +447,7 @@ class ReviewView extends StatelessWidget {
                           if (push.fetch.isNotEmpty) _ownClone(push),
                         ]
                       : <Widget>[
-                          ..._refusedKey(),
+                          ..._notices(),
                           // First: whether its checks finished decides how the rest is read.
                           if (gate.checks case final checks?) _Checks(checks: checks, push: push, gate: gate),
                           WhoMadeIt(push: push, commits: gate.commits),
@@ -476,8 +481,12 @@ extension on ReviewView {
     onFetchHere: onFetchHere == null ? null : () => onFetchHere!(push),
   );
 
-  /// The way through a forward refused for its key, first, where there is one.
-  List<Widget> _refusedKey() => <Widget>[
+  /// What must be read before anything else: files no repository gets, an approval that did not reach every repository,
+  /// and the way through a forward refused for its key.
+  List<Widget> _notices() => <Widget>[
+    if (gate.outsideSources.isNotEmpty) OutsideEveryRepository(files: gate.outsideSources),
+    if (gate.sourcesHeld case final held?)
+      NotEverywhere(held: held, busy: gate.busy, onApproveAgain: onApproveAgain ?? () {}),
     if (gate.keyRefused != null)
       RefusedKey(
         gate: gate,

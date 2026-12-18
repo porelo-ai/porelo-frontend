@@ -95,18 +95,30 @@ class PushApprovalActs {
   }
 
   /// Says what came of a forward and goes back to the gate, unless it was refused: a refused key's way
-  /// through stays in the review.
+  /// through, and what did not reach every repository, stay in the review.
   void afterAForward(String said, {Machine? on}) {
     final machine = on ?? machines().current;
     if (!open() || !machines().all.contains(machine)) return;
     if (said.isNotEmpty) say(said, on: machine);
+    // What an approval still on its way comes back with is said in the review, which stays open for it.
+    if (gate().approvalOnItsWay) return;
     // Repositories that could not be read are said in the gate's list, not a reason to stay on a review gone.
-    if (gate().otherProblem == null && gate().keyRefused == null) {
+    if (gate().otherProblem == null && gate().keyRefused == null && gate().sourcesHeld == null) {
       shell().openGate();
     }
     // What waits is read again at once: the project's badge said "1" after the push was through
     // (walk 8).
     unawaited(machines().watching(machine)?.refresh(quietly: true));
+  }
+
+  /// Approves again what did not reach every repository of the task.
+  Future<void> approveAgain({Machine? on}) async {
+    final owner = on ?? machines().current;
+    final fleet = machines().watching(owner);
+    if (fleet == null) return notWatchedYet(owner);
+    final said = await approval().approveAgain(owner, fleet: fleet, say: say);
+    if (!open()) return;
+    afterAForward(said, on: owner);
   }
 
   /// Keeps [key] for the refused forward's address, then forwards again onto the same branch.

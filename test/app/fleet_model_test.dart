@@ -161,10 +161,10 @@ class _Wedged implements FleetBackend {
   Future<ForwardedPush> approve(
     String projectFile,
     String name,
-    String branch, {
+    String? branch, {
     String? repository,
     String? commit,
-  }) async => ForwardedPush(forwarded: name, branch: branch);
+  }) async => ForwardedPush(forwarded: name, branch: branch ?? '');
 
   @override
   Future<TriedPush> credentialTryPush(
@@ -714,10 +714,10 @@ class _Machine implements FleetBackend {
   Future<ForwardedPush> approve(
     String projectFile,
     String name,
-    String branch, {
+    String? branch, {
     String? repository,
     String? commit,
-  }) async => ForwardedPush(forwarded: name, branch: branch);
+  }) async => ForwardedPush(forwarded: name, branch: branch ?? '');
 
   @override
   Future<TriedPush> credentialTryPush(

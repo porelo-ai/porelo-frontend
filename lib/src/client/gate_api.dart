@@ -274,6 +274,7 @@ class GateApi {
       commit: commit is String && commit.isNotEmpty ? commit : null,
       cut: reply['cut'] == null ? null : ReviewCut.from(reply['cut']),
       paged: reply['paged'] == null ? null : ReviewPaged.from(reply['paged']),
+      outsideSources: outsideSourcesOf(reply),
     );
     final paged = review.paged;
     if (paged != null) {
@@ -365,24 +366,32 @@ class GateApi {
 
   /// Forwards a pending push upstream.
   ///
-  /// The only call that sends anything anywhere, and it makes the caller name the branch.
+  /// The only call that sends anything anywhere. [branch] is null only for a task in a checkout Porelo made, whose
+  /// repositories each get the task's own branch; everywhere else the caller names it. Refused with
+  /// [SourcePushRefused] where some repository did not get the work.
   Future<ForwardedPush> approve(
     String project,
     String name,
-    String branch, {
+    String? branch, {
     String? upstream,
     String? repository,
     String? commit,
-  }) async => ForwardedPush.from(
-    await _session.call('Approve', {
-      'project': project,
-      'name': name,
-      'branch': branch,
-      'upstream': ?upstream,
-      'repository': ?repository,
-      'commit': ?commit,
-    }),
-  );
+  }) async {
+    try {
+      return ForwardedPush.from(
+        await _session.call('Approve', {
+          'project': project,
+          'name': name,
+          'branch': ?branch,
+          'upstream': ?upstream,
+          'repository': ?repository,
+          'commit': ?commit,
+        }),
+      );
+    } on VarlinkException catch (refusal) {
+      throw SourcePushRefused.typed(refusal);
+    }
+  }
 
   /// Tries [refspec] with one ssh key alone, as a dry run: nothing is pushed and nothing is kept.
   /// [source] is `AGENT` (with [id] a fingerprint) or `FILE` (with [id] a path on the machine).
