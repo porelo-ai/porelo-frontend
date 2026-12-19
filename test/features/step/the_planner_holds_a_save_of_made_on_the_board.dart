@@ -7,6 +7,6 @@ import '../support/world.dart';
 ///
 /// The planner could not write a move of the story made in a window, and keeps it to be sent again.
 Future<void> thePlannerHoldsASaveOfMadeOnTheBoard(WidgetTester tester, String story) async {
-  World.planning.holdSave('checkout', heldSaveOf(story, byPlanner: false));
+  World.planning.holdSave('checkout', heldSaveOf(story, settledByMaker: false));
   await World.settle(tester);
 }

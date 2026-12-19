@@ -595,10 +595,10 @@ void stalePlanningMoves() {
 
 /// Produces the exact refusal contract for the move of B541.
 void refusePlanningMove(String name) {
-  World.planning.moveFailure = mockRefusal(
-    'org.fuin.porelo.Tasks1.$name',
-    name == 'EnteredOnlyByWork'
-        ? {'item': 'B541', 'to': 'Review'}
-        : {'item': 'B541', 'from': 'Implementing', 'to': 'Review', 'reason': 'Policy refused this move'},
-  );
+  World.planning.moveFailure = mockRefusal('org.fuin.porelo.Tasks1.$name', {
+    'item': 'B541',
+    'from': 'Implementing',
+    'to': 'Review',
+    'reason': 'Policy refused this move',
+  });
 }

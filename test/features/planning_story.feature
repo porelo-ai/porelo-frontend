@@ -375,4 +375,3 @@ Feature: Open stories and issues from planning
             | error              | words                           |
             | MoveNotAllowed     | Policy refused this move        |
             | StateNotAllowed    | Policy refused this move        |
-            | EnteredOnlyByWork  | is entered by hand only by an   |

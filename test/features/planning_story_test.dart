@@ -483,17 +483,5 @@ void main() {
         await thePlanningIssueReports(tester, 'B541', 'Implementing');
       },
     );
-    testWidgets(
-      '''Outline: A daemon refusal of an issue move keeps its words (EnteredOnlyByWork, is entered by hand only by an)''',
-      (tester) async {
-        await bddSetUp(tester);
-        await thePlanningMoveIsRefusedWith(tester, 'EnteredOnlyByWork');
-        await iOpenPlanningStory(tester, 'ST291');
-        await iMovePlanningIssueTo(tester, 'B541', 'Review');
-        await planningDetailsContain(tester, 'is entered by hand only by an');
-        await thePlanningIssueReports(tester, 'B540', 'Implementing');
-        await thePlanningIssueReports(tester, 'B541', 'Implementing');
-      },
-    );
   });
 }

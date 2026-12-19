@@ -13,11 +13,11 @@ String _fixtureId(String story) => 'held-$story';
 /// A save the planner holds for a change to [story], named as the planner's target: one a window made, which the planner resends, or a halted run's,
 /// which it only drops. Its one command was refused for an unreachable forge, twice, the forge answering 502. One that
 /// [movesBack] would set the story's status back from where it stands now, as the planner says.
-Map<String, dynamic> heldSaveOf(String story, {required bool byPlanner, bool movesBack = false}) => {
+Map<String, dynamic> heldSaveOf(String story, {required bool settledByMaker, bool movesBack = false}) => {
   'id': _fixtureId(story),
-  'byPlanner': byPlanner,
+  'settledByMaker': settledByMaker,
   'earlier': false,
-  'resendable': !byPlanner,
+  'resendable': !settledByMaker,
   'commands': [
     {
       'id': '${_fixtureId(story)}-1',
@@ -66,7 +66,7 @@ const heldCreateCommand = '$heldCreateId/0';
 Map<String, dynamic> heldCreateOf(String title, {required String repository, String? standing, List<String>? issues}) =>
     {
       'id': heldCreateId,
-      'byPlanner': false,
+      'settledByMaker': false,
       'earlier': false,
       'resendable': true,
       'commands': [

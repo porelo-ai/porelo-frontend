@@ -20,6 +20,7 @@ Future<void> theHeldSaveOfOffers(WidgetTester tester, String story, String offer
       expect(find.descendant(of: resend, matching: find.text('Resend')), findsOneWidget);
     case 'Drop only':
       expect(resend, findsNothing);
+      expect(find.byKey(Key('held-save-resave ${heldSaveId(story)}')), findsNothing);
     case 'Drop first and Resend anyway':
       expect(tester.widget(drop), isA<FilledButton>());
       expect(resend, findsOneWidget);
