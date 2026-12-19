@@ -39,6 +39,7 @@ Future<bool> openStartWork(
   Future<void> Function(MissingCredential missing)? onStoreTheMissing,
   String machine = '',
   bool thisComputer = false,
+  bool checkoutsHere = false,
   PickAFolder pickAFolder = pickFolderWithTheDesktop,
   VoidCallback? onChangeProject,
 }) async =>
@@ -58,6 +59,7 @@ Future<bool> openStartWork(
         onStoreTheMissing: onStoreTheMissing,
         machine: machine,
         thisComputer: thisComputer,
+        checkoutsHere: checkoutsHere,
         pickAFolder: pickAFolder,
       ),
     ) ??
@@ -79,6 +81,7 @@ class StartWorkDialog extends StatefulWidget {
     this.onStoreTheMissing,
     this.machine = '',
     this.thisComputer = false,
+    this.checkoutsHere = false,
     this.pickAFolder = pickFolderWithTheDesktop,
     this.onChangeProject,
     super.key,
@@ -86,6 +89,10 @@ class StartWorkDialog extends StatefulWidget {
 
   /// Whether the work runs on this computer: only there does a folder picked here mean anything.
   final bool thisComputer;
+
+  /// Whether the machine works in the person's own checkouts, as this computer and a WSL distribution on it do: there
+  /// the form shows the subtrees of the one it starts in.
+  final bool checkoutsHere;
 
   /// Asks the desktop for the folder a new checkout is made in.
   final PickAFolder pickAFolder;
@@ -154,8 +161,8 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     _ => null,
   };
 
-  /// The subtrees of the checkout the work starts in; null on another machine, whose disk is not this one's.
-  late final CheckoutSubtrees? _subtrees = widget.thisComputer ? CheckoutSubtrees(widget.starting) : null;
+  /// The subtrees of the checkout the work starts in; null where [StartWorkDialog.checkoutsHere] is not set.
+  late final CheckoutSubtrees? _subtrees = widget.checkoutsHere ? CheckoutSubtrees(widget.starting) : null;
 
   late final Listenable _changes = Listenable.merge(<Listenable?>[widget.starting, _subtrees]);
 

@@ -29,6 +29,7 @@ Future<void> showTheStartForm(
     onStoreTheMissing: handlers.onStoreTheMissing,
     machine: handlers.machine,
     thisComputer: handlers.thisComputer,
+    checkoutsHere: handlers.checkoutsHere,
     pickAFolder: pickAFolder,
   );
 }

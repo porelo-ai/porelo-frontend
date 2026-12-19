@@ -31,8 +31,8 @@ class SubtreeRow {
 /// What was last said of something done to one directory.
 typedef SaidOfASubtree = ({String words, bool wrong});
 
-/// The subtrees of the checkout a start works in, on this computer: read for the repository chosen, their addresses
-/// kept and forgotten, and a moved one brought up to its source.
+/// The subtrees of the checkout a start works in, on this computer or in a WSL distribution on it: read for
+/// the repository chosen, their addresses kept and forgotten, and a moved one brought up to its source.
 ///
 /// It follows [StartWork] while it lives and holds its choice of a repository through [StartWork.subtreesProblem].
 class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {

@@ -22,7 +22,7 @@ void main() {
 
   Future<StartWork> open(
     WidgetTester tester, {
-    bool thisComputer = true,
+    bool checkoutsHere = true,
     bool fromACheckout = true,
     double width = 1280,
   }) async {
@@ -54,7 +54,7 @@ void main() {
             onStart: () => true,
             onKeep: () {},
             machine: 'saturn',
-            thisComputer: thisComputer,
+            checkoutsHere: checkoutsHere,
           ),
         ),
       ),
@@ -82,7 +82,7 @@ void main() {
   // Harm: the checkout of another computer is read and changed as if it were this one's.
   testWidgets('a checkout of another machine is not read for subtrees', (tester) async {
     machine.sources.hold('shop', lib('lib'));
-    await open(tester, thisComputer: false);
+    await open(tester, checkoutsHere: false);
     expect(machine.sources.asked, isEmpty);
     expect(find.byKey(const ValueKey<String>('subtree lib')), findsNothing);
   });

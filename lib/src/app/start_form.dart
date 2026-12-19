@@ -17,6 +17,7 @@ import 'start_refusals.dart' show SignInsNeeded;
 import 'start_terminals.dart';
 import 'start_work.dart';
 import 'templates.dart';
+import 'vault_devices.dart' show sitsAtTheMachine;
 
 /// What the start form offers the person besides its own fields: each is null where the machine it was opened on
 /// cannot do it. Every one acts on the machine the form was opened on, never on one chosen since.
@@ -27,6 +28,7 @@ class StartFormHandlers {
     required this.onKeep,
     required this.machine,
     this.thisComputer = false,
+    this.checkoutsHere = false,
     this.onStoreTheCredential,
     this.onImportTheSignIn,
     this.onLogIn,
@@ -48,6 +50,10 @@ class StartFormHandlers {
 
   /// Whether that machine is this computer, where a folder picked here means something.
   final bool thisComputer;
+
+  /// Whether that machine works in the person's own checkouts, whose subtrees the form shows: this computer, or a WSL
+  /// distribution on it.
+  final bool checkoutsHere;
 
   /// Stores the credential starting said is missing, on the machine.
   final Future<void> Function()? onStoreTheCredential;
@@ -306,6 +312,7 @@ class StartForm {
             : null,
         machine: machine.name,
         thisComputer: machine.isThisComputer,
+        checkoutsHere: sitsAtTheMachine(machine),
       ),
     );
     // Left however it was left: only the wait is dropped, and the sign-in goes on on the machine, which is said.

@@ -550,10 +550,10 @@ The wizard asks one question per page, and a page opens only once the one before
 - A start goes one way alone (`StartWay`): one repository, or several put together in a new checkout. Every change of
   the way, a repository, its branch or directory, the folder or the name drops what the machine said and asks anew, and
   an answer still out for the choices before is never taken.
-- A start in one repository on this computer shows the subtrees of its checkout under it (`CheckoutSubtrees`), a row for
-  each directory, and a row that holds the start says why. A start that came from a checkout here opens on the task and
-  goes back to the first step once the checkout turns out to hold subtrees, so that they are seen; without any, nothing
-  of them is said.
+- A start in one repository on this computer, or in a WSL distribution on it, shows the subtrees of its checkout under
+  it (`CheckoutSubtrees`), a row for each directory, and a row that holds the start says why. A start that came from a
+  checkout here opens on the task and goes back to the first step once the checkout turns out to hold subtrees, so that
+  they are seen; without any, nothing of them is said.
 - An address the checkout suggests stands in the row's field exactly as it would be sent: without a credential, but with
   the user an ssh address needs. Nothing is kept without the press, and one typed over the suggestion is kept without
   the suggestion's branch. `whyNotAnAddress` refuses a password, a query and a fragment before anything is sent.
