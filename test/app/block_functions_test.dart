@@ -233,7 +233,7 @@ void main() {
     await expectLater(host.terminal(machines.current.name, typedLine: 'echo marker'), notOffered);
     expect(ranHere, isFalse);
     expect(frame.terminals, isEmpty);
-  }, skip: Platform.isWindows ? 'this computer is a WSL distribution there, which this fleet does not list' : null);
+  });
 
   // Harm: a window with no frame answers as if the vault stood open or a token stood there.
   test('a window with no frame on screen refuses an unlock and a hand-on', () async {
@@ -241,7 +241,7 @@ void main() {
     final noFrame = throwsA(isA<BlockRefusal>().having((refusal) => refusal.name, 'name', 'NoFrame'));
     await expectLater(host.unlockVault(machines.current.name), noFrame);
     await expectLater(host.handOnForgeToken(machines.current.name, 'https://github.com'), noFrame);
-  }, skip: Platform.isWindows ? 'this computer is a WSL distribution there, which this fleet does not list' : null);
+  });
 
   // Harm: one unlock or hand-on that failed or ended answers every later ask, so the person is never asked again.
   test('an unlock and a hand-on run anew once the one before ended or failed', () async {
@@ -265,7 +265,7 @@ void main() {
       asked.last.complete(false);
       expect(await third, isFalse);
     }
-  }, skip: Platform.isWindows ? 'this computer is a WSL distribution there, which this fleet does not list' : null);
+  });
 
   // Harm: a vault that is missing, locked or not answering is told to a block as open.
   test('this computer\'s vault stands open only where Porelo says it exists and can be read', () async {
@@ -346,5 +346,5 @@ void main() {
       ['echo', 'one', 'two words'],
       ['echo', 'marker'],
     ]);
-  }, skip: Platform.isWindows ? 'this computer is a WSL distribution there, which this fleet does not list' : null);
+  });
 }

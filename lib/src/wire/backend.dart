@@ -182,15 +182,14 @@ class Backend {
   /// The daemon on this machine.
   factory Backend.local() => Backend(socketPath: _localSocket, label: 'this machine');
 
-  /// Worked out once: it is compared against every machine, and asking `id` each time ran a
-  /// process on the interface's own thread.
-  ///
-  /// On Windows there is no local daemon: Porelo runs in a WSL distribution, a machine of its own, and
-  /// `id` is not asked there.
-  static final String _localSocket = runtimeDirectory == null ? '' : '$runtimeDirectory/porelo/porelod.sock';
+  /// On Windows there is no local daemon: Porelo runs in a WSL distribution, a machine of its own.
+  static String get _localSocket => runtimeDirectory == null ? '' : '$runtimeDirectory/porelo/porelod.sock';
 
   /// This account's runtime directory, its own one under `/run/user` where none is set; null on Windows.
-  static final String? runtimeDirectory = runtimeDirectoryIn(Platform.environment, onWindows: Platform.isWindows);
+  ///
+  /// Worked out once: the local socket is compared against every machine, and asking `id` each time ran a
+  /// process on the interface's own thread. On Windows `id` is not asked. Only the tests set it, as they set the desk.
+  static String? runtimeDirectory = runtimeDirectoryIn(Platform.environment, onWindows: Platform.isWindows);
 
   /// [runtimeDirectory] as [environment] names it, [uid] asked only where it names none.
   static String? runtimeDirectoryIn(

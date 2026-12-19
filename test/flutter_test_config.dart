@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:porelo_frontend/client.dart' show Backend;
 import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/person_only_relay.dart';
 
@@ -14,6 +15,8 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   if (!posix(environment['HOME'])) environment['HOME'] = '/home/porelo-test';
   if (!posix(environment['XDG_CONFIG_HOME'])) environment.remove('XDG_CONFIG_HOME');
   desk = Desk.of('linux', environment);
+  // This computer's daemon has a place on every system the suite runs on, and no real one is ever at it.
+  Backend.runtimeDirectory = '/run/porelo-test';
   // A forward's fixed ports are held by the window itself; tests running side by side would meet on them, so each holds
   // a port of the system's choosing unless it asks for the fixed one.
   PersonOnlyRelay.bindPort = (address, port) => PersonOnlyRelay.bindExclusive(address, 0);
