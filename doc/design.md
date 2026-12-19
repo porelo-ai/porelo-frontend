@@ -549,7 +549,9 @@ The wizard asks one question per page, and a page opens only once the one before
   of the person's forges, one worked on before, or its address. Nothing is put into *Default* before *Next*, and what
   the form put in goes out again when it is left, when another repository or project is chosen, or when the start goes
   another way, unless the work started. It is taken out only while it is still the
-  same repository and no project names it; what could not be taken out is said.
+  same repository and no project names it; what could not be taken out is said. A checkout is named to the machine with
+  its repository, so the addresses confirmed for its subtrees are not asked for again; a repository that was in
+  *Default* before keeps them also when the form is left.
 - Each step says why it holds the start (`StartWork.repositoryProblem`, `taskProblem`), and `ready` is both being
   silent. What the machine lacks, refuses or could not say stands at the top of the task.
 - **The press asks `CanStart` once more on the choices as they stand, and nothing starts on an earlier answer**: a

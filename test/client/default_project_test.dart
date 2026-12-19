@@ -64,6 +64,9 @@ void main() {
 
     await client.addToDefault('git@example.org:acme/tools.git', name: ' toolbox ');
     expect(asked['name'], 'toolbox');
+
+    await client.addToDefault('git@example.org:acme/tools.git', checkout: '/home/me/tools');
+    expect(asked['checkout'], '/home/me/tools');
   });
 
   test('one is taken out by its name, and the answer names the key the machine forgot', () async {

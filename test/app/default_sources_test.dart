@@ -27,8 +27,8 @@ class _Slow extends FakeBackend {
   }
 
   @override
-  Future<DefaultRepository> addToDefault(String upstream, {String? name}) async {
-    final added = await super.addToDefault(upstream, name: name);
+  Future<DefaultRepository> addToDefault(String upstream, {String? name, String? checkout}) async {
+    final added = await super.addToDefault(upstream, name: name, checkout: checkout);
     await answered?.future;
     return added;
   }
@@ -36,7 +36,7 @@ class _Slow extends FakeBackend {
 
 typedef _Open = ({_Slow machine, StartWork starting, DefaultSources sources, List<String> said, List<String> opened});
 
-Future<_Open> _open({List<DefaultRepository> holds = const <DefaultRepository>[]}) async {
+Future<_Open> _open({List<DefaultRepository> holds = const <DefaultRepository>[], String? origin}) async {
   final machine = _Slow()..inDefault = holds;
   final starting = StartWork();
   await starting.open(machine, Project.from(const <String, dynamic>{'name': defaultProject}), namesFirst: true);
@@ -59,7 +59,7 @@ Future<_Open> _open({List<DefaultRepository> holds = const <DefaultRepository>[]
     ask: (_) async => null,
     pickAFolder: () async => '/home/me/x',
     runGit: (program, arguments, {inDirectory, environment = const <String, String>{}, input}) async =>
-        (code: 1, out: '', err: ''),
+        arguments.first == 'remote' && origin != null ? (code: 0, out: origin, err: '') : (code: 1, out: '', err: ''),
   );
   addTearDown(sources.dispose);
   addTearDown(starting.dispose);
@@ -121,6 +121,72 @@ void main() {
       await o.sources.leave();
       expect(o.machine.leftDefault, isEmpty);
     }
+  });
+
+  // Harm: the first start stops on the address of a subtree the person confirmed a step before.
+  test(
+    'a checkout is named with its repository each time the step is left, also for one Default held before',
+    () async {
+      for (final holds in <List<DefaultRepository>>[
+        const <DefaultRepository>[],
+        <DefaultRepository>[_held('tools')],
+      ]) {
+        final o = await _open(holds: holds, origin: address);
+        o.sources.choosePlace(DefaultPlace.checkout);
+        await o.sources.pickACheckout();
+        expect(await o.sources.settle(), isTrue);
+        expect(o.machine.addressesTakenFrom, <(String, String)>[(address, '/home/me/x')]);
+        // Back, where another address was confirmed, and on again.
+        expect(await o.sources.settle(), isTrue);
+        expect(o.machine.addressesTakenFrom, hasLength(2));
+        await o.sources.leave();
+        expect(_names(o), <String>[for (final each in holds) each.name]);
+      }
+    },
+  );
+
+  // Harm: a refusal is swallowed, and the start asks for what was confirmed, or work starts on another repository.
+  test('a checkout the machine refuses holds the step and is said', () async {
+    for (final holds in <List<DefaultRepository>>[
+      const <DefaultRepository>[],
+      <DefaultRepository>[_held('tools')],
+    ]) {
+      final o = await _open(holds: holds, origin: address);
+      o.sources.choosePlace(DefaultPlace.checkout);
+      await o.sources.pickACheckout();
+      o.machine.checkoutRefused = const VarlinkException('org.fuin.porelo.Tasks1.NotThatCheckout', <String, dynamic>{
+        'checkout': '/home/me/x',
+        'origin': 'git@example.org:other/tools.git',
+      });
+      expect(await o.sources.settle(), isFalse);
+      expect(o.sources.problem, allOf(contains('/home/me/x'), contains('other/tools')));
+      expect(_names(o), <String>[for (final each in holds) each.name]);
+    }
+  });
+
+  // Harm: a repository nobody started work on stays in Default, since the machine put it in and then failed.
+  test('what went into Default before the machine failed goes out again with the form', () async {
+    final o = await _open(origin: address);
+    o.sources.choosePlace(DefaultPlace.checkout);
+    await o.sources.pickACheckout();
+    o.machine.addressesNotKept = () {};
+    for (final _ in <String>['added', 'there already']) {
+      expect(await o.sources.settle(), isFalse);
+      expect(o.sources.problem, contains('the disk is full'));
+      expect(_names(o), <String>['tools']);
+    }
+    await o.sources.leave();
+    expect(_names(o), isEmpty);
+  });
+
+  // Harm: the machine's own reason is lost, and nobody hears that a repository may be left in Default.
+  test('a machine that fails and is gone is said with its reason and what is not known', () async {
+    final o = await _open(origin: address);
+    o.sources.choosePlace(DefaultPlace.checkout);
+    await o.sources.pickACheckout();
+    o.machine.addressesNotKept = () => o.machine.defaultReadFails = const VarlinkDisconnected('gone');
+    expect(await o.sources.settle(), isFalse);
+    expect(o.sources.problem, allOf(contains('the disk is full'), contains('is not known')));
   });
 
   // Harm: work starts on a repository that goes out of Default under it as the form closes.

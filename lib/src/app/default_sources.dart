@@ -294,6 +294,14 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
   }
 
   String _whyNot(Object error) => switch (error) {
+    VarlinkException(simpleName: 'NoSuchCheckout') =>
+      '$machineName finds no checkout in ${saidShown(folder ?? '')} any more. Choose it again.',
+    VarlinkException(simpleName: 'NotThatCheckout', :final parameters) => switch (parameters['origin']) {
+      final String origin when origin.isNotEmpty =>
+        'The checkout in ${saidShown(folder ?? '')} is now one of another repository, ${addressInShort(origin)}. '
+            'Choose it again.',
+      _ => 'The checkout in ${saidShown(folder ?? '')} no longer names the repository it is of. Choose it again.',
+    },
     VarlinkException(:final parameters, :final simpleName) =>
       '$machineName refused it: ${parameters['message'] ?? simpleName}.',
     FeatureNotSupported() => '$machineName runs a Porelo with no default project yet. Update Porelo there.',
@@ -417,8 +425,12 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
   Future<bool> settle() async {
     final choice = _choice;
     if (choice == null || busy || _left) return false;
-    if (settled) return true;
+    final path = choice.checkout?.path ?? '';
+    final from = path.isEmpty ? null : path;
+    // An address may have been confirmed since, so a checkout is named again each time the step is left.
+    if (settled && from == null) return true;
     await _asking(() async {
+      _settled = null;
       if (choice.held == null) {
         if (whyNotAnAddress(choice.address) case final refused?) {
           problem = refused;
@@ -444,12 +456,25 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
       }
       if (taken == null) {
         try {
-          taken = await _machine.addToDefault(choice.address, name: choice.name);
+          taken = await _machine.addToDefault(choice.address, name: choice.name, checkout: from);
         } on VarlinkDisconnected catch (lost) {
           problem =
               'Lost contact with $machineName: ${lost.message} Whether it put the repository into Default is not '
               'known.';
           return;
+        } on VarlinkException catch (refused) {
+          // It may have put the repository in and only then failed to keep the addresses: then this form did that.
+          try {
+            final now = await _machine.defaultRepositories();
+            _ours = now
+                .where((each) => each.upstream == choice.address && there.every((before) => before.name != each.name))
+                .firstOrNull;
+            repositories = now;
+          } on Object {
+            problem = '${_whyNot(refused)} Whether it put the repository into Default is not known.';
+            return;
+          }
+          rethrow;
         }
         // One the machine knew under another address was there before, and is not this form's to take out.
         final added = taken;
@@ -457,6 +482,10 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
           _ours = added;
           repositories = <DefaultRepository>[...there, added];
         }
+      } else if (from != null) {
+        // What is kept for the checkout's subtrees is taken over for a repository already there too, before the machine
+        // is asked whether work can start: that answer and the start both want their addresses.
+        await _machine.addToDefault(taken.upstream, checkout: from);
       }
       if (_left) return;
       final project = await _window.readAgain();

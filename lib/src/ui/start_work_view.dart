@@ -197,7 +197,8 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       await named.drop();
       return true;
     }
-    if (named.settled) return true;
+    // A checkout is named to the machine each time: an address of its subtrees may have been confirmed since.
+    if (named.settled && named.place != DefaultPlace.checkout) return true;
     final subtrees = _subtrees;
     final seen = <String>{for (final each in subtrees?.rows ?? const <SubtreeRow>[]) each.directory};
     if (!await named.settle()) return false;

@@ -2730,6 +2730,23 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
   /// Every address the interface asked to put into default, in order.
   final List<String> addedToDefault = <String>[];
 
+  /// The repositories of `default` that took the addresses kept for a checkout's subtrees, each with its checkout.
+  final List<(String, String)> addressesTakenFrom = <(String, String)>[];
+
+  /// How a checkout named with a repository for `default` is refused, or null where it is taken.
+  VarlinkException? checkoutRefused;
+
+  /// Set, [addToDefault] puts a repository in but cannot keep the addresses of its checkout, as on a full disk, and
+  /// calls this as it fails.
+  void Function()? addressesNotKept;
+
+  void _failToKeepAddresses(String? checkout) {
+    final failing = addressesNotKept;
+    if (checkout == null || failing == null) return;
+    failing();
+    throw const VarlinkException('org.fuin.porelo.Tasks1.Failed', <String, dynamic>{'message': 'the disk is full'});
+  }
+
   @override
   Future<List<DefaultRepository>> defaultRepositories() async {
     await _answering();
@@ -2757,10 +2774,16 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
   }
 
   @override
-  Future<DefaultRepository> addToDefault(String upstream, {String? name}) async {
+  Future<DefaultRepository> addToDefault(String upstream, {String? name, String? checkout}) async {
     addedToDefault.add(upstream);
+    if (checkout != null) {
+      if (checkoutRefused case final refusal?) throw refusal;
+      addressesTakenFrom.add((upstream, checkout));
+    }
     for (final each in inDefault) {
-      if (each.upstream == upstream) return each;
+      if (each.upstream != upstream) continue;
+      _failToKeepAddresses(checkout);
+      return each;
     }
     final added = DefaultRepository(
       name: name ?? upstream.split(RegExp(r'[/:]')).last.replaceAll(RegExp(r'\.git$'), ''),
@@ -2769,6 +2792,7 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
       claimedBy: '',
     );
     inDefault = <DefaultRepository>[...inDefault, added];
+    _failToKeepAddresses(checkout);
     return added;
   }
 

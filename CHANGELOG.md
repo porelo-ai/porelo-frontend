@@ -172,6 +172,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A subtree's address confirmed in the first step of a start is not asked for again by the first start in *Default*, whether the checkout's repository is new there or was added earlier and never started. A checkout the machine refuses, as it is gone or now another repository's, is said and holds the step.
 - A start that is not sent, as its machine is no longer watched, keeps neither the job asked for with *Keep it to start again* nor the repository put into Default for it. A job that could not be saved on this computer is said, where it was lost without a word once the window closed.
 - A move on the *Planning* board over running work stops that work before the move is saved, after one question that names the tasks. Where other work runs by the time the person confirms, nothing is moved and the screen asks again; where the planner cannot tell what runs, nothing is moved and the screen says so.
 - A save made on the *Planning* screen is made once, also when its answer is lost: the screen then looks up what became of it and shows how it ended, and the same save pressed again makes nothing new. Where the planner no longer knows what became of it, the screen says so and asks to look at the board before it is sent again.

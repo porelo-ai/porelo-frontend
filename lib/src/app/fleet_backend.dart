@@ -804,8 +804,9 @@ abstract interface class KeepsDefaultRepositories {
   /// `FeatureNotSupported`.
   Future<List<NamedDefaultRepository>> namedDefaultRepositories();
 
-  /// Adds the repository at [upstream] to `default`, under [name] where one is given.
-  Future<DefaultRepository> addToDefault(String upstream, {String? name});
+  /// Adds the repository at [upstream] to `default`, under [name] where one is given, with the addresses kept for the
+  /// subtrees of [checkout], a path on the machine, also where it is there already.
+  Future<DefaultRepository> addToDefault(String upstream, {String? name, String? checkout});
 
   /// Takes [name] out of `default`; its mirror stays, and the key the machine forgot is answered.
   Future<({bool removed, List<MachineDeployKey> keys})> removeFromDefault(String name);
@@ -1671,8 +1672,8 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
   Future<List<NamedDefaultRepository>> namedDefaultRepositories() => _opened().namedDefaultRepositories();
 
   @override
-  Future<DefaultRepository> addToDefault(String upstream, {String? name}) =>
-      _opened().addToDefault(upstream, name: name);
+  Future<DefaultRepository> addToDefault(String upstream, {String? name, String? checkout}) =>
+      _opened().addToDefault(upstream, name: name, checkout: checkout);
 
   @override
   Future<({bool removed, List<MachineDeployKey> keys})> removeFromDefault(String name) =>

@@ -61,7 +61,12 @@ void main() {
     await tester.tap(next);
     await World.settle(tester);
     expect(World.startStepShown(tester), 'The task', reason: 'what was seen and confirmed is not asked once more');
-    expect(World.backend.addedToDefault, hasLength(1));
+    expect(World.backend.addressesTakenFrom, <(String, String)>[('https://example.org/acme/x.git', folder)]);
+    // Back, where an address may be confirmed anew, and on again: the machine is told of it once more.
+    await World.toStartStep(tester, StartPage.repository);
+    await World.toStartStep(tester, StartPage.task);
+    expect(World.backend.addressesTakenFrom, hasLength(2));
+    expect(World.backend.inDefault, hasLength(1));
   });
 
   testWidgets('looking at a checkout with subtrees and leaving keeps nothing', (tester) async {

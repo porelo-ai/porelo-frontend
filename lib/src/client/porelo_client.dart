@@ -721,8 +721,8 @@ class PoreloClient {
   Future<List<NamedDefaultRepository>> namedDefaultRepositories() => _settings.namedDefaultRepositories();
 
   /// See [SettingsApi.addToDefault].
-  Future<DefaultRepository> addToDefault(String upstream, {String? name}) =>
-      _settings.addToDefault(upstream, name: name);
+  Future<DefaultRepository> addToDefault(String upstream, {String? name, String? checkout}) =>
+      _settings.addToDefault(upstream, name: name, checkout: checkout);
 
   /// See [SettingsApi.removeFromDefault].
   Future<({bool removed, List<MachineDeployKey> keys})> removeFromDefault(String name) =>

@@ -34,10 +34,14 @@ class SettingsApi {
 
   /// Adds the repository at [upstream] to [defaultProject], under [name] where one is given. The
   /// same address again answers the one already there.
-  Future<DefaultRepository> addToDefault(String upstream, {String? name}) async {
+  ///
+  /// [checkout] is the path, on the machine, of the checkout it was found by: what is kept for that checkout's subtrees
+  /// is then kept for the repository too, also for one already there. Refused as `NoSuchCheckout` or `NotThatCheckout`.
+  Future<DefaultRepository> addToDefault(String upstream, {String? name, String? checkout}) async {
     final reply = await _session.call('AddToDefault', <String, dynamic>{
       'upstream': upstream,
       if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
+      'checkout': ?checkout,
     });
     final repository = reply['repository'];
     return DefaultRepository.from(repository is Map<String, dynamic> ? repository : const <String, dynamic>{});
