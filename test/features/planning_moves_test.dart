@@ -77,7 +77,9 @@ import './step/planning_warns_that_moving_stops_its_running_work.dart';
 import './step/nothing_was_stopped_on_this_machine.dart';
 import './step/story_work_is_prepared_with.dart';
 import './step/planning_does_not_warn_that_moving_stops_work.dart';
-import './step/the_tasks_the_planning_save_stopped_were_stopped_on_this_machine.dart';
+import './step/the_tasks_planning_showed_were_stopped_on_this_machine_before_the_move_was_saved.dart';
+import './step/another_run_of_started_on_the_machine_unseen.dart';
+import './step/planning_asks_again_about_the_work_moving_stops.dart';
 
 void main() {
   group('''Planning moves are saved at once''', () {
@@ -448,7 +450,7 @@ void main() {
       await thePlanningStoryIsIn(tester, 'ST291', 'Backlog');
       await planningStoryIsBeingSaved(tester, 'ST293');
     });
-    testWidgets('''A move over running work warns first and Cancel stops nothing''', (tester) async {
+    testWidgets('''A move over running work asks once and Cancel stops nothing''', (tester) async {
       await bddSetUp(tester);
       await iOpenStoryWorkFor(tester, 'ST291');
       await iChooseStoryWork(tester, 'start');
@@ -470,7 +472,9 @@ void main() {
       await planningDoesNotWarnThatMovingStopsWork(tester, 'ST291');
       await planningWarnsThatCarriesIssuesAlong(tester, 'ST291');
     });
-    testWidgets('''A confirmed move over running work ends exactly the tasks the planner stopped''', (tester) async {
+    testWidgets('''A confirmed move over running work stops exactly the tasks shown and is then saved''', (
+      tester,
+    ) async {
       await bddSetUp(tester);
       await iOpenStoryWorkFor(tester, 'ST291');
       await iChooseStoryWork(tester, 'start');
@@ -478,8 +482,24 @@ void main() {
       await planningWarnsThatMovingStopsItsRunningWork(tester, 'ST291');
       await iConfirmThePlanningMove(tester);
       await noPlanningMoveErrorIsShown(tester);
-      await theTasksThePlanningSaveStoppedWereStoppedOnThisMachine(tester);
+      await theTasksPlanningShowedWereStoppedOnThisMachineBeforeTheMoveWasSaved(tester);
       await planningStoryIsNotBeingSaved(tester, 'ST291');
+      await thePlanningStoryIsIn(tester, 'ST291', 'Rejected');
+    });
+    testWidgets('''A move whose running work changed since it was asked about is asked about again''', (tester) async {
+      await bddSetUp(tester);
+      await iOpenStoryWorkFor(tester, 'ST291');
+      await iChooseStoryWork(tester, 'start');
+      await iDragPlanningStoryTo(tester, 'ST291', 'Rejected');
+      await planningWarnsThatMovingStopsItsRunningWork(tester, 'ST291');
+      await anotherRunOfStartedOnTheMachineUnseen(tester, 'ST291');
+      await iConfirmThePlanningMove(tester);
+      await planningAsksAgainAboutTheWorkMovingStops(tester, 'ST291');
+      await nothingWasStoppedOnThisMachine(tester);
+      await noPlanningMoveWasSaved(tester);
+      await iConfirmThePlanningMove(tester);
+      await theTasksPlanningShowedWereStoppedOnThisMachineBeforeTheMoveWasSaved(tester);
+      await thePlanningStoryIsIn(tester, 'ST291', 'Rejected');
     });
   });
 }

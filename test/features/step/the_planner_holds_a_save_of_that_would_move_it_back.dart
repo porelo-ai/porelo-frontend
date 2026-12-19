@@ -7,6 +7,6 @@ import '../support/world.dart';
 ///
 /// A save made on the board that the planner holds, and says would set the story back from where it stands now.
 Future<void> thePlannerHoldsASaveOfThatWouldMoveItBack(WidgetTester tester, String story) async {
-  World.planning.holdSave('checkout', heldSaveOf(story, run: false, movesBack: true));
+  World.planning.holdSave('checkout', heldSaveOf(story, byPlanner: false, movesBack: true));
   await World.settle(tester);
 }

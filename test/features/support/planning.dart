@@ -38,8 +38,8 @@ void planningStoryStands(Map<String, dynamic> board, String id, String state) {
   }
 }
 
-/// The planning one machine serves: the screen's stand-in, which also warns of a story's running work before a move
-/// and, once the move is confirmed, stops that run and names its tasks at work, as the planner does.
+/// The planning one machine serves: the screen's stand-in, with the runs a scenario gives its stories, whose stopped
+/// tasks end on the machine too, and a record of what it was asked.
 class WindowPlanningSource extends MockPlanningSource {
   /// Takes the machine's name.
   WindowPlanningSource(super.label);
@@ -202,17 +202,27 @@ class WindowPlanningSource extends MockPlanningSource {
   void Function(String container)? stopsContainer;
 
   @override
-  Future<StoryWorkStatus> stopStoryWork(String project, String story, {String? run}) async {
-    if (storyWorkOf(project, story) case final work?) {
-      for (final task in _atWork(work)) {
-        stopsContainer?.call(task['containerId'] as String);
-      }
-    }
-    return super.stopStoryWork(project, story, run: run);
-  }
+  void endTask(String project, String story, String task, String container) => stopsContainer?.call(container);
 
-  /// Each run a confirmed save stopped, as the save named it.
-  final List<Map<String, dynamic>> stopped = [];
+  /// The containers of tasks still at work on a story as a move of it was saved, over every save; the planner stops them
+  /// before, so it stays empty.
+  final List<String> atWorkWhenSaved = [];
+
+  /// The containers of the tasks the last question about a move named as stopped first, as the steps read them there.
+  Set<String> shownToStop = {};
+
+  /// The containers of the tasks at work on [story] of [project], by the task's name.
+  Map<String, String> containersAtWork(String project, String story) => {
+    for (final task in _atWork(storyWorkOf(project, story) ?? const {}))
+      task['task'] as String: task['containerId'] as String,
+  };
+
+  /// Gives the run standing on [story] of [project] another id, its tasks at work as before, so the planner holds
+  /// another run than the one shown; no event tells the screen.
+  void runElsewhere(String project, String story) {
+    final work = storyWorkOf(project, story) ?? fail('no run stands on $story');
+    (_givenWork[project] ??= {})[story] = {...work, 'run': '00000000-0000-4000-9000-0000000000ac'};
+  }
 
   /// Each resend and drop of a held save this planner was asked for, as `resend <save>` or `drop <save>`, in order.
   final List<String> heldSaveCalls = [];
@@ -328,27 +338,6 @@ class WindowPlanningSource extends MockPlanningSource {
   }
 
   @override
-  Future<MovePreview> previewMoves(String project, List<BoardMove> moves) async {
-    final preview = await super.previewMoves(project, moves);
-    final running = [
-      for (final MapEntry(key: story, value: work) in _running(project, moves).entries)
-        MoveWarning.from({
-          'kind': MoveWarning.runningWork,
-          'item': story,
-          'run': work['run'],
-          'tasks': [for (final task in _atWork(work)) task['task']],
-        }),
-    ];
-    return MovePreview(
-      revision: preview.revision,
-      digest: preview.digest,
-      targets: preview.targets,
-      issues: preview.issues,
-      warnings: [...preview.warnings, ...running],
-    );
-  }
-
-  @override
   Future<SaveQueued> saveMoves(
     String project,
     List<BoardMove> moves,
@@ -357,57 +346,13 @@ class WindowPlanningSource extends MockPlanningSource {
     bool confirm = false,
     String? requestKey,
   }) async {
-    final running = _running(project, moves);
-    if (running.isNotEmpty && !confirm) {
-      throw mockRefusal('org.fuin.porelo.Tasks1.WorkRunning', {
-        'story': running.keys.first,
-        'detail': 'Work is running; a move that stops it must be confirmed.',
-      });
+    for (final move in moves.whereType<StoryMove>()) {
+      atWorkWhenSaved.addAll(containersAtWork(project, move.story).values);
     }
     final reply = await super.saveMoves(project, moves, seen, digest: digest, confirm: confirm, requestKey: requestKey);
     // A save that changes nothing names no save and queues nothing to remember.
     if (reply.save case final save?) _itemsQueued[save] = {for (final move in moves) move.id};
-    if (running.isEmpty) return reply;
-    final named = [
-      for (final MapEntry(key: story, value: work) in running.entries)
-        {
-          'story': story,
-          'run': work['run'],
-          'tasks': [
-            for (final task in _atWork(work)) {'task': task['task'], 'containerId': task['containerId']},
-          ],
-        },
-    ];
-    // Each run stops, as the planner stops the runs once the confirmed save is queued.
-    for (final MapEntry(key: story, value: work) in running.entries) {
-      giveStoryWork(project, story, stoppedWork(work));
-    }
-    for (final run in named) {
-      for (final task in (run['tasks'] as List).cast<Map<String, dynamic>>()) {
-        stopsContainer?.call(task['containerId'] as String);
-      }
-    }
-    stopped.addAll(named);
-    return SaveQueued.from({
-      'save': reply.save,
-      'items': [
-        for (final item in reply.items) {'id': item.id, 'state': 'QUEUED'},
-      ],
-      'stopped': named,
-    });
-  }
-
-  /// The run at work of each story [moves] moves, by story.
-  Map<String, Map<String, dynamic>> _running(String project, List<BoardMove> moves) {
-    final ids = {
-      for (final move in moves)
-        if (move is StoryMove) move.story,
-    };
-    return {
-      for (final story in ids)
-        if (storyWorkOf(project, story) case final work? when work['atWork'] == true && _atWork(work).isNotEmpty)
-          story: work,
-    };
+    return reply;
   }
 
   static List<Map<String, dynamic>> _atWork(Map<String, dynamic> work) => [

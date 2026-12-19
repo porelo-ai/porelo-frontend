@@ -359,8 +359,8 @@ Feature: Planning moves are saved at once
         And the planning story {'ST291'} is in {'Backlog'}
         And planning story {'ST293'} is being saved
 
-    # Harm: a move over running work stops it without the person being asked.
-    Scenario: A move over running work warns first and Cancel stops nothing
+    # Harm: a move over running work stops it without the person being asked, or asks twice.
+    Scenario: A move over running work asks once and Cancel stops nothing
         When I open story work for {'ST291'}
         And I choose story work {'start'}
         And I drag planning story {'ST291'} to {'Rejected'}
@@ -381,13 +381,29 @@ Feature: Planning moves are saved at once
         Then planning does not warn that moving {'ST291'} stops work
         And planning warns that {'ST291'} carries issues along
 
-    # Harm: the move leaves a task the planner stopped running, or ends one it did not name.
-    Scenario: A confirmed move over running work ends exactly the tasks the planner stopped
+    # Harm: the move is saved over work still running, or ends a task the person was not shown.
+    Scenario: A confirmed move over running work stops exactly the tasks shown and is then saved
         When I open story work for {'ST291'}
         And I choose story work {'start'}
         And I drag planning story {'ST291'} to {'Rejected'}
         Then planning warns that moving {'ST291'} stops its running work
         When I confirm the planning move
         Then no planning move error is shown
-        And the tasks the planning save stopped were stopped on this machine
+        And the tasks planning showed were stopped on this machine before the move was saved
         And planning story {'ST291'} is not being saved
+        And the planning story {'ST291'} is in {'Rejected'}
+
+    # Harm: work started elsewhere while the question stood is stopped unseen, or the move is saved over it.
+    Scenario: A move whose running work changed since it was asked about is asked about again
+        When I open story work for {'ST291'}
+        And I choose story work {'start'}
+        And I drag planning story {'ST291'} to {'Rejected'}
+        Then planning warns that moving {'ST291'} stops its running work
+        Given another run of {'ST291'} started on the machine unseen
+        When I confirm the planning move
+        Then planning asks again about the work moving {'ST291'} stops
+        And nothing was stopped on this machine
+        And no planning move was saved
+        When I confirm the planning move
+        Then the tasks planning showed were stopped on this machine before the move was saved
+        And the planning story {'ST291'} is in {'Rejected'}
