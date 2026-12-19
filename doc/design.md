@@ -632,6 +632,10 @@ The wizard asks one question per page, and a page opens only once the one before
   read again, and offers no change while it shows it, since a change carries the revision of the read it was made on;
   a read again that fails keeps the last read and says so.
 
+- ***Start work…* stands in the head of a project's page**, beside the menu, and in a narrow window beneath the name
+  over the whole width. Where no work can start, it is gray and says why beneath it, in the words of the menu's own
+  *Start work*.
+
 ### A machine's page
 
 A machine has one page, in this order: what waits for the person, how it stands, *Start work…*, and what takes something

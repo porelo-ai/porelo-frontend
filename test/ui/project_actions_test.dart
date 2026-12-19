@@ -46,6 +46,28 @@ void main() {
     expect(World.elsewhere.starts, isEmpty);
   });
 
+  // Harm: the page's own button starts work on the machine chosen last, or in another project than the page's.
+  testWidgets('the button starts in the page\'s project on its machine, from the first step', (tester) async {
+    await _project(tester);
+    await theProjectHasTheRepositories(tester, 'checkout', 'checkout');
+    final first = World.machines.current;
+    const second = Machine(name: 'elsewhere', socketPath: '/unused');
+    World.elsewhere.theProjectsItHas = List.of(World.backend.theProjectsItHas);
+    await World.machines.add(second);
+    World.shell.goTo(Section.projects);
+    await World.settle(tester);
+    await World.tapInView(tester, 'project ${first.name}/checkout');
+    World.machines.select(second);
+    await World.settle(tester);
+    await World.tapInView(tester, 'project-start-work');
+    expect(World.startStepShown(tester), 'Repositories', reason: 'also where the project has one repository alone');
+    await _start(tester);
+    expect(World.backend.starts.map((each) => (each.project, each.repository)), <(String, String)>[
+      ('checkout', 'checkout'),
+    ]);
+    expect(World.elsewhere.starts, isEmpty);
+  });
+
   // Harm: a person sees what work is started in only after going back, or a kept job asks what it already holds.
   testWidgets('a new start opens on the first step, a kept job on the task', (tester) async {
     await _project(tester);
@@ -68,6 +90,20 @@ void main() {
     await World.settle(tester);
     await World.tapInView(tester, 'highlighted');
     expect(World.startStepShown(tester), 'The task');
+  });
+
+  // Harm: the button starts what the menu refuses, or is grey without a word on why.
+  testWidgets('the button is held with the menu\'s reason where no work can start', (tester) async {
+    await _project(tester);
+    World.backend.absent = const VarlinkDisconnected('gone');
+    World.backend.lose();
+    await World.settle(tester);
+    final button = find.byKey(const Key('project-start-work'));
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    expect(tester.widget<Text>(find.byKey(const Key('project-start-why-not'))).data, 'This machine is not connected.');
+    await tester.tap(button, warnIfMissed: false);
+    await World.settle(tester);
+    expect(find.byType(StartWorkDialog), findsNothing);
   });
 
   // Harm: work starts in a different repository than the row that opened the form.

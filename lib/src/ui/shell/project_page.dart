@@ -95,7 +95,7 @@ class ProjectPagePorts {
   /// Opens what a repository may reach.
   final Future<void> Function({String? repository}) openEgress;
 
-  /// Starts work in a repository.
+  /// Starts work in a repository, or in the project.
   final Future<void> Function({String? repository}) startWork;
 
   /// Starts a recurring job.
@@ -206,6 +206,12 @@ class ProjectPage extends StatelessWidget {
           : 'not read',
       project: project,
       commands: menu,
+      onStart: () {
+        ports.openPageProject(machine, project.name);
+        unawaited(ports.startWork());
+      },
+      // The menu's own reason: both start the same work.
+      startUnavailable: menu.where((each) => each.id == 'work.start').firstOrNull?.unavailable,
       onBack: () => services.shell.goTo(Section.projects),
       onMachine: () => ports.openPageMachine(machine),
       machinePath: from == null

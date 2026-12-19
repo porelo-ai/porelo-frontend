@@ -221,6 +221,7 @@ class PageHead extends StatelessWidget {
     this.titleInAppBar = true,
     this.controls,
     this.action,
+    this.menu,
     this.pathKeys = const {},
     this.pathKey = const Key('leaf-path'),
     this.beside = const [],
@@ -268,6 +269,9 @@ class PageHead extends StatelessWidget {
 
   /// The page's main action and any retained secondary actions.
   final Widget? action;
+
+  /// The page's menu, at the end of its head at every width.
+  final Widget? menu;
 
   @override
   Widget build(BuildContext context) {
@@ -343,7 +347,15 @@ class PageHead extends StatelessWidget {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    heading,
+                    if (menu == null)
+                      heading
+                    else
+                      Row(
+                        children: [
+                          Expanded(child: heading),
+                          menu!,
+                        ],
+                      ),
                     if (action != null)
                       Padding(
                         padding: const EdgeInsets.only(top: Space.small),
@@ -374,7 +386,12 @@ class PageHead extends StatelessWidget {
                           ),
                           child: IntrinsicWidth(child: controls),
                         ),
-                      if (action != null) ...[const SizedBox(width: Space.small), Flexible(child: action!)],
+                      if (action != null) ...[
+                        const SizedBox(width: Space.small),
+                        // Right beside the menu, taking no share of the free room.
+                        if (menu == null) Flexible(child: action!) else action!,
+                      ],
+                      if (menu != null) ...[const SizedBox(width: Space.small), menu!],
                     ],
                   ),
                   if (!inline && controls != null)

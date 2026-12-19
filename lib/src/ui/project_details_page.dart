@@ -20,6 +20,8 @@ class ProjectDetailsPage extends StatelessWidget {
     required this.commands,
     required this.onBack,
     required this.onMachine,
+    this.onStart,
+    this.startUnavailable,
     this.machineState = 'not read',
     this.highlight,
     this.onShown,
@@ -58,6 +60,12 @@ class ProjectDetailsPage extends StatelessWidget {
   /// Returns to the containing list.
   final VoidCallback onBack;
 
+  /// Starts work in the project; null for a page that starts none.
+  final VoidCallback? onStart;
+
+  /// Why no work can be started, said under the button; null where it can.
+  final String? startUnavailable;
+
   /// Opens the machine belonging to this item.
   final VoidCallback onMachine;
 
@@ -92,14 +100,22 @@ class ProjectDetailsPage extends StatelessWidget {
       children: [
         PageHead(
           title: isDefault ? 'Default' : project.label,
-          titleInAppBar: true,
+          // The app bar cuts it on a phone, after the machine's name.
+          titleInAppBar: false,
           path: machinePath ?? [(label: 'My projects', go: onBack)],
           // Opened from the machine, what the page says of it is only as good as the machine's answer.
           beside: [if (fromMachine) Flexible(child: StateChip(machineState))],
           id: settings == null ? null : 'project',
           settings: settings,
           subtitle: 'on ${machine.name}',
-          action: CommandMenu(
+          action: onStart == null
+              ? null
+              : FilledButton(
+                  key: const Key('project-start-work'),
+                  onPressed: startUnavailable == null ? onStart : null,
+                  child: const Text('Start work…'),
+                ),
+          menu: CommandMenu(
             key: const Key('project-menu'),
             commands: commands,
             tooltip: 'What can be done with ${project.label} on ${machine.name}',
@@ -107,6 +123,13 @@ class ProjectDetailsPage extends StatelessWidget {
             onShown: onShown,
           ),
         ),
+        if (onStart != null && startUnavailable != null)
+          Text(
+            startUnavailable!,
+            key: const Key('project-start-why-not'),
+            textAlign: TextAlign.end,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         if (settings != null && explanation.isNotEmpty)
           PageExplanation(id: 'project', settings: settings!, parts: explanation),
         // The room in one press, by a name that says it is the room: the menu's entry names messages first.
