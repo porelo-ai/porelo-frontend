@@ -52,10 +52,15 @@ Future<void> toThePlace(WidgetTester tester, String place) async {
       await pumpFor(tester);
     }
   }
-  // The tree scrolls: after a machine far down was chosen, the places at its top are above the view.
-  await tester.ensureVisible(entry.first);
-  await pumpFor(tester);
-  await tester.tap(entry.first);
+  // The tree scrolls: after a machine far down was chosen, the places at its top are above the view, and the window
+  // scrolls once more by itself, back to the row chosen, when its rows arrive. So the place is pressed once it stays.
+  final inView = entry.first.hitTestable();
+  for (var each = 0; each < 10; each++) {
+    await tester.ensureVisible(entry.first);
+    await pumpFor(tester);
+    if (inView.evaluate().isNotEmpty) break;
+  }
+  await tester.tap(inView);
   await pumpFor(tester);
 }
 
