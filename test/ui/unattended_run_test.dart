@@ -29,6 +29,7 @@ Future<void> _start(WidgetTester tester) async {
   await World.startApp(tester);
   World.machines.fleet.selectProject('checkout');
   await iStartWorkInThisProject(tester);
+  await World.toStartStep(tester, StartPage.task);
   World.starting
     ..chooseAgent('other-agent')
     ..chooseMode(Mode.unattended);

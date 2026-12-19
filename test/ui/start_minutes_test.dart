@@ -27,6 +27,7 @@ Future<({StartWork starting, FakeBackend machine})> _open(WidgetTester tester) a
     ),
   );
   await World.settle(tester);
+  await World.toStartStep(tester, StartPage.task);
   return (starting: starting, machine: machine);
 }
 

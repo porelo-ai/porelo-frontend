@@ -154,6 +154,7 @@ Future<List<Map<String, dynamic>>> theTasksStartedSince() async => [
 Future<void> startWorkOn(WidgetTester tester, String repository, {String? name, String? prompt}) async {
   await toTheProjectOnTheHost(tester);
   await chooseFromTheMenu(tester, find.byKey(Key('repository-menu $repository')), 'Start work in $repository');
+  await pastTheRepositories(tester);
   await chooseTheAgentTheHostCanStart(tester);
   if (name != null) {
     final field = find.byKey(const Key('start-name'));
@@ -183,6 +184,17 @@ Future<void> startWorkOn(WidgetTester tester, String repository, {String? name, 
     () => go.evaluate().isEmpty,
     timeout: const Duration(minutes: 10),
     what: 'the start to finish',
+  );
+}
+
+/// Goes on from the start form's first step, where a new start opens with its repository chosen, to the task.
+Future<void> pastTheRepositories(WidgetTester tester) async {
+  await untilTheFormGoesOn(tester);
+  await tester.tap(find.byKey(const Key('wizard-next')));
+  await pumpUntil(
+    tester,
+    () => find.byKey(const ValueKey<String>('wizard-at 2')).evaluate().isNotEmpty,
+    what: 'the form to go on to the task',
   );
 }
 

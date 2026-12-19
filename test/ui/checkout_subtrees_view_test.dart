@@ -72,11 +72,6 @@ void main() {
     expect(find.byKey(const ValueKey<String>('subtree lib')), findsOneWidget);
   });
 
-  testWidgets('a start from a checkout without one opens on the task, as before', (tester) async {
-    await open(tester);
-    expect(World.startStepShown(tester), 'The task');
-  });
-
   // Harm: the checkout of another computer is read and changed as if it were this one's.
   testWidgets('a checkout of another machine is not read for subtrees', (tester) async {
     machine.sources.hold('shop', lib('lib'));

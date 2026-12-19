@@ -54,6 +54,7 @@ void main() {
   // Harm: a press on Leave drops a typed prompt without a word.
   testWidgets('leaving asks first once the person gave something, and staying keeps it', (tester) async {
     await _opened(tester);
+    await World.toStartStep(tester, StartPage.task);
     await tester.enterText(find.byKey(const Key('start-name')), 'schema-work');
     await World.settle(tester);
     await _pressLeave(tester);
@@ -69,6 +70,7 @@ void main() {
   // Harm: what was given to one start makes leaving the next one ask.
   testWidgets('a form opened again starts with nothing given', (tester) async {
     await _opened(tester);
+    await World.toStartStep(tester, StartPage.task);
     await tester.enterText(find.byKey(const Key('start-name')), 'schema-work');
     await World.settle(tester);
     await World.leaveTheStart(tester);

@@ -531,8 +531,9 @@ The wizard asks one question per page, and a page opens only once the one before
 
 - Work is started in the `Wizard`: *Repositories*, *The task*, *More options*, then *Check and start*, its review
   (`ReviewedStep`), where *Start it* stands. *The task* also leads to the review at once.
-  It opens on the task where the repository is known or the only one offered. Continued work has no first step while
-  the machine still has its repository, and the review says *Continue it*.
+  Every new start opens on the first step, with what is known chosen there already, such as a project's only repository.
+  Work continued or started again and a kept job open on the task where their repository is known. Continued work has no
+  first step while the machine still has its repository, and the review says *Continue it*.
 - **A step is gone to by its mark in the head**: back always, forward only where every answer before it holds, asked as
   *Next* asks it, its outside check included. The review has no *Change* of its own and names several repositories by
   their number alone, so that it stays whole on the screen; other wizards keep their *Change*.
@@ -575,9 +576,8 @@ The wizard asks one question per page, and a page opens only once the one before
   an answer still out for the choices before is never taken.
 - A start in one repository on this computer, or in a WSL distribution on it, shows the subtrees of its checkout under
   it (`CheckoutSubtrees`), a row for each directory, and a row that holds the start says why. They are read by the
-  checkout's path as soon as it is chosen, before the machine has anything of it. A start that came from a
-  checkout here opens on the task and goes back to the first step once the checkout turns out to hold subtrees, so that
-  they are seen; without any, nothing of them is said.
+  checkout's path as soon as it is chosen, before the machine has anything of it. Without any, nothing
+  of them is said.
 - An address the checkout suggests is named in its row and waits for *Confirm*; the row has a field only where no address
   is known or another is given. It is sent without a credential, but with the user an ssh address needs. Nothing is kept
   without the press, and one typed over the suggestion is kept without the suggestion's branch. `whyNotAnAddress` refuses a password, a query and a fragment before anything is sent.

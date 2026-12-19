@@ -15,6 +15,7 @@ void main() {
     await World.startApp(tester);
     World.machines.fleet.selectProject('checkout');
     await iStartWorkInThisProject(tester);
+    await World.toStartStep(tester, StartPage.task);
     final field = find.byKey(const Key('start-agent'));
 
     Future<void> dismissList() async {

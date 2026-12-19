@@ -215,7 +215,10 @@ class Templates extends ChangeNotifier {
   }
 
   Future<void> _write() async {
-    await _settings.rememberTemplates(<Map<String, Object?>>[for (final each in _all) each.stored]);
-    notifyListeners();
+    try {
+      await _settings.rememberTemplates(<Map<String, Object?>>[for (final each in _all) each.stored]);
+    } finally {
+      notifyListeners();
+    }
   }
 }

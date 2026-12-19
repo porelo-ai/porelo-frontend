@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
+import 'package:porelo_frontend/src/app/templates.dart';
 import 'package:porelo_frontend/src/ui/command_menu.dart';
 import 'package:porelo_frontend/src/ui/start_work_view.dart';
 
@@ -45,16 +46,35 @@ void main() {
     expect(World.elsewhere.starts, isEmpty);
   });
 
+  // Harm: a person sees what work is started in only after going back, or a kept job asks what it already holds.
+  testWidgets('a new start opens on the first step, a kept job on the task', (tester) async {
+    await _project(tester);
+    await theProjectHasTheRepositories(tester, 'checkout', 'checkout');
+    await World.tapInView(tester, 'project-menu');
+    await World.tapInView(tester, 'work.start');
+    expect(World.startStepShown(tester), 'Repositories');
+    expect(World.ofTheProjectChosen(tester, 'checkout'), isTrue, reason: 'the only one is chosen already');
+    await World.leaveTheStart(tester);
+    const job = Template(
+      name: 'nightly',
+      project: 'checkout',
+      agent: 'an-agent',
+      mode: Mode.unattended,
+      prompt: 'Run the nightly tests',
+      repository: 'checkout',
+    );
+    await World.templates.keep(job);
+    World.shell.show('template.start/checkout/nightly', section: Section.project);
+    await World.settle(tester);
+    await World.tapInView(tester, 'highlighted');
+    expect(World.startStepShown(tester), 'The task');
+  });
+
   // Harm: work starts in a different repository than the row that opened the form.
   testWidgets('a row start keeps its repository until another is chosen', (tester) async {
     await _project(tester);
     await World.fromARepositorysMenu(tester, 'payments-api', 'start-in');
-    expect(
-      find.byKey(const Key('start-name')),
-      findsOneWidget,
-      reason: 'its repository is known: the task comes first',
-    );
-    await World.toStartStep(tester, StartPage.repository);
+    expect(World.startStepShown(tester), 'Repositories', reason: 'every new start opens there');
     expect(World.ofTheProjectChosen(tester, 'payments-api'), isTrue);
     expect(World.ofTheProjectChosen(tester, 'billing-api'), isFalse);
     await _start(tester);

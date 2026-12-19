@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:porelo_frontend/client.dart';
@@ -398,7 +399,7 @@ class StartForm {
     return StartFormHandlers(
       inDefault: _inDefault(place, machine),
       onStart: () => begin(machine),
-      onKeep: _keepAsTemplate,
+      onKeep: () => unawaited(_keepAsTemplate(machine)),
       onStoreTheCredential: onTheMachineAsWritten(machine, 'porelo') == null
           ? null
           : () => _storeTheCredentialToStart(machine),
@@ -479,11 +480,16 @@ class StartForm {
     );
   }
 
-  /// Keeps what is on screen as a recurring job.
-  void _keepAsTemplate() {
+  /// Keeps what is on screen as a recurring job, and says on [machine] where it could not be saved.
+  Future<void> _keepAsTemplate(Machine machine) async {
     final job = starting.asTemplate;
     if (job == null) return;
-    unawaited(templates.keep(job));
+    try {
+      await templates.keep(job);
+    } on Exception catch (error) {
+      final why = error is FileSystemException ? [error.message, ?error.osError?.message].join(' ') : '$error';
+      say('The job ${job.name} could not be saved and is gone once this window closes: $why', on: machine);
+    }
   }
 
   /// Reports what the project file opens, creating nothing.

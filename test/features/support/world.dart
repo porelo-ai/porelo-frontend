@@ -1621,6 +1621,9 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
   /// How often whether work can start was asked.
   int canStartAsked = 0;
 
+  /// Runs while the machine is asked whether work can start, before it answers.
+  Future<void> Function()? whileAskedToStart;
+
   /// What the machine says when it fails to answer whether work can start; null while it answers.
   String? canStartFails;
 
@@ -1925,6 +1928,7 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
     bool inANewCheckout = false,
   }) async {
     canStartAsked++;
+    await whileAskedToStart?.call();
     askedAboutCredentials.add(credentials ?? const <String, String>{});
     final failing = canStartFails;
     if (failing != null) throw VarlinkException('org.fuin.porelo.Tasks1.Failed', <String, dynamic>{'message': failing});
@@ -4248,6 +4252,9 @@ class World {
   /// makes "still dark after a restart" a real check rather than a re-read of a field.
   static late MemorySettingsStore store;
 
+  /// What the settings file answers a write with, or null where it takes one.
+  static String? settingsRefuse;
+
   /// The interface's own preferences.
   static late Settings settings;
 
@@ -4725,7 +4732,8 @@ class World {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    store = MemorySettingsStore();
+    store = _SettingsHere();
+    settingsRefuse = null;
     settings = Settings(store);
     // As the application does before anything reads it: marks are written only once the settings were read.
     await settings.load();
@@ -6177,5 +6185,19 @@ class _ForgetsRecorded extends FakeBlock {
   Future<String?> forgetProject(String machine, String project) {
     World.planningForgot.add(project);
     return super.forgetProject(machine, project);
+  }
+}
+
+/// The settings as the file keeps them: a write that fails is silent, unless it is asked to be sure.
+class _SettingsHere extends MemorySettingsStore implements SurelyWritten {
+  @override
+  Future<void> write(Map<String, Object?> values) async {
+    if (World.settingsRefuse == null) await super.write(values);
+  }
+
+  @override
+  Future<void> writeSurely(Map<String, Object?> values) async {
+    if (World.settingsRefuse case final refusal?) throw FileSystemException(refusal);
+    await super.write(values);
   }
 }

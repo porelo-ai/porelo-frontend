@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
+import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/ui/shell/start_form_view.dart';
 
 import '../features/step/i_select_the_project.dart';
+import '../features/step/i_start_work_in_default_on.dart';
 import '../features/step/i_start_work_in_this_project.dart';
 import '../features/step/the_machine_has_the_project_default.dart';
 import '../features/step/the_project_has_the_repositories.dart';
@@ -85,5 +87,53 @@ void main() {
     await World.pressStart(tester);
     expect(World.backend.starts, hasLength(1));
     expect([for (final each in World.templates.all) each.name], <String>['nightly']);
+  });
+
+  Future<void> toTheReviewWithAJob(WidgetTester tester) async {
+    await World.openMoreOptions(tester);
+    await World.tapInView(tester, 'template-wanted');
+    await tester.enterText(find.byKey(const Key('template-name')), 'nightly');
+    await World.settle(tester);
+    await World.toStartStep(tester, StartPage.review);
+  }
+
+  // Harm: a person who started nothing keeps a job and a repository in Default they know nothing of.
+  testWidgets('a start that is not sent keeps neither the job nor the repository', (tester) async {
+    await World.startBackend(World.work);
+    await theMachineHasTheProjectDefault(tester);
+    await World.startApp(tester);
+    World.elsewhere.theProjectsItHas = List.of(World.backend.theProjectsItHas);
+    const elsewhere = Machine(name: 'elsewhere', socketPath: '/unused');
+    await World.machines.add(elsewhere);
+    World.shell.goTo(Section.work);
+    await World.settle(tester);
+    await tester.tap(find.byKey(const Key('new-work')));
+    await World.settle(tester);
+    await World.chooseWhereItRuns(tester, machine: 'elsewhere', project: defaultProject);
+    await iStartWorkInDefaultOn(tester, 'git@example.org:acme/tools.git');
+    expect(World.elsewhere.inDefault, hasLength(1));
+    await toTheReviewWithAJob(tester);
+    World.elsewhere.whileAskedToStart = () => World.machines.forget(elsewhere);
+    await tester.tap(find.byKey(const Key('start-go')));
+    await World.settle(tester);
+    expect(World.elsewhere.starts, isEmpty);
+    await World.leaveTheStart(tester);
+    expect(World.templates.all, isEmpty);
+    expect(World.elsewhere.inDefault, isEmpty);
+  });
+
+  // Harm: the person counts on a job that is gone once the window closes.
+  testWidgets('a job that could not be saved is said, and the start goes on', (tester) async {
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    await theProjectHasTheRepositories(tester, 'checkout', 'checkout, payments-api');
+    await iSelectTheProject(tester, 'checkout');
+    await iStartWorkInThisProject(tester);
+    await toTheReviewWithAJob(tester);
+    World.settingsRefuse = 'No space left on device';
+    await tester.tap(find.byKey(const Key('start-go')));
+    await World.settle(tester);
+    expect(World.backend.starts, hasLength(1));
+    expect(find.textContaining('No space left on device'), findsWidgets);
   });
 }

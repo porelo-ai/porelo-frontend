@@ -36,10 +36,10 @@ class ForgeSettings {
     ];
   }
 
-  /// Remembers the recurring jobs.
+  /// Remembers the recurring jobs, or throws where they did not reach the disk.
   Future<void> rememberTemplates(List<Map<String, Object?>> templates) async {
     _templates = templates;
-    await _link.write();
+    await _link.write(surely: true);
   }
 
   List<Map<String, Object?>> _templates = const <Map<String, Object?>>[];

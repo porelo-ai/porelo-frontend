@@ -10,6 +10,7 @@ import './step/i_go_to_the_work.dart';
 import './step/i_select_the_project.dart';
 import './step/reading_the_agents_is_slow.dart';
 import './step/i_start_work_in_this_project.dart';
+import './step/i_press.dart';
 import './step/it_says.dart';
 import './step/it_shows_that_it_is_reading.dart';
 import './step/the_machine_has_answered.dart';
@@ -20,7 +21,6 @@ import './step/starting_is_not_offered_yet.dart';
 import './step/starting_is_offered.dart';
 import './step/the_project_has_the_repositories.dart';
 import './step/i_choose_the_repository.dart';
-import './step/i_press.dart';
 import './step/i_call_it.dart';
 import './step/i_choose_the_agent.dart';
 import './step/the_name_offered_is.dart';
@@ -167,6 +167,7 @@ void main() {
       await bddSetUp(tester);
       await readingTheAgentsIsSlow(tester);
       await iStartWorkInThisProject(tester);
+      await iPress(tester, 'Next: the task');
       await itSays(tester, 'Asking the machine what it has');
       await itShowsThatItIsReading(tester, 'Asking the machine what it has');
       await theMachineHasAnswered(tester);
@@ -179,6 +180,8 @@ void main() {
       await bddSetUp(tester);
       await readingTheAgentsIsSlow(tester);
       await iStartWorkInThisProject(tester);
+      await theStartIsOnStep(tester, 'Repositories');
+      await iPress(tester, 'Next: the task');
       await theStartIsOnStep(tester, 'The task');
       await itSays(tester, 'Asking the machine what it has');
       await startingIsNotOfferedYet(tester);
@@ -439,6 +442,7 @@ void main() {
       await bddSetUp(tester);
       await oneAgentOnTheMachineCannotBeRead(tester);
       await iStartWorkInThisProject(tester);
+      await iPress(tester, 'Next: the task');
       await itSays(tester, 'could not be read');
     });
     testWidgets('''a prompt typed and then set aside is not sent with a mode that has no use for it''', (tester) async {

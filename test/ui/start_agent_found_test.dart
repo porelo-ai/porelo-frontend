@@ -39,6 +39,7 @@ Future<StartWork> _open(
     ),
   );
   await tester.pumpAndSettle();
+  await World.toStartStep(tester, StartPage.task);
   return starting;
 }
 

@@ -474,9 +474,9 @@ class Settings extends ChangeNotifier {
   /// Whether the store itself holds [machine] as it is: a file store says nothing of a write that failed.
   Future<bool> holdsMachine(Machine machine) => _machines.holdsMachine(machine);
 
-  Future<void> _write() {
+  Future<void> _write({bool surely = false}) {
     final known = _known;
-    return _queued(() => _writeKnown(known));
+    return _queued(() => _writeKnown(known, surely: surely));
   }
 
   /// Runs [write] once every write asked for before has ended.

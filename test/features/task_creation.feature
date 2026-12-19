@@ -13,6 +13,7 @@ Feature: Starting work with an agent, a mode and a credential
     Scenario: the start dialog opens at once, and says it is still asking the machine
         Given reading the agents is slow
         When I start work in this project
+        And I press {'Next: the task'}
         Then it says {'Asking the machine what it has'}
         And it shows that it is reading {'Asking the machine what it has'}
         When the machine has answered
@@ -22,6 +23,8 @@ Feature: Starting work with an agent, a mode and a credential
     Scenario: the task can be read while the machine is still asked, and nothing starts before it answers
         Given reading the agents is slow
         When I start work in this project
+        Then the start is on step {'Repositories'}
+        When I press {'Next: the task'}
         Then the start is on step {'The task'}
         And it says {'Asking the machine what it has'}
         And starting is not offered yet
@@ -257,6 +260,7 @@ Feature: Starting work with an agent, a mode and a credential
     Scenario: an agent that could not be read is named rather than left out
         Given one agent on the machine cannot be read
         When I start work in this project
+        And I press {'Next: the task'}
         Then it says {'could not be read'}
 
     Scenario: a prompt typed and then set aside is not sent with a mode that has no use for it

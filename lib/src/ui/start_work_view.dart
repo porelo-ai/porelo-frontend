@@ -214,15 +214,6 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
         subtrees.rows.every((each) => !each.holds && seen.contains(each.directory));
   }
 
-  /// Set once to the first step, where a start from a checkout here turns out to hold subtrees.
-  final _toTheSubtrees = ValueNotifier<int?>(null);
-
-  void _showTheSubtrees() {
-    if (widget.starting.checkout != null && _opensOn != 0 && (_subtrees?.rows.isNotEmpty ?? false)) {
-      _toTheSubtrees.value = 0;
-    }
-  }
-
   bool get _fromACheckoutInDefault => !widget.starting.inANewCheckout && _inDefault?.place == DefaultPlace.checkout;
 
   /// Whether several repositories can be put together: never for work that has its checkout already.
@@ -241,7 +232,8 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     return starting.needsARepository && (_goesOnIn == null || starting.repository != _goesOnIn);
   }
 
-  /// The step the dialog opens on: the task, where the repository is known or is the only one offered.
+  /// The step the dialog opens on: the first for every new start, the task for work continued or started again and for a
+  /// kept job, where their repository is known.
   late final int _opensOn;
 
   @override
@@ -249,20 +241,16 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     super.initState();
     final starting = widget.starting;
     _goesOnIn = starting.continuing == null ? null : starting.repository;
-    _opensOn =
+    final goesOnWithAnEarlierOne = starting.continuing != null || starting.restarting != null || starting.from != null;
+    final asksAnew =
         starting.project == null ||
-            (widget.place?.chosenHere ?? false) ||
-            starting.namesFirst ||
-            starting.inANewCheckout ||
-            starting.goneCheckout != null ||
-            starting.refusedOnStarting != null
-        ? 0
-        : starting.repositoryProblem == null || starting.offeredRepositories.length == 1
-        ? 1
-        : 0;
-    _changes
-      ..addListener(_showTheSubtrees)
-      ..addListener(_nameInDefault);
+        (widget.place?.chosenHere ?? false) ||
+        starting.inANewCheckout ||
+        starting.goneCheckout != null ||
+        starting.refusedOnStarting != null;
+    final repositoryKnown = starting.repositoryProblem == null || starting.offeredRepositories.length == 1;
+    _opensOn = !_choosesARepository || goesOnWithAnEarlierOne && !asksAnew && repositoryKnown ? 1 : 0;
+    _changes.addListener(_nameInDefault);
     _nameInDefault();
   }
 
@@ -305,14 +293,11 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     _minutes.dispose();
     _name.dispose();
     _model.dispose();
-    _changes
-      ..removeListener(_showTheSubtrees)
-      ..removeListener(_nameInDefault);
+    _changes.removeListener(_nameInDefault);
     if (_default case final named?) {
       unawaited(named.leave());
       named.dispose();
     }
-    _toTheSubtrees.dispose();
     _ofTheProject?.dispose();
     _subtrees?.dispose();
     _sources?.dispose();
@@ -337,9 +322,10 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     final starting = widget.starting;
     await starting.confirm();
     if (!mounted || !starting.ready || _firstStepProblem != null || _jobProblem != null) return false;
-    if (_keepsAJob && !_jobKept) _keep();
     if (!widget.onStart()) throw const StartHeld('nothing was sent, as this machine is not watched from here now.');
+    // Only now that it was sent: whoever leaves without a start leaves no job and no repository behind.
     _default?.keep();
+    if (_keepsAJob && !_jobKept) widget.onKeep();
     return true;
   }
 
@@ -358,7 +344,6 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
           _ => 'Start work in ${starting.startsIn ?? ''}',
         },
         firstStep: _opensOn,
-        goBackTo: _toTheSubtrees,
         given: () => starting.givenByThePerson || (widget.place?.chosenHere ?? false),
         marksSteps: true,
         leaveWords: 'Cancel',
@@ -884,13 +869,6 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
         ],
       ],
     );
-  }
-
-  /// A job kept names its repository, so that stays in Default though nothing starts now.
-  void _keep() {
-    widget.onKeep();
-    _default?.keep();
-    setState(() => _jobKept = true);
   }
 
   /// Whether the person asked to keep these choices as a job, and whether that is done.
