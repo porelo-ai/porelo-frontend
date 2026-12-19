@@ -44,7 +44,7 @@ void main() {
     await iGoBackToTheRepositories(tester);
     expect(World.starting.openedOn, same(World.machines.watching(ubuntu)!.backend));
     expect(World.starting.repository, 'shop');
-    expect(find.text('Which repository'), findsWidgets);
+    expect(World.ofTheProjectChosen(tester, 'shop'), isTrue);
     expect(find.byKey(const ValueKey<String>('subtree vendor/lib')), findsOneWidget);
   });
 }

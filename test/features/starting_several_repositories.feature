@@ -19,7 +19,6 @@ Feature: Starting work on several repositories in a new checkout
         And it says {'4 repositories'}
         When I look for {'4J'} in my forges
         Then my forges list {'fuinorg/utils4j, fuinorg/objects4j'}
-        And it says {'2 of 4 repositories'}
         When I put {'fuinorg/utils4j'} into the new checkout
         And I put {'fuinorg/objects4j'} into the new checkout
         Then the new checkout is called {'utils4j-objects4j'}
@@ -27,8 +26,6 @@ Feature: Starting work on several repositories in a new checkout
         Then it says {'1 of 3 branches'}
         When I take the branch {'maintenance/2.x'}
         And I go on to the review
-        Then it says {'https://github.com/fuinorg/objects4j.git, maintenance/2.x, in objects4j/'}
-        And it says {'https://github.com/fuinorg/utils4j.git, the default branch (main), in utils4j/'}
         When I start it
         Then the launch was in {'default'} with the checkout {'utils4j-objects4j'} of {'fuinorg/utils4j, fuinorg/objects4j@maintenance/2.x'}
 
@@ -46,7 +43,7 @@ Feature: Starting work on several repositories in a new checkout
         When I start work in this project
         And I go back to the repositories
         And I let the repositories come from {'From my forges'}
-        Then it says {'2 of 4 repositories, the rest not read yet'}
+        Then it says {'4 repositories, the rest not read yet'}
         When I press {'Show more'}
         Then my forges list {'fuinorg/utils4j, fuinorg/objects4j, fuinorg/ddd-4-java, acme/shop'}
         And it does not say {'the rest not read yet'}
@@ -70,12 +67,6 @@ Feature: Starting work on several repositories in a new checkout
         And I put the project repository {'billing'} into the new checkout
         And I start it
         Then the launch was in {'checkout'} with the checkout {'payments-api-billing'} of {'payments-api, billing'}
-
-    Scenario: a project with one repository does not offer to put its own together
-        When I start work in this project
-        And I go back to the repositories
-        Then it says {'From my forges'}
-        And it does not say {'The project’s'}
 
     # Harm: the work is done and then cannot be handed back.
     Scenario: a repository that cannot take the work holds the start and says so on its row
@@ -120,7 +111,7 @@ Feature: Starting work on several repositories in a new checkout
     Scenario: several repositories of my forges are reached from the Default project's own start
         When I select the project {'default'}
         And I start work in this project
-        And I press {'Several from my forges'}
+        And I let the repositories come from {'From my forges'}
         Then my forges list {'fuinorg/utils4j, fuinorg/objects4j, fuinorg/ddd-4-java, acme/shop'}
         When I put {'acme/shop'} into the new checkout
         And I start it

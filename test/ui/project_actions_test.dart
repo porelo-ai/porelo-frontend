@@ -46,7 +46,7 @@ void main() {
   });
 
   // Harm: work starts in a different repository than the row that opened the form.
-  testWidgets('a row start keeps its repository until Change chooses another', (tester) async {
+  testWidgets('a row start keeps its repository until another is chosen', (tester) async {
     await _project(tester);
     await World.fromARepositorysMenu(tester, 'payments-api', 'start-in');
     expect(
@@ -55,9 +55,8 @@ void main() {
       reason: 'its repository is known: the task comes first',
     );
     await World.toStartStep(tester, StartPage.repository);
-    expect(find.byKey(const Key('start-repository')), findsNothing);
-    expect(find.byKey(const Key('start-repository-change')), findsOneWidget);
-    expect(find.text('payments-api'), findsWidgets);
+    expect(World.ofTheProjectChosen(tester, 'payments-api'), isTrue);
+    expect(World.ofTheProjectChosen(tester, 'billing-api'), isFalse);
     await _start(tester);
     expect(World.backend.starts.single.repository, 'payments-api');
 
@@ -65,8 +64,8 @@ void main() {
     await World.settle(tester);
     await World.fromARepositorysMenu(tester, 'payments-api', 'start-in');
     await World.toStartStep(tester, StartPage.repository);
-    await World.tapInView(tester, 'start-repository-change');
-    await World.choose(tester, 'start-repository', 'start-repository-billing-api');
+    await World.tapInView(tester, 'start-project-repository payments-api');
+    await World.tapInView(tester, 'start-project-repository billing-api');
     await _start(tester);
     expect(World.backend.starts.map((each) => each.repository), <String>['payments-api', 'billing-api']);
   });
@@ -76,7 +75,7 @@ void main() {
     await _project(tester);
     await World.tapInView(tester, 'repository-billing-api');
     await World.toStartStep(tester, StartPage.repository);
-    expect(find.byKey(const Key('start-repository-change')), findsOneWidget);
+    expect(World.ofTheProjectChosen(tester, 'billing-api'), isTrue);
     await _start(tester);
     expect(World.backend.starts.single.repository, 'billing-api');
 
@@ -94,11 +93,10 @@ void main() {
     await World.leaveTheStart(tester);
     await World.tapInView(tester, 'project-menu');
     await World.tapInView(tester, 'work.start');
-    expect(find.byKey(const Key('start-repository')), findsOneWidget);
-    expect(find.byKey(const Key('start-repository-change')), findsNothing);
+    expect(World.ofTheProjectChosen(tester, 'billing-api'), isFalse);
     final next = find.byKey(const Key('wizard-next'));
     expect(tester.widget<ButtonStyleButton>(next).onPressed, isNull, reason: 'none is chosen yet');
-    await World.choose(tester, 'start-repository', 'start-repository-payments-api');
+    await World.tapInView(tester, 'start-project-repository payments-api');
     await _start(tester);
     expect(World.backend.starts.single.repository, 'payments-api');
   });

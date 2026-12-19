@@ -139,17 +139,9 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   Future<void> chooseWay(StartWay chosen) async {
     // Work continued or restarted stays in the checkout it has.
     if (chosen == way || continuing != null || restarting != null) return;
-    givenByThePerson = true;
-    _forgetTheWay();
-    way = chosen;
-    // Another way is no longer the job it was opened from.
-    from = null;
-    repository = null;
-    openedForRepository = null;
-    checkout = null;
-    _theRepositoriesChanged();
+    _goAnotherWay(chosen);
     if (chosen == StartWay.oneRepository) {
-      if (offeredRepositories.length == 1) return _takeRepository(offeredRepositories.single);
+      if (!namesFirst && offeredRepositories.length == 1) return _takeRepository(offeredRepositories.single);
       final machine = _machine;
       if (machine != null && repositoryProblem == null) {
         unawaited(_askTheModels(machine));
@@ -158,6 +150,55 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       return;
     }
     await _askAboutTheWay();
+  }
+
+  void _goAnotherWay(StartWay chosen, {List<ChosenSource> of = const <ChosenSource>[]}) {
+    givenByThePerson = true;
+    _forgetTheWay();
+    way = chosen;
+    sources = List<ChosenSource>.unmodifiable(of);
+    // Another way is no longer the job it was opened from.
+    from = null;
+    repository = null;
+    openedForRepository = null;
+    checkout = null;
+    _theRepositoriesChanged();
+  }
+
+  /// The project's repositories chosen, however many: one alone is worked on in the machine's copy of it, several in a
+  /// new checkout.
+  List<String> get chosenOfTheProject => way == StartWay.theProjects
+      ? <String>[for (final each in sources) each.address]
+      : <String>[if (way == StartWay.oneRepository) ?repository];
+
+  /// Chooses the project's repository called [name], or takes it back where it is not [wanted].
+  void chooseOfTheProject(String name, {required bool wanted}) {
+    final chosen = chosenOfTheProject;
+    if (continuing != null || restarting != null || wanted == chosen.contains(name)) return;
+    final together = way == StartWay.theProjects;
+    final left = wanted ? chosen.length + 1 : chosen.length - 1;
+    if (together && left > 1) return wanted ? putIn(ChosenSource(name)) : takeOut(name);
+    if (left > 1) {
+      _goAnotherWay(
+        StartWay.theProjects,
+        of: <ChosenSource>[
+          for (final each in <String>[...chosen, name]) ChosenSource(each),
+        ],
+      );
+      unawaited(_askAboutTheWay());
+      return;
+    }
+    _goAnotherWay(StartWay.oneRepository);
+    final one = wanted ? name : chosen.where((each) => each != name).firstOrNull;
+    if (one != null) _takeRepository(one);
+  }
+
+  /// Starts in [repository] of the project from [here], a checkout of it on this computer.
+  void startFrom(CheckoutHere here, String repository) {
+    if (inANewCheckout) _goAnotherWay(StartWay.oneRepository);
+    givenByThePerson = true;
+    checkout = here;
+    _takeRepository(repository);
   }
 
   Future<void> _askAboutTheWay() async {
@@ -306,6 +347,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// Opens it again on [choices], which [refusal] refused once the form had closed, asking [backend] everything anew.
   Future<void> openAgain(FleetBackend backend, Project project, StartChoices choices, Object refusal) async {
     this.project = project;
+    namesFirst = false;
     openedForRepository = null;
     _forgetTheWay();
     _offerEvery();
@@ -493,7 +535,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     notifyListeners();
     // One left to work in has nothing to choose, as on opening.
     final offered = offeredRepositories;
-    if (repository == null && offered.length == 1) _takeRepository(offered.single);
+    if (!namesFirst && repository == null && offered.length == 1) _takeRepository(offered.single);
   }
 
   /// Forgets what a machine said it has, for a start opened afresh.
@@ -1012,7 +1054,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     switch (await _askWhetherItCanStart(on)) {
       case _Asked.answered:
         if (ready && _costShown != null && _costShown != costBefore) {
-          throw StartHeld('${readiness!.whatToDo} $whatItWouldCost Press again to start it all the same.');
+          throw StartHeld('${readiness!.whatToDo} Press again to start it all the same.');
         }
       case _Asked.notServed:
         // A machine older than the question is started on as before, but for what it would have to check first.
@@ -1189,6 +1231,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// to do this time.
   Future<void> openFrom(FleetBackend backend, Project project, Template template) async {
     this.project = project;
+    namesFirst = false;
     openedForRepository = null;
     checkout = null;
     _forgetTheWay();
@@ -1221,8 +1264,17 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   }
 
   /// Opens it on a project, and reads what agents the machine has.
-  Future<void> open(FleetBackend backend, Project project, {String? repository, CheckoutHere? checkout}) async {
+  ///
+  /// With [namesFirst] the repository is named on the first step, and none is taken before.
+  Future<void> open(
+    FleetBackend backend,
+    Project project, {
+    String? repository,
+    CheckoutHere? checkout,
+    bool namesFirst = false,
+  }) async {
     this.project = project;
+    this.namesFirst = namesFirst;
     _forgetTheWay();
     _offerEvery();
     openedForRepository = _carried(repository);
@@ -1249,7 +1301,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     await _reading(backend);
     // A project with one repository to work in has nothing to choose: asked anyway, right after
     // the person chose it in the dialog before, it read as asked twice.
-    if (this.project == project && offeredRepositories.length == 1 && this.repository == null) {
+    if (!this.namesFirst && this.project == project && offeredRepositories.length == 1 && this.repository == null) {
       _takeRepository(offeredRepositories.single);
     }
   }
@@ -1281,6 +1333,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     bool restarting = false,
   }) async {
     this.project = project;
+    namesFirst = false;
     openedForRepository = null;
     checkout = null;
     _forgetTheWay();
@@ -1306,8 +1359,90 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     await _reading(backend);
   }
 
+  /// Whether the repository is named on the form's first step, so none is taken before: a start in Default, whose only
+  /// repository may be another than the person wants.
+  bool namesFirst = false;
+
+  /// Starts in Default, as [project] lists it now, on [repository], asked from [checkout] where there is one.
+  void takeInDefault(Project project, String repository, {CheckoutHere? checkout}) {
+    this.project = project;
+    this.checkout = checkout;
+    _takeRepository(repository);
+  }
+
+  /// Leaves the start without a repository until one is named again.
+  void dropTheRepository() {
+    repository = null;
+    checkout = null;
+    _theRepositoriesChanged();
+  }
+
+  /// Whether the form is on screen, with nothing chosen yet too.
+  bool beingChosen = false;
+
+  /// Whether a machine was left, so what the person gave is theirs and goes to the next one.
+  bool _leftAMachine = false;
+
+  /// Leaves the machine it was opened on, with its project and all that hangs on them; what the person gave stays.
+  void leaveTheMachine() {
+    // Only a form opened before has anything of the person's: what an earlier one held is not this one's.
+    if (openedOn == null) return;
+    _leftAMachine = true;
+    _forgetReadiness();
+    givenByThePerson = true;
+    _machine = null;
+    project = null;
+    namesFirst = false;
+    repository = null;
+    openedForRepository = null;
+    checkout = null;
+    from = null;
+    problem = null;
+    _forgetTheWay();
+    _offerEvery();
+    notifyListeners();
+  }
+
+  /// Opens it on [project] of [backend], or goes on there with what the person gave on the machine before.
+  Future<void> openOrGoOn(FleetBackend backend, Project project, {CheckoutHere? checkout}) async {
+    final inDefault = project.name == defaultProject;
+    if (!_leftAMachine) return open(backend, project, checkout: checkout, namesFirst: inDefault);
+    final minutes = minutesText;
+    moveTo(project, checkout: checkout);
+    final reading = _reading(backend);
+    minutesText = minutes;
+    notifyListeners();
+    await reading;
+    if (!inDefault && this.project == project && offeredRepositories.length == 1 && repository == null) {
+      _takeRepository(offeredRepositories.single);
+    }
+  }
+
+  /// Moves the start to [project]: the repositories are chosen anew, and what does not hang on them stays.
+  void moveTo(Project project, {CheckoutHere? checkout}) {
+    givenByThePerson = true;
+    this.project = project;
+    namesFirst = project.name == defaultProject;
+    openedForRepository = null;
+    repository = null;
+    from = null;
+    this.checkout = checkout;
+    _forgetTheWay();
+    _offerEvery();
+    // What the project gives its work anyway cannot be pointed elsewhere.
+    credentials = <String, String>{
+      for (final given in credentials.entries)
+        if (!project.credentials.containsKey(given.key)) given.key: given.value,
+    };
+    _theRepositoriesChanged();
+    if (!namesFirst && offeredRepositories.length == 1) _takeRepository(offeredRepositories.single);
+  }
+
   /// Closes it.
   void close() {
+    namesFirst = false;
+    beingChosen = false;
+    _leftAMachine = false;
     // Whatever is still out for this form lands nowhere, and nothing more is asked of its machine.
     _forgetReadiness();
     _machine = null;

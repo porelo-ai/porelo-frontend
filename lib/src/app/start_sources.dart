@@ -51,6 +51,9 @@ class SearchedRows<A, T> extends ChangeNotifier with QuietAfterDispose {
   /// Why the last question brought nothing, in words; null where it did. The rows read before stay.
   String? problem;
 
+  /// The reason alone in [problem], without a full stop; null where there is none.
+  String? why;
+
   String? _reading;
   String? _pages;
   int? _next;
@@ -128,17 +131,20 @@ class SearchedRows<A, T> extends ChangeNotifier with QuietAfterDispose {
   Future<void> _asked(Future<void> Function() question) async {
     asking = true;
     problem = null;
+    why = null;
     notifyListeners();
     try {
       await question();
     } on FeatureNotSupported {
+      why = 'this machine runs a Porelo that does not serve this list yet';
       problem = 'This machine runs a Porelo that does not serve this list yet. Update Porelo there.';
     } on Object catch (error) {
-      problem =
-          'The list could not be read: ${saidShown(switch (error) {
-            VarlinkException(:final parameters) when parameters['message'] is String => parameters['message'] as String,
-            _ => '$error',
-          })}';
+      final said = saidShown(switch (error) {
+        VarlinkException(:final parameters) when parameters['message'] is String => parameters['message'] as String,
+        _ => '$error',
+      });
+      problem = 'The list could not be read: $said';
+      why = said.replaceFirst(RegExp(r'\.$'), '');
     } finally {
       asking = false;
       notifyListeners();
@@ -177,17 +183,27 @@ class StartSources {
   /// The default branch of the repository at [address], read as [of]; null while nobody said it.
   String? defaultBranchOf(String address, BranchesOf of) => _branches[of]?.answer?.defaultBranch ?? defaults[address];
 
-  /// The machine's place for checkouts; null where it names none or could not be asked.
-  Future<String?> placeForCheckouts() async {
+  /// The machine's place for checkouts; null until it was read, and where it names none or could not be asked.
+  final ValueNotifier<String?> place = ValueNotifier<String?>(null);
+  bool _placeAsked = false;
+  bool _gone = false;
+
+  /// Reads [place], once.
+  Future<void> readThePlace() async {
+    if (_placeAsked) return;
+    _placeAsked = true;
     try {
-      return (await _machine.accountSettings()).checkouts;
+      final said = (await _machine.accountSettings()).checkouts;
+      if (!_gone) place.value = said;
     } on Exception {
-      return null;
+      // Where it makes them is the machine's own then, and is said as that.
     }
   }
 
   /// Lets go of every list: what is still out lands nowhere.
   void dispose() {
+    _gone = true;
+    place.dispose();
     reached.dispose();
     for (final each in _branches.values) {
       each.dispose();

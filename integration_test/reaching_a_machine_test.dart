@@ -76,9 +76,9 @@ import './step/what_needs_a_person_says_its_provider_refused_it.dart';
 import './step/its_log_shows_what_its_agent_wrote.dart';
 import './step/the_work_its_provider_refused_is_removed_again_with_the_key.dart';
 import './step/the_test_machine_has_a_repository_to_work_on.dart';
-import './step/i_start_work_on_the_repository_in_default_from_the_interface_and_put_the_start_away.dart';
+import './step/i_start_work_on_the_repository_in_default_from_the_interface.dart';
 import './step/the_machine_lists_in_default.dart';
-import './step/i_take_out_of_default_from_the_interface.dart';
+import './step/i_put_away_the_start_of_the_repository.dart';
 import './step/the_machine_lists_nothing_called_in_default.dart';
 import './step/the_repository_is_removed_again_from_the_test_machine.dart';
 
@@ -307,15 +307,15 @@ void main() {
       await itsLogShowsWhatItsAgentWrote(tester);
       await theWorkItsProviderRefusedIsRemovedAgainWithTheKey(tester, 'provider-a');
     });
-    testWidgets('''a repository goes into default as work starts on it from the interface, and is taken out again''', (
+    testWidgets('''a repository goes into default as a start goes on, and out again as the start is put away''', (
       tester,
     ) async {
       await bddSetUp(tester);
       await theTestMachineIsBeingWatched(tester);
       await theTestMachineHasARepositoryToWorkOn(tester, 'e2e-default');
-      await iStartWorkOnTheRepositoryInDefaultFromTheInterfaceAndPutTheStartAway(tester, 'e2e-default');
+      await iStartWorkOnTheRepositoryInDefaultFromTheInterface(tester, 'e2e-default');
       await theMachineListsInDefault(tester, 'e2e-default');
-      await iTakeOutOfDefaultFromTheInterface(tester, 'e2e-default');
+      await iPutAwayTheStartOfTheRepository(tester, 'e2e-default');
       await theMachineListsNothingCalledInDefault(tester, 'e2e-default');
       await theRepositoryIsRemovedAgainFromTheTestMachine(tester, 'e2e-default');
     });

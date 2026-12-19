@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
-import 'package:porelo_frontend/src/ui/default_view.dart';
+import 'package:porelo_frontend/src/ui/shell/start_form_view.dart';
 
 import '../features/support/world.dart';
 
@@ -21,11 +21,7 @@ void main() {
     await World.settle(tester);
     await tester.tap(find.byKey(const Key('new-work')));
     await World.settle(tester);
-    final inDefault = find.byKey(const ValueKey<String>('new-work-in default'));
-    if (inDefault.evaluate().isNotEmpty) {
-      await tester.tap(inDefault);
-      await World.settle(tester);
-    }
+    await World.chooseWhereItRuns(tester, project: defaultProject);
     await tester.tap(find.byKey(const Key('default-checkout')));
     await World.settle(tester);
     expect(find.byKey(const Key('first-start')), findsOneWidget);
@@ -39,8 +35,13 @@ void main() {
     await World.machines.add(const Machine(name: 'elsewhere', socketPath: '/unused'));
     World.machines.select(World.machines.all.firstWhere((each) => each.name == 'elsewhere'));
     await World.settle(tester);
+    World.backend.theProjectsItHas.add(
+      Project.from(const <String, dynamic>{'name': 'x-project', 'file': '/srv/x/project.yml'}),
+    );
     await tester.tap(find.byKey(const Key('first-start-yes')));
     await World.settle(tester);
+    expect(World.starting.openedOn, same(World.backend));
+    expect(World.starting.project?.name, 'x-project');
     expect(World.backend.firstStartsConfirmed.single.$2, 'h1');
     expect(World.machines.current, asked);
   });
@@ -61,11 +62,7 @@ void main() {
     await World.settle(tester);
     await tester.tap(find.byKey(const Key('new-work')));
     await World.settle(tester);
-    final inDefault = find.byKey(const ValueKey<String>('new-work-in default'));
-    if (inDefault.evaluate().isNotEmpty) {
-      await tester.tap(inDefault);
-      await World.settle(tester);
-    }
+    await World.chooseWhereItRuns(tester, project: defaultProject);
     await tester.tap(find.byKey(const Key('default-checkout')));
     await World.settle(tester);
     expect(World.fleet.status, contains('The lookup did not answer.'));
@@ -87,14 +84,10 @@ void main() {
     await World.settle(tester);
     await tester.tap(find.byKey(const Key('new-work')));
     await World.settle(tester);
-    final inDefault = find.byKey(const ValueKey<String>('new-work-in default'));
-    if (inDefault.evaluate().isNotEmpty) {
-      await tester.tap(inDefault);
-      await World.settle(tester);
-    }
+    await World.chooseWhereItRuns(tester, project: defaultProject);
     await tester.tap(find.byKey(const Key('default-checkout')));
     await World.settle(tester);
-    expect(World.fleet.status, contains('does not list not-listed'));
+    expect(find.textContaining('does not list not-listed'), findsOneWidget);
     expect(World.fleet.status, contains('The lookup did not answer.'));
   });
 

@@ -278,8 +278,8 @@ again, a machine's page by `org status`, which only reads. A machine's own *Fetc
 organization at once, and the page says when the machine last answered. The quiet refresh leaves the store and the
 machines alone.
 
-- ***New work*** asks where it runs when more than one machine answers, then in which project,
-  *Default* among them. Where the project has work with a conversation on another machine, it says before the start
+- ***New work*** opens the start at once, where the machine, when more than one answers, and the project are chosen,
+  *Default* among them, and nothing is chosen for the person but the only one there is. Where the project has work with a conversation on another machine, it says before the start
   that the two cannot talk.
 - ***My machines*** and ***My projects*** list them, each opening a page of its own with its tools.
   Beside an organization, *My projects* is one list: the organization's projects the person holds a role in, then

@@ -4423,12 +4423,18 @@ class World {
     Map<String, String> environment = const <String, String>{},
     String? input,
   }) async {
-    final git = program == '/usr/bin/env' ? gitOf(<String>[program, ...arguments]) : null;
+    final git = switch (program) {
+      '/usr/bin/env' => gitOf(<String>[program, ...arguments]),
+      'git' => arguments,
+      _ => null,
+    };
     gitRanHere.add('${(git ?? arguments).join(' ')} in $inDirectory');
     final origin = clonesHere[inDirectory];
     if (git == null || origin == null) return (code: 128, out: '', err: 'fatal: not a git repository');
     arguments = git;
     return switch (arguments) {
+      ['symbolic-ref', ...] => (code: 0, out: 'main\n', err: ''),
+      ['remote', 'get-url', 'origin'] => (code: 0, out: '$origin\n', err: ''),
       ['rev-parse', '--is-inside-work-tree'] => (code: 0, out: 'true\n', err: ''),
       ['remote', '-v'] => (code: 0, out: 'origin\t$origin (fetch)\norigin\t$origin (push)\n', err: ''),
       ['rev-parse', '--verify', '--quiet', final ref]
@@ -5030,15 +5036,36 @@ class World {
   /// Goes to the start dialog's "More options", where more credentials and keeping it as a job are.
   static Future<void> openMoreOptions(WidgetTester tester) => toStartStep(tester, StartPage.more);
 
+  /// The title of the step the open start dialog shows.
+  static String startStepShown(WidgetTester tester) {
+    final marks = find.byWidgetPredicate(
+      (each) => switch (each.key) {
+        ValueKey<String>(:final value) => value.startsWith('wizard-at '),
+        _ => false,
+      },
+    );
+    return tester.widget<Semantics>(marks).properties.label!.split(': ').last;
+  }
+
+  /// Chooses in the open start dialog the machine, where several answer, and the project the work goes to.
+  static Future<void> chooseWhereItRuns(WidgetTester tester, {String? machine, required String project}) async {
+    for (final (id, name) in <(String, String?)>[('start-machine', machine), ('start-project', project)]) {
+      if (name == null || find.byKey(Key('$id-change')).evaluate().isEmpty) continue;
+      await tapInView(tester, '$id-change');
+      await tester.tap(find.byKey(ValueKey<String>('$id $name')));
+      await settle(tester);
+    }
+  }
+
   /// Goes to [step] of the open start dialog, by *Next* and *Back* as a person does; nothing where no start dialog is
   /// open. A step that holds what comes after it fails the test, unless it [mayBeHeld].
   static Future<void> toStartStep(WidgetTester tester, StartPage step, {bool mayBeHeld = false}) async {
     int? shown() {
-      final words = find.descendant(
-        of: find.byType(StartWorkDialog),
-        matching: find.textContaining(RegExp('^Step [1-4] of 4 ')),
-      );
-      return words.evaluate().isEmpty ? null : int.parse(tester.widget<Text>(words.first).data![5]) - 1;
+      for (var at = 0; at < StartPage.values.length; at++) {
+        final mark = find.byKey(ValueKey<String>('wizard-at ${at + 1}'));
+        if (find.descendant(of: find.byType(StartWorkDialog), matching: mark).evaluate().isNotEmpty) return at;
+      }
+      return null;
     }
 
     for (var at = shown(); at != null && at != step.index;) {
@@ -5062,8 +5089,35 @@ class World {
     await settle(tester);
   }
 
+  /// Goes back in the start dialog to the step it is left from.
+  static Future<void> toItsLeaving(WidgetTester tester) async {
+    final back = find.descendant(of: find.byType(StartWorkDialog), matching: find.byKey(const Key('wizard-back')));
+    while (back.evaluate().isNotEmpty) {
+      await tester.tap(back);
+      await settle(tester);
+    }
+  }
+
+  /// Whether the project's repository called [name] is ticked in the start dialog; null where it is not offered.
+  static bool? ofTheProjectChosen(WidgetTester tester, String name) {
+    final box = find.descendant(
+      of: find.byKey(ValueKey<String>('start-project-repository $name')),
+      matching: find.byType(Checkbox),
+    );
+    return box.evaluate().isEmpty ? null : tester.widget<Checkbox>(box).value;
+  }
+
+  /// Opens the choice of a credential in the start dialog, where it is not open.
+  static Future<void> addACredential(WidgetTester tester) async {
+    await openMoreOptions(tester);
+    if (find.byKey(const Key('start-credential-add')).evaluate().isNotEmpty) {
+      await tapInView(tester, 'start-credential-add');
+    }
+  }
+
   /// Leaves the start dialog, answering its question where it asks about what was given.
   static Future<void> leaveTheStart(WidgetTester tester) async {
+    await toItsLeaving(tester);
     await tester.tap(
       find.descendant(of: find.byType(StartWorkDialog), matching: find.byKey(const Key('wizard-leave'))),
     );

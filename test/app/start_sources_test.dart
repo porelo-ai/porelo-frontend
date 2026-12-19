@@ -133,7 +133,8 @@ void main() {
   });
 
   test('a machine that names no place for checkouts, or cannot say it, names none', () async {
-    expect(await sources.placeForCheckouts(), isNull);
+    await sources.readThePlace();
+    expect(sources.place.value, isNull);
   });
 
   test('each check is said in words, one this window does not know too, and a credential in its address never', () {

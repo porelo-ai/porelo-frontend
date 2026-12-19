@@ -36,15 +36,19 @@ typedef SaidOfASubtree = ({String words, bool wrong});
 ///
 /// It follows [StartWork] while it lives and holds its choice of a repository through [StartWork.subtreesProblem].
 class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
-  /// Constructor taking the start it follows.
-  CheckoutSubtrees(this._starting) {
+  /// Constructor taking the start it follows, and the folder here the start is chosen from, null where it is from none.
+  CheckoutSubtrees(this._starting, {this._folderHere}) {
     _starting
       ..subtreesProblem = _whyHeld
-      ..addListener(_follow);
-    _follow();
+      ..addListener(follow);
+    follow();
   }
 
   final StartWork _starting;
+  final String? Function()? _folderHere;
+
+  /// The repositories the machine has no copy of yet: of a checkout here it then says what its folder holds.
+  final _withoutACopy = <CheckoutAt>{};
 
   FleetBackend? _on;
   _OneCheckout? _now;
@@ -57,7 +61,7 @@ class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
   @override
   void dispose() {
     _gone = true;
-    _starting.removeListener(_follow);
+    _starting.removeListener(follow);
     if (_starting.subtreesProblem == _whyHeld) _starting.subtreesProblem = null;
     _letGo();
     super.dispose();
@@ -71,20 +75,22 @@ class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
   }
 
   /// Follows the start to the checkout it works in now; what was asked about the one before lands nowhere.
-  void _follow() {
+  void follow() {
     final on = _starting.openedOn;
     final project = _starting.startsIn;
     final repository = _starting.repository;
-    final at =
-        on == null ||
-            project == null ||
-            repository == null ||
-            _starting.inANewCheckout ||
-            _starting.continuing != null ||
-            _starting.restarting != null
-        ? null
-        : CheckoutAt.repository(project, repository);
     final same = identical(on, _on);
+    if (!same) _withoutACopy.clear();
+    CheckoutAt? at;
+    if (on != null &&
+        project != null &&
+        !_starting.inANewCheckout &&
+        _starting.continuing == null &&
+        _starting.restarting == null) {
+      final copy = repository == null ? null : CheckoutAt.repository(project, repository);
+      final folder = _folderHere?.call();
+      at = folder != null && (copy == null || _withoutACopy.contains(copy)) ? CheckoutAt.path(folder) : copy;
+    }
     if (same && at == _now?.at) return;
     _now?.leave();
     if (!same) _letGo();
@@ -93,6 +99,13 @@ class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
     if (now != null) unawaited(_read(now));
     notifyListeners();
   }
+
+  /// What the checkout is called: its folder's name, or its repository's.
+  String get checkoutName => switch (_now?.at) {
+    CheckoutAt(:final path?) => path.split(RegExp(r'[/\\]')).last,
+    CheckoutAt(:final repository?) => repository,
+    _ => '',
+  };
 
   /// Whether the machine is being asked for the subtrees.
   bool get asking => _now?.asking ?? false;
@@ -166,7 +179,8 @@ class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
 
   /// Whether the machine says work can start but did not check every subtree the checkout holds.
   bool get unchecked {
-    if (!(_starting.readiness?.ready ?? false)) return false;
+    // Of a checkout it has no copy of yet the machine checks nothing before the start, which does.
+    if (_now?.at.path != null || !(_starting.readiness?.ready ?? false)) return false;
     final checked = <String>{for (final each in _checks) each.directory};
     return (_now?.listing?.subtrees ?? const <Subtree>[]).any((each) => !checked.contains(each.directory));
   }
@@ -326,7 +340,7 @@ class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
     _starting.dropTheAnswer();
     if (!await _read(now)) return;
     final read = now.reads;
-    await _starting.askAgain();
+    if (_starting.repository != null) await _starting.askAgain();
     if (_gone || read != now.reads) return;
     now.renewing = false;
     notifyListeners();
@@ -349,7 +363,13 @@ class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
       served = false;
     } on VarlinkException catch (refusal) {
       // A repository worked on without a checkout here holds no subtree either.
-      if (refusal.simpleName != 'NoSuchCheckout' || known) problem = _unread(refusal);
+      if (refusal.simpleName != 'NoSuchCheckout' || known) {
+        problem = _unread(refusal);
+      } else if (!_gone && mine == now.reads && now.at.path == null && _folderHere?.call() != null) {
+        _withoutACopy.add(now.at);
+        follow();
+        return false;
+      }
     } on Object catch (error) {
       problem = _unread(error);
     }

@@ -578,9 +578,10 @@ void main() {
     // Asked of a machine listing other projects too, it is not offered among them.
     await World.tapInView(tester, 'organization.startWork/build');
     await World.settle(tester);
-    expect(find.byKey(const ValueKey('new-work-in demo')), findsNothing);
-    await tester.tapAt(Offset.zero);
-    await World.settle(tester);
+    await World.tapInView(tester, 'start-project-change');
+    expect(find.byKey(const ValueKey('start-project default')), findsOneWidget);
+    expect(find.byKey(const ValueKey('start-project demo')), findsNothing);
+    await World.leaveTheStart(tester);
     // Asked of a machine listing it alone, it is not taken for the one project there.
     World.backend.theProjectsItHas = [
       for (final each in World.backend.theProjectsItHas)

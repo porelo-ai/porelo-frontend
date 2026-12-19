@@ -4,17 +4,24 @@ import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../app/checkout_subtrees.dart';
+import '../app/default_sources.dart';
+import '../app/project_checkout.dart';
+import '../app/start_place.dart';
+import '../app/run_here.dart';
 import '../app/start_sources.dart';
 import '../app/shown_address.dart' show saidShown;
 import '../app/start_work.dart';
 import '../app/templates.dart';
 import 'checkout_subtrees_view.dart';
 import 'choice_field.dart';
+import 'first_start_view.dart';
 import 'reading.dart';
 import 'tokens.dart';
 import 'missing_credentials_view.dart';
 import 'pick_a_file.dart';
 import 'sign_in_panel.dart';
+import 'start_parts.dart';
+import 'start_review_view.dart';
 import 'start_sources_view.dart';
 import 'wizard.dart';
 import '../app/links.dart';
@@ -25,47 +32,6 @@ import '../app/links.dart';
 /// governs the rest of the form: a prompt belongs to an unattended run and to nothing else,
 /// because the backend would accept `SHELL` with a prompt and record it — a run nobody is
 /// attached to, described as one somebody is driving.
-Future<bool> openStartWork(
-  BuildContext context, {
-  required StartWork starting,
-  required bool Function() onStart,
-  required VoidCallback onKeep,
-  Future<void> Function()? onStoreTheCredential,
-  Future<void> Function()? onImportTheSignIn,
-  Future<void> Function(Agent agent)? onLogIn,
-  Future<void> Function()? onOpenWithThisDevice,
-  Future<void> Function(String entry)? onGrant,
-  Future<void> Function()? onFixInATerminal,
-  Future<void> Function(MissingCredential missing)? onStoreTheMissing,
-  String machine = '',
-  bool thisComputer = false,
-  bool checkoutsHere = false,
-  PickAFolder pickAFolder = pickFolderWithTheDesktop,
-  VoidCallback? onChangeProject,
-}) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => StartWorkDialog(
-        starting: starting,
-        onChangeProject: onChangeProject,
-        onStart: onStart,
-        onKeep: onKeep,
-        onStoreTheCredential: onStoreTheCredential,
-        onImportTheSignIn: onImportTheSignIn,
-        onLogIn: onLogIn,
-        onOpenWithThisDevice: onOpenWithThisDevice,
-        onGrant: onGrant,
-        onFixInATerminal: onFixInATerminal,
-        onStoreTheMissing: onStoreTheMissing,
-        machine: machine,
-        thisComputer: thisComputer,
-        checkoutsHere: checkoutsHere,
-        pickAFolder: pickAFolder,
-      ),
-    ) ??
-    false;
-
-/// The dialog itself, separated so it can be built directly in a test.
 class StartWorkDialog extends StatefulWidget {
   /// Constructor taking the model and what to do with it.
   const StartWorkDialog({
@@ -83,7 +49,10 @@ class StartWorkDialog extends StatefulWidget {
     this.thisComputer = false,
     this.checkoutsHere = false,
     this.pickAFolder = pickFolderWithTheDesktop,
-    this.onChangeProject,
+    this.place,
+    this.inDefault,
+    this.pickACheckout = pickFolderWithTheDesktop,
+    this.runGit = runHere,
     super.key,
   });
 
@@ -97,8 +66,17 @@ class StartWorkDialog extends StatefulWidget {
   /// Asks the desktop for the folder a new checkout is made in.
   final PickAFolder pickAFolder;
 
-  /// Closes the form to choose another project, where the window chose the project itself; null where the person did.
-  final VoidCallback? onChangeProject;
+  /// Where the work goes, chosen on the first step; null where the form offers no choice of it.
+  final StartPlace? place;
+
+  /// What a start in Default needs of the window; null where the form offers none.
+  final DefaultStart? inDefault;
+
+  /// Asks the desktop for the checkout a start in Default is made from.
+  final PickAFolder pickACheckout;
+
+  /// Reads a checkout's branch and origin on this computer.
+  final RunHere runGit;
 
   /// What is being started.
   final StartWork starting;
@@ -150,8 +128,6 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
 
   late final TextEditingController _model = TextEditingController(text: widget.starting.model);
 
-  bool _changingRepository = false;
-
   /// The repository work goes on in: where the machine still has it, continuing never moves it to another.
   late final String? _goesOnIn;
 
@@ -162,9 +138,81 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
   };
 
   /// The subtrees of the checkout the work starts in; null where [StartWorkDialog.checkoutsHere] is not set.
-  late final CheckoutSubtrees? _subtrees = widget.checkoutsHere ? CheckoutSubtrees(widget.starting) : null;
+  late final CheckoutSubtrees? _subtrees = widget.checkoutsHere
+      ? CheckoutSubtrees(widget.starting, folderHere: () => _fromACheckoutInDefault ? _default?.folder : null)
+      : null;
 
-  late final Listenable _changes = Listenable.merge(<Listenable?>[widget.starting, _subtrees]);
+  /// What names the repository of a start in Default; made once the form first stands on such a start.
+  DefaultSources? _default;
+
+  /// [_default] while the start is one in Default whose repository is named here.
+  DefaultSources? get _inDefault => widget.starting.namesFirst ? _default : null;
+
+  /// What names a project's repository by a checkout here; null where the work runs elsewhere or has its checkout.
+  late final ProjectCheckout? _ofTheProject = widget.thisComputer && _mayTakeSeveral
+      ? ProjectCheckout(
+          widget.starting,
+          pickAFolder: () => widget.pickACheckout(title: 'Use this checkout'),
+          runGit: widget.runGit,
+        )
+      : null;
+
+  late final Listenable _changes = Listenable.merge(<Listenable?>[widget.starting, _subtrees, _ofTheProject]);
+
+  void _nameInDefault() {
+    final window = widget.inDefault;
+    if (_default != null || window == null || !widget.starting.namesFirst || widget.starting.openedOn == null) return;
+    _default = DefaultSources(
+      widget.starting,
+      window,
+      ask: (first) async => mounted ? await askFirstStart(context, first: first) : null,
+      pickAFolder: () => widget.pickACheckout(title: 'Use this checkout'),
+      runGit: widget.runGit,
+    )..addListener(_redraw);
+    unawaited(_default!.read());
+  }
+
+  void _redraw() {
+    if (!mounted) return;
+    _subtrees?.follow();
+    setState(() {});
+  }
+
+  /// Why the first step holds the start, or null where it does not.
+  String? get _firstStepProblem {
+    if (widget.place?.whyNot case final why?) return why;
+    final inDefault = _inDefault;
+    if (widget.starting.inANewCheckout) return widget.starting.repositoryProblem;
+    return inDefault == null
+        ? _ofTheProject?.whyNot ?? widget.starting.repositoryProblem
+        : inDefault.whyNot ?? (_fromACheckoutInDefault ? widget.starting.subtreesProblem?.call() : null);
+  }
+
+  /// Puts the repository named for Default where the start can use it; a checkout found to hold subtrees keeps the
+  /// first step once more, so that they are seen.
+  Future<bool> _settleTheRepository() async {
+    final named = _default;
+    if (named == null) return true;
+    if (_inDefault == null || widget.starting.inANewCheckout) {
+      await named.drop();
+      return true;
+    }
+    if (named.settled) return true;
+    final subtrees = _subtrees;
+    final seen = <String>{for (final each in subtrees?.rows ?? const <SubtreeRow>[]) each.directory};
+    if (!await named.settle()) return false;
+    if (subtrees == null) return true;
+    while (mounted && subtrees.asking) {
+      final changed = Completer<void>();
+      void done() => changed.isCompleted ? null : changed.complete();
+      subtrees.addListener(done);
+      await changed.future;
+      subtrees.removeListener(done);
+    }
+    return mounted &&
+        subtrees.problem == null &&
+        subtrees.rows.every((each) => !each.holds && seen.contains(each.directory));
+  }
 
   /// Set once to the first step, where a start from a checkout here turns out to hold subtrees.
   final _toTheSubtrees = ValueNotifier<int?>(null);
@@ -175,6 +223,8 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     }
   }
 
+  bool get _fromACheckoutInDefault => !widget.starting.inANewCheckout && _inDefault?.place == DefaultPlace.checkout;
+
   /// Whether several repositories can be put together: never for work that has its checkout already.
   bool get _mayTakeSeveral =>
       _sources != null && widget.starting.continuing == null && widget.starting.restarting == null;
@@ -182,7 +232,12 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
   /// Whether the first step has something to choose.
   bool get _choosesARepository {
     final starting = widget.starting;
-    if (_mayTakeSeveral || starting.goneCheckout != null || starting.refusedOnStarting != null) return true;
+    if (starting.project == null ||
+        _mayTakeSeveral ||
+        starting.goneCheckout != null ||
+        starting.refusedOnStarting != null) {
+      return true;
+    }
     return starting.needsARepository && (_goesOnIn == null || starting.repository != _goesOnIn);
   }
 
@@ -194,12 +249,21 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     super.initState();
     final starting = widget.starting;
     _goesOnIn = starting.continuing == null ? null : starting.repository;
-    _opensOn = starting.inANewCheckout || starting.goneCheckout != null || starting.refusedOnStarting != null
+    _opensOn =
+        starting.project == null ||
+            (widget.place?.chosenHere ?? false) ||
+            starting.namesFirst ||
+            starting.inANewCheckout ||
+            starting.goneCheckout != null ||
+            starting.refusedOnStarting != null
         ? 0
         : starting.repositoryProblem == null || starting.offeredRepositories.length == 1
         ? 1
         : 0;
-    _changes.addListener(_showTheSubtrees);
+    _changes
+      ..addListener(_showTheSubtrees)
+      ..addListener(_nameInDefault);
+    _nameInDefault();
   }
 
   /// The name field, showing a suggestion that came in since, but never replacing what is being typed.
@@ -241,8 +305,15 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     _minutes.dispose();
     _name.dispose();
     _model.dispose();
-    _changes.removeListener(_showTheSubtrees);
+    _changes
+      ..removeListener(_showTheSubtrees)
+      ..removeListener(_nameInDefault);
+    if (_default case final named?) {
+      unawaited(named.leave());
+      named.dispose();
+    }
     _toTheSubtrees.dispose();
+    _ofTheProject?.dispose();
     _subtrees?.dispose();
     _sources?.dispose();
     super.dispose();
@@ -261,12 +332,14 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       starting.needsASignIn && widget.onLogIn != null && starting.signIn.served != true;
 
   /// Asks the machine again on the choices as they stand, and only then starts: an answer that refuses is read on the
-  /// review, whose *Change* leads to the step.
+  /// review, whose marks lead to the step.
   Future<bool> _start() async {
     final starting = widget.starting;
     await starting.confirm();
-    if (!mounted || !starting.ready) return false;
+    if (!mounted || !starting.ready || _firstStepProblem != null || _jobProblem != null) return false;
+    if (_keepsAJob && !_jobKept) _keep();
     if (!widget.onStart()) throw const StartHeld('nothing was sent, as this machine is not watched from here now.');
+    _default?.keep();
     return true;
   }
 
@@ -276,14 +349,21 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     builder: (context, _) {
       final starting = widget.starting;
       return Wizard(
-        title: switch ((starting.continuing, starting.from)) {
+        title: 'Start work',
+        titleAt: (step) => switch ((starting.continuing, starting.from)) {
           (final Task task, _) => 'Continue ${task.shown}',
           (_, final Template job) => 'Run ${job.name} in ${starting.startsIn ?? ''}',
+          _ when step > 0 || starting.startsIn == null => 'Start work',
+          _ when starting.startsIn == defaultProject => 'Start work in the Default project',
           _ => 'Start work in ${starting.startsIn ?? ''}',
         },
         firstStep: _opensOn,
         goBackTo: _toTheSubtrees,
-        given: () => starting.givenByThePerson,
+        given: () => starting.givenByThePerson || (widget.place?.chosenHere ?? false),
+        marksSteps: true,
+        leaveWords: 'Cancel',
+        review: _review,
+        reviewWords: 'Check it before it starts. To change something, click its step above.',
         action: 'Start it',
         actionKey: const Key('start-go'),
         actionWords: () => starting.continuing == null ? 'Start it' : 'Continue it',
@@ -291,88 +371,232 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
         steps: <WizardStep>[
           WizardStep(
             title: 'Repositories',
-            words: 'Which repository the work starts in, or which ones it works on together.',
+            words: starting.startsIn == defaultProject && !_fromACheckoutInDefault
+                ? 'Repositories here are worked on without writing a project first, with Porelo’s own settings: '
+                      'guarded, the default image, no connection beyond what the agent needs. Approved work goes to '
+                      'each repository’s origin.'
+                : '',
+            next: 'Next: the task',
+            beforeNext: _settleTheRepository,
             shown: () => _choosesARepository,
-            check: () => starting.repositoryProblem,
-            summary: () => <String>[
-              if (starting.inANewCheckout)
-                ...sourcesSummary(starting, _sources, machine: widget.machine)
-              else if (!starting.needsARepository)
-                'This machine names no repository of the project to choose.'
-              else
-                starting.repository ?? 'None is chosen yet.',
-              if (_subtrees case final subtrees?) ...subtreesSummary(subtrees),
-            ],
-            panel: _repositoryPanel,
+            check: () => _firstStepProblem,
+            summary: () => const <String>[],
+            panel: (context) => _onLightFields(context, _repositoryPanel),
           ),
           WizardStep(
             title: 'The task',
-            words: 'Who works on it, how you take part, and what to ask for.',
+            next: 'More options',
+            mayBeLast: true,
+            words: '',
             // With a credential given, what the machine holds may be that one: its step stays within reach to take it
             // back, and holds the start itself.
             check: () => starting.credentials.isEmpty ? starting.taskProblem : starting.givenProblem,
-            summary: _taskSummary,
-            panel: _taskPanel,
+            summary: () => const <String>[],
+            panel: (context) => _onLightFields(context, _taskPanel),
           ),
           WizardStep(
             title: 'More options',
-            words: 'More credentials, and keeping these choices to start again. Nothing here is needed.',
-            check: () => starting.credentials.isEmpty ? null : starting.machineProblem,
-            summary: () => <String>[
-              if (starting.credentials.isEmpty) 'No credential beyond what its project gives it.',
-              for (final given in starting.credentials.entries) '${given.key} for ${given.value}',
-            ],
-            panel: _morePanel,
+            next: 'Check and start',
+            words: 'Optional. Everything here has a default; you can go on without changing anything.',
+            check: () => _jobProblem ?? (starting.credentials.isEmpty ? null : starting.machineProblem),
+            summary: () => const <String>[],
+            panel: (context) => _onLightFields(context, _morePanel),
           ),
         ],
       );
     },
   );
 
-  /// What is started, for the review: every choice of the step, and what starting costs where it starts all the same.
-  List<String> _taskSummary() {
+  /// Every answer, read before the start: where it works, what on, and what it is given besides.
+  Widget _review(BuildContext context) {
     final starting = widget.starting;
-    final agent = starting.chosenAgent;
-    final named = agent == null ? starting.agentToRun : _nameOf(agent);
-    return <String>[
-      if (starting.continuing case final task?) 'Goes on with ${task.shown}' else 'Name: ${starting.name}',
-      if (named == null)
-        'Agent: none yet'
-      else
-        'Agent: $named${starting.machineChose ? ', as the machine chooses' : ''}',
-      'Model: ${starting.model.isEmpty ? 'the default' : starting.model}',
-      if (starting.mode case final mode?) _modeWords(mode),
-      if (starting.takesAPrompt) ...<String>[
-        'Asked to: ${starting.prompt.trim()}',
-        'At most ${starting.minutesText} minutes',
-      ],
-      ?starting.whatItWouldCost,
+    final branches = _branchesOfTheOne;
+    if (branches != null && branches.answer == null && !branches.asking && branches.problem == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && branches.answer == null) unawaited(branches.read());
+      });
+    }
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable?>[_sources?.place, branches]),
+      builder: (context, _) => Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: Space.normal,
+        children: <Widget>[
+          ReviewedStep(answers: _whereAnswers(), notes: _whereNotes()),
+          ReviewedStep(answers: _taskAnswers(), notes: <String>[?starting.whatItWouldCost]),
+          ReviewedStep(
+            answers: <Answer>[
+              (
+                asked: 'More credentials',
+                answer: starting.credentials.isEmpty
+                    ? 'None'
+                    : <String>[
+                        for (final given in starting.credentials.entries)
+                          '${saidShown(given.key)} for ${saidShown(given.value)}',
+                      ].join(', '),
+              ),
+              (
+                asked: 'Keep it to start again',
+                answer: _keepsAJob && starting.templateName.isNotEmpty
+                    ? 'As ${saidShown(starting.templateName)}'
+                    : 'No',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The branches of the one repository worked on, whose default one the work starts from; null where its branch is
+  /// known otherwise, or there is none.
+  SearchedRows<BranchListing, BranchRow>? get _branchesOfTheOne {
+    final starting = widget.starting;
+    final sources = _sources;
+    if (sources == null || !_mayTakeSeveral) return null;
+    if (starting.inANewCheckout) {
+      final one = starting.sources.length == 1 ? starting.sources.single : null;
+      if (one == null || one.branch != null || sources.defaults.containsKey(one.address)) return null;
+      return sources.branchesOf(branchesOfSource(starting, one));
+    }
+    final project = starting.startsIn;
+    final repository = starting.repository;
+    if (project == null || repository == null || starting.checkoutBranch != null) return null;
+    return sources.branchesOf(BranchesOf.repository(project, repository));
+  }
+
+  List<Answer> _whereAnswers() {
+    final starting = widget.starting;
+    final project = starting.startsIn;
+    final several = starting.inANewCheckout;
+    final folder = starting.checkoutFolder ?? _sources?.place.value;
+    final name = saidShown(starting.checkoutName);
+    final one = several && starting.sources.length == 1 ? starting.sources.single : null;
+    final repository = one == null ? starting.repository : sourceShown(one);
+    final branch = one == null
+        ? starting.checkoutBranch ?? _branchesOfTheOne?.answer?.defaultBranch
+        : one.branch ?? _sources?.defaultBranchOf(one.address, branchesOfSource(starting, one));
+    return <Answer>[
+      (asked: 'Machine', answer: widget.machine.isEmpty ? 'this machine' : widget.machine),
+      if (project != null) (asked: 'Project', answer: project == defaultProject ? 'Default' : saidShown(project)),
+      if (several && one == null)
+        (asked: 'Repositories', answer: '${starting.sources.length}')
+      else if (repository != null)
+        (
+          asked: 'Repository',
+          answer: <String>[
+            saidShown(repository),
+            if (branch != null) nameShown(branch) else if (_mayTakeSeveral) 'its default branch',
+          ].join(' · '),
+        ),
+      if (several)
+        (
+          asked: 'New checkout',
+          answer: folder == null
+              ? '$name in ${widget.machine.isEmpty ? 'the machine' : widget.machine}’s place for checkouts'
+              : '${saidShown(folder)}/$name',
+        ),
     ];
   }
 
-  /// The project work starts in, with the way to another where the window chose it.
-  List<Widget> _projectRow(BuildContext context) => <Widget>[
-    if (widget.onChangeProject case final change? when widget.starting.continuing == null)
-      Padding(
-        padding: const EdgeInsets.only(bottom: Space.normal),
-        child: Wrap(
-          spacing: Space.small,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: <Widget>[
-            Text('Project', style: Theme.of(context).textTheme.labelLarge),
-            Text(widget.starting.project?.name ?? 'not read', key: const Key('start-project-chosen')),
-            TextButton(
-              key: const Key('start-project-change'),
-              onPressed: () {
-                Navigator.of(context).pop(false);
-                change();
-              },
-              child: const Text('change'),
-            ),
+  /// What the machine found that holds nothing, such as a push nobody could check.
+  List<String> _whereNotes() {
+    final starting = widget.starting;
+    return <String>[
+      if (starting.inANewCheckout)
+        for (final (at, source) in starting.sources.indexed)
+          if (starting.checkOf(at) case final check? when check.ready)
+            if (sourceCheckWords(check) case final words?) '${saidShown(source.takes)}: $words',
+      if (!starting.inANewCheckout)
+        for (final row in _subtrees?.rows ?? const <SubtreeRow>[])
+          for (final check in row.checks)
+            if (checkoutCheckWords(check) case final words?) '${saidShown(row.directory)}/: $words',
+    ];
+  }
+
+  List<Answer> _taskAnswers() {
+    final starting = widget.starting;
+    final agent = starting.chosenAgent?.label ?? starting.agentToRun;
+    return <Answer>[
+      if (starting.continuing case final task?)
+        (asked: 'Goes on with', answer: task.shown)
+      else
+        (asked: 'Name', answer: starting.name),
+      (
+        asked: 'Agent',
+        answer: '${agent ?? 'None yet'} · ${starting.model.isEmpty ? 'the default model' : saidShown(starting.model)}',
+      ),
+      if (starting.mode case final mode?)
+        (
+          asked: 'How you are involved',
+          answer: '${_modeWords(mode)}${starting.takesAPrompt ? ' · at most ${starting.minutesText} minutes' : ''}',
+        ),
+      if (starting.takesAPrompt) (asked: 'Prompt', answer: starting.prompt.trim()),
+    ];
+  }
+
+  /// The machine and the project the work goes to, each with the way to another.
+  List<Widget> _whereRows(BuildContext context) {
+    final place = widget.place;
+    if (place == null || !place.mayChange) return const <Widget>[];
+    final answering = place.answering;
+    final held = place.asking != null || (_default?.busy ?? false);
+    String shown(String name) => name == defaultProject ? 'Default' : saidShown(name);
+    final project = place.project;
+    return <Widget>[
+      if (answering.length > 1)
+        _WhereRow(
+          id: 'start-machine',
+          label: 'Machine',
+          chosen: place.machine?.name,
+          held: held,
+          offered: <(String, String)>[for (final each in answering) (each.name, saidShown(each.name))],
+          onChosen: (name) => unawaited(place.chooseMachine(answering.firstWhere((each) => each.name == name))),
+        ),
+      if (place.machine != null)
+        _WhereRow(
+          id: 'start-project',
+          label: 'Project',
+          chosen: project == null ? null : shown(project),
+          held: held,
+          offered: <(String, String)>[
+            (defaultProject, 'Default'),
+            for (final each in place.projects) (each.name, saidShown(each.label)),
           ],
+          onChosen: (name) => unawaited(place.chooseProject(name)),
+        ),
+      if (place.asking case final asking?) Reading(words: asking),
+      if (place.problem case final why?)
+        Text(
+          why,
+          key: const Key('start-where-problem'),
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+      if (place.asking == null && project == null)
+        Text(
+          place.machine == null
+              ? 'Its projects and repositories are read once the machine is chosen.'
+              : 'Its repositories are read once the project is chosen.',
+          key: const Key('start-where-waits'),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      const SizedBox(height: Space.small),
+    ];
+  }
+
+  /// [panel] with fields of the lightest ground, as they stand on the dialog's darker one.
+  Widget _onLightFields(BuildContext context, WidgetBuilder panel) {
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+          filled: true,
+          fillColor: theme.colorScheme.surfaceContainerLowest,
         ),
       ),
-  ];
+      child: Builder(builder: panel),
+    );
+  }
 
   Widget _repositoryPanel(BuildContext context) {
     final starting = widget.starting;
@@ -380,10 +604,12 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        ..._projectRow(context),
+        ..._whereRows(context),
         if (starting.goneCheckout case final gone?) _GoneCheckout(starting: starting, gone: gone),
         if (starting.refusedOnStarting case final refused?) _RefusedOnStarting(starting: starting, words: refused),
-        if (_mayTakeSeveral)
+        if (starting.project == null)
+          const SizedBox.shrink()
+        else if (_mayTakeSeveral)
           StartSourcesPanel(
             starting: starting,
             sources: _sources!,
@@ -391,13 +617,24 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             thisComputer: widget.thisComputer,
             pickAFolder: widget.pickAFolder,
             onStoreTheMissing: widget.onStoreTheMissing,
-            oneRepository: _oneRepository(context),
+            inDefault: _inDefault,
+            ofTheProject: starting.startsIn == defaultProject && !starting.inANewCheckout ? null : _ofTheProject,
+            subtrees: _subtreesView(),
           )
         else if (!starting.belongsToTheGoneCheckout)
           _oneRepository(context),
       ],
     );
   }
+
+  Widget? _subtreesView() => switch (_subtrees) {
+    final subtrees? => CheckoutSubtreesView(
+      subtrees: subtrees,
+      machine: widget.machine.isEmpty ? 'the machine' : widget.machine,
+      onStoreTheMissing: widget.onStoreTheMissing,
+    ),
+    _ => null,
+  };
 
   Widget _oneRepository(BuildContext context) {
     final starting = widget.starting;
@@ -407,30 +644,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       children: <Widget>[
         if (!starting.needsARepository)
           const Text('This machine names no repository of the project to choose.')
-        else ...<Widget>[
-          Text('Which repository', style: Theme.of(context).textTheme.labelLarge),
-          if (starting.openedForRepository != null && !_changingRepository)
-            Wrap(
-              spacing: Space.small,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                Text(starting.repository!, key: const Key('start-repository-chosen')),
-                TextButton(
-                  key: const Key('start-repository-change'),
-                  onPressed: () => setState(() => _changingRepository = true),
-                  child: const Text('Change'),
-                ),
-              ],
-            )
-          else
-            _WhichRepository(starting: starting),
-          if (_subtrees case final subtrees?)
-            CheckoutSubtreesView(
-              subtrees: subtrees,
-              machine: widget.machine.isEmpty ? 'the machine' : widget.machine,
-              onStoreTheMissing: widget.onStoreTheMissing,
-            ),
-        ],
+        else ...<Widget>[_WhichRepository(starting: starting), ?_subtreesView()],
       ],
     );
   }
@@ -442,6 +656,13 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
+        _ChosenRepositories(
+          starting: starting,
+          sources: _sources,
+          machine: widget.machine.isEmpty ? 'the machine' : widget.machine,
+          mayChange: _choosesARepository,
+        ),
+        const SizedBox(height: Space.normal),
         if (continuing != null)
           Padding(
             padding: const EdgeInsets.only(bottom: Space.normal),
@@ -490,7 +711,6 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
               label: const Text('Ask again whether work can start'),
             ),
           ),
-        ..._projectRow(context),
         // What a start needs comes first, above the fold: a sign-in nobody saw was why a
         // new person started a shell where the agent said "Not logged in".
         // On a machine with sign-ins of its own: its own login, waited on here.
@@ -539,22 +759,25 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
         // Required, and filled in from the repository.
         if (continuing == null) ...<Widget>[
           const SizedBox(height: Space.wide),
-          TextField(
-            key: const Key('start-name'),
-            controller: _nameShown(starting.name),
-            decoration: InputDecoration(
-              labelText: 'A name for this run',
-              border: const OutlineInputBorder(),
-              helperText:
-                  'Filled in from the repository; change it if you like. It names '
-                  'this piece of work and its container on the machine.',
-              errorText: starting.nameProblem,
+          LabelledField(
+            label: 'A name for this run',
+            child: TextField(
+              key: const Key('start-name'),
+              controller: _nameShown(starting.name),
+              decoration: InputDecoration(
+                border: const OutlineInputBorder(),
+                helperText:
+                    'Filled in from ${starting.sources.length > 1 ? 'the repositories' : 'the repository'}; change it '
+                    'if you like. It names this piece of work and its container on the machine.',
+                errorText: starting.nameProblem,
+              ),
+              onChanged: starting.callIt,
             ),
-            onChanged: starting.callIt,
           ),
         ],
         const SizedBox(height: Space.wide),
-        Text('Which agent', style: Theme.of(context).textTheme.labelLarge),
+        Text('Which agent', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: Space.small),
         if (starting.busy)
           const Reading(words: 'Asking the machine what it has…')
         else if (starting.agents.isEmpty)
@@ -565,28 +788,36 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
               'and nothing can be started until one is.',
               key: Key('start-no-agents'),
             ),
-          )
-        else
-          DropdownButtonFormField<String>(
-            key: const Key('start-agent'),
-            initialValue: starting.agent,
-            isExpanded: true,
-            itemHeight: null,
-            decoration: const InputDecoration(border: OutlineInputBorder()),
-            selectedItemBuilder: (context) => <Widget>[
-              Text(starting.machineMayChoose ? 'The machine chooses' : 'Choose an agent'),
-              for (final agent in starting.agentsInOrder) Text(_nameOf(agent), overflow: TextOverflow.ellipsis),
-            ],
-            items: <DropdownMenuItem<String>>[
-              const DropdownMenuItem<String>(child: Text('The machine chooses')),
-              for (final agent in starting.agentsInOrder)
-                DropdownMenuItem<String>(
-                  value: agent.name,
-                  child: StartAgentChoice(agent: agent),
-                ),
-            ],
-            onChanged: starting.chooseAgent,
           ),
+        _SideBySide(
+          first: starting.busy || starting.agents.isEmpty
+              ? null
+              : DropdownButtonFormField<String>(
+                  key: const Key('start-agent'),
+                  initialValue: starting.agent,
+                  isExpanded: true,
+                  itemHeight: null,
+                  decoration: const InputDecoration(border: OutlineInputBorder()),
+                  selectedItemBuilder: (context) => <Widget>[
+                    Text(starting.machineMayChoose ? 'The machine chooses' : 'Choose an agent'),
+                    for (final agent in starting.agentsInOrder) Text(_nameOf(agent), overflow: TextOverflow.ellipsis),
+                  ],
+                  items: <DropdownMenuItem<String>>[
+                    const DropdownMenuItem<String>(child: Text('The machine chooses')),
+                    for (final agent in starting.agentsInOrder)
+                      DropdownMenuItem<String>(
+                        value: agent.name,
+                        child: StartAgentChoice(agent: agent),
+                      ),
+                  ],
+                  onChanged: starting.chooseAgent,
+                ),
+          second: StartModelField(
+            fieldKey: const Key('start-model'),
+            controller: _modelShown(starting.model),
+            onChanged: starting.chooseModel,
+          ),
+        ),
         if (starting.machineChoice case final words?)
           Padding(
             padding: const EdgeInsets.only(top: Space.tight),
@@ -605,12 +836,13 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
           ),
         // The provider's default is filled in once the machine says which provider runs; sent only
         // when it holds one.
-        const SizedBox(height: Space.normal),
-        StartModelField(
-          fieldKey: const Key('start-model'),
-          controller: _modelShown(starting.model),
-          help: starting.modelHelp,
-          onChanged: starting.chooseModel,
+        Padding(
+          padding: const EdgeInsets.only(top: Space.tight),
+          child: Text(
+            starting.modelHelp,
+            key: const Key('start-model-help'),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ),
         if (starting.modelWords case final words?)
           Padding(
@@ -618,7 +850,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             child: Text(words, key: const Key('start-model-words')),
           ),
         const SizedBox(height: Space.wide),
-        Text('How you are involved', style: Theme.of(context).textTheme.labelLarge),
+        Text('How you are involved', style: Theme.of(context).textTheme.titleSmall),
         _WhichMode(starting: starting),
         // Only where it belongs: a greyed box for the two ways a person drives took the
         // room the start's buttons needed on a small window.
@@ -654,13 +886,46 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     );
   }
 
+  /// A job kept names its repository, so that stays in Default though nothing starts now.
+  void _keep() {
+    widget.onKeep();
+    _default?.keep();
+    setState(() => _jobKept = true);
+  }
+
+  /// Whether the person asked to keep these choices as a job, and whether that is done.
+  late bool _keepsAJob = widget.starting.templateName.isNotEmpty;
+  late bool _jobKept = _keepsAJob;
+
+  /// Why the job asked for cannot be kept, or null where nothing is in its way.
+  String? get _jobProblem => !_keepsAJob || _jobKept
+      ? null
+      : widget.starting.templateProblem ??
+            (widget.starting.templateName.isEmpty ? 'Give what is kept a name, or take its check mark away.' : null);
+
   Widget _morePanel(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.start,
     children: <Widget>[
-      _MoreCredentials(starting: widget.starting),
-      const SizedBox(height: Space.wide),
-      _KeepAsTemplate(starting: widget.starting, onKeep: widget.onKeep),
+      StartCard(child: _MoreCredentials(starting: widget.starting)),
+      const SizedBox(height: Space.normal),
+      StartCard(
+        child: _KeepAsTemplate(
+          starting: widget.starting,
+          wanted: _keepsAJob,
+          onWanted: (wanted) {
+            if (!wanted) widget.starting.callTheTemplate('');
+            setState(() {
+              _keepsAJob = wanted;
+              _jobKept = false;
+            });
+          },
+          onNamed: (name) {
+            widget.starting.callTheTemplate(name);
+            setState(() => _jobKept = false);
+          },
+        ),
+      ),
     ],
   );
 }
@@ -721,19 +986,114 @@ class StartAgentChoice extends StatelessWidget {
   );
 }
 
+/// What the task works on, only shown: it is changed on the first step.
+class _ChosenRepositories extends StatelessWidget {
+  const _ChosenRepositories({
+    required this.starting,
+    required this.sources,
+    required this.machine,
+    required this.mayChange,
+  });
+
+  final StartWork starting;
+  final StartSources? sources;
+  final String machine;
+  final bool mayChange;
+
+  @override
+  Widget build(BuildContext context) {
+    final several = starting.inANewCheckout;
+    final names = several
+        ? starting.sources.length == 1
+              ? sourceShown(starting.sources.single)
+              : '${starting.sources.length} repositories'
+        : saidShown(starting.repository ?? starting.startsIn ?? '');
+    final project = starting.startsIn;
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable?>[sources?.place]),
+      builder: (context, _) {
+        final folder = starting.checkoutFolder ?? sources?.place.value;
+        final name = saidShown(starting.checkoutName);
+        return StartCard(
+          shownOnly: true,
+          child: Row(
+            spacing: Space.normal,
+            children: <Widget>[
+              Icon(Icons.folder_outlined, color: Theme.of(context).colorScheme.primary),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(names, key: const Key('start-chosen'), style: Theme.of(context).textTheme.bodyLarge),
+                    Text(
+                      <String>[
+                        if (several)
+                          folder == null
+                              ? 'A new checkout $name in $machine’s place for checkouts'
+                              : 'A new checkout in ${saidShown(folder)}/$name'
+                        else if (starting.checkout case final here? when here.path.isNotEmpty)
+                          'The checkout in ${saidShown(here.path)}${here.branch == null ? '' : ' on ${saidShown(here.branch!)}'}',
+                        if (project != null)
+                          project == defaultProject ? 'Default project' : 'Project ${saidShown(project)}',
+                        if (mayChange) 'to change it, go back to step 1',
+                      ].join(' · '),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Two fields beside each other, or under each other where the window is narrow.
+class _SideBySide extends StatelessWidget {
+  const _SideBySide({required this.first, required this.second});
+
+  final Widget? first;
+  final Widget second;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, room) => first == null || room.maxWidth < Sizes.sideBySide
+        ? Column(spacing: Space.normal, children: <Widget>[?first, second])
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Space.normal,
+            children: <Widget>[
+              Expanded(child: first!),
+              Expanded(child: second),
+            ],
+          ),
+  );
+}
+
+typedef _Place = ({String name, String label, String reaches});
+
 /// Credentials the work is given beyond what its project names, each a vault entry for one of the
 /// machine's destinations. **None is given until somebody gives it.**
-class _MoreCredentials extends StatelessWidget {
+class _MoreCredentials extends StatefulWidget {
   const _MoreCredentials({required this.starting});
 
   final StartWork starting;
 
   @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    // What an entry can be for: the destinations in force, then the providers. One of each name,
-    // the destination first, as a menu of two items with one value cannot be drawn.
-    final places = <({String name, String label, String reaches})>[
+  State<_MoreCredentials> createState() => _MoreCredentialsState();
+}
+
+class _MoreCredentialsState extends State<_MoreCredentials> {
+  bool _adding = false;
+  String? _entry;
+
+  /// What an entry can be for: the destinations in force, then the providers. One of each name, the destination first,
+  /// as a menu of two items with one value cannot be drawn.
+  List<_Place> get _places {
+    final starting = widget.starting;
+    final places = <_Place>[
       for (final each in starting.destinations ?? const <Destination>[])
         if (each.inForce) (name: each.name, label: each.label, reaches: each.upstream),
     ];
@@ -746,74 +1106,126 @@ class _MoreCredentials extends StatelessWidget {
         ));
       }
     }
+    return places;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final starting = widget.starting;
+    final places = _places;
+    final given = starting.credentials;
     return Column(
       key: const Key('start-credentials'),
       crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: Space.small,
       children: <Widget>[
-        Text('More credentials', style: text.labelLarge),
-        ..._fromTheProject(context, starting.project),
+        Text('More credentials', style: text.titleSmall),
         Text(
-          'Beside what its project gives it, it can be given vault entries, each for a destination or '
-          'a provider.',
+          "Credentials from the vault this task may use beyond its agent's own."
+          '${given.isEmpty ? ' None is chosen.' : ''}',
           style: text.bodySmall,
         ),
-        const SizedBox(height: Space.tight),
-        if (starting.destinations == null)
-          const Text('This machine cannot list destinations.', key: Key('start-credentials-unsupported')),
-        if (starting.destinations != null && places.length == starting.providers.length)
-          const Text(
-            'No destination is declared on this machine. One is added under Credentials, '
-            'beside the machine in My machines.',
-            key: Key('start-no-destinations'),
-          ),
-        if (places.isNotEmpty && starting.vaultEntries.isEmpty)
-          const Text(
-            'The vault holds nothing that could be given, or cannot be read now.',
-            key: Key('start-no-vault-entries'),
-          ),
-        if (places.isNotEmpty)
-          for (final entry in starting.vaultEntries)
-            // The project's own are given anyway and cannot be pointed elsewhere, so not offered.
-            if (!(starting.project?.credentials.containsKey(entry.name) ?? false))
-              Padding(
-                padding: const EdgeInsets.only(top: Space.tight),
-                child: DropdownButtonFormField<String>(
-                  key: ValueKey<String>('start-credential ${entry.name}'),
-                  isExpanded: true,
-                  initialValue: starting.credentials[entry.name] ?? '',
-                  decoration: InputDecoration(labelText: entry.name, border: const OutlineInputBorder()),
-                  items: <DropdownMenuItem<String>>[
-                    const DropdownMenuItem<String>(value: '', child: Text('Not given')),
-                    for (final place in places)
-                      DropdownMenuItem<String>(
-                        value: place.name,
-                        child: Text(
-                          place.label.isEmpty || place.label == place.name
-                              ? place.name
-                              : '${place.label} (${place.name})',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: (chosen) => chosen == null || chosen.isEmpty
-                      ? starting.withdraw(entry.name)
-                      : starting.grant(entry.name, chosen),
-                ),
-              ),
-        // What it will be given, said before it starts: entry, host, and the names inside. Never a value.
-        for (final given in starting.credentials.entries)
-          Padding(
-            padding: const EdgeInsets.only(top: Space.tight),
-            child: Text(
-              '${given.key} for ${given.value}'
-              '${_host(places, given.value)}: inside the task as PORELO_TOKEN_${Credential.variableOf(given.key)} '
-              'and PORELO_URL_${Credential.variableOf(given.key)}, a token worthless anywhere else.',
-              key: ValueKey<String>('start-given ${given.key}'),
-              style: text.bodySmall,
-            ),
-          ),
+        for (final each in given.entries) _givenRow(context, each.key, each.value, places),
+        if (!_adding)
+          OutlinedButton(
+            key: const Key('start-credential-add'),
+            onPressed: () => setState(() => _adding = true),
+            child: const Text('Add a credential'),
+          )
+        else
+          ..._choice(context, places),
       ],
     );
+  }
+
+  /// One given, said before it starts: entry, host, and the names inside. Never a value.
+  Widget _givenRow(BuildContext context, String entry, String place, List<_Place> places) => Row(
+    children: <Widget>[
+      Expanded(
+        child: Text(
+          '$entry for $place${_host(places, place)}: inside the task as PORELO_TOKEN_${Credential.variableOf(entry)} '
+          'and PORELO_URL_${Credential.variableOf(entry)}, a token worthless anywhere else.',
+          key: ValueKey<String>('start-given $entry'),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ),
+      IconButton(
+        key: ValueKey<String>('start-credential-remove $entry'),
+        tooltip: 'Do not give it',
+        icon: const Icon(Icons.close, size: Sizes.rowIcon),
+        onPressed: () => widget.starting.withdraw(entry),
+      ),
+    ],
+  );
+
+  List<Widget> _choice(BuildContext context, List<_Place> places) {
+    final starting = widget.starting;
+    // The project's own are given anyway and cannot be pointed elsewhere, so not offered.
+    final entries = <String>[
+      for (final each in starting.vaultEntries)
+        if (!(starting.project?.credentials.containsKey(each.name) ?? false) &&
+            !starting.credentials.containsKey(each.name))
+          each.name,
+    ];
+    return <Widget>[
+      ..._fromTheProject(context, starting.project),
+      if (starting.destinations == null)
+        const Text('This machine cannot list destinations.', key: Key('start-credentials-unsupported'))
+      else if (places.length == starting.providers.length)
+        const Text(
+          'No destination is declared on this machine. One is added under Credentials, '
+          'beside the machine in My machines.',
+          key: Key('start-no-destinations'),
+        ),
+      if (places.isNotEmpty && starting.vaultEntries.isEmpty)
+        const Text(
+          'The vault holds nothing that could be given, or cannot be read now.',
+          key: Key('start-no-vault-entries'),
+        ),
+      if (places.isNotEmpty && entries.isNotEmpty)
+        _SideBySide(
+          first: ChoiceField<String>(
+            id: 'start-credential',
+            label: 'Which credential',
+            value: entries.contains(_entry) ? _entry : null,
+            onChanged: (chosen) => setState(() => _entry = chosen),
+            choices: <Choice<String>>[for (final each in entries) Choice(each, each, id: 'start-credential $each')],
+          ),
+          second: ChoiceField<String>(
+            id: 'start-credential-for',
+            label: 'What it is for',
+            value: null,
+            hint: entries.contains(_entry) ? 'Choose one' : 'Choose the credential first',
+            onChanged: (place) {
+              final entry = _entry;
+              if (place == null || entry == null || !entries.contains(entry)) return;
+              setState(() {
+                _adding = false;
+                _entry = null;
+              });
+              starting.grant(entry, place);
+            },
+            choices: <Choice<String>>[
+              if (entries.contains(_entry))
+                for (final place in places)
+                  Choice(
+                    place.name,
+                    place.label.isEmpty || place.label == place.name ? place.name : '${place.label} (${place.name})',
+                    id: 'start-credential-for ${place.name}',
+                  ),
+            ],
+          ),
+        ),
+      TextButton(
+        key: const Key('start-credential-none'),
+        onPressed: () => setState(() {
+          _adding = false;
+          _entry = null;
+        }),
+        child: const Text('Add none'),
+      ),
+    ];
   }
 
   /// What its project gives every task, named where the machine says, and said as unnamed where not.
@@ -910,7 +1322,8 @@ class _WhichMode extends StatelessWidget {
     // on: work is started *with* a mode, and a screen that picked one quietly
     // would be deciding whether anybody is going to be there.
     id: 'start-mode',
-    label: 'How you take part',
+    label: 'How you are involved',
+    labelled: false,
     value: starting.mode,
     onChanged: (chosen) => chosen == null ? null : starting.chooseMode(chosen),
     // Two ways: an agent session ends in the container's
@@ -1016,16 +1429,17 @@ class _RefusedOnStarting extends StatelessWidget {
   );
 }
 
-/// Keeping what is on screen as a recurring job.
+/// Keeping what is on screen as a recurring job: asked by a check, and its name only then.
 ///
-/// Deliberately at the bottom and deliberately small: a template is worth naming after the choices
-/// have been made, not before. Nothing here can carry a setting the dialog above does not show,
-/// which is what keeps a template from quietly widening what work may reach.
+/// Nothing here can carry a setting the dialog above does not show, which is what keeps a job from quietly widening
+/// what work may reach.
 class _KeepAsTemplate extends StatefulWidget {
-  const _KeepAsTemplate({required this.starting, required this.onKeep});
+  const _KeepAsTemplate({required this.starting, required this.wanted, required this.onWanted, required this.onNamed});
 
   final StartWork starting;
-  final VoidCallback onKeep;
+  final bool wanted;
+  final ValueChanged<bool> onWanted;
+  final ValueChanged<String> onNamed;
 
   @override
   State<_KeepAsTemplate> createState() => _KeepAsTemplateState();
@@ -1033,7 +1447,6 @@ class _KeepAsTemplate extends StatefulWidget {
 
 class _KeepAsTemplateState extends State<_KeepAsTemplate> {
   late final TextEditingController _name = TextEditingController(text: widget.starting.templateName);
-  bool _kept = false;
 
   @override
   void dispose() {
@@ -1041,52 +1454,64 @@ class _KeepAsTemplateState extends State<_KeepAsTemplate> {
     super.dispose();
   }
 
+  void _want(bool wanted) {
+    if (!wanted) _name.clear();
+    widget.onWanted(wanted);
+  }
+
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: <Widget>[
-      Expanded(
-        child: TextField(
-          key: const Key('template-name'),
-          controller: _name,
-          decoration: InputDecoration(
-            // **Not "a recurring job".** That wording reads as *recurring on its own*, and
-            // it misled the backend into answering a question about schedules that nobody
-            // asked — there is no scheduler, and a job kept here starts when somebody starts
-            // it. Both facts a person would otherwise assume wrongly are said in the helper.
-            labelText: 'Save these choices as a job, under a name',
-            errorText: widget.starting.templateName.isEmpty ? null : widget.starting.templateProblem,
-            errorMaxLines: 3,
-            hintText: 'nightly-tests',
-            border: const OutlineInputBorder(),
-            helperText:
-                'For starting the same again with one click: it keeps the repository, or the '
-                'several with their branches, the agent, the mode and the prompt — nothing else. '
-                'It is a job of the project ${widget.starting.startsIn ?? ''} and stays with you rather '
-                'than with the project, and nothing starts it but you. Not the name of this run.',
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final starting = widget.starting;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: Space.normal,
+      children: <Widget>[
+        InkWell(
+          onTap: () => _want(!widget.wanted),
+          child: Row(
+            spacing: Space.normal,
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: Space.tight,
+                  children: <Widget>[
+                    Text('Keep it to start again', style: text.titleSmall),
+                    Text(
+                      "Keeps this task's settings, so it starts again with one click from the list of work.",
+                      style: text.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              Checkbox(
+                key: const Key('template-wanted'),
+                semanticLabel: 'Keep it to start again',
+                value: widget.wanted,
+                onChanged: (wanted) => _want(wanted ?? false),
+              ),
+            ],
           ),
-          onChanged: (typed) {
-            widget.starting.callTheTemplate(typed);
-            if (_kept) setState(() => _kept = false);
-          },
         ),
-      ),
-      const SizedBox(width: Space.small),
-      Padding(
-        padding: const EdgeInsets.only(top: Space.small),
-        child: OutlinedButton(
-          key: const Key('template-keep'),
-          onPressed: widget.starting.asTemplate == null
-              ? null
-              : () {
-                  widget.onKeep();
-                  setState(() => _kept = true);
-                },
-          child: Text(_kept ? 'Kept' : 'Keep'),
-        ),
-      ),
-    ],
-  );
+        if (widget.wanted)
+          LabelledField(
+            label: 'Its name',
+            child: TextField(
+              key: const Key('template-name'),
+              controller: _name,
+              decoration: InputDecoration(
+                errorText: starting.templateName.isEmpty ? null : starting.templateProblem,
+                hintText: 'nightly-tests',
+                helperText: 'Kept when it starts.',
+              ),
+              onChanged: widget.onNamed,
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 /// What stands in the way of starting, and what to do about it.
@@ -1431,4 +1856,62 @@ class StartModelField extends StatelessWidget {
       onChanged: onChanged,
     );
   }
+}
+
+/// One row of where the work goes: what is chosen, and the list it is chosen from.
+class _WhereRow extends StatelessWidget {
+  const _WhereRow({
+    required this.id,
+    required this.label,
+    required this.chosen,
+    required this.held,
+    required this.offered,
+    required this.onChosen,
+  });
+
+  final String id;
+  final String label;
+  final String? chosen;
+  final bool held;
+  final List<(String, String)> offered;
+  final ValueChanged<String> onChosen;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: Space.small,
+    children: <Widget>[
+      SizedBox(
+        width: Sizes.whereLabel,
+        child: Text(label, style: Theme.of(context).textTheme.titleSmall),
+      ),
+      if (chosen case final name?)
+        Flexible(
+          child: Text(name, key: Key('$id-chosen'), overflow: TextOverflow.ellipsis),
+        ),
+      DropDown(
+        field: (context, toggle, {required open}) => TextButton(
+          key: Key('$id-change'),
+          onPressed: held ? null : toggle,
+          child: Text(chosen == null ? 'choose' : 'change'),
+        ),
+        list: (context, close) => ListView(
+          shrinkWrap: true,
+          padding: EdgeInsets.zero,
+          children: <Widget>[
+            for (final (name, words) in offered)
+              ListTile(
+                key: ValueKey<String>('$id $name'),
+                dense: true,
+                selected: words == chosen,
+                title: Text(words),
+                onTap: () {
+                  close();
+                  onChosen(name);
+                },
+              ),
+          ],
+        ),
+      ),
+    ],
+  );
 }

@@ -207,13 +207,13 @@ Feature: Reaching a real machine, reading it, and working in a project
         And its log shows what its agent wrote
         And the work its provider refused is removed again, with the key {'provider-a'}
 
-    # Work without writing a project: default is every machine's, listed first, and a
-    # repository is added to it by its address from the interface and taken out again.
-    Scenario: a repository goes into default as work starts on it from the interface, and is taken out again
+    # Work without writing a project: default is every machine's, and a repository goes into it by its address as the
+    # start goes on. Harm: a start put away leaves a repository in default nobody asked to keep.
+    Scenario: a repository goes into default as a start goes on, and out again as the start is put away
         Given the test machine is being watched
         And the test machine has a repository {'e2e-default'} to work on
-        When I start work on the repository {'e2e-default'} in default from the interface, and put the start away
+        When I start work on the repository {'e2e-default'} in default from the interface
         Then the machine lists {'e2e-default'} in default
-        When I take {'e2e-default'} out of default from the interface
+        When I put away the start of the repository {'e2e-default'}
         Then the machine lists nothing called {'e2e-default'} in default
         And the repository {'e2e-default'} is removed again from the test machine

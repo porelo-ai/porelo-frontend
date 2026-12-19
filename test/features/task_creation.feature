@@ -35,16 +35,16 @@ Feature: Starting work with an agent, a mode and a credential
         When I start work in this project
         Then the start is on step {'Repositories'}
         When I choose the repository {'payments-api'}
-        And I press {'Next'}
+        And I press {'Next: the task'}
         Then the start is on step {'The task'}
         When I call it {'schema-work'}
         And I choose the agent {'An Agent'}
-        And I press {'Next'}
+        And I press {'More options'}
         Then the start is on step {'More options'}
-        When I press {'Next'}
+        When I press {'Check and start'}
         Then the start is on step {'Check and start'}
         And it says {'payments-api'}
-        And it says {'Name: schema-work'}
+        And it says {'schema-work'}
         When I press {'Back'}
         And I press {'Back'}
         Then the name offered is {'schema-work'}
@@ -64,7 +64,7 @@ Feature: Starting work with an agent, a mode and a credential
         And it says {'Continue it'}
 
     # What the vault holds changes while the form is open: the press asks once more, and an earlier yes starts nothing.
-    Scenario: a start the machine refuses at the press is said on the review, and Change leads to its step
+    Scenario: a start the machine refuses at the press is said on the review, and the mark of its step leads there
         When I start work in this project
         And I choose the agent {'An Agent'}
         And I choose {'Unattended, against a prompt'}
@@ -75,7 +75,7 @@ Feature: Starting work with an agent, a mode and a credential
         Then nothing was started
         And the start is on step {'Check and start'}
         And it says {'Unlock it at the machine'}
-        When I change {'The task'} in the review
+        When I go to the step {'The task'} by its mark
         Then the start is on step {'The task'}
         And it says {'no container, no workspace, nothing to clear up'}
 
@@ -663,7 +663,7 @@ Feature: Starting work with an agent, a mode and a credential
 
     Scenario: a machine without destinations says nothing more can be given
         When I start work in this project
-        And I open more options
+        And I look for a credential to add
         Then it says {'No destination is declared on this machine.'}
 
     # What was given belongs to the work it was given to, not to the dialog the next time.
@@ -701,7 +701,7 @@ Feature: Starting work with an agent, a mode and a credential
         Given the machine declares the destination {'weather'} at {'https://api.weather.example/v1'}
         And the project {'checkout'} names the credential {'a-provider'} for {'weather'}
         When I start work in this project
-        And I open more options
+        And I look for a credential to add
         Then it says {'a-provider for weather: inside the task as PORELO_TOKEN_A_PROVIDER'}
         And the entry {'a-provider'} is not offered to give
 
@@ -709,7 +709,7 @@ Feature: Starting work with an agent, a mode and a credential
         Given the machine declares the destination {'weather'} at {'https://api.weather.example/v1'}
         And the project {'checkout'} names no credential of its own
         When I start work in this project
-        And I open more options
+        And I look for a credential to add
         Then it says {'Its project gives it no credential of its own.'}
 
     # Asked with what it is given, since the answer turns on it.
@@ -740,7 +740,7 @@ Feature: Starting work with an agent, a mode and a credential
         Then starting is not offered yet
         And the start is on step {'More options'}
         When I press {'Back'}
-        And I press {'Next'}
+        And I press {'More options'}
         Then the start is on step {'More options'}
         When I do not give it the entry {'a-provider'}
         Then starting is offered
@@ -748,7 +748,7 @@ Feature: Starting work with an agent, a mode and a credential
     # From a machine older than that, empty means not said: never shown as "none".
     Scenario: a machine that does not say what a project names says it is not said
         When I start work in this project
-        And I open more options
+        And I look for a credential to add
         Then it says {'this machine does not say what that is'}
         And it does not say {'Its project gives it no credential of its own.'}
 

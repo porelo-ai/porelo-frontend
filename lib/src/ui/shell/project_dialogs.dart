@@ -3,61 +3,45 @@ import 'package:flutter/material.dart';
 import '../../app/conversation.dart';
 import '../../app/fleet_model.dart';
 import '../../app/fleet_backend.dart';
-import '../../app/forge.dart';
 import '../../app/forge_connection.dart';
 import '../../app/homeserver_forwards.dart';
 import '../../app/machines.dart';
 import '../../app/organization_source.dart';
 import '../../app/room_setup.dart';
 import '../../app/settings.dart';
-import '../../app/start_work.dart';
 import '../../app/tunnel.dart';
 import '../default_view.dart';
 import '../messages_view.dart';
 import '../repositories_view.dart';
 
-/// The repositories the machine acted on works on in the Default project, in `default`: a repository named, or one
-/// worked on before, and work started on it through [onStartWork]; a project its first start names is started on
-/// that machine through [startProject], whichever is selected by then; [onStartOnSeveral] starts on several of the
-/// person's forges' at once. Says so where the machine is not watched yet.
-Future<void> askTheDefaultProject(
+/// The repositories [machine] holds in `default`, to look at and to take out; says so where it is not watched yet.
+Future<void> showTheDefaultOf(
   BuildContext context, {
-  required Machines machines,
+  required Machine machine,
   required FleetModel? fleet,
   required void Function(Machine machine) notWatchedYet,
+}) async => fleet == null
+    ? notWatchedYet(machine)
+    : await showTheDefault(context, machine: fleet.backend, machineName: machine.name);
+
+/// Lets the person pick a repository at a forge set up in this window, for [machine], and answers its https address.
+Future<String?> pickAnAddressAtAForge(
+  BuildContext context, {
+  required Machine machine,
+  required FleetModel? fleet,
   required ForgeConnection forges,
   required List<String> Function(ForgeEntry entry) usedBy,
-  required Future<void> Function(String project, {List<String> notes, CheckoutHere? checkout}) startProject,
-  Future<void> Function(String repository, CheckoutHere? checkout)? onStartWork,
-  Future<void> Function()? onStartOnSeveral,
 }) async {
-  // The machine that was asked: a project its first start names is that machine's, whichever is selected by then.
-  final asked = machines.current;
-  if (fleet == null) return notWatchedYet(asked);
-  return showTheDefault(
+  String? picked;
+  await showRepositories(
     context,
-    machine: fleet.backend,
-    machineName: machines.current.name,
-    pickAtAForge: () async {
-      ({ForgeRepository repository, Forge forge})? picked;
-      await showRepositories(
-        context,
-        forges,
-        machine: fleet.backend,
-        machineName: machines.current.name,
-        usedBy: usedBy,
-        onPick: (repository, forge) => picked = (repository: repository, forge: forge),
-      );
-      return picked;
-    },
-    onStartWork: onStartWork,
-    onStartOnSeveral: onStartOnSeveral,
-    thisComputer: asked.isThisComputer,
-    onStartProject: (project, notes, checkout) async {
-      if (machines.current != asked) machines.select(asked);
-      await startProject(project, notes: notes, checkout: checkout);
-    },
+    forges,
+    machine: fleet?.backend,
+    machineName: machine.name,
+    usedBy: usedBy,
+    onPick: (repository, _) => picked = repository.httpsUrl,
   );
+  return picked;
 }
 
 /// [of]'s conversation, or the selected project's: where it is, whether it can carry messages, and joining it.

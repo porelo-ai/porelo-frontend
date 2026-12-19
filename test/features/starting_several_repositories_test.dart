@@ -65,7 +65,6 @@ void main() {
         await itSays(tester, '4 repositories');
         await iLookForInMyForges(tester, '4J');
         await myForgesList(tester, 'fuinorg/utils4j, fuinorg/objects4j');
-        await itSays(tester, '2 of 4 repositories');
         await iPutIntoTheNewCheckout(tester, 'fuinorg/utils4j');
         await iPutIntoTheNewCheckout(tester, 'fuinorg/objects4j');
         await theNewCheckoutIsCalled(tester, 'utils4j-objects4j');
@@ -73,8 +72,6 @@ void main() {
         await itSays(tester, '1 of 3 branches');
         await iTakeTheBranch(tester, 'maintenance/2.x');
         await iGoOnToTheReview(tester);
-        await itSays(tester, 'https://github.com/fuinorg/objects4j.git, maintenance/2.x, in objects4j/');
-        await itSays(tester, 'https://github.com/fuinorg/utils4j.git, the default branch (main), in utils4j/');
         await iStartIt(tester);
         await theLaunchWasInWithTheCheckoutOf(
           tester,
@@ -99,7 +96,7 @@ void main() {
       await iStartWorkInThisProject(tester);
       await iGoBackToTheRepositories(tester);
       await iLetTheRepositoriesComeFrom(tester, 'From my forges');
-      await itSays(tester, '2 of 4 repositories, the rest not read yet');
+      await itSays(tester, '4 repositories, the rest not read yet');
       await iPress(tester, 'Show more');
       await myForgesList(tester, 'fuinorg/utils4j, fuinorg/objects4j, fuinorg/ddd-4-java, acme/shop');
       await itDoesNotSay(tester, 'the rest not read yet');
@@ -125,13 +122,6 @@ void main() {
       await iPutTheProjectRepositoryIntoTheNewCheckout(tester, 'billing');
       await iStartIt(tester);
       await theLaunchWasInWithTheCheckoutOf(tester, 'checkout', 'payments-api-billing', 'payments-api, billing');
-    });
-    testWidgets('''a project with one repository does not offer to put its own together''', (tester) async {
-      await bddSetUp(tester);
-      await iStartWorkInThisProject(tester);
-      await iGoBackToTheRepositories(tester);
-      await itSays(tester, 'From my forges');
-      await itDoesNotSay(tester, 'The project’s');
     });
     testWidgets('''a repository that cannot take the work holds the start and says so on its row''', (tester) async {
       await bddSetUp(tester);
@@ -181,7 +171,7 @@ void main() {
       await bddSetUp(tester);
       await iSelectTheProject(tester, 'default');
       await iStartWorkInThisProject(tester);
-      await iPress(tester, 'Several from my forges');
+      await iLetTheRepositoriesComeFrom(tester, 'From my forges');
       await myForgesList(tester, 'fuinorg/utils4j, fuinorg/objects4j, fuinorg/ddd-4-java, acme/shop');
       await iPutIntoTheNewCheckout(tester, 'acme/shop');
       await iStartIt(tester);

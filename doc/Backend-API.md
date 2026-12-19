@@ -231,7 +231,7 @@ The IDL carries the detail, a comment per method and per field. The shape of it:
   `PullSubtrees` take it the same way. An `addressFrom` of `remote` or `project`, or one the window does not know, is a
   suggestion until it is kept.
 - A start in a checkout on this computer, or in a WSL distribution on it, sends `repository` alone. `Subtrees` is
-  asked by project and repository once it is chosen, and `CanStart.sources` holds a check for each subtree and for each
+  asked by the checkout's path until the machine has the repository, then by project and repository, and `CanStart.sources` holds a check for each subtree and for each
   submodule beside one: any that is not `READY`, and a `READY` answer that leaves a subtree out, hold the start.
 - After `KeepSubtreeSource`, `ForgetSubtreeSource` and `PullSubtrees`, `Subtrees` and then `CanStart` are asked again.
   Only `NotThatSource` is taken as nothing changed.

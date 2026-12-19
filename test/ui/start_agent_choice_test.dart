@@ -49,7 +49,7 @@ void main() {
     expect(World.starting.agent, isNull, reason: 'the machine choice must clear the override');
     expect(find.descendant(of: field, matching: find.text('The machine chooses')).hitTestable(), findsOneWidget);
     expect(
-      tester.widget<FilledButton>(find.byKey(const Key('wizard-next'))).onPressed,
+      tester.widget<ButtonStyleButton>(find.byKey(const Key('wizard-next'))).onPressed,
       isNotNull,
       reason: 'returning the choice must allow the machine-selected start',
     );
@@ -72,7 +72,7 @@ void main() {
     await tester.tap(find.text('The machine chooses').last);
     await World.settle(tester);
     expect(
-      tester.widget<FilledButton>(find.byKey(const Key('wizard-next'))).onPressed,
+      tester.widget<ButtonStyleButton>(find.byKey(const Key('wizard-next'))).onPressed,
       isNotNull,
       reason: 'a saved job can explicitly return the choice too',
     );

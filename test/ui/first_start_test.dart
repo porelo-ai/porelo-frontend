@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_frontend/src/app/start_work.dart' show CheckoutHere;
-import 'package:porelo_frontend/src/ui/default_view.dart';
+import 'package:porelo_frontend/src/app/default_sources.dart';
+import 'package:porelo_frontend/src/app/start_work.dart';
+import 'package:porelo_frontend/src/ui/default_start_view.dart';
+import 'package:porelo_frontend/src/ui/first_start_view.dart';
 
 import '../features/support/world.dart';
 
@@ -24,7 +26,8 @@ void main() {
   late List<String> started;
   late List<String> startedWith;
   late CheckoutHere? startedFrom;
-  late List<(String, CheckoutHere?)> startedOn;
+  late StartWork starting;
+  late DefaultSources named;
   late List<List<String>> gitAsked;
 
   Future<FakeBackend> open(
@@ -42,26 +45,37 @@ void main() {
     started = <String>[];
     gitAsked = <List<String>>[];
     startedFrom = null;
-    startedOn = <(String, CheckoutHere?)>[];
     final backend = FakeBackend(const <Task>[])..theFirstStartSays = first;
+    final project = Project.from(const <String, dynamic>{'name': defaultProject});
+    starting = StartWork();
+    addTearDown(starting.dispose);
+    await starting.open(backend, project, namesFirst: true);
+    late final DefaultSources sources;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: Builder(
-            builder: (context) => TextButton(
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (_) => DefaultDialog(
-                  machine: backend,
-                  machineName: 'here',
-                  thisComputer: thisComputer,
-                  onStartWork: (repository, checkout) async => startedOn.add((repository, checkout)),
-                  onStartProject: (project, notes, checkout) async {
-                    started.add(project);
-                    startedWith = notes;
-                    startedFrom = checkout;
-                  },
-                  pickAFolder: ({initialDirectory, title}) async => picked,
+          body: SingleChildScrollView(
+            child: Builder(
+              builder: (context) {
+                sources = DefaultSources(
+                  starting,
+                  DefaultStart(
+                    machineName: 'here',
+                    thisComputer: thisComputer,
+                    readAgain: () async => Project.from(<String, dynamic>{
+                      'name': defaultProject,
+                      'repositories': <String>[for (final each in backend.inDefault) each.name],
+                    }),
+                    startProject: (project, notes, checkout) async {
+                      started.add(project);
+                      startedWith = notes;
+                      startedFrom = checkout;
+                      return null;
+                    },
+                    say: (_) {},
+                  ),
+                  ask: (first) => askFirstStart(context, first: first),
+                  pickAFolder: () async => picked,
                   runGit: (program, arguments, {inDirectory, environment = const <String, String>{}, input}) async {
                     // Detached, symbolic-ref ends with 1 and prints nothing.
                     if (arguments.first == 'symbolic-ref') {
@@ -72,15 +86,16 @@ void main() {
                     gitAsked.add(<String>[program, ...arguments, inDirectory ?? '']);
                     return (code: gitCode, out: origin, err: '');
                   },
-                ),
-              ),
-              child: const Text('open'),
+                );
+                return DefaultStartPanel(sources: sources);
+              },
             ),
           ),
         ),
       ),
     );
-    await tester.tap(find.text('open'));
+    addTearDown(sources.dispose);
+    named = sources;
     await tester.pumpAndSettle();
     return backend;
   }
@@ -90,8 +105,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  String address(WidgetTester tester) =>
-      tester.widget<TextField>(find.byKey(const Key('default-address'))).controller!.text;
+  String address(WidgetTester tester) => named.checkoutAddress;
+
+  Future<void> goOn(WidgetTester tester) async {
+    await named.settle();
+    await tester.pumpAndSettle();
+  }
 
   // Harm: a plugin failed or a lookup did not answer, and the person says yes to a guess with no word of it.
   testWidgets('the plugins\' notes stand above the question, and a finding\'s note beside it', (tester) async {
@@ -127,8 +146,6 @@ void main() {
     expect(find.text('another note'), findsOneWidget);
     expect(find.text('one note'), findsNWidgets(2));
     await tester.tap(find.byKey(const Key('first-start-no')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     await open(tester, const FirstStart(outcome: 'NO_PLUGIN', notes: notes));
     await pick(tester);
@@ -190,7 +207,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(backend.firstStartsConfirmed, <(String, String)>[('/home/me/x', 'h1')]);
     expect(started, <String>['x-project']);
-    expect(find.byKey(const Key('default-dialog')), findsNothing);
   });
 
   // Harm: a No that kept something, or started something else, would not be a no.
@@ -253,11 +269,10 @@ void main() {
   testWidgets('a checkout started in default goes with the repository it is the origin of', (tester) async {
     await open(tester, const FirstStart(outcome: 'NOTHING_RECOGNIZED'));
     await pick(tester);
-    await tester.tap(find.byKey(const Key('default-start-new')));
-    await tester.pumpAndSettle();
-    final (repository, checkout) = startedOn.single;
-    expect(checkout?.branch, 'feature/x');
-    expect(checkout?.repository, repository);
+    await goOn(tester);
+    expect(starting.checkout?.branch, 'feature/x');
+    expect(starting.checkout?.repository, starting.repository);
+    expect(starting.repository, 'x');
   });
 
   // Harm: a yes that wrote the repository's porelo.yml would start work as a project of its own, outside default.
@@ -271,10 +286,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(backend.firstStartsConfirmed, <(String, String)>[('/home/me/x', 'h1')]);
     expect(started, isEmpty);
+    await goOn(tester);
     expect(backend.addedToDefault, <String>['git@forge.example:me/x.git']);
-    final (repository, checkout) = startedOn.single;
-    expect(repository, 'x');
-    expect(checkout?.branch, 'feature/x');
+    expect(starting.repository, 'x');
+    expect(starting.checkout?.branch, 'feature/x');
   });
 
   // Harm: work started on an address typed before, as if it were the checkout's repository.
@@ -285,13 +300,15 @@ void main() {
       gitCode: 1,
       origin: '',
     );
-    await tester.enterText(find.byKey(const Key('default-address')), 'git@forge.example:me/other.git');
-    await tester.pump();
+    named
+      ..typeAddress('git@forge.example:me/other.git')
+      ..choosePlace(DefaultPlace.checkout);
     await pick(tester);
     await tester.tap(find.byKey(const Key('first-start-yes')));
     await tester.pumpAndSettle();
     expect(backend.firstStartsConfirmed, <(String, String)>[('/home/me/x', 'h1')]);
-    expect(startedOn, isEmpty);
+    await goOn(tester);
+    expect(starting.repository, isNull);
     expect(backend.addedToDefault, isEmpty);
     expect(find.textContaining('names no origin'), findsOneWidget);
   });
@@ -300,11 +317,11 @@ void main() {
   testWidgets('an address typed over the checkout\'s starts with no branch of it', (tester) async {
     await open(tester, const FirstStart(outcome: 'NOTHING_RECOGNIZED'));
     await pick(tester);
-    await tester.enterText(find.byKey(const Key('default-address')), 'git@forge.example:me/other.git');
-    await tester.pump();
-    await tester.tap(find.byKey(const Key('default-start-new')));
+    named.typeCheckoutAddress('git@forge.example:me/other.git');
     await tester.pumpAndSettle();
-    expect(startedOn.single.$2, isNull);
+    await goOn(tester);
+    expect(starting.repository, 'other');
+    expect(starting.checkout, isNull);
   });
 
   testWidgets('a repository of an organization\'s project has no question', (tester) async {
@@ -315,11 +332,10 @@ void main() {
   });
 
   for (final outcome in const <String>['NO_PLUGIN', 'NOTHING_RECOGNIZED']) {
-    testWidgets('$outcome starts as today and says so', (tester) async {
+    testWidgets('$outcome starts in default on the checkout\'s address', (tester) async {
       await open(tester, FirstStart(outcome: outcome));
       await pick(tester);
       expect(find.byKey(const Key('first-start')), findsNothing);
-      expect(find.byKey(const Key('default-said')), findsOneWidget);
       expect(address(tester), 'git@forge.example:me/x.git');
       expect(started, isEmpty);
     });
@@ -419,6 +435,8 @@ void main() {
   // Harm: a path of this computer sent to another machine, whose plugin runs nowhere.
   testWidgets('on another machine there is no question, and the window says what holds', (tester) async {
     await open(tester, asks, thisComputer: false);
+    named.choosePlace(DefaultPlace.address);
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('default-checkout')), findsNothing);
     expect(find.byKey(const Key('default-nothing-detected')), findsOneWidget);
   });

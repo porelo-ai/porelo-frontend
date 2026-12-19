@@ -1,0 +1,229 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/client.dart';
+import 'package:porelo_frontend/src/app/default_sources.dart';
+import 'package:porelo_frontend/src/app/start_work.dart';
+
+import '../features/support/world.dart';
+
+DefaultRepository _held(String name, {String? upstream, String claimedBy = ''}) => DefaultRepository(
+  name: name,
+  upstream: upstream ?? 'git@example.org:acme/$name.git',
+  checkout: '',
+  claimedBy: claimedBy,
+);
+
+/// A machine that holds back its answer to putting a repository into Default until [held].
+class _Slow extends FakeBackend {
+  _Slow() : super(const <Task>[]);
+  Completer<void>? answered;
+  Completer<void>? asked;
+
+  @override
+  Future<FirstStart> firstStart(String checkout) async {
+    await asked?.future;
+    return super.firstStart(checkout);
+  }
+
+  @override
+  Future<DefaultRepository> addToDefault(String upstream, {String? name}) async {
+    final added = await super.addToDefault(upstream, name: name);
+    await answered?.future;
+    return added;
+  }
+}
+
+typedef _Open = ({_Slow machine, StartWork starting, DefaultSources sources, List<String> said, List<String> opened});
+
+Future<_Open> _open({List<DefaultRepository> holds = const <DefaultRepository>[]}) async {
+  final machine = _Slow()..inDefault = holds;
+  final starting = StartWork();
+  await starting.open(machine, Project.from(const <String, dynamic>{'name': defaultProject}), namesFirst: true);
+  final said = <String>[];
+  final opened = <String>[];
+  final sources = DefaultSources(
+    starting,
+    DefaultStart(
+      machineName: 'saturn',
+      readAgain: () async => Project.from(<String, dynamic>{
+        'name': defaultProject,
+        'repositories': <String>[for (final each in machine.inDefault) each.name],
+      }),
+      startProject: (project, _, _) async {
+        opened.add(project);
+        return null;
+      },
+      say: said.add,
+    ),
+    ask: (_) async => null,
+    pickAFolder: () async => '/home/me/x',
+    runGit: (program, arguments, {inDirectory, environment = const <String, String>{}, input}) async =>
+        (code: 1, out: '', err: ''),
+  );
+  addTearDown(sources.dispose);
+  addTearDown(starting.dispose);
+  await sources.read();
+  return (machine: machine, starting: starting, sources: sources, said: said, opened: opened);
+}
+
+List<String> _names(_Open o) => <String>[for (final each in o.machine.inDefault) each.name];
+
+void main() {
+  const address = 'git@example.org:acme/tools.git';
+
+  // Harm: a person who only looks around leaves a repository in Default nobody asked for.
+  test('naming an address puts nothing into Default until the person goes on', () async {
+    final o = await _open();
+    o.sources
+      ..choosePlace(DefaultPlace.address)
+      ..typeAddress(address);
+    expect(o.machine.addedToDefault, isEmpty);
+    expect(await o.sources.settle(), isTrue);
+    expect(o.starting.repository, 'tools');
+    expect(_names(o), <String>['tools']);
+  });
+
+  test('leaving takes out again what the form put in', () async {
+    final o = await _open();
+    o.sources
+      ..choosePlace(DefaultPlace.address)
+      ..typeAddress(address);
+    await o.sources.settle();
+    await o.sources.leave();
+    expect(_names(o), isEmpty);
+  });
+
+  // Harm: leaving throws out a repository the person works on since long ago.
+  test('leaving keeps a repository Default held before, chosen or named by its address', () async {
+    final o = await _open(holds: <DefaultRepository>[_held('tools')]);
+    o.sources
+      ..choosePlace(DefaultPlace.address)
+      ..typeAddress(address);
+    expect(await o.sources.settle(), isTrue);
+    await o.sources.leave();
+    expect(_names(o), <String>['tools']);
+    expect(o.machine.leftDefault, isEmpty);
+  });
+
+  // Harm: another window's repository is taken out, as its name is the one this form once put in.
+  test('leaving takes out nothing that became another repository, or a project\'s, meanwhile', () async {
+    for (final now in <DefaultRepository>[
+      _held('tools', upstream: 'git@example.org:other/tools.git'),
+      _held('tools', claimedBy: 'payments'),
+    ]) {
+      final o = await _open();
+      o.sources
+        ..choosePlace(DefaultPlace.address)
+        ..typeAddress(address);
+      await o.sources.settle();
+      o.machine.inDefault = <DefaultRepository>[now];
+      await o.sources.leave();
+      expect(o.machine.leftDefault, isEmpty);
+    }
+  });
+
+  // Harm: work starts on a repository that goes out of Default under it as the form closes.
+  test('what a start was sent for stays in Default', () async {
+    final o = await _open();
+    o.sources
+      ..choosePlace(DefaultPlace.address)
+      ..typeAddress(address);
+    await o.sources.settle();
+    o.sources.keep();
+    await o.sources.leave();
+    expect(_names(o), <String>['tools']);
+  });
+
+  // Harm: the form is closed while the machine adds, and what it adds stays though nothing starts on it.
+  test('a form left while the machine puts it in takes it out once that is done', () async {
+    final o = await _open();
+    o.machine.answered = Completer<void>();
+    o.sources
+      ..choosePlace(DefaultPlace.address)
+      ..typeAddress(address);
+    final settling = o.sources.settle();
+    await pumpEventQueue();
+    expect(_names(o), <String>['tools']);
+    await o.sources.leave();
+    o.machine.answered!.complete();
+    expect(await settling, isFalse);
+    expect(_names(o), isEmpty);
+    expect(o.starting.repository, isNull);
+  });
+
+  // Harm: the work starts on the repository named first, while another one is on screen.
+  test('another repository named after going on is the one that counts, and the first goes out', () async {
+    final o = await _open();
+    o.sources
+      ..choosePlace(DefaultPlace.address)
+      ..typeAddress(address);
+    await o.sources.settle();
+    o.sources.typeAddress('git@example.org:acme/other.git');
+    expect(o.starting.repository, isNull);
+    expect(o.sources.settled, isFalse);
+    expect(await o.sources.settle(), isTrue);
+    expect(o.starting.repository, 'other');
+    expect(_names(o), <String>['other']);
+  });
+
+  // Harm: a password typed within an address goes to the machine and into its list, for everyone to read.
+  test('an address that carries a password is not sent', () async {
+    final o = await _open();
+    o.sources
+      ..choosePlace(DefaultPlace.address)
+      ..typeAddress('https://me:hunter2@example.org/acme/tools.git');
+    expect(await o.sources.settle(), isFalse);
+    expect(o.machine.addedToDefault, isEmpty);
+    expect(o.sources.problem, isNot(contains('hunter2')));
+  });
+
+  // Harm: a repository that stayed in Default is nowhere said, as the form that put it in is gone.
+  test('what could not be taken out again is said once the form is gone', () async {
+    final o = await _open();
+    o.sources
+      ..choosePlace(DefaultPlace.address)
+      ..typeAddress(address);
+    await o.sources.settle();
+    o.machine.defaultReadFails = const VarlinkDisconnected('gone');
+    await o.sources.leave();
+    expect(o.said.single, contains('tools could not be taken out of Default again on saturn'));
+  });
+
+  // Harm: the repository just named goes out of Default as the person chooses it there, and cannot be chosen any more.
+  test('what the form put in can be chosen among those worked on before, and is still its own to take out', () async {
+    final o = await _open();
+    o.sources
+      ..choosePlace(DefaultPlace.address)
+      ..typeAddress(address);
+    await o.sources.settle();
+    o.sources.choosePlace(DefaultPlace.before);
+    expect(o.sources.repositories!.map((each) => each.name), <String>['tools']);
+    o.sources.chooseHeld('tools');
+    expect(await o.sources.settle(), isTrue, reason: '${o.sources.problem}');
+    expect(o.starting.repository, 'tools');
+    expect(o.machine.leftDefault, isEmpty);
+    await o.sources.leave();
+    expect(_names(o), isEmpty);
+  });
+
+  // Harm: the form is closed while a checkout is asked about, and what it put in before stays in Default.
+  test('a form left while the machine is asked of something else takes out what it put in', () async {
+    final o = await _open();
+    o.sources
+      ..choosePlace(DefaultPlace.address)
+      ..typeAddress(address);
+    await o.sources.settle();
+    o.machine
+      ..asked = Completer<void>()
+      ..theFirstStartSays = const FirstStart(outcome: FirstStart.known, project: 'theirs');
+    final picking = o.sources.pickACheckout();
+    await pumpEventQueue();
+    await o.sources.leave();
+    o.machine.asked!.complete();
+    await picking;
+    await pumpEventQueue();
+    expect(_names(o), isEmpty);
+    expect(o.opened, isEmpty, reason: 'nothing is opened in a form that is gone');
+  });
+}

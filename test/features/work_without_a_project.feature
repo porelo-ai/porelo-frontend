@@ -20,9 +20,7 @@ Feature: Work on a repository without writing a project first
     Scenario: work in default starts on a repository named by its address, which goes into default on the way
         When I select the project {'default'}
         And I press the start tile
-        Then it says {'which cannot be changed'}
-        And it says {'Approved work goes to the repository’s origin'}
-        When I start work in default on {'git@example.org:acme/tools.git'}
+        And I start work in default on {'git@example.org:acme/tools.git'}
         Then default holds {'tools'} at {'git@example.org:acme/tools.git'}
         And the repository {'tools'} is chosen
 
@@ -44,7 +42,7 @@ Feature: Work on a repository without writing a project first
         Then the repository {'utils4j'} is chosen
         And the repository {'units4j'} is offered to start in
 
-    # Harm: adding and removing a repository must not change access at its forge.
+    # Harm: putting a start away leaves a repository in default nobody asked to keep, or changes access at its forge.
     Scenario: a repository picked at a forge fills its https address without deploy keys
         Given the forge reaches {'acme/api'} as an admin, and {'acme/web'} without admin rights
         And the keychain here keeps the token {'ghp_accepted'} for the forge
@@ -56,10 +54,8 @@ Feature: Work on a repository without writing a project first
         Then default holds {'api'} at {'https://github.com/acme/api.git'}
         And no deploy key calls were made
         When I put the start away
-        # Removing the repository leaves its forge access alone.
-        When I choose the command {'Repositories of the Default project'}
-        And I take {'api'} out of default
-        Then the forge holds no key titled {'porelo vm default/api'} at {'acme/api'}
+        Then default no longer holds {'api'}
+        And the forge holds no key titled {'porelo vm default/api'} at {'acme/api'}
 
     # Opened from its row, as a person new to Porelo opens it: what it is, and the way to its repositories.
     Scenario: default opened from its row says what it is and offers its repositories, and nothing it lacks
@@ -202,6 +198,7 @@ Feature: Work on a repository without writing a project first
         When I select the project {'default'}
         And the machine is slow to answer
         And I press the start tile
+        And I let the repositories come from {'Worked on before'}
         Then it shows that it is reading {'which repositories default holds'}
         And it does not say {'Any failure will appear here'}
         When the machine has answered

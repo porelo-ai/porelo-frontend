@@ -14,7 +14,7 @@ Feature: Naming a job so it can be started again
         And I choose {'Unattended, against a prompt'}
         And I ask it to {'Run the nightly tests'}
         And I keep it as {'nightly-tests'}
-        And I leave without starting
+        And I start it
         And I open the command finder
         Then the command finder names {'Run nightly-tests in checkout'}
 
@@ -56,7 +56,7 @@ Feature: Naming a job so it can be started again
         And I choose the repository {'payments-api'}
         And I ask it to {'Run the nightly tests'}
         And I keep it as {'nightly-tests'}
-        And I leave without starting
+        And I start it
         And I choose the command {'Run nightly-tests in checkout'}
         Then the repository {'payments-api'} is chosen
         When I start it

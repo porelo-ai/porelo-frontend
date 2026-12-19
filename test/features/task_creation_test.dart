@@ -36,7 +36,7 @@ import './step/i_ask_it_to.dart';
 import './step/i_go_on_to_the_review.dart';
 import './step/the_vault_is_locked.dart';
 import './step/nothing_was_started.dart';
-import './step/i_change_in_the_review.dart';
+import './step/i_go_to_the_step_by_its_mark.dart';
 import './step/the_launch_asked_for_the_mode.dart';
 import './step/the_machine_fails_to_say_whether_work_can_start_with.dart';
 import './step/the_machine_refuses_the_agent_as_not_installed_times.dart';
@@ -126,7 +126,7 @@ import './step/the_machine_declares_the_destination_at.dart';
 import './step/i_give_it_the_entry_for.dart';
 import './step/the_launch_was_given_for.dart';
 import './step/the_launch_was_given_nothing_beyond_its_project.dart';
-import './step/i_open_more_options.dart';
+import './step/i_look_for_a_credential_to_add.dart';
 import './step/i_leave_without_starting.dart';
 import './step/a_package_declares_the_destination_at.dart';
 import './step/the_machines_own_takes_the_packages_place_at.dart';
@@ -194,16 +194,16 @@ void main() {
       await iStartWorkInThisProject(tester);
       await theStartIsOnStep(tester, 'Repositories');
       await iChooseTheRepository(tester, 'payments-api');
-      await iPress(tester, 'Next');
+      await iPress(tester, 'Next: the task');
       await theStartIsOnStep(tester, 'The task');
       await iCallIt(tester, 'schema-work');
       await iChooseTheAgent(tester, 'An Agent');
-      await iPress(tester, 'Next');
+      await iPress(tester, 'More options');
       await theStartIsOnStep(tester, 'More options');
-      await iPress(tester, 'Next');
+      await iPress(tester, 'Check and start');
       await theStartIsOnStep(tester, 'Check and start');
       await itSays(tester, 'payments-api');
-      await itSays(tester, 'Name: schema-work');
+      await itSays(tester, 'schema-work');
       await iPress(tester, 'Back');
       await iPress(tester, 'Back');
       await theNameOfferedIs(tester, 'schema-work');
@@ -225,24 +225,25 @@ void main() {
       await theRepositoryIsChosen(tester, 'payments-api');
       await itSays(tester, 'Continue it');
     });
-    testWidgets('''a start the machine refuses at the press is said on the review, and Change leads to its step''', (
-      tester,
-    ) async {
-      await bddSetUp(tester);
-      await iStartWorkInThisProject(tester);
-      await iChooseTheAgent(tester, 'An Agent');
-      await iChoose(tester, 'Unattended, against a prompt');
-      await iAskItTo(tester, 'Fix the rounding');
-      await iGoOnToTheReview(tester);
-      await theVaultIsLocked(tester);
-      await iStartIt(tester);
-      await nothingWasStarted(tester);
-      await theStartIsOnStep(tester, 'Check and start');
-      await itSays(tester, 'Unlock it at the machine');
-      await iChangeInTheReview(tester, 'The task');
-      await theStartIsOnStep(tester, 'The task');
-      await itSays(tester, 'no container, no workspace, nothing to clear up');
-    });
+    testWidgets(
+      '''a start the machine refuses at the press is said on the review, and the mark of its step leads there''',
+      (tester) async {
+        await bddSetUp(tester);
+        await iStartWorkInThisProject(tester);
+        await iChooseTheAgent(tester, 'An Agent');
+        await iChoose(tester, 'Unattended, against a prompt');
+        await iAskItTo(tester, 'Fix the rounding');
+        await iGoOnToTheReview(tester);
+        await theVaultIsLocked(tester);
+        await iStartIt(tester);
+        await nothingWasStarted(tester);
+        await theStartIsOnStep(tester, 'Check and start');
+        await itSays(tester, 'Unlock it at the machine');
+        await iGoToTheStepByItsMark(tester, 'The task');
+        await theStartIsOnStep(tester, 'The task');
+        await itSays(tester, 'no container, no workspace, nothing to clear up');
+      },
+    );
     testWidgets('''a cost the machine names only at the press is read before the work starts all the same''', (
       tester,
     ) async {
@@ -876,7 +877,7 @@ void main() {
     testWidgets('''a machine without destinations says nothing more can be given''', (tester) async {
       await bddSetUp(tester);
       await iStartWorkInThisProject(tester);
-      await iOpenMoreOptions(tester);
+      await iLookForACredentialToAdd(tester);
       await itSays(tester, 'No destination is declared on this machine.');
     });
     testWidgets('''a vault entry given to work left unstarted is not given to the next''', (tester) async {
@@ -916,7 +917,7 @@ void main() {
       await theMachineDeclaresTheDestinationAt(tester, 'weather', 'https://api.weather.example/v1');
       await theProjectNamesTheCredentialFor(tester, 'checkout', 'a-provider', 'weather');
       await iStartWorkInThisProject(tester);
-      await iOpenMoreOptions(tester);
+      await iLookForACredentialToAdd(tester);
       await itSays(tester, 'a-provider for weather: inside the task as PORELO_TOKEN_A_PROVIDER');
       await theEntryIsNotOfferedToGive(tester, 'a-provider');
     });
@@ -925,7 +926,7 @@ void main() {
       await theMachineDeclaresTheDestinationAt(tester, 'weather', 'https://api.weather.example/v1');
       await theProjectNamesNoCredentialOfItsOwn(tester, 'checkout');
       await iStartWorkInThisProject(tester);
-      await iOpenMoreOptions(tester);
+      await iLookForACredentialToAdd(tester);
       await itSays(tester, 'Its project gives it no credential of its own.');
     });
     testWidgets('''whether work can start is asked again with the credentials it is given''', (tester) async {
@@ -958,7 +959,7 @@ void main() {
       await startingIsNotOfferedYet(tester);
       await theStartIsOnStep(tester, 'More options');
       await iPress(tester, 'Back');
-      await iPress(tester, 'Next');
+      await iPress(tester, 'More options');
       await theStartIsOnStep(tester, 'More options');
       await iDoNotGiveItTheEntry(tester, 'a-provider');
       await startingIsOffered(tester);
@@ -966,7 +967,7 @@ void main() {
     testWidgets('''a machine that does not say what a project names says it is not said''', (tester) async {
       await bddSetUp(tester);
       await iStartWorkInThisProject(tester);
-      await iOpenMoreOptions(tester);
+      await iLookForACredentialToAdd(tester);
       await itSays(tester, 'this machine does not say what that is');
       await itDoesNotSay(tester, 'Its project gives it no credential of its own.');
     });

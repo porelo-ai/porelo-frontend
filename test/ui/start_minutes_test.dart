@@ -50,7 +50,7 @@ void main() {
     final form = await _open(tester);
     form.starting.chooseMode(Mode.unattended);
     await World.settle(tester);
-    expect(tester.widget<FilledButton>(_go).onPressed, isNotNull);
+    expect(tester.widget<ButtonStyleButton>(_go).onPressed, isNotNull);
     form.starting.begin(form.machine);
     expect(form.machine.startedMinutes, <int?>[30]);
     await tester.ensureVisible(_minutes);
@@ -70,7 +70,7 @@ void main() {
     for (final mode in <Mode>[Mode.agent, Mode.shell]) {
       form.starting.chooseMode(mode);
       await World.settle(tester);
-      expect(tester.widget<FilledButton>(_go).onPressed, isNotNull);
+      expect(tester.widget<ButtonStyleButton>(_go).onPressed, isNotNull);
       form.starting.begin(form.machine);
     }
     expect(form.machine.startedMinutes, <int?>[null, null]);
@@ -99,10 +99,10 @@ void main() {
     await tester.ensureVisible(_minutes);
     await tester.enterText(_minutes, '2147483648');
     await World.settle(tester);
-    expect(tester.widget<FilledButton>(_go).onPressed, isNull);
+    expect(tester.widget<ButtonStyleButton>(_go).onPressed, isNull);
     await tester.enterText(_minutes, '2147483647');
     await World.settle(tester);
-    expect(tester.widget<FilledButton>(_go).onPressed, isNotNull);
+    expect(tester.widget<ButtonStyleButton>(_go).onPressed, isNotNull);
   });
 
   // Harm: invalid input starts a run with a fallback limit or submits a refused start.
@@ -111,17 +111,17 @@ void main() {
       final form = await _open(tester);
       form.starting.chooseMode(Mode.unattended);
       await World.settle(tester);
-      expect(tester.widget<FilledButton>(_go).onPressed, isNotNull);
+      expect(tester.widget<ButtonStyleButton>(_go).onPressed, isNotNull);
       await tester.ensureVisible(_minutes);
       await tester.enterText(_minutes, value);
       await World.settle(tester);
-      expect(tester.widget<FilledButton>(_go).onPressed, isNull);
+      expect(tester.widget<ButtonStyleButton>(_go).onPressed, isNull);
       expect(tester.widget<TextField>(_minutes).decoration!.errorText, isNotEmpty);
       form.starting.begin(form.machine);
       expect(form.machine.startedMinutes, isEmpty);
       await tester.enterText(_minutes, '1');
       await World.settle(tester);
-      expect(tester.widget<FilledButton>(_go).onPressed, isNotNull);
+      expect(tester.widget<ButtonStyleButton>(_go).onPressed, isNotNull);
       form.starting.begin(form.machine);
       expect(form.machine.startedMinutes, <int?>[1]);
     });

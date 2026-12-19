@@ -65,18 +65,16 @@ void main() {
 
   setUp(() => machine = FakeBackend(const <Task>[]));
 
-  Finder onStep(String title) => find.textContaining(RegExp('^Step [1-4] of 4 — $title\$'));
-
   testWidgets('a start from a checkout here that holds subtrees shows them first', (tester) async {
     machine.sources.hold('shop', lib('lib'));
     await open(tester);
-    expect(onStep('Repositories'), findsOneWidget);
+    expect(World.startStepShown(tester), 'Repositories');
     expect(find.byKey(const ValueKey<String>('subtree lib')), findsOneWidget);
   });
 
   testWidgets('a start from a checkout without one opens on the task, as before', (tester) async {
     await open(tester);
-    expect(onStep('The task'), findsOneWidget);
+    expect(World.startStepShown(tester), 'The task');
   });
 
   // Harm: the checkout of another computer is read and changed as if it were this one's.
@@ -95,7 +93,7 @@ void main() {
       ..holdASubmodule('shop', 'docs/theme');
     await open(tester, width: 390);
     expect(tester.takeException(), isNull);
-    expect(find.text(deep), findsOneWidget);
+    expect(find.text('$deep/'), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('subtree-pull kept')), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('subtree-pull $deep')), findsNothing);
   });

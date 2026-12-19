@@ -19,6 +19,7 @@ Future<void> iLeaveTheStartFormBy(WidgetTester tester, String how) async {
     case 'the barrier':
       await tester.tapAt(const Offset(4, 4));
     default:
+      await World.toItsLeaving(tester);
       await tester.tap(find.byKey(const Key('wizard-leave')));
   }
   await World.settle(tester);

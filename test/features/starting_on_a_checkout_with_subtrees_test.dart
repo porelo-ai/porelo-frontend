@@ -64,10 +64,10 @@ void main() {
       await theCheckoutOfHoldsTheSubtreeFromFoundBy(tester, 'shop', 'tools', 'https://example.org/tools.git', 'made');
       await iStartWorkInThisProject(tester);
       await iGoBackToTheRepositories(tester);
-      await theRowOfTheSubtreeSays(tester, 'vendor/lib', 'https://example.org/lib.git');
+      await theRowOfTheSubtreeSays(tester, 'vendor/lib', 'example.org/lib ');
       await theRowOfTheSubtreeSays(tester, 'vendor/lib', 'main');
       await theRowOfTheSubtreeSays(tester, 'vendor/lib', 'squashed');
-      await theRowOfTheSubtreeSays(tester, 'tools', 'https://example.org/tools.git');
+      await theRowOfTheSubtreeSays(tester, 'tools', 'example.org/tools ');
       await itDoesNotSay(tester, 'secret');
       await iStartIt(tester);
       await theLaunchWasInTheRepositoryAlone(tester, 'shop');
@@ -87,7 +87,7 @@ void main() {
       await theCheckoutOfHoldsTheSubtreeAddedWithoutSquash(tester, 'shop', 'vendor/lib');
       await iStartWorkInThisProject(tester);
       await iGoBackToTheRepositories(tester);
-      await theRowOfTheSubtreeSays(tester, 'vendor/lib', 'added without --squash');
+      await theRowOfTheSubtreeSays(tester, 'vendor/lib', 'Added without --squash');
       await iCannotGoOn(tester);
     });
     testWidgets('''a submodule beside a subtree holds the start on a row of its own''', (tester) async {
@@ -125,7 +125,7 @@ void main() {
       await theCheckoutOfHoldsTheSubtreeFromFoundBy(tester, 'shop', 'vendor/lib', 'git@example.org:lib.git', 'remote');
       await iStartWorkInThisProject(tester);
       await iGoBackToTheRepositories(tester);
-      await theRowOfTheSubtreeSays(tester, 'vendor/lib', 'only suggested');
+      await theRowOfTheSubtreeSays(tester, 'vendor/lib', 'from its remote');
       await iCannotGoOn(tester);
       await theMachineWasAskedToKeepNothing(tester);
       await iKeepTheAddressOfTheSubtree(tester, 'vendor/lib');
@@ -134,7 +134,7 @@ void main() {
       await iCanGoOn(tester);
       await iForgetTheAddressOfTheSubtree(tester, 'vendor/lib');
       await iCannotGoOn(tester);
-      await theRowOfTheSubtreeSays(tester, 'vendor/lib', 'Where it comes from is not known');
+      await theRowOfTheSubtreeSays(tester, 'vendor/lib', 'holds where it came from');
     });
     testWidgets('''an unknown address is typed once and kept''', (tester) async {
       await bddSetUp(tester);
@@ -246,7 +246,7 @@ void main() {
       await itSays(tester, 'could not be read: git is missing');
       await theSubtreesOfTheCheckoutCanBeReadAgain(tester);
       await iPress(tester, 'Try again');
-      await theRowOfTheSubtreeSays(tester, 'vendor/lib', 'https://example.org/lib.git');
+      await theRowOfTheSubtreeSays(tester, 'vendor/lib', 'example.org/lib ');
     });
   });
 }

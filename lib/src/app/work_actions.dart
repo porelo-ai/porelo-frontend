@@ -96,6 +96,8 @@ class WorkActions {
   /// the machine asked first only where the project or [repository] is not known yet, the project selected and gone
   /// to unless it is Default, and the form opened on it with [repository] and [checkout] chosen.
   ///
+  /// With [namesFirst] the form names the repository on its first step, as a start in Default does.
+  ///
   /// [notes] are what a checkout's plugins said, whose dialog has gone: said first, and with any reason it stops.
   /// Where the machine is not watched they are said by [say] and [notWatchedYet] tells; [waitWhyNot] says why
   /// nothing starts in a project its machine waits for the token for. The form is given [publishedHostKeys] and
@@ -106,7 +108,7 @@ class WorkActions {
     String? repository,
     List<String> notes = const <String>[],
     CheckoutHere? checkout,
-    StartWay way = StartWay.oneRepository,
+    bool namesFirst = false,
     required void Function(String words) say,
     required void Function() notWatchedYet,
     required String? Function(Machine machine, String project) waitWhyNot,
@@ -138,7 +140,8 @@ class WorkActions {
     } else {
       unawaited(fleet.refresh(quietly: true));
     }
-    final project = listed();
+    // Default is every machine's, which a machine need not list while it holds no repository.
+    final project = listed() ?? (namesFirst ? Project.from(const <String, dynamic>{'name': defaultProject}) : null);
     if (!stillThere()) return;
     if (project == null) {
       return fleet.say(
@@ -153,9 +156,8 @@ class WorkActions {
     }
     starting.publishedHostKeys = publishedHostKeys;
     starting.runningElsewhere = runningElsewhere(project.name);
-    unawaited(starting.open(fleet.backend, project, checkout: checkout));
+    unawaited(starting.open(fleet.backend, project, checkout: checkout, namesFirst: namesFirst));
     if (repository != null) starting.chooseRepository(repository);
-    unawaited(starting.chooseWay(way));
     // What the form opens on is the window's choice, so leaving it untouched asks about nothing.
     starting.givenByThePerson = false;
     unawaited(offerWhatTheHostHas(project.name));

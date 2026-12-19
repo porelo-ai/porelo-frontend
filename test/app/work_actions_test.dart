@@ -32,8 +32,13 @@ class _StartWork extends StartWork {
   final List<String> steps;
 
   @override
-  Future<void> open(FleetBackend backend, Project project, {String? repository, CheckoutHere? checkout}) async =>
-      steps.add('open ${project.name}${checkout == null ? '' : ' with a checkout'}');
+  Future<void> open(
+    FleetBackend backend,
+    Project project, {
+    String? repository,
+    CheckoutHere? checkout,
+    bool namesFirst = false,
+  }) async => steps.add('open ${project.name}${checkout == null ? '' : ' with a checkout'}');
 
   @override
   void chooseRepository(String name) => steps.add('choose $name');

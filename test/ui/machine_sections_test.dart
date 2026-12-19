@@ -404,7 +404,8 @@ void main() {
     await _open(tester, MachineSection.vault);
     await _open(tester, MachineSection.tasks);
     await World.tapInView(tester, 'new-work');
-    await World.tapInView(tester, 'new-work-in checkout');
+    await World.chooseWhereItRuns(tester, project: 'checkout');
+    await World.toStartStep(tester, StartPage.task);
     World.starting.chooseAgent('second-agent');
     await World.settle(tester);
     World.machines.select(first);

@@ -3,13 +3,17 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
+import '../app/default_sources.dart';
+import '../app/project_checkout.dart';
 import '../app/shown_address.dart';
 import '../app/shown_text.dart';
 import '../app/start_sources.dart';
 import '../app/start_work.dart';
+import 'default_start_view.dart';
 import 'missing_credentials_view.dart';
 import 'pick_a_file.dart';
 import 'reading.dart';
+import 'start_parts.dart';
 import 'tokens.dart';
 
 /// What a way is called in its choice and in the review.
@@ -19,22 +23,18 @@ String startWayWords(StartWay way) => switch (way) {
   StartWay.theProjects => 'The project’s',
 };
 
-/// The ways offered for [starting]: the project's own only where it has several to put together.
-List<StartWay> waysOffered(StartWork starting) => <StartWay>[
-  StartWay.oneRepository,
-  StartWay.myForges,
-  if (starting.offeredRepositories.length > 1 && starting.project?.name != defaultProject) StartWay.theProjects,
-];
-
 /// Where the repositories of a start come from, and for several of them which, at which branch and in which new
 /// checkout.
 class StartSourcesPanel extends StatelessWidget {
-  /// Constructor taking the start, what it is chosen from, the machine's name, and the fields for one repository.
+  /// Constructor taking the start, what it is chosen from, the machine's name, what names the one repository of a start
+  /// in Default or a checkout here of the project's, and the subtrees of the checkout it starts in.
   const StartSourcesPanel({
     required this.starting,
     required this.sources,
     required this.machine,
-    required this.oneRepository,
+    this.inDefault,
+    this.ofTheProject,
+    this.subtrees,
     this.thisComputer = false,
     this.pickAFolder = pickFolderWithTheDesktop,
     this.onStoreTheMissing,
@@ -50,8 +50,15 @@ class StartSourcesPanel extends StatelessWidget {
   /// The machine's name, as the window shows it.
   final String machine;
 
-  /// What is asked for a start in one repository.
-  final Widget oneRepository;
+  /// What names the one repository of a start in Default, each of its places a tab; null for any other start.
+  final DefaultSources? inDefault;
+
+  /// What names a project's repository by a checkout on this computer; null where the work runs elsewhere, and in
+  /// Default.
+  final ProjectCheckout? ofTheProject;
+
+  /// The subtrees of the checkout the work starts in; null where none are shown.
+  final Widget? subtrees;
 
   /// Whether the work runs on this computer: only there does a folder picked here mean anything.
   final bool thisComputer;
@@ -62,86 +69,197 @@ class StartSourcesPanel extends StatelessWidget {
   /// Runs on the machine the command it named for a credential it lacks, then asks again; null where not offered.
   final Future<void> Function(MissingCredential missing)? onStoreTheMissing;
 
+  ({String id, String words, bool shown, VoidCallback? choose}) _way(StartWay way) => (
+    id: way.name,
+    words: startWayWords(way),
+    shown: starting.way == way,
+    choose: (inDefault?.busy ?? false) || (ofTheProject?.busy ?? false)
+        ? null
+        : () {
+            ofTheProject?.hide(another: true);
+            unawaited(starting.chooseWay(way));
+          },
+  );
+
+  bool get _fromACheckout => !starting.inANewCheckout && (ofTheProject?.shown ?? false);
+
+  /// The tabs of a start in a project: a checkout here, the person's forges, and its own repositories.
+  List<({String id, String words, bool shown, VoidCallback? choose})> _ofAProject() {
+    final here = ofTheProject;
+    final held = here?.busy ?? false;
+    void back() {
+      if (starting.way == StartWay.myForges) unawaited(starting.chooseWay(StartWay.oneRepository));
+    }
+
+    return <({String id, String words, bool shown, VoidCallback? choose})>[
+      if (here != null)
+        (
+          id: DefaultPlace.checkout.name,
+          words: defaultPlaceWords(DefaultPlace.checkout),
+          shown: _fromACheckout,
+          choose: held ? null : here.show,
+        ),
+      _way(StartWay.myForges),
+      (
+        id: StartWay.theProjects.name,
+        words: startWayWords(StartWay.theProjects),
+        shown: starting.way != StartWay.myForges && !_fromACheckout,
+        choose: held
+            ? null
+            : () {
+                back();
+                here?.hide();
+              },
+      ),
+    ];
+  }
+
+  ({String id, String words, bool shown, VoidCallback? choose}) _place(DefaultSources from, DefaultPlace place) => (
+    id: place.name,
+    words: defaultPlaceWords(place),
+    shown: !starting.inANewCheckout && from.place == place,
+    choose: from.busy
+        ? null
+        : () {
+            from.choosePlace(place);
+            unawaited(starting.chooseWay(StartWay.oneRepository));
+          },
+  );
+
+  Widget _tabs(BuildContext context) => StartTabs(
+    tabs: switch (inDefault) {
+      final from? => [
+        if (from.thisComputer) _place(from, DefaultPlace.checkout),
+        _way(StartWay.myForges),
+        _place(from, DefaultPlace.before),
+        _place(from, DefaultPlace.address),
+      ],
+      _ => _ofAProject(),
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final ways = waysOffered(starting);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text('Where the repositories come from', style: text.labelLarge),
+        Text('Where the repositories come from', style: text.titleSmall),
         const SizedBox(height: Space.tight),
-        Wrap(
-          spacing: Space.small,
-          runSpacing: Space.tight,
-          children: <Widget>[
-            for (final way in ways)
-              ChoiceChip(
-                key: Key('start-way-${way.name}'),
-                label: Text(startWayWords(way)),
-                selected: starting.way == way,
-                onSelected: (_) => unawaited(starting.chooseWay(way)),
-              ),
-          ],
+        ListenableBuilder(
+          listenable: Listenable.merge(<Listenable?>[inDefault, ofTheProject]),
+          builder: (context, _) => _tabs(context),
         ),
         const SizedBox(height: Space.normal),
-        if (!starting.inANewCheckout)
-          oneRepository
-        else if (starting.askingAboutTheWay)
-          Reading(words: 'Asking $machine whether it starts work this way…')
-        else if (starting.wayProblem case final problem?)
-          Text(
-            problem,
-            key: const Key('start-way-problem'),
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          )
-        else ...<Widget>[
-          if (starting.way == StartWay.myForges)
-            _FromMyForges(starting: starting, sources: sources, machine: machine)
-          else
-            _TheProjects(starting: starting),
-          const SizedBox(height: Space.normal),
-          if (starting.sources.isNotEmpty) ...<Widget>[
-            Text('${starting.sources.length} chosen', key: const Key('start-sources-chosen'), style: text.labelLarge),
-            for (final (at, source) in starting.sources.indexed)
-              _ChosenRow(
-                key: ValueKey<String>('start-source ${source.address}'),
-                starting: starting,
-                sources: sources,
-                source: source,
-                check: starting.checkOf(at),
-                machine: machine,
-                onStoreTheMissing: onStoreTheMissing,
-              ),
-            const SizedBox(height: Space.normal),
-            _TheNewCheckout(
-              starting: starting,
-              sources: sources,
-              machine: machine,
-              thisComputer: thisComputer,
-              pickAFolder: pickAFolder,
-            ),
+        if (starting.way == StartWay.myForges) ...<Widget>[
+          if (_howTheWayStands(context) case final held?)
+            held
+          else ...<Widget>[
+            _FromMyForges(starting: starting, sources: sources, machine: machine, onStoreTheMissing: onStoreTheMissing),
+            ..._made(),
           ],
+        ] else if (inDefault case final named? when !starting.inANewCheckout)
+          DefaultStartPanel(sources: named, subtrees: subtrees)
+        else if (_fromACheckout)
+          ListenableBuilder(
+            listenable: ofTheProject!,
+            builder: (context, _) => _ProjectCheckoutPanel(checkout: ofTheProject!, subtrees: subtrees),
+          )
+        else if (starting.offeredRepositories.isEmpty && starting.sources.isEmpty) ...<Widget>[
+          Text(starting.notOfferedWords ?? 'This machine names no repository of the project to choose.'),
+        ] else ...<Widget>[
+          _TheProjects(starting: starting, sources: sources, machine: machine, onStoreTheMissing: onStoreTheMissing),
+          if (!starting.inANewCheckout)
+            ?subtrees
+          else if (_howTheWayStands(context) case final held?)
+            Padding(
+              padding: const EdgeInsets.only(top: Space.normal),
+              child: held,
+            )
+          else
+            ..._made(),
         ],
       ],
     );
   }
+
+  /// What is said while several cannot be put together here, or not yet; null where they can.
+  Widget? _howTheWayStands(BuildContext context) => starting.askingAboutTheWay
+      ? Reading(words: 'Asking $machine whether it starts work this way…')
+      : switch (starting.wayProblem) {
+          final problem? => Text(
+            problem,
+            key: const Key('start-way-problem'),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+          _ => null,
+        };
+
+  List<Widget> _made() => <Widget>[
+    if (starting.sources.isNotEmpty) ...<Widget>[
+      const SizedBox(height: Space.normal),
+      _TheNewCheckout(
+        starting: starting,
+        sources: sources,
+        machine: machine,
+        thisComputer: thisComputer,
+        pickAFolder: pickAFolder,
+      ),
+    ],
+  ];
+}
+
+/// The checkout on this computer a start in a project goes out from.
+class _ProjectCheckoutPanel extends StatelessWidget {
+  const _ProjectCheckoutPanel({required this.checkout, required this.subtrees});
+
+  final ProjectCheckout checkout;
+  final Widget? subtrees;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: Space.small,
+    children: <Widget>[
+      CheckoutCard(
+        folder: checkout.folder,
+        checkout: checkout.checkout,
+        onChoose: checkout.busy ? null : () => unawaited(checkout.pick()),
+      ),
+      ?subtrees,
+    ],
+  );
 }
 
 /// The repositories the person's forges serve, searched and read on, with every forge that could not answer.
 class _FromMyForges extends StatefulWidget {
-  const _FromMyForges({required this.starting, required this.sources, required this.machine});
+  const _FromMyForges({
+    required this.starting,
+    required this.sources,
+    required this.machine,
+    required this.onStoreTheMissing,
+  });
 
   final StartWork starting;
   final StartSources sources;
   final String machine;
+  final Future<void> Function(MissingCredential missing)? onStoreTheMissing;
 
   @override
   State<_FromMyForges> createState() => _FromMyForgesState();
 }
 
 class _FromMyForgesState extends State<_FromMyForges> {
+  /// Every forge and owner seen, which stay searched though a search finds nothing of theirs.
+  final _owners = <String>{};
+
+  Set<String> _searched(List<ReachedRepository> rows) => _owners
+    ..addAll(<String>[
+      for (final each in rows) '${forgeShown(each.instance)} ${nameShown(each.fullName.split('/').first)}',
+    ]);
+
   late final TextEditingController _search = TextEditingController(text: widget.sources.reached.search);
 
   @override
@@ -167,104 +285,236 @@ class _FromMyForgesState extends State<_FromMyForges> {
       final reached = widget.sources.reached;
       final text = Theme.of(context).textTheme;
       final refused = reached.answer?.refused ?? const <ForgeRefusal>[];
+      final shown = <String>{for (final each in reached.rows) each.https};
+      // One chosen stays in sight, whatever is looked for after.
+      final apart = <ChosenSource>[
+        for (final each in widget.starting.sources)
+          if (!shown.contains(each.address)) each,
+      ];
+      final chosen = widget.starting.sources.length;
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: Space.small,
         children: <Widget>[
           TextField(
             key: const Key('start-forges-search'),
             controller: _search,
-            decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Type to narrow the list'),
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
+              hintText: 'Search the repositories of my forges',
+              border: const OutlineInputBorder(),
+              suffixIconConstraints: const BoxConstraints(maxWidth: Sizes.forgesSearched),
+              suffixIcon: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.normal),
+                child: Text(
+                  _searched(reached.rows).join(' · '),
+                  key: const Key('start-forges-searched'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.bodySmall,
+                ),
+              ),
+            ),
             onChanged: reached.searchFor,
           ),
           for (final (at, each) in refused.indexed)
-            Padding(
-              padding: const EdgeInsets.only(top: Space.small),
-              child: Text(
-                forgeRefusalWords(each),
-                key: ValueKey<String>('start-forge-refused $at'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-          if (reached.rows.isNotEmpty) _Rows(count: reached.rows.length, row: (at) => _reachedRow(reached.rows[at])),
-          if (reached.asking) Reading(words: 'Asking ${widget.machine} what your forges serve…'),
-          if (reached.answer != null)
             Text(
-              reached.rows.isNotEmpty
-                  ? howManyShown(reached, one: 'repository', many: 'repositories')
-                  : reached.rowsFor.isNotEmpty
-                  ? 'Nothing ${refused.isEmpty ? 'here' : 'in the forges that answered'} matches.'
-                  : refused.isEmpty && reached.complete
-                  ? 'Your forges serve no repository to the credentials kept on ${widget.machine}.'
-                  : 'No repository could be listed.',
-              key: const Key('start-forges-count'),
-              style: text.bodySmall,
+              forgeRefusalWords(each),
+              key: ValueKey<String>('start-forge-refused $at'),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
-          _MoreOrAgain(list: reached, id: 'start-forges'),
+          StartCard(
+            padding: const EdgeInsets.symmetric(vertical: Space.small),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                if (apart.isNotEmpty || reached.rows.isNotEmpty)
+                  _Rows(
+                    count: apart.length + reached.rows.length,
+                    row: (at) =>
+                        at < apart.length ? _apartRow(apart[at]) : _reachedRow(reached.rows[at - apart.length]),
+                  ),
+                if (reached.asking) _inTheCard(Reading(words: 'Asking ${widget.machine} what your forges serve…')),
+                if (reached.answer != null || chosen > 0)
+                  _inTheCard(
+                    Text(
+                      <String>[
+                        if (chosen > 0) '$chosen chosen',
+                        if (reached.answer != null && (reached.rows.isNotEmpty || chosen == 0))
+                          reached.rows.isNotEmpty
+                              ? _others(reached, chosen - apart.length)
+                              : reached.rowsFor.isNotEmpty
+                              ? 'Nothing ${refused.isEmpty ? 'here' : 'in the forges that answered'} matches.'
+                              : refused.isEmpty && reached.complete
+                              ? 'Your forges serve no repository to the credentials kept on ${widget.machine}.'
+                              : 'No repository could be listed.',
+                      ].where((each) => each.isNotEmpty).join(' · '),
+                      key: const Key('start-forges-count'),
+                      style: text.bodySmall,
+                    ),
+                  ),
+                _inTheCard(MoreOrAgain(list: reached, id: 'start-forges')),
+              ],
+            ),
+          ),
         ],
       );
     },
   );
 
+  /// How many the search finds beside the [chosen] ones among them, with what keeps that from being all.
+  String _others(SearchedRows<ForgeListing, ReachedRepository> reached, int chosen) {
+    final others = (reached.found ?? reached.rows.length) - chosen;
+    return othersWords(
+      others,
+      beside: widget.starting.sources.isNotEmpty,
+      matching: reached.rowsFor,
+      // A repository looked for and not found is not missing while the rest is still to be read.
+      partly: <String>[
+        if (reached.partly) ' in the forges that answered',
+        if (reached.more) ', the rest not read yet',
+      ].join(),
+    );
+  }
+
+  ChosenSource? _chosen(String address) => widget.starting.sources.where((each) => each.address == address).firstOrNull;
+
+  Widget _apartRow(ChosenSource source) => _SourceRow(
+    key: ValueKey<String>('start-source ${source.address}'),
+    id: 'start-source-chosen ${source.address}',
+    title: sourceShown(source),
+    comesFrom: null,
+    address: source.address,
+    source: source,
+    starting: widget.starting,
+    sources: widget.sources,
+    machine: widget.machine,
+    onStoreTheMissing: widget.onStoreTheMissing,
+    onChosen: (_) => widget.starting.takeOut(source.address),
+  );
+
   Widget _reachedRow(ReachedRepository each) {
-    final starting = widget.starting;
-    final chosen = starting.sources.any((source) => source.address == each.https);
+    final source = _chosen(each.https);
     final empty = each.defaultBranch == null;
-    return CheckboxListTile(
-      key: ValueKey<String>('start-forge-repository ${each.fullName}'),
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      controlAffinity: ListTileControlAffinity.leading,
-      title: Text(nameShown(each.fullName)),
-      subtitle: Text(
-        <String>[
-          saidShown(each.instance),
-          if (empty) 'empty, so nothing can start from it',
-          if (each.push == false) 'you may not push there',
-        ].join(' · '),
-      ),
-      value: chosen,
-      onChanged: empty && !chosen
+    return _SourceRow(
+      key: ValueKey<String>('start-source ${each.https}'),
+      id: 'start-forge-repository ${each.fullName}',
+      title: nameShown(each.fullName.split('/').last),
+      comesFrom: <String>[
+        forgeShown(each.instance),
+        nameShown(each.fullName),
+        if (empty) 'empty, so nothing can start from it',
+        if (each.push == false) 'you may not push there',
+      ].join(' · '),
+      address: each.https,
+      source: source,
+      starting: widget.starting,
+      sources: widget.sources,
+      machine: widget.machine,
+      onStoreTheMissing: widget.onStoreTheMissing,
+      onChosen: empty && source == null
           ? null
           : (wanted) {
-              if (wanted ?? false) {
-                widget.sources.defaults[each.https] = each.defaultBranch!;
-                starting.putIn(ChosenSource(each.https));
-              } else {
-                starting.takeOut(each.https);
-              }
+              if (!wanted) return widget.starting.takeOut(each.https);
+              widget.sources.defaults[each.https] = each.defaultBranch!;
+              widget.starting.putIn(ChosenSource(each.https));
             },
     );
   }
 }
 
-/// The project's repositories this machine has, each to be put into the new checkout.
-class _TheProjects extends StatelessWidget {
-  const _TheProjects({required this.starting});
+Widget _inTheCard(Widget child) => Padding(
+  padding: const EdgeInsets.symmetric(horizontal: Space.normal),
+  child: child,
+);
+
+/// The project's repositories this machine has, searched, each to be put into the new checkout.
+class _TheProjects extends StatefulWidget {
+  const _TheProjects({
+    required this.starting,
+    required this.sources,
+    required this.machine,
+    required this.onStoreTheMissing,
+  });
 
   final StartWork starting;
+  final StartSources sources;
+  final String machine;
+  final Future<void> Function(MissingCredential missing)? onStoreTheMissing;
+
+  @override
+  State<_TheProjects> createState() => _TheProjectsState();
+}
+
+class _TheProjectsState extends State<_TheProjects> {
+  String _search = '';
 
   @override
   Widget build(BuildContext context) {
-    final names = starting.offeredRepositories;
+    final starting = widget.starting;
+    final text = Theme.of(context).textTheme;
+    final all = starting.offeredRepositories;
+    ChosenSource? source(String name) => starting.sources.where((each) => each.address == name).firstOrNull;
+    final chosen = starting.chosenOfTheProject;
+    final names = <String>[
+      for (final name in all)
+        if (chosen.contains(name) || name.toLowerCase().contains(_search)) name,
+    ];
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: Space.small,
       children: <Widget>[
-        _Rows(
-          count: names.length,
-          row: (at) => CheckboxListTile(
-            key: ValueKey<String>('start-project-repository ${names[at]}'),
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            title: Text(nameShown(names[at])),
-            value: starting.sources.any((source) => source.address == names[at]),
-            onChanged: (wanted) =>
-                wanted ?? false ? starting.putIn(ChosenSource(names[at])) : starting.takeOut(names[at]),
+        TextField(
+          key: const Key('start-project-search'),
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search),
+            hintText: all.length == 1
+                ? 'Search the project’s repositories'
+                : 'Search the project’s ${all.length} repositories',
+            border: const OutlineInputBorder(),
+          ),
+          onChanged: (typed) => setState(() => _search = typed.trim().toLowerCase()),
+        ),
+        StartCard(
+          padding: const EdgeInsets.symmetric(vertical: Space.small),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              _Rows(
+                count: names.length,
+                row: (at) => _SourceRow(
+                  key: ValueKey<String>('start-source ${names[at]}'),
+                  id: 'start-project-repository ${names[at]}',
+                  title: nameShown(names[at]),
+                  comesFrom: null,
+                  address: names[at],
+                  source: source(names[at]),
+                  alone: !starting.inANewCheckout && chosen.contains(names[at]),
+                  starting: starting,
+                  sources: widget.sources,
+                  machine: widget.machine,
+                  onStoreTheMissing: widget.onStoreTheMissing,
+                  onChosen: (wanted) => starting.chooseOfTheProject(names[at], wanted: wanted),
+                ),
+              ),
+              _inTheCard(
+                Text(
+                  <String>[
+                    if (chosen.isNotEmpty) '${chosen.length} chosen',
+                    othersWords(names.length - chosen.length, beside: chosen.isNotEmpty, matching: _search),
+                  ].where((each) => each.isNotEmpty).join(' · '),
+                  key: const Key('start-project-count'),
+                  style: text.bodySmall,
+                ),
+              ),
+            ],
           ),
         ),
-        if (starting.notOfferedWords case final words?) Text(words, style: Theme.of(context).textTheme.bodySmall),
+        if (starting.notOfferedWords case final words?) Text(words, style: text.bodySmall),
       ],
     );
   }
@@ -298,6 +548,7 @@ class _RowsState extends State<_Rows> {
       child: ListView.builder(
         controller: _scroll,
         shrinkWrap: true,
+        padding: EdgeInsets.zero,
         itemCount: widget.count,
         itemBuilder: (_, at) => widget.row(at),
       ),
@@ -305,76 +556,66 @@ class _RowsState extends State<_Rows> {
   );
 }
 
-/// Why a list could not be read, with the way to try it again, or the way to the rest of it.
-class _MoreOrAgain extends StatelessWidget {
-  const _MoreOrAgain({required this.list, required this.id});
-
-  final SearchedRows<Object?, Object?> list;
-  final String id;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: <Widget>[
-      if (list.problem case final problem?)
-        Text(
-          problem,
-          key: Key('$id-problem'),
-          style: TextStyle(color: Theme.of(context).colorScheme.error),
-        ),
-      Wrap(
-        spacing: Space.small,
-        children: <Widget>[
-          if (list.more)
-            TextButton(
-              key: Key('$id-more'),
-              onPressed: list.asking ? null : () => unawaited(list.readOn()),
-              child: Text(list.problem == null ? 'Show more' : 'Try again'),
-            )
-          else if (list.problem != null)
-            TextButton(
-              key: Key('$id-again'),
-              onPressed: list.asking ? null : () => unawaited(list.read()),
-              child: const Text('Try again'),
-            ),
-          if (list.answer != null)
-            TextButton(
-              key: Key('$id-afresh'),
-              onPressed: list.asking ? null : () => unawaited(list.read(afresh: true)),
-              child: const Text('Read it anew'),
-            ),
-        ],
-      ),
-    ],
-  );
-}
-
-/// One repository chosen: its branch, its directory, and what the machine found of it.
-class _ChosenRow extends StatefulWidget {
-  const _ChosenRow({
+/// One repository to choose; once chosen with its branch, its directory, and what the machine found of it.
+class _SourceRow extends StatefulWidget {
+  const _SourceRow({
+    required this.id,
+    required this.title,
+    required this.comesFrom,
+    required this.address,
+    required this.source,
     required this.starting,
     required this.sources,
-    required this.source,
-    required this.check,
     required this.machine,
     required this.onStoreTheMissing,
+    required this.onChosen,
+    this.alone = false,
     super.key,
   });
 
+  final String id;
+  final String title;
+  final String? comesFrom;
+  final String address;
+  final ChosenSource? source;
   final StartWork starting;
   final StartSources sources;
-  final ChosenSource source;
-  final SourceCheck? check;
   final String machine;
   final Future<void> Function(MissingCredential missing)? onStoreTheMissing;
+  final ValueChanged<bool>? onChosen;
+
+  /// Whether it is the only one chosen, which is worked on in the machine's copy and has no branch or directory here.
+  final bool alone;
 
   @override
-  State<_ChosenRow> createState() => _ChosenRowState();
+  State<_SourceRow> createState() => _SourceRowState();
 }
 
-class _ChosenRowState extends State<_ChosenRow> {
-  late final TextEditingController _directory = TextEditingController(text: widget.source.takes);
+class _SourceRowState extends State<_SourceRow> {
+  late final TextEditingController _directory = TextEditingController(text: widget.source?.takes);
+  bool _naming = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _readItsBranch();
+  }
+
+  @override
+  void didUpdateWidget(_SourceRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.source?.address != widget.source?.address) _readItsBranch();
+  }
+
+  /// Reads the branches of a chosen repository whose default one nobody named yet, so that its field names it.
+  void _readItsBranch() {
+    final source = widget.source;
+    if (source == null || source.branch != null || widget.sources.defaults[source.address] != null) return;
+    final branches = widget.sources.branchesOf(branchesOfSource(widget.starting, source));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && branches.answer == null && branches.problem == null) unawaited(branches.read());
+    });
+  }
 
   @override
   void dispose() {
@@ -382,91 +623,103 @@ class _ChosenRowState extends State<_ChosenRow> {
     super.dispose();
   }
 
-  BranchesOf get _of => branchesOfSource(widget.starting, widget.source);
-
-  Future<void> _chooseABranch() async {
-    final picked = await showDialog<({String? branch})>(
-      context: context,
-      builder: (_) => _BranchDialog(
-        branches: widget.sources.branchesOf(_of),
-        chosen: widget.source.branch,
-        defaultBranch: widget.sources.defaults[widget.source.address],
-        of: sourceShown(widget.source),
-      ),
-    );
-    if (picked == null || !mounted) return;
-    widget.starting.putIn(
-      ChosenSource(widget.source.address, branch: picked.branch, directory: widget.source.directory),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final source = widget.source;
-    final check = widget.check;
+    final at = source == null ? -1 : widget.starting.sources.indexOf(source);
+    final check = at < 0 ? null : widget.starting.checkOf(at);
     final words = check == null ? null : sourceCheckWords(check);
     final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final choose = widget.onChosen;
+    final says = <String>[?widget.comesFrom, if (source != null) '→ ${saidShown(source.takes)}/'].join(' ');
+    // A directory another repository has is put right here, so its field opens by itself.
+    final naming = source != null && (_naming || check?.outcome == SourceOutcome.directoryTaken);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: Space.small),
+      padding: const EdgeInsets.symmetric(horizontal: Space.normal, vertical: Space.tight),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
-            children: <Widget>[
-              Expanded(child: SelectableText(sourceShown(source))),
-              IconButton(
-                key: ValueKey<String>('start-source-remove ${source.address}'),
-                tooltip: 'Take it out',
-                icon: const Icon(Icons.close, size: Sizes.rowIcon),
-                onPressed: () => widget.starting.takeOut(source.address),
-              ),
-            ],
-          ),
-          Row(
+            spacing: Space.small,
             children: <Widget>[
               Expanded(
                 child: InkWell(
-                  key: ValueKey<String>('start-source-branch ${source.address}'),
-                  onTap: () => unawaited(_chooseABranch()),
-                  child: InputDecorator(
-                    decoration: const InputDecoration(labelText: 'Branch', suffixIcon: Icon(Icons.arrow_drop_down)),
-                    child: ListenableBuilder(
-                      listenable: widget.sources.branchesOf(_of),
-                      builder: (_, _) => Text(
-                        branchShown(source, widget.sources.defaultBranchOf(source.address, _of)),
-                        overflow: TextOverflow.ellipsis,
+                  key: ValueKey<String>(widget.id),
+                  onTap: choose == null ? null : () => choose(source == null && !widget.alone),
+                  child: Row(
+                    spacing: Space.small,
+                    children: <Widget>[
+                      Checkbox(
+                        value: source != null || widget.alone,
+                        onChanged: choose == null ? null : (wanted) => choose(wanted ?? false),
                       ),
-                    ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(widget.title, style: text.bodyLarge),
+                            if (says.isNotEmpty) Text(says, style: text.bodySmall),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              const SizedBox(width: Space.small),
-              Expanded(
-                child: TextField(
-                  key: ValueKey<String>('start-source-directory ${source.address}'),
-                  controller: _directory,
-                  decoration: const InputDecoration(labelText: 'Its directory in the checkout'),
-                  onChanged: (typed) => widget.starting.putIn(
-                    ChosenSource(
-                      source.address,
-                      branch: source.branch,
-                      directory: typed.trim() == ChosenSource(source.address).takes ? null : typed.trim(),
-                    ),
-                    typed: true,
-                  ),
+              if (source != null) ...<Widget>[
+                IconButton(
+                  key: ValueKey<String>('start-source-name ${source.address}'),
+                  tooltip: 'Name its directory in the checkout',
+                  icon: const Icon(Icons.edit_outlined, size: Sizes.rowIcon),
+                  onPressed: () => setState(() => _naming = !_naming),
                 ),
-              ),
+                BranchField(
+                  address: source.address,
+                  branches: widget.sources.branchesOf(branchesOfSource(widget.starting, source)),
+                  chosen: source.branch,
+                  defaultBranch: widget.sources.defaults[source.address],
+                  onChosen: (branch) =>
+                      widget.starting.putIn(ChosenSource(source.address, branch: branch, directory: source.directory)),
+                ),
+              ],
             ],
           ),
-          if (words != null)
-            Padding(
-              padding: const EdgeInsets.only(top: Space.tight),
-              child: Text(
-                words,
-                key: ValueKey<String>('start-source-said ${source.address}'),
-                style: TextStyle(color: check!.ready ? scheme.tertiary : scheme.error),
+          if (naming)
+            TextField(
+              key: ValueKey<String>('start-source-directory ${source.address}'),
+              controller: _directory,
+              decoration: const InputDecoration(labelText: 'Its directory in the checkout'),
+              onChanged: (typed) => widget.starting.putIn(
+                ChosenSource(
+                  source.address,
+                  branch: source.branch,
+                  directory: typed.trim() == ChosenSource(source.address).takes ? null : typed.trim(),
+                ),
+                typed: true,
               ),
+            ),
+          if (source != null && source.branch == null)
+            ListenableBuilder(
+              listenable: widget.sources.branchesOf(branchesOfSource(widget.starting, source)),
+              builder: (context, _) => switch (whyNoDefaultBranch(
+                widget.sources.branchesOf(branchesOfSource(widget.starting, source)),
+                widget.sources.defaults[source.address],
+              )) {
+                final why? => Text(
+                  'Its default branch could not be read: $why. The work starts from it all the same.',
+                  key: ValueKey<String>('start-source-branch-said ${source.address}'),
+                  style: text.bodySmall,
+                ),
+                _ => const SizedBox.shrink(),
+              },
+            ),
+          if (words != null)
+            Text(
+              words,
+              key: ValueKey<String>('start-source-said ${widget.address}'),
+              style: TextStyle(color: check!.ready ? scheme.tertiary : scheme.error),
             ),
           if (check?.missing case final missing? when !check!.ready)
             MissingCredentials(
@@ -478,106 +731,6 @@ class _ChosenRowState extends State<_ChosenRow> {
       ),
     );
   }
-}
-
-/// The branches of one repository, searched; answers the one chosen, its branch null for the default one.
-class _BranchDialog extends StatefulWidget {
-  const _BranchDialog({required this.branches, required this.chosen, required this.defaultBranch, required this.of});
-
-  final SearchedRows<BranchListing, BranchRow> branches;
-  final String? chosen;
-  final String? defaultBranch;
-  final String of;
-
-  @override
-  State<_BranchDialog> createState() => _BranchDialogState();
-}
-
-class _BranchDialogState extends State<_BranchDialog> {
-  late final TextEditingController _search = TextEditingController(text: widget.branches.search);
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.branches.answer == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(widget.branches.read());
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Dialog(
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: Sizes.dialogSmall, maxHeight: Sizes.finderHeight),
-      child: Padding(
-        padding: const EdgeInsets.all(Space.wide),
-        child: ListenableBuilder(
-          listenable: widget.branches,
-          builder: (context, _) {
-            final branches = widget.branches;
-            final byDefault = branches.answer?.defaultBranch ?? widget.defaultBranch;
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Text('Branch of ${widget.of}', style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: Space.small),
-                TextField(
-                  key: const Key('start-branches-search'),
-                  controller: _search,
-                  autofocus: true,
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
-                    hintText: 'Type to narrow the list',
-                  ),
-                  onChanged: branches.searchFor,
-                ),
-                // A repository without a branch has no default one either.
-                if (byDefault != null || branches.rows.isNotEmpty || !branches.complete || branches.search.isNotEmpty)
-                  ListTile(
-                    key: const Key('start-branch-default'),
-                    dense: true,
-                    selected: widget.chosen == null,
-                    title: Text(defaultBranchWords(byDefault)),
-                    onTap: () => Navigator.of(context).pop((branch: null)),
-                  ),
-                Flexible(
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: branches.rows.length,
-                    itemBuilder: (context, at) => ListTile(
-                      key: ValueKey<String>('start-branch ${branches.rows[at].name}'),
-                      dense: true,
-                      selected: branches.rows[at].name == widget.chosen,
-                      title: Text(nameShown(branches.rows[at].name)),
-                      onTap: () => Navigator.of(context).pop((branch: branches.rows[at].name)),
-                    ),
-                  ),
-                ),
-                if (branches.asking) const Reading(words: 'Asking for the branches…'),
-                if (branches.answer != null)
-                  Text(
-                    branches.rows.isEmpty && branches.rowsFor.isEmpty
-                        ? 'This repository has no branch.'
-                        : howManyShown(branches, one: 'branch', many: 'branches'),
-                    key: const Key('start-branches-count'),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                _MoreOrAgain(list: branches, id: 'start-branches'),
-              ],
-            );
-          },
-        ),
-      ),
-    ),
-  );
 }
 
 /// Where the new checkout is made and what it is called.
@@ -602,12 +755,11 @@ class _TheNewCheckout extends StatefulWidget {
 
 class _TheNewCheckoutState extends State<_TheNewCheckout> {
   late final TextEditingController _name = TextEditingController(text: widget.starting.checkoutName);
-  String? _place;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_readThePlace());
+    unawaited(widget.sources.readThePlace());
   }
 
   @override
@@ -616,99 +768,191 @@ class _TheNewCheckoutState extends State<_TheNewCheckout> {
     super.dispose();
   }
 
-  Future<void> _readThePlace() async {
-    final place = await widget.sources.placeForCheckouts();
-    if (mounted) setState(() => _place = place);
-  }
-
   Future<void> _chooseAFolder() async {
     final folder = await widget.pickAFolder(initialDirectory: widget.starting.checkoutFolder, title: 'Make it in here');
     if (folder != null && mounted) widget.starting.makeItIn(folder);
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.sources.place,
+    builder: (context, _) => _fields(context, widget.sources.place.value),
+  );
+
+  Widget _fields(BuildContext context, String? place) {
     final starting = widget.starting;
-    final text = Theme.of(context).textTheme;
     // A suggestion that came in since is shown, but never put over what is being typed.
     if (_name.text.trim() != starting.checkoutName) _name.text = starting.checkoutName;
     final folder = starting.checkoutFolder;
+    final name = LabelledField(
+      label: 'Its name',
+      child: TextField(
+        key: const Key('start-checkout-name'),
+        controller: _name,
+        decoration: InputDecoration(
+          border: const OutlineInputBorder(),
+          errorText: starting.checkoutNameProblem,
+          errorMaxLines: 3,
+        ),
+        onChanged: starting.callTheCheckout,
+      ),
+    );
+    final where = LabelledField(
+      label: 'Make the checkout in',
+      child: InputDecorator(
+        decoration: const InputDecoration(border: OutlineInputBorder()),
+        child: Text(
+          saidShown(folder ?? place ?? '${widget.machine}’s own place'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.bodyLarge,
+        ),
+      ),
+    );
+    final choose = OutlinedButton(
+      key: const Key('start-checkout-folder'),
+      onPressed: () => unawaited(_chooseAFolder()),
+      child: const Text('Choose folder'),
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: Space.small,
       children: <Widget>[
-        Text('The new checkout', style: text.labelLarge),
-        Text(
-          placeWords(folder: folder, place: _place, machine: widget.machine),
-          key: const Key('start-checkout-place'),
-        ),
-        if (widget.thisComputer)
-          Wrap(
-            spacing: Space.small,
-            children: <Widget>[
-              OutlinedButton(
-                key: const Key('start-checkout-folder'),
-                onPressed: () => unawaited(_chooseAFolder()),
-                child: const Text('Choose folder'),
-              ),
-              if (folder != null)
-                TextButton(
-                  key: const Key('start-checkout-no-folder'),
-                  onPressed: () => starting.makeItIn(null),
-                  child: const Text('Use Porelo’s place'),
-                ),
-            ],
+        if (!widget.thisComputer)
+          name
+        else
+          LayoutBuilder(
+            builder: (context, room) => room.maxWidth < Sizes.sideBySide
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: Space.small,
+                    children: <Widget>[where, choose, name],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: Space.small,
+                    children: <Widget>[
+                      Expanded(flex: 3, child: where),
+                      Padding(
+                        padding: const EdgeInsets.only(top: Space.wide + Space.small),
+                        child: choose,
+                      ),
+                      Expanded(flex: 2, child: name),
+                    ],
+                  ),
           ),
-        TextField(
-          key: const Key('start-checkout-name'),
-          controller: _name,
-          decoration: InputDecoration(labelText: 'Its name', errorText: starting.checkoutNameProblem, errorMaxLines: 3),
-          onChanged: starting.callTheCheckout,
-        ),
-        const SizedBox(height: Space.small),
-        Text(
-          'Porelo makes this checkout with each repository in its own directory, as one squashed copy. The agent sees '
-          'plain directories, without addresses or history. When the work is handed back, each repository gets only '
-          'its own changes, as a branch of its own.',
-          style: text.bodySmall,
-        ),
+        if (!widget.thisComputer || starting.way != StartWay.theProjects)
+          Text(
+            placeWords(place: place, machine: widget.machine, thisComputer: widget.thisComputer),
+            key: const Key('start-checkout-place'),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        _WhatPoreloMakes(starting: starting),
       ],
     );
   }
 }
 
-/// Where the new checkout is made, in words: [folder] chosen here, else [machine]'s [place], null where not known.
-String placeWords({required String? folder, required String? place, required String machine}) =>
-    switch ((folder, place)) {
-      (final String folder, _) => 'Made in ${saidShown(folder)}.',
-      (_, final String place) => 'Made in ${saidShown(place)} on $machine, its place for checkouts.',
-      _ => 'Made in $machine’s own place for checkouts.',
-    };
+/// What becomes of the repositories chosen, before and after the work.
+class _WhatPoreloMakes extends StatelessWidget {
+  const _WhatPoreloMakes({required this.starting});
+
+  final StartWork starting;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final many = starting.sources.length;
+    const strong = TextStyle(fontWeight: FontWeight.w500);
+    final all = countInWords(many);
+    final words = starting.way == StartWay.theProjects
+        ? <InlineSpan>[
+            TextSpan(
+              text:
+                  'Porelo makes the checkout holding ${many == 1 ? 'it as' : 'the $all side by side, each'} a squashed '
+                  'copy (git subtree add --squash) from the address project.yml names; the agent sees no address, no '
+                  'history. The task pushes once; each repository gets only its own changes as the branch '
+                  'porelo/<task>, as this project passes work on: at once when online, after your review when guarded.',
+            ),
+          ]
+        : <InlineSpan>[
+            const TextSpan(text: 'Porelo makes the checkout', style: strong),
+            TextSpan(
+              text:
+                  ' holding ${many == 1 ? 'it as' : 'the $all side by side, each'} one squashed copy (git subtree add '
+                  '--squash). It is yours from then on and never pushed as a whole. The agent sees plain directories: '
+                  'no address, no history.\n',
+            ),
+            const TextSpan(text: 'When you approve,', style: strong),
+            const TextSpan(
+              text:
+                  ' each repository gets only its own changes, as the branch porelo/<task>; one the task did not '
+                  'change gets nothing. Their builds show beside the task.',
+            ),
+          ];
+    return Container(
+      padding: const EdgeInsets.all(Space.normal),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(Radii.small),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: Space.normal,
+        children: <Widget>[
+          Icon(Icons.info_outline, size: Sizes.rowIcon, color: scheme.primary),
+          Expanded(
+            child: Text.rich(TextSpan(style: Theme.of(context).textTheme.bodySmall, children: words)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// What is said of where the new checkout is made: [place] is [machine]'s own one, null where not known.
+String placeWords({required String? place, required String machine, required bool thisComputer}) => thisComputer
+    ? "On another machine Porelo keeps the checkout in that machine's place for checkouts; no folder is asked."
+    : place == null
+    ? 'Made in $machine’s own place for checkouts.'
+    : 'Made in ${saidShown(place)} on $machine, its place for checkouts.';
+
+/// [count] as a sentence says it.
+String countInWords(int count) => switch (count) {
+  2 => 'two',
+  3 => 'three',
+  4 => 'four',
+  5 => 'five',
+  6 => 'six',
+  7 => 'seven',
+  8 => 'eight',
+  9 => 'nine',
+  10 => 'ten',
+  _ => '$count',
+};
+
+/// How many repositories a list holds, [beside] the chosen ones where some are: those [matching] what is looked for.
+String othersWords(int others, {required bool beside, required String matching, String partly = ''}) {
+  final looked = oneLineShown(matching, most: 60);
+  if (others <= 0) return partly.isEmpty ? '' : 'no other$partly';
+  if (looked.isNotEmpty) return '$others ${beside ? 'more ' : ''}${others == 1 ? 'matches' : 'match'} “$looked”$partly';
+  return beside ? '$others more$partly' : '$others ${others == 1 ? 'repository' : 'repositories'}$partly';
+}
+
+/// The forge at [instance] by the name people know it by, else by its address.
+String forgeShown(String instance) => switch (instance.toLowerCase()) {
+  'github.com' => 'GitHub',
+  'gitlab.com' => 'GitLab',
+  'bitbucket.org' => 'Bitbucket',
+  'codeberg.org' => 'Codeberg',
+  _ => saidShown(instance),
+};
 
 /// [source] as it is shown: its address without user information, or the repository's name in the project.
 String sourceShown(ChosenSource source) => source.address.contains(RegExp('[:/]'))
     ? addressShown(source.address) ?? addressNotShown
     : oneLineShown(source.address, most: mostSaidCharacters);
-
-/// What a start in a new checkout works on, for the review: where the checkout is made, and each repository with its
-/// branch, its directory and what nobody could check of it.
-List<String> sourcesSummary(StartWork starting, StartSources? sources, {required String machine}) => <String>[
-  startWayWords(starting.way),
-  if (starting.sources.isEmpty) 'None is chosen yet.',
-  for (final (at, source) in starting.sources.indexed) ...<String>[
-    <String>[
-      sourceShown(source),
-      _inASentence(branchShown(source, sources?.defaultBranchOf(source.address, branchesOfSource(starting, source)))),
-      'in ${saidShown(source.takes)}/',
-    ].join(', '),
-    if (starting.checkOf(at) case final check? when check.ready) ?sourceCheckWords(check),
-  ],
-  if (starting.checkoutName.isNotEmpty)
-    'A new checkout ${saidShown(starting.checkoutName)} in '
-        '${starting.checkoutFolder == null ? '$machine’s place for checkouts' : saidShown(starting.checkoutFolder!)}',
-];
-
-String _inASentence(String branch) => branch.startsWith('The default') ? 't${branch.substring(1)}' : branch;
 
 /// How the branches of [source] are asked for: by its name in the project, or by its address.
 BranchesOf branchesOfSource(StartWork starting, ChosenSource source) => starting.way == StartWay.theProjects

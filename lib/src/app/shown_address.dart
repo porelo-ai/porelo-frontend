@@ -26,6 +26,13 @@ String? addressShown(String address) {
   return cleaned == null ? null : lineShownWithin(cleaned, mostSaidCharacters);
 }
 
+/// [address] as a line of several facts names it: without the `https://` and the `.git` every one of them has.
+String addressInShort(String address) => switch (addressShown(address)) {
+  null => addressNotShown,
+  final said when said.startsWith('https://') => said.substring('https://'.length).replaceFirst(RegExp(r'\.git$'), ''),
+  final said => said,
+};
+
 /// Whether [address] carries more than where it leads, or cannot be read, so that it is never written down: a user name
 /// over https, a password, a query or a fragment. The user of an ssh address is part of where it leads.
 bool carriesASecret(String address) {

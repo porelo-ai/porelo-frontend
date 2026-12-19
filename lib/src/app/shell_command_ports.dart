@@ -281,7 +281,7 @@ class ShellCommandPorts {
   final Future<void> Function({String? repository}) syncTheUpstream;
 
   /// Starts work in the selected project.
-  final Future<void> Function({String? repository, VoidCallback? onChangeProject}) startWork;
+  final Future<void> Function({String? repository}) startWork;
 
   /// Starts work in the default project.
   final Future<void> Function() startInDefault;

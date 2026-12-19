@@ -4,7 +4,6 @@ import 'package:porelo_frontend/src/ui/start_work_view.dart';
 
 import '../features/step/i_press_the_start_tile.dart';
 import '../features/step/i_select_the_project.dart';
-import '../features/step/i_start_work_in_default_on.dart';
 import '../features/step/i_start_work_in_this_project.dart';
 import '../features/step/reading_the_agents_is_slow.dart';
 import '../features/step/the_machine_has_answered.dart';
@@ -22,6 +21,7 @@ Future<void> _opened(WidgetTester tester) async {
 }
 
 Future<void> _pressLeave(WidgetTester tester) async {
+  await World.toItsLeaving(tester);
   await tester.tap(find.byKey(const Key('wizard-leave')));
   await World.settle(tester);
 }
@@ -59,6 +59,7 @@ void main() {
     await _pressLeave(tester);
     await tester.tap(find.byKey(const Key('wizard-stay')));
     await World.settle(tester);
+    await World.toStartStep(tester, StartPage.task);
     expect(tester.widget<TextField>(find.byKey(const Key('start-name'))).controller!.text, 'schema-work');
     await World.leaveTheStart(tester);
     expect(find.byType(StartWorkDialog), findsNothing);
@@ -76,29 +77,13 @@ void main() {
     expect(find.byType(StartWorkDialog), findsNothing);
   });
 
-  // Harm: a person who only named the repository the form opens on is warned that values of theirs are dropped.
-  testWidgets('leaving asks nothing about the repository the form was opened on', (tester) async {
+  // Harm: the same, where the form names its repository first and nothing was named.
+  testWidgets('leaving asks nothing about a form with nothing chosen', (tester) async {
     await World.startBackend(World.work);
     await theMachineHasTheProjectDefault(tester);
     await World.startApp(tester);
     await iSelectTheProject(tester, 'default');
     await iPressTheStartTile(tester);
-    await iStartWorkInDefaultOn(tester, 'git@example.org:acme/tools.git');
-    expect(World.starting.repository, 'tools');
-    await _pressLeave(tester);
-    expect(find.byKey(const Key('wizard-confirm-leave')), findsNothing);
-    expect(find.byType(StartWorkDialog), findsNothing);
-  });
-
-  // Harm: the same, where the form opens on several repositories of the person's forges.
-  testWidgets('leaving asks nothing about the way the form was opened on', (tester) async {
-    await World.startBackend(World.work);
-    await theMachineHasTheProjectDefault(tester);
-    await World.startApp(tester);
-    await iSelectTheProject(tester, 'default');
-    await iPressTheStartTile(tester);
-    await tester.tap(find.byKey(const Key('default-several')));
-    await World.settle(tester);
     expect(find.byType(StartWorkDialog), findsOneWidget);
     await _pressLeave(tester);
     expect(find.byKey(const Key('wizard-confirm-leave')), findsNothing);

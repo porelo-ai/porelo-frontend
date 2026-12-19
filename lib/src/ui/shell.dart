@@ -29,7 +29,6 @@ import '../app/forge.dart';
 import '../app/forge_connection.dart';
 import '../app/forge_records.dart';
 import '../app/machine_actions.dart';
-import '../app/new_work.dart';
 import '../app/project_forge.dart';
 import '../app/window_leaving.dart';
 import '../app/push_approval.dart';
@@ -64,6 +63,7 @@ import '../app/unattended_run.dart';
 import '../app/work_actions.dart';
 import '../app/running_work.dart';
 import '../app/default_project.dart';
+import '../app/default_sources.dart' show takeOutOfDefault;
 import '../app/machine_page_start.dart';
 import '../app/needs_you_acts.dart';
 import '../app/page_project.dart';
@@ -124,7 +124,6 @@ import 'project_forge_view.dart';
 import 'organization_page.dart';
 import 'page_explanation.dart';
 import 'page_words.dart';
-import 'default_view.dart';
 import 'forges_page.dart';
 import 'peers_view.dart';
 import 'prepare_view.dart';
@@ -152,7 +151,6 @@ import 'shell/explained.dart';
 import 'shell/machine_area.dart';
 import 'shell/my_projects.dart';
 import 'shell/needs_you.dart';
-import 'shell/new_work_dialogs.dart';
 import 'shell/organizations_facts.dart';
 import 'shell/rail.dart';
 import 'shell/work_area.dart';
@@ -663,8 +661,7 @@ class _ShellState extends State<Shell> {
     showTheForges: _showTheForges,
     showTheBackups: _showTheBackups,
     syncTheUpstream: _projectActs.syncTheUpstream,
-    startWork: ({repository, onChangeProject}) =>
-        _startForm.startWork(repository: repository, onChangeProject: onChangeProject),
+    startWork: ({repository}) => _startForm.startWork(repository: repository),
     startInDefault: _startInDefault,
     showTheMessages: _showTheMessages,
     openItsForge: _openItsForge,
@@ -1006,30 +1003,17 @@ class _ShellState extends State<Shell> {
   /// The repositories this machine works on in the Default project, in `default`, and the projects asked
   /// again once it is put away: a repository added there is what lets work start in default.
   Future<void> _showTheDefault() async {
-    await _askTheDefault();
+    await showTheDefaultOf(
+      context,
+      machine: widget.services.machines.current,
+      fleet: _fleet,
+      notWatchedYet: _notWatchedYet,
+    );
     if (mounted) await _fleet?.refresh(quietly: true);
   }
 
-  /// Starts work in `default`: a repository named, or one worked on before, and work started on it.
-  Future<void> _startInDefault() => _askTheDefault(
-    onStartWork: (repository, checkout) => _startWorkIn(defaultProject, repository: repository, checkout: checkout),
-    onStartOnSeveral: () => _startWorkIn(defaultProject, way: StartWay.myForges),
-  );
-
-  Future<void> _askTheDefault({
-    Future<void> Function(String repository, CheckoutHere? checkout)? onStartWork,
-    Future<void> Function()? onStartOnSeveral,
-  }) => askTheDefaultProject(
-    context,
-    machines: widget.services.machines,
-    fleet: _fleet,
-    notWatchedYet: _notWatchedYet,
-    forges: _forges,
-    usedBy: _usedBy,
-    startProject: _startWorkIn,
-    onStartWork: onStartWork,
-    onStartOnSeveral: onStartOnSeveral,
-  );
+  /// Starts work in `default`: the form opens at once, and its first step names the repository.
+  Future<void> _startInDefault() => _startWorkIn(defaultProject, namesFirst: true);
 
   /// [project]'s address as last read, empty where none is known: it then matches no forge.
   ///
@@ -1440,10 +1424,23 @@ class _ShellState extends State<Shell> {
     waitWhyNot: _waitWhyNot,
     publishedHostKeys: _forges.publishedHostKeys,
     startInDefault: _startInDefault,
+    takesNoWork: _takesNoWork,
+    pickAtAForge: (machine) => pickAnAddressAtAForge(
+      context,
+      machine: machine,
+      fleet: widget.services.machines.watching(machine),
+      forges: _forges,
+      usedBy: _usedBy,
+    ),
     projectOf: (task) => _projectOf(task)?.project,
     begin: (machine) => _wiring.starts.begin(machine),
-    showForm: (handlers) =>
-        showTheStartForm(context, widget.services.starting, handlers, pickAFolder: widget.services.pickAFolder),
+    showForm: (place) => showTheStartForm(
+      context,
+      widget.services.starting,
+      place,
+      pickAFolder: widget.services.pickAFolder,
+      runGit: widget.services.runGitHere,
+    ),
     showAgents: (starting, {required onLogIn, required onStoreTheMissing}) =>
         openStartAgents(context, starting: starting, onLogIn: onLogIn, onStoreTheMissing: onStoreTheMissing),
     open: () => mounted,
@@ -1473,13 +1470,13 @@ class _ShellState extends State<Shell> {
     String? repository,
     List<String> notes = const <String>[],
     CheckoutHere? checkout,
-    StartWay way = StartWay.oneRepository,
+    bool namesFirst = false,
   }) => _workActions.startWorkIn(
     name,
     repository: repository,
     notes: notes,
     checkout: checkout,
-    way: way,
+    namesFirst: namesFirst,
     say: _say,
     notWatchedYet: _notWatchedYet,
     waitWhyNot: _waitWhyNot,
@@ -2338,18 +2335,8 @@ class _ShellState extends State<Shell> {
     onlyMachine: onlyMachine,
   );
 
-  /// Starts new work: where first, when there is more than one machine that answers.
-  Future<void> _newWork({Machine? on, bool askTheProject = false}) => NewWork(widget.services.machines).start(
-    on: on,
-    askTheProject: askTheProject,
-    askWhere: (answering) => askWhereNewWorkRuns(context, answering),
-    askWhichProject: (where, projects) => askWhichProjectNewWorkRunsIn(context, where, projects),
-    takesNoWork: _takesNoWork,
-    notWatchedYet: _notWatchedYet,
-    startInDefault: _startInDefault,
-    startWork: ({onChangeProject}) => _startForm.startWork(onChangeProject: onChangeProject),
-    stillThere: () => mounted,
-  );
+  /// Starts new work: the form opens at once, and where it runs is chosen there.
+  Future<void> _newWork({Machine? on}) => _startForm.startNew(on: on);
 
   /// What a person does from the page of what needs them.
   late final _needsYouActs = NeedsYouActs(

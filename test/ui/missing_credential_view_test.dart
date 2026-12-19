@@ -144,7 +144,7 @@ void main() {
       ),
       findsOne,
     );
-    expect(tester.widget<FilledButton>(find.byKey(const Key('wizard-next'))).onPressed, isNotNull);
+    expect(tester.widget<ButtonStyleButton>(find.byKey(const Key('wizard-next'))).onPressed, isNotNull);
   });
 
   // Harm: the person makes a credential for another instance than the one the host's builds read.

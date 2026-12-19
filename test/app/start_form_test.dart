@@ -14,6 +14,7 @@ import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/start_agents.dart';
 import 'package:porelo_frontend/src/app/start_form.dart';
+import 'package:porelo_frontend/src/app/start_place.dart';
 import 'package:porelo_frontend/src/app/start_refusals.dart';
 import 'package:porelo_frontend/src/app/start_terminals.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
@@ -53,7 +54,13 @@ class _StartWork extends StartWork {
   }
 
   @override
-  Future<void> open(FleetBackend backend, Project project, {String? repository, CheckoutHere? checkout}) {
+  Future<void> open(
+    FleetBackend backend,
+    Project project, {
+    String? repository,
+    CheckoutHere? checkout,
+    bool namesFirst = false,
+  }) {
     record(backend, project);
     openedRepository = repository;
     steps.add('open');
@@ -104,7 +111,9 @@ class _Window implements MachineWindow {
   String? waits;
   Project? taskProject;
   StartFormHandlers? handlers;
-  Future<void> Function(StartFormHandlers)? whileShown;
+  Future<void> Function(StartPlace)? whileShown;
+  StartPlace? place;
+  Set<String> noWork = <String>{};
 
   late final starting = _StartWork(steps);
   late final templates = Templates(settings);
@@ -156,15 +165,18 @@ class _Window implements MachineWindow {
     },
     publishedHostKeys: publishedHostKeys,
     startInDefault: () async => steps.add('default'),
+    takesNoWork: (_, project) => noWork.contains(project),
+    pickAtAForge: (_) async => null,
     projectOf: (_) => taskProject,
     begin: (machine) {
       began.add(machine);
       return true;
     },
-    showForm: (handlers) async {
-      this.handlers = handlers;
-      steps.add('show ${handlers.machine}');
-      await whileShown?.call(handlers);
+    showForm: (place) async {
+      this.place = place;
+      handlers = place.handlers;
+      steps.add('show ${place.machine?.name ?? 'no machine'}');
+      await whileShown?.call(place);
     },
     showAgents: (starting, {required onLogIn, required onStoreTheMissing}) async => steps.add('wizard'),
     open: () => open,
@@ -300,8 +312,7 @@ void main() {
   test('a start installs its context before opening and shows the form while reading', () async {
     final window = await _open();
     await window.add('busy', <Task>[_task('checkout', running: true)]);
-    var changedProject = false;
-    await window.form.startWork(repository: 'api', onChangeProject: () => changedProject = true);
+    await window.form.startWork(repository: 'api');
     expect(window.starting.openedBackend, same(window.backend));
     expect(window.starting.openedProject?.name, 'checkout');
     expect(window.starting.openedRepository, 'api');
@@ -315,8 +326,119 @@ void main() {
       'show ${window.machines.current.name}',
       'close',
     ]);
-    window.handlers!.onChangeProject!();
-    expect(changedProject, isTrue);
+  });
+
+  // Harm: work starts on a machine or in a project the person only looked at earlier, not one they chose.
+  test('new work presets nothing where there is more than one to choose', () async {
+    final window = await _open();
+    await window.add('other', const <Task>[]);
+    window.whileShown = (place) async {
+      await pumpEventQueue();
+      expect(place.machine, isNull, reason: 'the selected machine is no choice');
+      await place.chooseMachine(window.machines.current);
+      expect(place.project, isNull, reason: 'the selected project is none either, and neither is Default');
+      expect(place.whyNot, 'Choose the project first.');
+    };
+    await window.form.startNew();
+    expect(window.place, isNotNull);
+    expect(window.starting.openedProject, isNull);
+  });
+
+  test('new work takes the only machine that answers and its only project', () async {
+    final window = await _open();
+    window.backend.theProjectsItHas = <Project>[_project(defaultProject)];
+    window.whileShown = (_) => pumpEventQueue();
+    await window.form.startNew();
+    expect(window.starting.openedBackend, same(window.backend));
+    expect(window.starting.openedProject?.name, defaultProject);
+  });
+
+  // Harm: work started in a project its machine waits for the token of, which takes none there.
+  test('a project that takes no work is not offered', () async {
+    final window = await _open();
+    window.noWork = <String>{'billing'};
+    window.whileShown = (place) async {
+      await pumpEventQueue();
+      expect(place.projects.map((each) => each.name), isNot(contains('billing')));
+      expect(place.projects.map((each) => each.name), contains('checkout'));
+    };
+    await window.form.startNew();
+    expect(window.place, isNotNull);
+  });
+
+  // Harm: the start goes to the machine left, or into a project the new one does not have.
+  test('another machine keeps the project only where it has it too', () async {
+    final window = await _open();
+    final here = window.machines.current;
+    final twin = await window.add('twin', const <Task>[]);
+    final lacking = await window.add('lacking', const <Task>[]);
+    window.backends['lacking']!.theProjectsItHas = <Project>[_project(defaultProject), _project('billing')];
+    window.whileShown = (place) async {
+      await place.chooseMachine(here);
+      await place.chooseProject('checkout');
+      expect(window.starting.openedBackend, same(window.backend));
+      await place.chooseMachine(twin);
+      expect(place.project, 'checkout');
+      await place.chooseMachine(lacking);
+      expect(place.project, isNull);
+      expect(window.starting.project, isNull, reason: 'nothing is left to start on the machine before');
+      place.handlers!.onStart();
+    };
+    await window.form.startNew();
+    expect(window.began, <Machine>[lacking]);
+  });
+
+  // Harm: Default, taken as the only project of one machine, is the start's project on a machine with more.
+  test('a project taken as the only one is not kept on a machine with more', () async {
+    final window = await _open();
+    final more = window.machines.current;
+    final bare = await window.add('bare', const <Task>[]);
+    window.backends['bare']!.theProjectsItHas = <Project>[_project(defaultProject)];
+    window.whileShown = (place) async {
+      await place.chooseMachine(bare);
+      expect(place.project, defaultProject);
+      await place.chooseMachine(more);
+      expect(place.project, isNull);
+    };
+    await window.form.startNew();
+    expect(window.place, isNotNull);
+  });
+
+  // Harm: a machine refuses to list its projects, and the form waits for good with no word why.
+  test('a machine that refuses the question says why, and can be chosen again', () async {
+    final window = await _open();
+    final here = window.machines.current;
+    await window.add('other', const <Task>[]);
+    window.backend.listingProjectsFails = const VarlinkException('org.example.Broken', <String, dynamic>{
+      'message': 'the list cannot be read',
+    });
+    window.whileShown = (place) async {
+      await place.chooseMachine(here);
+      expect(place.asking, isNull);
+      expect(place.problem, contains('the list cannot be read'));
+      window.backend.listingProjectsFails = null;
+      await place.chooseMachine(here);
+      expect(place.problem, isNull);
+      expect(place.whyNot, 'Choose the project first.');
+    };
+    await window.form.startNew();
+    expect(window.place, isNotNull);
+  });
+
+  // Harm: a machine's late answer opens a start in a form the person closed, and the next form shows it.
+  test('a form closed while its machine is asked opens nothing', () async {
+    final window = await _open();
+    window.backend
+      ..theProjectsItHas = <Project>[_project(defaultProject)]
+      ..readsTake = const Duration(milliseconds: 20);
+    late Future<void> choosing;
+    window.whileShown = (place) async {
+      choosing = place.chooseMachine(window.machines.current);
+    };
+    await window.form.startNew();
+    await choosing;
+    await pumpEventQueue();
+    expect(window.starting.openedProject, isNull);
   });
 
   // Harm: a recurring job loses its selected template or starts on a different backend.
@@ -386,9 +508,9 @@ void main() {
     final window = await _open();
     final original = window.machines.current;
     final other = await window.add('other', const <Task>[]);
-    window.whileShown = (handlers) async {
+    window.whileShown = (place) async {
       window.machines.select(other);
-      handlers.onStart();
+      place.handlers!.onStart();
     };
     await window.form.offerToStart();
     expect(window.began, <Machine>[original]);

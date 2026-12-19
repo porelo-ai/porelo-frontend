@@ -43,11 +43,11 @@ import './step/the_project_is_the_one_shown.dart';
 import './step/the_project_has_a_conversation_over_reaching_ready.dart';
 import './step/the_machine_runs_work_of.dart';
 import './step/i_start_new_work_on_in.dart';
+import './step/i_press.dart';
 import './step/it_does_not_say.dart';
 import './step/i_choose_from_the_menu_of_the_tile.dart';
 import './step/i_put_in_its_inbox.dart';
 import './step/the_status_line_mentions.dart';
-import './step/i_press.dart';
 import './step/removing_will_refuse_because_the_work_is_held.dart';
 import './step/what_is_held_is_shown.dart';
 import './step/i_choose.dart';
@@ -149,7 +149,7 @@ void main() {
       await iSortTheWorkBy(tester, 'Sorted by name');
       await theWorkComesBefore(tester, 'porelo-billing-audit', 'porelo-checkout-migrate');
     });
-    testWidgets('''new work asks in which project, and opens the start for it''', (tester) async {
+    testWidgets('''new work opens the start at once, and its project is chosen there''', (tester) async {
       await bddSetUp(tester);
       await iStartNewWork(tester);
       await iChooseTheProjectForIt(tester, 'billing');
@@ -180,6 +180,7 @@ void main() {
       await theProjectHasAConversationOverReachingReady(tester, 'checkout', 'matrix', '127.0.0.1:8008');
       await theMachineRunsWorkOf(tester, 'elsewhere', 'checkout');
       await iStartNewWorkOnIn(tester, 'this machine', 'checkout');
+      await iPress(tester, 'Next: the task');
       await itSays(tester, 'Work of checkout runs on elsewhere already');
       await itSays(tester, 'only through a central Matrix server, and this project names none');
     });
@@ -188,12 +189,14 @@ void main() {
       await theProjectHasAConversationOverReachingReady(tester, 'checkout', 'matrix', 'https://matrix.example.org');
       await theMachineRunsWorkOf(tester, 'elsewhere', 'checkout');
       await iStartNewWorkOnIn(tester, 'this machine', 'checkout');
+      await iPress(tester, 'Next: the task');
       await itSays(tester, 'a second machine cannot join it yet');
     });
     testWidgets('''a project without a conversation says nothing about another machine''', (tester) async {
       await bddSetUp(tester);
       await theMachineRunsWorkOf(tester, 'elsewhere', 'checkout');
       await iStartNewWorkOnIn(tester, 'this machine', 'checkout');
+      await iPress(tester, 'Next: the task');
       await itDoesNotSay(tester, 'runs on elsewhere already');
     });
     testWidgets('''what an action from a tile answers is said on the work page''', (tester) async {

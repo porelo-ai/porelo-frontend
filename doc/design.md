@@ -529,16 +529,39 @@ The wizard asks one question per page, and a page opens only once the one before
 
 ### Starting work
 
-- Work is started in the `Wizard`: *Repositories*, *The task*, *More options*, then its review, where *Start it* stands.
+- Work is started in the `Wizard`: *Repositories*, *The task*, *More options*, then *Check and start*, its review
+  (`ReviewedStep`), where *Start it* stands. *The task* also leads to the review at once.
   It opens on the task where the repository is known or the only one offered. Continued work has no first step while
   the machine still has its repository, and the review says *Continue it*.
+- **A step is gone to by its mark in the head**: back always, forward only where every answer before it holds, asked as
+  *Next* asks it, its outside check included. The review has no *Change* of its own and names several repositories by
+  their number alone, so that it stays whole on the screen; other wizards keep their *Change*.
+- A chosen repository's field names its real branch: where no list said the default one, its branches are read as the
+  repository is chosen. A default branch that cannot be read is said under the repository with its reason, holds
+  nothing, and is read again as the field is opened. Its branches are searched in the field itself.
+- **No dialog stands before it.** The machine, where several answer, and the project are rows of the first step
+  (`StartPlace`), each with a list to choose from. Preset is only what the start was pressed on, or the only one there
+  is; what the window looked at before is never a choice. *Next* waits for both. Another machine keeps the project
+  where it has it too, and the name, the prompt and the minutes stay whatever is changed; the form lives on one machine
+  at a time, so what it read of the one before is let go.
+- **A start in *Default* names its repository on the first step** (`DefaultSources`): a checkout on this computer, one
+  of the person's forges, one worked on before, or its address. Nothing is put into *Default* before *Next*, and what
+  the form put in goes out again when it is left, when another repository or project is chosen, or when the start goes
+  another way, unless the work started. It is taken out only while it is still the
+  same repository and no project names it; what could not be taken out is said.
 - Each step says why it holds the start (`StartWork.repositoryProblem`, `taskProblem`), and `ready` is both being
   silent. What the machine lacks, refuses or could not say stands at the top of the task.
 - **The press asks `CanStart` once more on the choices as they stand, and nothing starts on an earlier answer**: a
   refusal, a cost not shown before or no answer keeps the review open with the reason. A machine older than
   `CanStart` is started on without it.
-- *Repositories* chooses the way (`StartSourcesPanel`): one repository, *From my forges* or *The project's*, the last
-  only where the project has several here. Work continued or restarted keeps its checkout and has no such choice.
+- *Repositories* chooses the way (`StartSourcesPanel`) by its tabs: *On this computer*, *From my forges*, and for a project
+  *The project's*. One repository of the project's list starts as one repository, several start in a new checkout. Work
+  continued or restarted keeps its checkout and has no such choice.
+- *On this computer* takes a checkout (`ProjectCheckout`) for the repository of the project whose address its origin is,
+  with the branch it is on; a checkout of none of them holds *Next*. Going to another tab lets its repository go.
+- *The task* sums up the repositories in a card; they are changed on the first step alone. *More options* lists no
+  credential before *Add a credential* is pressed, and a job that is checked is kept as the work starts;
+  without a name it holds the step.
 - A job (`Template`) on several repositories keeps them all with their branches and the name of their checkout, never
   a folder. It starts in that checkout, and where the machine has it no longer, in a new one; repositories stored in a
   form this cannot read make the job not startable and are kept as they were.
@@ -551,12 +574,13 @@ The wizard asks one question per page, and a page opens only once the one before
   the way, a repository, its branch or directory, the folder or the name drops what the machine said and asks anew, and
   an answer still out for the choices before is never taken.
 - A start in one repository on this computer, or in a WSL distribution on it, shows the subtrees of its checkout under
-  it (`CheckoutSubtrees`), a row for each directory, and a row that holds the start says why. A start that came from a
+  it (`CheckoutSubtrees`), a row for each directory, and a row that holds the start says why. They are read by the
+  checkout's path as soon as it is chosen, before the machine has anything of it. A start that came from a
   checkout here opens on the task and goes back to the first step once the checkout turns out to hold subtrees, so that
   they are seen; without any, nothing of them is said.
-- An address the checkout suggests stands in the row's field exactly as it would be sent: without a credential, but with
-  the user an ssh address needs. Nothing is kept without the press, and one typed over the suggestion is kept without
-  the suggestion's branch. `whyNotAnAddress` refuses a password, a query and a fragment before anything is sent.
+- An address the checkout suggests is named in its row and waits for *Confirm*; the row has a field only where no address
+  is known or another is given. It is sent without a credential, but with the user an ssh address needs. Nothing is kept
+  without the press, and one typed over the suggestion is kept without the suggestion's branch. `whyNotAnAddress` refuses a password, a query and a fragment before anything is sent.
 - One thing at a time changes a checkout or what is kept of it, and the first step waits for it. A pull goes on while
   another repository is chosen, and its connection is closed with the form, which asks before it is left.
 - The first step waits for the first reading of the subtrees. One that failed holds the start only where the machine

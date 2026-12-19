@@ -7,5 +7,5 @@ import '../support/world.dart';
 Future<void> theFormNoLongerAsksToSignIn(WidgetTester tester) async {
   await World.toStartStep(tester, StartPage.task);
   expect(find.byKey(const Key('start-sign-in')), findsNothing);
-  expect(tester.widget<FilledButton>(find.byKey(const Key('wizard-next'))).onPressed, isNotNull);
+  expect(tester.widget<ButtonStyleButton>(find.byKey(const Key('wizard-next'))).onPressed, isNotNull);
 }

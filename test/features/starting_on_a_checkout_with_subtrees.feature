@@ -14,10 +14,10 @@ Feature: Starting work on a checkout that holds subtrees
         And the checkout of {'shop'} holds the subtree {'tools'} from {'https://example.org/tools.git'} found by {'made'}
         When I start work in this project
         And I go back to the repositories
-        Then the row of the subtree {'vendor/lib'} says {'https://example.org/lib.git'}
+        Then the row of the subtree {'vendor/lib'} says {'example.org/lib '}
         And the row of the subtree {'vendor/lib'} says {'main'}
         And the row of the subtree {'vendor/lib'} says {'squashed'}
-        And the row of the subtree {'tools'} says {'https://example.org/tools.git'}
+        And the row of the subtree {'tools'} says {'example.org/tools '}
         And it does not say {'secret'}
         When I start it
         Then the launch was in the repository {'shop'} alone
@@ -36,7 +36,7 @@ Feature: Starting work on a checkout that holds subtrees
         Given the checkout of {'shop'} holds the subtree {'vendor/lib'} added without squash
         When I start work in this project
         And I go back to the repositories
-        Then the row of the subtree {'vendor/lib'} says {'added without --squash'}
+        Then the row of the subtree {'vendor/lib'} says {'Added without --squash'}
         And I cannot go on
 
     Scenario: a submodule beside a subtree holds the start on a row of its own
@@ -60,7 +60,7 @@ Feature: Starting work on a checkout that holds subtrees
         Given the checkout of {'shop'} holds the subtree {'vendor/lib'} from {'git@example.org:lib.git'} found by {'remote'}
         When I start work in this project
         And I go back to the repositories
-        Then the row of the subtree {'vendor/lib'} says {'only suggested'}
+        Then the row of the subtree {'vendor/lib'} says {'from its remote'}
         And I cannot go on
         And the machine was asked to keep nothing
         When I keep the address of the subtree {'vendor/lib'}
@@ -69,7 +69,7 @@ Feature: Starting work on a checkout that holds subtrees
         And I can go on
         When I forget the address of the subtree {'vendor/lib'}
         Then I cannot go on
-        And the row of the subtree {'vendor/lib'} says {'Where it comes from is not known'}
+        And the row of the subtree {'vendor/lib'} says {'holds where it came from'}
 
     Scenario: an unknown address is typed once and kept
         Given the checkout of {'shop'} holds the subtree {'vendor/lib'} of no known address
@@ -147,4 +147,4 @@ Feature: Starting work on a checkout that holds subtrees
         Then it says {'could not be read: git is missing'}
         When the subtrees of the checkout can be read again
         And I press {'Try again'}
-        Then the row of the subtree {'vendor/lib'} says {'https://example.org/lib.git'}
+        Then the row of the subtree {'vendor/lib'} says {'example.org/lib '}

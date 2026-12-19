@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/ui/wizard.dart';
 
@@ -88,7 +89,7 @@ void main() {
   // Harm: incomplete answers can reach an external action that costs money or writes data.
   testWidgets('next refuses an incomplete step and names the reason', (tester) async {
     await open(tester);
-    expect(tester.widget<FilledButton>(find.byKey(const Key('wizard-next'))).onPressed, isNull);
+    expect(tester.widget<ButtonStyleButton>(find.byKey(const Key('wizard-next'))).onPressed, isNull);
     expect(find.text('Give a first value before going on.'), findsOneWidget);
     await tap(tester, 'wizard-next');
     expect(find.byKey(const Key('first')), findsOneWidget);
@@ -97,7 +98,7 @@ void main() {
     await tester.pump();
     await tap(tester, 'wizard-next');
     expect(find.byKey(const Key('second')), findsOneWidget);
-    expect(tester.widget<FilledButton>(find.byKey(const Key('wizard-next'))).onPressed, isNull);
+    expect(tester.widget<ButtonStyleButton>(find.byKey(const Key('wizard-next'))).onPressed, isNull);
     expect(starts, 0);
   });
 
@@ -109,7 +110,7 @@ void main() {
     await tap(tester, 'wizard-next');
     await tester.enterText(find.byKey(const Key('second')), 'two');
     await tester.pump();
-    final next = tester.widget<FilledButton>(find.byKey(const Key('wizard-next'))).onPressed!;
+    final next = tester.widget<ButtonStyleButton>(find.byKey(const Key('wizard-next'))).onPressed!;
     next();
     next();
     await World.settle(tester);
@@ -189,17 +190,17 @@ void main() {
   testWidgets('a running action asks before leave and cannot finish early', (tester) async {
     await open(tester);
     await startTheAction(tester);
-    expect(tester.widget<FilledButton>(find.byKey(const Key('wizard-next'))).onPressed, isNull);
+    expect(tester.widget<ButtonStyleButton>(find.byKey(const Key('wizard-next'))).onPressed, isNull);
     await tap(tester, 'wizard-leave');
     expect(find.byKey(const Key('wizard-confirm-leave')), findsOneWidget);
     expect(find.text('External answer: running'), findsOneWidget);
     await tap(tester, 'wizard-stay');
     action.value = WizardActionState.waiting;
     await tester.pump();
-    expect(tester.widget<FilledButton>(find.byKey(const Key('wizard-next'))).onPressed, isNull);
+    expect(tester.widget<ButtonStyleButton>(find.byKey(const Key('wizard-next'))).onPressed, isNull);
     action.value = WizardActionState.refused;
     await tester.pump();
-    expect(tester.widget<FilledButton>(find.byKey(const Key('wizard-next'))).onPressed, isNull);
+    expect(tester.widget<ButtonStyleButton>(find.byKey(const Key('wizard-next'))).onPressed, isNull);
     action.value = WizardActionState.done;
     await tester.pump();
     await tap(tester, 'wizard-next');
@@ -285,7 +286,7 @@ void main() {
     await tap(tester, 'wizard-change-1');
     await tester.enterText(find.byKey(const Key('second')), '');
     await tester.pump();
-    expect(tester.widget<FilledButton>(find.byKey(const Key('wizard-next'))).onPressed, isNull);
+    expect(tester.widget<ButtonStyleButton>(find.byKey(const Key('wizard-next'))).onPressed, isNull);
     expect(find.text('Give a second value before going on.'), findsOneWidget);
   });
 
@@ -421,5 +422,87 @@ void main() {
     running!.complete(true);
     await World.settle(tester);
     expect(find.text('A start'), findsNothing);
+  });
+
+  // Harm: a mark in the head goes past an answer that does not hold, or past the outside check *Next* waits for, and
+  // the work starts on it.
+  testWidgets('a mark leads forward only where every answer before it holds, and is asked as Next asks', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var accepts = false;
+    var asked = 0;
+    WizardStep step(String title, TextEditingController value, {bool last = false}) => WizardStep(
+      title: title,
+      words: '',
+      panel: (_) => TextField(key: Key('field $title'), controller: value),
+      check: () => value.text == 'bad' ? '$title does not hold.' : null,
+      beforeNext: title == 'One'
+          ? () async {
+              asked++;
+              return accepts;
+            }
+          : null,
+      mayBeLast: last,
+      summary: () => const <String>[],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Wizard(
+          title: 'An example',
+          action: 'Start',
+          marksSteps: true,
+          changes: Listenable.merge([first, second]),
+          steps: <WizardStep>[
+            step('One', first),
+            step('Two', TextEditingController(), last: true),
+            step('Three', second),
+          ],
+          start: () async => false,
+        ),
+      ),
+    );
+    await World.settle(tester);
+    bool on(int number) => find.byKey(ValueKey<String>('wizard-at $number')).evaluate().isNotEmpty;
+    Future<void> mark(int number) async {
+      await tester.tap(find.byKey(ValueKey<String>('wizard-step $number')));
+      await World.settle(tester);
+    }
+
+    await mark(3);
+    expect(on(1), isTrue, reason: 'the outside check refused');
+    expect(asked, 1);
+    accepts = true;
+    first.text = 'bad';
+    await tester.pump();
+    await mark(3);
+    expect(on(1), isTrue, reason: 'the answer shown does not hold');
+    expect(asked, 1);
+    first.text = 'good';
+    second.text = 'bad';
+    await tester.pump();
+    await mark(4);
+    expect(on(1), isTrue, reason: 'a later answer does not hold either');
+    await mark(2);
+    expect(on(2), isTrue);
+    final review = find.byKey(const Key('wizard-to-review'));
+    expect(tester.widget<ButtonStyleButton>(review).onPressed, isNull, reason: 'the step passed over does not hold');
+    expect(find.text('Three does not hold.'), findsOneWidget);
+    second.text = 'good';
+    await tester.pump();
+    await tester.tap(review);
+    await World.settle(tester);
+    expect(on(4), isTrue);
+    await mark(1);
+    expect(on(1), isTrue);
+    expect(first.text, 'good');
+    final toTheEnd = find.byKey(const ValueKey<String>('wizard-step 4'));
+    Focus.of(tester.element(find.descendant(of: toTheEnd, matching: find.text('Check and start')))).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await World.settle(tester);
+    expect(on(4), isTrue, reason: 'the keyboard presses it as well');
   });
 }

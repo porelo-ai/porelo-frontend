@@ -8,6 +8,7 @@ import '../app/shown_address.dart';
 import '../app/start_sources.dart';
 import 'missing_credentials_view.dart';
 import 'reading.dart';
+import 'start_parts.dart';
 import 'tokens.dart';
 
 /// The subtrees of the checkout a start works in, a row each; nothing where it holds none.
@@ -36,13 +37,18 @@ class CheckoutSubtreesView extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          if (rows.isNotEmpty) ...<Widget>[
-            Text('Subtrees in its checkout', style: text.labelLarge),
-            Text(
-              'The work of each goes back to its own repository, the rest to the repository chosen.',
-              style: text.bodySmall,
+          if (rows.isNotEmpty)
+            Wrap(
+              spacing: Space.small,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                Text('Subtrees found in it', style: text.titleSmall),
+                Text(
+                  'each goes back to its own repository; the rest to ${saidShown(subtrees.checkoutName)}',
+                  style: text.bodySmall,
+                ),
+              ],
             ),
-          ],
           if (subtrees.asking) const Reading(words: 'Asking for the subtrees of the checkout…'),
           if (problem != null)
             Text(
@@ -56,13 +62,26 @@ class CheckoutSubtreesView extends StatelessWidget {
               onPressed: subtrees.busy ? null : () => unawaited(subtrees.askAgain()),
               child: const Text('Try again'),
             ),
-          for (final row in rows)
-            _SubtreeRow(
-              key: ValueKey<String>('subtree ${row.directory}'),
-              subtrees: subtrees,
-              row: row,
-              machine: machine,
-              onStoreTheMissing: onStoreTheMissing,
+          if (rows.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: Space.small),
+              child: StartCard(
+                padding: const EdgeInsets.symmetric(vertical: Space.tight),
+                child: Column(
+                  children: <Widget>[
+                    for (final (at, row) in rows.indexed) ...<Widget>[
+                      if (at > 0) const Divider(height: Sizes.divider),
+                      _SubtreeRow(
+                        key: ValueKey<String>('subtree ${row.directory}'),
+                        subtrees: subtrees,
+                        row: row,
+                        machine: machine,
+                        onStoreTheMissing: onStoreTheMissing,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
         ],
       ),
@@ -70,7 +89,7 @@ class CheckoutSubtreesView extends StatelessWidget {
   }
 }
 
-/// One directory: where it comes from, what holds it, and what can be done about that.
+/// One directory on a line with its sign: where it comes from, what holds it, and what can be done about that.
 class _SubtreeRow extends StatefulWidget {
   const _SubtreeRow({
     required this.subtrees,
@@ -92,122 +111,177 @@ class _SubtreeRow extends StatefulWidget {
 class _SubtreeRowState extends State<_SubtreeRow> {
   final _address = TextEditingController();
 
+  /// Whether another address than the one suggested is being given.
+  bool _another = false;
+
   @override
   void dispose() {
     _address.dispose();
     super.dispose();
   }
 
+  /// What only the person can settle in the line itself, which is no fault of the checkout's.
+  static final _asked = <SourceOutcome>{SourceOutcome.addressUnknown, SourceOutcome.addressUnconfirmed};
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final directory = widget.row.directory;
+    final text = Theme.of(context).textTheme;
+    final tones = StateColours.of(scheme);
     final subtree = widget.row.subtree;
+    final directory = widget.row.directory;
     final said = widget.subtrees.saidOf(directory);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: Space.small),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          SelectableText(
-            directory.isEmpty ? 'A directory the machine did not name' : saidShown(directory),
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-          if (subtree != null) ...<Widget>[
-            Text(_whereFrom(subtree)),
-            if (_moved(subtree) case final words?) Text(words),
-          ],
-          for (final check in widget.row.checks) ...<Widget>[
-            if (checkoutCheckWords(check) case final words?)
-              Text(words, style: TextStyle(color: check.ready ? scheme.tertiary : scheme.error)),
-            if (check.missing case final missing? when !check.ready)
-              MissingCredentials(
-                missing: <MissingCredential>[missing],
-                machine: widget.machine,
-                onStore: widget.onStoreTheMissing,
+    final holding = widget.row.checks.where((each) => !each.ready);
+    final (icon, color, sign) = holding.isEmpty
+        ? (Icons.check, tones.working, 'takes part')
+        : holding.every((each) => _asked.contains(each.outcome))
+        ? (Icons.warning_amber, tones.waiting, 'asks for its address')
+        : (Icons.error_outline, scheme.error, 'cannot take part');
+    final wrong = text.bodySmall?.copyWith(color: scheme.error);
+    final doing = subtree == null ? const <Widget>[] : _doing(subtree, holds: holding.isNotEmpty);
+    return LayoutBuilder(
+      builder: (context, room) {
+        final beside = room.maxWidth >= Sizes.sideBySide;
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.normal, vertical: Space.small),
+          child: Row(
+            spacing: Space.normal,
+            children: <Widget>[
+              Icon(icon, size: Sizes.pageInfo, color: color, semanticLabel: sign),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: Space.tight,
+                  children: <Widget>[
+                    Text(
+                      directory.isEmpty ? 'A directory the machine did not name' : '${saidShown(directory)}/',
+                      style: text.bodyLarge,
+                    ),
+                    if (subtree != null && holding.every((each) => _asked.contains(each.outcome))) ...<Widget>[
+                      Text(_whereFrom(subtree, widget.subtrees.checkoutName), style: text.bodySmall),
+                      if (_moved(subtree) case final words?) Text(words, style: text.bodySmall),
+                    ],
+                    for (final check in widget.row.checks)
+                      if (_saidOf(check) case final words?) ...<Widget>[
+                        Text(words, style: check.ready ? text.bodySmall : wrong),
+                        if (check.missing case final missing? when !check.ready)
+                          MissingCredentials(
+                            missing: <MissingCredential>[missing],
+                            machine: widget.machine,
+                            onStore: widget.onStoreTheMissing,
+                          ),
+                      ],
+                    if (subtree != null && !subtree.addressConfirmed && (subtree.address == null || _another))
+                      _itsAddress(subtree),
+                    if (said != null && widget.subtrees.acting == directory)
+                      Reading(words: said.words)
+                    else if (said != null)
+                      Text(said.words, style: said.wrong ? wrong : text.bodySmall),
+                    if (!beside && doing.isNotEmpty) Wrap(spacing: Space.small, children: doing),
+                  ],
+                ),
               ),
-          ],
-          if (subtree != null && !subtree.addressConfirmed) ..._toKeep(subtree),
-          if (said != null && widget.subtrees.acting == directory)
-            Reading(words: said.words)
-          else if (said != null)
-            Text(said.words, style: said.wrong ? TextStyle(color: scheme.error) : null),
-          if (subtree != null && subtree.addressConfirmed)
-            Wrap(
-              spacing: Space.small,
-              children: <Widget>[
-                if (widget.subtrees.mayBringCurrent(subtree))
-                  OutlinedButton(
-                    key: ValueKey<String>('subtree-pull $directory'),
-                    onPressed: widget.subtrees.busy ? null : () => widget.subtrees.bringCurrent(subtree),
-                    child: const Text('Bring it current'),
-                  ),
-                if (subtree.addressFrom == 'kept')
-                  TextButton(
-                    key: ValueKey<String>('subtree-forget $directory'),
-                    onPressed: widget.subtrees.busy ? null : () => unawaited(widget.subtrees.forget(directory)),
-                    child: const Text('Forget its address'),
-                  ),
-              ],
-            ),
-        ],
-      ),
+              if (beside) ...doing,
+            ],
+          ),
+        );
+      },
     );
   }
 
-  /// The address to keep, suggested or typed, with the one press that keeps it.
-  List<Widget> _toKeep(Subtree subtree) {
+  /// What the machine's [check] says in the line; null where the line says it already.
+  String? _saidOf(SourceCheck check) => switch (check.outcome) {
+    SourceOutcome.addressUnknown || SourceOutcome.addressUnconfirmed => null,
+    SourceOutcome.notSquashed =>
+      'Added without --squash: its whole history would reach the agent. Add it again squashed.',
+    _ => checkoutCheckWords(check),
+  };
+
+  /// What can be done to [subtree] at the end of its line.
+  List<Widget> _doing(Subtree subtree, {required bool holds}) {
+    final directory = subtree.directory;
+    final busy = widget.subtrees.busy;
+    return <Widget>[
+      if (!subtree.addressConfirmed && subtree.address != null && !_another) ...<Widget>[
+        OutlinedButton(
+          key: ValueKey<String>('subtree-keep $directory'),
+          onPressed: busy ? null : () => unawaited(widget.subtrees.keep(subtree)),
+          child: const Text('Confirm'),
+        ),
+        IconButton(
+          key: ValueKey<String>('subtree-another $directory'),
+          tooltip: 'Give another address',
+          icon: const Icon(Icons.edit_outlined, size: Sizes.rowIcon),
+          onPressed: busy ? null : () => setState(() => _another = true),
+        ),
+      ],
+      if (widget.subtrees.mayBringCurrent(subtree))
+        OutlinedButton(
+          key: ValueKey<String>('subtree-pull $directory'),
+          onPressed: busy ? null : () => widget.subtrees.bringCurrent(subtree),
+          child: const Text('Bring it current'),
+        ),
+      if (subtree.addressFrom == 'kept' && !holds)
+        IconButton(
+          key: ValueKey<String>('subtree-forget $directory'),
+          tooltip: 'Forget its address',
+          icon: const Icon(Icons.close, size: Sizes.rowIcon),
+          onPressed: busy ? null : () => unawaited(widget.subtrees.forget(directory)),
+        ),
+    ];
+  }
+
+  /// The field its address is typed in, with the press that keeps it.
+  Widget _itsAddress(Subtree subtree) {
     final directory = subtree.directory;
     final address = widget.subtrees.addressIn(subtree);
     // What the machine suggests is shown once it is read, but never put over what is being typed.
     if (_address.text != address) _address.text = address;
-    final branch = widget.subtrees.branchIn(subtree);
-    return <Widget>[
-      TextField(
-        key: ValueKey<String>('subtree-address $directory'),
-        controller: _address,
-        decoration: const InputDecoration(labelText: 'Its address, as git reaches it'),
-        onChanged: (typed) => widget.subtrees.typeAddress(directory, typed),
-      ),
-      Text(
-        'Kept with ${branch == null ? 'its default branch' : 'the branch ${saidShown(branch)}'}, on ${widget.machine} '
-        'alone and never in the repository.',
-        style: Theme.of(context).textTheme.bodySmall,
-      ),
-      OutlinedButton(
+    return WithItsButton(
+      button: OutlinedButton(
         key: ValueKey<String>('subtree-keep $directory'),
         onPressed: widget.subtrees.busy ? null : () => unawaited(widget.subtrees.keep(subtree)),
-        child: const Text('Keep it on this machine'),
+        child: const Text('Confirm'),
       ),
-    ];
+      child: Semantics(
+        label: 'Address of ${saidShown(directory)}',
+        child: TextField(
+          key: ValueKey<String>('subtree-address $directory'),
+          controller: _address,
+          decoration: const InputDecoration(isDense: true, hintText: 'Its address, as git reaches it'),
+          onChanged: (typed) => widget.subtrees.typeAddress(directory, typed),
+        ),
+      ),
+    );
   }
 }
 
-/// Where [subtree] comes from, its branch and whether it is squashed, in one line.
-String _whereFrom(Subtree subtree) => <String>[
-  if (subtree.address case final address?) ...<String>[
-    if (subtree.addressConfirmed) addressShown(address) ?? addressNotShown,
-    switch (subtree.addressFrom) {
-      'kept' => 'kept on this machine',
-      'made' => 'as Porelo made the checkout',
-      'remote' when subtree.remote != null => 'suggested by the checkout’s remote ${saidShown(subtree.remote!)}',
-      'remote' => 'suggested by a remote of the checkout',
-      'project' => 'suggested by the project’s file',
-      final String other => 'suggested, found by “${saidShown(other)}”',
-      null => 'suggested; the machine did not say by what',
-    },
-  ],
-  if (subtree.branch case final branch?) saidShown(branch) else 'no branch known',
-  if (subtree.squashed) 'squashed' else 'not squashed',
-].join(' · ');
+/// Where [subtree] of the checkout called [checkout] comes from, its branch and whether it is squashed, in one line.
+String _whereFrom(Subtree subtree, String checkout) => subtree.address == null
+    ? 'No remote of ${saidShown(checkout)} holds where it came from. Asked once, kept on this machine, never in the '
+          'repository.'
+    : <String>[
+        switch (subtree.addressFrom) {
+          'kept' => 'kept on this machine',
+          'made' => 'as Porelo made the checkout',
+          'remote' when subtree.remote != null => 'from its remote ${saidShown(subtree.remote!)}',
+          'remote' => 'from a remote of the checkout',
+          'project' => 'from the project’s file',
+          final String other => 'found by “${saidShown(other)}”',
+          null => 'the machine did not say by what it was found',
+        },
+        addressInShort(suggestedAddress(subtree) ?? subtree.address!),
+        if (subtree.branch case final branch?) saidShown(branch) else 'no branch known',
+        if (subtree.squashed) 'squashed' else 'not squashed',
+      ].join(' · ');
 
-/// Whether [subtree]'s source moved on, in words; null while there is no address that could have been asked.
+/// Whether [subtree]'s source moved on, in words; null where nothing is to be said: it did not, or its address is still
+/// to be confirmed.
 String? _moved(Subtree subtree) => switch (subtree.moved) {
-  true when subtree.addressConfirmed => 'Its source’s branch moved on since.',
-  true => 'Its source’s branch moved on since; keep its address first to bring it current.',
-  false => 'At the newest commit of its source’s branch.',
-  null when subtree.address == null && subtree.movedWhy == null => null,
+  _ when !subtree.addressConfirmed => null,
+  true => 'Its source’s branch moved on since.',
+  false => null,
   null => switch (saidShown(subtree.movedWhy ?? '')) {
     '' => 'Whether its source moved on could not be checked.',
     final why => 'Whether its source moved on could not be checked: $why',
@@ -221,17 +295,3 @@ String? checkoutCheckWords(SourceCheck check) {
   const words = 'It is a submodule, which cannot take part beside a subtree.';
   return detail.isEmpty ? words : '$words $detail';
 }
-
-/// The subtrees a start works on, for the review: each with its address, its branch and what nobody could check of it.
-List<String> subtreesSummary(CheckoutSubtrees subtrees) => <String>[
-  for (final row in subtrees.rows) ...<String>[
-    <String>[
-      'With ${saidShown(row.directory)}/',
-      if (row.subtree case final subtree? when subtree.addressConfirmed) ...<String>[
-        addressShown(subtree.address!) ?? addressNotShown,
-        if (subtree.branch case final branch?) saidShown(branch),
-      ],
-    ].join(', '),
-    for (final check in row.checks) ?checkoutCheckWords(check),
-  ],
-];

@@ -404,8 +404,14 @@ abstract final class Sizes {
   /// How wide the whole of a held terminal copy stands in its dialog: lines of a terminal, not a sentence.
   static const heldCopyWhole = 720.0;
 
-  /// The most height the repositories to choose from take in the start's first step.
-  static const sourceRows = 240.0;
+  /// The height of one repository to choose in the start's first step.
+  static const sourceRow = 56.0;
+
+  /// The most height those repositories take: whole rows, five of them.
+  static const sourceRows = sourceRow * 5;
+
+  /// How wide the forges a search goes over are named at its end.
+  static const forgesSearched = 320.0;
 
   /// A tab of *Running*, tall enough to be hit with a pointer or a finger.
   static const runningTab = 44.0;
@@ -512,6 +518,30 @@ abstract final class Sizes {
 
   /// A dialog that explains before it asks: a paragraph, a command line or a list, then the choice.
   static const dialogMedium = 560.0;
+
+  /// The body of the wizard that starts work: a repository's row keeps its branch beside its name.
+  static const startWizard = 716.0;
+
+  /// Below this width the fields of the new checkout stand under each other.
+  static const sideBySide = 520.0;
+
+  /// The mark of one step in a wizard's head.
+  static const wizardMark = 26.0;
+
+  /// What was asked, beside its answer on the start's review.
+  static const reviewAsked = 150.0;
+
+  /// Half of [wizardMark], as a circle takes it.
+  static const wizardMarkRadius = wizardMark / 2;
+
+  /// What a row of a start's place is called, so that the places stand under each other.
+  static const whereLabel = 64.0;
+
+  /// A branch in a repository's row.
+  static const branchField = 170.0;
+
+  /// A list opened under its field.
+  static const dropDown = 280.0;
 
   /// Widening or narrowing what a running task can reach.
   static const reachDialog = 540.0;

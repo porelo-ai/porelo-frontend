@@ -37,6 +37,7 @@ class ChoiceField<T> extends StatelessWidget {
     required this.onChanged,
     this.hint = 'Choose one',
     this.helper,
+    this.labelled = true,
     super.key,
   });
 
@@ -63,6 +64,9 @@ class ChoiceField<T> extends StatelessWidget {
 
   /// What the choice is among, under the field; null for nothing.
   final String? helper;
+
+  /// Whether the field carries [label] itself; not where a heading above it says the same.
+  final bool labelled;
 
   @override
   Widget build(BuildContext context) {
@@ -95,7 +99,7 @@ class ChoiceField<T> extends StatelessWidget {
     key: Key(id),
     initialValue: chosen?.value,
     isExpanded: true,
-    decoration: InputDecoration(labelText: label, helperText: helper),
+    decoration: InputDecoration(labelText: labelled ? label : null, helperText: helper),
     hint: Text(hint),
     items: <DropdownMenuItem<T>>[
       for (final each in choices)
@@ -120,7 +124,7 @@ class ChoiceField<T> extends StatelessWidget {
     child: InputDecorator(
       isEmpty: chosen == null,
       decoration: InputDecoration(
-        labelText: label,
+        labelText: labelled ? label : null,
         hintText: hint,
         helperText: helper,
         suffixIcon: const Icon(Icons.arrow_drop_down),

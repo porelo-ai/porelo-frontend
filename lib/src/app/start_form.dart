@@ -5,6 +5,7 @@ import 'package:porelo_frontend/client.dart';
 
 import 'agent_sign_in.dart';
 import 'connections.dart' show onTheMachine, onTheMachineAsWritten;
+import 'default_sources.dart';
 import 'fleet_model.dart';
 import 'machine_actions.dart';
 import 'machine_tools.dart';
@@ -13,6 +14,7 @@ import 'missing_credentials.dart';
 import 'operations.dart';
 import 'shell_model.dart';
 import 'start_agents.dart';
+import 'start_place.dart';
 import 'start_refusals.dart' show SignInsNeeded;
 import 'start_terminals.dart';
 import 'start_work.dart';
@@ -22,7 +24,7 @@ import 'vault_devices.dart' show sitsAtTheMachine;
 /// What the start form offers the person besides its own fields: each is null where the machine it was opened on
 /// cannot do it. Every one acts on the machine the form was opened on, never on one chosen since.
 class StartFormHandlers {
-  /// Constructor taking each way the form can go on, the machine's name and the form's way back to a project choice.
+  /// Constructor taking each way the form can go on, and the machine's name.
   const StartFormHandlers({
     required this.onStart,
     required this.onKeep,
@@ -36,7 +38,7 @@ class StartFormHandlers {
     this.onGrant,
     this.onFixInATerminal,
     this.onStoreTheMissing,
-    this.onChangeProject,
+    this.inDefault,
   });
 
   /// Runs what the form asks for, and answers whether a start was sent.
@@ -76,8 +78,8 @@ class StartFormHandlers {
   /// Stores on the host what its vault lacks.
   final Future<void> Function(MissingCredential missing)? onStoreTheMissing;
 
-  /// Closes the form to choose another project, where the window chose the project itself.
-  final VoidCallback? onChangeProject;
+  /// What a start in Default needs of the window.
+  final DefaultStart? inDefault;
 }
 
 /// What a person does to start work: from a recurring job, in the selected project, again after a finished run, the
@@ -108,6 +110,8 @@ class StartForm {
     required this.waitWhyNot,
     required this.publishedHostKeys,
     required this.startInDefault,
+    required this.takesNoWork,
+    required this.pickAtAForge,
     required this.projectOf,
     required this.begin,
     required this.showForm,
@@ -163,14 +167,20 @@ class StartForm {
   /// Starts work in the default project, whose repository is named first.
   final Future<void> Function() startInDefault;
 
+  /// Whether a project takes no work on a machine, as one that waits there for its token.
+  final bool Function(Machine machine, String project) takesNoWork;
+
+  /// Lets the person pick a repository at a forge of this window for a machine, and answers its address.
+  final Future<String?> Function(Machine machine) pickAtAForge;
+
   /// The project on screen a task belongs to, or null.
   final Project? Function(Task task) projectOf;
 
   /// Runs what the form was opened to ask for, on the machine it was opened on; answers whether a start was sent.
   final bool Function(Machine machine) begin;
 
-  /// Shows the form with what it offers, and answers once it is closed.
-  final Future<void> Function(StartFormHandlers handlers) showForm;
+  /// Shows the form with where the work goes and what it offers there, and answers once it is closed.
+  final Future<void> Function(StartPlace place) showForm;
 
   /// Shows the agents' wizard with what it offers, and answers once it is closed.
   final Future<void> Function(
@@ -206,8 +216,18 @@ class StartForm {
     await offerToStart();
   }
 
+  /// Starts new work on [on], or on the machine chosen in the form, which opens at once: the machine and the project
+  /// are both chosen there.
+  Future<void> startNew({Machine? on}) async {
+    if (on != null && machines.watching(on) == null) return notWatchedYet(on);
+    final place = _placeOf(null, null);
+    if (on == null && place.answering.isEmpty) return;
+    unawaited(place.begin(on));
+    await _show(place);
+  }
+
   /// Starts work in the selected project.
-  Future<void> startWork({String? repository, VoidCallback? onChangeProject}) async {
+  Future<void> startWork({String? repository}) async {
     final fleet = _fleet;
     if (fleet == null) return notWatchedYet();
     final selected = fleet.selectedProject?.project;
@@ -225,7 +245,7 @@ class StartForm {
     starting.runningElsewhere = runningElsewhere(project.name);
     unawaited(starting.open(fleet.backend, project, repository: repository));
     unawaited(terminals.offerWhatTheHostHas(project.name));
-    await offerToStart(onChangeProject: onChangeProject);
+    await offerToStart();
   }
 
   /// The machines other than [than], the one acted on unless another is named, where work of the project called [name]
@@ -264,7 +284,7 @@ class StartForm {
   /// Opens the form again on the choices of a start the machine refused once it fetched them, on the machine that
   /// refused it; does nothing while another start is being chosen, or where that machine is not watched now.
   Future<void> openAgain(Machine machine, StartPress pressed, Object refusal) async {
-    if (!open() || starting.project != null || !machines.all.contains(machine)) return;
+    if (!open() || starting.beingChosen || starting.project != null || !machines.all.contains(machine)) return;
     final fleet = machines.watching(machine);
     if (fleet == null) return notWatchedYet(machine);
     final choices = pressed.choices;
@@ -277,8 +297,67 @@ class StartForm {
     await offerToStart();
   }
 
+  /// Opens the form on the project [name] of [machine], as [place] chose it, taken there first if need be; answers why
+  /// it cannot, or null. What the person gave already stays where it does not hang on the place.
+  Future<String?> _openOn(StartPlace place, Machine machine, String name, CheckoutHere? checkout) async {
+    final fleet = machines.watching(machine);
+    if (fleet == null) return '${machine.name} is not watched from here now.';
+    if (waitWhyNot(machine, name) case final waits?) return waits;
+    if (_listed(name, on: fleet) == null) await fleet.refresh(quietly: true);
+    final why = await _takeIfCarried(name, on: fleet);
+    // Closed while the machine answered: nothing is opened any more.
+    if (!open() || place.closed) return null;
+    if (why != null) return why;
+    final project =
+        _listed(name, on: fleet) ?? (name == defaultProject ? Project.from(<String, dynamic>{'name': name}) : null);
+    if (project == null) return '${machine.name} does not list $name, so work in it cannot start from here now.';
+    machines.select(machine);
+    if (name != defaultProject) fleet.selectProject(name);
+    starting.publishedHostKeys = publishedHostKeys;
+    starting.runningElsewhere = runningElsewhere(name, than: machine);
+    if (identical(starting.openedOn, fleet.backend)) {
+      starting.moveTo(project, checkout: checkout);
+    } else {
+      unawaited(starting.openOrGoOn(fleet.backend, project, checkout: checkout));
+    }
+    unawaited(terminals.offerWhatTheHostHas(name));
+    return null;
+  }
+
+  StartPlace _placeOf(Machine? machine, String? project, {bool mayChange = true}) => StartPlace(
+    machines,
+    takesNoWork: takesNoWork,
+    offeredOn: _offeredOn,
+    open: _openOn,
+    leave: (machine) {
+      _leaveTheSignIn(machine);
+      starting.leaveTheMachine();
+    },
+    machine: machine,
+    project: project,
+    mayChange: mayChange,
+  );
+
+  /// What a start in Default on [machine] needs of this window, always of that machine, whichever is chosen meanwhile.
+  DefaultStart _inDefault(StartPlace place, Machine machine) => DefaultStart(
+    machineName: machine.name,
+    thisComputer: machine.isThisComputer,
+    readAgain: () async {
+      final fleet = machines.watching(machine);
+      if (fleet == null) return null;
+      await fleet.refresh(quietly: true);
+      return _listed(defaultProject, on: fleet);
+    },
+    startProject: (project, notes, checkout) {
+      if (notes.isNotEmpty) say(notes.join(' '), on: machine);
+      return place.goTo(project, checkout: checkout);
+    },
+    say: (words) => say(words, on: machine),
+    pickAtAForge: () => pickAtAForge(machine),
+  );
+
   /// Shows the form, on the machine it was opened on and no other, and lets go of its sign-in once it is closed.
-  Future<void> offerToStart({VoidCallback? onChangeProject}) async {
+  Future<void> offerToStart() async {
     // Every step around the start takes the machine the form was opened on, whichever is chosen meanwhile.
     // A form whose machine is gone starts nothing, rather than on the machine chosen meanwhile.
     final machine = starting.openedOn == null ? machines.current : terminals.startMachine;
@@ -286,40 +365,61 @@ class StartForm {
       starting.close();
       return;
     }
-    final vault = toolsFor(machine).vault;
-    final signIn = terminals.signInOn(starting.signIn, machine);
-    await showForm(
-      StartFormHandlers(
-        onChangeProject: onChangeProject,
-        onStart: () => begin(machine),
-        onKeep: _keepAsTemplate,
-        onStoreTheCredential: onTheMachineAsWritten(machine, 'porelo') == null
-            ? null
-            : () => _storeTheCredentialToStart(machine),
-        onImportTheSignIn: onTheMachineAsWritten(machine, 'porelo') == null
-            ? null
-            : () => terminals.importTheSignInToStart(machine),
-        onLogIn: onTheMachineAsWritten(machine, 'porelo') == null
-            ? null
-            : (agent) => terminals.logInWithTheAgent(agent, machine),
-        onOpenWithThisDevice: vault.devices.enrolledHere ? () => terminals.openWithThisDeviceToStart(machine) : null,
-        onGrant: (entry) => terminals.grantToStart(entry, machine),
-        onFixInATerminal: onTheMachine(machine, StartTerminals.aShell, terminal: true) == null
-            ? null
-            : () => terminals.fixTheUpstreamToStart(machine),
-        onStoreTheMissing: reachesTheHostItself(machine)
-            ? (missing) => terminals.storeTheMissingToStart(machine, missing)
-            : null,
-        machine: machine.name,
-        thisComputer: machine.isThisComputer,
-        checkoutsHere: sitsAtTheMachine(machine),
-      ),
-    );
-    // Left however it was left: only the wait is dropped, and the sign-in goes on on the machine, which is said.
+    // Work that goes on, and a start the machine refused, stay where they are.
+    final stays =
+        starting.continuing != null ||
+        starting.restarting != null ||
+        starting.from != null ||
+        starting.refusedOnStarting != null;
+    await _show(_placeOf(machine, starting.project?.name, mayChange: !stays));
+  }
+
+  /// Shows the form on [place], and lets go of its sign-in once it is closed, however it was left.
+  Future<void> _show(StartPlace place) async {
+    starting.beingChosen = true;
+    await showForm(place);
+    place.closed = true;
+    if (place.machine case final machine?) _leaveTheSignIn(machine);
+    starting.close();
+    place.dispose();
+  }
+
+  /// Only the wait is dropped: the sign-in goes on on the machine, which is said.
+  void _leaveTheSignIn(Machine machine) {
+    final signIn = starting.signIn;
     final left = signIn.leave();
     signIn.attachHere = null;
     if (left != null && machines.all.contains(machine)) say(left, on: machine);
-    starting.close();
+  }
+
+  StartFormHandlers _offeredOn(StartPlace place, Machine machine) {
+    final vault = toolsFor(machine).vault;
+    terminals.signInOn(starting.signIn, machine);
+    return StartFormHandlers(
+      inDefault: _inDefault(place, machine),
+      onStart: () => begin(machine),
+      onKeep: _keepAsTemplate,
+      onStoreTheCredential: onTheMachineAsWritten(machine, 'porelo') == null
+          ? null
+          : () => _storeTheCredentialToStart(machine),
+      onImportTheSignIn: onTheMachineAsWritten(machine, 'porelo') == null
+          ? null
+          : () => terminals.importTheSignInToStart(machine),
+      onLogIn: onTheMachineAsWritten(machine, 'porelo') == null
+          ? null
+          : (agent) => terminals.logInWithTheAgent(agent, machine),
+      onOpenWithThisDevice: vault.devices.enrolledHere ? () => terminals.openWithThisDeviceToStart(machine) : null,
+      onGrant: (entry) => terminals.grantToStart(entry, machine),
+      onFixInATerminal: onTheMachine(machine, StartTerminals.aShell, terminal: true) == null
+          ? null
+          : () => terminals.fixTheUpstreamToStart(machine),
+      onStoreTheMissing: reachesTheHostItself(machine)
+          ? (missing) => terminals.storeTheMissingToStart(machine, missing)
+          : null,
+      machine: machine.name,
+      thisComputer: machine.isThisComputer,
+      checkoutsHere: sitsAtTheMachine(machine),
+    );
   }
 
   /// Leaves the waits on sign-ins of a machine no longer watched: their connections close, and the sign-ins go on

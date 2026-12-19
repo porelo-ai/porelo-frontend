@@ -18,7 +18,15 @@ class WizardStep {
     required this.summary,
     this.beforeNext,
     this.shown,
+    this.next,
+    this.mayBeLast = false,
   });
+
+  /// Whether the review can be gone to from here at once, passing over the questions still to come.
+  final bool mayBeLast;
+
+  /// What going on from here is called; null for *Next*.
+  final String? next;
 
   /// Whether the question has anything to ask now; false passes it over, its summary staying in the review. Null
   /// asks it always.
@@ -117,10 +125,26 @@ class Wizard extends StatefulWidget {
     this.actionWords,
     this.firstStep,
     this.given,
+    this.marksSteps = false,
+    this.leaveWords = 'Leave',
+    this.titleAt,
+    this.review,
     super.key,
   }) : assert(steps.length > 0),
        assert(actions == null || actionSteps.length > 0),
        assert(firstStep == null || firstStep < steps.length);
+
+  /// Whether the steps stand as marks in a row under the title, in a wider dialog, in place of one line of words.
+  final bool marksSteps;
+
+  /// The title on the step of an index, the review's being the number of [steps]; null for [title] on every one.
+  final String Function(int index)? titleAt;
+
+  /// The review's content in place of every step's summary with its *Change*, for a wizard whose marks lead back.
+  final WidgetBuilder? review;
+
+  /// What leaving is called.
+  final String leaveWords;
 
   /// The dialog's title.
   final String title;
@@ -328,6 +352,46 @@ class _WizardState extends State<Wizard> {
     _focusFirst();
   }
 
+  /// Whether the mark of step [to] can be pressed: a step back always, one further on only where every answer before it
+  /// holds, as [_next] asks it step by step.
+  bool _mayGoTo(int to) {
+    if (_busy || _checking || _executing || _actionStep != null) return false;
+    if (to == _index || to > widget.steps.length || (to < widget.steps.length && !_asks(to))) return false;
+    return to < _index || _problemBefore(to) == null;
+  }
+
+  /// Why the questions before [to] hold it, or null where none does.
+  String? _problemBefore(int to) {
+    for (var at = 0; at < to; at++) {
+      if (!_asks(at)) continue;
+      if (widget.steps[at].check() case final why?) return why;
+    }
+    return null;
+  }
+
+  Future<void> _goTo(int to) async {
+    if (!_mayGoTo(to)) return;
+    final from = _index;
+    for (var at = from; at < to; at++) {
+      if (_asks(at) && !await _accepted(at)) return;
+      if (!mounted || _index != from) return;
+    }
+    // Asked again: what the checks found may have changed an answer.
+    if (_mayGoTo(to)) _go(to);
+  }
+
+  /// Whether the external check of question [at] lets it go on.
+  Future<bool> _accepted(int at) async {
+    final check = widget.steps[at].beforeNext;
+    if (check == null) return true;
+    setState(() => _checking = true);
+    try {
+      return await check();
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
   Future<bool> _confirm(String navigation) async {
     if (_asking) return false;
     _asking = true;
@@ -395,14 +459,7 @@ class _WizardState extends State<Wizard> {
       return;
     }
     if (_index < widget.steps.length && widget.steps[_index].beforeNext != null) {
-      final check = widget.steps[_index].beforeNext!;
-      setState(() => _checking = true);
-      bool accepted;
-      try {
-        accepted = await check();
-      } finally {
-        if (mounted) setState(() => _checking = false);
-      }
+      final accepted = await _accepted(_index);
       if (!mounted || !accepted || _index != shownIndex || _reason != null) return;
     }
     // A question reached by Change goes back to the review, which checks every answer again before the start.
@@ -476,7 +533,49 @@ class _WizardState extends State<Wizard> {
     final title = question?.title ?? action?.title ?? 'Check and start';
     final words = question?.words ?? action?.words ?? widget.reviewWords ?? 'Check every answer before starting.';
     final reason = _reason;
+    final toReview = question?.mayBeLast ?? false;
+    final said = reason ?? (review ? _failed : null) ?? (toReview ? _problemBefore(widget.steps.length) : null);
     final shownIndex = _index;
+    final width = widget.marksSteps ? Sizes.startWizard : Sizes.dialogMedium;
+    final back = _index > _shownFrom(0, 1) && !_actionRuns && !_executing
+        ? TextButton(key: const Key('wizard-back'), onPressed: _back, child: const Text('Back'))
+        : null;
+    final buttons = Wrap(
+      alignment: WrapAlignment.end,
+      spacing: Space.small,
+      runSpacing: Space.small,
+      children: [
+        if (widget.actions case final actions?) actions(context, _run),
+        // A marked wizard is left from its first step; every other leads back there.
+        if (_mayLeave && !(widget.marksSteps && back != null))
+          TextButton(key: const Key('wizard-leave'), onPressed: _leave, child: Text(widget.leaveWords)),
+        if (!widget.marksSteps) ?back,
+        if (toReview)
+          OutlinedButton(
+            key: const Key('wizard-next'),
+            onPressed: reason == null ? () => _next(shownIndex) : null,
+            child: Text(question?.next ?? 'Next'),
+          ),
+        if (toReview)
+          FilledButton(
+            key: const Key('wizard-to-review'),
+            onPressed: _mayGoTo(widget.steps.length) ? () => _goTo(widget.steps.length) : null,
+            child: const Text('Check and start'),
+          )
+        else
+          FilledButton(
+            key: review ? widget.actionKey : const Key('wizard-next'),
+            onPressed: reason == null ? () => _next(shownIndex) : null,
+            child: Text(
+              review
+                  ? (widget.actionWords?.call() ?? widget.action)
+                  : action != null && _index == widget.steps.length + widget.actionSteps.length
+                  ? 'Finish'
+                  : question?.next ?? 'Next',
+            ),
+          ),
+      ],
+    );
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -484,15 +583,33 @@ class _WizardState extends State<Wizard> {
       },
       child: AlertDialog(
         insetPadding: const EdgeInsets.all(Space.wide),
-        title: Text(widget.title),
+        title: Text(widget.titleAt?.call(_index) ?? widget.title),
+        // The scrollbar stands in the dialog's margin, so that what scrolls ends flush with the steps and the buttons.
+        contentPadding: widget.marksSteps
+            ? const EdgeInsets.fromLTRB(Space.loose, Space.wide, Space.loose - Space.normal, Space.loose)
+            : null,
         content: SizedBox(
-          width: Sizes.dialogMedium,
+          width: widget.marksSteps ? width + Space.normal : width,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: Space.normal,
             children: [
-              Text('Step ${_index + 1} of ${widget.steps.length + widget.actionSteps.length + 1} — $title'),
+              if (widget.marksSteps)
+                Padding(
+                  padding: const EdgeInsets.only(right: Space.normal),
+                  child: _StepMarks(
+                    titles: <String>[
+                      for (final step in widget.steps) step.title,
+                      'Check and start',
+                      for (final step in widget.actionSteps) step.title,
+                    ],
+                    at: _index,
+                    onPressed: (index) => _mayGoTo(index) ? () => _goTo(index) : null,
+                  ),
+                )
+              else
+                Text('Step ${_index + 1} of ${widget.steps.length + widget.actionSteps.length + 1} — $title'),
               Flexible(
                 child: DialogScroll(
                   key: ValueKey(_index),
@@ -502,7 +619,8 @@ class _WizardState extends State<Wizard> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: Space.normal,
                     children: [
-                      Text(words),
+                      if (words.isNotEmpty)
+                        Text(words, style: widget.marksSteps ? Theme.of(context).textTheme.bodySmall : null),
                       if (action != null)
                         Text(
                           (_failed != null
@@ -517,6 +635,7 @@ class _WizardState extends State<Wizard> {
                         child:
                             question?.panel(context) ??
                             action?.panel(context) ??
+                            widget.review?.call(context) ??
                             Column(
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -548,35 +667,22 @@ class _WizardState extends State<Wizard> {
         ),
         actions: [
           SizedBox(
-            width: Sizes.dialogMedium,
+            width: width,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: Space.small,
-                  runSpacing: Space.small,
-                  children: [
-                    if (widget.actions case final actions?) actions(context, _run),
-                    if (_mayLeave)
-                      TextButton(key: const Key('wizard-leave'), onPressed: _leave, child: const Text('Leave')),
-                    if (_index > _shownFrom(0, 1) && !_actionRuns && !_executing)
-                      TextButton(key: const Key('wizard-back'), onPressed: _back, child: const Text('Back')),
-                    FilledButton(
-                      key: review ? widget.actionKey : const Key('wizard-next'),
-                      onPressed: reason == null ? () => _next(shownIndex) : null,
-                      child: Text(
-                        review
-                            ? (widget.actionWords?.call() ?? widget.action)
-                            : action != null && _index == widget.steps.length + widget.actionSteps.length
-                            ? 'Finish'
-                            : 'Next',
-                      ),
-                    ),
-                  ],
-                ),
-                if (reason ?? (review && _actionStep == null ? _failed : null) case final said?)
+                if (widget.marksSteps)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      back ?? const SizedBox.shrink(),
+                      Flexible(child: buttons),
+                    ],
+                  )
+                else
+                  buttons,
+                if (said != null)
                   Padding(
                     padding: const EdgeInsets.only(top: Space.small),
                     child: Text(said, textAlign: TextAlign.end),
@@ -586,6 +692,102 @@ class _WizardState extends State<Wizard> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// A wizard's steps in a row, each a numbered mark that leads to it: those behind ticked, the one shown filled.
+class _StepMarks extends StatelessWidget {
+  const _StepMarks({required this.titles, required this.at, required this.onPressed});
+
+  final List<String> titles;
+  final int at;
+
+  /// What pressing the mark of a step does; null where it cannot be gone to now.
+  final VoidCallback? Function(int index) onPressed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    key: ValueKey<String>('wizard-at ${at + 1}'),
+    container: true,
+    label: 'Step ${at + 1} of ${titles.length}: ${titles[at]}',
+    child: LayoutBuilder(
+      builder: (context, room) {
+        final every = _every(context) <= room.maxWidth;
+        return Row(
+          spacing: Space.small,
+          children: <Widget>[
+            for (var index = 0; index < titles.length; index++) ...<Widget>[
+              if (index > 0) const Expanded(child: Divider()),
+              if (every || index != at)
+                _step(context, index, named: every)
+              else
+                Flexible(flex: titles.length, child: _step(context, index, named: true)),
+            ],
+          ],
+        );
+      },
+    ),
+  );
+
+  Widget _step(BuildContext context, int index, {required bool named}) {
+    final go = onPressed(index);
+    final title = titles[index];
+    return Semantics(
+      button: index != at,
+      enabled: index == at ? null : go != null,
+      label: 'Step ${index + 1}: $title',
+      excludeSemantics: true,
+      onTap: go,
+      child: InkWell(
+        key: ValueKey<String>('wizard-step ${index + 1}'),
+        onTap: go,
+        borderRadius: BorderRadius.circular(Sizes.wizardMarkRadius),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: Space.small,
+          children: <Widget>[
+            _mark(context, index),
+            if (named)
+              Flexible(
+                child: Text(title, overflow: TextOverflow.ellipsis, style: _style(context, index)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  TextStyle? _style(BuildContext context, int index) => Theme.of(context).textTheme.bodyMedium?.copyWith(
+    fontWeight: index == at ? FontWeight.w500 : null,
+    color: index == at ? null : Theme.of(context).colorScheme.onSurfaceVariant,
+  );
+
+  /// How wide the row is with every step named, each line between two of them at its shortest.
+  double _every(BuildContext context) {
+    var width = titles.length * (Sizes.wizardMark + Space.small) + (titles.length - 1) * (Space.small * 2 + Space.wide);
+    for (final (index, title) in titles.indexed) {
+      final words = TextPainter(
+        text: TextSpan(text: title, style: _style(context, index)),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      width += words.width;
+      words.dispose();
+    }
+    return width;
+  }
+
+  Widget _mark(BuildContext context, int index) {
+    final scheme = Theme.of(context).colorScheme;
+    final reached = index <= at;
+    return CircleAvatar(
+      radius: Sizes.wizardMarkRadius,
+      backgroundColor: reached ? scheme.primary : scheme.outlineVariant,
+      foregroundColor: reached ? scheme.onPrimary : scheme.onSurfaceVariant,
+      child: index < at
+          ? const Icon(Icons.check, size: Sizes.mark)
+          : Text('${index + 1}', style: const TextStyle(fontSize: Sizes.mark * 0.8)),
     );
   }
 }

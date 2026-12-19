@@ -341,7 +341,6 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await World.settle(tester);
-    expect(find.byKey(const Key('new-work-project')), findsNothing);
     expect(find.byType(Dialog), findsNothing);
     expect(World.backend.starts, isEmpty);
     expect(World.machines.current, current);
