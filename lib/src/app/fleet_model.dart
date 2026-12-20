@@ -295,6 +295,10 @@ class FleetModel extends ChangeNotifier {
   NotNow? get notNow => _notNow;
   NotNow? _notNow;
 
+  /// Whether it went away, or a try to reach it failed, and it has not answered since.
+  bool get away => _away;
+  bool _away = false;
+
   String _status = 'Starting up.';
   bool _busy = false;
   bool _live = false;
@@ -446,6 +450,7 @@ class FleetModel extends ChangeNotifier {
       _retry?.cancel();
       _reachability = Reachability.connected;
       _answered = true;
+      _away = false;
       _notNow = null;
       _say('Connected to ${backend.label}, ${info.product} ${info.version}.', LogLevel.info, onItsOwn);
       await _readLimits();
@@ -466,6 +471,7 @@ class FleetModel extends ChangeNotifier {
     } on VarlinkDisconnected catch (ex) {
       _reachability = Reachability.unreachable;
       _notNow = ex is NotNow ? ex : null;
+      _away = true;
       _opening = false;
       _holds = null;
       _say(
@@ -864,6 +870,7 @@ class FleetModel extends ChangeNotifier {
     // running on it, which is the one reading a lost tunnel must never produce.
     _reachability = Reachability.unreachable;
     _notNow = ex is NotNow ? ex : null;
+    _away = true;
     _holds = null;
     _live = false;
     pullRequests.lostContact();

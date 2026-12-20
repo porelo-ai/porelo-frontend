@@ -356,6 +356,21 @@ class _WorkPageState extends State<WorkPage> {
 
   static const int _latest = 9999999999999;
 
+  /// The machine a person already has while none is connected, one that is away first: it answered before, why it is not
+  /// called into is known, or it is this computer with Porelo installed. Null where there is none of these.
+  ({Machine machine, FleetModel fleet})? _silentMachine() {
+    final known = [
+      for (final machine in widget.machines.all)
+        if (widget.machines.watching(machine) case final fleet?
+            when fleet.reachability != Reachability.incompatible &&
+                (fleet.answered ||
+                    fleet.notNow != null ||
+                    machine.isThisComputer && widget.machines.poreloIsInstalledHere))
+          (machine: machine, fleet: fleet),
+    ];
+    return known.where((each) => each.fleet.away).firstOrNull ?? known.firstOrNull;
+  }
+
   /// The first start, while there is no work anywhere: a machine, a
   /// project or none, then the first work. Each step says when it is done, and the window opens
   /// on the work once there is some.
@@ -363,6 +378,7 @@ class _WorkPageState extends State<WorkPage> {
     final machineReady = widget.machines.all.any(
       (each) => widget.machines.watching(each)?.reachability == Reachability.connected,
     );
+    final silent = machineReady ? null : _silentMachine();
     final projectReady =
         _withoutAProject ||
         widget.machines.all.any(
@@ -399,15 +415,30 @@ class _WorkPageState extends State<WorkPage> {
           1,
           'machine',
           'A machine',
-          'Where work runs: this computer, or one you reach over ssh.',
+          switch (silent) {
+            (:final machine, :final fleet) when fleet.notNow?.stopped ?? false =>
+              '${machine.name} is stopped. Start it, for example from the Start menu.',
+            (:final machine, :final fleet) when fleet.away => '${machine.name} does not answer.',
+            _ => 'Where work runs: this computer, or one you reach over ssh.',
+          },
           machineReady,
           true,
           <Widget>[
-            FilledButton(
-              key: const Key('first-add-machine'),
-              onPressed: widget.onAddAMachine,
-              child: const Text('Set up a machine'),
-            ),
+            if (silent == null)
+              FilledButton(
+                key: const Key('first-add-machine'),
+                onPressed: widget.onAddAMachine,
+                child: const Text('Set up a machine'),
+              )
+            else if (silent.fleet.away)
+              FilledButton(
+                key: const Key('first-try-again'),
+                // Never gray at the window's own tries, at which it would flicker; a try under way is not begun twice.
+                onPressed: () {
+                  if (silent.fleet.reachability != Reachability.connecting) unawaited(silent.fleet.connect());
+                },
+                child: const Text('Try again'),
+              ),
           ],
         ),
         step(

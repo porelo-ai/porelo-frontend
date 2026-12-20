@@ -19,7 +19,9 @@ Feature: A first start led from a machine to a project to the first work
         And the app is running
         When the tunnel drops
         Then the first step {'machine'} is done {false}
-        And it says {'Set up a machine'}
+        And it says {'does not answer.'}
+        And it says {'Try again'}
+        And it does not say {'Set up a machine'}
         And it does not say {'Start the first work'}
         When enough time passes for another try
         Then the first step {'machine'} is done {true}

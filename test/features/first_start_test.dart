@@ -32,7 +32,9 @@ void main() {
       await theAppIsRunning(tester);
       await theTunnelDrops(tester);
       await theFirstStepIsDone(tester, 'machine', false);
-      await itSays(tester, 'Set up a machine');
+      await itSays(tester, 'does not answer.');
+      await itSays(tester, 'Try again');
+      await itDoesNotSay(tester, 'Set up a machine');
       await itDoesNotSay(tester, 'Start the first work');
       await enoughTimePassesForAnotherTry(tester);
       await theFirstStepIsDone(tester, 'machine', true);
