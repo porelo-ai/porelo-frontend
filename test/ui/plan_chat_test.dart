@@ -9,6 +9,7 @@ import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/element_desktop.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
+import 'package:porelo_planning/porelo_planning.dart' show PlansPlace, PlansView;
 
 import '../features/step/i_choose_from_the_menu_of_the_tile.dart';
 import '../features/support/world.dart';
@@ -18,6 +19,39 @@ import '../support/recorded_element.dart';
 const _work = 'porelo-checkout-planned';
 const _label = "Open its plan's chat";
 const _room = RoomMembers(room: '#plan-1:localhost', members: []);
+
+/// A running plan whose chat is the one [_room] is of, as getPlan answers it.
+const _plan = <String, Object>{
+  'id': 'one',
+  'name': 'The first round',
+  'state': 'RUNNING',
+  'revision': 1,
+  'conversation': 'plan-1',
+  'stories': [
+    {'story': 'first', 'title': 'The first story', 'endByEstimates': '2026-01-01T14:45:00Z'},
+  ],
+  'placements': [
+    {
+      'group': 'first:one',
+      'lane': 'Core',
+      'repository': 'checkout',
+      'kind': 'GROUP',
+      'critical': true,
+      'title': 'The first piece',
+      'size': 'S',
+      'priority': 'Highest',
+      'parent': 'first',
+      'step': 'one',
+      'order': 1,
+      'reason': {'code': 'LANE_FREE', 'text': 'No other group could start.'},
+      'start': '2026-01-01T14:00:00Z',
+      'end': '2026-01-01T14:45:00Z',
+    },
+  ],
+  'lanes': [
+    {'lane': 'Core', 'subAgentsMost': 0},
+  ],
+};
 
 // Linux only: this computer runs its own Porelo there.
 void main() {
@@ -116,6 +150,20 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     expect(ended, 2);
     expect(element.opened, isEmpty);
+  });
+
+  // Harm: the link on a plan's page leads nowhere, or into another plan's chat.
+  testWidgets("Open chat on a plan's page opens that plan's chat", (tester) async {
+    await prepare(tester);
+    await World.settings.rememberChatName(World.machines.current.name, 'anna');
+    World.planning.plans['checkout'] = _plan;
+    World.openPlans(const PlansPlace(project: 'checkout', view: PlansView.plan, plan: 'one'));
+    await World.settle(tester);
+    await tester.tap(find.byKey(const Key('plan-chat')));
+    await World.settle(tester);
+    expect(find.byKey(const Key('plan-chat-refused')), findsNothing);
+    expect(element.opened.single.machine, World.machines.current.name);
+    expect(element.opened.single.room, '#plan-1:localhost');
   });
 
   // Harm: a person who pressed twice closes the same dialog twice.
