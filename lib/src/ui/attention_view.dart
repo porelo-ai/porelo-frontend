@@ -348,24 +348,49 @@ extension on _AttentionViewState {
     }
     final attention = widget.attention;
     final reason = resolved ? 'this row is resolved' : null;
-    void details() => unawaited(
-      showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(row.machine),
-          content: SizedBox(
-            width: Sizes.dialogMedium,
-            child: SingleChildScrollView(child: _details(context, row, resolved: resolved)),
-          ),
-          actions: [
-            TextButton(
-              onPressed: closeListDetailsCommand(() => Navigator.pop(context)).run,
-              child: const Text('Close'),
+    void details() {
+      var shown = row;
+      var over = resolved;
+      Widget? last;
+      // Only what is listed decides: a machine leaves the open rows at each new try, too, without being reached. The
+      // dialog then stays as it is.
+      Widget now(BuildContext context) {
+        if (!mounted) return last ?? const SizedBox.shrink();
+        final ended = attention.recentlyResolved.where((each) => each.row.id == row.id).firstOrNull;
+        if (ended != null) {
+          shown = ended.row;
+          over = true;
+        } else if (attention.openRows.any((each) => each.id == row.id)) {
+          shown = row;
+          over = false;
+        } else if (last case final unchanged?) {
+          return unchanged;
+        }
+        return last = _details(context, shown, resolved: over);
+      }
+
+      unawaited(
+        showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(row.machine),
+            content: SizedBox(
+              width: Sizes.dialogMedium,
+              child: SingleChildScrollView(
+                child: ListenableBuilder(listenable: attention, builder: (context, _) => now(context)),
+              ),
             ),
-          ],
+            actions: [
+              TextButton(
+                onPressed: closeListDetailsCommand(() => Navigator.pop(context)).run,
+                child: const Text('Close'),
+              ),
+            ],
+          ),
         ),
-      ),
-    );
+      );
+    }
+
     var title = row.machine;
     String? subtitle;
     var state = resolved ? 'Resolved' : 'Needs you';
@@ -847,7 +872,10 @@ extension on _AttentionViewState {
         final each = row.value as ({Machine machine, String words});
         return _MachineNotice(
           machine: each.machine,
-          words: each.words,
+          // A row put away with Seen is resolved as well, while its machine may still be away.
+          words: resolved && attention.fleetOf(each.machine)?.reachability == Reachability.connected
+              ? '${each.machine.name} is reached again.'
+              : each.words,
           retry: retrySilentMachine(each.machine, attention.fleetOf(each.machine)).unless(reason),
           onSeen: resolved ? null : () => attention.markSeen(each.machine),
         );

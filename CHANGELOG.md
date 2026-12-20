@@ -23,6 +23,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Once the row behind an open dialog of *Needs you* is resolved, the dialog's buttons can no longer be pressed, and for a machine that was away it says that the machine is reached again.
 - The page of a machine in WSL and its *Health* say that the distribution is stopped and how to start it, also while the window tries it again, instead of saying only that it does not answer. Another reason why it is not called into, such as WSL1, is shown there too.
 - A plan on *Plans* is released once for all its work: the release asks for the latest end and a reserve of keys, and the plan's tasks draw from one stock of keys. Where more keys are wanted than are certified, the plan says so and offers *Certify more*.
 - A piece of a plan's work offers *Open its plan's chat*, and a plan's page on *Plans* has the link *Open chat*, which opens the one chat the plan's new tasks start in: your own Element starts at the chat's room, signed in through your login on that machine. You give your name once for each machine, every chat of a machine shares one sign-in and one forward, and where the chat cannot be opened a dialog says why. A start that waits because the plan's chat cannot be reached says so, and the planner tries again by itself.
