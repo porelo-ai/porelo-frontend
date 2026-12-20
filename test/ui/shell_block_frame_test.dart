@@ -34,6 +34,7 @@ void main() {
         unlockMachine: (_) => unused(),
         openNeedsYouRow: (_) => unused(),
         sayOn: (_, {on}) => unused(),
+        openChat: (_, _, _) => unused(),
         handOn: (_, origin, given) async {
           expect(given, same(forges));
           asked.add(origin);

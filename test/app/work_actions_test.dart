@@ -82,10 +82,6 @@ class _Window {
     waitWhyNot: waitWhyNot,
     stillThere: stillThere,
     publishedHostKeys: publishedHostKeys,
-    runningElsewhere: (project) {
-      steps.add('running elsewhere $project');
-      return const <String>['other'];
-    },
     offerWhatTheHostHas: (project) async => steps.add('offer what the host has $project'),
     offerToStart: () async => steps.add('offer to start'),
   );
@@ -280,7 +276,6 @@ void main() {
 
       expect(o.steps, <String>[
         'wait? this machine checkout',
-        'running elsewhere checkout',
         'open checkout',
         'offer what the host has checkout',
         'offer to start',
@@ -288,7 +283,6 @@ void main() {
       expect(_fleet(o).selectedProject?.name, 'checkout');
       expect(o.shell.section, Section.project);
       expect(o.starting.publishedHostKeys, o.window.publishedHostKeys);
-      expect(o.starting.runningElsewhere, <String>['other']);
     });
 
     test('the notes are said first, and stay said as the form opens', () async {
@@ -314,7 +308,6 @@ void main() {
 
       expect(o.steps, <String>[
         'wait? this machine fresh',
-        'running elsewhere fresh',
         'open fresh',
         'offer what the host has fresh',
         'offer to start',
@@ -337,7 +330,6 @@ void main() {
 
       expect(o.steps, <String>[
         'wait? this machine checkout',
-        'running elsewhere checkout',
         'open checkout',
         'choose api',
         'offer what the host has checkout',
@@ -354,7 +346,6 @@ void main() {
 
       expect(o.steps, <String>[
         'wait? this machine $defaultProject',
-        'running elsewhere $defaultProject',
         'open $defaultProject',
         'choose api',
         'offer what the host has $defaultProject',

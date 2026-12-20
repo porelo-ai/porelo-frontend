@@ -284,20 +284,11 @@ class Settings extends ChangeNotifier {
   bool get loaded => _loaded;
   bool _loaded = false;
 
-  /// The name this computer joined a machine's project room as, subject to its member list.
-  String? messagePerson(String machine, String project) => _messages.messagePerson(machine, project);
+  /// The name the person goes by in the chats of [machine], or null where it is not known yet.
+  String? chatName(String machine) => _messages.chatName(machine);
 
-  /// Keeps only a confirmed person's name, or forgets a member the daemon no longer lists.
-  Future<void> rememberMessagePerson(String machine, String project, String? person) =>
-      _messages.rememberMessagePerson(machine, project, person);
-
-  /// Whether the remembered person of a machine's project room was invited with an account they had, rather than
-  /// made one: such an account keeps its own password, and nothing here offers it a new one.
-  bool messageInvited(String machine, String project) => _messages.messageInvited(machine, project);
-
-  /// Keeps whether the remembered person's join invited an account they had; ignored where nobody is remembered.
-  Future<void> rememberMessageInvited(String machine, String project, {required bool invited}) =>
-      _messages.rememberMessageInvited(machine, project, invited: invited);
+  /// Keeps [name] for [machine], once the machine let it in; null forgets it.
+  Future<void> rememberChatName(String machine, String? name) => _messages.rememberChatName(machine, name);
 
   /// The last confirmed branch for this machine, project, repository and task.
   String? lastForwardedBranch(String machine, String project, String repository, String task) =>
@@ -405,13 +396,14 @@ class Settings extends ChangeNotifier {
   /// Keeps [rows] as the panel rows notified.
   Future<void> rememberPanelsNotified(Set<String> rows) => _attention.rememberPanelsNotified(rows);
 
-  /// The homeservers a person joined from this computer, kept forwarded while the window runs and
-  /// raised again when it starts: each a machine, a project and the port its homeserver listens on.
-  List<({String machine, String project, int port})> get homeservers => _machines.homeservers;
+  /// The homeservers kept forwarded while the window runs and raised again when it starts, one for each machine.
+  List<({String machine, int port})> get homeservers => _machines.homeservers;
 
-  /// Remembers [machine]'s homeserver for [project] on [port], replacing what was kept for them.
-  Future<void> rememberHomeserver(String machine, String project, int port) =>
-      _machines.rememberHomeserver(machine, project, port);
+  /// Remembers [machine]'s homeserver on [port], replacing what was kept for it.
+  Future<void> rememberHomeserver(String machine, int port) => _machines.rememberHomeserver(machine, port);
+
+  /// Forgets [machine]'s homeserver: the machine was taken off the list.
+  Future<void> forgetHomeserver(String machine) => _machines.forgetHomeserver(machine);
 
   /// Machines whose silence somebody has seen, until they answer again; and, as `set aside: <its words>`, the notice
   /// of machines set aside, until other machines are set aside.
@@ -487,7 +479,15 @@ class Settings extends ChangeNotifier {
   }
 
   /// Keys an earlier build wrote that are kept no more: dropped at the next write rather than carried for ever.
-  static const _dropped = {'forgeCa', 'ideasHanded', 'discussions', 'templates'};
+  static const _dropped = {
+    'forgeCa',
+    'ideasHanded',
+    'discussions',
+    'templates',
+    'homeservers',
+    'messagePeople',
+    'messageInvited',
+  };
 
   Future<void> _writeKnown(
     Map<String, Object?> known, {

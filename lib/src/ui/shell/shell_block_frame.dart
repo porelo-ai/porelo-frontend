@@ -38,6 +38,7 @@ class ShellBlockFrame implements BlockFrame {
     required this.unlockMachine,
     required this.openNeedsYouRow,
     required this.sayOn,
+    required this.openChat,
     this.handOn,
   });
 
@@ -80,6 +81,9 @@ class ShellBlockFrame implements BlockFrame {
   /// Says words in the status line of a machine.
   final void Function(String words, {Machine? on}) sayOn;
 
+  /// Opens a conversation of a project on a machine in the person's own chat client, or tells the person why not.
+  final Future<void> Function(Machine machine, String project, String conversation) openChat;
+
   /// Hands the person's token for a forge's https origin on to this computer's vault, asking them in [context]; by
   /// default through this computer's own Porelo.
   final Future<void> Function(BuildContext context, String origin, ForgeConnection forges)? handOn;
@@ -94,6 +98,10 @@ class ShellBlockFrame implements BlockFrame {
     if (machines.all.contains(machine)) machines.select(machine);
     services().shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: section));
   }
+
+  @override
+  Future<void> openConversation(Machine machine, String project, String conversation) =>
+      openChat(machine, project, conversation);
 
   @override
   void openTask(Machine machine, BlockTask task) {

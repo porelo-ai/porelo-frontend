@@ -232,9 +232,9 @@ Feature: What needs a person on every machine, without going anywhere
         When enough time passes for another try
         Then the rail says {'1'} is waiting
 
-    # Walk 10: a vault that locked itself stopped every conversation, and nothing said so.
-    Scenario: messages that wait because the vault is locked are said, with the projects they hold up
-        Given the messages of {'checkout'} wait because {'messages wait: the vault is locked, so no conversation can be read or written: porelo vault unlock lets them go on'}
-        Then it says {'Messages wait'}
-        And it says {'the vault is locked, so no conversation can be read or written'}
-        And it says {'Held up: checkout'}
+    # Harm: a vault that locked itself stops every conversation, and nothing says so.
+    Scenario: a chat paused by a locked vault is said, with the projects that have one
+        Given the vault of this machine is locked and work in {'checkout'} has a conversation
+        Then it says {'Chat paused · this machine'}
+        And it says {'The vault is locked, so messages between you and the agents are not delivered. They go on once you unlock it.'}
+        And it says {'Projects with a chat:'}

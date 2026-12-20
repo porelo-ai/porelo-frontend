@@ -46,55 +46,74 @@ void main() {
     );
   });
 
-  // Harm: an Element started without the host's homeserver signs the person in to another server, or to none.
-  test('Element starts with the host homeserver set, SSO first, and its own profile when asked', () async {
-    final started = <List<String>>[];
-    final written = <String, String>{};
-    final here = element(
-      'linux',
-      const {'PATH': '/usr/bin'},
-      {'/usr/bin/element-desktop'},
-      started: started,
-      written: written,
-    );
-    await here.open(homeserver: 'http://alpha.localhost:18082/', profile: 'alpha');
-    expect(started.single.take(5), [
-      '/usr/bin/element-desktop',
-      '--profile',
+  // Harm: an Element started without the machine's homeserver signs the person in to another server, or to none.
+  test(
+    'Element starts at the room, with the machine as its homeserver, SSO first, in a profile of the machine',
+    () async {
+      final started = <List<String>>[];
+      final written = <String, String>{};
+      await element(
+        'linux',
+        const {'PATH': '/usr/bin'},
+        {'/usr/bin/element-desktop'},
+        started: started,
+        written: written,
+      ).open(homeserver: 'http://127.0.0.1:18082', machine: 'alpha', room: '#porelo-demo:localhost');
+      final profile = elementProfile('alpha');
+      final file = '/data/porelo/element/$profile.json';
+      expect(started.single, [
+        '/usr/bin/element-desktop',
+        '--profile',
+        profile,
+        '--config',
+        file,
+        'element://vector/webapp/#/room/%23porelo-demo%3Alocalhost',
+      ]);
+      final config = jsonDecode(written[file]!) as Map<String, Object?>;
+      expect(config['default_server_config'], {
+        'm.homeserver': {'base_url': 'http://127.0.0.1:18082'},
+      });
+      expect(config['sso_redirect_options'], {'immediate': true});
+    },
+  );
+
+  // Harm: a machine's name leads Element's files out of their folder, or two machines share one signed-in profile.
+  test('a machine names a profile that stays in its folder and is no other machine\'s', () {
+    const names = [
       'alpha',
-      '--config',
-      '/data/porelo/element/alpha.json',
-    ]);
-    expect(started.single.last, startsWith('element://vector/webapp/?hs_url=http%3A%2F%2Falpha.localhost%3A18082%2F'));
-    final config = jsonDecode(written['/data/porelo/element/alpha.json']!) as Map<String, Object?>;
-    expect(config['default_server_config'], {
-      'm.homeserver': {'base_url': 'http://alpha.localhost:18082/'},
-    });
-    expect(config['sso_redirect_options'], {'on_welcome_page': true});
-    started.clear();
-    await here.open(homeserver: 'http://alpha.localhost:18082/');
-    expect(started.single, isNot(contains('--profile')), reason: 'without the box, the Element already set up');
+      'Alpha',
+      'alpha-',
+      'al pha',
+      'al/pha',
+      r'al\pha',
+      '..',
+      '../..',
+      '/etc/passwd',
+      r'..\..\x',
+      r'C:\x',
+      '',
+      '-',
+      'ä',
+      'ö',
+    ];
+    final profiles = [for (final name in names) elementProfile(name)];
+    for (final profile in profiles) {
+      expect(profile, matches(RegExp(r'^porelo-[a-z0-9-]+$')));
+      expect(profile.length, lessThan(80));
+    }
+    expect(profiles.toSet(), hasLength(names.length));
   });
 
   // Harm: a config path written with the other system's separator is a file Element never finds.
   test('on Windows the config is named with its own separator', () async {
-    final started = <List<String>>[];
     final written = <String, String>{};
     await element(
       'windows',
       const {'LOCALAPPDATA': r'C:\Users\anna\AppData\Local'},
       {r'C:\Users\anna\AppData\Local\element-desktop\Element.exe'},
-      started: started,
       written: written,
-    ).open(homeserver: 'http://alpha.localhost:18082/', profile: 'alpha');
-    expect(written.keys, [r'C:\porelo\element\alpha.json']);
-    expect(started.single.take(5), [
-      r'C:\Users\anna\AppData\Local\element-desktop\Element.exe',
-      '--profile',
-      'alpha',
-      '--config',
-      r'C:\porelo\element\alpha.json',
-    ]);
+    ).open(homeserver: 'http://127.0.0.1:18082', machine: 'alpha', room: '#a:b');
+    expect(written.keys, ['C:\\porelo\\element\\${elementProfile('alpha')}.json']);
   });
 
   // Harm: a config cut off half written is read by Element as no config, or as a broken one.

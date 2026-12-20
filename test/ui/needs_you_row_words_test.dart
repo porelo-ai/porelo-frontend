@@ -183,7 +183,7 @@ void main() {
       (AttentionKind.host, 'demo server', 'demo server'),
       (AttentionKind.host, 'orchard server', 'orchard'),
       (AttentionKind.silent, 'this machine', 'this machine'),
-      (AttentionKind.waiting, 'Messages wait', 'this machine'),
+      (AttentionKind.waiting, 'Chat paused', 'this machine'),
       (AttentionKind.setAside, 'Saved machines not watched', 'This computer'),
     ]) {
       final said = NeedsYouTitle.of(kind, title, machine);

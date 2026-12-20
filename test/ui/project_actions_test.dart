@@ -224,7 +224,6 @@ void main() {
         'work.start',
         'project.startAgents',
         'gate.open',
-        'project.messages',
         'egress.open',
         'project.prepare',
         'project.sync',

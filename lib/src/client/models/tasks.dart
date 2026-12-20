@@ -234,6 +234,9 @@ class Task {
   /// Messages waiting in this task's inbox, including ended or stopped work; null when not reported.
   final int? inboxWaiting;
 
+  /// The conversation its start named, a plan's being `plan-<its id>`; null for a task that stands alone.
+  final String? conversation;
+
   /// What is enforcing this task's egress: `prompt`, `allow`, `deny` or `off`.
   ///
   /// Empty when nothing recorded it, which is every task started before the field existed —
@@ -399,6 +402,7 @@ class Task {
     this.activity = const Activity(''),
     this.lastWrote,
     this.inboxWaiting,
+    this.conversation,
     this.waitingFor = '',
     this.clearance = '',
     this.waiting = 0,
@@ -565,6 +569,7 @@ class Task {
     activity: Activity(wireString(map, 'activity')),
     lastWrote: map['lastWrote'] is String ? map['lastWrote'] as String : null,
     inboxWaiting: map['inboxWaiting'] is int && (map['inboxWaiting'] as int) >= 0 ? map['inboxWaiting'] as int : null,
+    conversation: wireOptional(map, 'conversation'),
     waitingFor: wireString(map, 'waitingFor'),
     clearance: wireString(map, 'clearance'),
     waiting: wireInt(map, 'waiting'),

@@ -24,6 +24,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - A plan on *Plans* is released once for all its work: the release asks for the latest end and a reserve of keys, and the plan's tasks draw from one stock of keys. Where more keys are wanted than are certified, the plan says so and offers *Certify more*.
+- A piece of a plan's work offers *Open its plan's chat*, and the planning screen can open a plan's chat too: your own Element starts at the chat's room, signed in through your login on that machine. You give your name once for each machine, every chat of a machine shares one sign-in and one forward, and where the chat cannot be opened a dialog says why.
 - A press on *Board* in the menu opens the board with every story, on the project shown last, also while stories wait for your review; its row still counts them, and *Needs your review* is chosen on the board.
 - *Start again* on the page of a finished run starts that same task at once, with its workspace, its branch and its session, and asks nothing; *Start it again* in the menu of an unattended task opens the page of its run at once.
 - A project's page has *Start work…* in its head, beside the menu. It opens the start with the page's machine and project; where no work can start there, the button is gray and the reason stands beneath it.
@@ -506,6 +507,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- A project has no room of its own any more: *Messages and the project’s room*, *Open its project’s room*, the button on the project's page and the *Messages* dialog with its members and new passwords are gone, as is the note that work of one project on two machines cannot talk. *Needs you* says *Chat paused* once for each machine, where its vault is locked and work there has a conversation, and offers no removal of a project there any more.
 - *Continue this work with a new prompt* is gone, as it made a new task instead of going on with the one chosen: write to the agent of a finished run and start it again. With it goes *Make the checkout anew*.
 - Saved jobs are gone: *More options* no longer offers *Keep it to start again*, a project's page lists no *Saved jobs*, and neither the finder nor a menu runs one. Those an earlier version kept in the window's settings, their prompts included, are no longer read and leave the file the next time the window saves a setting.
 - A building block no longer starts, stops or reports tasks through the window, reads no task's result, offers no sign-in, and runs no program or terminal on this computer of its own: the planner starts and follows its tasks through Porelo itself, and a block opens a task's page or terminal only on a press. `run` and `terminal` on this computer stay on Linux; on Windows a block's `run` and `terminal` wait for the WSL machine, which is not offered yet.

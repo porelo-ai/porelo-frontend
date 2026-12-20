@@ -171,23 +171,31 @@ Feature: Reading and deciding about what work says to other work
         And {'porelo-checkout-migrate'} may talk to {'reviewer'}, {'vouched'}, in {'prompt'}
         And {'porelo-checkout-migrate'} may talk to {'partner'}, {'external'}, in {'allow'}, held
         And the app is running
-        When I choose {"Hold its project's messages to a peer"} from the menu of the tile {'porelo-checkout-migrate'}
+        When I choose {'Hold messages to a peer'} from the menu of the tile {'porelo-checkout-migrate'}
         Then the peer {'reviewer'} is not held
         And the peer {'partner'} is held
-        And it says {'Holding applies to every task of checkout, including one started later'}
+        And it says {'Holding applies to every task of checkout that is in no conversation, including one started later'}
         And it says {"is set in the project's project.yml"}
         And it says {'in its repository'}
         And it does not say {'under Settings on its page'}
         And it does not say {'External: what arrives from it is checked again here'}
 
-    # Walk 8: "Written to alice" read as writing to oneself; who a peer is had to be guessed from `matrix:`.
-    Scenario: who a peer in the project's conversation is, is said
+    # Harm: a person believes the whole project is held, while the work of another plan goes on writing.
+    Scenario: holding a peer for work of a plan is said to reach that plan alone
         Given a backend with work on it
-        And {'porelo-checkout-migrate'} may talk to {'alice'} through the project's conversation, {'external'}
-        And {'porelo-checkout-migrate'} may talk to {'reader'} through the project's conversation, {'vouched'}
+        And work {'porelo-checkout-planned'} in {'checkout'} has the conversation {'plan-1'}
         And the app is running
-        When I choose {"Hold its project's messages to a peer"} from the menu of the tile {'porelo-checkout-migrate'}
-        Then it says {'Whoever reads this project’s conversation in a matrix client, by the name alice'}
+        When I choose {'Hold messages to a peer'} from the menu of the tile {'porelo-checkout-planned'}
+        Then it says {'every task of its plan, including one started later, and to no other work of checkout'}
+
+    # Walk 8: "Written to alice" read as writing to oneself; who a peer is had to be guessed from `matrix:`.
+    Scenario: who a peer in the plan's chat is, is said
+        Given a backend with work on it
+        And {'porelo-checkout-migrate'} may talk to {'alice'} through the plan's chat, {'external'}
+        And {'porelo-checkout-migrate'} may talk to {'reader'} through the plan's chat, {'vouched'}
+        And the app is running
+        When I choose {'Hold messages to a peer'} from the menu of the tile {'porelo-checkout-migrate'}
+        Then it says {'Whoever reads the plan’s chat in a matrix client, by the name alice'}
         And it says {'Another piece of work in this project'}
 
     # `off` is said as what it is: nothing is asked, and the filter still runs.
@@ -196,7 +204,7 @@ Feature: Reading and deciding about what work says to other work
         Given a backend with work on it
         And {'porelo-checkout-migrate'} may talk to {'reviewer'}, {'vouched'}, in {'allow'}
         And the app is running
-        When I choose {"Hold its project's messages to a peer"} from the menu of the tile {'porelo-checkout-migrate'}
+        When I choose {'Hold messages to a peer'} from the menu of the tile {'porelo-checkout-migrate'}
         And I hold everything for {'reviewer'}
         Then the machine was told to hold {'reviewer'} of {'porelo-checkout-migrate'} in {'checkout'}
         And the peer {'reviewer'} is held
@@ -205,7 +213,7 @@ Feature: Reading and deciding about what work says to other work
     Scenario: a task whose project names no peers is said to talk to nobody
         Given a backend with work on it
         And the app is running
-        When I choose {"Hold its project's messages to a peer"} from the menu of the tile {'porelo-checkout-migrate'}
+        When I choose {'Hold messages to a peer'} from the menu of the tile {'porelo-checkout-migrate'}
         Then it says {'names no peers, so it may talk to nobody'}
 
     # Followed live from Talk and filtered here per task. The stream never carries what a message
@@ -216,7 +224,7 @@ Feature: Reading and deciding about what work says to other work
         And the app is running
         When the machine says {'msg-7.json'} of {'porelo-checkout-migrate'} was {'overridden'}
         And the machine says {'msg-8.json'} of {'porelo-checkout-shell'} was {'sent'}
-        And I choose {"Hold its project's messages to a peer"} from the menu of the tile {'porelo-checkout-migrate'}
+        And I choose {'Hold messages to a peer'} from the menu of the tile {'porelo-checkout-migrate'}
         Then it says {'msg-7.json (reviewer) delivered by a person despite the filter'}
         And it does not say {'msg-8.json'}
         And it says {'the machine does not stream what came before'}
@@ -243,7 +251,7 @@ Feature: Reading and deciding about what work says to other work
         And {'porelo-checkout-migrate'} has a message held for {'reviewer'} saying {'first'}
         And {'porelo-checkout-migrate'} has a message held for {'reviewer'} saying {'second'}
         And the app is running
-        When I choose {"Hold its project's messages to a peer"} from the menu of the tile {'porelo-checkout-migrate'}
+        When I choose {'Hold messages to a peer'} from the menu of the tile {'porelo-checkout-migrate'}
         Then it says {'2 messages with it wait for a person now'}
 
     # Filtered here per task and per project: the stream covers every mailbox on the machine.
@@ -254,7 +262,7 @@ Feature: Reading and deciding about what work says to other work
         When the machine says {'msg-7.json'} of {'porelo-checkout-migrate'} was {'held'}
         And the machine says {'msg-8.json'} of {'porelo-checkout-shell'} was {'sent'}
         And the machine says {'msg-9.json'} of {'porelo-billing-shell'} was {'sent'}
-        And I choose {"Hold its project's messages to a peer"} from the menu of the tile {'porelo-checkout-migrate'}
+        And I choose {'Hold messages to a peer'} from the menu of the tile {'porelo-checkout-migrate'}
         Then it says {'msg-7.json'}
         And it does not say {'msg-8.json'}
         When I follow what happens for the whole project
@@ -278,5 +286,5 @@ Feature: Reading and deciding about what work says to other work
         Given a backend with work on it
         And {'porelo-checkout-migrate'} may talk to {'reviewer'}, {'vouched'}, in {'prompt'}
         And the app is running
-        When I choose {"Hold its project's messages to a peer"} from the menu of the tile {'porelo-checkout-migrate'}
+        When I choose {'Hold messages to a peer'} from the menu of the tile {'porelo-checkout-migrate'}
         Then it says {'Nothing goes to it unless a person releases it, or until this is off again'}

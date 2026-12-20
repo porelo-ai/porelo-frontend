@@ -37,7 +37,6 @@ class _StartWork extends StartWork {
   Project? openedProject;
   String? openedRepository;
   final reading = Completer<void>();
-  List<String>? elsewhereWhenOpened;
   Future<List<String>> Function()? keysWhenOpened;
 
   @override
@@ -46,7 +45,6 @@ class _StartWork extends StartWork {
   void record(FleetBackend on, Project project) {
     backend = openedBackend = on;
     this.project = openedProject = project;
-    elsewhereWhenOpened = List<String>.of(runningElsewhere);
     keysWhenOpened = publishedHostKeys;
   }
 
@@ -286,7 +284,6 @@ void main() {
     expect(window.starting.openedRepository, 'api');
     expect(window.starting.keysWhenOpened, window.publishedHostKeys);
     expect(await window.starting.keysWhenOpened!(), same(window.keys));
-    expect(window.starting.elsewhereWhenOpened, <String>['busy']);
     expect(window.starting.reading.isCompleted, isFalse);
     expect(window.steps, <String>[
       'wait ${window.machines.current.name} checkout',
@@ -459,21 +456,6 @@ void main() {
     await window.form.offerToStart();
     expect(window.began, <Machine>[original]);
     expect(window.handlers!.machine, original.name);
-  });
-
-  // Harm: a warning names idle or unrelated machines and misses actual work elsewhere.
-  test('running elsewhere lists only other machines with live work in that project', () async {
-    final window = await _open();
-    await window.add('busy', <Task>[_task('checkout', running: true), _task('checkout', running: true)]);
-    await window.add('idle', <Task>[
-      _task('checkout', running: false),
-      _task('billing', running: true),
-      _task('checkout', running: true, activity: 'DONE'),
-      _task('checkout', running: true, activity: 'ENDED'),
-    ]);
-    expect(window.form.runningElsewhere('checkout'), <String>['busy']);
-    expect(window.form.runningElsewhere('billing'), <String>['idle']);
-    expect(window.form.runningElsewhere('missing'), isEmpty);
   });
 
   // Harm: closing a forgotten machine's form leaves a wait alive or writes to a different machine's status.

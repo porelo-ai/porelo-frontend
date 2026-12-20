@@ -18,14 +18,6 @@ void main() {
     ...fields,
   });
 
-  // Harm: a malformed or new dependency must not crash the project list or trigger the wrong recovery.
-  test('message dependencies are optional strings and preserve unknown values', () {
-    for (final value in <Object?>[null, 42, true, <String>[], '', 'vault', 'future']) {
-      final messages = ProjectMessages.of(<String, dynamic>{'waitsOn': ?value, 'futureField': 'ignored'})!;
-      expect(messages.waitsOn, value is String ? value : '');
-    }
-  });
-
   group('the repositories work starts in', () {
     // Harm: a repository of the machine's is withheld from the person, or a start is sent where the
     // machine refuses it, because the guess at the own repository went the wrong way.
@@ -134,27 +126,6 @@ void main() {
           .behindWords,
       'The last check did not work: the upstream refused the connection',
     );
-  });
-
-  // Measured on Porelo 221: a project with a `matrix:` peer answers its conversation this way.
-  test("a project's conversation is read whole, and a project without one has none", () {
-    final talking = projectWith(<String, dynamic>{
-      'messages': <String, dynamic>{
-        'transport': 'matrix',
-        'conversation': '!abc:localhost',
-        'reaches': <String>['127.0.0.1:8008'],
-        'ready': true,
-        'detail': '',
-        'loopbackOnly': true,
-      },
-    }).messages!;
-
-    expect(talking.transport, 'matrix');
-    expect(talking.conversation, '!abc:localhost');
-    expect(talking.reaches, <String>['127.0.0.1:8008']);
-    expect(talking.ready, isTrue);
-    expect(talking.loopbackOnly, isTrue);
-    expect(projectWith(const <String, dynamic>{}).messages, isNull);
   });
 
   // Harm: *Start again* removes a task of Default and has nowhere to start its replacement.

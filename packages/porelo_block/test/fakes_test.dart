@@ -44,6 +44,50 @@ void main() {
     expect(block.entries(null).value.single.count, isNull, reason: 'a count not known is none, not 0');
   });
 
+  // Harm: a block's name reaches the daemon, or a room's address, as something other than a name.
+  group('openConversation', () {
+    for (final (project, conversation) in [
+      ('', 'plan-1'),
+      ('demo', ''),
+      ('../demo', 'plan-1'),
+      ('demo', 'plan-1/../other'),
+      ('demo', '#room:server'),
+      ('demo', 'Plan-1'),
+      ('demo', 'plan-1\n'),
+      ('demo', '-plan'),
+      ('demo', 'p' * 49),
+    ]) {
+      test("'$conversation' of '$project' is wrong use, refused before anything is asked", () async {
+        final host = FakeBlockHost()..conversing = (machine, project, conversation) async {};
+        addTearDown(host.dispose);
+        await expectLater(
+          host.openConversation('box', project, conversation),
+          throwsA(
+            isA<BlockRefusal>()
+                .having((each) => each.name, 'name', 'wrongUse')
+                .having((each) => each.notOffered, 'notOffered', isFalse),
+          ),
+        );
+        expect(host.conversations, isEmpty);
+      });
+    }
+
+    // Harm: a screen hides or breaks the chat of every plan, since a plan's own name does not pass.
+    test('a plan is opened by its name, and a window without it says not offered', () async {
+      const plan = 'plan-3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+      final host = FakeBlockHost();
+      addTearDown(host.dispose);
+      await expectLater(
+        host.openConversation('box', 'demo', plan),
+        throwsA(isA<BlockRefusal>().having((each) => each.notOffered, 'notOffered', isTrue)),
+      );
+      expect(host.conversations, isEmpty);
+      host.conversing = (machine, project, conversation) async {};
+      await host.openConversation('box', 'demo', plan);
+      expect(host.conversations, [('box', 'demo', plan)]);
+    });
+  });
+
   // Harm: a block takes a window that cannot connect for a machine without the service, and tells the person so.
   group('connect', () {
     const service = BlockService(socket: 'porelo-planner/planner.sock');

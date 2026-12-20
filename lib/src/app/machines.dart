@@ -391,6 +391,9 @@ class Machine {
   bool get isThisComputer =>
       kind.isEmpty && !needsATunnel && socketPath.isNotEmpty && socketPath == Backend.local().socketPath;
 
+  /// Whether it is this computer, on Windows its WSL distribution.
+  bool get isHere => desk.isWindows ? isAlwaysListed : isThisComputer;
+
   /// Whether it is the entry this computer always has, listed always and never forgotten: [Machine.local], or on
   /// Windows the WSL distribution that is this computer, whatever name it was added under.
   bool get isAlwaysListed {
@@ -1020,6 +1023,9 @@ class Machines extends ChangeNotifier {
     if (_selected == machine.name) _selected = _machines.first.name;
     await _remember();
     _notify();
+    // Another machine may be listed under the name later: neither this one's port nor the person's name there is its.
+    await _settings.forgetHomeserver(machine.name);
+    await _settings.rememberChatName(machine.name, null);
     return true;
   }
 

@@ -8,6 +8,7 @@ import '../fleet_model.dart';
 import '../hand_in.dart';
 import '../machines.dart';
 import '../narrowing.dart';
+import '../plan_chat.dart' show isPlansChat;
 import '../session.dart';
 import '../task_certifying.dart';
 import '../widening.dart';
@@ -238,7 +239,7 @@ List<Command> workCommands({
     ),
     Command(
       id: 'work.talk',
-      label: "Hold its project's messages to a peer",
+      label: 'Hold messages to a peer',
       group: 'Work',
       home: Home.tileMenu,
       submenu: 'What it may reach',
@@ -251,27 +252,21 @@ List<Command> workCommands({
           ? 'not offered here'
           : null,
     ),
-    // Where a person looks for it: the room of the work's own project, from the work's own tile.
-    Command(
-      id: 'work.room',
-      label: 'Open its project’s room',
-      group: 'Work',
-      home: Home.tileMenu,
-      submenu: 'What it may reach',
-      run: () => roomOfTheWork?.call(task!),
-      unavailable: task == null
-          ? nothingSelected
-          : task.project.isEmpty
-          ? 'nothing recorded which project it belongs to'
-          : roomOfTheWork == null
-          ? 'not offered here'
-          // The daemon's own list: a group made for leftover work has no room to open.
-          : (fleet?.listedProjects ?? const <Project>[]).where((each) => each.name == task.project).firstOrNull == null
-          ? 'its project is not listed on this machine'
-          : fleet?.projectOf(task)?.messages == null
-          ? '${task.project} has no conversation: none of its peers is reached through a transport of its own'
-          : null,
-    ),
+    // Absent for a task in no plan: there is no chat it could open.
+    if (task != null && isPlansChat(task.conversation))
+      Command(
+        id: 'work.room',
+        label: "Open its plan's chat",
+        group: 'Work',
+        home: Home.tileMenu,
+        submenu: 'What it may reach',
+        run: () => roomOfTheWork?.call(task),
+        unavailable: task.project.isEmpty
+            ? 'nothing recorded which project it belongs to'
+            : roomOfTheWork == null
+            ? 'not offered here'
+            : offline,
+      ),
     Command(
       id: 'work.label',
       label: task != null && task.label.isNotEmpty
@@ -312,26 +307,6 @@ Command unlockWaitingMessages(Machine machine, FleetModel? fleet, VoidCallback? 
   home: Home.attentionRow,
   run: () => unlock?.call(),
   unavailable: unlock == null ? 'this machine cannot be unlocked from here' : notAnswering(fleet),
-);
-
-/// Opens the removal preview for one held project on its row's machine; [whyNoRemoval] is why it is not offered.
-Command removeWaitingProject(
-  Machine machine,
-  FleetModel? fleet,
-  Project project,
-  VoidCallback? preview, {
-  required String? whyNoRemoval,
-}) => Command(
-  id: 'messages.removeProject/${machine.name}/${project.name}',
-  label: 'Remove ${project.name}…',
-  group: 'Messages',
-  home: Home.attentionRow,
-  run: () => preview?.call(),
-  unavailable: project.name == defaultProject
-      ? 'the Default project is always there'
-      : preview == null
-      ? 'not from here'
-      : whyNoRemoval ?? notAnswering(fleet),
 );
 
 /// Repeats the read that listed held messages, on that row's machine.

@@ -40,8 +40,8 @@ taken, `git log` answers.
 | [The review only shows; the whole push is approved or rejected](#the-review-only-shows) |
 | [A waiting push is read in the person's own clone, and never built there](#a-waiting-push-is-read-in-the-persons-own-clone-and-never-built-there) |
 | [Clearing a machine or a project is one action, and the forge's part is the interface's](#clearing-a-machine-or-a-project-is-one-action-and-the-forges-part-is-the-interfaces) |
-| [A person joins a project's conversation by an account made for them, its login shown once](#a-person-joins-a-projects-conversation-by-an-account-made-for-them) |
-| [The homeserver starts with a project's first conversation, not with the machine](#the-homeserver-starts-with-a-projects-first-conversation-not-with-the-machine) |
+| [A plan's chat opens in the person's own Matrix client, never in the window](#a-plans-chat-opens-in-the-persons-own-matrix-client-never-in-the-window) |
+| [The homeserver starts with a machine's first conversation, not with the machine](#the-homeserver-starts-with-a-machines-first-conversation-not-with-the-machine) |
 | [A push that changes only documentation starts no build](#a-push-that-changes-only-documentation-starts-no-build) |
 | [Where a Dart or Flutter skill says otherwise, this repository's measured rules win, and what was left is named](#where-a-dart-or-flutter-skill-says-otherwise) |
 | [The license is GPL-3.0-only, and *or-later* is not decided](#the-license-is-gpl-30-only-and-or-later-is-not-decided) |
@@ -280,8 +280,7 @@ organization at once, and the page says when the machine last answered. The quie
 machines alone.
 
 - ***New work*** opens the start at once, where the machine, when more than one answers, and the project are chosen,
-  *Default* among them, and nothing is chosen for the person but the only one there is. Where the project has work with a conversation on another machine, it says before the start
-  that the two cannot talk.
+  *Default* among them, and nothing is chosen for the person but the only one there is.
 - ***My machines*** and ***My projects*** list them, each opening a page of its own with its tools.
   Beside an organization, *My projects* is one list: the organization's projects the person holds a role in, then
   *Default*, the project every machine has, once per machine, and each project a machine holds that is no project of
@@ -393,15 +392,15 @@ person typed at their own interface, and it is said as such where the agent read
 
 A task's peers follow from its project and are **declared in the project's configuration, in its
 repository** (`mail`), with the project's message rules: whether a message is allowed, asked about
-or denied, for the project's other work, for the people in its room and for anyone else. The
+or denied, for the project's other work, for the people in its chats and for anyone else. The
 defaults are the machine's, so a project writes only where it differs. Nothing on the socket writes
 them, and nothing here offers to: the machine reads them from the verified `project.yml`.
 
-**What stays in the window is the brake**: holding a project's messages to a peer, per project and
-peer, for every task of the project, one started later included. A peer with everything held is
-never shown as reachable, and `off` is said as what it is: nothing is asked, and the filter still
+**What stays in the window is the brake**: holding messages to a peer, per conversation and peer, for
+every task of the conversation, one started later included, and for no other work of the project; the
+tasks in no conversation are held together. A peer with everything held is never shown as reachable, and `off` is said as what it is: nothing is asked, and the filter still
 runs. **A person never writes to a peer from the window**: they write from their own Matrix client,
-as themselves, in the project's room.
+as themselves, in the plan's chat.
 
 ## An authorization is granted in a browser
 
@@ -579,31 +578,37 @@ person. The person's token stays in this computer's system secret store and in e
 vault until explicitly forgotten. One report says, thing by thing, what was removed and what was
 left and why, and one refusal does not stop the rest.
 
-## A person joins a project's conversation by an account made for them
+## A plan's chat opens in the person's own Matrix client, never in the window
 
-A person takes part in a project's Matrix conversation from a client of their own, through an account
-the machine makes for them. Its login is shown once, whole and selectable, and kept nowhere; a
-second join offers a new password.
-Where the person already has an account on that homeserver, a join into another project's room invites it instead:
-no password is made or shown, and the person accepts the invitation in the client they already sign in to.
+The work of a plan talks in one chat, a room on the homeserver of its machine. *Open its plan's chat* on a piece of that
+work, and the planning screen, open it in the person's own Element, started at that room; the window shows no message
+of it. Work in no plan has no such chat and offers none.
 
-**Where the homeserver is the machine's loopback, its port stays forwarded while the window runs**,
-once the person has joined from this computer, and not only while the dialog is open: a Matrix
-client that loses its homeserver says so only later, and what was written meanwhile never arrives.
-The project's page and the dialog say the address the client reaches, or why it is not reachable.
-The forward is remembered in the settings and raised again when the window starts, the same port
-as far as it is free, so a client's saved address keeps working. One that drops is raised again on
-the next round, and one that cannot be raised is under *Needs you*. A homeserver not on the
-machine's loopback gets no forward.
+**The machine says where everything is**: the room's address comes from `RoomMembers` and the port from `Node`, and
+nothing is put together here. An address that is no room's alias, a port outside 1024 to 65535, or a room the machine
+refuses, does not know or cannot reach opens nothing, and a dialog says why.
 
-## The homeserver starts with a project's first conversation, not with the machine
+**One sign-in for each machine.** The person is asked once for the name they go by in a machine's chats, a host taking
+the login of its card; the window keeps no password. Element runs in a profile of its own for each machine, so its
+session there serves every chat of that machine and no other machine's.
 
-Setting a machine up starts no homeserver; a project's first conversation does, and every later
-project is a room on it.
+**One forward for each machine**, where it is not this computer: shared by its chats, kept while the window runs and not
+only while a chat is opened, since a Matrix client that loses its homeserver says so only later, and what was written
+meanwhile never arrives. The same port stands at both ends. It is remembered in the settings and raised again when the
+window starts or when it drops; one that cannot be raised is under *Needs you*. It closes at once when the machine is
+disconnected or taken off the list. A host is forwarded at the Matrix port of its card alone, whatever the host answers:
+the card is what the person took in.
 
-**What it costs:** the first conversation of a machine waits about ten seconds for it, and the
-window forwards one homeserver port per joined project. Accepted, because a homeserver at machine
-setup costs every machine about 165 MB of memory at rest, whether it ever carries a message or not.
+**What it costs:** two machines whose homeservers have the same port cannot both be reached from one computer at once.
+The second is refused in words, because a forward at another port would give Element an address its saved session does
+not know.
+
+## The homeserver starts with a machine's first conversation, not with the machine
+
+Setting a machine up starts no homeserver; its first conversation does, and every later one is a room on it.
+
+**What it costs:** the first conversation of a machine waits about ten seconds for it. Accepted, because a homeserver at
+machine setup costs every machine about 165 MB of memory at rest, whether it ever carries a message or not.
 
 ## A push that changes only documentation starts no build
 
@@ -757,13 +762,13 @@ modes.
 
 ## `porelo-host down` keeps a host whose down play did not finish
 
-The down play copies the host's last state off, the drive's sync and the Matrix room among it,
+The down play copies the host's last state off, the drive's sync and the Matrix chats among it,
 before the host is given back. When every step of it finishes, or `up` never got as far as any
 data, `down` gives the host back. When a step does not finish, or the host cannot be reached, `down`
 keeps the host: the failed step says what failed and what would be lost, and the last line says the
 host is kept and still billed, and names the ways out: `down` again, or `down --give-back-anyway`
 to give it back knowingly. Taking a server down confirms the consequences (giving the server
-back, deletion at the provider, billing stops, server vault and room history lost) with a red
+back, deletion at the provider, billing stops, server vault and chat history lost) with a red
 *Give the server back* button before running `down`. The test script says a host kept so as plainly.
 
 **What it costs:** a host kept goes on billing until somebody looks, and the person who closed the

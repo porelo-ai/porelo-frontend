@@ -208,20 +208,10 @@ class StartForm {
     if (project == null || !open()) return;
     // Open at once and read behind it: waiting for the machine first left the press unanswered.
     starting.publishedHostKeys = publishedHostKeys;
-    starting.runningElsewhere = runningElsewhere(project.name);
     unawaited(starting.open(fleet.backend, project, repository: repository));
     unawaited(terminals.offerWhatTheHostHas(project.name));
     await offerToStart();
   }
-
-  /// The machines other than [than], the one acted on unless another is named, where work of the project called [name]
-  /// runs, as each last said.
-  List<String> runningElsewhere(String name, {Machine? than}) => <String>[
-    for (final machine in machines.all)
-      if (machine != (than ?? machines.current) &&
-          (machines.watching(machine)?.tasks.any((task) => task.runningWork && task.project == name) ?? false))
-        machine.name,
-  ];
 
   /// The project [name] as [on] lists it, the machine acted on unless another is named.
   Project? _listed(String name, {FleetModel? on}) {
@@ -246,7 +236,6 @@ class StartForm {
     final project = _listed(choices.project.name, on: fleet) ?? choices.project;
     if (waitWhyNot(machine, project.name) case final waits?) return fleet.say(waits);
     starting.publishedHostKeys = publishedHostKeys;
-    starting.runningElsewhere = runningElsewhere(project.name, than: machine);
     unawaited(starting.openAgain(fleet.backend, project, choices, refusal));
     unawaited(terminals.offerWhatTheHostHas(project.name));
     await offerToStart();
@@ -269,7 +258,6 @@ class StartForm {
     machines.select(machine);
     if (name != defaultProject) fleet.selectProject(name);
     starting.publishedHostKeys = publishedHostKeys;
-    starting.runningElsewhere = runningElsewhere(name, than: machine);
     if (identical(starting.openedOn, fleet.backend)) {
       starting.moveTo(project);
     } else {

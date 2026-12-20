@@ -18,6 +18,21 @@ class MockRefusal implements Exception {
   final Map<String, dynamic> parameters;
 }
 
+/// A conversation's room, as a stand-in keeps it.
+class MockRoom {
+  /// Constructor taking its address and who is in it.
+  MockRoom(this.alias, [List<Map<String, dynamic>>? members]) : members = members ?? <Map<String, dynamic>>[];
+
+  /// The room's address.
+  final String alias;
+
+  /// Everybody in it or invited, as the wire says them.
+  final List<Map<String, dynamic>> members;
+
+  /// The account of each person a join recorded, by name.
+  final Map<String, String> joined = <String, String>{};
+}
+
 /// A stand-in for `porelod`, speaking real varlink over a real unix socket.
 ///
 /// **Not scaffolding until the backend is ready.** It is permanent, because it produces states a
@@ -28,31 +43,77 @@ class MockRefusal implements Exception {
 ///
 /// It also means the suite needs no podman, no containers and no runtime - so it runs anywhere.
 class MockDaemon {
-  /// Registers stateful room membership methods; tests may replace or remove them.
+  /// Registers a project's conversations, with the state a join leaves; tests may replace or remove them.
   MockDaemon() {
+    method('RoomMembers', (parameters) {
+      final room = _roomOf(parameters);
+      final members = room.members;
+      final first = membersInOneReply;
+      final reading = '${_readings.length}'.padLeft(32, '0');
+      if (members.length > first) _readings[reading] = room;
+      return <String, dynamic>{
+        'room': room.alias,
+        'members': members.take(first).toList(),
+        if (members.length > first)
+          'paged': <String, dynamic>{'reading': reading, 'members': members.length, 'next': first},
+      };
+    });
+    method('RoomMembersPage', (parameters) {
+      final members =
+          _readings[parameters['reading']]?.members ?? (throw MockRefusal('$interfaceName.RoomMembersReadingGone'));
+      final from = parameters['from'] as int;
+      final after = from + membersInOneReply;
+      return <String, dynamic>{
+        'members': members.skip(from).take(membersInOneReply).toList(),
+        if (after < members.length) 'next': after,
+      };
+    });
     method(
       'MessageMembers',
       (parameters) => <String, dynamic>{
         'members': <Map<String, dynamic>>[
-          for (final member in membersOf[parameters['project']] ?? const <Map<String, dynamic>>[])
-            Map<String, dynamic>.of(member),
+          for (final MapEntry(key: person, value: user) in _roomOf(parameters).joined.entries)
+            <String, dynamic>{'person': person, 'user': user},
         ],
       },
     );
-    method('RemoveMessageMember', (parameters) {
-      final members = membersOf[parameters['project']];
-      final person = parameters['person'];
-      final index = members?.indexWhere((member) => member['person'] == person) ?? -1;
-      if (index < 0) {
-        throw MockRefusal('$interfaceName.NoSuchMember', <String, dynamic>{'person': person});
+    method('JoinMessages', (parameters) {
+      final room = _roomOf(parameters);
+      final person = '${parameters['person']}';
+      final user = '@$person:localhost';
+      if (room.joined.containsKey(person)) {
+        throw MockRefusal('$interfaceName.MemberExists', <String, dynamic>{'person': person, 'user': user});
       }
-      members!.removeAt(index);
-      return <String, dynamic>{'user': '', 'kept': false, 'why': ''};
+      room.joined[person] = user;
+      if (!room.members.any((member) => member['id'] == user)) {
+        room.members.add(<String, dynamic>{'id': user, 'shown': person, 'state': 'invite', 'kind': 'person'});
+      }
+      return <String, dynamic>{
+        'transport': 'matrix',
+        'login': <String, String>{
+          'homeserver': 'http://127.0.0.1:8008',
+          'user': user,
+          'room': room.alias,
+          'loopback': 'true',
+        },
+        'shown': '',
+        'invited': true,
+      };
     });
   }
 
-  /// The room members returned by project, changed only by confirmed mock calls.
-  final Map<String, List<Map<String, dynamic>>> membersOf = <String, List<Map<String, dynamic>>>{};
+  // The room each reading that goes on in pages is of.
+  final Map<String, MockRoom> _readings = <String, MockRoom>{};
+
+  /// How many of a room's members one reply carries; the rest comes in pages.
+  int membersInOneReply = 200;
+
+  /// The rooms of its conversations, by `project/conversation`; one not here has no room.
+  final Map<String, MockRoom> rooms = <String, MockRoom>{};
+
+  MockRoom _roomOf(Map<String, dynamic> parameters) =>
+      rooms['${parameters['project']}/${parameters['conversation']}'] ??
+      (throw MockRefusal('$interfaceName.NoRoom', <String, dynamic>{'project': parameters['project']}));
 
   /// Interfaces this pretends to serve, in the order `GetInfo` reports them.
   ///

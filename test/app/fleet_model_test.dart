@@ -240,15 +240,17 @@ class _Wedged implements FleetBackend {
       const Stream<CentralPushProgress>.empty();
 
   @override
-  Future<MessagesJoined> joinMessages(String project, String person, {bool reset = false}) async =>
+  Future<RoomMembers> roomMembers(String project, String conversation) async => throw UnimplementedError();
+
+  @override
+  Future<MatrixPort> matrixPort() async => const MatrixPort();
+
+  @override
+  Future<MessagesJoined> joinMessages(String project, String conversation, String person) async =>
       throw UnimplementedError();
 
   @override
-  Future<List<MessageMember>> messageMembers(String project) async => const <MessageMember>[];
-
-  @override
-  Future<MessageMemberRemoved> removeMessageMember(String project, String person) async =>
-      throw const FeatureNotSupported('RemoveMessageMember');
+  Future<List<MessageMember>> messageMembers(String project, String conversation) async => const <MessageMember>[];
 
   Future<MachineDeployKey> deployKey(
     String project, {
@@ -303,10 +305,6 @@ class _Wedged implements FleetBackend {
 
   @override
   Future<TalkPeer> moderate(String task, String project, String name, {bool? held, String? mode}) async =>
-      throw UnimplementedError();
-
-  @override
-  Future<Said> say(String task, String peer, String text, {String kind = 'question'}) async =>
       throw UnimplementedError();
 
   @override
@@ -771,15 +769,17 @@ class _Machine implements FleetBackend {
       const Stream<CentralPushProgress>.empty();
 
   @override
-  Future<MessagesJoined> joinMessages(String project, String person, {bool reset = false}) async =>
+  Future<RoomMembers> roomMembers(String project, String conversation) async => throw UnimplementedError();
+
+  @override
+  Future<MatrixPort> matrixPort() async => const MatrixPort();
+
+  @override
+  Future<MessagesJoined> joinMessages(String project, String conversation, String person) async =>
       throw UnimplementedError();
 
   @override
-  Future<List<MessageMember>> messageMembers(String project) async => const <MessageMember>[];
-
-  @override
-  Future<MessageMemberRemoved> removeMessageMember(String project, String person) async =>
-      throw const FeatureNotSupported('RemoveMessageMember');
+  Future<List<MessageMember>> messageMembers(String project, String conversation) async => const <MessageMember>[];
 
   Future<MachineDeployKey> deployKey(
     String project, {
@@ -834,10 +834,6 @@ class _Machine implements FleetBackend {
 
   @override
   Future<TalkPeer> moderate(String task, String project, String name, {bool? held, String? mode}) async =>
-      throw UnimplementedError();
-
-  @override
-  Future<Said> say(String task, String peer, String text, {String kind = 'question'}) async =>
       throw UnimplementedError();
 
   @override

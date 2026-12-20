@@ -77,7 +77,6 @@ class ShellCommandPorts {
     required this.syncTheUpstream,
     required this.startWork,
     required this.startInDefault,
-    required this.showTheMessages,
     required this.openItsForge,
     required this.itsForgeIsMissing,
     required this.showTheDefault,
@@ -216,7 +215,7 @@ class ShellCommandPorts {
   /// Talks for a work.
   final void Function(Task task) talkForTheWork;
 
-  /// Opens a work's room.
+  /// Opens the chat of a work's plan.
   final void Function(Task task) roomOfTheWork;
 
   /// Tells a work something.
@@ -278,9 +277,6 @@ class ShellCommandPorts {
 
   /// Starts work in the default project.
   final Future<void> Function() startInDefault;
-
-  /// Shows a project's messages.
-  final Future<void> Function({ProjectOnScreen? of}) showTheMessages;
 
   /// Opens the forge of the selected project.
   final Future<void> Function() openItsForge;

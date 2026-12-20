@@ -32,7 +32,6 @@ List<Command> projectCommands({
   required VoidCallback removeWhatWasBuilt,
   required String? whyNoRemoval,
   VoidCallback? clearTheProject,
-  VoidCallback? showTheMessages,
   VoidCallback? openItsForge,
   String? itsForgeIsMissing,
   VoidCallback? showTheDefault,
@@ -122,22 +121,6 @@ List<Command> projectCommands({
           ? 'not offered here'
           : project.name != defaultProject
           ? 'only the Default project holds such repositories'
-          : null,
-    ),
-    // Only where there is a conversation: a project that names a peer on a transport of its own.
-    Command(
-      id: 'project.messages',
-      label: 'Messages and the project’s room',
-      group: 'Project',
-      home: Home.projectMenu,
-      submenu: 'Messages',
-      run: showTheMessages ?? () {},
-      unavailable: project == null
-          ? nothing
-          : showTheMessages == null
-          ? 'not offered here'
-          : project.project.messages == null
-          ? '${project.name} has no conversation: none of its peers is reached through a transport of its own'
           : null,
     ),
     Command(

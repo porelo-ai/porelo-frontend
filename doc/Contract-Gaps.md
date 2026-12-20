@@ -146,14 +146,13 @@ beside it; `Review` does not carry it yet.
 
 ### Matrix in `porelo doctor`
 
-Whether a machine can carry messages, the transport and its homeserver answering, is shown for a project; the machine's
-own readiness does not include it.
+No call answers whether a machine can carry messages, the transport and its homeserver answering, before a conversation
+is opened; the machine's own readiness does not include it.
 
 ### A central homeserver shared by several machines
 
-`porelo-message-matrix` plans a central homeserver shared by several machines. Until it is there, a machine's
-`Project.messages` says it is not admitted, with its address and the room, and a person invites each machine's account
-from a client of their own.
+`porelo-message-matrix` plans a central homeserver shared by several machines. Until it is there, each machine's chats
+are on its own.
 
 ### A homeserver's registration token on a host
 

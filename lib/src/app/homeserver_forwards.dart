@@ -9,14 +9,13 @@ import 'settings.dart';
 import 'tunnel.dart';
 import '../wire/limit_factors.dart';
 
-/// The homeservers a person joined from this computer, **forwarded while the window runs**, not
-/// only while the Messages dialog is open (walk 10: nheko lost its server the moment
-/// the dialog closed, and two messages went nowhere).
+/// The homeserver of each machine whose chats a person opened from this computer, **forwarded while the window runs**,
+/// since the person's own client keeps its server open: one for each machine, shared by every chat on it.
 ///
 /// Each is kept in [Settings], so the window raises it again when it starts. One that drops is
 /// raised again on the next look, and one that cannot be says why where a person looks.
 class HomeserverForwards extends ChangeNotifier {
-  /// Constructor taking where joined homeservers are kept, how a forward is raised, and how a port
+  /// Constructor taking where the homeservers are kept, how a forward is raised, and how a port
   /// is tried.
   HomeserverForwards(
     this._settings, {
@@ -27,7 +26,7 @@ class HomeserverForwards extends ChangeNotifier {
   }) : _raise = raise ?? raiseForward,
        _answers = answers ?? answering;
 
-  /// The host tunnel owner, shared by all Matrix projects on an imported host.
+  /// The host tunnel owner, whose own forward reaches the homeserver at the port a host's card names.
   Tunnels? tunnels;
 
   /// Whether a forwarded port answers here: a connection to it, as a Matrix client makes one. Injectable,
@@ -41,65 +40,82 @@ class HomeserverForwards extends ChangeNotifier {
   /// How often each held forward is tried, and raised again where it dropped.
   final Duration lookEvery;
 
-  final Map<String, HeldForward> _held = <String, HeldForward>{};
+  // By machine name, with the machine and port each was raised for: a name may come to mean another machine.
+  final Map<String, ({Machine machine, int port, HeldForward forward})> _held = {};
   final Map<String, String> _problems = <String, String>{};
-  final Map<String, Future<void>> _raising = <String, Future<void>>{};
+  final Map<String, ({Machine machine, int port, Future<void> done})> _raising = {};
   Timer? _looking;
+  Machines? _machines;
   bool _lookingNow = false;
   bool _disposed = false;
 
-  static String _key(String machine, String project) => '$machine/$project';
+  int? _keptFor(Machine machine) =>
+      _settings.homeservers.where((each) => each.machine == machine.name).firstOrNull?.port;
 
-  /// The port at which a Matrix client here reaches [project]'s homeserver on [machine], or null
-  /// where it is not forwarded.
-  int? portOf(Machine machine, String project) {
+  /// The entry of [name] the window keeps a way to; null for one taken off the list or disconnected.
+  static Machine? _connected(Machines machines, String name) =>
+      machines.all.where((each) => each.name == name && !each.disconnected).firstOrNull;
+
+  // By the whole entry: another machine may be listed under the name by now. Before the first [restore] no list is
+  // known, and every machine asked for is one.
+  bool _isGone(Machine machine) => switch (_machines) {
+    final machines? => machine.disconnected || !machines.all.contains(machine),
+    null => false,
+  };
+
+  bool _holds(Machine machine, int port) => switch (_held[machine.name]) {
+    final held? => held.machine == machine && held.port == port,
+    null => false,
+  };
+
+  /// The port at which a Matrix client here reaches [machine]'s homeserver, or null where it is not forwarded.
+  int? portOf(Machine machine) {
+    final port = _keptFor(machine);
+    if (port == null) return null;
     if (machine.hostCard case final card?) {
-      return tunnels?.of(machine)?.state == TunnelState.up ? card.matrixPort : null;
+      return port == card.matrixPort && tunnels?.of(machine)?.state == TunnelState.up ? port : null;
     }
-    final key = _key(machine.name, project);
-    if (!_held.containsKey(key)) return null;
-    return _settings.homeservers
-        .where((each) => each.machine == machine.name && each.project == project)
-        .firstOrNull
-        ?.port;
+    return _holds(machine, port) ? port : null;
   }
 
   /// Every homeserver that cannot be forwarded now, with why: said under *Needs you*, since a Matrix
   /// client here cannot reach it until it is.
-  List<({String machine, String project, String words})> get refused =>
-      <({String machine, String project, String words})>[
-        for (final each in _settings.homeservers)
-          if (_problems[_key(each.machine, each.project)] case final words?)
-            (machine: each.machine, project: each.project, words: words),
-      ];
+  List<({String machine, String words})> get refused => [
+    for (final each in _settings.homeservers)
+      if (_problems[each.machine] case final words?) (machine: each.machine, words: words),
+  ];
 
-  /// Tries [project]'s homeserver on [machine] again, as remembered.
-  Future<void> retry(Machine machine, String project) async {
-    final kept = _settings.homeservers
-        .where((each) => each.machine == machine.name && each.project == project)
-        .firstOrNull;
-    if (kept != null) await _raiseFor(machine, project, kept.port);
+  /// Tries [machine]'s homeserver again, as remembered.
+  Future<void> retry(Machine machine) async {
+    final port = _keptFor(machine);
+    if (port != null) await _raiseFor(machine, port);
   }
 
-  /// Why [project]'s homeserver on [machine] is not forwarded, or null.
-  String? problemOf(Machine machine, String project) => _problems[_key(machine.name, project)];
+  /// Why [machine]'s homeserver is not forwarded, or null.
+  String? problemOf(Machine machine) => _problems[machine.name];
 
-  /// Holds [project]'s homeserver on [machine] forwarded on [port] from now on, and remembers it.
-  Future<void> hold(Machine machine, String project, int port) async {
-    if (machine.hostCard != null && port != machine.hostCard!.matrixPort) {
-      throw const ForwardRefused('Use the fixed Matrix port from this machine card.');
+  /// Holds [machine]'s homeserver forwarded on [port] from now on, and remembers it. Throws a [ForwardRefused] for
+  /// any port but the one a host's card names: the card is what the person took in, not what the host answers.
+  Future<void> hold(Machine machine, int port) async {
+    if (_disposed || _isGone(machine)) return;
+    if (machine.hostCard case final card? when card.matrixPort != port) {
+      throw ForwardRefused("Port $port is not the Matrix port on ${machine.name}'s card.");
     }
-    await _settings.rememberHomeserver(machine.name, project, port);
-    await _raiseFor(machine, project, port);
+    await _settings.rememberHomeserver(machine.name, port);
+    // Taken off the list while it was written: the next machine of this name has a port of its own.
+    if (_machines case final machines? when !machines.all.any((each) => each.name == machine.name)) {
+      return _settings.forgetHomeserver(machine.name);
+    }
+    await _raiseFor(machine, port);
   }
 
-  /// Raises again what was joined before, for the machines in [machines], and keeps looking.
+  /// Raises again what was held before, for the machines in [machines], and keeps looking.
   Future<void> restore(Machines machines) async {
     tunnels = machines.tunnels;
-    for (final each in _settings.homeservers) {
-      final machine = machines.all.where((m) => m.name == each.machine).firstOrNull;
-      if (machine != null) await _raiseFor(machine, each.project, each.port);
-    }
+    _machines?.removeListener(_letGo);
+    _machines = machines..addListener(_letGo);
+    await _lookAtEach(machines);
+    if (_disposed) return;
     _looking?.cancel();
     _looking = Timer.periodic(pollEvery(lookEvery), (_) => unawaited(_look(machines)));
   }
@@ -119,62 +135,84 @@ class HomeserverForwards extends ChangeNotifier {
   Future<void> _lookAtEach(Machines machines) async {
     for (final each in _settings.homeservers) {
       if (_disposed) return;
-      final machine = machines.all.where((m) => m.name == each.machine).firstOrNull;
-      if (machine == null) continue;
-      final key = _key(each.machine, each.project);
-      if (_held.containsKey(key) && await _answers(each.port)) continue;
-      await _held.remove(key)?.close();
-      await _raiseFor(machine, each.project, each.port);
+      if (_connected(machines, each.machine) case final machine?) await _raiseFor(machine, each.port);
     }
   }
 
-  /// Raises [project]'s forward on [machine], **once at a time for each**: a second ask while one is
-  /// being raised waits for that one rather than raising a second on the same port.
-  Future<void> _raiseFor(Machine machine, String project, int port) {
-    final key = _key(machine.name, project);
-    final underway = _raising[key];
-    if (underway != null) return underway;
+  /// Closes the forward of every machine taken off the list, changed or disconnected, and says nothing more of one
+  /// that is gone.
+  void _letGo() {
+    final machines = _machines;
+    if (machines == null || _disposed) return;
+    final held = [
+      for (final MapEntry(:key, :value) in _held.entries)
+        if (_isGone(value.machine)) key,
+    ];
+    final said = _problems.keys.where((name) => _connected(machines, name) == null).toList();
+    if (held.isEmpty && said.isEmpty) return;
+    for (final name in held) {
+      unawaited(_held.remove(name)!.forward.close());
+    }
+    said.forEach(_problems.remove);
+    notifyListeners();
+  }
+
+  /// Raises [machine]'s forward, **once at a time**: a second ask while one is being raised waits for that one rather
+  /// than raising a second on the same port.
+  Future<void> _raiseFor(Machine machine, int port) {
+    final underway = _raising[machine.name];
+    if (underway != null) {
+      return underway.machine == machine && underway.port == port
+          ? underway.done
+          : underway.done.then((_) => _raiseFor(machine, port));
+    }
     // A block, not an arrow: `remove` answers the very future being completed, which whenComplete
     // would wait for, and so never complete.
-    final raising = _raiseOnce(key, machine, port).whenComplete(() {
-      _raising.remove(key);
+    final raising = _raiseOnce(machine, port).whenComplete(() {
+      _raising.remove(machine.name);
     });
-    _raising[key] = raising;
+    _raising[machine.name] = (machine: machine, port: port, done: raising);
     return raising;
   }
 
-  Future<void> _raiseOnce(String key, Machine machine, int port) async {
+  Future<void> _raiseOnce(Machine machine, int port) async {
+    final key = machine.name;
+    if (_disposed || _isGone(machine)) return;
     if (machine.hostCard case final card?) {
+      await _held.remove(key)?.forward.close();
       final owner = tunnels;
-      if (port != card.matrixPort) {
-        _problems[key] = 'The remembered Matrix port differs from this machine card.';
-      } else if (owner == null) {
-        _problems[key] = 'The shared machine connection is unavailable.';
-      } else if (await owner.raiseFor(machine)) {
-        _problems.remove(key);
-      } else {
-        _problems[key] = owner.of(machine)?.problem ?? 'The machine connection could not be reached.';
-      }
-      if (!_disposed) notifyListeners();
-      return;
+      if (port != card.matrixPort) return _say(machine, 'The remembered Matrix port differs from this machine card.');
+      if (owner == null) return _say(machine, 'The shared machine connection is unavailable.');
+      final up = await owner.raiseFor(machine);
+      return _say(machine, up ? null : owner.of(machine)?.problem ?? 'The machine connection could not be reached.');
     }
-    if (_held.containsKey(key) && await _answers(port)) return;
-    await _held.remove(key)?.close();
+    if (_holds(machine, port) && await _answers(port)) return;
+    await _held.remove(key)?.forward.close();
     try {
       final raised = await _raise(machine, port);
-      // Closed meanwhile: nobody would ever take this one down.
-      if (_disposed) {
+      // Closed meanwhile, or the machine let go: nobody would ever take this one down.
+      if (_disposed || _isGone(machine)) {
         await raised.close();
         return;
       }
-      _held[key] = raised;
-      _problems.remove(key);
+      _held[key] = (machine: machine, port: port, forward: raised);
+      _say(machine, null);
     } on ForwardRefused catch (refused) {
-      _problems[key] = refused.words;
+      _say(machine, refused.words);
     } on Object catch (error) {
-      _problems[key] = 'The homeserver could not be forwarded: $error';
+      _say(machine, 'The homeserver could not be forwarded: $error');
     }
-    if (!_disposed) notifyListeners();
+  }
+
+  /// Keeps [words] as why [machine]'s homeserver is not forwarded, null where it is; nothing of a machine let go.
+  void _say(Machine machine, String? words) {
+    if (_disposed || _isGone(machine)) return;
+    if (words == null) {
+      _problems.remove(machine.name);
+    } else {
+      _problems[machine.name] = words;
+    }
+    notifyListeners();
   }
 
   static Future<bool> _answersHere(int port) async {
@@ -198,8 +236,9 @@ class HomeserverForwards extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _looking?.cancel();
+    _machines?.removeListener(_letGo);
     for (final each in _held.values) {
-      unawaited(each.close());
+      unawaited(each.forward.close());
     }
     _held.clear();
     super.dispose();

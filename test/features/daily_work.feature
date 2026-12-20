@@ -102,29 +102,6 @@ Feature: Daily work in front, setting up machines and projects apart
         When I open {'billing'} on {'this machine'} from the projects page
         Then the project {'billing'} is the one shown
 
-    # work of one project on two machines cannot share its conversation through each
-    # machine's own homeserver, and a person starting it there is told before, not after.
-    Scenario: starting work of a project that runs on another machine says they cannot talk
-        Given the project {'checkout'} has a conversation over {'matrix'} reaching {'127.0.0.1:8008'}, ready
-        And the machine {'elsewhere'} runs work of {'checkout'}
-        When I start new work on {'this machine'} in {'checkout'}
-        And I press {'Next: the task'}
-        Then it says {'Work of checkout runs on elsewhere already'}
-        And it says {'only through a central Matrix server, and this project names none'}
-
-    Scenario: a project on a central server is said not to be joined by a second machine yet
-        Given the project {'checkout'} has a conversation over {'matrix'} reaching {'https://matrix.example.org'}, ready
-        And the machine {'elsewhere'} runs work of {'checkout'}
-        When I start new work on {'this machine'} in {'checkout'}
-        And I press {'Next: the task'}
-        Then it says {'a second machine cannot join it yet'}
-
-    Scenario: a project without a conversation says nothing about another machine
-        Given the machine {'elsewhere'} runs work of {'checkout'}
-        When I start new work on {'this machine'} in {'checkout'}
-        And I press {'Next: the task'}
-        Then it does not say {'runs on elsewhere already'}
-
     # What a tile's action answered was said only on the machine's page, and from the work page an
     # action seemed to do nothing (found running the leased machine's leg against the new window).
     Scenario: what an action from a tile answers is said on the work page

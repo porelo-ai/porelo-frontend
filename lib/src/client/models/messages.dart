@@ -1,65 +1,6 @@
 import 'wire.dart';
 
-/// A project's conversation, on a transport that keeps one: its room, for Matrix.
-class ProjectMessages {
-  /// The transport, as a peer's address names it: `matrix`.
-  final String transport;
-
-  /// What the transport calls it (a room's id), or empty before it was set up on this machine.
-  final String conversation;
-
-  /// What the project's messages reach through it, as the transport says: its homeserver.
-  final List<String> reaches;
-
-  /// Whether this machine can carry the project's messages now.
-  final bool ready;
-
-  /// Why not, in the machine's words, or empty.
-  final String detail;
-
-  /// Whether it must stay on this machine's loopback: an `offline` project.
-  final bool loopbackOnly;
-
-  /// Why its messages wait now, in the machine's words (the vault locked), or empty while they move.
-  /// Empty from a daemon older than the field, which says nothing either way.
-  final String waits;
-
-  /// The dependency an interface can act on; unknown values are kept without guessing an action.
-  final String waitsOn;
-
-  /// The vault file checked by the daemon, or empty when it did not name one.
-  final String vault;
-
-  /// Constructor taking every field.
-  const ProjectMessages({
-    required this.transport,
-    required this.conversation,
-    required this.reaches,
-    required this.ready,
-    required this.detail,
-    required this.loopbackOnly,
-    this.waits = '',
-    this.waitsOn = '',
-    this.vault = '',
-  });
-
-  /// Reads one from a reply, or null where there is none.
-  static ProjectMessages? of(Object? value) => value is Map<String, dynamic>
-      ? ProjectMessages(
-          transport: wireString(value, 'transport'),
-          conversation: wireString(value, 'conversation'),
-          reaches: wireStrings(value, 'reaches'),
-          ready: value['ready'] == true,
-          detail: wireString(value, 'detail'),
-          loopbackOnly: value['loopbackOnly'] == true,
-          waits: wireString(value, 'waits'),
-          waitsOn: wireString(value, 'waitsOn'),
-          vault: wireString(value, 'vault'),
-        )
-      : null;
-}
-
-/// Someone who has joined a project's conversation.
+/// Someone who has joined a conversation.
 class MessageMember {
   /// The name the join was given.
   final String person;
@@ -75,43 +16,22 @@ class MessageMember {
       MessageMember(person: wireString(map, 'person'), user: wireString(map, 'user'));
 }
 
-/// What removing a joined person answered, including any account the transport kept.
-class MessageMemberRemoved {
-  /// The remaining account, or empty when nothing remained.
-  final String user;
-
-  /// Whether the transport kept the account.
-  final bool kept;
-
-  /// The daemon's explanation of the kept account.
-  final String why;
-
-  /// Constructs the daemon's removal answer.
-  const MessageMemberRemoved({required this.user, required this.kept, required this.why});
-
-  /// Reads each known field, tolerating older replies.
-  factory MessageMemberRemoved.from(Map<String, dynamic> map) =>
-      MessageMemberRemoved(user: wireString(map, 'user'), kept: map['kept'] == true, why: wireString(map, 'why'));
-}
-
-/// What joining a project's conversation answered: **once**, the login in it and nowhere else.
+/// What letting a person into a conversation answered: they are invited, and sign in with their own login.
 class MessagesJoined {
   /// The transport it is on.
   final String transport;
 
-  /// The login as the transport gave it, passed through: for Matrix `homeserver`, `user`, `room`,
-  /// `password`, and `loopback` ("true") with `port` where the homeserver is the machine's loopback.
+  /// The login as the transport gave it, passed through: for Matrix `homeserver`, `user`, `room` and `loopback`.
   final Map<String, String> login;
 
   /// What a terminal prints.
   final String shown;
 
-  /// Whether the person's existing account was invited into this room rather than made: its login has no password,
-  /// and the person accepts the invitation in the client they use already. False where a daemon does not say.
+  /// Whether the person was invited.
   final bool invited;
 
   /// Constructor taking every field.
-  const MessagesJoined({required this.transport, required this.login, required this.shown, this.invited = false});
+  const MessagesJoined({required this.transport, required this.login, required this.shown, required this.invited});
 
   /// Reads one from a reply.
   factory MessagesJoined.from(Map<String, dynamic> map) => MessagesJoined(
@@ -121,11 +41,69 @@ class MessagesJoined {
     invited: map['invited'] == true,
   );
 
-  /// Whether the homeserver is the machine's own loopback, so a client elsewhere needs [port] forwarded.
-  bool get loopback => login['loopback'] == 'true';
+  /// The person's account, as the room lists it; empty where the machine named none.
+  String get user => login['user'] ?? '';
+}
 
-  /// The loopback port to forward, or null.
-  int? get port => int.tryParse(login['port'] ?? '');
+/// One account in a conversation's room, as the transport claims it.
+class RoomMember {
+  /// The account's id in the room.
+  final String id;
+
+  /// The name the room shows for it.
+  final String shown;
+
+  /// `join` or `invite`; a word this build does not know is kept as it came.
+  final String state;
+
+  /// `task`, `person`, `helper` or `other`; a word this build does not know is kept as it came.
+  final String kind;
+
+  /// The task it is, only where this machine recorded one.
+  final String? task;
+
+  /// Constructor taking every field.
+  const RoomMember({required this.id, required this.shown, required this.state, required this.kind, this.task});
+
+  /// Reads one from a reply.
+  factory RoomMember.from(Map<String, dynamic> map) => RoomMember(
+    id: wireString(map, 'id'),
+    shown: wireString(map, 'shown'),
+    state: wireString(map, 'state'),
+    kind: wireString(map, 'kind'),
+    task: wireOptional(map, 'task'),
+  );
+}
+
+/// A conversation's room and everybody in it.
+class RoomMembers {
+  /// The room's address as the machine gave it, checked by whoever opens it.
+  final String room;
+
+  /// Everybody in it or invited, whole.
+  final List<RoomMember> members;
+
+  /// Constructor taking both.
+  const RoomMembers({required this.room, required this.members});
+}
+
+/// The port a person's own Matrix client reaches a machine's homeserver at, as the machine's `Node` says.
+class MatrixPort {
+  /// The port, or null where the machine names none.
+  final int? port;
+
+  /// Why the machine gives no port although one is set, in its words, or null.
+  final String? refused;
+
+  /// Constructor taking both.
+  const MatrixPort({this.port, this.refused});
+
+  /// Reads it from a `Node` reply; throws a [FormatException] for a port that is no number or a refusal that is
+  /// no text, never read as none.
+  factory MatrixPort.from(Map<String, dynamic> map) => switch ((map['matrixPort'], map['matrixPortRefused'])) {
+    (final int? port, final String? refused) => MatrixPort(port: port, refused: refused),
+    _ => throw const FormatException('Node answered a Matrix port that is no number, or no reason in words'),
+  };
 }
 
 /// One message a person is asked to decide about, as `Held` lists it: **never its text**, which is
@@ -396,20 +374,4 @@ class TalkPeer {
 
   /// Whether a message to it goes without a person reading it first. Never while it is held.
   bool get reachable => !held && (mode == 'allow' || mode == 'off');
-}
-
-/// What `Say` did: written into the outbox, never yet *sent*.
-class Said {
-  /// The file written into the outbox.
-  final String message;
-
-  /// WRITTEN.
-  final String outcome;
-
-  /// Constructor taking every field.
-  const Said({required this.message, required this.outcome});
-
-  /// Reads one from a reply.
-  factory Said.from(Map<String, dynamic> map) =>
-      Said(message: wireString(map, 'message'), outcome: wireString(map, 'outcome'));
 }

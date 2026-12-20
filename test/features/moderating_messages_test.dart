@@ -49,7 +49,8 @@ import './step/may_talk_to_in.dart';
 import './step/may_talk_to_in_held.dart';
 import './step/the_peer_is_not_held.dart';
 import './step/the_peer_is_held.dart';
-import './step/may_talk_to_through_the_projects_conversation.dart';
+import './step/work_in_has_the_conversation.dart';
+import './step/may_talk_to_through_the_plans_chat.dart';
 import './step/i_hold_everything_for.dart';
 import './step/the_machine_was_told_to_hold_of_in.dart';
 import './step/the_machine_says_of_was.dart';
@@ -231,23 +232,33 @@ void main() {
         await mayTalkToIn(tester, 'porelo-checkout-migrate', 'reviewer', 'vouched', 'prompt');
         await mayTalkToInHeld(tester, 'porelo-checkout-migrate', 'partner', 'external', 'allow');
         await theAppIsRunning(tester);
-        await iChooseFromTheMenuOfTheTile(tester, "Hold its project's messages to a peer", 'porelo-checkout-migrate');
+        await iChooseFromTheMenuOfTheTile(tester, 'Hold messages to a peer', 'porelo-checkout-migrate');
         await thePeerIsNotHeld(tester, 'reviewer');
         await thePeerIsHeld(tester, 'partner');
-        await itSays(tester, 'Holding applies to every task of checkout, including one started later');
+        await itSays(
+          tester,
+          'Holding applies to every task of checkout that is in no conversation, including one started later',
+        );
         await itSays(tester, "is set in the project's project.yml");
         await itSays(tester, 'in its repository');
         await itDoesNotSay(tester, 'under Settings on its page');
         await itDoesNotSay(tester, 'External: what arrives from it is checked again here');
       },
     );
-    testWidgets('''who a peer in the project's conversation is, is said''', (tester) async {
+    testWidgets('''holding a peer for work of a plan is said to reach that plan alone''', (tester) async {
       await aBackendWithWorkOnIt(tester);
-      await mayTalkToThroughTheProjectsConversation(tester, 'porelo-checkout-migrate', 'alice', 'external');
-      await mayTalkToThroughTheProjectsConversation(tester, 'porelo-checkout-migrate', 'reader', 'vouched');
+      await workInHasTheConversation(tester, 'porelo-checkout-planned', 'checkout', 'plan-1');
       await theAppIsRunning(tester);
-      await iChooseFromTheMenuOfTheTile(tester, "Hold its project's messages to a peer", 'porelo-checkout-migrate');
-      await itSays(tester, 'Whoever reads this project’s conversation in a matrix client, by the name alice');
+      await iChooseFromTheMenuOfTheTile(tester, 'Hold messages to a peer', 'porelo-checkout-planned');
+      await itSays(tester, 'every task of its plan, including one started later, and to no other work of checkout');
+    });
+    testWidgets('''who a peer in the plan's chat is, is said''', (tester) async {
+      await aBackendWithWorkOnIt(tester);
+      await mayTalkToThroughThePlansChat(tester, 'porelo-checkout-migrate', 'alice', 'external');
+      await mayTalkToThroughThePlansChat(tester, 'porelo-checkout-migrate', 'reader', 'vouched');
+      await theAppIsRunning(tester);
+      await iChooseFromTheMenuOfTheTile(tester, 'Hold messages to a peer', 'porelo-checkout-migrate');
+      await itSays(tester, 'Whoever reads the plan’s chat in a matrix client, by the name alice');
       await itSays(tester, 'Another piece of work in this project');
     });
     testWidgets('''holding everything for a peer is asked of the machine, and the peer is shown as waiting''', (
@@ -256,7 +267,7 @@ void main() {
       await aBackendWithWorkOnIt(tester);
       await mayTalkToIn(tester, 'porelo-checkout-migrate', 'reviewer', 'vouched', 'allow');
       await theAppIsRunning(tester);
-      await iChooseFromTheMenuOfTheTile(tester, "Hold its project's messages to a peer", 'porelo-checkout-migrate');
+      await iChooseFromTheMenuOfTheTile(tester, 'Hold messages to a peer', 'porelo-checkout-migrate');
       await iHoldEverythingFor(tester, 'reviewer');
       await theMachineWasToldToHoldOfIn(tester, 'reviewer', 'porelo-checkout-migrate', 'checkout');
       await thePeerIsHeld(tester, 'reviewer');
@@ -264,7 +275,7 @@ void main() {
     testWidgets('''a task whose project names no peers is said to talk to nobody''', (tester) async {
       await aBackendWithWorkOnIt(tester);
       await theAppIsRunning(tester);
-      await iChooseFromTheMenuOfTheTile(tester, "Hold its project's messages to a peer", 'porelo-checkout-migrate');
+      await iChooseFromTheMenuOfTheTile(tester, 'Hold messages to a peer', 'porelo-checkout-migrate');
       await itSays(tester, 'names no peers, so it may talk to nobody');
     });
     testWidgets(
@@ -275,7 +286,7 @@ void main() {
         await theAppIsRunning(tester);
         await theMachineSaysOfWas(tester, 'msg-7.json', 'porelo-checkout-migrate', 'overridden');
         await theMachineSaysOfWas(tester, 'msg-8.json', 'porelo-checkout-shell', 'sent');
-        await iChooseFromTheMenuOfTheTile(tester, "Hold its project's messages to a peer", 'porelo-checkout-migrate');
+        await iChooseFromTheMenuOfTheTile(tester, 'Hold messages to a peer', 'porelo-checkout-migrate');
         await itSays(tester, 'msg-7.json (reviewer) delivered by a person despite the filter');
         await itDoesNotSay(tester, 'msg-8.json');
         await itSays(tester, 'the machine does not stream what came before');
@@ -298,7 +309,7 @@ void main() {
       await hasAMessageHeldForSaying(tester, 'porelo-checkout-migrate', 'reviewer', 'first');
       await hasAMessageHeldForSaying(tester, 'porelo-checkout-migrate', 'reviewer', 'second');
       await theAppIsRunning(tester);
-      await iChooseFromTheMenuOfTheTile(tester, "Hold its project's messages to a peer", 'porelo-checkout-migrate');
+      await iChooseFromTheMenuOfTheTile(tester, 'Hold messages to a peer', 'porelo-checkout-migrate');
       await itSays(tester, '2 messages with it wait for a person now');
     });
     testWidgets('''what happened is followed for the whole project on request, and never another project's''', (
@@ -310,7 +321,7 @@ void main() {
       await theMachineSaysOfWas(tester, 'msg-7.json', 'porelo-checkout-migrate', 'held');
       await theMachineSaysOfWas(tester, 'msg-8.json', 'porelo-checkout-shell', 'sent');
       await theMachineSaysOfWas(tester, 'msg-9.json', 'porelo-billing-shell', 'sent');
-      await iChooseFromTheMenuOfTheTile(tester, "Hold its project's messages to a peer", 'porelo-checkout-migrate');
+      await iChooseFromTheMenuOfTheTile(tester, 'Hold messages to a peer', 'porelo-checkout-migrate');
       await itSays(tester, 'msg-7.json');
       await itDoesNotSay(tester, 'msg-8.json');
       await iFollowWhatHappensForTheWholeProject(tester);
@@ -332,7 +343,7 @@ void main() {
       await aBackendWithWorkOnIt(tester);
       await mayTalkToIn(tester, 'porelo-checkout-migrate', 'reviewer', 'vouched', 'prompt');
       await theAppIsRunning(tester);
-      await iChooseFromTheMenuOfTheTile(tester, "Hold its project's messages to a peer", 'porelo-checkout-migrate');
+      await iChooseFromTheMenuOfTheTile(tester, 'Hold messages to a peer', 'porelo-checkout-migrate');
       await itSays(tester, 'Nothing goes to it unless a person releases it, or until this is off again');
     });
   });

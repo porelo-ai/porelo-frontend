@@ -587,6 +587,9 @@ class TasksApi {
     return id is String ? id : '';
   }
 
+  /// The port the person's own Matrix client reaches this machine's homeserver at, read anew from `Node`.
+  Future<MatrixPort> matrixPort() async => MatrixPort.from(await _session.call('Node', const <String, dynamic>{}));
+
   /// The person's account settings on this machine, as its porelod read them from their config.yml.
   Future<AccountSettings> accountSettings() async =>
       AccountSettings.from(await _session.call('AccountSettings', const <String, dynamic>{}));

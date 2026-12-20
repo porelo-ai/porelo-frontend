@@ -5,11 +5,12 @@ import 'package:porelo_frontend/client.dart';
 
 import '../app/fleet_backend.dart';
 import '../app/mailboxes.dart';
+import '../app/plan_chat.dart';
 import '../app/task_peers.dart';
 import 'dialog_scroll.dart';
 import 'tokens.dart';
 
-/// Shows whom [task] may talk to, and lets a person moderate each peer and write to it.
+/// Shows whom [task] may talk to, and lets a person hold each peer.
 Future<void> showPeers(
   BuildContext context, {
   required FleetBackend backend,
@@ -21,7 +22,7 @@ Future<void> showPeers(
   builder: (_) => PeersDialog(peers: TaskPeers(backend, task)..load(), mailboxes: mailboxes, sameProject: sameProject),
 );
 
-/// Whom one task may talk to, how each is moderated, and a way to write to one.
+/// Whom one task may talk to, and which of them is held.
 class PeersDialog extends StatefulWidget {
   /// Constructor taking the task's peers.
   const PeersDialog({required this.peers, this.mailboxes, this.sameProject = const <String>{}, super.key});
@@ -59,7 +60,7 @@ class _PeersDialogState extends State<PeersDialog> {
       final text = Theme.of(context).textTheme;
       return AlertDialog(
         key: const Key('peers-dialog'),
-        title: Text('Holding the messages of ${model.task.project}'),
+        title: const Text('Holding messages to a peer'),
         content: SizedBox(
           width: Sizes.dialog,
           child: DialogScroll(
@@ -76,12 +77,8 @@ class _PeersDialogState extends State<PeersDialog> {
                   style: text.bodySmall,
                 ),
                 const SizedBox(height: Space.tight),
-                // A peer's hold is the project's, not one task's.
-                Text(
-                  'Holding applies to every task of ${model.task.project}, including one started later.',
-                  key: const Key('moderation-scope'),
-                  style: text.bodySmall,
-                ),
+                // A peer's hold is its conversation's, not one task's and not the whole project's.
+                Text(_reach(model.task), key: const Key('moderation-scope'), style: text.bodySmall),
                 const SizedBox(height: Space.small),
                 if (model.problem != null)
                   Text(
@@ -120,6 +117,19 @@ class _PeersDialogState extends State<PeersDialog> {
       );
     },
   );
+
+  /// Whose messages a hold made from [task] stops, as the machine keeps it: those of one conversation.
+  static String _reach(Task task) {
+    final project = task.project;
+    if (isPlansChat(task.conversation)) {
+      return 'Holding applies to every task of its plan, including one started later, and to no other work of $project.';
+    }
+    if (task.conversation != null) {
+      return 'Holding applies to every task in its conversation, including one started later, and to no other work of '
+          '$project.';
+    }
+    return 'Holding applies to every task of $project that is in no conversation, including one started later.';
+  }
 
   Widget _peer(BuildContext context, TalkPeer peer) {
     final model = widget.peers;
@@ -211,7 +221,7 @@ class _PeersDialogState extends State<PeersDialog> {
   }
 
   /// Who a peer is, in a sentence, from its address and trust: the project's other work, or whoever
-  /// reads the project's conversation in a Matrix client; null where neither says.
+  /// reads the plan's chat in a Matrix client; null where neither says.
   static String? _who(TalkPeer peer) {
     final scheme = peer.address.split(':').first;
     final inTheConversation = peer.address.endsWith(':') || peer.address == '$scheme:';
@@ -219,7 +229,7 @@ class _PeersDialogState extends State<PeersDialog> {
       return 'Another piece of work in this project: what is written to it reaches its inbox.';
     }
     if (inTheConversation) {
-      return 'Whoever reads this project’s conversation in a $scheme client, by the name ${peer.name}: '
+      return 'Whoever reads the plan’s chat in a $scheme client, by the name ${peer.name}: '
           'a person who joined it, or another machine. What is written to it goes into the room.';
     }
     return null;

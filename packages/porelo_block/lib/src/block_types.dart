@@ -178,6 +178,20 @@ class BlockService {
   String toString() => relay == null ? socket : '$socket through ${relay!.join(' ')}';
 }
 
+/// The names a block asks for a conversation by.
+abstract final class BlockConversation {
+  static final _name = RegExp(r'^[a-z][a-z0-9-]{0,47}$');
+
+  /// Why [conversation] of [project] cannot be asked for, before anyone is asked: one of them is no plain name of
+  /// lower-case letters, digits and dashes, a letter first and 48 characters at most. Null where it can.
+  static BlockRefusal? check(String project, String conversation) {
+    for (final (what, name) in [('project', project), ('conversation', conversation)]) {
+      if (!_name.hasMatch(name)) return BlockRefusal('wrongUse', "The $what '$name' is no plain name.");
+    }
+    return null;
+  }
+}
+
 /// A way the window holds open from this computer to a service of a machine, from which a block opens sockets. The
 /// block never reaches the machine itself, and never learns how the window reached it.
 abstract interface class BlockConnection {

@@ -109,7 +109,6 @@ class ProjectPage extends StatelessWidget {
     required this.hostConnections,
     required this.centralReleases,
     required this.takingOutOfDefault,
-    required this.homeserverWords,
     required this.ports,
     this.from,
     this.progress,
@@ -143,9 +142,6 @@ class ProjectPage extends StatelessWidget {
 
   /// The machines a repository is being taken out of `default` on.
   final Set<String> takingOutOfDefault;
-
-  /// Where a Matrix client here reaches a project's homeserver, or why it cannot; null where nobody joined.
-  final String? Function(Machine machine, String project) homeserverWords;
 
   /// What the page asks of the frame.
   final ProjectPagePorts ports;
@@ -242,7 +238,6 @@ class ProjectPage extends StatelessWidget {
           ports.openPageProject(machine, project.name);
           unawaited(ports.startWork(repository: repository));
         },
-        homeserver: homeserverWords(machine, project.name),
         onTheMachine: from == null && waits == null
             ? null
             : heldOnTheMachine(

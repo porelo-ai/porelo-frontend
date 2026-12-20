@@ -78,7 +78,7 @@ void main() {
           if (name == submenu) ...held.map((command) => command.id),
       ];
       expect(inside('Upstream and forge'), ['project.sync', 'project.forge', 'project.default']);
-      expect(inside('Messages'), ['project.messages', 'notifications.mute']);
+      expect(inside('Messages'), ['notifications.mute']);
       expect(inside('Look'), ['egress.open', 'project.backups', 'work.check']);
       for (final id in ['project.clear', 'project.delete']) {
         expect(commands.singleWhere((command) => command.id == id).danger, isTrue, reason: id);
@@ -89,7 +89,15 @@ void main() {
   // Harm: a task's removal is drawn like any other entry, and a person takes it for a harmless one.
   test('a task\'s removal is a danger, and its menu groups the rest into submenus', () {
     final commands = workCommands(
-      task: null,
+      task: const Task(
+        name: 'planned',
+        project: 'demo',
+        securityClass: 'team',
+        state: '',
+        running: true,
+        helpers: 0,
+        conversation: 'plan-1',
+      ),
       fleet: null,
       machine: const Machine(name: 'demo', socketPath: '/tmp/demo.sock'),
       askToRemove: (_) {},
@@ -213,14 +221,10 @@ void main() {
       importTheSignInCommand(SigningIn()),
       signInAnywayCommand(SigningIn()),
       unlockWaitingMessages(machine, fleet, () {}),
-      removeWaitingProject(machine, fleet, Project.from(const {'name': 'demo'}), () {}, whyNoRemoval: null),
       askForHeldMessages(machine, fleet),
       retrySilentMachine(machine, fleet),
       repositoryStartCommand(repository: 'repo', onStart: (_) {}),
-      removeMessageMemberCommand('person', supported: true, busy: false, run: () {}),
-      joinMessagesCommand(person: 'person', busy: false, run: () {}),
-      newMessagePasswordCommand(busy: false, run: () {}),
-      openElementCommand(),
+      joinMessagesCommand(person: 'person', run: () {}),
       listOpenCommand(label: 'Open', home: Home.machineRow, open: () {}),
       listDisclosureCommand(expanded: false, toggle: () {}),
       ...forgeRowCommands(name: 'forge', change: () {}, remove: () {}, busy: false),
@@ -244,6 +248,7 @@ void main() {
           running: false,
           helpers: 0,
           startAction: StartAction.needsVault,
+          conversation: 'plan-1',
         ),
         fleet: fleet,
         machine: machine,
@@ -293,7 +298,6 @@ void main() {
       'host.takeDown',
       'host.prepare',
       'join-it',
-      'join-reset',
       'list.closeDetails',
       'list.disclose',
       'list.open',
@@ -312,14 +316,11 @@ void main() {
       'machine.stop',
       'machine.takeDown',
       'machines.add',
-      'member-remove person',
       'message.read',
       'messages.ask/demo server',
       'messages.retryForward',
-      'messages.removeProject/demo server/demo',
       'messages.unlock/demo server',
       'notifications.mute',
-      'open-element',
       'operation.open',
       'operation.seen',
       'operations.file',
@@ -331,7 +332,6 @@ void main() {
       'project.delete',
       'project.forge',
       'project.itsWork',
-      'project.messages',
       'project.prepare',
       'project.startAgents',
       'project.sync',

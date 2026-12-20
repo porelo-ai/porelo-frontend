@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import '../support/matrix.dart';
+import '../support/conversing_transport.dart';
 import '../support/project_file.dart';
 import '../support/remote.dart';
 
@@ -14,9 +14,9 @@ Future<void> theTestMachineHasATaskWithAMessageHeldForSaying(
   String peer,
   String text,
 ) async {
-  // The project messages through Matrix, the transport that keeps a conversation: without one it
-  // would have no peers to hold a message for.
-  expect(await matrixInTheAccount(), isTrue, reason: 'the Matrix transport could not be installed');
+  // A task has peers only in a conversation, and a conversation only on a transport that keeps them apart. Made sure
+  // of first, so it is taken away last, after the task and the project that use it.
+  await conversingTransport();
   removeAfterwards(
     remove: removingTheWork(containerOf(name, name), name),
     leftOver: listingTheWork,
@@ -41,13 +41,12 @@ ${writingTheProjectFile(name, '''
 ${projectFile(name, backend: '\$repo-backend.git')}
 mail:
   transports:
-    matrix: {}
+    $conversingScheme: {}
   peers:
     $peer:
-      address: "matrix:"
+      address: "$conversingScheme:"
       trust: vouched''')}
-# The message filter, where the machine has none: without it nothing is passed or held. The Matrix
-# transport the project messages through is made sure of before this runs. The filter is an adapter,
+# The message filter, where the machine has none: without it nothing is passed or held. It is an adapter,
 # found as porelo finds any: the account's adapters/<name>/adapter first, then the packaged one. Taken
 # unprivileged from the published package into the account's adapters; never over what is installed.
 adapters="\${XDG_DATA_HOME:-\$HOME/.local/share}/porelo/adapters"
@@ -63,10 +62,10 @@ fi
 # one, and any does: it is never run, the task gets a shell and needs no credential.
 agents=\$(porelo agents --json | porelo_listed agents name)
 if [ -z "\$agents" ]; then
-  porelo task start -p "$name" -r backend --attach shell --no-gate --detach "$name" >/dev/null
+  porelo task start -p "$name" -r backend --attach shell --no-gate --conversation talk --detach "$name" >/dev/null
 else
   agent=\$(head -n 1 <<<"\$agents")
-  porelo task start -p "$name" -r backend --agent "\$agent" --attach shell --no-gate --detach "$name" >/dev/null
+  porelo task start -p "$name" -r backend --agent "\$agent" --attach shell --no-gate --conversation talk --detach "$name" >/dev/null
 fi
 porelo talk hold "\$task" "$peer" >/dev/null
 printf '%s' '$text' | porelo talk say "\$task" "$peer" >/dev/null

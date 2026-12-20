@@ -198,7 +198,8 @@ method Start(
     daemon.method('ReceiveCredential', (_) => <String, dynamic>{'outcome': 'STORED', 'detail': ''});
     // Which node this is. Random per mock instance, so two mocks are two nodes and one mock
     // reached twice is one — which is the thing a client has to be able to tell.
-    daemon.method('Node', (_) => <String, dynamic>{'id': _nodeId});
+    daemon.method('Node', (_) => <String, dynamic>{'id': _nodeId, 'matrixPort': 8008});
+    daemon.rooms['checkout/$_planChat'] = MockRoom('#porelo-checkout-$_planChat:localhost');
     daemon.method('Backups', _backups);
     daemon.method('WorkHeld', _workHeld);
     daemon.method('ImageSettings', _imageSettings);
@@ -2372,16 +2373,6 @@ method Start(
           'instance': <String, dynamic>{'adapter': 'jenkins', 'address': 'https://ci.example.org/'},
         },
       ],
-      'messages': <String, dynamic>{
-        'transport': 'matrix',
-        'conversation': '!checkout:localhost',
-        'reaches': <String>['127.0.0.1:8008'],
-        'ready': true,
-        'detail': '',
-        'loopbackOnly': false,
-        'waits': situation == 'vault-locked' ? 'The vault is locked; messages cannot move until it is unlocked.' : '',
-        'waitsOn': situation == 'vault-locked' ? 'vault' : '',
-      },
       'prepared': true,
       'preparedState': 'READY',
       'behind': 3,
@@ -3137,6 +3128,9 @@ deleted file mode 100644
 -}
 ''';
 
+  /// The chat of the plan one piece of its work belongs to.
+  static const _planChat = 'plan-0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d';
+
   static List<Map<String, dynamic>> _aMachineWithWorkOnIt() => <Map<String, dynamic>>[
     // One of each: telling the states apart is the point, and a machine with only
     // working tasks on it proves nothing.
@@ -3161,7 +3155,10 @@ deleted file mode 100644
     _task('porelo-billing-audit', 'billing', helpers: 0, activity: 'UNKNOWN', mode: 'AGENT', clearance: 'off'),
     // Attached agents that declare their rest: the machine reads it from their screens, so neither is a guess.
     _task('porelo-billing-pairing', 'billing', activity: 'AT_REST', mode: 'AGENT', minutesAgo: 12),
-    _task('porelo-checkout-pairing', 'checkout', activity: 'WORKING', mode: 'AGENT', minutesAgo: 3),
+    <String, dynamic>{
+      ..._task('porelo-checkout-pairing', 'checkout', activity: 'WORKING', mode: 'AGENT', minutesAgo: 3),
+      'conversation': _planChat,
+    },
     // A failed run is no longer swept away: a non-zero exit stops the container and leaves it
     // in place, workspace and logs intact, because the run worth looking at is the one that
     // went wrong. So a list has more exited tasks on it than it used to.

@@ -521,19 +521,6 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
           machine: widget.machine.isEmpty ? 'the machine' : widget.machine,
         ),
         const SizedBox(height: Space.normal),
-        if (starting.apartFromElsewhere case final apart?)
-          Padding(
-            padding: const EdgeInsets.only(bottom: Space.normal),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(Space.normal),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.tertiaryContainer,
-                borderRadius: BorderRadius.circular(Radii.small),
-              ),
-              child: Text(apart, key: const Key('start-apart-from-elsewhere')),
-            ),
-          ),
         if (starting.problem != null)
           Padding(
             padding: const EdgeInsets.only(bottom: Space.normal),

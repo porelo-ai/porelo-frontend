@@ -514,6 +514,9 @@ class PoreloClient {
   /// See [TasksApi.node].
   Future<String> node() => _tasks.node();
 
+  /// See [TasksApi.matrixPort].
+  Future<MatrixPort> matrixPort() => _tasks.matrixPort();
+
   /// See [TasksApi.accountSettings].
   Future<AccountSettings> accountSettings() => _tasks.accountSettings();
 
@@ -685,12 +688,12 @@ class PoreloClient {
   /// See [ClearanceApi.peers].
   Future<List<TalkPeer>> peers(String task, String project) => _clearance.peers(task, project);
 
-  /// See [ClearanceApi.setUpMessages].
-  Future<ProjectMessages?> setUpMessages(String project) => _clearance.setUpMessages(project);
+  /// See [ClearanceApi.roomMembers].
+  Future<RoomMembers> roomMembers(String project, String conversation) => _clearance.roomMembers(project, conversation);
 
   /// See [ClearanceApi.joinMessages].
-  Future<MessagesJoined> joinMessages(String project, String person, {bool reset = false}) =>
-      _clearance.joinMessages(project, person, reset: reset);
+  Future<MessagesJoined> joinMessages(String project, String conversation, String person) =>
+      _clearance.joinMessages(project, conversation, person);
 
   /// See [GateApi.pendingBundle].
   Future<({List<int> bundle, int bytes})> pendingBundle(
@@ -734,20 +737,13 @@ class PoreloClient {
   /// See [SettingsApi.checkProjectFile].
   Future<ProjectFileCheck> checkProjectFile(String text) => _settings.checkProjectFile(text);
 
-  /// See [ClearanceApi.removeMessageMember].
-  Future<MessageMemberRemoved> removeMessageMember(String project, String person) =>
-      _clearance.removeMessageMember(project, person);
-
   /// See [ClearanceApi.messageMembers].
-  Future<List<MessageMember>> messageMembers(String project) => _clearance.messageMembers(project);
+  Future<List<MessageMember>> messageMembers(String project, String conversation) =>
+      _clearance.messageMembers(project, conversation);
 
   /// See [ClearanceApi.moderate].
   Future<TalkPeer> moderate(String task, String project, String name, {bool? held, String? mode}) =>
       _clearance.moderate(task, project, name, held: held, mode: mode);
-
-  /// See [ClearanceApi.say].
-  Future<Said> say(String task, String peer, String text, {String kind = 'question', String? context}) =>
-      _clearance.say(task, peer, text, kind: kind, context: context);
 
   /// See [ClearanceApi.tell].
   Future<String> tell(String task, String text) => _clearance.tell(task, text);

@@ -40,14 +40,10 @@ import './step/the_project_is_listed.dart';
 import './step/the_projects_page_lists_on.dart';
 import './step/i_open_on_from_the_projects_page.dart';
 import './step/the_project_is_the_one_shown.dart';
-import './step/the_project_has_a_conversation_over_reaching_ready.dart';
-import './step/the_machine_runs_work_of.dart';
-import './step/i_start_new_work_on_in.dart';
-import './step/i_press.dart';
-import './step/it_does_not_say.dart';
 import './step/i_choose_from_the_menu_of_the_tile.dart';
 import './step/i_put_in_its_inbox.dart';
 import './step/the_status_line_mentions.dart';
+import './step/i_press.dart';
 import './step/removing_will_refuse_because_the_work_is_held.dart';
 import './step/what_is_held_is_shown.dart';
 import './step/i_choose.dart';
@@ -66,6 +62,7 @@ import './step/i_choose_from_the_menu_of_the_project.dart';
 import './step/the_project_is_marked_as_silent.dart';
 import './step/the_projects_page_offers.dart';
 import './step/the_machines_own_signal_is_shown.dart';
+import './step/the_machine_runs_work_of.dart';
 import './step/the_card_of_lists_the_machines.dart';
 
 void main() {
@@ -174,30 +171,6 @@ void main() {
       await theProjectsPageListsOn(tester, 'checkout', 'this machine');
       await iOpenOnFromTheProjectsPage(tester, 'billing', 'this machine');
       await theProjectIsTheOneShown(tester, 'billing');
-    });
-    testWidgets('''starting work of a project that runs on another machine says they cannot talk''', (tester) async {
-      await bddSetUp(tester);
-      await theProjectHasAConversationOverReachingReady(tester, 'checkout', 'matrix', '127.0.0.1:8008');
-      await theMachineRunsWorkOf(tester, 'elsewhere', 'checkout');
-      await iStartNewWorkOnIn(tester, 'this machine', 'checkout');
-      await iPress(tester, 'Next: the task');
-      await itSays(tester, 'Work of checkout runs on elsewhere already');
-      await itSays(tester, 'only through a central Matrix server, and this project names none');
-    });
-    testWidgets('''a project on a central server is said not to be joined by a second machine yet''', (tester) async {
-      await bddSetUp(tester);
-      await theProjectHasAConversationOverReachingReady(tester, 'checkout', 'matrix', 'https://matrix.example.org');
-      await theMachineRunsWorkOf(tester, 'elsewhere', 'checkout');
-      await iStartNewWorkOnIn(tester, 'this machine', 'checkout');
-      await iPress(tester, 'Next: the task');
-      await itSays(tester, 'a second machine cannot join it yet');
-    });
-    testWidgets('''a project without a conversation says nothing about another machine''', (tester) async {
-      await bddSetUp(tester);
-      await theMachineRunsWorkOf(tester, 'elsewhere', 'checkout');
-      await iStartNewWorkOnIn(tester, 'this machine', 'checkout');
-      await iPress(tester, 'Next: the task');
-      await itDoesNotSay(tester, 'runs on elsewhere already');
     });
     testWidgets('''what an action from a tile answers is said on the work page''', (tester) async {
       await bddSetUp(tester);

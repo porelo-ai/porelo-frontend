@@ -33,6 +33,9 @@ abstract interface class BlockFrame {
   /// Opens [machine]'s page, or its [section].
   void openMachine(Machine machine, {MachineSection? section});
 
+  /// Opens [conversation] of [project] on [machine] in the person's own chat client, or tells the person why not.
+  Future<void> openConversation(Machine machine, String project, String conversation);
+
   /// Opens [task]'s page on [machine].
   void openTask(Machine machine, BlockTask task);
 
@@ -404,6 +407,12 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   }
 
   @override
+  Future<void> openConversation(String machine, String project, String conversation) async {
+    if (BlockConversation.check(project, conversation) case final wrong?) throw wrong;
+    await _frame('open a chat').openConversation(_machine(machine), project, conversation);
+  }
+
+  @override
   Future<BlockAgents> agents(String machine) async => _frame('list agents').agents(_machine(machine));
 
   /// Connects to a service of this computer over its socket in the account's runtime directory, proven the account's
@@ -729,7 +738,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   /// Whether [machine] is this computer's own daemon: a socket the environment names may lead to another machine, while
   /// what reaches the vault here would reach this computer's.
   @visibleForTesting
-  static bool isHere(Machine machine) => desk.isWindows ? machine.isAlwaysListed : machine.isThisComputer;
+  static bool isHere(Machine machine) => machine.isHere;
 
   Machine _here(String machine, String what) {
     final named = _machine(machine);

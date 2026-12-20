@@ -173,17 +173,6 @@ Feature: Reaching a real machine, reading it, and working in a project
         And the machine records {'e2e-lasting'} as granted by the account the machine is reached as
         And the machine keeps the token of {'e2e-lasting'} itself, and removing it names where it is ended
 
-    # A person's way into a project's conversation, end to end: the account made, the login shown once,
-    # and the account's own homeserver reached from here through the forward the interface holds.
-    Scenario: a person joins a project's conversation from the interface, and logs in through the forward
-        Given the test machine is being watched
-        And the test machine has an open vault
-        And the test machine has a project {'e2e-mx'} with a conversation
-        When I let a person join the conversation of {'e2e-mx'} from the interface
-        Then the interface says this machine can carry the messages of the project
-        And the login shown logs in to the homeserver through the forward
-        And the project {'e2e-mx'} and its task are removed again
-
     # The question comes to whoever looks at what needs a person, not only to whoever started the work.
     Scenario: work started without a grant it needs is in what needs a person, and granted from there
         Given the test machine is being watched

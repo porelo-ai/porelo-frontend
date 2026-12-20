@@ -106,7 +106,7 @@ enum AttentionKind {
   /// A homeserver forward failed.
   forward,
 
-  /// Project messages wait on a dependency.
+  /// Messages wait for a machine's vault.
   waiting,
 
   /// Held messages could not be listed.
@@ -225,8 +225,8 @@ class ResolvedAttention {
   final DateTime at;
 }
 
-/// One dependency holding up projects on a machine, with the daemon's vault path if reported.
-typedef WaitingMessages = ({Machine machine, String waits, String waitsOn, String vault, List<Project> projects});
+/// A machine whose locked vault, at the path the machine names, holds up the chats of work in these projects.
+typedef WaitingMessages = ({Machine machine, String vault, List<Project> projects});
 
 /// Everything that might need a person, from every machine at once, most urgent first.
 ///
@@ -482,15 +482,10 @@ class Attention extends ChangeNotifier {
       }
     }
     for (final row in forwardsRefused) {
-      yield AttentionRow(AttentionKind.forward, 'forward ${row.machine}/${row.project}', row.machine, row);
+      yield AttentionRow(AttentionKind.forward, 'forward ${row.machine}', row.machine, row);
     }
     for (final row in messagesWaiting) {
-      yield AttentionRow(
-        AttentionKind.waiting,
-        'waiting ${row.machine.name}/${row.waitsOn}/${row.vault}/${row.waits}',
-        row.machine.name,
-        row,
-      );
+      yield AttentionRow(AttentionKind.waiting, 'waiting ${row.machine.name}/${row.vault}', row.machine.name, row);
     }
     for (final row in unlistedMessages) {
       yield AttentionRow(AttentionKind.unlisted, 'unlisted ${row.machine.name}', row.machine.name, row);
@@ -737,8 +732,9 @@ class Attention extends ChangeNotifier {
       (machine: Machine _, message: final HeldMessage message) =>
         'a ${message.kind.isEmpty ? 'message' : message.kind} of ${message.task} is held for you',
       (machine: Machine _, needed: final AuthorizationNeeded needed) => '${needed.credential} needs a grant',
-      (machine: String _, project: final String project, words: final String words) => '$project: $words',
-      final WaitingMessages waiting => 'messages wait: ${waiting.waits}',
+      (machine: String _, words: final String words) => 'the homeserver: $words',
+      final WaitingMessages waiting =>
+        'chat paused: the vault${waiting.vault.isEmpty ? '' : ' at ${waiting.vault}'} is locked',
       final Tile tile => _tileWords(tile),
       final Operation operation => '${operation.title}: ${operation.summary}',
       final BlockPanelRow panel => panel.title,
@@ -1023,31 +1019,24 @@ class Attention extends ChangeNotifier {
     ];
   }
 
-  /// Every machine whose messages wait, with the machine's reason and the projects it holds up: the
-  /// vault locked stops every conversation at once, and said nowhere a person looked (walk 10).
+  /// Every machine whose messages wait, once each: its vault does not read open, and work on it has a conversation,
+  /// whose messages then neither come nor go.
   List<WaitingMessages> get messagesWaiting => [
     for (final machine in _counted)
-      for (final reason in <(String, String, String)>{
-        for (final each in _fleet(machine)?.projects ?? const <ProjectOnScreen>[])
-          if (each.project.messages case final messages? when messages.waits.isNotEmpty)
-            (messages.waits, messages.waitsOn, messages.vault),
-      })
-        (
-          machine: machine,
-          waits: reason.$1,
-          waitsOn: reason.$2,
-          vault: reason.$3,
-          projects: [
-            for (final each in _fleet(machine)?.projects ?? const <ProjectOnScreen>[])
-              if (each.project.messages?.waits == reason.$1 &&
-                  each.project.messages?.waitsOn == reason.$2 &&
-                  each.project.messages?.vault == reason.$3)
-                each.project,
-          ],
-        ),
+      if (_fleet(machine) case final fleet?)
+        if (fleet.lockedVault case final vault?)
+          (
+            machine: machine,
+            vault: vault,
+            projects: [
+              for (final each in fleet.projects)
+                if (fleet.tasks.any((task) => task.conversation != null && task.project == each.name)) each.project,
+            ],
+          ),
   ];
 
-  /// The homeservers joined from here, whose forwards can fail; set by the window once it holds them.
+  /// The homeservers of machines whose chats were opened from here, whose forwards can fail; set by the window once it
+  /// holds them.
   HomeserverForwards? get homeservers => _homeservers;
   set homeservers(HomeserverForwards? forwards) {
     _homeservers?.removeListener(_changed);
@@ -1062,8 +1051,8 @@ class Attention extends ChangeNotifier {
   Machine? machineNamed(String name) => _machines.all.where((each) => each.name == name).firstOrNull;
 
   /// Every homeserver a Matrix client here cannot reach, since its forward cannot be raised.
-  List<({String machine, String project, String words})> get forwardsRefused =>
-      _homeservers?.refused ?? const <({String machine, String project, String words})>[];
+  List<({String machine, String words})> get forwardsRefused =>
+      _homeservers?.refused ?? const <({String machine, String words})>[];
 
   /// Every message waiting for a person to read it and decide, on every machine, oldest first.
   /// Said as messages, never as a tile: a message is not work, and the task that wrote it may be

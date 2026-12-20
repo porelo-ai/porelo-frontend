@@ -9,16 +9,16 @@ import 'package:porelo_frontend/src/ui/attention_view.dart';
 import '../features/support/world.dart';
 import '../support/expand_list_rows.dart';
 
+const _openStore = VaultState(vault: '/v/vault.bin', exists: true, credentials: <Credential>[], readable: true);
+
 void main() {
-  Project waiting(String waitsOn) => Project.from({
-    'name': 'demo',
-    'messages': {'waits': 'A sentence that does not mention a vault', 'waitsOn': waitsOn},
-  });
+  final conversing = [World.aConversingTask('porelo-demo-write', 'demo', 'talk')];
 
   Future<({Machines machines, Attention attention, Map<String, FakeBackend> backends, Future<void> Function() dispose})>
   prepare(
     WidgetTester tester, {
-    String waitsOn = 'vault',
+    bool locked = true,
+    List<Task>? tasks,
     int minutes = 60,
     DateTime Function()? clock,
     List<String>? unlocked,
@@ -34,9 +34,12 @@ void main() {
       settings,
       reach: (machine) => backends.putIfAbsent(
         machine.name,
-        () => FakeBackend([])
+        () => FakeBackend(tasks ?? conversing)
           ..nodeId = machine.name
-          ..theProjectsItHas = [waiting(waitsOn)],
+          ..theStoreIs = locked ? World.lockedStore : _openStore
+          ..theProjectsItHas = [
+            Project.from(const {'name': 'demo'}),
+          ],
       ),
       tunnels: FakeTunnels(),
     );
@@ -85,8 +88,8 @@ void main() {
       for (final machine in state.machines.all) {
         final row = find.byKey(ValueKey('messages-wait ${machine.name}'));
         expect(
-          tester.widget<Text>(find.descendant(of: row, matching: find.byKey(const Key('needs-machine')))).data,
-          'on ${machine.name}',
+          find.descendant(of: row, matching: find.text('Chat paused · ${machine.name}')),
+          findsOneWidget,
           reason: 'the recovery action must name the machine whose vault is blocked',
         );
         final button = find.descendant(
@@ -104,25 +107,31 @@ void main() {
     }
   });
 
-  // Harm: guessing from a sentence can send a person to unlock a vault that is not blocking messages.
-  testWidgets('missing and unknown wait reasons never offer unlock', (tester) async {
-    final state = await prepare(tester, waitsOn: '');
-    try {
-      expect(
-        find.textContaining('Unlock the vault on'),
-        findsNothing,
-        reason: 'only an explicit vault wait reason permits unlocking',
-      );
-      for (final machine in state.machines.all) {
-        state.backends[machine.name]!.theProjectsItHas = [waiting('future-reason')];
-        await state.machines.of(machine).refresh();
+  // Harm: a person is sent to unlock a vault that holds up nobody's messages, or one that is open.
+  testWidgets('an open vault, or a locked one no conversation needs, says nothing of messages', (tester) async {
+    for (final (locked, tasks) in [
+      (false, conversing),
+      (true, [World.aTask('porelo-demo-alone', 'demo')]),
+    ]) {
+      final state = await prepare(tester, locked: locked, tasks: tasks);
+      try {
+        expect(find.textContaining('Unlock the vault on'), findsNothing, reason: 'locked: $locked');
+        expect(state.attention.messagesWaiting, isEmpty, reason: 'locked: $locked');
+      } finally {
+        await state.dispose();
       }
+    }
+  });
+
+  // Harm: an answer that failed is taken for an open vault, and the messages that wait are said nowhere.
+  testWidgets('a vault that cannot be asked keeps the row it had', (tester) async {
+    final state = await prepare(tester);
+    try {
+      final machine = state.machines.current;
+      state.backends[machine.name]!.credentialsFail = const FormatException('cut off');
+      await state.machines.of(machine).refresh();
       await World.settle(tester);
-      expect(
-        find.textContaining('Unlock the vault on'),
-        findsNothing,
-        reason: 'only an explicit vault wait reason permits unlocking',
-      );
+      expect(state.attention.messagesWaiting.map((each) => each.machine.name), contains(machine.name));
     } finally {
       await state.dispose();
     }
@@ -134,7 +143,7 @@ void main() {
     final state = await prepare(tester, minutes: 2, clock: () => now);
     try {
       final machine = state.machines.current;
-      state.backends[machine.name]!.theProjectsItHas = [];
+      state.backends[machine.name]!.theStoreIs = _openStore;
       await state.machines.of(machine).refresh();
       await World.settle(tester);
       expect(
@@ -145,14 +154,14 @@ void main() {
       await expandListRows(tester, within: find.byKey(const Key('recently-resolved')));
       final resolved = find.byKey(const Key('recently-resolved'));
       expect(
-        find.descendant(of: resolved, matching: find.text('on ${machine.name}')),
-        findsOneWidget,
+        find.descendant(of: resolved, matching: find.text('Chat paused · ${machine.name}')),
+        findsWidgets,
         reason: 'the retained condition must still identify its machine',
       );
       final buttons = tester
           .widgetList<TextButton>(find.descendant(of: resolved, matching: find.byType(TextButton)))
           .toList();
-      expect(buttons, hasLength(2), reason: 'the resolved details must retain unlock and its held project action');
+      expect(buttons, hasLength(1), reason: 'the resolved details must retain unlock');
       for (final button in buttons) {
         expect(button.onPressed, isNull, reason: 'resolved rows must disable every recovery action');
       }
@@ -180,7 +189,7 @@ void main() {
     final state = await prepare(tester, minutes: 0);
     try {
       final machine = state.machines.current;
-      state.backends[machine.name]!.theProjectsItHas = [];
+      state.backends[machine.name]!.theStoreIs = _openStore;
       await state.machines.of(machine).refresh();
       await World.settle(tester);
       expect(
@@ -200,7 +209,7 @@ void main() {
     try {
       final machine = state.machines.current;
       final backend = state.backends[machine.name]!;
-      backend.theProjectsItHas = [];
+      backend.theStoreIs = _openStore;
       await state.machines.of(machine).refresh();
       await World.settle(tester);
       expect(
@@ -208,7 +217,7 @@ void main() {
         findsOneWidget,
         reason: 'resolved conditions must retain a readable trace',
       );
-      backend.theProjectsItHas = [waiting('vault')];
+      backend.theStoreIs = World.lockedStore;
       await state.machines.of(machine).refresh();
       await World.settle(tester);
       await expandListRows(tester);
@@ -229,7 +238,7 @@ void main() {
 
   // Harm: a message read by a person must leave a readable trace without offering its decision twice.
   testWidgets('an explicit read moves a message to recently resolved and keeps its text openable', (tester) async {
-    final state = await prepare(tester, waitsOn: '');
+    final state = await prepare(tester, locked: false);
     try {
       final machine = state.machines.current;
       final backend = state.backends[machine.name]!;

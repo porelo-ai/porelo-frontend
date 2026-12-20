@@ -747,7 +747,7 @@ abstract interface class KeepsMirrors {
   Future<Cleared> clear({String? project, bool? dryRun, bool? force});
 }
 
-/// Messages held for a person, a project's conversation and a task's peers.
+/// Messages held for a person, the conversations of a project and a task's peers.
 ///
 /// A role of [FleetBackend], apart so a consumer or a stand-in that needs only this says so by taking only this.
 abstract interface class Converses {
@@ -763,23 +763,23 @@ abstract interface class Converses {
   /// What happens to messages from now on.
   Stream<TalkEvent> talk();
 
-  /// Lets [person] into [project]'s conversation, or gives their account a new password with [reset].
-  Future<MessagesJoined> joinMessages(String project, String person, {bool reset = false});
+  /// The room of [conversation] in [project] and everybody in it.
+  Future<RoomMembers> roomMembers(String project, String conversation);
 
-  /// Who has joined [project]'s conversation.
-  Future<List<MessageMember>> messageMembers(String project);
+  /// The port the person's own Matrix client reaches this machine's homeserver at.
+  Future<MatrixPort> matrixPort();
 
-  /// Removes a joined person and reports any account the transport kept.
-  Future<MessageMemberRemoved> removeMessageMember(String project, String person);
+  /// Has [person] invited into [conversation] of [project].
+  Future<MessagesJoined> joinMessages(String project, String conversation, String person);
+
+  /// Who has joined [conversation] of [project]; not somebody whom only a task's start invited.
+  Future<List<MessageMember>> messageMembers(String project, String conversation);
 
   /// The peers a task may address, by its project's name.
   Future<List<TalkPeer>> peers(String task, String project);
 
   /// Holds or releases a peer, or changes its mode.
   Future<TalkPeer> moderate(String task, String project, String name, {bool? held, String? mode});
-
-  /// Writes a person's own message to a task's peer.
-  Future<Said> say(String task, String peer, String text, {String kind = 'question'});
 }
 
 /// What a person authorizes before work can use it.
@@ -953,16 +953,8 @@ abstract interface class CertifiesStock {
 /// whose vault keeps hosts' identities.
 abstract interface class CarryingBackend implements FleetBackend, CarriesCredentials, KeepsHostIdentities {}
 
-/// A machine that sets a project's room up before its first task, taking a carried project here first.
-///
-/// Apart from [FleetBackend] so a stand-in that cannot says so by not being one.
-abstract interface class SetsUpRooms {
-  /// Sets [project]'s room up; null when the project has no conversation.
-  Future<ProjectMessages?> setUpMessages(String project);
-}
-
 /// A real Porelo daemon, local or forwarded.
-class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatures, ReadsHolds, CertifiesStock {
+class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHolds, CertifiesStock {
   /// Constructor taking where the daemon is.
   PoreloBackend(this.backend, {this.certify = certifyHere, this.asksToCertify = true, this.machine});
 
@@ -1504,9 +1496,6 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
       _opened().importCredential(agent: agent, configDirectory: configDirectory);
 
   @override
-  Future<ProjectMessages?> setUpMessages(String project) => _opened().setUpMessages(project);
-
-  @override
   Future<List<ImportableCredential>> importableCredentials() => _opened().importableCredentials();
 
   @override
@@ -1651,15 +1640,18 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
       _opened().pushToCentral(project, repositories: repositories);
 
   @override
-  Future<MessagesJoined> joinMessages(String project, String person, {bool reset = false}) =>
-      _opened().joinMessages(project, person, reset: reset);
+  Future<RoomMembers> roomMembers(String project, String conversation) => _opened().roomMembers(project, conversation);
 
   @override
-  Future<List<MessageMember>> messageMembers(String project) => _opened().messageMembers(project);
+  Future<MatrixPort> matrixPort() => _opened().matrixPort();
 
   @override
-  Future<MessageMemberRemoved> removeMessageMember(String project, String person) =>
-      _opened().removeMessageMember(project, person);
+  Future<MessagesJoined> joinMessages(String project, String conversation, String person) =>
+      _opened().joinMessages(project, conversation, person);
+
+  @override
+  Future<List<MessageMember>> messageMembers(String project, String conversation) =>
+      _opened().messageMembers(project, conversation);
 
   @override
   Future<List<DefaultRepository>> defaultRepositories() => _opened().defaultRepositories();
@@ -1740,10 +1732,6 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
 
   @override
   Future<String> tell(String task, String text) => _opened().tell(task, text);
-
-  @override
-  Future<Said> say(String task, String peer, String text, {String kind = 'question'}) =>
-      _opened().say(task, peer, text, kind: kind);
 
   @override
   Future<String?> decide(Prompt prompt, {required bool allow}) async => _opened().decide(prompt, allow: allow);

@@ -358,9 +358,9 @@ is; a second consumer of the client code is what would change that.
 - *Open its forge*, on a connected host's row and machine page, opens the host's forge through the window's forward at
   `http://<host>.localhost:<port>/`, or `http://127.0.0.1:<port>/` where this computer has no IPv6 loopback.
 
-- On Linux no ssh binds a TCP port of this computer: a card's forge web, Git and homeserver forwards, a joined
-  homeserver and a sign-in's redirect each go to a Unix socket of the person's own, and the window holds the loopback
-  port itself (`PersonOnlyRelay`).
+- On Linux no ssh binds a TCP port of this computer: a card's forge web, Git and homeserver forwards, the homeserver of
+  a machine whose chat was opened and a sign-in's redirect each go to a Unix socket of the person's own, and the window
+  holds the loopback port itself (`PersonOnlyRelay`).
 - It relays a connection only when `/proc/net/tcp` or `tcp6` names this account's uid as the owner of its other end, and
   closes any other before reading from it; every byte passes as it came.
 - On Windows a card's ports and a sign-in's forward are still reached by every local account of this computer.

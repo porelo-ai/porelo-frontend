@@ -70,7 +70,7 @@ import './step/i_go_to_the_place.dart';
 import './step/i_read_the_log_of_how_the_work_ended.dart';
 import './step/the_agent_of_finished_with_changed_files_outside_the_gate.dart';
 import './step/how_the_work_ended_cannot_be_marked_seen.dart';
-import './step/the_messages_of_wait_because.dart';
+import './step/the_vault_of_this_machine_is_locked_and_work_in_has_a_conversation.dart';
 
 void main() {
   group('''What needs a person on every machine, without going anywhere''', () {
@@ -315,18 +315,15 @@ void main() {
       await enoughTimePassesForAnotherTry(tester);
       await theRailSaysIsWaiting(tester, '1');
     });
-    testWidgets('''messages that wait because the vault is locked are said, with the projects they hold up''', (
-      tester,
-    ) async {
+    testWidgets('''a chat paused by a locked vault is said, with the projects that have one''', (tester) async {
       await bddSetUp(tester);
-      await theMessagesOfWaitBecause(
+      await theVaultOfThisMachineIsLockedAndWorkInHasAConversation(tester, 'checkout');
+      await itSays(tester, 'Chat paused · this machine');
+      await itSays(
         tester,
-        'checkout',
-        'messages wait: the vault is locked, so no conversation can be read or written: porelo vault unlock lets them go on',
+        'The vault is locked, so messages between you and the agents are not delivered. They go on once you unlock it.',
       );
-      await itSays(tester, 'Messages wait');
-      await itSays(tester, 'the vault is locked, so no conversation can be read or written');
-      await itSays(tester, 'Held up: checkout');
+      await itSays(tester, 'Projects with a chat:');
     });
   });
 }

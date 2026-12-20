@@ -5,6 +5,9 @@ import 'package:porelo_host/porelo_host.dart' show HostCardSsh, HostFilesRefused
 import '../machines.dart';
 import 'link.dart';
 
+/// Whether [port] may be a person's own Matrix port: never a system one.
+bool isMatrixPort(int port) => port >= 1024 && port <= 65535;
+
 /// The machines the interface watches and the homeservers it keeps forwarded.
 class MachineSettings {
   /// Keeps the machines, saving through [_link].
@@ -133,33 +136,41 @@ class MachineSettings {
     return stored is List && stored.any((each) => each is Map && jsonEncode(each) == wanted);
   }
 
-  /// The homeservers a person joined from this computer, kept forwarded while the window runs and
-  /// raised again when it starts: each a machine, a project and the port its homeserver listens on.
-  List<({String machine, String project, int port})> get homeservers => List.unmodifiable(_homeservers);
+  /// The homeservers of the machines whose chats were opened from this computer, kept forwarded while the window runs
+  /// and raised again when it starts: each a machine and the person's Matrix port there, one for each machine.
+  List<({String machine, int port})> get homeservers => List.unmodifiable(_homeservers);
 
-  /// Remembers [machine]'s homeserver for [project] on [port], replacing what was kept for them.
-  Future<void> rememberHomeserver(String machine, String project, int port) async {
-    _homeservers = <({String machine, String project, int port})>[
+  /// Remembers [machine]'s homeserver on [port], replacing what was kept for it.
+  Future<void> rememberHomeserver(String machine, int port) async {
+    if (_homeservers.contains((machine: machine, port: port))) return;
+    _homeservers = <({String machine, int port})>[
       for (final each in _homeservers)
-        if (each.machine != machine || each.project != project) each,
-      (machine: machine, project: project, port: port),
+        if (each.machine != machine) each,
+      (machine: machine, port: port),
     ];
     await _link.write();
   }
 
-  List<({String machine, String project, int port})> _homeservers =
-      const <({String machine, String project, int port})>[];
+  /// Forgets [machine]'s homeserver.
+  Future<void> forgetHomeserver(String machine) async {
+    if (!_homeservers.any((each) => each.machine == machine)) return;
+    _homeservers = [
+      for (final each in _homeservers)
+        if (each.machine != machine) each,
+    ];
+    await _link.write();
+  }
+
+  List<({String machine, int port})> _homeservers = const [];
 
   /// Reads what an earlier run stored.
   void load(Map<String, Object?> stored) {
-    final homeservers = stored['homeservers'];
-    if (homeservers is List) {
-      _homeservers = <({String machine, String project, int port})>[
-        for (final each in homeservers.whereType<Map<String, dynamic>>())
-          if (each['machine'] is String && each['project'] is String && each['port'] is int)
-            (machine: each['machine'] as String, project: each['project'] as String, port: each['port'] as int),
-      ];
-    }
+    final ports = stored['matrixPorts'];
+    _homeservers = <({String machine, int port})>[
+      if (ports is Map)
+        for (final MapEntry(key: machine, value: port) in ports.entries)
+          if (machine is String && port is int && isMatrixPort(port)) (machine: machine, port: port),
+    ];
     _unknownVersion = _versionNotRead(stored);
     final machines = stored['machines'];
     if (_unknownVersion == null && machines is List) {
@@ -171,9 +182,6 @@ class MachineSettings {
   /// Without the machines while the file's list is of another version, so the write keeps the file's own.
   Map<String, Object?> get known => <String, Object?>{
     if (_unknownVersion == null) 'machines': _machines,
-    'homeservers': <Map<String, Object?>>[
-      for (final each in _homeservers)
-        <String, Object?>{'machine': each.machine, 'project': each.project, 'port': each.port},
-    ],
+    'matrixPorts': <String, int>{for (final each in _homeservers) each.machine: each.port},
   };
 }

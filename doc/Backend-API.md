@@ -722,18 +722,22 @@ Worth knowing before designing around them:
   after its own timeout.
 - This is the one place where interface latency costs something real, which is why it is a stream and not a poll.
 
-### Message dependencies
+### Conversations
 
-- **`ProjectMessages.waits` is the daemon's explanation of why messages wait.** `waitsOn`, after `waits`, is a string
-  identifying the dependency: `"vault"` while the vault is locked, otherwise `""`.
-- It is optional for older daemons.
-- Unknown values are kept as text and show only `waits`, without guessing a recovery action from its sentence.
+- **`Task.conversation` names the conversation a task is in**, inside its project; absent for a task in none. A plan's is
+  `plan-<uuid>`.
+- **`RoomMembers` answers a conversation's room**, its address and everybody in it or invited. With `paged`, the rest comes
+  from `RoomMembersPage`; every page is read, and pages that do not fit together are an error, never a shorter list.
+- **`MessageMembers` names whom a join recorded**, not somebody only a task's start invited. Where it does not name the
+  person, `JoinMessages` is asked, and its `login.user` is the `id` looked for in `RoomMembers`. `MemberExists` is no
+  failure there. `reset` is never sent.
+- **`Node.matrixPort` is the port the machine's homeserver is reached at**, `matrixPortRefused` why it gives none. The
+  port in a join's login is never used.
 
-### The checked vault file
+### Messages that wait
 
-- **`ProjectMessages.vault` names the vault file the daemon checked.** It is a string set when `waitsOn` is `"vault"`,
-  otherwise `""`.
-- An older daemon can omit it; the interface then keeps the daemon's existing explanation without guessing a vault path.
+- Messages wait when `Credentials` answers `readable: false` and a task of the machine has a `conversation`; its `vault`
+  is the path shown. It is asked only while such a task is listed, and an answer that fails keeps what was known.
 
 ### Project last use
 

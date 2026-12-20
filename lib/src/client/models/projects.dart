@@ -1,4 +1,3 @@
-import 'messages.dart';
 import 'start.dart';
 import 'subtrees.dart';
 import 'tasks.dart';
@@ -363,10 +362,6 @@ class Project {
   /// elsewhere.
   final Map<String, String> credentials;
 
-  /// The project's conversation, where a peer is reached through a transport's own (`matrix:`);
-  /// null for a project with none, or from a machine that does not say.
-  final ProjectMessages? messages;
-
   /// The latest task start or message event here, ISO-8601; empty when none, null when not reported.
   final String? lastUsed;
 
@@ -434,7 +429,6 @@ class Project {
     this.credentials = const <String, String>{},
     this.credentialsAnswered = false,
     this.services = const <ProjectService>[],
-    this.messages,
     this.lastUsed,
     this.carried = false,
     this.hostState,
@@ -466,7 +460,6 @@ class Project {
     credentials: wireStringMap(map, 'credentials'),
     credentialsAnswered: map.containsKey('credentials'),
     services: ProjectService.allIn(map['services']),
-    messages: ProjectMessages.of(map['messages']),
     lastUsed: switch (map['lastUsed']) {
       String value => value,
       _ => null,

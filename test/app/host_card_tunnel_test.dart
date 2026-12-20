@@ -1461,19 +1461,21 @@ void main() {
   });
 
   // Prevents Matrix joining from creating a second SSH process or closing the host master.
-  test('Matrix projects use the shared fixed port and leave its owner alive on disposal', () async {
+  test('the chats of a host use the shared fixed port and leave its owner alive on disposal', () async {
     final forwards = HomeserverForwards(
       Settings(MemorySettingsStore()),
       tunnels: tunnels,
       raise: (_, _) => throw StateError('a card must never raise a separate Matrix tunnel'),
     );
-    await forwards.hold(host, 'one', 18082);
-    await forwards.hold(host, 'two', 18082);
-    expect(forwards.portOf(host, 'one'), 18082);
+    await forwards.hold(host, 18082);
+    await forwards.hold(host, 18082);
+    expect(forwards.portOf(host), 18082);
+    // Harm: a host has the window forward any port of it by naming that as its homeserver's.
+    await expectLater(forwards.hold(host, 18083), throwsA(isA<ForwardRefused>()));
+    expect(forwards.portOf(host), 18082);
     expect(launches, hasLength(1));
     forwards.dispose();
     expect(processes.single.killed, isFalse);
-    await expectLater(forwards.hold(host, 'wrong', 18083), throwsA(isA<ForwardRefused>()));
   });
 
   // Prevents a stopped daemon from being mistaken for SSH failure or dropping the shared master.

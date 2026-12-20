@@ -117,7 +117,7 @@ typedef AskedDeclaration = ({
   String? fromFile,
 });
 
-class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, ReadsHolds {
+class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
   /// Constructor taking what the machine has on it.
   FakeBackend(this._tasks);
 
@@ -406,7 +406,6 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
           repositoryStates: <Repository>[for (final each in project.repositoryStates) change(project, each)],
           credentials: project.credentials,
           credentialsAnswered: project.credentialsAnswered,
-          messages: project.messages,
           lastUsed: project.lastUsed,
           hostState: project.hostState,
           hostWhy: project.hostWhy,
@@ -431,54 +430,6 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
 
   /// The projects a person's act took here, in order.
   final List<String> taken = <String>[];
-
-  /// The projects whose room was set up, in order.
-  final List<String> roomsSetUp = <String>[];
-
-  /// Whether the next `SetUpMessages` is refused with the transport's words. Set by the scenario.
-  String? roomRefused;
-
-  /// Why the next `SetUpMessages` answers a room not ready yet. Set by the scenario.
-  String? roomNotReady;
-
-  @override
-  Future<ProjectMessages?> setUpMessages(String project) async {
-    roomsSetUp.add(project);
-    if (roomRefused case final words?) {
-      throw VarlinkException('org.fuin.porelo.Tasks1.ConversationRefused', <String, dynamic>{
-        'message': words,
-        'code': 69,
-      });
-    }
-    // As porelo does: the project is taken first, then its room answers ready, or not yet with why.
-    await takeProject(project);
-    if (roomNotReady case final detail?) {
-      return ProjectMessages(
-        transport: 'matrix',
-        conversation: '',
-        reaches: const <String>[],
-        ready: false,
-        detail: detail,
-        loopbackOnly: false,
-      );
-    }
-    theProjectsItHas = <Project>[
-      for (final each in theProjectsItHas)
-        if (each.name == project) _withReadyRoom(each) else each,
-    ];
-    return theProjectsItHas.firstWhere((each) => each.name == project).messages;
-  }
-
-  static Project _withReadyRoom(Project project) => Project.from(<String, dynamic>{
-    'name': project.name,
-    'file': project.file,
-    'messages': <String, dynamic>{
-      'transport': project.messages?.transport ?? 'matrix',
-      'conversation': project.messages?.conversation ?? '',
-      'reaches': project.messages?.reaches ?? const <String>[],
-      'ready': true,
-    },
-  });
 
   /// What the next `TakeProject` answers in place of taking.
   TakenProject? takeAnswers;
@@ -1205,6 +1156,7 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
     waiting: task.waiting,
     task: task.task,
     startAction: task.startAction,
+    conversation: task.conversation,
     startDetail: task.startDetail,
     phase: task.phase,
     repository: task.repository,
@@ -1254,11 +1206,15 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
   /// Every question asked of the store, in the order it was asked.
   final List<String> storeAsked = <String>[];
 
+  /// What reading its store fails with, where set.
+  Exception? credentialsFail;
+
   @override
   Future<VaultState> credentials() async {
     _mustHaveAnswered();
     storeAsked.add('credentials');
     if (credentialsTake > Duration.zero) await Future<void>.delayed(credentialsTake);
+    if (credentialsFail case final failure?) throw failure;
     final store = theStoreIs;
     // The records come beside what the store holds, and are read even with it shut.
     return VaultState(
@@ -2616,69 +2572,69 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
   @override
   Stream<TalkEvent> talk() => talking.stream;
 
-  /// Who has joined each project's conversation, by project.
+  /// The rooms of its conversations, by `project/conversation`; one not here has none. Set by the scenario.
+  final Map<String, RoomMembers> roomsOf = <String, RoomMembers>{};
+
+  /// Whom this machine recorded as joined, by `project/conversation`: never somebody only a start invited.
   final Map<String, List<MessageMember>> membersOf = <String, List<MessageMember>>{};
 
-  /// Whether this daemon lacks only the removal method.
-  bool withoutMemberRemoval = false;
+  /// What its `Node` says of the port a Matrix client reaches its homeserver at.
+  MatrixPort matrixPortSaid = const MatrixPort(port: 18080);
 
-  /// A transport refusal for removal, if the scenario supplies one.
-  VarlinkException? memberRemovalRefusal;
+  /// What reading a room, or a join, is refused with.
+  Object? roomRefusal;
+  Object? joinRefusal;
 
-  /// Accounts retained by the transport, with its explanation.
-  final Map<String, String> retainedMessageAccounts = <String, String>{};
+  /// Whether a join answers although the person does not stand in the room after it.
+  bool joinLeavesOut = false;
 
-  @override
-  Future<MessageMemberRemoved> removeMessageMember(String project, String person) async {
-    if (withoutMemberRemoval) throw const FeatureNotSupported('RemoveMessageMember');
-    if (memberRemovalRefusal case final refusal?) throw refusal;
-    final members = membersOf[project];
-    final index = members?.indexWhere((each) => each.person == person) ?? -1;
-    if (index < 0) {
-      throw VarlinkException('org.fuin.porelo.Tasks1.NoSuchMember', <String, dynamic>{'person': person});
-    }
-    final member = members!.removeAt(index);
-    final why = retainedMessageAccounts[member.user];
-    return MessageMemberRemoved(user: why == null ? '' : member.user, kept: why != null, why: why ?? '');
-  }
+  /// Held before every room is answered, where set.
+  Completer<void>? roomsHeld;
 
   /// Every join asked for, in order.
-  final List<({String project, String person, bool reset})> joins = <({String project, String person, bool reset})>[];
-
-  /// Whether the account's own homeserver answers the join, on loopback, or a central one.
-  bool joinsOnLoopback = true;
+  final List<({String project, String conversation, String person})> joins =
+      <({String project, String conversation, String person})>[];
 
   @override
-  Future<MessagesJoined> joinMessages(String project, String person, {bool reset = false}) async {
-    joins.add((project: project, person: person, reset: reset));
-    final messages = theProjectsItHas.where((each) => each.name == project).firstOrNull?.messages;
-    if (messages == null) {
-      throw VarlinkException('org.fuin.porelo.Tasks1.NoConversation', <String, dynamic>{'project': project});
-    }
-    final members = membersOf.putIfAbsent(project, () => <MessageMember>[]);
+  Future<RoomMembers> roomMembers(String project, String conversation) async {
+    await roomsHeld?.future;
+    if (roomRefusal case final refusal?) throw refusal;
+    return roomsOf['$project/$conversation'] ??
+        (throw VarlinkException('org.fuin.porelo.Tasks1.NoRoom', <String, dynamic>{'project': project}));
+  }
+
+  @override
+  Future<MatrixPort> matrixPort() async => matrixPortSaid;
+
+  @override
+  Future<MessagesJoined> joinMessages(String project, String conversation, String person) async {
+    joins.add((project: project, conversation: conversation, person: person));
+    if (joinRefusal case final refusal?) throw refusal;
+    final key = '$project/$conversation';
+    final room = roomsOf[key]!;
     final user = '@$person:localhost';
-    if (members.any((each) => each.person == person) && !reset) {
-      throw VarlinkException('org.fuin.porelo.Tasks1.MemberExists', <String, dynamic>{'person': person, 'user': user});
+    membersOf.putIfAbsent(key, () => <MessageMember>[]).add(MessageMember(person: person, user: user));
+    if (!joinLeavesOut && !room.members.any((each) => each.id == user)) {
+      roomsOf[key] = RoomMembers(
+        room: room.room,
+        members: <RoomMember>[
+          ...room.members,
+          RoomMember(id: user, shown: person, state: 'invite', kind: 'person'),
+        ],
+      );
     }
-    if (!members.any((each) => each.person == person)) members.add(MessageMember(person: person, user: user));
     return MessagesJoined(
       transport: 'matrix',
       shown: 'shown on a terminal',
-      login: <String, String>{
-        'homeserver': joinsOnLoopback ? 'http://127.0.0.1:8008' : 'https://matrix.example.org',
-        'user': user,
-        'room': '#porelo-$project:localhost',
-        'password': 'pw-${joins.length}-once',
-        if (joinsOnLoopback) 'loopback': 'true',
-        if (joinsOnLoopback) 'port': '8008',
-      },
+      login: <String, String>{'homeserver': 'http://127.0.0.1:8008', 'user': user, 'room': room.room},
+      invited: true,
     );
   }
 
   @override
-  Future<List<MessageMember>> messageMembers(String project) async {
+  Future<List<MessageMember>> messageMembers(String project, String conversation) async {
     await _answering();
-    return List<MessageMember>.of(membersOf[project] ?? const <MessageMember>[]);
+    return List<MessageMember>.of(membersOf['$project/$conversation'] ?? const <MessageMember>[]);
   }
 
   /// The deploy keys this machine made, in order, as it answers them.
@@ -3196,10 +3152,6 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
   final List<({String task, String project, String name, bool? held, String? mode})> moderated =
       <({String task, String project, String name, bool? held, String? mode})>[];
 
-  /// Every `Say`, in order.
-  final List<({String task, String peer, String text, String kind})> saidByAPerson =
-      <({String task, String peer, String text, String kind})>[];
-
   @override
   Future<List<TalkPeer>> peers(String task, String project) async =>
       List<TalkPeer>.of(peersOf[task] ?? const <TalkPeer>[]);
@@ -3220,12 +3172,6 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
     );
     peers[at] = after;
     return after;
-  }
-
-  @override
-  Future<Said> say(String task, String peer, String text, {String kind = 'question'}) async {
-    saidByAPerson.add((task: task, peer: peer, text: text, kind: kind));
-    return const Said(message: 'said-1.json', outcome: 'WRITTEN');
   }
 
   @override
@@ -4580,6 +4526,18 @@ class World {
   /// A task as the machine lists it, for a step to put on the machine.
   static Task aTask(String name, String project, {String mode = ''}) => _task(name, project, mode: mode);
 
+  /// A store nothing can read until its passphrase is given.
+  static const lockedStore = VaultState(
+    vault: '/home/somebody/.local/share/porelo/vault.bin',
+    exists: true,
+    credentials: <Credential>[],
+    readable: false,
+  );
+
+  /// Running work in a conversation of its project: a plan's chat where its name begins with `plan-`.
+  static Task aConversingTask(String name, String project, String conversation) =>
+      Task.from(<String, dynamic>{...wire(_task(name, project)), 'conversation': conversation});
+
   /// An attended task of [agent] in [repository], named [task], running or stopped as the machine lists it.
   static Task anAgentsTask(String agent, String repository, String project, String task, {required bool running}) =>
       Task.from(<String, dynamic>{
@@ -5843,6 +5801,7 @@ Map<String, dynamic> wire(Task task) => <String, dynamic>{
   'workspace': ?task.workspace,
   'place': ?task.place?.toWire(),
   if (task.noAgent) 'noAgent': true,
+  'conversation': ?task.conversation,
   if (task.callerKey.isNotEmpty) 'callerKey': task.callerKey,
   'rights': ?task.rights,
   'readLanded': ?task.readLanded,

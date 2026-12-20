@@ -339,7 +339,6 @@ class ProjectHeader extends StatelessWidget {
     this.onReach,
     this.onStart,
     this.startUnavailable,
-    this.homeserver,
     this.showTitle = true,
     this.onTheMachine,
     this.waits,
@@ -386,10 +385,6 @@ class ProjectHeader extends StatelessWidget {
   /// What the machine holds of each repository, in words beside its row, where the page was opened from that machine;
   /// a repository only the machine names gets a row of its own, and those it does not carry fold below the rest.
   final Map<String, OnTheMachine>? onTheMachine;
-
-  /// Where a Matrix client here reaches the project's homeserver, or why it cannot; null where nobody
-  /// joined its conversation from here.
-  final String? homeserver;
 
   /// Whether this projection supplies the page heading and its menu.
   final bool showTitle;
@@ -562,8 +557,6 @@ class ProjectHeader extends StatelessWidget {
             key: const Key('default-what'),
             style: theme.textTheme.bodySmall,
           ),
-        if (homeserver case final words?)
-          Text(words, key: const Key('project-homeserver'), style: theme.textTheme.bodySmall),
         if (workRepositories.isNotEmpty) ...<Widget>[
           const SizedBox(height: Space.normal),
           for (final (part, title, open) in [

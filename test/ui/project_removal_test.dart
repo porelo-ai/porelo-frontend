@@ -41,6 +41,19 @@ void main() {
     ], reason: 'pressing it previews, and removes nothing');
   }, tags: 'linux');
 
+  // Harm: leaving the preview removes the project and its unreviewed work all the same.
+  // Linux only: removing is offered on this computer's own Porelo, and Windows runs none.
+  testWidgets('leaving the preview removes nothing', (tester) async {
+    await selected(tester, 'checkout', listing('local'));
+    await theCommandIsOffered(tester, command);
+    await tester.tap(find.widgetWithText(ListTile, command));
+    await World.settle(tester);
+    await followTheFinder(tester);
+    await tester.tap(find.byKey(const Key('leave-the-project-alone')));
+    await World.settle(tester);
+    expect(World.backend.deletions, [(project: 'checkout', preview: true, force: false)]);
+  }, tags: 'linux');
+
   // Harm: a project everyone in the organization shares is offered as this person's to remove.
   // Linux only: removing is offered on this computer's own Porelo, and Windows runs none.
   testWidgets('a project of the organization is not offered, and nothing is asked of the machine', (tester) async {
@@ -88,28 +101,22 @@ void main() {
     await theCommandIsUnavailableBecause(tester, command, 'cannot be asked');
   }, tags: 'linux');
 
-  // Harm: the row under *Needs you* is a second way to the same loss, past the same question.
-  testWidgets('a waiting project of the organization is not removable from its row', (tester) async {
-    await World.startBackend(World.work);
+  // Harm: a person who only wants their chat back removes the project its paused chat names.
+  testWidgets('a paused chat offers no removal of its project', (tester) async {
+    await World.startBackend([World.aConversingTask('porelo-held-write', 'held', 'talk')]);
+    World.backend.theStoreIs = World.lockedStore;
     World.backend.theProjectsItHas = [
-      Project.from({
-        'name': 'held',
-        'file': '/srv/held/project.yml',
-        'messages': {'waits': 'Messages cannot move.', 'waitsOn': 'vault'},
-      }),
+      Project.from({'name': 'held', 'file': '/srv/held/project.yml'}),
     ];
     final organization = FixtureOrganization(organizationFor('mia'))
-      ..listed = const [ListedProject(name: 'held', source: 'organization')];
+      ..listed = const [ListedProject(name: 'held', source: 'local')];
     await World.startApp(tester, organizationSource: organization);
     World.shell.goTo(Section.attention);
     await World.settle(tester);
     await expandListRows(tester);
-    final row = find.descendant(
-      of: find.byKey(ValueKey('messages-wait ${World.machines.all.first.name}')),
-      matching: find.widgetWithText(TextButton, 'Remove held…'),
-    );
-    expect(row, findsOneWidget);
-    expect(tester.widget<TextButton>(row).onPressed, isNull);
+    final row = find.byKey(ValueKey('messages-wait ${World.machines.all.first.name}'));
+    expect(find.descendant(of: row, matching: find.textContaining('held')), findsOneWidget);
+    expect(find.descendant(of: row, matching: find.textContaining('Remove')), findsNothing);
     expect(World.backend.deletions, isEmpty);
   });
 }

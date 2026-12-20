@@ -124,7 +124,7 @@ const Map<String, PageWords> pageWords = {
       title: "What is a project's page?",
       words:
           'One project on a machine: its repositories, the machines it is on, the pushes waiting at '
-          'the gate, where it may reach on the network, and its room. Start work on it from here.',
+          'the gate and where it may reach on the network. Start work on it from here.',
     ),
   ],
   'forge': [

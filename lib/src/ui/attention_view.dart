@@ -61,8 +61,6 @@ class AttentionView extends StatefulWidget {
     this.unlockFor,
     this.forgeTokens,
     this.openVaultFor,
-    this.onRemoveProject,
-    this.whyNoRemoval,
     this.onSelect,
     this.onOpenOperation,
     this.onOpenHost,
@@ -88,12 +86,6 @@ class AttentionView extends StatefulWidget {
   /// Opens the vault a machine's read of its pull requests found shut, and asks for them again; null where nothing
   /// here opens it.
   final VoidCallback? Function(Machine machine)? openVaultFor;
-
-  /// Opens a removal preview on the row's machine, without changing the selected project.
-  final void Function(Machine machine, Project project)? onRemoveProject;
-
-  /// Why a project cannot be removed, or null where it can; every project is refused without one.
-  final String? Function(Machine machine, String project)? whyNoRemoval;
 
   /// Every tile, most urgent first.
   final Attention attention;
@@ -456,32 +448,27 @@ extension on _AttentionViewState {
           unavailable: reason ?? (widget.onGiveToken == null ? 'its page is not available here' : null),
         );
       case AttentionKind.forward:
-        final each = row.value as ({String machine, String project, String words});
+        final each = row.value as ({String machine, String words});
         final machine = attention.machineNamed(each.machine);
-        title = each.project;
+        title = 'The homeserver of ${each.machine}';
         state = 'Homeserver unreachable';
         icon = Icons.link_off;
         primary = retryAttentionForwardCommand(
           run: () {
-            if (machine != null) unawaited(attention.homeservers?.retry(machine, each.project));
+            if (machine != null) unawaited(attention.homeservers?.retry(machine));
           },
           unavailable: reason ?? (machine == null ? 'the machine is no longer watched' : null),
         );
       case AttentionKind.waiting:
         final each = row.value as WaitingMessages;
-        title = 'Messages wait';
-        state = each.waitsOn == 'vault' ? 'Vault locked' : 'Waiting';
+        title = _chatPaused;
+        state = 'Vault locked';
         icon = Icons.mail_outline;
-        if (each.waitsOn == 'vault') {
-          primary = unlockWaitingMessages(
-            each.machine,
-            attention.fleetOf(each.machine),
-            widget.unlockFor?.call(each.machine),
-          ).unless(reason);
-        } else {
-          // Nothing here acts on a dependency the window does not know: the row says where it is settled.
-          subtitle = 'Settle on ${each.machine.name} what Open details names; the messages then move on by themselves.';
-        }
+        primary = unlockWaitingMessages(
+          each.machine,
+          attention.fleetOf(each.machine),
+          widget.unlockFor?.call(each.machine),
+        ).unless(reason);
       case AttentionKind.unlisted:
         final each = row.value as ({Machine machine, String problem});
         title = 'Held messages';
@@ -896,14 +883,14 @@ extension on _AttentionViewState {
           title: Text(view == null ? '$host waits for your token' : organizationTokenWords(view, host)),
         );
       case AttentionKind.forward:
-        final each = row.value as ({String machine, String project, String words});
+        final each = row.value as ({String machine, String words});
         final machine = attention.machineNamed(each.machine);
         return Card(
-          key: ValueKey('homeserver-unforwarded ${each.machine}/${each.project}'),
+          key: ValueKey('homeserver-unforwarded ${each.machine}'),
           color: Theme.of(context).colorScheme.surfaceContainerLow,
           child: ListTile(
             leading: const Icon(Icons.link_off),
-            title: Text('The homeserver of ${each.project} is not reachable from here'),
+            title: Text('The homeserver of ${each.machine} is not reachable from here'),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -912,19 +899,16 @@ extension on _AttentionViewState {
               ],
             ),
             trailing: TextButton(
-              key: ValueKey('homeserver-retry ${each.machine}/${each.project}'),
+              key: ValueKey('homeserver-retry ${each.machine}'),
               onPressed: resolved || machine == null
                   ? null
-                  : retryAttentionForwardCommand(
-                      run: () => unawaited(attention.homeservers?.retry(machine, each.project)),
-                    ).run,
+                  : retryAttentionForwardCommand(run: () => unawaited(attention.homeservers?.retry(machine))).run,
               child: const Text('Try again'),
             ),
           ),
         );
       case AttentionKind.waiting:
         final each = row.value as WaitingMessages;
-        final namedVault = each.waitsOn == 'vault' && each.vault.isNotEmpty;
         return Card(
           key: ValueKey('messages-wait ${each.machine.name}'),
           color: Theme.of(context).colorScheme.surfaceContainerLow,
@@ -933,36 +917,21 @@ extension on _AttentionViewState {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Messages wait'),
-                NeedsMachine(each.machine.name),
-                if (namedVault) ...[
-                  Text('The vault on ${each.machine.needsATunnel ? each.machine.name : 'this computer'} is locked'),
-                  Text(each.vault, style: Theme.of(context).textTheme.bodySmall),
-                  const Text('Projects held up:'),
-                  for (final project in each.projects) Text(_heldProjectWords(project)),
-                ] else
-                  Text('${each.waits}\nHeld up: ${each.projects.map((project) => project.name).join(', ')}'),
-                if (each.waitsOn == 'vault')
-                  _RowCommand(
-                    unlockWaitingMessages(
-                      each.machine,
-                      attention.fleetOf(each.machine),
-                      widget.unlockFor?.call(each.machine),
-                    ).unless(reason),
-                  ),
-                if (each.waitsOn == 'vault')
-                  for (final project in each.projects)
-                    _RowCommand(
-                      removeWaitingProject(
-                        each.machine,
-                        attention.fleetOf(each.machine),
-                        project,
-                        widget.onRemoveProject == null ? null : () => widget.onRemoveProject!(each.machine, project),
-                        whyNoRemoval:
-                            widget.whyNoRemoval?.call(each.machine, project.name) ??
-                            (widget.whyNoRemoval == null ? 'not from here' : null),
-                      ).unless(reason),
-                    ),
+                Text(NeedsYouTitle.of(row.kind, _chatPaused, each.machine.name)),
+                const Text(
+                  'The vault is locked, so messages between you and the agents are not delivered. They go on once you '
+                  'unlock it.',
+                ),
+                if (each.vault.isNotEmpty) Text(each.vault, style: Theme.of(context).textTheme.bodySmall),
+                if (each.projects.isNotEmpty) const Text('Projects with a chat:'),
+                for (final project in each.projects) Text(_heldProjectWords(project)),
+                _RowCommand(
+                  unlockWaitingMessages(
+                    each.machine,
+                    attention.fleetOf(each.machine),
+                    widget.unlockFor?.call(each.machine),
+                  ).unless(reason),
+                ),
               ],
             ),
           ),
@@ -1611,6 +1580,9 @@ abstract final class TileSaid {
     ];
   }
 }
+
+/// The title of a machine whose locked vault keeps its chats from going on.
+const _chatPaused = 'Chat paused';
 
 /// The title of a row of *Needs you* that is not work's own sentence.
 abstract final class NeedsYouTitle {

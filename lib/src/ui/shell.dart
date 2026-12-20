@@ -65,6 +65,7 @@ import '../app/default_sources.dart' show takeOutOfDefault;
 import '../app/machine_page_start.dart';
 import '../app/needs_you_acts.dart';
 import '../app/page_project.dart';
+import '../app/plan_chat.dart' show ChatRefused;
 import '../app/provider_import.dart';
 import '../app/running_shown.dart';
 import '../app/tree_place.dart';
@@ -114,6 +115,7 @@ import 'push_trial_dialog.dart';
 import 'leaving.dart';
 import 'log_view.dart';
 import 'machine_switcher.dart';
+import 'messages_view.dart';
 import 'narrowing_view.dart';
 import 'panes.dart';
 import 'identity_view.dart';
@@ -381,6 +383,7 @@ class _ShellState extends State<Shell> {
         unlockMachine: _unlockMachine,
         openNeedsYouRow: _openNeedsYou,
         sayOn: _say,
+        openChat: _openChat,
       ),
       beforeNavigation: _blockNavigation.beforeNavigation,
       blockAbove: (place) => _blocks?.above(place),
@@ -659,7 +662,6 @@ class _ShellState extends State<Shell> {
     syncTheUpstream: _projectActs.syncTheUpstream,
     startWork: ({repository}) => _startForm.startWork(repository: repository),
     startInDefault: _startInDefault,
-    showTheMessages: _showTheMessages,
     openItsForge: _openItsForge,
     itsForgeIsMissing: _itsForgeIsMissing,
     showTheDefault: _showTheDefault,
@@ -1022,17 +1024,26 @@ class _ShellState extends State<Shell> {
   /// The selected project at its forge and on this machine: changes waiting here.
   Future<void> _openItsForge() => _projectActs.openItsForge(show: (binding) => showProjectForge(context, binding));
 
-  /// [of]'s conversation, or the selected project's: where it is, whether it can carry messages, and joining it.
-  Future<void> _showTheMessages({ProjectOnScreen? of}) => showTheMessagesOf(
-    context,
-    currentFleet: () => _fleet,
-    machines: widget.services.machines,
-    organization: _organization,
-    forwards: _wiring.homeservers,
-    settings: widget.services.settings,
-    notWatchedYet: _notWatchedYet,
-    of: of,
-  );
+  /// The dialogs open for chats that were not opened: whoever asked for the same chat at once shares one.
+  final _chatsRefused = Map<ChatRefused, Future<void>>.identity();
+
+  /// Opens [conversation] of [project] on [machine] in the person's own chat client, asking their name there where it
+  /// is not known yet, and says in a dialog why it could not be opened.
+  Future<void> _openChat(Machine machine, String project, String conversation) async {
+    try {
+      await _wiring.planChats.open(
+        machine,
+        project,
+        conversation,
+        askName: (machine) async => mounted ? askChatName(context, machine) : null,
+      );
+    } on ChatRefused catch (refused) {
+      if (!mounted || refused.left) return;
+      await (_chatsRefused[refused] ??= showChatRefused(context, refused).whenComplete(() {
+        _chatsRefused.remove(refused);
+      }));
+    }
+  }
 
   /// Shows what has been backed up of the selected project.
   ///
@@ -1454,7 +1465,6 @@ class _ShellState extends State<Shell> {
     waitWhyNot: _waitWhyNot,
     stillThere: () => mounted,
     publishedHostKeys: _forges.publishedHostKeys,
-    runningElsewhere: (name) => _startForm.runningElsewhere(name),
     offerWhatTheHostHas: (project) => _startTerminals.offerWhatTheHostHas(project),
     offerToStart: () => _startForm.offerToStart(),
   );
@@ -1511,7 +1521,7 @@ class _ShellState extends State<Shell> {
     pickAFile: widget.services.pickAFile,
     askHowToEnforce: (task) async => (await askHowToEnforce(context, task: task.name, now: task.clearance))?.name,
     whatEnforcementDid: whatEnforcementDid,
-    showTheRoom: (project) => unawaited(_showTheMessages(of: project)),
+    openTheChat: (machine, task) => unawaited(_openChat(machine, task.project, task.conversation!)),
     showPeers: ({required backend, required task, required mailboxes, required sameProject}) =>
         showPeers(context, backend: backend, task: task, mailboxes: mailboxes, sameProject: sameProject),
     askWhichFileToTakeBack: (task, files) => askWhichFileToTakeBack(context, task, files),
@@ -2312,7 +2322,6 @@ class _ShellState extends State<Shell> {
 
   /// What a person does from the page of what needs them.
   late final _needsYouActs = NeedsYouActs(
-    machines: widget.services.machines,
     shell: widget.services.shell,
     attention: _wiring.attention,
     actOn: _actOn,
@@ -2320,7 +2329,6 @@ class _ShellState extends State<Shell> {
     askWhichLog: _askWhichLog,
     openTheGate: _openTheGate,
     openHostRun: _openHostRun,
-    previewProjectRemoval: _previewProjectRemoval,
     preparingFor: (project) => _wiring.hostRuns.of(project),
     showHostToGive: (host) {
       setState(() {
@@ -2328,7 +2336,6 @@ class _ShellState extends State<Shell> {
         _organizationHost = host;
       });
     },
-    notWatchedYet: _notWatchedYet,
   );
 
   /// What needs a person. A tile leads to where its work lives.
@@ -2342,11 +2349,9 @@ class _ShellState extends State<Shell> {
     opened: _opened,
     unlockFor: _unlockFor,
     openVaultFor: _wiring.watch.openVaultForPullRequests,
-    whyNoRemoval: _whyNoRemoval,
     tileActions: (tile) => _commandBuilder.tileActions(tile),
     onGiveToken: _needsYouActs.giveToken,
     onOpenHost: _needsYouActs.openHost,
-    onRemoveProject: _needsYouActs.removeProject,
     onGoToWork: _goToWork,
     onReadLog: _needsYouActs.readLogOf,
     onReview: _needsYouActs.review,
@@ -2527,7 +2532,6 @@ class _ShellState extends State<Shell> {
     hostConnections: _hostConnections,
     centralReleases: _centralReleases,
     takingOutOfDefault: _defaultProject.taking,
-    homeserverWords: _homeserverWords,
     ports: ProjectPagePorts(
       asListedNow: _hostTokenSteps.asListedNow,
       centralCommands: (machine, project, {required answering, heard}) =>
@@ -2665,15 +2669,6 @@ class _ShellState extends State<Shell> {
 
   void _homeserversChanged() {
     if (mounted) setState(() {});
-  }
-
-  /// Where a Matrix client here reaches [project]'s homeserver on [machine], or why it cannot; null
-  /// where nobody joined its conversation from here.
-  String? _homeserverWords(Machine machine, String project) {
-    final port = _wiring.homeservers.portOf(machine, project);
-    if (port != null) return 'A Matrix client here reaches its homeserver at http://127.0.0.1:$port.';
-    final problem = _wiring.homeservers.problemOf(machine, project);
-    return problem == null ? null : 'Its homeserver is not reachable from here: $problem';
   }
 
   /// What is open over the frame, or null when nothing is.

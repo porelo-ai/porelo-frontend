@@ -33,6 +33,7 @@ import 'machines.dart';
 import 'notifications.dart';
 import 'operations.dart';
 import 'organization_source.dart';
+import 'plan_chat.dart';
 import 'porelo_organization_source.dart';
 import 'session.dart';
 import 'settings.dart';
@@ -366,8 +367,11 @@ class ShellWiring {
   /// What needs the person.
   late final Attention attention;
 
-  /// The homeservers joined from here.
+  /// The homeservers of the machines whose chats were opened from here.
   late final HomeserverForwards homeservers;
+
+  /// Opens a chat of a machine in the person's own client.
+  late final PlanChats planChats = PlanChats(machines: machines, settings: settings, forwards: homeservers);
 
   /// The blocks' panels, absent in a window without blocks.
   late final BlockPanels? blockPanels;
@@ -604,7 +608,7 @@ class ShellWiring {
       ..signInsNeeded = signInsNeeded;
     _listen(attention, storeMissingForgeTokens);
     homeservers = HomeserverForwards(settings);
-    // One that cannot be raised is said under Needs you; the project's page says the address.
+    // One that cannot be raised is said under Needs you.
     attention.homeservers = homeservers;
   }
 
@@ -622,6 +626,7 @@ class ShellWiring {
     refresh.dispose();
     _leaving.dispose();
     hostRuns.dispose();
+    planChats.dispose();
     homeservers.dispose();
   }
 }

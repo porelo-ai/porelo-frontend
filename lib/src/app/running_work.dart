@@ -15,7 +15,7 @@ import 'start_terminals.dart' show StartTerminal;
 import 'tell_words.dart';
 import 'widening.dart';
 
-/// Shows whom [Task] may talk to, as the window does, where each peer is moderated and a person can write to one.
+/// Shows whom [Task] may talk to, as the window does, where each peer can be held.
 typedef ShowPeers = Future<void> Function({
   required FleetBackend backend,
   required Task task,
@@ -31,9 +31,9 @@ typedef ShowChange<T> = Future<void> Function(
 });
 
 /// What a person does with running work from the window, on the machine acted on: how it treats a blocked connection,
-/// its room, whom it talks to, a file handed in or taken back, a refresh from its source, words for its inbox, a name
-/// taken back or let in, and a waiting push looked at. Each runs its steps, in their order and under their rules, and
-/// shows and asks only through what it is given.
+/// its plan's chat, whom it talks to, a file handed in or taken back, a refresh from its source, words for its inbox, a
+/// name taken back or let in, and a waiting push looked at. Each runs its steps, in their order and under their rules,
+/// and shows and asks only through what it is given.
 class RunningWork {
   /// Constructor taking what the flows read and keep, and the window's ways to ask, to show and to say.
   RunningWork({
@@ -49,7 +49,7 @@ class RunningWork {
     required this.pickAFile,
     required this.askHowToEnforce,
     required this.whatEnforcementDid,
-    required this.showTheRoom,
+    required this.openTheChat,
     required this.showPeers,
     required this.askWhichFileToTakeBack,
     required this.askWordsForTheInbox,
@@ -95,8 +95,8 @@ class RunningWork {
   /// What came of the change of enforcement, in words for the task of that name.
   final String Function(ClearanceSet said, String task) whatEnforcementDid;
 
-  /// Shows the room of [ProjectOnScreen], where its messages are.
-  final void Function(ProjectOnScreen project) showTheRoom;
+  /// Opens the chat of [Task]'s plan on [Machine].
+  final void Function(Machine machine, Task task) openTheChat;
 
   /// Shows whom a task may talk to.
   final ShowPeers showPeers;
@@ -136,16 +136,13 @@ class RunningWork {
     fleet.say(whatEnforcementDid(said, task.name));
   }
 
-  /// The room of [task]'s own project on this machine.
+  /// Opens the chat of [task]'s plan, on the machine acted on.
   void room(Task task) {
-    final fleet = _fleet;
-    if (fleet == null) return notWatchedYet();
-    final project = fleet.projects.where((each) => each.name == task.project).firstOrNull;
-    if (project != null) showTheRoom(project);
+    if (_fleet == null) return notWatchedYet();
+    openTheChat(machines.current, task);
   }
 
-  /// Shows whom the work may talk to, on its own machine, where each peer is moderated and a
-  /// person can write to one.
+  /// Shows whom the work may talk to, on its own machine, where each peer can be held.
   void talk(Task task) {
     final fleet = _fleet;
     if (fleet == null) return notWatchedYet();

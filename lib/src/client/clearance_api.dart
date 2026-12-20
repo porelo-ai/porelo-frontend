@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'models.dart';
+import 'models/wire.dart';
 import 'porelo_session.dart';
 
 /// What a task may reach and say: its network clearance, and the prompts, held messages and talk that wait for a person.
@@ -154,37 +155,70 @@ class ClearanceApi {
     return peers is List ? peers.whereType<Map<String, dynamic>>().map(TalkPeer.from).toList() : const <TalkPeer>[];
   }
 
-  /// Sets [project]'s room up on this machine, taking a project it carries for this person first; null when the
-  /// project has no conversation.
-  Future<ProjectMessages?> setUpMessages(String project) async =>
-      ProjectMessages.of((await _session.call('SetUpMessages', <String, dynamic>{'project': project}))['messages']);
+  /// At most this many members are taken from one reading, and at most this many pages.
+  static const _roomMembersAtMost = 100000;
+  static const _roomPagesAtMost = 1000;
 
-  /// Lets [person] into [project]'s conversation with an account made for them, or gives it a new
-  /// password with [reset]. **Answered once**: the login is in this reply and nowhere else.
-  Future<MessagesJoined> joinMessages(String project, String person, {bool reset = false}) async => MessagesJoined.from(
+  /// The members in [reply]. Throws a [FormatException] for a list that is none or holds something else, which would
+  /// read as fewer people than there are.
+  static Iterable<Map<String, dynamic>> _membersIn(Map<String, dynamic> reply) {
+    final members = reply['members'];
+    if (members is! List || members.any((each) => each is! Map<String, dynamic>)) {
+      throw const FormatException('the members were not answered as a list of them');
+    }
+    return members.cast<Map<String, dynamic>>();
+  }
+
+  /// The room of [conversation] in [project] and everybody in it, every page of it read. Throws a [FormatException]
+  /// where the pages do not fit together, since the first of them alone would read as all.
+  Future<RoomMembers> roomMembers(String project, String conversation) async {
+    final reply = await _session.call('RoomMembers', <String, dynamic>{
+      'project': project,
+      'conversation': conversation,
+    });
+    final members = <RoomMember>[..._membersIn(reply).map(RoomMember.from)];
+    final RoomMembers whole = RoomMembers(room: wireString(reply, 'room'), members: members);
+    final paged = reply['paged'];
+    if (paged == null) return whole;
+    if (paged case {'reading': final String reading, 'members': final int counted, 'next': final int first}
+        when counted <= _roomMembersAtMost) {
+      int? next = first;
+      for (var pages = 0; next != null; pages++) {
+        if (pages >= _roomPagesAtMost || next != members.length || next >= counted) {
+          throw const FormatException("the pages of the room's members do not fit together");
+        }
+        final page = await _session.call('RoomMembersPage', <String, dynamic>{
+          'project': project,
+          'reading': reading,
+          'from': next,
+        });
+        members.addAll(_membersIn(page).map(RoomMember.from));
+        next = switch (page['next']) {
+          null => null,
+          final int after when after > next => after,
+          _ => throw const FormatException("a page of the room's members names no next one"),
+        };
+      }
+      if (members.length == counted) return whole;
+    }
+    throw const FormatException("the room's members were cut without saying how to read on");
+  }
+
+  /// Has [person] invited into [conversation] of [project], with the login they have on this machine.
+  Future<MessagesJoined> joinMessages(String project, String conversation, String person) async => MessagesJoined.from(
     await _session.call('JoinMessages', <String, dynamic>{
       'project': project,
+      'conversation': conversation,
       'person': person,
-      if (reset) 'reset': true,
     }),
   );
 
-  /// Removes [person] from [project]'s conversation and reports any account kept.
-  Future<MessageMemberRemoved> removeMessageMember(String project, String person) async => MessageMemberRemoved.from(
-    await _session.call('RemoveMessageMember', <String, dynamic>{'project': project, 'person': person}),
-  );
-
-  /// Who has joined [project]'s conversation.
-  Future<List<MessageMember>> messageMembers(String project) async {
-    final reply = await _session.call('MessageMembers', <String, dynamic>{'project': project});
-    final members = reply['members'];
-    return members is List
-        ? <MessageMember>[
-            for (final each in members)
-              if (each is Map<String, dynamic>) MessageMember.from(each),
-          ]
-        : const <MessageMember>[];
-  }
+  /// Who has joined [conversation] of [project]. It does not name somebody whom only a task's start invited.
+  Future<List<MessageMember>> messageMembers(String project, String conversation) async => <MessageMember>[
+    ..._membersIn(
+      await _session.call('MessageMembers', <String, dynamic>{'project': project, 'conversation': conversation}),
+    ).map(MessageMember.from),
+  ];
 
   /// Holds a peer, releases it, or changes its mode; what is left out stays as it is.
   Future<TalkPeer> moderate(String task, String project, String name, {bool? held, String? mode}) async {
@@ -204,18 +238,6 @@ class ClearanceApi {
       held: reply['held'] == true,
     );
   }
-
-  /// Writes a person's own message into [task]'s conversation with [peer]. Written, not sent.
-  Future<Said> say(String task, String peer, String text, {String kind = 'question', String? context}) async =>
-      Said.from(
-        await _session.call('Say', <String, dynamic>{
-          'task': task,
-          'peer': peer,
-          'kind': kind,
-          'text': text,
-          'context': ?context,
-        }),
-      );
 
   /// Puts a person's own words straight into [task]'s inbox, where its agent reads them. Never
   /// leaves the machine, so neither signed nor filtered. Answers the file written.

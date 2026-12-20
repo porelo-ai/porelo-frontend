@@ -77,6 +77,13 @@ abstract interface class BlockHost implements Listenable {
   /// window cannot connect at all.
   Future<BlockConnection> connect(String machine, BlockService service);
 
+  /// Opens [conversation] of [project] on [machine] in the person's own chat client, signed in to that machine. Ends
+  /// once the client was started at its room, the person left the question for their name, or they closed the window's
+  /// dialog that says why the chat was not opened; which of these it was is not said, and a block says nothing of it.
+  /// Throws a [BlockRefusal] only where nothing was tried: [BlockConversation.check] refuses the names, [machine] is
+  /// none of this window's, or no window is on screen.
+  Future<void> openConversation(String machine, String project, String conversation);
+
   /// Has the person certify keys for [purpose] in [project] of [machine], valid until [until] at the latest: the
   /// machine's stock makes them and they never leave it. [count] is the number of unused keys the plan's stock is to
   /// hold, never a number to add: the same count again makes nothing. [purpose] is passed on unread. Tells each step

@@ -28,6 +28,11 @@ class _Store implements SettingsStore {
 /// A frame that records each machine opened, with its section.
 class _Frame implements BlockFrame {
   final opened = <(String, MachineSection?)>[];
+  final chats = <(String, String, String)>[];
+
+  @override
+  Future<void> openConversation(Machine machine, String project, String conversation) async =>
+      chats.add((machine.name, project, conversation));
 
   @override
   void openMachine(Machine machine, {MachineSection? section}) => opened.add((machine.name, section));
@@ -82,6 +87,18 @@ void main() {
       throwsA(isA<BlockRefusal>().having((refusal) => refusal.name, 'name', 'NoSection')),
     );
     expect(frame.opened, hasLength(2), reason: 'a section refused opens nothing');
+  });
+
+  // Harm: a block opens a chat of a machine that went, or sends on a name no conversation can have.
+  test('a chat is opened on the machine named, and a machine not listed or a wrong name opens none', () async {
+    final frame = _Frame();
+    host.frame = frame;
+    final here = machines.current.name;
+    await host.openConversation(here, 'demo', 'plan-1');
+    await expectLater(host.openConversation('gone', 'demo', 'plan-1'), throwsA(isA<BlockRefusal>()));
+    await expectLater(host.openConversation(here, 'demo', '../x'), throwsA(isA<BlockRefusal>()));
+    await expectLater(host.openConversation(here, 'De mo', 'plan-1'), throwsA(isA<BlockRefusal>()));
+    expect(frame.chats, [(here, 'demo', 'plan-1')]);
   });
 
   test('a place of this block is told, one of another is none', () {

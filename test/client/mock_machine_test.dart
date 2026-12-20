@@ -34,13 +34,12 @@ void main() {
     });
   }
 
-  // Harm: an untyped mock dependency can hide a recovery that would target the wrong vault.
-  test('the locked vault situation serves the dependency of its waiting messages', () async {
+  // Harm: a stand-in whose waiting messages follow from nothing a machine answers hides a row nobody ever sees.
+  test('the locked vault situation holds a vault shut and work with a conversation', () async {
     await machineIn('vault-locked');
     final client = await connect();
-    final messages = (await client.projects()).firstWhere((project) => project.name == 'checkout').messages!;
-    expect(messages.waits, isNotEmpty);
-    expect(messages.waitsOn, 'vault');
+    expect((await client.credentials()).readable, isFalse);
+    expect((await client.tasks()).map((task) => task.conversation).nonNulls.single, startsWith('plan-'));
   });
 
   test('a stopped task is kept, and listed as one Start brings back', () async {

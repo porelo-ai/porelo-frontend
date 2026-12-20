@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../desk.dart';
 import '../fleet_model.dart';
 import '../host_runs.dart';
 import '../machines.dart';
@@ -45,15 +44,6 @@ List<Command> logCommands({
       ),
   ],
 ];
-
-/// Opens Element without sending any part of the once-shown login to its website.
-Command openElementCommand() => Command(
-  id: 'open-element',
-  label: 'Open Element',
-  group: 'Messages',
-  home: Home.messagesDialog,
-  run: () => unawaited(desk.open('https://app.element.io/')),
-);
 
 /// Ends this computer's connection to a machine that stays listed, or brings it back.
 Command connectionCommand({required Machine machine, required VoidCallback run}) => Command(

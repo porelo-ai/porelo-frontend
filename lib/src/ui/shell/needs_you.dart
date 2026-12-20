@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:porelo_frontend/client.dart';
 
 import '../../app/attention.dart';
 import '../../app/commands.dart';
@@ -26,11 +25,9 @@ class NeedsYouPage extends StatelessWidget {
     required this.opened,
     required this.unlockFor,
     required this.openVaultFor,
-    required this.whyNoRemoval,
     required this.tileActions,
     required this.onGiveToken,
     required this.onOpenHost,
-    required this.onRemoveProject,
     required this.onGoToWork,
     required this.onReadLog,
     required this.onReview,
@@ -64,9 +61,6 @@ class NeedsYouPage extends StatelessWidget {
   /// What opens the vault a machine's read of its pull requests found shut, or null.
   final VoidCallback? Function(Machine machine) openVaultFor;
 
-  /// Why a project cannot be removed, or null where it can.
-  final String? Function(Machine machine, String project) whyNoRemoval;
-
   /// The actions of a tile.
   final List<Command> Function(Tile tile) tileActions;
 
@@ -75,9 +69,6 @@ class NeedsYouPage extends StatelessWidget {
 
   /// Opens the run preparing a project's host.
   final void Function(String project) onOpenHost;
-
-  /// Asks what removing a project would take.
-  final void Function(Machine machine, Project project) onRemoveProject;
 
   /// Goes to where a tile's work lives.
   final void Function(Tile tile) onGoToWork;
@@ -125,8 +116,6 @@ class NeedsYouPage extends StatelessWidget {
           unlockFor: unlockFor,
           forgeTokens: forgeTokens,
           openVaultFor: openVaultFor,
-          onRemoveProject: onRemoveProject,
-          whyNoRemoval: whyNoRemoval,
           onDecide: (tile, prompt, {required allow}) =>
               tile.fleet.clearance.decide(tile.fleet.backend, prompt, allow: allow),
           onOpenOperation: (operation) => services.shell.openOperation(operation.id),

@@ -778,37 +778,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// null where no forge is kept. Read only when a start is refused for a host the machine never met.
   Future<List<String>> Function()? publishedHostKeys;
 
-  /// The other machines where work of the same project runs, as the window last heard; set by
-  /// whoever opens the start, which sees every machine.
-  List<String> runningElsewhere = const <String>[];
-
-  /// What starting here means for talking to the project's work elsewhere, or null where nothing:
-  /// work on two machines shares a conversation only through a central Matrix server.
-  /// The machine says whether the project names one: what its messages
-  /// `reaches` on loopback is the machine's own homeserver, which no other machine reaches, and an
-  /// offline project (`loopbackOnly`) stays there. A central one is not joined by a second machine
-  /// yet either, and is said so rather than promised.
-  String? get apartFromElsewhere {
-    final messages = project?.messages;
-    if (runningElsewhere.isEmpty || messages == null) return null;
-    final where = runningElsewhere.length == 1
-        ? runningElsewhere.single
-        : '${runningElsewhere.sublist(0, runningElsewhere.length - 1).join(', ')} and ${runningElsewhere.last}';
-    final name = project?.name ?? 'this project';
-    // The machine's own homeserver is reached on loopback; an offline project must stay there.
-    final ownHomeserver =
-        messages.loopbackOnly ||
-        messages.reaches.isEmpty ||
-        messages.reaches.every((each) => RegExp(r'^(https?://)?(127\.|localhost\b|\[::1\])').hasMatch(each));
-    if (ownHomeserver) {
-      return 'Work of $name runs on $where already. Work on different machines can talk to each other only '
-          "through a central Matrix server, and this project names none: each machine's own homeserver keeps "
-          'its conversation to that machine. Start this work on $where for the two to talk.';
-    }
-    return "Work of $name runs on $where already. The project's conversation is on a central Matrix server, "
-        'but a second machine cannot join it yet. Start this work on $where for the two to talk.';
-  }
-
   /// The fingerprints the forge publishes, once asked; empty where it was not or could not be.
   List<String> published = const <String>[];
 

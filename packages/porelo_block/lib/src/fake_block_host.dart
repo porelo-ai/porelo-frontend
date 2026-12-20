@@ -115,6 +115,20 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
     return connect(machine, service);
   }
 
+  /// Opens a conversation whose names passed [BlockConversation.check]; null where this window does not offer it.
+  Future<void> Function(String machine, String project, String conversation)? conversing;
+
+  /// The conversations asked for whose names passed the check, each by its machine and project.
+  final conversations = <(String machine, String project, String conversation)>[];
+
+  @override
+  Future<void> openConversation(String machine, String project, String conversation) async {
+    if (BlockConversation.check(project, conversation) case final wrong?) throw wrong;
+    final open = _offered(conversing, 'openConversation');
+    conversations.add((machine, project, conversation));
+    return open(machine, project, conversation);
+  }
+
   /// Answers a certify that passed [BlockCertifyOrder.check]; null where this window does not offer it.
   /// [FakeKeyStock.certify] answers as a machine's stock does.
   Stream<BlockCertifyEvent> Function(String machine, String project, String purpose, int count, DateTime until)?

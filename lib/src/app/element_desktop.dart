@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
+
 import 'desk.dart';
 
 /// Element, the Matrix client, as installed on this computer. Injectable, so a test stands in for it.
@@ -8,9 +10,10 @@ abstract interface class ElementDesktop {
   /// Whether Element's desktop app is installed here.
   Future<bool> installed();
 
-  /// Starts Element with [homeserver] set and its SSO sign-in first; with [profile], as an instance of its own
-  /// beside any Element already open. Throws a [FileSystemException] or [ProcessException] where it cannot.
-  Future<void> open({required String homeserver, String? profile});
+  /// Starts Element at [room], a room's alias, with [homeserver] set and its SSO sign-in first, as an instance of its
+  /// own for [machine] beside any Element already open. Throws a [FileSystemException] or [ProcessException] where it
+  /// cannot.
+  Future<void> open({required String homeserver, required String machine, required String room});
 }
 
 /// Writes [text] to the file at [path].
@@ -21,8 +24,7 @@ typedef WriteText = Future<void> Function(String path, String text);
 ///
 /// **The homeserver is set by a config file of its own**, named with `--config`, which Element reads over its
 /// bundled one: an `element://` address alone reaches only an Element already running, and a fresh profile
-/// would start at its welcome page with its default server. The address is given too, for an Element already
-/// open, and carries the homeserver as `hs_url`.
+/// would start at its welcome page with its default server.
 class InstalledElement implements ElementDesktop {
   /// Constructor taking where it looks, and for a test how a file is found, written and Element started.
   InstalledElement({
@@ -42,7 +44,7 @@ class InstalledElement implements ElementDesktop {
   /// Where PATH and the home folders are read from.
   final Map<String, String> environment;
 
-  /// Where the window keeps the config files it hands Element, one per host.
+  /// Where the window keeps the config files it hands Element, one per machine.
   final String configFolder;
 
   final bool Function(String path) _exists;
@@ -76,31 +78,36 @@ class InstalledElement implements ElementDesktop {
   Future<bool> installed() async => _program != null;
 
   @override
-  Future<void> open({required String homeserver, String? profile}) async {
+  Future<void> open({required String homeserver, required String machine, required String room}) async {
     final program = _program;
-    if (program == null) return;
-    final config = '$configFolder${_windows ? r'\' : '/'}${profile ?? 'default'}.json';
+    if (program == null) throw const FileSystemException('Element is not installed on this computer.');
+    final profile = elementProfile(machine);
+    final config = '$configFolder${_windows ? r'\' : '/'}$profile.json';
     await _write(config, elementConfig(homeserver));
-    await _start(program, <String>[
-      if (profile != null) ...<String>['--profile', profile],
-      '--config',
-      config,
-      elementLoginAddress(homeserver),
-    ]);
+    await _start(program, <String>['--profile', profile, '--config', config, elementRoomAddress(room)]);
   }
 }
 
-/// The config Element reads over its bundled one: [homeserver] as its server, and its SSO sign-in offered at once.
+/// The name of Element's own profile and config file for [machine]: never a path, whatever the machine is called, and
+/// another for every other name, also where a file system does not tell upper case from lower.
+String elementProfile(String machine) {
+  final readable = machine.toLowerCase().replaceAll(RegExp('[^a-z0-9]+'), '-');
+  final start = readable.substring(0, readable.length < 24 ? readable.length : 24);
+  return 'porelo-$start-${sha256.convert(utf8.encode(machine)).toString().substring(0, 32)}';
+}
+
+/// The config Element reads over its bundled one: [homeserver] as its server, and its SSO sign-in begun at once
+/// where nobody is signed in yet. `on_welcome_page` would not begin it: Element takes that only where it starts without
+/// an address, and here it starts at a room, to which the sign-in then leads back.
 String elementConfig(String homeserver) => const JsonEncoder.withIndent('  ').convert(<String, Object?>{
   'default_server_config': <String, Object?>{
     'm.homeserver': <String, Object?>{'base_url': homeserver},
   },
-  'sso_redirect_options': <String, Object?>{'on_welcome_page': true},
+  'sso_redirect_options': <String, Object?>{'immediate': true},
 });
 
-/// The address that opens Element's sign-in with [homeserver] named, for an Element already running.
-String elementLoginAddress(String homeserver) =>
-    'element://vector/webapp/?hs_url=${Uri.encodeQueryComponent(homeserver)}#/login';
+/// The address that opens [room], a room's alias, in Element: the whole alias is one part of its path.
+String elementRoomAddress(String room) => 'element://vector/webapp/#/room/${Uri.encodeComponent(room)}';
 
 /// This computer's Element, looked for where its installers put it.
 ElementDesktop elementDesktop = InstalledElement(

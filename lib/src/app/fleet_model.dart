@@ -714,6 +714,7 @@ class FleetModel extends ChangeNotifier {
       _known = await backend.projects();
       _projectsReadAt = DateTime.now();
       _followPullRequests();
+      await _readTheVault();
       _notify();
     } on VarlinkDisconnected {
       // The watch reports a lost connection; this one staying quiet keeps one event from being
@@ -732,6 +733,7 @@ class FleetModel extends ChangeNotifier {
       _projectsReadAt = DateTime.now();
       _followPullRequests();
       _adopt(await backend.tasks());
+      await _readTheVault();
       windowLog.debug(
         'Asked ${backend.label} for its projects and tasks: ${_known.length} projects, ${_tasks.length} tasks.',
         machine: machine,
@@ -741,6 +743,36 @@ class FleetModel extends ChangeNotifier {
       _lostContact(ex);
       return false;
     }
+  }
+
+  /// The path of this machine's vault while it does not read open and work here has a conversation, whose messages then
+  /// wait, empty where the machine names no path; null while none is known to wait for it.
+  String? get lockedVault => _hasAConversation ? _lockedVault : null;
+  String? _lockedVault;
+  int _vaultAsked = 0;
+
+  bool get _hasAConversation => _tasks.any((task) => task.conversation != null);
+
+  Future<void> _readTheVault() async {
+    if (_disposed) return;
+    final was = _lockedVault;
+    final asked = ++_vaultAsked;
+    if (!_hasAConversation) {
+      _lockedVault = null;
+    } else {
+      try {
+        final vault = await backend.credentials();
+        // An older answer never replaces a newer one: the vault may have been opened between them.
+        if (_disposed || asked != _vaultAsked) return;
+        _lockedVault = vault.readable ? null : vault.vault;
+      } on VarlinkDisconnected {
+        rethrow;
+      } on Exception catch (error) {
+        // Not known this time: what was known stays, and the next read asks again.
+        windowLog.warn('Whether the vault is open could not be read: $error', machine: machine);
+      }
+    }
+    if (was != _lockedVault) _notify();
   }
 
   void _follow() {

@@ -77,7 +77,7 @@ void main() {
       pickAFile: ({title}) async => null,
       askHowToEnforce: (_) async => null,
       whatEnforcementDid: (_, _) => '',
-      showTheRoom: (_) {},
+      openTheChat: (_, _) {},
       showPeers: ({required backend, required task, required mailboxes, required sameProject}) async {},
       askWhichFileToTakeBack: (_, _) async => null,
       askWordsForTheInbox: (_) async => null,

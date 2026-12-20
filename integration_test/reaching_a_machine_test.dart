@@ -61,11 +61,6 @@ import './step/the_machine_records_as_granted_by_the_account_the_machine_is_reac
 import './step/the_entry_and_its_standin_are_removed_again.dart';
 import './step/the_test_machine_has_an_entry_a_standin_service_grants_for_good_as_github_does.dart';
 import './step/the_machine_keeps_the_token_of_itself_and_removing_it_names_where_it_is_ended.dart';
-import './step/the_test_machine_has_a_project_with_a_conversation.dart';
-import './step/i_let_a_person_join_the_conversation_of_from_the_interface.dart';
-import './step/the_interface_says_this_machine_can_carry_the_messages_of_the_project.dart';
-import './step/the_login_shown_logs_in_to_the_homeserver_through_the_forward.dart';
-import './step/the_project_and_its_task_are_removed_again.dart';
 import './step/work_on_the_test_machine_was_started_without_a_grant_of.dart';
 import './step/i_grant_from_what_needs_a_person_in_the_interface.dart';
 import './step/what_needs_a_person_no_longer_asks_for.dart';
@@ -268,18 +263,6 @@ void main() {
       await theInterfaceSays(tester, 'a token that does not expire, which removing it here cannot revoke');
       await theMachineRecordsAsGrantedByTheAccountTheMachineIsReachedAs(tester, 'e2e-lasting');
       await theMachineKeepsTheTokenOfItselfAndRemovingItNamesWhereItIsEnded(tester, 'e2e-lasting');
-    });
-    testWidgets('''a person joins a project's conversation from the interface, and logs in through the forward''', (
-      tester,
-    ) async {
-      await bddSetUp(tester);
-      await theTestMachineIsBeingWatched(tester);
-      await theTestMachineHasAnOpenVault(tester);
-      await theTestMachineHasAProjectWithAConversation(tester, 'e2e-mx');
-      await iLetAPersonJoinTheConversationOfFromTheInterface(tester, 'e2e-mx');
-      await theInterfaceSaysThisMachineCanCarryTheMessagesOfTheProject(tester);
-      await theLoginShownLogsInToTheHomeserverThroughTheForward(tester);
-      await theProjectAndItsTaskAreRemovedAgain(tester, 'e2e-mx');
     });
     testWidgets('''work started without a grant it needs is in what needs a person, and granted from there''', (
       tester,
