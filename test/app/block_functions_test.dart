@@ -218,8 +218,8 @@ void main() {
     expect(frame.terminals, isEmpty);
   });
 
-  // Harm: on Windows a command meant for the WSL distribution runs on Windows itself, as the person there.
-  test('on Windows a command and a terminal on the WSL machine are not offered', () async {
+  // Harm: on Windows a command meant for a Linux machine runs on Windows itself, as the person there.
+  test('on Windows a command for a machine with no command line runs nowhere', () async {
     final before = desk;
     desk = WindowsDesk(const {});
     addTearDown(() => desk = before);
@@ -228,9 +228,9 @@ void main() {
       ranHere = true;
       return (code: 0, out: '', err: '');
     };
-    final notOffered = throwsA(isA<BlockRefusal>().having((refusal) => refusal.notOffered, 'notOffered', isTrue));
-    await expectLater(host.run(machines.current.name, const ['echo', 'marker']), notOffered);
-    await expectLater(host.terminal(machines.current.name, typedLine: 'echo marker'), notOffered);
+    final refused = throwsA(isA<BlockRefusal>().having((refusal) => refusal.name, 'name', 'NoCommandLine'));
+    await expectLater(host.run(machines.current.name, const ['echo', 'marker']), refused);
+    await expectLater(host.terminal(machines.current.name, typedLine: 'echo marker'), refused);
     expect(ranHere, isFalse);
     expect(frame.terminals, isEmpty);
   });

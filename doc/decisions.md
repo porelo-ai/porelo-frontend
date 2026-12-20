@@ -79,6 +79,7 @@ taken, `git log` answers.
 | [A sign-in is carried to a host sealed to the host's one-use key, and the window never holds its value](#a-sign-in-is-carried-to-a-host-sealed-to-the-hosts-one-use-key) |
 | [The window hosts building blocks and knows none by function](#the-window-hosts-building-blocks-and-knows-none-by-function) |
 | [A block reaches a machine's service through one more forward on the card's master](#a-block-reaches-a-machines-service-through-one-more-forward-on-the-cards-master) |
+| [A block reaches a service in WSL through a relay for each connection](#a-block-reaches-a-service-in-wsl-through-a-relay-for-each-connection) |
 
 ## The interface can do what a console can
 
@@ -1102,3 +1103,23 @@ closed or the machine's connection is let go.
 **What it costs:** every new connection asks the machine once over ssh, about the time of one round trip, and a service
 a block uses is reached only while the machine's connection is up; a restarted service is reached again without a new
 forward.
+
+## A block reaches a service in WSL through a relay for each connection
+
+On Windows a block's connection to a service in the WSL distribution that is this computer starts
+`wsl.exe -d <distribution> --exec porelo daemon connect --socket <path>` for each socket it opens, the way the window
+reaches the daemon itself. The relay checks nothing of the socket it is given, so the window proves it first with `stat`
+there: the runtime directory, the folders and the socket the account's own, no link among them. A distribution started again
+may run programs as another account; the proof is made anew for that one.
+
+**Not one relay carrying every connection:** that needs a protocol of its own at both ends, and a planner's change
+stream would hold up what is asked beside it. **Not the service on a port at localhost,** for the reason the daemon is
+not.
+
+**The proof is made once for a connection, not before each relay:** only the account itself and root can change what
+lies in a runtime directory proven the account's alone, and a `stat` there costs as much as the relay.
+
+**What it costs:** about a quarter of a second for each relay, the start of `wsl.exe` and of `porelo`, and before it one
+call of `wsl.exe` that asks whether the distribution runs. Between asking
+whether the distribution runs and starting the relay it can be stopped, and is then started again; `wsl.exe` has no call
+that refuses to.

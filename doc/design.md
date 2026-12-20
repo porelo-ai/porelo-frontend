@@ -764,13 +764,19 @@ interfaces, plain types and stand-ins;
   refused (`NoLogin`) and nothing is run. `terminal` opens the window's own terminal running the ssh of that machine's
   console, the typed line typed and not sent. A machine with no command line here, reached through a socket somebody
   else forwards, refuses both as `NoCommandLine` in words saying so (the window offers them; that machine has none),
-  never as not offered, and never runs on this computer. On Windows the WSL machine is not offered yet, since a program
-  started there would run on Windows. `connect` is served on this computer, over the service's socket in the account's
+  never as not offered, and never runs on this computer. On Windows both run in the WSL distribution that is this computer,
+  by `wsl.exe -d <distribution> --exec env XDG_RUNTIME_DIR=/run/user/<uid> <program> <arguments>` with the uid its `id`
+  reports, the terminal as the account's login shell; one that does not run is unreachable and not started. `connect` is served on this computer, over the service's socket in the account's
   runtime directory (`lib/src/app/block_socket.dart`): before each open the window checks that the socket is the
   account's own with mode 0600, that its folder is the account's own with mode 0700 and that no part of the path from
   the runtime directory down is a symbolic link; a failed check is not proven, in words naming the path and what failed.
   No file is absent, a socket nobody listens on is refused, and each open makes a new socket until the connection is
-  closed or the window host is disposed, after which an open is unreachable. On a machine of a host card, on Linux,
+  closed or the window host is disposed, after which an open is unreachable. On Windows `connect` reaches the service in
+  that distribution (`lib/src/app/wsl_service.dart`): `stat` there proves the runtime directory, each folder below it
+  and the socket the account's own, none a symbolic link, the socket with mode 0600 and its folder with 0700; then each
+  open starts a relay of its own, `porelo daemon connect --socket <path>`, whose standard input and output are the
+  socket. The proof holds for the connection and is made again after a relay that brought nothing; whether the
+  distribution runs is asked before each relay. A relay ends with its socket, and every one with the window. On a machine of a host card, on Linux,
   `connect` adds one forward to the card's ssh master (`lib/src/app/service_forward.dart`) from a socket in the
   account's runtime directory here to the service's socket under `/run/user/<uid>` of the account the window logs in as
   there; it first asks the machine, through its `sh`, whether that socket is there (`test -S`) and, where it has

@@ -80,6 +80,20 @@ class Wsl {
     return null;
   }
 
+  /// Whether the distribution [name] runs now, asked in one call.
+  Future<bool> runs(String name) async => (await _names(<String>['-l', '--running', '-q'])).contains(name);
+
+  /// What [command] printed in the distribution [name], and its exit code; -1 where `wsl.exe` did not start. For a
+  /// distribution that runs alone: any other is started by it.
+  Future<({int code, String printed})> inside(String name, List<String> command) async {
+    try {
+      final answer = await _run(runIn(name, command).sublist(1));
+      return (code: answer.code, printed: decodeWsl(answer.printed));
+    } on ProcessException catch (failed) {
+      return (code: -1, printed: failed.message);
+    }
+  }
+
   /// Why the distribution [name] is not to be called into now, or null when it runs as WSL2.
   ///
   /// **Asked before every call into it**, because `wsl.exe -d` starts a distribution that is stopped,
@@ -104,7 +118,14 @@ class Wsl {
   /// input and output joined to the daemon's socket. **Started as a process of its own, never
   /// through a shell**: Windows PowerShell re-encodes text in its pipes, and Varlink's framing ends
   /// each message with a zero byte that must arrive as it was sent.
-  static List<String> relayTo(String name) => runIn(name, const <String>['porelo', 'daemon', 'connect']);
+  ///
+  /// With [socket] it is joined to that socket of another service in the distribution.
+  static List<String> relayTo(String name, {String? socket}) => runIn(name, <String>[
+    'porelo',
+    'daemon',
+    'connect',
+    if (socket != null) ...<String>['--socket', socket],
+  ]);
 
   /// What runs [command] in the distribution [name]. **`--exec`, not `--`**: after `--`, `wsl.exe`
   /// hands the words to the distribution's shell, which splits them again, so a task's name with a

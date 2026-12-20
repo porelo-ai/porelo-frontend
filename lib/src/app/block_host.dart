@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show systemEncoding;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -25,6 +26,7 @@ import 'settings.dart';
 import 'ssh_console.dart';
 import 'shell_model.dart';
 import 'window_log.dart';
+import 'wsl_service.dart';
 
 /// What only the frame on screen can do for a block: it draws, asks the person and opens pages.
 abstract interface class BlockFrame {
@@ -94,6 +96,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     required this._shell,
     required Settings settings,
     @visibleForTesting LocalServiceWay? serviceWay,
+    @visibleForTesting this._wslWay = WslServiceWay.new,
   }) : _settings = settings,
        _way = serviceWay ?? LocalServiceWay(Backend.runtimeDirectory),
        store = _WindowBlockStore(id, settings) {
@@ -111,6 +114,13 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   final Settings _settings;
   final LocalServiceWay _way;
   final _connections = <LocalConnection>{};
+  final WslServiceWay Function(String distribution) _wslWay;
+  final _wslConnections = <WslConnection>{};
+  WslServiceWay? _wsl;
+
+  // The way into [machine]'s distribution, kept while it stays the one this computer is.
+  WslServiceWay _into(Machine machine) =>
+      _wsl?.distribution == machine.distribution ? _wsl! : _wsl = _wslWay(machine.distribution);
 
   /// The frame on screen, or null while there is none.
   BlockFrame? frame;
@@ -269,14 +279,20 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
 
   /// Runs [argv] on [machine]: here where it is this computer, and on a machine this window
   /// reaches over ssh as the person's account there, with `XDG_RUNTIME_DIR` set to `/run/user/<uid>` of the uid that
-  /// login has. A machine reached through a socket somebody else forwards has no command line here and is refused; on
-  /// Windows the WSL machine is not offered yet, since a program started here would not run in it.
+  /// login has; on Windows in the WSL distribution that is this computer, with that set too, and only while it runs. A
+  /// machine reached through a socket somebody else forwards has no command line here and is refused.
   @override
   Future<BlockRun> run(String machine, List<String> argv) async {
     final named = _machine(machine);
     if (_isThisComputer(named)) return _runHereOf(argv);
-    _commandLineOn(named, 'running a command');
     if (argv.isEmpty) throw const BlockRefusal('NoProgram', 'No program was named, so none was run.');
+    if (_isTheDistribution(named)) {
+      final line = await _into(named).commandFor(argv);
+      // Its own words come as UTF-16 unless asked otherwise.
+      final ran = await runProgram(line.first, line.sublist(1), environment: const {'WSL_UTF8': '1'});
+      return BlockRun(ran.code, ran.out, ran.err);
+    }
+    _commandLineOn(named);
     final uid = await _machines.tunnels.loginUidOn(named);
     if (uid == null) {
       throw BlockRefusal(
@@ -293,24 +309,28 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   /// Opens a terminal on [machine]: this computer's own where it is this computer, and on a
   /// machine this window reaches over ssh the window's terminal running the ssh of that machine's console, with
   /// [typedLine] typed and not sent. A machine reached through a socket somebody else forwards has no command line
-  /// here and is refused; on Windows the WSL machine is not offered yet.
+  /// here and is refused; on Windows this computer's is one in its WSL distribution, and only while that runs.
   @override
   Future<void> terminal(String machine, {String? typedLine, String? title, String? explanation}) async {
     final named = _machine(machine);
     if (_isThisComputer(named)) {
       return _frame('open a terminal').terminalHere(typedLine, title: title, explanation: explanation);
     }
-    final command = _commandLineOn(named, 'opening a terminal');
+    final command = _isTheDistribution(named)
+        // The account's own login shell, as a console over ssh starts it.
+        ? await _into(named).commandFor(const ['sh', '-c', r'cd; exec ${SHELL:-sh} -l'])
+        : _commandLineOn(named);
     return _frame('open a terminal').terminalOn(named, command, typedLine, title: title, explanation: explanation);
   }
 
   // Whether [machine] is this computer itself, on Linux: on Windows the window's own machine is a WSL distribution.
   bool _isThisComputer(Machine machine) => !desk.isWindows && machine.isThisComputer;
 
-  /// [machine]'s console line, or a refusal saying it has no command line here or why ssh does not reach it; on
-  /// Windows the WSL machine, which ssh does not reach either, is not offered for [what].
-  List<String> _commandLineOn(Machine machine, String what) {
-    if (desk.isWindows && (isHere(machine) || machine.isThisComputer)) _notOffered('$what on ${machine.name}');
+  // Whether [machine] is the WSL distribution that is this computer, on Windows.
+  bool _isTheDistribution(Machine machine) => desk.isWindows && isHere(machine);
+
+  /// [machine]'s console line, or a refusal saying it has no command line here or why ssh does not reach it.
+  List<String> _commandLineOn(Machine machine) {
     if (!sshConsoleOffered(machine)) {
       throw BlockRefusal(
         'NoCommandLine',
@@ -331,7 +351,15 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     String? inDirectory,
     Map<String, String> environment = const <String, String>{},
     String? input,
-  }) => here.runHere(program, arguments, inDirectory: inDirectory, environment: environment, input: input);
+  }) => here.runHere(
+    program,
+    arguments,
+    inDirectory: inDirectory,
+    environment: environment,
+    input: input,
+    // What runs in the distribution speaks UTF-8, whatever Windows does.
+    encoding: program == 'wsl.exe' ? const Utf8Codec(allowMalformed: true) : systemEncoding,
+  );
 
   @override
   ValueListenable<String?> get chosenProject => _chosenProject;
@@ -378,15 +406,24 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   @override
   Future<BlockAgents> agents(String machine) async => _frame('list agents').agents(_machine(machine));
 
-  /// Connects to a service of this computer over its socket in the account's runtime directory, which each open proves
-  /// the account's own; and to one on a machine of a host card on Linux through one more forward on the card's master,
-  /// to the service's socket in the runtime directory of the account this window logs in as there, which ends once the
-  /// machine's connection is let go. Not offered elsewhere yet. A service that cannot be is refused as such first, and
+  /// Connects to a service of this computer over its socket in the account's runtime directory, proven the account's
+  /// own, on Windows over a relay into the WSL distribution that is this computer; and to one on a machine of a host
+  /// card on Linux through one more forward on the card's master, to the service's socket in the runtime directory of
+  /// the account this window logs in as there, which ends once the machine's connection is let go. Not offered elsewhere yet. A service that cannot be is refused as such first, and
   /// one of this computer that is not there as absent; any other fault of its way is told by the open it meets.
   @override
   Future<BlockConnection> connect(String machine, BlockService service) async {
     if (BlockService.check(service) case final wrong?) throw wrong;
     final named = _machine(machine);
+    if (_isTheDistribution(named)) {
+      final connection = _into(named).connection(machine, service);
+      // Kept past its end: closing the way leaves its relays, which end with the window.
+      _wslConnections
+        ..removeWhere((each) => each.isOver)
+        ..add(connection);
+      await connection.refuseAbsent();
+      return connection;
+    }
     if (isHere(named)) {
       final connection = _way.connection(machine, service);
       _connections.add(connection);
@@ -833,6 +870,9 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     _level.dispose();
     for (final each in _connections.toList()) {
       each.close();
+    }
+    for (final each in _wslConnections) {
+      each.end();
     }
     super.dispose();
   }

@@ -177,6 +177,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - On Windows the window warns that no WSL distribution was found only where there is none, and once. It warned at every start, before it had asked `wsl.exe`.
+- On Windows, *Board* and *Plans* reach the porelo-planner in the WSL distribution that is this computer, and a block's command or terminal there runs in that distribution. They looked for the planner on Windows itself and said that it does not answer. A distribution that does not run is not started.
 - *Start it again* can be pressed for an unattended run that has ended while its container is still up, where the window said it is already running.
 - A subtree's address confirmed in the first step of a start is not asked for again by the first start in *Default*, whether the checkout's repository is new there or was added earlier and never started. A checkout the machine refuses, as it is gone or now another repository's, is said and holds the step.
 - A start that is not sent, as its machine is no longer watched, keeps neither the job asked for with *Keep it to start again* nor the repository put into Default for it. A job that could not be saved on this computer is said, where it was lost without a word once the window closed.
