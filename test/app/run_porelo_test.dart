@@ -26,6 +26,9 @@ void main() {
     encodings.clear();
   });
 
+  // What the distribution is when it runs; a stopped one is named by its own test.
+  Future<String?> runs(String name) async => null;
+
   Future<Ran> fake(
     String program,
     List<String> arguments, {
@@ -47,7 +50,7 @@ void main() {
 
   test('on Windows Porelo runs in the distribution that is this computer, with its input, read as UTF-8', () async {
     windows();
-    final run = poreloRunner(run: fake, distribution: () => 'Ubuntu');
+    final run = poreloRunner(run: fake, distribution: () => 'Ubuntu', whyNotNow: runs);
     await run('porelo', const ['org', 'show', '--json'], input: 'token');
 
     expect(ran, ['wsl.exe -d Ubuntu --exec porelo org show --json']);
@@ -57,7 +60,7 @@ void main() {
 
   test('a Windows path goes as the distribution names it, and one it cannot name runs nothing', () async {
     windows();
-    final run = poreloRunner(run: fake, distribution: () => 'Ubuntu');
+    final run = poreloRunner(run: fake, distribution: () => 'Ubuntu', whyNotNow: runs);
     await run('porelo', const ['identity', 'rotate', '--keepassxc', r'C:\Users\p\keys.kdbx']);
     expect(ran, [
       r'wsl.exe -d Ubuntu --exec wslpath -a C:\Users\p\keys.kdbx',
@@ -76,14 +79,14 @@ void main() {
     windows();
     Machine.thisComputersDistribution = 'Debian';
     addTearDown(() => Machine.thisComputersDistribution = null);
-    await poreloRunner(run: fake)('porelo', const ['org', 'create', 'g:/owner/repository.git']);
+    await poreloRunner(run: fake, whyNotNow: runs)('porelo', const ['org', 'create', 'g:/owner/repository.git']);
     expect(ran, ['wsl.exe -d Debian --exec porelo org create g:/owner/repository.git']);
   });
 
   test('a refusal before the start is an answer: the organization keeps no change waiting for one', () async {
     windows();
     final source = PoreloOrganizationSource(
-      run: poreloRunner(run: fake, distribution: () => null),
+      run: poreloRunner(run: fake, distribution: () => null, whyNotNow: runs),
     );
     await expectLater(
       source.read(),
@@ -91,9 +94,29 @@ void main() {
     );
   });
 
+  test('in a distribution that is stopped nothing runs, which would start it, and the refusal says so', () async {
+    windows();
+    Future<String?> stopped(String name) async => '$name is stopped.';
+    final run = poreloRunner(run: fake, distribution: () => 'Ubuntu', whyNotNow: stopped);
+    final refused = throwsA(isA<WorkspaceRefused>().having((each) => each.words, 'words', 'Ubuntu is stopped.'));
+    await expectLater(run('porelo', const ['identity', 'show', '--json']), refused);
+    // A Windows path is named by a command in the distribution too.
+    await expectLater(run('porelo', const ['identity', 'rotate', '--keepassxc', r'C:\Users\p\keys.kdbx']), refused);
+    await expectLater(
+      poreloCommandHere(
+        const ['porelo', 'identity', 'create'],
+        run: fake,
+        distribution: () => 'Ubuntu',
+        whyNotNow: stopped,
+      ),
+      refused,
+    );
+    expect(ran, isEmpty);
+  });
+
   test('on Windows with no distribution nothing runs, and the refusal says where to add one', () async {
     windows();
-    final run = poreloRunner(run: fake, distribution: () => null);
+    final run = poreloRunner(run: fake, distribution: () => null, whyNotNow: runs);
     await expectLater(
       run('porelo', const ['org', 'show', '--json']),
       throwsA(isA<WorkspaceRefused>().having((refused) => refused.words, 'words', contains('Add a machine'))),
@@ -102,7 +125,7 @@ void main() {
   });
 
   test('on Linux Porelo runs here as it is', () async {
-    final run = poreloRunner(run: fake, distribution: () => 'Ubuntu');
+    final run = poreloRunner(run: fake, distribution: () => 'Ubuntu', whyNotNow: runs);
     await run('porelo', const ['org', 'show', r'C:\not-a-path-here']);
     expect(ran, [r'porelo org show C:\not-a-path-here']);
   });
