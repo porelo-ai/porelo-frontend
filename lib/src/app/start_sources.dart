@@ -7,6 +7,7 @@ import 'fleet_backend.dart';
 import 'quiet_after_dispose.dart';
 import 'shown_address.dart';
 import 'shown_text.dart';
+import 'start_refusals.dart';
 
 /// The first rows of a list: them, the name of the whole reading, how to read on, and whether a source of theirs did
 /// not answer, so that they are never all.
@@ -139,10 +140,7 @@ class SearchedRows<A, T> extends ChangeNotifier with QuietAfterDispose {
       why = 'this machine runs a Porelo that does not serve this list yet';
       problem = 'This machine runs a Porelo that does not serve this list yet. Update Porelo there.';
     } on Object catch (error) {
-      final said = saidShown(switch (error) {
-        VarlinkException(:final parameters) when parameters['message'] is String => parameters['message'] as String,
-        _ => '$error',
-      });
+      final said = saidShown(_refusedWords(error));
       problem = 'The list could not be read: $said';
       why = said.replaceFirst(RegExp(r'\.$'), '');
     } finally {
@@ -150,6 +148,26 @@ class SearchedRows<A, T> extends ChangeNotifier with QuietAfterDispose {
       notifyListeners();
     }
   }
+}
+
+/// Why a list was refused: the machine's own words, never the name of its error or of a field. A start's sentence for
+/// the same refusal says that nothing was started, which is not what was asked for here.
+String _refusedWords(Object error) {
+  String given(VarlinkException refused, String key) => switch (refused.parameters[key]) {
+    final String words => words.trim(),
+    _ => '',
+  };
+  return switch (startRefusalSaid(error)) {
+    // The cause of an unreadable one says no more than that it could not be read.
+    UpstreamUnreadable(cause: 'UNREADABLE', :final detail) when detail.trim().isNotEmpty => detail.trim(),
+    UpstreamUnreadable(:final why, :final detail) => '$why ${detail.trim()}'.trim(),
+    final VarlinkException refused =>
+      [
+            for (final key in const ['message', 'detail', 'reason']) given(refused, key),
+          ].where((words) => words.isNotEmpty).firstOrNull ??
+          'the machine did not say why',
+    final other => '$other',
+  };
 }
 
 /// What a start of several repositories is chosen from on one machine: what the person's forges serve, and each

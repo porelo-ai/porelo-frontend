@@ -178,6 +178,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - On Windows, *Start the planner service* starts it in the WSL distribution, where it failed with "Could not enable linger".
+- A repository whose branches the machine cannot read says why in words in the start's *Repositories* step. It showed the name of the machine's error and its fields.
+- The name suggested for a new checkout is numbered on where the machine says that it is taken, by a repository of the project or by an earlier checkout in that folder: `porelo` and `porelo-host` give `porelo-host-2`. It stood there refused, and *Next: the task* stayed closed until another was typed. A name you typed is never changed.
 - On Windows the window warns that no WSL distribution was found only where there is none, and once. It warned at every start, before it had asked `wsl.exe`.
 - On Windows, *Board* and *Plans* reach the porelo-planner in the WSL distribution that is this computer, and a block's command or terminal there runs in that distribution. They looked for the planner on Windows itself and said that it does not answer. A distribution that does not run is not started.
 - *Start it again* can be pressed for an unattended run that has ended while its container is still up, where the window said it is already running.

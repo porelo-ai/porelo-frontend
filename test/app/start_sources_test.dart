@@ -100,6 +100,49 @@ void main() {
     expect(howManyShown(sources.reached, one: 'one', many: 'many'), '4 many from the forges that answered');
   });
 
+  // Harm: a refusal shows the machine's error name and its fields instead of why, for any repository it cannot read.
+  for (final (what, error, says) in const [
+    (
+      'a file address',
+      VarlinkException('org.fuin.porelo.Tasks1.UpstreamUnreadable', {
+        'cause': 'UNREADABLE',
+        'detail': 'the project gives this repository no https or ssh address its branches can be read from',
+        'fix': '',
+      }),
+      'the project gives this repository no https or ssh address its branches can be read from',
+    ),
+    (
+      'an https address whose forge does not answer',
+      VarlinkException('org.fuin.porelo.Tasks1.UpstreamUnreadable', {
+        'cause': 'UNREACHABLE',
+        'detail': 'asked forge.example.org',
+        'fix': '',
+      }),
+      'Nothing answered from the repository’s server within ten seconds. asked forge.example.org',
+    ),
+    (
+      'a host never met',
+      VarlinkException('org.fuin.porelo.Tasks1.UnknownHostKey', {
+        'host': 'forge.example.org',
+        'hostKeys': <Object?>[],
+        'detail': 'this machine has never met forge.example.org',
+      }),
+      'this machine has never met forge.example.org',
+    ),
+    (
+      'a refusal that gives no words',
+      VarlinkException('org.varlink.service.InvalidParameter', {'parameter': 'address'}),
+      'the machine did not say why',
+    ),
+  ]) {
+    test('a list refused for $what says why, never the name of the error or of its fields', () async {
+      forges.failing['ForgeRepositories'] = error;
+      await sources.reached.read();
+      expect(sources.reached.why, says);
+      expect(sources.reached.problem, 'The list could not be read: $says');
+    });
+  }
+
   test('a page the machine no longer keeps has the list read anew', () async {
     forges.rows = 2;
     await sources.reached.read();

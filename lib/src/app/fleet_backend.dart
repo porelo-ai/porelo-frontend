@@ -2041,17 +2041,19 @@ class UpstreamUnreadable implements Exception {
   /// The command that helps, or empty.
   final String fix;
 
+  /// The cause in words.
+  String get why => switch (cause) {
+    'KEY_REFUSED' => 'The repository’s server refused what this machine offered for it.',
+    'NOT_FOUND' => 'The server has no such repository, or none this credential may read.',
+    'UNREACHABLE' => 'Nothing answered from the repository’s server within ten seconds.',
+    'UNKNOWN_HOST_KEY' =>
+      'The repository’s server offers another key than the one this machine remembers. That is what '
+          'somebody in between looks like: find out why before going on.',
+    _ => 'The repository could not be read.',
+  };
+
   @override
   String toString() {
-    final why = switch (cause) {
-      'KEY_REFUSED' => 'The repository’s server refused what this machine offered for it.',
-      'NOT_FOUND' => 'The server has no such repository, or none this credential may read.',
-      'UNREACHABLE' => 'Nothing answered from the repository’s server within ten seconds.',
-      'UNKNOWN_HOST_KEY' =>
-        'The repository’s server offers another key than the one this machine remembers. That is what '
-            'somebody in between looks like: find out why before going on.',
-      _ => 'The repository could not be read.',
-    };
     final tried = detail.trim().isEmpty ? '' : ' ${detail.trim()}${detail.trim().endsWith('.') ? '' : '.'}';
     final then = fix.trim().isEmpty ? '' : " Run '${fix.trim()}', then start again.";
     return '$why Nothing was started.$tried$then';

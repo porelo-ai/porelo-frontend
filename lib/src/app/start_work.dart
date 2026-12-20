@@ -33,8 +33,9 @@ enum StartWay {
 }
 
 /// The name suggested for the checkout of [sources]: their directories joined, from four on the first two and how many
-/// more there are. The word all of them begin with, up to a hyphen, stands once at the front.
-String suggestedCheckoutName(List<ChosenSource> sources) {
+/// more there are. The word all of them begin with, up to a hyphen, stands once at the front. A name in [taken] is
+/// numbered on.
+String suggestedCheckoutName(List<ChosenSource> sources, [Set<String> taken = const <String>{}]) {
   final all = <String>[for (final each in sources) each.takes.toLowerCase()];
   final words = <String>{for (final each in all) each.split('-').first};
   final shared = all.length > 1 && words.length == 1 ? words.single : null;
@@ -44,7 +45,7 @@ String suggestedCheckoutName(List<ChosenSource> sources) {
       if (shared == null) each else if (each.length > shared.length) each.substring(shared.length + 1),
     if (all.length >= 4) ...<String>['plus', '${all.length - 2}'],
   ];
-  return named.isEmpty ? '' : suggestedTaskName(named.join('-'), const <String>{});
+  return named.isEmpty ? '' : suggestedTaskName(named.join('-'), taken);
 }
 
 /// Starting work: which project, which agent, which way of being involved, and what to ask for.
@@ -75,6 +76,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   @override
   void dispose() {
     _typing?.cancel();
+    // An answer still out is about nothing any more, and must not ask on.
+    _asked++;
     signIn
       ..removeListener(notifyListeners)
       ..dispose();
@@ -123,6 +126,12 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   String checkoutName = '';
 
   bool _checkoutNamed = false;
+
+  /// The suggested names the machine refused in [checkoutFolder] as taken: only it knows what stands there.
+  final Set<String> _checkoutsTaken = <String>{};
+
+  /// How many suggested names are tried: each one has the machine ask every repository's forge again.
+  static const int _mostNamesTried = 10;
 
   /// Why the machine cannot start work the way chosen, in words; null where it can.
   String? wayProblem;
@@ -225,6 +234,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     checkoutFolder = null;
     checkoutName = '';
     _checkoutNamed = false;
+    _checkoutsTaken.clear();
     wayProblem = null;
     _refusal = null;
   }
@@ -358,6 +368,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     if (!inANewCheckout) return;
     givenByThePerson = true;
     checkoutFolder = folder;
+    _checkoutsTaken.clear();
     _theRepositoriesChanged();
     _askAboutTheSources();
   }
@@ -377,10 +388,21 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       model = '';
       _modelFor = '';
     }
-    if (!_checkoutNamed) checkoutName = suggestedCheckoutName(sources);
+    if (!_checkoutNamed) checkoutName = suggestedCheckoutName(sources, _checkoutsTaken);
     _readTheNamesTaken();
     _suggestAName();
     notifyListeners();
+  }
+
+  /// Whether [answer] refuses a name only suggested here as taken: the next number is then asked about in its place. A
+  /// name the person typed is never changed.
+  bool _numbersTheNameOn(Readiness answer) {
+    if (!inANewCheckout || _checkoutNamed || _checkoutsTaken.length >= _mostNamesTried) return false;
+    if (answer.outcome != StartOutcome.checkoutRefused || answer.checkoutReason != 'NAME_TAKEN') return false;
+    _checkoutsTaken.add(checkoutName);
+    _theRepositoriesChanged();
+    _askAboutTheSources();
+    return true;
   }
 
   void _askAboutTheSources({bool typed = false}) {
@@ -1504,6 +1526,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
         return await _askWhetherItCanStart(backend);
       }
       _askedAgain = false;
+      if (_numbersTheNameOn(answer)) return _Asked.superseded;
       if (answer.outcome.name == 'UNKNOWN_HOST_KEY' && published.isEmpty && publishedHostKeys != null) {
         try {
           published = await publishedHostKeys!();

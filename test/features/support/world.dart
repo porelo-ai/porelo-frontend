@@ -1798,6 +1798,9 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
   /// Why a new checkout is refused where it was asked for, as the wire's word; null while it is not.
   String? checkoutRefusedAs;
 
+  /// The names the machine refuses for a new checkout as taken, by the folder asked for; '' for its own place.
+  final Map<String, Set<String>> checkoutsTaken = <String, Set<String>>{};
+
   /// What the machine says of that refusal beside its word.
   String checkoutRefusedWhy = '';
 
@@ -1846,7 +1849,8 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
           detail: 'said of ${source.takes}',
         ),
     ];
-    final refusedAs = checkoutRefusedAs;
+    final taken = checkoutsTaken[newCheckout!.folder ?? '']?.contains(newCheckout.name) ?? false;
+    final refusedAs = taken ? 'NAME_TAKEN' : checkoutRefusedAs;
     final ready = refusedAs == null && checks.every((each) => each.ready);
     return Readiness(
       ready: ready,

@@ -226,6 +226,67 @@ void main() {
     expect(starting.ready, isTrue);
   });
 
+  // Harm: the start is closed by a name nobody but the window chose.
+  test('a suggested name a repository of the project has is numbered on, and the start is open', () async {
+    machine.checkoutsTaken[''] = {'probe-tools'};
+    await choose(StartWay.theProjects, const [ChosenSource('probe-tools'), ChosenSource('probe')]);
+    expect(starting.checkoutName, 'probe-tools-2');
+    expect(starting.repositoryProblem, isNull);
+    expect(starting.ready, isTrue);
+  });
+
+  test('a second and a third start of the same repositories in one folder are numbered on', () async {
+    machine.checkoutsTaken['/home/me/work'] = {'utils-shop', 'utils-shop-2'};
+    await choose(StartWay.myForges, const [_utils, _shop]);
+    expect(starting.checkoutName, 'utils-shop');
+    starting.makeItIn('/home/me/work');
+    await pumpEventQueue();
+    expect(starting.checkoutName, 'utils-shop-3');
+    expect(starting.ready, isTrue);
+    starting.makeItIn(null);
+    await pumpEventQueue();
+    expect(starting.checkoutName, 'utils-shop', reason: 'it is taken in the other folder alone');
+  });
+
+  // Harm: work goes into a checkout of another name than the person gave it.
+  test('a taken name the person typed is never changed, and the refusal stands', () async {
+    machine.checkoutsTaken[''] = {'mine'};
+    await choose(StartWay.myForges, const [_utils, _shop]);
+    starting.callTheCheckout('mine');
+    await pumpEventQueue();
+    expect(starting.checkoutName, 'mine');
+    expect(starting.repositoryProblem, contains('already holds something of that name'));
+    expect(starting.ready, isFalse);
+  });
+
+  // Harm: the machine is asked without end, and every repository's forge with it.
+  test('a machine that takes no name is not asked without end, and its refusal is said', () async {
+    machine.checkoutRefusedAs = 'NAME_TAKEN';
+    await choose(StartWay.myForges, const [_utils]);
+    expect(machine.askedAboutSources.length, lessThan(20));
+    expect(starting.repositoryProblem, contains('already holds something of that name'));
+    expect(starting.ready, isFalse);
+  });
+
+  // Harm: a start the person closed goes on asking the machine, and every repository's forge with it.
+  test('a taken name answered after the start was closed asks nothing more', () async {
+    machine.checkoutsTaken[''] = {'utils'};
+    final closed = StartWork();
+    await closed.open(machine, machine.theProjectsItHas.first);
+    closed.chooseMode(Mode.agent);
+    await closed.chooseWay(StartWay.myForges);
+    final held = machine.heldReadiness = Completer<void>();
+    closed.putIn(_utils);
+    await pumpEventQueue();
+    final asked = machine.askedAboutSources.length;
+    expect(machine.askedAboutSources.last?.checkout.name, 'utils');
+    closed.dispose();
+    machine.heldReadiness = null;
+    held.complete();
+    await pumpEventQueue();
+    expect(machine.askedAboutSources.length, asked);
+  });
+
   test('a place the machine refuses holds the start and says why', () async {
     machine.checkoutRefusedAs = 'NAME_TAKEN';
     await choose(StartWay.myForges, const [_utils]);
