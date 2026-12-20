@@ -874,7 +874,7 @@ class FleetModel extends ChangeNotifier {
     return switch (result.action) {
       null => (result.exitCode ?? 0) == 0 ? LogLevel.info : LogLevel.warn,
       StartAction.resume when started != null && recorded != null && started < recorded => LogLevel.warn,
-      StartAction.resume || StartAction.create || StartAction.running => LogLevel.info,
+      StartAction.resume || StartAction.rerun || StartAction.create || StartAction.running => LogLevel.info,
       _ => LogLevel.warn,
     };
   }

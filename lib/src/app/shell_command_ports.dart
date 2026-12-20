@@ -13,7 +13,6 @@ import 'machine_tools.dart';
 import 'machines.dart';
 import 'settings/host_up_record.dart';
 import 'shell_model.dart';
-import 'unattended_run.dart';
 import 'vault.dart';
 import 'window_log.dart' show LogLevel;
 
@@ -33,7 +32,7 @@ class ShellCommandPorts {
     required this.openTheLog,
     required this.tellTheBlocksLevel,
     required this.waitWhyNot,
-    required this.restartTheRun,
+    required this.startTheRunAgain,
     required this.toolsFor,
     required this.vault,
     required this.refreshMachine,
@@ -51,7 +50,6 @@ class ShellCommandPorts {
     required this.askWhichLog,
     required this.openSession,
     required this.openWork,
-    required this.continueTheWork,
     required this.recreate,
     required this.nameTheWork,
     required this.widenTheWork,
@@ -146,8 +144,8 @@ class ShellCommandPorts {
   /// Why work cannot start in a project on a machine while it waits, or null.
   final String? Function(Machine machine, String project) waitWhyNot;
 
-  /// Starts the run again from where it failed.
-  final Future<void> Function(UnattendedRun run) restartTheRun;
+  /// Starts an unattended task of a machine again as it stands, and opens its run.
+  final void Function(Machine machine, Task task) startTheRunAgain;
 
   /// What a machine's tools are, made on first use.
   final MachineTools Function(Machine machine) toolsFor;
@@ -199,9 +197,6 @@ class ShellCommandPorts {
 
   /// Opens the work's details.
   final void Function() openWork;
-
-  /// Continues a work.
-  final Future<void> Function([Task? work]) continueTheWork;
 
   /// Creates a work again.
   final Future<void> Function(Task task) recreate;

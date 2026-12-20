@@ -28,9 +28,6 @@ import './step/the_repository_is_chosen.dart';
 import './step/i_start_it.dart';
 import './step/the_launch_was_called.dart';
 import './step/the_launch_was_in_the_repository.dart';
-import './step/the_work_works_in_the_repository.dart';
-import './step/i_select_the_work.dart';
-import './step/i_continue_this_work.dart';
 import './step/i_choose.dart';
 import './step/i_ask_it_to.dart';
 import './step/i_go_on_to_the_review.dart';
@@ -49,9 +46,6 @@ import './step/what_to_ask_it_cannot_be_filled_in.dart';
 import './step/the_launch_asked_it_to.dart';
 import './step/the_operation_prints.dart';
 import './step/the_operation_shows.dart';
-import './step/what_to_ask_it_says.dart';
-import './step/i_open_the_command_finder.dart';
-import './step/the_command_is_offered_as_unavailable.dart';
 import './step/one_agent_on_the_machine_cannot_be_read.dart';
 import './step/the_launch_was_asked_for_nothing_in_particular.dart';
 import './step/the_vault_holds_no_credential_for_what_a_run_would_use.dart';
@@ -214,18 +208,6 @@ void main() {
       await iStartIt(tester);
       await theLaunchWasCalled(tester, 'schema-work');
       await theLaunchWasInTheRepository(tester, 'payments-api');
-    });
-    testWidgets('''work continued opens on the task, its repository fixed, and the review continues it''', (
-      tester,
-    ) async {
-      await bddSetUp(tester);
-      await theProjectHasTheRepositories(tester, 'checkout', 'checkout, payments-api, billing');
-      await theWorkWorksInTheRepository(tester, 'porelo-checkout-migrate', 'payments-api');
-      await iSelectTheWork(tester, 'porelo-checkout-migrate');
-      await iContinueThisWork(tester);
-      await theStartIsOnStep(tester, 'The task');
-      await theRepositoryIsChosen(tester, 'payments-api');
-      await itSays(tester, 'Continue it');
     });
     testWidgets(
       '''a start the machine refuses at the press is said on the review, and the mark of its step leads there''',
@@ -424,18 +406,6 @@ void main() {
       await iStartIt(tester);
       await theOperationPrints(tester, 'agent: reading lib/money.dart');
       await theOperationShows(tester, 'agent: reading lib/money.dart');
-    });
-    testWidgets('''a finished unattended run is continued with what it was asked to do last time''', (tester) async {
-      await bddSetUp(tester);
-      await iSelectTheWork(tester, 'porelo-checkout-migrate');
-      await iContinueThisWork(tester);
-      await whatToAskItSays(tester, 'Fix the rounding in Money.pennies');
-    });
-    testWidgets('''work that is still running is not offered a new prompt''', (tester) async {
-      await bddSetUp(tester);
-      await iSelectTheWork(tester, 'porelo-checkout-shell');
-      await iOpenTheCommandFinder(tester);
-      await theCommandIsOfferedAsUnavailable(tester, 'Continue this work with a new prompt');
     });
     testWidgets('''an agent that could not be read is named rather than left out''', (tester) async {
       await bddSetUp(tester);
@@ -851,14 +821,6 @@ void main() {
       await iChooseTheAgent(tester, 'An Agent');
       await iStartIt(tester);
       await theLaunchNamedNoRepository(tester);
-    });
-    testWidgets('''work continued goes on in the repository it worked in''', (tester) async {
-      await bddSetUp(tester);
-      await theProjectHasTheRepositories(tester, 'checkout', 'checkout, payments-api');
-      await theWorkWorksInTheRepository(tester, 'porelo-checkout-migrate', 'payments-api');
-      await iSelectTheWork(tester, 'porelo-checkout-migrate');
-      await iContinueThisWork(tester);
-      await theRepositoryIsChosen(tester, 'payments-api');
     });
     testWidgets('''work is given a vault entry for a destination, and says how it appears inside''', (tester) async {
       await bddSetUp(tester);

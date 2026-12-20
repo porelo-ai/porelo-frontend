@@ -197,7 +197,7 @@ class ShellCommands {
     askWhichLog: ports.askWhichLog,
     openSession: ports.openSession,
     openDetail: ports.openWork,
-    continueTheWork: ports.continueTheWork,
+    startTheRunAgain: ports.startTheRunAgain,
     recreate: ports.recreate,
     nameTheWork: ports.nameTheWork,
     widenTheWork: (_) => ports.widenTheWork(),
@@ -287,10 +287,10 @@ class ShellCommands {
     return signingIn;
   }
 
-  /// The command that starts [run] again from where it failed, with why it cannot where it cannot.
+  /// The command that starts the task of [run] again, with why it cannot where it cannot.
   Command restartCommand(UnattendedRun run) => restartRunCommand(
     task: run.task,
-    open: () => unawaited(ports.restartTheRun(run)),
+    again: () => ports.startTheRunAgain(run.machine, run.task!),
     unavailable: run.operation.running
         ? 'the start is still running'
         : run.operation.failed
@@ -479,7 +479,7 @@ class ShellCommands {
       askToRemove: ports.askToRemove,
       askWhichLog: ports.askWhichLog,
       openSession: ports.openSession,
-      continueTheWork: ports.continueTheWork,
+      startTheRunAgain: ports.startTheRunAgain,
       recreate: ports.recreate,
       nameTheWork: ports.nameTheWork,
       widenTheWork: (_) => ports.widenTheWork(),

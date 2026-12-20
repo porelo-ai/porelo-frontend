@@ -136,8 +136,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// Chooses where the repositories come from. What another way held is dropped: **a start goes one way alone**.
   Future<void> chooseWay(StartWay chosen) async {
-    // Work continued or restarted stays in the checkout it has.
-    if (chosen == way || continuing != null || restarting != null) return;
+    if (chosen == way) return;
     _goAnotherWay(chosen);
     if (chosen == StartWay.oneRepository) {
       if (!namesFirst && offeredRepositories.length == 1) return _takeRepository(offeredRepositories.single);
@@ -171,7 +170,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// Chooses the project's repository called [name], or takes it back where it is not [wanted].
   void chooseOfTheProject(String name, {required bool wanted}) {
     final chosen = chosenOfTheProject;
-    if (continuing != null || restarting != null || wanted == chosen.contains(name)) return;
+    if (wanted == chosen.contains(name)) return;
     final together = way == StartWay.theProjects;
     final left = wanted ? chosen.length + 1 : chosen.length - 1;
     if (together && left > 1) return wanted ? putIn(ChosenSource(name)) : takeOut(name);
@@ -228,68 +227,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     checkoutName = '';
     _checkoutNamed = false;
     wayProblem = null;
-    goneCheckout = null;
     _refusal = null;
-  }
-
-  /// The checkout Porelo made for the work opened here, by its name, where the machine no longer has it;
-  /// null otherwise.
-  String? goneCheckout;
-
-  /// Whether the machine has [name] as a checkout Porelo made: a repository of the same name is not it.
-  static bool _hasTheCheckout(Project project, String name) =>
-      project.repositoryStates.any((each) => each.name == name && each.keptHere == true);
-
-  /// What a new checkout would be put together from in place of the one that is gone; null where the work's record
-  /// does not name every repository.
-  List<ChosenSource>? get madeAnewFrom {
-    final where = project;
-    final sources = (continuing ?? restarting)?.sources;
-    if (goneCheckout == null || where == null || sources == null) return null;
-    // Without a branch: the record names the one the work went to, not the one it began on.
-    return _chosenFrom(where, [for (final each in sources) (each.address, null, each.directory)]);
-  }
-
-  /// Whether this goes on with work of a checkout that is gone: it starts in no other repository instead.
-  bool get belongsToTheGoneCheckout => goneCheckout != null && (continuing != null || restarting != null);
-
-  /// Goes on as new work in a new checkout of the same repositories, whose branches, folder and name are asked anew.
-  Future<void> makeItAnew() async {
-    final where = project;
-    final again = madeAnewFrom;
-    if (where == null || again == null) return;
-    givenByThePerson = true;
-    final gone = goneCheckout;
-    _forgetTheWay();
-    goneCheckout = gone;
-    way = _wayIn(where);
-    sources = again;
-    repository = null;
-    continuing = null;
-    restarting = null;
-    // The work before keeps its name: this is another.
-    name = '';
-    _named = false;
-    _theRepositoriesChanged();
-    await _askAboutTheWay();
-  }
-
-  static StartWay _wayIn(Project project) => project.name == defaultProject ? StartWay.myForges : StartWay.theProjects;
-
-  /// [sources] as a start in [project] names them, by address in Default and by the repository's name elsewhere; null
-  /// unless all can be.
-  static List<ChosenSource>? _chosenFrom(Project project, List<(String?, String?, String)> sources) {
-    final chosen = <ChosenSource>[];
-    for (final (address, branch, directory) in sources) {
-      if (address == null || address.isEmpty || directory.isEmpty) return null;
-      final named = _wayIn(project) == StartWay.myForges
-          ? address
-          : project.repositoryStates.where((each) => sameAddress(each.upstream, address)).firstOrNull?.name;
-      if (named == null) return null;
-      final own = ChosenSource(named).takes == directory;
-      chosen.add(ChosenSource(named, branch: branch, directory: own ? null : directory));
-    }
-    return chosen.isEmpty ? null : List<ChosenSource>.unmodifiable(chosen);
   }
 
   _Refusal? _refusal;
@@ -355,8 +293,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     checkoutName = choices._newCheckout?.name ?? '';
     _checkoutNamed = checkoutName.isNotEmpty;
     repository = choices._repository;
-    continuing = choices._continuing;
-    restarting = choices._restarting;
     agent = choices._agent;
     mode = choices._mode;
     prompt = choices._prompt;
@@ -368,7 +304,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       model = choices._model;
       _modelChosen = true;
       _modelFor = choices._modelFor;
-      _modelCarried = choices._modelCarried;
     }
     _forgetReadiness();
     _refusal = _Refusal(refusal, choices);
@@ -620,11 +555,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// provider's default, else the agent's own.
   String model = '';
 
-  /// Whether [model] was typed or carried over from a task, rather than taken from a default.
+  /// Whether [model] was typed, rather than taken from a default.
   bool _modelChosen = false;
-
-  /// Whether [model] is the one the task it goes on with ran.
-  bool _modelCarried = false;
 
   /// The provider [model] is for, or empty while none is known.
   String _modelFor = '';
@@ -691,7 +623,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
           ? 'The agent’s own default: nothing names a model for $provider.'
           : 'Left empty, the machine takes ${fallback.shown}, the default for $provider ${_whence(fallback)}.';
     }
-    if (_modelCarried) return 'The model it ran last time${_modelFor.isEmpty ? '' : ', through $_modelFor'}.';
     if (!_modelChosen && fallback != null && fallback.model == model) {
       return '${fallback.shown}, the default for $provider ${_whence(fallback)}. Change it if you like.';
     }
@@ -711,7 +642,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     givenByThePerson = true;
     model = typed.trim();
     _modelChosen = model.isNotEmpty;
-    _modelCarried = false;
     // The answer on screen is about the agent chosen now, or there is none yet: never the agent before's provider.
     _modelFor = readiness?.provider ?? '';
     _modelAgent = agent;
@@ -731,13 +661,12 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       return;
     }
     // An answer that names no provider, or none at all, says nothing about the model: kept for the agent it was typed
-    // or carried for, and never sent for another.
+    // for, and never sent for another.
     if (provider.isEmpty || _canStartFailed) {
       if (_modelAgent == agent) return;
       modelWords = '$model was for ${_modelFor.isEmpty ? 'another agent' : _modelFor}; the model is left empty now.';
       model = '';
       _modelChosen = false;
-      _modelCarried = false;
       _modelFor = '';
       return;
     }
@@ -752,16 +681,14 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
         '${fallback == null ? 'the agent’s own default' : fallback.shown} now.';
     model = fallback?.model ?? '';
     _modelChosen = false;
-    _modelCarried = false;
     _modelFor = provider;
   }
 
-  /// Starts the model afresh: [carried] from a task, or none until the machine names a provider.
-  void _forgetTheModel({String carried = '', String provider = ''}) {
-    model = carried;
-    _modelChosen = carried.isNotEmpty;
-    _modelCarried = carried.isNotEmpty;
-    _modelFor = carried.isEmpty ? '' : provider;
+  /// Starts the model afresh: none until the machine names a provider.
+  void _forgetTheModel() {
+    model = '';
+    _modelChosen = false;
+    _modelFor = '';
     _modelAgent = agent;
     modelWords = null;
   }
@@ -793,16 +720,10 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// an unnamed start was called `shell`, which read as the wrong mode): its name, made one a task
   /// can have, and numbered on where a task of the project has it already. Never over a typed one.
   void _suggestAName() {
-    if (_named || continuing != null) return;
+    if (_named) return;
     final after = inANewCheckout && checkoutName.isNotEmpty ? checkoutName : null;
     name = suggestedTaskName(after ?? repository ?? project?.name ?? '', _taken);
   }
-
-  /// The task being continued, or null when this is new work.
-  Task? continuing;
-
-  /// The existing task whose name this reviewed restart may reuse.
-  Task? restarting;
 
   /// The vault's entries, by name, or empty while the vault cannot be read.
   List<Credential> vaultEntries = const <Credential>[];
@@ -972,8 +893,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// Why the choice of repository holds the start, or null when it does not.
   String? get repositoryProblem => inANewCheckout
       ? _sourcesProblem ?? _refusedSources ?? refusedOnStarting
-      : goneCheckout != null && repository == null
-      ? 'The checkout ${saidShown(goneCheckout!)} is no longer on this machine.'
       : needsARepository && repository == null
       ? 'Choose which repository the work starts in.'
       : subtreesProblem?.call() ?? refusedOnStarting;
@@ -990,7 +909,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     if (project == null) return 'No project is selected.';
     if (busy) return 'Wait for the machine to say which agents it has.';
     if (nameProblem case final problem?) return problem;
-    if (continuing == null && name.isEmpty) return 'Give this run a name.';
+    if (name.isEmpty) return 'Give this run a name.';
     if (mode == null) return 'Choose how you take part.';
     if (takesAPrompt && prompt.trim().isEmpty) return 'Say what to ask it to do.';
     return minutesProblem;
@@ -1118,11 +1037,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   // A start under a name the project has means *that* work again, so new work never takes one
   // (walk 9: said at once, not only when it is started).
-  String? get _localNameProblem => taskNameProblem(
-    name,
-    project: startsIn,
-    taken: continuing != null ? const <String>{} : _taken.difference(<String>{?restarting?.task}),
-  );
+  String? get _localNameProblem => taskNameProblem(name, project: startsIn, taken: _taken);
 
   /// Whether starting would be refused before anything was created.
   ///
@@ -1197,22 +1112,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     return null;
   }
 
-  /// Why this task cannot be continued, or null when it can.
-  ///
-  /// Continuing means starting the next run with the last one's prompt, extended. Three things
-  /// have to be true and each of them is a different reason to say no.
-  static String? whyNotContinue(Task? task) {
-    if (task == null) return 'no work is selected';
-    if (task.running) return 'it is still running';
-    if (task.mode != Mode.unattended) {
-      return 'only an unattended run is continued with a prompt';
-    }
-    if (task.prompt.isEmpty) {
-      return 'nothing recorded what it was asked to do';
-    }
-    return null;
-  }
-
   /// Opens it on a project, and reads what agents the machine has.
   ///
   /// With [namesFirst] the repository is named on the first step, and none is taken before.
@@ -1230,8 +1129,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     openedForRepository = _carried(repository);
     this.checkout = checkout;
     this.repository = openedForRepository;
-    continuing = null;
-    restarting = null;
     agent = null;
     // The agent attached, with the person in its session: a first start
     // lands in Claude Code, not in a shell to type it into. A shell is a choice somebody makes.
@@ -1252,57 +1149,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     if (!this.namesFirst && this.project == project && offeredRepositories.length == 1 && this.repository == null) {
       _takeRepository(offeredRepositories.single);
     }
-  }
-
-  /// Opens it to continue [task], carrying over what the last run was asked to do.
-  ///
-  /// The old prompt is put in the box rather than sent as it stands: continuing means asking for
-  /// something more, and what that is only a person knows.
-  Future<void> continueFrom(FleetBackend backend, Project project, Task task) =>
-      _openFromTask(backend, project, task, mode: Mode.unattended, name: '');
-
-  /// Opens a listed task's start for review, keeping its identity and reported mode. A mode its record does not name,
-  /// or one this build does not know, is chosen again: the machine refuses an empty one.
-  Future<void> restartFrom(FleetBackend backend, Project project, Task task) => _openFromTask(
-    backend,
-    project,
-    task,
-    mode: task.mode.recognized ? task.mode : null,
-    name: task.task,
-    restarting: true,
-  );
-
-  Future<void> _openFromTask(
-    FleetBackend backend,
-    Project project,
-    Task task, {
-    required Mode? mode,
-    required String name,
-    bool restarting = false,
-  }) async {
-    this.project = project;
-    namesFirst = false;
-    openedForRepository = null;
-    checkout = null;
-    _forgetTheWay();
-    _offerEvery();
-    // Continued where it worked: the same repository, not a new choice; a checkout made for it is one of its own.
-    final made = task.checkoutMade?.repository;
-    if (made != null && !_hasTheCheckout(project, made)) goneCheckout = made;
-    repository = goneCheckout == null ? _carried(made ?? project.repositoryOf(task)) : null;
-    continuing = restarting ? null : task;
-    this.restarting = restarting ? task : null;
-    agent = task.agent.isEmpty ? null : task.agent;
-    this.mode = mode;
-    prompt = task.prompt;
-    this.name = name;
-    _named = name.isNotEmpty;
-    problem = null;
-    // The model it ran, so going on with it never quietly changes it to a default.
-    _forgetTheModel(carried: task.model ?? '', provider: task.provider);
-    _forgetReadiness();
-    notifyListeners();
-    await _reading(backend);
   }
 
   /// Whether the repository is named on the form's first step, so none is taken before: a start in Default, whose only
@@ -1395,8 +1241,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     openedForRepository = null;
     checkout = null;
     _forgetTheWay();
-    continuing = null;
-    restarting = null;
     _offerEvery();
     notifyListeners();
   }
@@ -1429,7 +1273,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   void _takeRepository(String name) {
     // What the machine said late of one repository never joins several chosen since.
-    if (_notCarried.contains(name) || inANewCheckout || belongsToTheGoneCheckout) return;
+    if (_notCarried.contains(name) || inANewCheckout) return;
     repository = name;
     _suggestAName();
     readiness = null;
@@ -1474,7 +1318,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// What to call the operation this starts, for somebody reading the list an hour later.
   String get title => switch (mode) {
-    Mode.unattended when continuing != null => 'Continue ${continuing!.shown}',
     Mode.unattended => 'Run ${agentToRun ?? 'an agent'} in ${startsIn ?? ''}',
     _ => 'Start work in ${startsIn ?? ''}',
   };
@@ -1934,8 +1777,6 @@ class StartChoices {
       _sources = form.sources,
       _newCheckout = form.newCheckout,
       _repository = form.repository,
-      _continuing = form.continuing,
-      _restarting = form.restarting,
       _agent = form.agent,
       _mode = form.mode,
       _prompt = form.prompt,
@@ -1943,7 +1784,6 @@ class StartChoices {
       _name = form.name,
       _model = form.model,
       _modelChosen = form._modelChosen,
-      _modelCarried = form._modelCarried,
       _modelFor = form._modelFor,
       _credentials = form.credentials;
 
@@ -1955,8 +1795,6 @@ class StartChoices {
   final List<ChosenSource> _sources;
   final NewCheckout? _newCheckout;
   final String? _repository;
-  final Task? _continuing;
-  final Task? _restarting;
   final String? _agent;
   final Mode? _mode;
   final String _prompt;
@@ -1964,7 +1802,6 @@ class StartChoices {
   final String _name;
   final String _model;
   final bool _modelChosen;
-  final bool _modelCarried;
   final String _modelFor;
   final Map<String, String> _credentials;
 }

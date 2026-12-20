@@ -57,15 +57,6 @@ Feature: Starting work with an agent, a mode and a credential
         Then the launch was called {'schema-work'}
         And the launch was in the repository {'payments-api'}
 
-    Scenario: work continued opens on the task, its repository fixed, and the review continues it
-        Given the project {'checkout'} has the repositories {'checkout, payments-api, billing'}
-        And the work {'porelo-checkout-migrate'} works in the repository {'payments-api'}
-        When I select the work {'porelo-checkout-migrate'}
-        And I continue this work
-        Then the start is on step {'The task'}
-        And the repository {'payments-api'} is chosen
-        And it says {'Continue it'}
-
     # What the vault holds changes while the form is open: the press asks once more, and an earlier yes starts nothing.
     Scenario: a start the machine refuses at the press is said on the review, and the mark of its step leads there
         When I start work in this project
@@ -246,16 +237,6 @@ Feature: Starting work with an agent, a mode and a credential
         And I start it
         And the operation prints {'agent: reading lib/money.dart'}
         Then the operation shows {'agent: reading lib/money.dart'}
-
-    Scenario: a finished unattended run is continued with what it was asked to do last time
-        When I select the work {'porelo-checkout-migrate'}
-        And I continue this work
-        Then what to ask it says {'Fix the rounding in Money.pennies'}
-
-    Scenario: work that is still running is not offered a new prompt
-        When I select the work {'porelo-checkout-shell'}
-        And I open the command finder
-        Then the command {'Continue this work with a new prompt'} is offered as unavailable
 
     Scenario: an agent that could not be read is named rather than left out
         Given one agent on the machine cannot be read
@@ -643,14 +624,6 @@ Feature: Starting work with an agent, a mode and a credential
         And I choose the agent {'An Agent'}
         And I start it
         Then the launch named no repository
-
-    # Continuing is more of the same work, so it goes on where that work is — not a new choice.
-    Scenario: work continued goes on in the repository it worked in
-        Given the project {'checkout'} has the repositories {'checkout, payments-api'}
-        And the work {'porelo-checkout-migrate'} works in the repository {'payments-api'}
-        When I select the work {'porelo-checkout-migrate'}
-        And I continue this work
-        Then the repository {'payments-api'} is chosen
 
     # Beyond what the project names: a vault entry for a destination, given by a person, never by default.
     Scenario: work is given a vault entry for a destination, and says how it appears inside

@@ -347,20 +347,6 @@ void main() {
       expect(starting.repository, 'ledger', reason: 'the only one offered');
       expect(machine.askedAboutRepositories, isNot(contains('payments-api')));
     });
-
-    test('is not started in by going on with a task there', () async {
-      final project = _withOneNotCarried();
-      final task = World.anAgentsTask('an-agent', 'payments-api', 'checkout', 'pay', running: false);
-      final machine = FakeBackend(<Task>[task])..theProjectsItHas = <Project>[project];
-      final starting = StartWork();
-      addTearDown(starting.dispose);
-      await starting.continueFrom(machine, project, task);
-      starting.prompt = 'more';
-      await pumpEventQueue();
-
-      expect(starting.repository, isNot('payments-api'));
-      expect(starting.ready, isFalse);
-    });
   });
 
   group('a sign-in left while it is out', () {

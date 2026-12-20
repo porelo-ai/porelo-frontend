@@ -123,9 +123,6 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
 
   late final TextEditingController _model = TextEditingController(text: widget.starting.model);
 
-  /// The repository work goes on in: where the machine still has it, continuing never moves it to another.
-  late final String? _goesOnIn;
-
   /// What several repositories are chosen from; null for a form opened on no machine.
   late final StartSources? _sources = switch (widget.starting.openedOn) {
     final machine? => StartSources(machine),
@@ -144,7 +141,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
   DefaultSources? get _inDefault => widget.starting.namesFirst ? _default : null;
 
   /// What names a project's repository by a checkout here; null where the work runs elsewhere or has its checkout.
-  late final ProjectCheckout? _ofTheProject = widget.thisComputer && _mayTakeSeveral
+  late final ProjectCheckout? _ofTheProject = widget.thisComputer && _sources != null
       ? ProjectCheckout(
           widget.starting,
           pickAFolder: () => widget.pickACheckout(title: 'Use this checkout'),
@@ -212,40 +209,9 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
 
   bool get _fromACheckoutInDefault => !widget.starting.inANewCheckout && _inDefault?.place == DefaultPlace.checkout;
 
-  /// Whether several repositories can be put together: never for work that has its checkout already.
-  bool get _mayTakeSeveral =>
-      _sources != null && widget.starting.continuing == null && widget.starting.restarting == null;
-
-  /// Whether the first step has something to choose.
-  bool get _choosesARepository {
-    final starting = widget.starting;
-    if (starting.project == null ||
-        _mayTakeSeveral ||
-        starting.goneCheckout != null ||
-        starting.refusedOnStarting != null) {
-      return true;
-    }
-    return starting.needsARepository && (_goesOnIn == null || starting.repository != _goesOnIn);
-  }
-
-  /// The step the dialog opens on: the first for every new start, the task for work continued or started again,
-  /// where its repository is known.
-  late final int _opensOn;
-
   @override
   void initState() {
     super.initState();
-    final starting = widget.starting;
-    _goesOnIn = starting.continuing == null ? null : starting.repository;
-    final goesOnWithAnEarlierOne = starting.continuing != null || starting.restarting != null;
-    final asksAnew =
-        starting.project == null ||
-        (widget.place?.chosenHere ?? false) ||
-        starting.inANewCheckout ||
-        starting.goneCheckout != null ||
-        starting.refusedOnStarting != null;
-    final repositoryKnown = starting.repositoryProblem == null || starting.offeredRepositories.length == 1;
-    _opensOn = !_choosesARepository || goesOnWithAnEarlierOne && !asksAnew && repositoryKnown ? 1 : 0;
     _changes.addListener(_nameInDefault);
     _nameInDefault();
   }
@@ -331,13 +297,11 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       final starting = widget.starting;
       return Wizard(
         title: 'Start work',
-        titleAt: (step) => switch (starting.continuing) {
-          final Task task => 'Continue ${task.shown}',
-          _ when step > 0 || starting.startsIn == null => 'Start work',
-          _ when starting.startsIn == defaultProject => 'Start work in the Default project',
-          _ => 'Start work in ${starting.startsIn ?? ''}',
+        titleAt: (step) => switch (starting.startsIn) {
+          final project? when step == 0 =>
+            project == defaultProject ? 'Start work in the Default project' : 'Start work in $project',
+          _ => 'Start work',
         },
-        firstStep: _opensOn,
         given: () => starting.givenByThePerson || (widget.place?.chosenHere ?? false),
         marksSteps: true,
         leaveWords: 'Cancel',
@@ -345,7 +309,6 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
         reviewWords: 'Check it before it starts. To change something, click its step above.',
         action: 'Start it',
         actionKey: const Key('start-go'),
-        actionWords: () => starting.continuing == null ? 'Start it' : 'Continue it',
         start: _start,
         steps: <WizardStep>[
           WizardStep(
@@ -357,7 +320,6 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
                 : '',
             next: 'Next: the task',
             beforeNext: _settleTheRepository,
-            shown: () => _choosesARepository,
             check: () => _firstStepProblem,
             summary: () => const <String>[],
             panel: (context) => _onLightFields(context, _repositoryPanel),
@@ -426,7 +388,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
   SearchedRows<BranchListing, BranchRow>? get _branchesOfTheOne {
     final starting = widget.starting;
     final sources = _sources;
-    if (sources == null || !_mayTakeSeveral) return null;
+    if (sources == null) return null;
     if (starting.inANewCheckout) {
       final one = starting.sources.length == 1 ? starting.sources.single : null;
       if (one == null || one.branch != null || sources.defaults.containsKey(one.address)) return null;
@@ -459,7 +421,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
           asked: 'Repository',
           answer: <String>[
             saidShown(repository),
-            if (branch != null) nameShown(branch) else if (_mayTakeSeveral) 'its default branch',
+            if (branch != null) nameShown(branch) else 'its default branch',
           ].join(' · '),
         ),
       if (several)
@@ -491,10 +453,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     final starting = widget.starting;
     final agent = starting.chosenAgent?.label ?? starting.agentToRun;
     return <Answer>[
-      if (starting.continuing case final task?)
-        (asked: 'Goes on with', answer: task.shown)
-      else
-        (asked: 'Name', answer: starting.name),
+      (asked: 'Name', answer: starting.name),
       (
         asked: 'Agent',
         answer: '${agent ?? 'None yet'} · ${starting.model.isEmpty ? 'the default model' : saidShown(starting.model)}',
@@ -578,14 +537,11 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         ..._whereRows(context),
-        if (starting.goneCheckout case final gone?) _GoneCheckout(starting: starting, gone: gone),
         if (starting.refusedOnStarting case final refused?) _RefusedOnStarting(starting: starting, words: refused),
-        if (starting.project == null)
-          const SizedBox.shrink()
-        else if (_mayTakeSeveral)
+        if (_sources case final sources? when starting.project != null)
           StartSourcesPanel(
             starting: starting,
-            sources: _sources!,
+            sources: sources,
             machine: widget.machine.isEmpty ? 'the machine' : widget.machine,
             thisComputer: widget.thisComputer,
             pickAFolder: widget.pickAFolder,
@@ -593,9 +549,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             inDefault: _inDefault,
             ofTheProject: starting.startsIn == defaultProject && !starting.inANewCheckout ? null : _ofTheProject,
             subtrees: _subtreesView(),
-          )
-        else if (!starting.belongsToTheGoneCheckout)
-          _oneRepository(context),
+          ),
       ],
     );
   }
@@ -609,22 +563,8 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     _ => null,
   };
 
-  Widget _oneRepository(BuildContext context) {
-    final starting = widget.starting;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        if (!starting.needsARepository)
-          const Text('This machine names no repository of the project to choose.')
-        else ...<Widget>[_WhichRepository(starting: starting), ?_subtreesView()],
-      ],
-    );
-  }
-
   Widget _taskPanel(BuildContext context) {
     final starting = widget.starting;
-    final continuing = starting.continuing;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -633,20 +573,8 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
           starting: starting,
           sources: _sources,
           machine: widget.machine.isEmpty ? 'the machine' : widget.machine,
-          mayChange: _choosesARepository,
         ),
         const SizedBox(height: Space.normal),
-        if (continuing != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: Space.normal),
-            child: Text(
-              'What it was asked to do last time is below. Continuing means asking '
-              'for something more, so it is here to be edited rather than sent as '
-              'it stands.',
-              key: const Key('start-continuing'),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
         if (starting.apartFromElsewhere case final apart?)
           Padding(
             padding: const EdgeInsets.only(bottom: Space.normal),
@@ -730,24 +658,22 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
           const SizedBox(height: Space.normal),
         ],
         // Required, and filled in from the repository.
-        if (continuing == null) ...<Widget>[
-          const SizedBox(height: Space.wide),
-          LabelledField(
-            label: 'A name for this run',
-            child: TextField(
-              key: const Key('start-name'),
-              controller: _nameShown(starting.name),
-              decoration: InputDecoration(
-                border: const OutlineInputBorder(),
-                helperText:
-                    'Filled in from ${starting.sources.length > 1 ? 'the repositories' : 'the repository'}; change it '
-                    'if you like. It names this piece of work and its container on the machine.',
-                errorText: starting.nameProblem,
-              ),
-              onChanged: starting.callIt,
+        const SizedBox(height: Space.wide),
+        LabelledField(
+          label: 'A name for this run',
+          child: TextField(
+            key: const Key('start-name'),
+            controller: _nameShown(starting.name),
+            decoration: InputDecoration(
+              border: const OutlineInputBorder(),
+              helperText:
+                  'Filled in from ${starting.sources.length > 1 ? 'the repositories' : 'the repository'}; change it '
+                  'if you like. It names this piece of work and its container on the machine.',
+              errorText: starting.nameProblem,
             ),
+            onChanged: starting.callIt,
           ),
-        ],
+        ),
         const SizedBox(height: Space.wide),
         Text('Which agent', style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: Space.small),
@@ -920,17 +846,11 @@ class StartAgentChoice extends StatelessWidget {
 
 /// What the task works on, only shown: it is changed on the first step.
 class _ChosenRepositories extends StatelessWidget {
-  const _ChosenRepositories({
-    required this.starting,
-    required this.sources,
-    required this.machine,
-    required this.mayChange,
-  });
+  const _ChosenRepositories({required this.starting, required this.sources, required this.machine});
 
   final StartWork starting;
   final StartSources? sources;
   final String machine;
-  final bool mayChange;
 
   @override
   Widget build(BuildContext context) {
@@ -967,7 +887,7 @@ class _ChosenRepositories extends StatelessWidget {
                           'The checkout in ${saidShown(here.path)}${here.branch == null ? '' : ' on ${saidShown(here.branch!)}'}',
                         if (project != null)
                           project == defaultProject ? 'Default project' : 'Project ${saidShown(project)}',
-                        if (mayChange) 'to change it, go back to step 1',
+                        'to change it, go back to step 1',
                       ].join(' · '),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
@@ -1202,38 +1122,6 @@ class _MoreCredentialsState extends State<_MoreCredentials> {
   }
 }
 
-/// The repositories work can start in, with the current choice when one was made.
-class _WhichRepository extends StatelessWidget {
-  const _WhichRepository({required this.starting});
-
-  final StartWork starting;
-
-  @override
-  Widget build(BuildContext context) {
-    final project = starting.project!;
-    return ChoiceField<String>(
-      id: 'start-repository',
-      label: 'Which repository',
-      helper: starting.notOfferedWords,
-      value: starting.repository,
-      onChanged: (chosen) => chosen == null ? null : starting.chooseRepository(chosen),
-      choices: <Choice<String>>[
-        // Only where work happens: a project naming others under `repositories:` is never worked
-        // in itself, and the person found the two kinds side by side unclear.
-        for (final name in starting.offeredRepositories)
-          Choice(
-            name,
-            name,
-            id: 'start-repository-$name',
-            means: project.workRepositories.length < project.repositories.length
-                ? ''
-                : (name == project.ownRepository ? 'The project itself: its code, its file and its planning.' : ''),
-          ),
-      ],
-    );
-  }
-}
-
 /// What a way of taking part is called, in its choice and in the review.
 String _modeWords(Mode mode) => switch (mode) {
   Mode.agent => 'A shell, driven by hand',
@@ -1290,46 +1178,6 @@ class _WhichMode extends StatelessWidget {
         ),
     ],
   );
-}
-
-/// Says that the checkout the work had is gone, and offers to make it anew.
-class _GoneCheckout extends StatelessWidget {
-  const _GoneCheckout({required this.starting, required this.gone});
-
-  final StartWork starting;
-  final String gone;
-
-  @override
-  Widget build(BuildContext context) {
-    final name = saidShown(gone);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: Space.normal),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            starting.inANewCheckout
-                ? 'The checkout $name is not on this machine. It is made anew from the repositories below: look at '
-                      'their branches, and at the folder and the name of the new one.'
-                : starting.madeAnewFrom == null
-                ? 'The checkout $name is no longer on this machine, and the record of the work does not name every '
-                      'repository it was made of. Start new work to choose them.'
-                : 'The checkout $name is no longer on this machine. It can be made anew from the same repositories, as '
-                      'new work under a name of its own.',
-            key: const Key('start-checkout-gone'),
-          ),
-          if (starting.madeAnewFrom != null) ...<Widget>[
-            const SizedBox(height: Space.small),
-            OutlinedButton(
-              key: const Key('start-make-anew'),
-              onPressed: () => unawaited(starting.makeItAnew()),
-              child: const Text('Make the checkout anew'),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
 }
 
 /// Says what the machine refused once it had begun the start, and lets the same choices be tried once more.

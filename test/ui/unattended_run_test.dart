@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/commands.dart';
+import 'package:porelo_frontend/src/app/fleet_backend.dart' show StartRefused;
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/unattended_run.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/ui/operations.dart';
 import 'package:porelo_frontend/src/ui/start_work_view.dart';
 
+import '../features/step/i_choose_from_the_menu_of_the_tile.dart';
 import '../features/step/i_start_work_in_this_project.dart';
 import '../features/support/world.dart';
 
@@ -19,6 +21,8 @@ Task _task({String activity = 'WORKING', int? inbox = 0, String prompt = 'Check 
   'mode': 'UNATTENDED',
   'prompt': prompt,
   'running': true,
+  // As the machine lists an ended run too while its container is up.
+  'startAction': 'RUNNING',
   'helpers': 2,
   'activity': activity,
   'inboxWaiting': ?inbox,
@@ -123,7 +127,7 @@ void main() {
             onBack: () {},
             onClose: () {},
             run: run,
-            restart: restartRunCommand(task: run.task, open: () {}, unavailable: 'the machine is not answering'),
+            restart: restartRunCommand(task: run.task, again: () {}, unavailable: 'the machine is not answering'),
           ),
         ),
       ),
@@ -133,8 +137,9 @@ void main() {
     expect(find.byKey(const Key('restart-run-why')), findsOneWidget);
   });
 
-  // Harm: restarting from a watched run launches work on the selected machine or project instead of its own.
-  testWidgets('restart reviews the watched task on its own machine before launching', (tester) async {
+  // Harm: the person is asked anew for what the task holds, another task is made of it, or it starts on the machine
+  // selected meanwhile.
+  testWidgets('a finished run starts again at once, on its own machine, by its name alone', (tester) async {
     await _start(tester);
     final original = World.machines.current;
     World.backend.publish([_task(inbox: 2)]);
@@ -160,25 +165,78 @@ void main() {
     await tester.tap(find.byKey(const Key('restart-run')));
     await World.settle(tester);
 
-    expect(find.byType(StartWorkDialog), findsOneWidget, reason: 'restart must wait for review in the start form');
-    expect(World.machines.current, original, reason: 'the form must target the watched machine');
-    expect(World.starting.project?.name, 'checkout', reason: 'the form must target the watched project');
-    expect(tester.widget<TextField>(find.byKey(const Key('start-name'))).controller!.text, 'check');
-    expect(tester.widget<TextField>(find.byKey(const Key('start-prompt'))).controller!.text, 'Check the change');
-    expect(World.starting.agent, 'other-agent');
-    expect(World.starting.mode, Mode.unattended);
-    expect(World.backend.starts, hasLength(1), reason: 'opening the form must not launch work');
-    expect(World.elsewhere.starts, isEmpty, reason: 'the selected machine must remain untouched');
-
-    await World.pressStart(tester);
-    expect(World.backend.starts, hasLength(2), reason: 'confirmation launches once on the original backend');
-    final sent = World.backend.starts.last;
-    expect(
-      (sent.project, sent.task, sent.agent, sent.mode, sent.prompt),
-      ('checkout', 'check', 'other-agent', Mode.unattended, 'Check the change'),
-    );
+    expect(find.byType(StartWorkDialog), findsNothing, reason: 'nothing is asked of a task that exists');
+    expect(World.backend.starts, hasLength(2));
+    expect(World.backend.starts.last, (
+      task: 'check',
+      project: 'checkout',
+      agent: null,
+      mode: null,
+      prompt: null,
+      repository: null,
+    ));
+    expect(World.backend.startedModels.last, isNull);
+    expect(World.backend.startedMinutes.last, isNull);
+    expect(World.backend.startedWith.last, isEmpty);
+    expect(World.backend.startedSources.last, isNull);
     expect(World.elsewhere.starts, isEmpty);
+    expect(World.shell.opened, isA<OperationOpened>().having((each) => each.id, 'id', World.operations.latest!.id));
+    expect(World.operations.latest!.running, isTrue, reason: 'the machine answers once the run is over');
+
+    World.backend.publish([_task()]);
     await World.backend.launch.close();
     await World.settle(tester);
+    expect(find.text('check · checkout · ${original.name}'), findsOneWidget, reason: 'the page shows this task');
+    expect(find.text('Working'), findsOneWidget);
+  });
+
+  // Harm: the person believes the agent reads their message, while the machine refused the start.
+  testWidgets('a refused start again is said in words, and the messages keep waiting', (tester) async {
+    await _start(tester);
+    World.backend.publish([_task(activity: 'ENDED', inbox: 2)]);
+    await World.backend.launch.close();
+    await World.settle(tester);
+    await tester.tap(find.byKey(const Key('restart-run')));
+    await World.settle(tester);
+    World.backend.launch.addError(const StartRefused(StartAction.needsVault));
+    await World.backend.launch.close();
+    await World.settle(tester);
+    expect(find.textContaining('The vault is locked'), findsWidgets);
+    expect(World.machines.fleet.tasks.single.inboxWaiting, 2);
+  });
+
+  // Harm: a message to a finished run is never read, as the machine's list says it is running and the window offers no
+  // way to start it.
+  testWidgets('a finished run whose container is up starts again from its menu, on the page of its run', (
+    tester,
+  ) async {
+    await World.startBackend([_task(activity: 'ENDED', inbox: 1)]);
+    await World.startApp(tester);
+    World.shell.goTo(Section.work);
+    await World.settle(tester);
+    await iChooseFromTheMenuOfTheTile(tester, 'Start it again', 'porelo-checkout-check');
+    expect(World.backend.starts.map((each) => (each.project, each.task, each.mode, each.prompt)), [
+      ('checkout', 'check', null, null),
+    ]);
+    expect(World.operations.latest!.running, isTrue);
+    expect(find.byType(OperationOutputView), findsOneWidget, reason: 'the page of the run, while the start still runs');
+    await World.backend.launch.close();
+    await World.settle(tester);
+  });
+
+  // Harm: a second run is started beside one that works, or an ended one cannot be started at all.
+  test('only an unattended task whose agent has ended starts again while its container is up', () {
+    expect(whyNotStart(_task()), 'it is already running');
+    expect(whyNotStart(_task(activity: 'ENDED')), isNull);
+    final byHand = Task.from(const {
+      'name': 'c',
+      'project': 'checkout',
+      'task': 'shell',
+      'mode': 'AGENT',
+      'running': true,
+      'activity': 'ENDED',
+      'startAction': 'RUNNING',
+    });
+    expect(whyNotStart(byHand), 'it is already running');
   });
 }

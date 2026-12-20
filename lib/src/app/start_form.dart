@@ -105,7 +105,6 @@ class StartForm {
     required this.startInDefault,
     required this.takesNoWork,
     required this.pickAtAForge,
-    required this.projectOf,
     required this.begin,
     required this.showForm,
     required this.showAgents,
@@ -162,9 +161,6 @@ class StartForm {
 
   /// Lets the person pick a repository at a forge of this window for a machine, and answers its address.
   final Future<String?> Function(Machine machine) pickAtAForge;
-
-  /// The project on screen a task belongs to, or null.
-  final Project? Function(Task task) projectOf;
 
   /// Runs what the form was opened to ask for, on the machine it was opened on; answers whether a start was sent.
   final bool Function(Machine machine) begin;
@@ -238,17 +234,6 @@ class StartForm {
   Future<String?> _takeIfCarried(String name, {FleetModel? on}) async {
     final fleet = on ?? _fleet;
     return fleet == null ? null : MachineActions.takeIfCarried(fleet, name);
-  }
-
-  /// Continues a finished unattended run, with what it was asked to do last time in the box.
-  Future<void> continueTheWork([Task? work]) async {
-    final fleet = _fleet;
-    if (fleet == null) return notWatchedYet();
-    final task = work ?? fleet.selectedTask;
-    final project = (task == null ? null : projectOf(task)) ?? fleet.selectedProject?.project;
-    if (task == null || project == null) return;
-    unawaited(starting.continueFrom(fleet.backend, project, task));
-    await offerToStart();
   }
 
   /// Opens the form again on the choices of a start the machine refused once it fetched them, on the machine that
@@ -335,9 +320,8 @@ class StartForm {
       starting.close();
       return;
     }
-    // Work that goes on, and a start the machine refused, stay where they are.
-    final stays = starting.continuing != null || starting.restarting != null || starting.refusedOnStarting != null;
-    await _show(_placeOf(machine, starting.project?.name, mayChange: !stays));
+    // A start the machine refused stays where it is.
+    await _show(_placeOf(machine, starting.project?.name, mayChange: starting.refusedOnStarting == null));
   }
 
   /// Shows the form on [place], and lets go of its sign-in once it is closed, however it was left.

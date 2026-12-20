@@ -59,7 +59,6 @@ import '../app/machines.dart';
 import '../app/vault_unlock.dart';
 import '../app/hand_in.dart';
 import '../app/ssh_console.dart';
-import '../app/unattended_run.dart';
 import '../app/work_actions.dart';
 import '../app/running_work.dart';
 import '../app/default_project.dart';
@@ -612,7 +611,7 @@ class _ShellState extends State<Shell> {
     openTheLog: _openTheLog,
     tellTheBlocksLevel: _tellTheBlocksLevel,
     waitWhyNot: _waitWhyNot,
-    restartTheRun: _restartTheRun,
+    startTheRunAgain: (machine, task) => _wiring.starts.again(machine, task),
     toolsFor: _wiring.watch.toolsFor,
     vault: () => _vault,
     refreshMachine: _refreshMachine,
@@ -634,7 +633,6 @@ class _ShellState extends State<Shell> {
     askWhichLog: _askWhichLog,
     openSession: _openSession,
     openWork: _openWork,
-    continueTheWork: ([work]) => _startForm.continueTheWork(work),
     recreate: _recreate,
     nameTheWork: _nameTheWork,
     widenTheWork: () => _runningWork.widen(),
@@ -724,19 +722,6 @@ class _ShellState extends State<Shell> {
           showCloseIcon: true,
         ),
       );
-  }
-
-  Future<void> _restartTheRun(UnattendedRun run) async {
-    final task = run.task;
-    final project = run.configuration;
-    final fleet = run.fleet;
-    if (task == null || project == null || fleet == null || !_commandBuilder.restartCommand(run).available) return;
-    widget.services.machines.select(run.machine);
-    fleet.selectProject(project.name);
-    widget.services.starting.publishedHostKeys = _forges.publishedHostKeys;
-    widget.services.starting.runningElsewhere = _startForm.runningElsewhere(project.name);
-    unawaited(widget.services.starting.restartFrom(fleet.backend, project, task));
-    await _startForm.offerToStart();
   }
 
   Future<void> _refreshMachine(Machine machine) async {
@@ -1429,7 +1414,6 @@ class _ShellState extends State<Shell> {
       forges: _forges,
       usedBy: _usedBy,
     ),
-    projectOf: (task) => _projectOf(task)?.project,
     begin: (machine) => _wiring.starts.begin(machine),
     showForm: (place) => showTheStartForm(
       context,

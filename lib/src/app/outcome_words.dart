@@ -145,6 +145,7 @@ String startWords(String task, StartProgress result, {bool afterARestart = false
           '$problems$drift',
     StartAction.resume when afterARestart => '$restored${started == null ? '' : ', with $started helpers'}.$drift',
     StartAction.resume => '$task is running again${started == null ? '' : ' with $started helpers'}.$drift',
+    StartAction.rerun => 'The agent of $task is running again.$drift',
     StartAction.create => '$task was created and started.',
     StartAction.running => '$task is already running. Nothing was started.',
     StartAction.needsVault => '$task was not started: the vault is locked. Unlock it, then start it again.',

@@ -36,7 +36,6 @@ class _StartWork extends StartWork {
   FleetBackend? openedBackend;
   Project? openedProject;
   String? openedRepository;
-  Task? task;
   final reading = Completer<void>();
   List<String>? elsewhereWhenOpened;
   Future<List<String>> Function()? keysWhenOpened;
@@ -66,14 +65,6 @@ class _StartWork extends StartWork {
   }
 
   @override
-  Future<void> continueFrom(FleetBackend backend, Project project, Task task) {
-    record(backend, project);
-    this.task = task;
-    steps.add('continue');
-    return reading.future;
-  }
-
-  @override
   void close() {
     steps.add('close');
     backend = null;
@@ -99,7 +90,6 @@ class _Window implements MachineWindow {
   final keys = <String>['published-key'];
   bool open = true;
   String? waits;
-  Project? taskProject;
   StartFormHandlers? handlers;
   Future<void> Function(StartPlace)? whileShown;
   StartPlace? place;
@@ -155,7 +145,6 @@ class _Window implements MachineWindow {
     startInDefault: () async => steps.add('default'),
     takesNoWork: (_, project) => noWork.contains(project),
     pickAtAForge: (_) async => null,
-    projectOf: (_) => taskProject,
     begin: (machine) {
       began.add(machine);
       return true;
@@ -433,18 +422,6 @@ void main() {
     await window.form.startWork();
     expect(window.starting.openedProject, isNull);
     expect(window.handlers, isNull);
-  });
-
-  // Harm: a continuation uses the selected project instead of the task's project.
-  test('continuing work passes the task and its own project', () async {
-    final window = await _open();
-    final task = World.work.first;
-    final own = window.taskProject = _project('task-project');
-    await window.form.continueTheWork(task);
-    expect(window.starting.openedBackend, same(window.backend));
-    expect(window.starting.task, same(task));
-    expect(window.starting.openedProject, same(own));
-    expect(window.steps, <String>['continue', 'show ${window.machines.current.name}', 'close']);
   });
 
   // Harm: a form whose original machine is gone starts on the machine now selected.

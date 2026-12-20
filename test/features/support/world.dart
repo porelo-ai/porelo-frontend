@@ -4571,11 +4571,9 @@ class World {
 
   /// One machine with two projects on it, one of them with work stopped.
   static List<Task> get work => <Task>[
-    // Running, unattended, and carrying its prompt: continuing it is refused because it is
-    // still going, which is a different refusal from "it was never an unattended run".
+    // Running and unattended, carrying its prompt.
     _task('porelo-checkout-shell', 'checkout', mode: 'UNATTENDED', prompt: 'Bring the schema up to date'),
-    // A finished unattended run that kept what it was asked to do, which is what continuing
-    // it with a new prompt reads back.
+    // A finished unattended run that kept what it was asked to do.
     // Its own ref is the one waiting at the gate, which `waiting` says on the task itself.
     // Nothing joins the two: this container's name is not that ref, and never was.
     _task(

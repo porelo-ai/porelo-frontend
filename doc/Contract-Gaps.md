@@ -84,7 +84,7 @@ Built in `Tasks1`, not served by a released Porelo yet.
   default), its name is shown as before, and the start form fills no model and says the machine takes the provider's
   default.
 - Absent `model` on `Start` means the provider's default, so a task that ran its agent's own default (`""`) cannot be
-  continued on that same own default while its provider has one: the wire has no way to ask for it.
+  recreated on that same own default while its provider has one: the wire has no way to ask for it.
 
 ### An agent's sign-in as the machine's own login
 

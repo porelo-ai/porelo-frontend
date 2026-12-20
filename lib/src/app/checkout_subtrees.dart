@@ -82,11 +82,7 @@ class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
     final same = identical(on, _on);
     if (!same) _withoutACopy.clear();
     CheckoutAt? at;
-    if (on != null &&
-        project != null &&
-        !_starting.inANewCheckout &&
-        _starting.continuing == null &&
-        _starting.restarting == null) {
+    if (on != null && project != null && !_starting.inANewCheckout) {
       final copy = repository == null ? null : CheckoutAt.repository(project, repository);
       final folder = _folderHere?.call();
       at = folder != null && (copy == null || _withoutACopy.contains(copy)) ? CheckoutAt.path(folder) : copy;

@@ -532,8 +532,13 @@ The wizard asks one question per page, and a page opens only once the one before
 - Work is started in the `Wizard`: *Repositories*, *The task*, *More options*, then *Check and start*, its review
   (`ReviewedStep`), where *Start it* stands. *The task* also leads to the review at once.
   Every new start opens on the first step, with what is known chosen there already, such as a project's only repository.
-  Work continued or started again opens on the task where its repository is known. Continued work has no
-  first step while the machine still has its repository, and the review says *Continue it*.
+  The `Wizard` is for new work alone.
+- **A task that exists is taken up without the `Wizard` and without a dialog** (`StartRun.again`): *Start again* on the
+  page of a finished run and *Start it again* in the menu of an unattended task send `Start` with its project, its name
+  and its repository alone, on its own machine, so it goes on in its container, branch and session. The machine answers
+  only once the run is over, so it is an operation and its run's page is shown. More to do is written to its agent
+  before. A list says `RUNNING` of a run that has ended while its container is up, though `Start` runs its agent again:
+  `whyNotStart` reads that case from the mode and the activity.
 - **A step is gone to by its mark in the head**: back always, forward only where every answer before it holds, asked as
   *Next* asks it, its outside check included. The review has no *Change* of its own and names several repositories by
   their number alone, so that it stays whole on the screen; other wizards keep their *Change*.
@@ -558,8 +563,7 @@ The wizard asks one question per page, and a page opens only once the one before
   refusal, a cost not shown before or no answer keeps the review open with the reason. A machine older than
   `CanStart` is started on without it.
 - *Repositories* chooses the way (`StartSourcesPanel`) by its tabs: *On this computer*, *From my forges*, and for a project
-  *The project's*. One repository of the project's list starts as one repository, several start in a new checkout. Work
-  continued or restarted keeps its checkout and has no such choice.
+  *The project's*. One repository of the project's list starts as one repository, several start in a new checkout.
 - *On this computer* takes a checkout (`ProjectCheckout`) for the repository of the project whose address its origin is,
   with the branch it is on; a checkout of none of them holds *Next*. Going to another tab lets its repository go.
 - *The task* sums up the repositories in a card; they are changed on the first step alone. *More options* lists no

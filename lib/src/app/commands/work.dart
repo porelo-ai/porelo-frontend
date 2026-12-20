@@ -9,7 +9,6 @@ import '../hand_in.dart';
 import '../machines.dart';
 import '../narrowing.dart';
 import '../session.dart';
-import '../start_work.dart';
 import '../task_certifying.dart';
 import '../widening.dart';
 import 'command.dart';
@@ -24,13 +23,13 @@ Command leaveWorkCommand(VoidCallback leave, {String? unavailable}) => Command(
   unavailable: unavailable,
 );
 
-/// Opens the watched task's start form for review before another run.
-Command restartRunCommand({required Task? task, required VoidCallback open, String? unavailable}) => Command(
+/// Starts the watched task again as it stands, so that its agent reads the messages that wait.
+Command restartRunCommand({required Task? task, required VoidCallback again, String? unavailable}) => Command(
   id: 'work.restartRun',
   label: task?.inboxWaiting == null ? 'Start again' : 'Start again, ${task!.inboxWaiting} messages wait',
   group: 'Work',
   home: Home.openedView,
-  run: open,
+  run: again,
   unavailable:
       unavailable ??
       (task == null
@@ -57,7 +56,7 @@ List<Command> workCommands({
   required void Function(Task task) askToRemove,
   required void Function(Task task) askWhichLog,
   required void Function(Task task) openSession,
-  required void Function(Task task) continueTheWork,
+  required void Function(Machine machine, Task task) startTheRunAgain,
   required void Function(Task task) recreate,
   required void Function(Task task) nameTheWork,
   required void Function(Task task) widenTheWork,
@@ -80,7 +79,8 @@ List<Command> workCommands({
       label: task?.startAction == StartAction.create ? 'Start it' : 'Start it again',
       group: 'Work',
       home: Home.tileMenu,
-      run: () => fleet?.startAgain(task!),
+      // The start of an unattended task is answered only once its run is over, so its run is shown meanwhile.
+      run: () => task!.mode == Mode.unattended ? startTheRunAgain(machine, task) : fleet?.startAgain(task),
       // The machine says beforehand what Start would do, so a refusal is never found by pressing.
       unavailable: task == null
           ? nothingSelected
@@ -170,16 +170,6 @@ List<Command> workCommands({
           : machine.needsATunnel || (machine.host.isEmpty && machine.socketPath == Backend.local().socketPath)
           ? whyNoCertifyAgain(task)
           : 'the command line reaches this computer or a host over ssh, and not this machine',
-    ),
-    Command(
-      id: 'work.continue',
-      label: 'Continue this work with a new prompt',
-      group: 'Work',
-      home: Home.tileMenu,
-      submenu: 'Write and hand over',
-      run: () => continueTheWork(task!),
-      // Three separate reasons, each said rather than collapsed into "not now".
-      unavailable: StartWork.whyNotContinue(task),
     ),
     // Straight into its inbox, where its agent reads: a person's own words, which never leave the
     // machine and so are neither signed nor filtered.
@@ -432,9 +422,11 @@ String? waitsWhyNot({required String host, required String project, required Str
 /// Why `Start` would refuse [task], in words, or null when it would start it.
 String? whyNotStart(Task task) {
   final detail = task.startDetail;
+  // The list never names the start that runs an ended agent again in a container still up: it says it is running.
+  final ended = task.mode == Mode.unattended && task.activity == Activity.ended;
   return switch (task.startAction) {
     StartAction.create || StartAction.resume => null,
-    StartAction.running => 'it is already running',
+    StartAction.running => ended ? null : 'it is already running',
     StartAction.needsVault => 'the vault is locked; unlock it and this can start',
     StartAction.supersededName =>
       'its name is from before one container per task, so it can '
@@ -444,6 +436,6 @@ String? whyNotStart(Task task) {
     StartAction.predatesRestart =>
       detail.isEmpty ? 'it was started before this machine restarted, so it can only be recovered and removed' : detail,
     // A daemon too old to say, or a value this build does not know: the runtime's answer decides.
-    _ => task.running ? 'it is already running' : null,
+    _ => task.running && !ended ? 'it is already running' : null,
   };
 }

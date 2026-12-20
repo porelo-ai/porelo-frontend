@@ -7,53 +7,6 @@ import '../features/support/world.dart';
 const _api = ChosenSource('https://forge.example.org/me/api.git', branch: 'next');
 const _web = ChosenSource('https://forge.example.org/me/web.git', directory: 'site');
 
-Project _project(String name, {bool holdsTheCheckout = false, bool kept = true, String from = 'made'}) =>
-    Project.from(<String, dynamic>{
-      'name': name,
-      'securityClass': 'standard',
-      'mirror': '/srv/mirror',
-      'repositories': <dynamic>[
-        for (final each in const ['tool', 'api', 'web'])
-          <String, dynamic>{'name': each, 'upstream': 'https://forge.example.org/me/$each.git'},
-        if (holdsTheCheckout)
-          <String, dynamic>{
-            'name': 'api-site',
-            'keptHere': kept,
-            'subtrees': <dynamic>[
-              for (final (directory, address, branch) in const [
-                ('api', 'https://forge.example.org/me/api.git', 'next'),
-                ('site', 'https://forge.example.org/me/web.git', 'main'),
-              ])
-                <String, dynamic>{
-                  'directory': directory,
-                  'address': address,
-                  'addressFrom': from,
-                  'branch': branch,
-                  'split': 'a' * 40,
-                  'squashed': true,
-                },
-            ],
-          },
-      ],
-    });
-
-Task _work(String project, {bool unread = false}) => Task.from(<String, dynamic>{
-  'name': 'c',
-  'project': project,
-  'task': 'old',
-  'prompt': 'more',
-  'mode': 'UNATTENDED',
-  'checkoutMade': <String, dynamic>{'path': '/srv/made/api-site', 'project': project, 'repository': 'api-site'},
-  'sources': <dynamic>[
-    <String, dynamic>{'directory': 'api', 'address': 'https://forge.example.org/me/api.git', 'branch': 'porelo/old'},
-    <String, dynamic>{
-      'directory': 'site',
-      'address': unread ? '' : 'https://forge.example.org/me/web.git',
-      'branch': 'porelo/old',
-    },
-  ],
-});
-
 void main() {
   setUpAll(() => StartWork.askAfterTyping = Duration.zero);
 
@@ -77,59 +30,6 @@ void main() {
       ..putIn(_web);
     await pumpEventQueue();
   }
-
-  group('work whose checkout is gone', () {
-    test('holds, and is made anew as new work with the branches asked again', () async {
-      await starting.continueFrom(machine, _project('default'), _work('default'));
-      expect(starting.ready, isFalse);
-      expect(starting.repositoryProblem, contains('api-site is no longer on this machine'));
-      await starting.makeItAnew();
-      await pumpEventQueue();
-      expect(starting.continuing, isNull);
-      expect(starting.sources, const [
-        ChosenSource('https://forge.example.org/me/api.git'),
-        ChosenSource('https://forge.example.org/me/web.git', directory: 'site'),
-      ]);
-      expect((starting.checkoutFolder, starting.prompt, starting.mode), (null, 'more', Mode.unattended));
-      expect(starting.name, isNot('old'));
-      expect(starting.ready, isTrue, reason: '${starting.repositoryProblem} ${starting.taskProblem}');
-    });
-
-    // Harm: the work is started without any word of the checkout it belongs to.
-    test('holds too where the project has no other repository to choose', () async {
-      final empty = Project.from(const <String, dynamic>{'name': 'default', 'securityClass': 'standard', 'mirror': ''});
-      await starting.continueFrom(machine, empty, _work('default'));
-      await pumpEventQueue();
-      expect(starting.repositoryProblem, contains('api-site is no longer on this machine'));
-      expect(starting.press(), isNull);
-    });
-
-    // Harm: work is continued in a repository it never was in.
-    test('is never moved to another repository, the only one offered included', () async {
-      await starting.continueFrom(machine, _project('default'), _work('default'));
-      starting
-        ..offerOnly(const {'tool'}, null)
-        ..chooseRepository('tool');
-      await pumpEventQueue();
-      expect(starting.repository, isNull);
-      expect(starting.ready, isFalse);
-    });
-
-    test('in a project names its repositories as the project does', () async {
-      await starting.restartFrom(machine, _project('checkout'), _work('checkout'));
-      await starting.makeItAnew();
-      expect(starting.sources, const [ChosenSource('api'), ChosenSource('web', directory: 'site')]);
-      expect((starting.restarting, starting.startsIn), (null, 'checkout'));
-    });
-
-    test('is not made anew of fewer repositories than it had', () async {
-      await starting.continueFrom(machine, _project('default'), _work('default', unread: true));
-      expect(starting.madeAnewFrom, isNull);
-      await starting.makeItAnew();
-      expect(starting.continuing, isNotNull);
-      expect(starting.ready, isFalse);
-    });
-  });
 
   group('a start refused once its repositories were fetched', () {
     final submodule = SourcesRefused(
@@ -182,28 +82,20 @@ void main() {
       expect(starting.refusedOnStarting, isNull);
     });
 
-    test('of work gone on with keeps the model it ran, and says so', () async {
-      final work = Task.from(const <String, dynamic>{
-        'name': 'c',
-        'project': 'checkout',
-        'task': 'old',
-        'prompt': 'more',
-        'mode': 'UNATTENDED',
-        'repository': 'tool',
-        'agent': 'an-agent',
-        'model': 'a-model',
-      });
-      final project = _project('checkout');
-      await starting.continueFrom(machine, project, work);
-      if (starting.repository == null) starting.chooseRepository('tool');
-      starting.chooseAgent('an-agent');
+    test('keeps the model that was typed', () async {
+      final project = machine.theProjectsItHas.first;
+      await starting.open(machine, project);
+      starting
+        ..chooseMode(Mode.agent)
+        ..chooseAgent('an-agent')
+        ..chooseModel('a-model');
+      if (starting.repository == null && starting.offeredRepositories.isNotEmpty) {
+        starting.chooseRepository(starting.offeredRepositories.first);
+      }
       await pumpEventQueue();
       expect(starting.ready, isTrue, reason: '${starting.repositoryProblem} ${starting.taskProblem}');
-      final pressed = starting.press()!;
-      starting.close();
-      await starting.openAgain(machine, project, pressed.choices, submodule);
+      await openedAgainOn(submodule);
       expect(starting.model, 'a-model');
-      expect(starting.modelHelp, startsWith('The model it ran last time'));
       expect(starting.refusedOnStarting, isNotNull, reason: 'a refusal of one repository is said too');
     });
 

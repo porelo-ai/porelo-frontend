@@ -641,8 +641,8 @@ Worth knowing before designing around them:
 - The start form asks `ProviderModels(project, repository?)` of its own machine and fills its model with the entry whose
   provider is the one `CanStart` names (`""` from `agent` reads as the agent's own default); not served or failed, the
   field stays empty.
-- `Start`'s `model` is sent only when the field holds one; *Continue*, *Restart* and *Recreate* send the task's own, and
-  a start of an agent for each repository sends none.
+- `Start`'s `model` is sent only when the field holds one; *Recreate* sends the task's own, and *Start again* and a
+  start of an agent for each repository send none.
 
 ### Agent sign-in
 

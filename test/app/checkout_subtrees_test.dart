@@ -372,29 +372,6 @@ void main() {
     });
   });
 
-  // Harm: the person is sent to a row that is not there, and the machine's reason is not said.
-  test('work gone on with has no rows, so a refused subtree is said in the machine\'s words', () async {
-    sources.hold('shop', _subtree('lib', from: 'remote'));
-    final project = _project();
-    machine.theProjectsItHas = <Project>[project];
-    final task = Task.from(const <String, dynamic>{
-      'name': 'c',
-      'project': 'checkout',
-      'task': 'old',
-      'repository': 'shop',
-      'mode': 'UNATTENDED',
-      'prompt': 'more',
-    });
-    await starting.continueFrom(machine, project, task);
-    subtrees = CheckoutSubtrees(starting);
-    await starting.askAgain();
-    expect(shown(), isEmpty);
-    expect(starting.readiness?.outcome, StartOutcome.sourcesRefused);
-    expect(starting.ready, isFalse);
-    expect(starting.taskProblem, 'the machine refuses a subtree');
-    subtrees.dispose();
-  });
-
   // Harm: a yes that left out one repository starts it unchecked.
   test('a yes without a check for each subtree holds the start', () async {
     sources.hold('shop', _subtree('lib'));

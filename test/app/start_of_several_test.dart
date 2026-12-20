@@ -184,17 +184,7 @@ void main() {
     expect(starting.ready, isTrue, reason: '${starting.repositoryProblem} ${starting.taskProblem}');
   });
 
-  test('work continued or restarted stays in its checkout, and one repository keeps its answer', () async {
-    final task = Task.from(const <String, dynamic>{
-      'name': 'c',
-      'project': 'checkout',
-      'task': 'old',
-      'mode': 'UNATTENDED',
-      'prompt': 'more',
-    });
-    await starting.restartFrom(machine, machine.theProjectsItHas.first, task);
-    await starting.chooseWay(StartWay.myForges);
-    expect(starting.inANewCheckout, isFalse);
+  test('what belongs to a new checkout leaves the answer for one repository alone', () async {
     await starting.open(machine, machine.theProjectsItHas.first);
     final said = starting.readiness;
     expect(said, isNotNull);
@@ -216,29 +206,6 @@ void main() {
     expect(starting.checkoutNameProblem, 'Give the new checkout a name.');
     starting.putIn(const ChosenSource('https://forge.example.org/me/web.git'));
     expect(starting.checkoutName, 'api-web');
-  });
-
-  // Harm: work goes on in another checkout than the one made for it.
-  test('work in a checkout made for it goes on in that one', () async {
-    final task = Task.from(const <String, dynamic>{
-      'name': 'c',
-      'project': 'checkout',
-      'task': 'old',
-      'prompt': 'more',
-      'checkoutMade': {'path': '/srv/made/api-web', 'project': 'checkout', 'repository': 'api-web'},
-    });
-    final listed = Project.from(const <String, dynamic>{
-      'name': 'checkout',
-      'securityClass': 'standard',
-      'mirror': '/srv/mirror',
-      'repositories': [
-        {'name': 'checkout'},
-        {'name': 'api-web', 'keptHere': true},
-      ],
-    });
-    await starting.continueFrom(machine, listed, task);
-    expect(starting.repository, 'api-web');
-    expect(starting.newCheckout, isNull);
   });
 
   // Harm: each letter of a name has the machine ask every forge again.
@@ -317,18 +284,11 @@ void main() {
   });
 
   // Harm: the next start silently carries the repositories of the one before.
-  test('a form opened again, for a task too, starts with one repository', () async {
+  test('a form opened again starts with one repository', () async {
     await choose(StartWay.myForges, const [_utils]);
     await starting.open(machine, machine.theProjectsItHas.first);
     expect(starting.inANewCheckout, isFalse);
     expect(starting.sources, isEmpty);
-    await choose(StartWay.myForges, const [_utils]);
-    await starting.continueFrom(
-      machine,
-      machine.theProjectsItHas.first,
-      Task.from(const <String, dynamic>{'name': 'c', 'project': 'checkout', 'task': 'old', 'prompt': 'more'}),
-    );
-    expect(starting.newCheckout, isNull);
   });
 
   test('going back to one repository asks the machine again about that one', () async {

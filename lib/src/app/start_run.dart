@@ -141,6 +141,33 @@ class StartRun {
     return true;
   }
 
+  /// Starts the unattended [task] of [machine] again as it stands, by its project, its name and its repository alone,
+  /// and opens its run. An operation like a first start: the machine answers only once the agent's run is over.
+  void again(Machine machine, Task task) {
+    final fleet = machines.watching(machine);
+    if (fleet == null) return notWatchedYet(machine);
+    final project = fleet.projectNameOf(task);
+    if (project == null || task.task.isEmpty) return;
+    final operation = operations.run(
+      title: 'Start ${task.shown} again',
+      machine: machine.name,
+      output: fleet.backend.startTask(
+        project: project,
+        task: task.task,
+        repository: fleet.projectOf(task)?.repositoryOf(task),
+      ),
+    );
+    runs[operation.id] = UnattendedRun(
+      machine: machine,
+      machines: machines,
+      project: task.project,
+      named: task.task,
+      operation: operation,
+      operations: operations,
+    );
+    shell.openOperation(operation.id);
+  }
+
   /// Once a start on [machine] has failed, asks that machine whether [agent] is signed in there, and where it is not
   /// offers the sign-in on the operation: a start refused for a sign-in gone missing meanwhile is **that start's
   /// failure, never retried**.

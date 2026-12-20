@@ -23,6 +23,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- *Start again* on the page of a finished run starts that same task at once, with its workspace, its branch and its session, and asks nothing; *Start it again* in the menu of an unattended task opens the page of its run at once.
 - A project's page has *Start work…* in its head, beside the menu. It opens the start with the page's machine and project; where no work can start there, the button is gray and the reason stands beneath it.
 - *New work* opens the start at once, with no dialog before it: its first step chooses the machine, where several answer, and the project, and waits for both. Nothing is preset but what the start was pressed on or the only one there is, and both can be changed there while the name, the prompt and the minutes stay. In the *Default* project the first step also names the repository: a checkout on this computer with the subtrees it holds, several from your forges, one worked on before, or its address. It goes into *Default* only as you go on, and out again when you leave without starting. A branch is chosen from a searched list in the repository's row, and a project's repositories can be searched; one of them, several in a new checkout, or a checkout on this computer. *Add a credential* opens the list of credentials, and *Keep it to start again* is a check mark that keeps the job as the work starts. A step is gone to by a press on it in the head, and *Check and start* shows every answer in three cards, reached from *The task* at once or through *More options*.
 - A save a run made that the planner could not write says so on its card in *Needs you*, and offers *Save again* where its run can save it once more, checked against the board as it stands now. On the *Planning* board, running work no longer refuses moving an agent's issue into a working state, changing who works an issue or saving a new story; the run asks you afterwards. An issue in no story that needs you in a project not shown opens as that issue, no longer as a story under its id.
@@ -172,6 +173,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- *Start it again* can be pressed for an unattended run that has ended while its container is still up, where the window said it is already running.
 - A subtree's address confirmed in the first step of a start is not asked for again by the first start in *Default*, whether the checkout's repository is new there or was added earlier and never started. A checkout the machine refuses, as it is gone or now another repository's, is said and holds the step.
 - A start that is not sent, as its machine is no longer watched, keeps neither the job asked for with *Keep it to start again* nor the repository put into Default for it. A job that could not be saved on this computer is said, where it was lost without a word once the window closed.
 - A move on the *Planning* board over running work stops that work before the move is saved, after one question that names the tasks. Where other work runs by the time the person confirms, nothing is moved and the screen asks again; where the planner cannot tell what runs, nothing is moved and the screen says so.
@@ -496,6 +498,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- *Continue this work with a new prompt* is gone, as it made a new task instead of going on with the one chosen: write to the agent of a finished run and start it again. With it goes *Make the checkout anew*.
 - Saved jobs are gone: *More options* no longer offers *Keep it to start again*, a project's page lists no *Saved jobs*, and neither the finder nor a menu runs one. Those an earlier version kept in the window's settings, their prompts included, are no longer read and leave the file the next time the window saves a setting.
 - A building block no longer starts, stops or reports tasks through the window, reads no task's result, offers no sign-in, and runs no program or terminal on this computer of its own: the planner starts and follows its tasks through Porelo itself, and a block opens a task's page or terminal only on a press. `run` and `terminal` on this computer stay on Linux; on Windows a block's `run` and `terminal` wait for the WSL machine, which is not offered yet.
 - *Push the approved main…* and *Take the central state…*, the terminal transfer through the secrets file and the host's old push program, are gone from the project menu and the organization's project rows: *Bring it to central…* on the project's page on its host replaces them.

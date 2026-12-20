@@ -136,7 +136,7 @@ class ShellServices {
   /// Letting work that is already running reach something new.
   final Widening widening;
 
-  /// Starting work, and continuing a finished run.
+  /// Starting work.
   final StartWork starting;
 
   /// What agents are installed on the machine being watched.
