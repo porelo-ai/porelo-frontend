@@ -551,7 +551,7 @@ The wizard asks one question per page, and a page opens only once the one before
   what the window looked at before is never a choice. *Next* waits for both. Another machine keeps the project
   where it has it too, and the name, the prompt and the minutes stay whatever is changed; the form lives on one machine
   at a time, so what it read of the one before is let go.
-- **A start in *Default* names its repository on *Repositories*** (`DefaultSources`): a checkout on this computer, one
+- **A start in *Default* names its repository on *Repositories*** (`DefaultSources`): a checkout on the machine, one
   of the person's forges, one worked on before, or its address. Nothing is put into *Default* before *Next*, and what
   the form put in goes out again when it is left, when another repository or project is chosen, or when the start goes
   another way, unless the work started. It is taken out only while it is still the
@@ -566,6 +566,15 @@ The wizard asks one question per page, and a page opens only once the one before
 - *Repositories* (`StartSourcesPanel`) offers in a project that project's repositories alone, without tabs: one of them
   starts as one repository, several start in a new checkout. In *Default* it chooses the way by its tabs, the first
   named after the machine.
+- **A folder in the start is chosen in the window's own dialog, among the folders of the machine the work runs on**
+  (`FolderChoice`, `choose_folder_dialog.dart`), the same on this computer, in a WSL distribution and on a host over
+  SSH. It chooses a checkout, whose path, branch and origin the machine names, or the folder a new checkout is made
+  in. No desktop dialog opens for it and no git runs on the window's computer. What belongs to the window's computer,
+  such as the clone a waiting push is fetched into, is still chosen with the desktop's dialog.
+- The dialog reads only the folder it opens, shows the first page at once and the further ones as they come, and drops
+  an answer for a folder already left. Where the machine does not answer, the list says so by its name and offers
+  *Try again*; it never reads as a folder with nothing in it. A name is shown with its control characters written
+  out and with nothing taken from it.
 - **Who chooses *Default* stays in *Default***: a checkout whose repository a project names starts there too, with
   Porelo's own settings, and nothing is asked about its `project.yml`. Only whether a new `porelo.yml` is written is
   asked, since its yes stays in *Default*. The window does not say that a project names such a repository.

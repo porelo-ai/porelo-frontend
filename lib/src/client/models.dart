@@ -3,6 +3,7 @@ export 'models/authorizations.dart';
 export 'models/backups.dart';
 export 'models/clearance.dart';
 export 'models/credentials.dart';
+export 'models/folders.dart';
 export 'models/gate.dart';
 export 'models/holds.dart';
 export 'models/installation.dart';

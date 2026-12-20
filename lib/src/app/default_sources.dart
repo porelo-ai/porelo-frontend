@@ -6,13 +6,12 @@ import 'package:porelo_frontend/client.dart';
 import 'checkout_subtrees.dart' show whyNotAnAddress;
 import 'fleet_backend.dart';
 import 'quiet_after_dispose.dart';
-import 'run_here.dart';
 import 'shown_address.dart';
 import 'start_work.dart';
 
 /// Where the one repository of a start in Default is named.
 enum DefaultPlace {
-  /// A checkout on this computer.
+  /// A checkout on the machine.
   checkout,
 
   /// One worked on before, which Default holds.
@@ -42,7 +41,7 @@ class DefaultStart {
   /// Says words where the form is gone.
   final void Function(String words) say;
 
-  /// Whether the machine is this computer: only there does a checkout picked here mean anything.
+  /// Whether the machine is this computer.
   final bool thisComputer;
 
   /// Lets the person pick a repository at a forge of this window, and answers its address.
@@ -88,28 +87,6 @@ Future<({String words, bool refused, bool keys})> takeOutOfDefault(
   }
 }
 
-/// The branch [folder] on this computer is on and its origin, or null where git cannot read it here.
-Future<CheckoutHere?> readCheckoutHere(RunHere runGit, String folder) async {
-  try {
-    final branch = await runGit('git', const <String>[
-      'symbolic-ref',
-      '--quiet',
-      '--short',
-      'HEAD',
-    ], inDirectory: folder);
-    final origin = await runGit('git', const <String>['remote', 'get-url', 'origin'], inDirectory: folder);
-    final on = branch.out.trim();
-    // Detached, it is on no branch: none is named, and the machine's choice is said where the work starts.
-    return CheckoutHere(
-      branch: branch.code == 0 && on.isNotEmpty ? on : null,
-      origin: origin.code == 0 ? origin.out.trim() : '',
-      path: folder,
-    );
-  } on Object {
-    return null;
-  }
-}
-
 typedef _Choice = ({String address, String? name, String? held, CheckoutHere? checkout});
 
 /// The one repository a start in Default works on, chosen on the form's first step.
@@ -118,29 +95,27 @@ typedef _Choice = ({String address, String? name, String? held, CheckoutHere? ch
 /// out again unless the work started.
 class DefaultSources extends ChangeNotifier with QuietAfterDispose {
   /// Constructor taking the start it chooses for, the window's part, the question of a first start, and how a checkout
-  /// is picked and read here.
-  DefaultSources(this._starting, this._window, {required this._ask, required this._pickAFolder, this._runGit = runHere})
-    : _machine = _starting.openedOn!,
-      place = _window.thisComputer ? DefaultPlace.checkout : DefaultPlace.before;
+  /// is chosen on the machine, which says its branch and its origin.
+  DefaultSources(this._starting, this._window, {required this._ask, required this._chooseACheckout})
+    : _machine = _starting.openedOn!;
 
   final StartWork _starting;
   final DefaultStart _window;
   final FleetBackend _machine;
   final Future<bool?> Function(FirstStart first) _ask;
-  final Future<String?> Function() _pickAFolder;
-  final RunHere _runGit;
+  final Future<CheckoutReading?> Function() _chooseACheckout;
 
   /// The machine, as the person reads it.
   String get machineName => _window.machineName;
 
-  /// Whether a checkout can be picked here.
+  /// Whether the machine is this computer.
   bool get thisComputer => _window.thisComputer;
 
   /// Whether a repository can be picked at a forge of this window.
   bool get picksAtAForge => _window.pickAtAForge != null;
 
   /// Where the repository is named.
-  DefaultPlace place;
+  DefaultPlace place = DefaultPlace.checkout;
 
   /// What Default holds; null while that was not read.
   List<DefaultRepository>? repositories;
@@ -163,10 +138,10 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
   /// Whether the machine, or a question to the person, is waited for.
   bool busy = false;
 
-  /// The checkout picked here, by its folder.
+  /// The checkout chosen on the machine, by its folder.
   String? folder;
 
-  /// What git said of [folder]; null where it could not read it.
+  /// What the machine said of [folder]; null while none is chosen.
   CheckoutHere? checkout;
 
   /// The address of the checkout's repository: its origin, or what was typed where it names none.
@@ -222,7 +197,7 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
     return switch (place) {
       DefaultPlace.before => 'Choose a repository worked on before.',
       DefaultPlace.address => 'Give its address, as git reaches it.',
-      DefaultPlace.checkout when folder == null => 'Choose a checkout on this computer.',
+      DefaultPlace.checkout when folder == null => 'Choose a checkout on $machineName.',
       DefaultPlace.checkout => 'Give the address of the checkout’s repository.',
     };
   }
@@ -328,21 +303,22 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
     if (picked != null && !_left) typeAddress(picked);
   }
 
-  /// Asks for a checkout of this computer, and whether a `porelo.yml` is written for one nothing is configured in.
+  /// Asks for a checkout of the machine, and whether a `porelo.yml` is written for one nothing is configured in.
   /// **The start stays in Default, on the checkout's origin, whatever project the repository belongs to.**
   Future<void> pickACheckout() async {
     if (busy) return;
-    final picked = await _pickAFolder();
+    final picked = await _chooseACheckout();
     if (picked == null || _left) return;
     await _asking(() async {
       _starting.givenByThePerson = true;
       notes = const <String>[];
-      folder = picked;
+      folder = picked.path;
       checkoutAddress = '';
-      checkout = await readCheckoutHere(_runGit, picked);
+      // On no branch none is named, and the machine's choice is said where the work starts.
+      checkout = CheckoutHere(branch: picked.branch, origin: picked.origin, path: picked.path);
       _follow();
       try {
-        await _askAboutItsSettings(picked);
+        await _askAboutItsSettings(picked.path);
       } on VarlinkException catch (refusal) {
         if (refusal.simpleName != 'FirstStartRefused') rethrow;
         final detail = refusal.parameters['detail'] as String? ?? refusal.simpleName;
@@ -378,15 +354,13 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
         said = 'Nothing was written or kept, and the next start in this checkout asks again.';
       }
     } else if (first.outcome == 'NO_PLUGIN') {
-      said = 'No plugin on this computer can read this checkout, so this start uses Porelo’s own settings.';
+      said = 'No plugin on $machineName can read this checkout, so this start uses Porelo’s own settings.';
     }
   }
 
   void _takeTheOrigin() {
     checkoutAddress = checkout?.origin ?? '';
-    if (checkout == null) {
-      problem ??= 'Git could not read this checkout’s origin here, so name its address below.';
-    } else if (checkoutAddress.isEmpty) {
+    if (checkoutAddress.isEmpty) {
       problem ??= 'This checkout names no origin, so name its address below.';
     } else if (whyNotAnAddress(checkoutAddress) case final refused?) {
       // A password in the origin is neither shown nor sent.
@@ -475,7 +449,7 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
     return settled && !_left;
   }
 
-  /// Keeps what this form put in: a job names it, or work starts on it.
+  /// Keeps what this form put in: work starts on it.
   void keep() {
     if (_inDefault && _starting.repository == _ours?.name) _ours = null;
   }

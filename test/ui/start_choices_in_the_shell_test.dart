@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
-import 'package:porelo_frontend/src/ui/shell/start_form_view.dart';
 
 import '../features/step/i_select_the_project.dart';
 import '../features/step/i_start_work_in_default_on.dart';
@@ -16,13 +15,10 @@ void main() {
   const folder = '/home/me/x';
 
   Future<void> onACheckoutWithASubtree(WidgetTester tester, {required String addressFrom}) async {
-    final picker = pickACheckout;
-    addTearDown(() => pickACheckout = picker);
-    pickACheckout = ({initialDirectory, title}) async => folder;
     await World.startBackend(World.work);
     await theMachineHasTheProjectDefault(tester);
     await World.startApp(tester);
-    World.clonesHere[folder] = 'https://example.org/acme/x.git';
+    World.backend.sources.putACheckout(folder, branch: 'main', origin: 'https://example.org/acme/x.git');
     World.backend.theFirstStartSays = const FirstStart(outcome: 'NOTHING_RECOGNIZED');
     World.backend.sources.hold(
       folder,
@@ -41,7 +37,7 @@ void main() {
     await tester.tap(find.byKey(const Key('new-work')));
     await World.settle(tester);
     await World.chooseWhereItRuns(tester, project: defaultProject);
-    await World.tapInView(tester, 'default-checkout');
+    await World.chooseACheckout(tester, folder);
   }
 
   // Harm: work goes back to an address nobody confirmed, or looking at a checkout leaves its repository in Default.

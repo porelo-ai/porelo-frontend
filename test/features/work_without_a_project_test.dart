@@ -16,6 +16,15 @@ import './step/i_press_the_start_tile.dart';
 import './step/i_start_work_in_default_on.dart';
 import './step/default_holds_at.dart';
 import './step/the_repository_is_chosen.dart';
+import './step/the_machine_has_the_checkout_on_of.dart';
+import './step/i_watch_another_machine_called.dart';
+import './step/i_start_new_work.dart';
+import './step/i_choose_the_machine_for_it.dart';
+import './step/i_choose_the_project_for_it.dart';
+import './step/i_choose_the_checkout_there.dart';
+import './step/i_call_it.dart';
+import './step/i_start_it.dart';
+import './step/the_work_starts_on_from_the_branch.dart';
 import './step/default_holds_at_already.dart';
 import './step/i_start_work_in_this_project.dart';
 import './step/i_start_work_in_default_on_the_one_called.dart';
@@ -57,8 +66,6 @@ import './step/i_start_forwarding_it_to_its_origin.dart';
 import './step/the_forwarding_asks.dart';
 import './step/i_go_to_the_place.dart';
 import './step/the_projects_page_lists_on.dart';
-import './step/i_call_it.dart';
-import './step/i_start_it.dart';
 import './step/one_start_was_sent.dart';
 import './step/the_machine_is_slow_to_answer.dart';
 import './step/i_let_the_repositories_come_from.dart';
@@ -92,6 +99,27 @@ void main() {
       await defaultHoldsAt(tester, 'tools', 'git@example.org:acme/tools.git');
       await theRepositoryIsChosen(tester, 'tools');
     });
+    testWidgets(
+      '''a checkout on another machine is chosen there, and work starts from the branch that machine names''',
+      (tester) async {
+        await bddSetUp(tester);
+        await theMachineHasTheCheckoutOnOf(
+          tester,
+          'elsewhere',
+          '/home/me/src/tools',
+          'feature/x',
+          'git@example.org:acme/tools.git',
+        );
+        await iWatchAnotherMachineCalled(tester, 'elsewhere');
+        await iStartNewWork(tester);
+        await iChooseTheMachineForIt(tester, 'elsewhere');
+        await iChooseTheProjectForIt(tester, 'default');
+        await iChooseTheCheckoutThere(tester, '/home/me/src/tools');
+        await iCallIt(tester, 'tools-work');
+        await iStartIt(tester);
+        await theWorkStartsOnFromTheBranch(tester, 'elsewhere', 'feature/x');
+      },
+    );
     testWidgets('''a repository worked on before in default is started on again without naming it''', (tester) async {
       await bddSetUp(tester);
       await defaultHoldsAtAlready(tester, 'tools', 'git@example.org:acme/tools.git');

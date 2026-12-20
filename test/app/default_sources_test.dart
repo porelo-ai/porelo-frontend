@@ -58,9 +58,7 @@ Future<_Open> _open({List<DefaultRepository> holds = const <DefaultRepository>[]
       asked.add(first);
       return null;
     },
-    pickAFolder: () async => '/home/me/x',
-    runGit: (program, arguments, {inDirectory, environment = const <String, String>{}, input}) async =>
-        arguments.first == 'remote' && origin != null ? (code: 0, out: origin, err: '') : (code: 1, out: '', err: ''),
+    chooseACheckout: () async => CheckoutReading(path: '/home/me/x', branch: null, origin: origin ?? ''),
   );
   addTearDown(sources.dispose);
   addTearDown(starting.dispose);

@@ -151,7 +151,8 @@ class _PlaceField extends StatelessWidget {
     final locked = onChosen == null;
     final shown = chosen == null
         ? null
-        : offered.where((each) => each.id == chosen).firstOrNull ?? (id: chosen!, name: chosen!, what: '', open: true);
+        : offered.where((each) => each.id == chosen).firstOrNull ??
+              (id: chosen!, name: saidShown(chosen!), what: '', open: true);
     return Semantics(
       button: true,
       enabled: !locked,

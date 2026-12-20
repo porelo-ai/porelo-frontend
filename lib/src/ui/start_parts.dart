@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
+import '../app/folder_choice.dart' show folderShown;
 import '../app/shown_address.dart';
 import '../app/start_sources.dart';
 import '../app/start_work.dart' show CheckoutHere;
@@ -97,15 +98,15 @@ class StartCard extends StatelessWidget {
   }
 }
 
-/// The checkout on this computer a start goes out from, with the way to choose one.
+/// The checkout on the machine a start goes out from, with the way to choose one.
 class CheckoutCard extends StatelessWidget {
-  /// Constructor taking its folder, what git said of it, and what choosing does; null while it cannot be chosen.
+  /// Constructor taking its folder, what the machine said of it, and what choosing does; null while it cannot be chosen.
   const CheckoutCard({required this.folder, required this.checkout, required this.onChoose, super.key});
 
   /// Its folder; null while none was chosen.
   final String? folder;
 
-  /// What git said of it.
+  /// What the machine said of it.
   final CheckoutHere? checkout;
 
   /// Asks for one.
@@ -140,7 +141,7 @@ class CheckoutCard extends StatelessWidget {
                         Text(folderName(at), style: text.bodyLarge),
                         Text(
                           <String>[
-                            saidShown(at),
+                            folderShown(at),
                             if (origin.isNotEmpty) 'origin ${addressInShort(origin)}',
                           ].join(' · '),
                           key: const Key('default-checkout-chosen'),
@@ -160,7 +161,7 @@ class CheckoutCard extends StatelessWidget {
 }
 
 /// The last part of [folder], as it is shown.
-String folderName(String folder) => saidShown(folder.split(RegExp(r'[/\\]')).last);
+String folderName(String folder) => folderShown(folder.split(RegExp(r'[/\\]')).last);
 
 /// A field that opens a list right under itself, over what follows it; put away by a press beside it.
 class DropDown extends StatefulWidget {
@@ -492,6 +493,8 @@ class _BranchesState extends State<_Branches> {
     builder: (context, _) {
       final branches = widget.branches;
       final byDefault = branches.answer?.defaultBranch ?? widget.defaultBranch;
+      final scheme = Theme.of(context).colorScheme;
+      final ground = scheme.primaryContainer.withValues(alpha: Opacities.chosenRow);
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -507,8 +510,12 @@ class _BranchesState extends State<_Branches> {
                     key: const Key('start-branch-default'),
                     dense: true,
                     selected: widget.chosen == null,
+                    selectedColor: scheme.onSurface,
+                    selectedTileColor: ground,
                     title: byDefault == null ? Text(defaultBranchWords(null)) : _found(byDefault),
-                    trailing: byDefault == null ? null : const Text('default'),
+                    trailing: byDefault == null
+                        ? null
+                        : Text('default', style: TextStyle(color: scheme.onSurfaceVariant)),
                     onTap: () => widget.onChosen(null),
                   ),
                 for (final each in branches.rows)
@@ -518,6 +525,8 @@ class _BranchesState extends State<_Branches> {
                       key: ValueKey<String>('start-branch ${each.name}'),
                       dense: true,
                       selected: each.name == widget.chosen,
+                      selectedColor: scheme.onSurface,
+                      selectedTileColor: ground,
                       title: _found(each.name),
                       onTap: () => widget.onChosen(each.name),
                     ),

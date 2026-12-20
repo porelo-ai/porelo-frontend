@@ -24,6 +24,18 @@ Feature: Work on a repository without writing a project first
         Then default holds {'tools'} at {'git@example.org:acme/tools.git'}
         And the repository {'tools'} is chosen
 
+    # Harm: a checkout on another machine cannot be named, or its work starts from the branch of a copy on this computer.
+    Scenario: a checkout on another machine is chosen there, and work starts from the branch that machine names
+        Given the machine {'elsewhere'} has the checkout {'/home/me/src/tools'} on {'feature/x'} of {'git@example.org:acme/tools.git'}
+        When I watch another machine called {'elsewhere'}
+        And I start new work
+        And I choose the machine {'elsewhere'} for it
+        And I choose the project {'default'} for it
+        And I choose the checkout {'/home/me/src/tools'} there
+        And I call it {'tools-work'}
+        And I start it
+        Then the work starts on {'elsewhere'} from the branch {'feature/x'}
+
     Scenario: a repository worked on before in default is started on again without naming it
         Given default holds {'tools'} at {'git@example.org:acme/tools.git'} already
         When I select the project {'default'}

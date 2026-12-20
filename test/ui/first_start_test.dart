@@ -25,21 +25,18 @@ void main() {
 
   late StartWork starting;
   late DefaultSources named;
-  late List<List<String>> gitAsked;
 
   Future<FakeBackend> open(
     WidgetTester tester,
     FirstStart first, {
     bool thisComputer = true,
-    String origin = 'git@forge.example:me/x.git\n',
-    int gitCode = 0,
+    String origin = 'git@forge.example:me/x.git',
     String? branch = 'feature/x',
     String? picked = '/home/me/x',
   }) async {
     tester.view.physicalSize = const Size(1280, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    gitAsked = <List<String>>[];
     final backend = FakeBackend(const <Task>[])..theFirstStartSays = first;
     final project = Project.from(const <String, dynamic>{'name': defaultProject});
     starting = StartWork();
@@ -64,17 +61,8 @@ void main() {
                     say: (_) {},
                   ),
                   ask: (first) => askFirstStart(context, first: first),
-                  pickAFolder: () async => picked,
-                  runGit: (program, arguments, {inDirectory, environment = const <String, String>{}, input}) async {
-                    // Detached, symbolic-ref ends with 1 and prints nothing.
-                    if (arguments.first == 'symbolic-ref') {
-                      // The chosen checkout's branch, never the one this program runs in.
-                      if (inDirectory != picked) return (code: 0, out: 'elsewhere\n', err: '');
-                      return branch == null ? (code: 1, out: '', err: '') : (code: 0, out: '$branch\n', err: '');
-                    }
-                    gitAsked.add(<String>[program, ...arguments, inDirectory ?? '']);
-                    return (code: gitCode, out: origin, err: '');
-                  },
+                  chooseACheckout: () async =>
+                      picked == null ? null : CheckoutReading(path: picked, branch: branch, origin: origin),
                 );
                 return DefaultStartPanel(sources: sources);
               },
@@ -205,7 +193,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(backend.firstStartsConfirmed, isEmpty);
     expect(address(tester), 'git@forge.example:me/x.git');
-    expect(gitAsked.single, <String>['git', 'remote', 'get-url', 'origin', '/home/me/x']);
     expect(find.textContaining('asks again'), findsOneWidget);
     await pick(tester);
     expect(find.byKey(const Key('first-start')), findsOneWidget);
@@ -265,7 +252,6 @@ void main() {
     final backend = await open(
       tester,
       const FirstStart(outcome: FirstStart.askNew, file: 'image: {}\n', project: defaultProject, hash: 'h1'),
-      gitCode: 1,
       origin: '',
     );
     named
@@ -369,7 +355,7 @@ void main() {
   });
 
   testWidgets('a checkout with no origin says so', (tester) async {
-    await open(tester, const FirstStart(outcome: 'NOTHING_RECOGNIZED'), gitCode: 2, origin: '');
+    await open(tester, const FirstStart(outcome: 'NOTHING_RECOGNIZED'), origin: '');
     await pick(tester);
     expect(find.textContaining('names no origin'), findsOneWidget);
   });
@@ -380,12 +366,11 @@ void main() {
     expect(backend.firstStartsAsked, isEmpty);
   });
 
-  // Harm: a path of this computer sent to another machine, whose plugin runs nowhere.
-  testWidgets('on another machine there is no question, and the window says what holds', (tester) async {
-    await open(tester, asks, thisComputer: false);
-    named.choosePlace(DefaultPlace.address);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('default-checkout')), findsNothing);
-    expect(find.byKey(const Key('default-nothing-detected')), findsOneWidget);
+  // Harm: the plugins of another machine find nothing to ask, and work starts there on Porelo's own settings unseen.
+  testWidgets('a checkout on another machine is asked about as one here is', (tester) async {
+    final backend = await open(tester, asks, thisComputer: false);
+    await pick(tester);
+    expect(find.byKey(const Key('first-start')), findsOneWidget);
+    expect(backend.firstStartsAsked, hasLength(1));
   });
 }

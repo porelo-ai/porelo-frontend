@@ -13,7 +13,7 @@ void main() {
   late StartSources sources;
   late FakeBackend machine;
 
-  Future<void> open(WidgetTester tester, {required bool thisComputer, double width = 800, String? picks}) async {
+  Future<void> open(WidgetTester tester, {required bool thisComputer, double width = 800}) async {
     tester.view
       ..physicalSize = Size(width, 900)
       ..devicePixelRatio = 1;
@@ -37,7 +37,6 @@ void main() {
                 sources: sources,
                 machine: 'saturn',
                 thisComputer: thisComputer,
-                pickAFolder: ({initialDirectory, title}) async => picks,
               ),
             ),
           ),
@@ -48,18 +47,21 @@ void main() {
   }
 
   // Harm: a folder of this computer is named to another machine, which makes the checkout somewhere else or nowhere.
-  testWidgets('a folder is chosen only on this computer, elsewhere the machine\'s place is named', (tester) async {
-    await open(tester, thisComputer: false);
-    expect(find.text('Choose folder'), findsNothing);
-    expect(find.textContaining('saturn’s own place for checkouts'), findsOneWidget);
-  });
-
-  testWidgets('the folder chosen is where it is made', (tester) async {
-    await open(tester, thisComputer: true, picks: '/home/me/work');
-    await tester.tap(find.text('Choose folder'));
-    await World.settle(tester);
-    expect(starting.checkoutFolder, '/home/me/work');
-    expect(find.text('/home/me/work'), findsOneWidget);
+  testWidgets('the folder a checkout is made in is chosen among the machine\'s own, wherever it stands', (
+    tester,
+  ) async {
+    for (final thisComputer in const <bool>[true, false]) {
+      await open(tester, thisComputer: thisComputer);
+      machine.sources.putAFolder('/home/me/work');
+      await tester.tap(find.text('Choose folder'));
+      await World.settle(tester);
+      await tester.tap(find.byKey(const ValueKey<String>('folder /home/me/work')));
+      await World.settle(tester);
+      await tester.tap(find.byKey(const Key('folder-use')));
+      await World.settle(tester);
+      expect(starting.checkoutFolder, '/home/me/work');
+      expect(find.text('/home/me/work'), findsOneWidget);
+    }
   });
 
   // Harm: a branch nobody could read passes as known, or a forge that does not answer once keeps the work from starting.

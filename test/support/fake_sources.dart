@@ -38,6 +38,71 @@ class FakeSources implements SourcesApi {
   /// What the next pull says, in place of what [pulls] makes of it.
   Stream<SubtreePull>? nextPull;
 
+  /// The folders of the machine, each with those in it, by their paths; one named here is there.
+  Map<String, List<FolderEntry>> folders = <String, List<FolderEntry>>{'/home/me': <FolderEntry>[]};
+
+  /// The home of the machine's account.
+  String home = '/home/me';
+
+  /// What the machine says of each checkout, by its path.
+  Map<String, CheckoutReading> readings = <String, CheckoutReading>{};
+
+  /// Puts a checkout at [path] on [branch], from [origin], with every folder above it.
+  void putACheckout(String path, {String? branch, String origin = ''}) {
+    readings[path] = CheckoutReading(path: path, branch: branch, origin: origin);
+    putAFolder(path, checkout: true);
+  }
+
+  /// Puts a folder at [path], with every folder above it; one not [readable] is refused when it is opened.
+  void putAFolder(String path, {bool checkout = false, bool readable = true}) {
+    if (path == '/') {
+      folders.putIfAbsent('/', () => <FolderEntry>[]);
+      return;
+    }
+    if (readable) folders.putIfAbsent(path, () => <FolderEntry>[]);
+    final at = path.lastIndexOf('/');
+    final parent = at == 0 ? '/' : path.substring(0, at);
+    putAFolder(parent);
+    final beside = folders[parent]!..removeWhere((each) => each.path == path && checkout);
+    if (beside.any((each) => each.path == path)) return;
+    beside
+      ..add(FolderEntry(name: path.substring(at + 1), path: path, checkout: checkout, readable: readable))
+      ..sort((one, other) => one.name.toLowerCase().compareTo(other.name.toLowerCase()));
+  }
+
+  VarlinkException _refusedFolder(String path, String reason) => FolderRefused(
+    VarlinkException('org.fuin.porelo.Tasks1.FolderRefused', <String, dynamic>{'path': path, 'reason': reason}),
+  );
+
+  @override
+  Future<FolderListing> folder({String? path, bool hidden = false, int? from, Future<void>? left}) async {
+    final at = path ?? home;
+    await _answering('Folder', '$at${hidden ? ' hidden' : ''}${from == null ? '' : ' $from'}');
+    final inIt = folders[at];
+    if (inIt == null) {
+      final named = folders.values.expand((each) => each).any((each) => each.path == at);
+      throw _refusedFolder(at, named ? 'NO_ACCESS' : 'NOT_THERE');
+    }
+    final all = <FolderEntry>[
+      for (final each in inIt)
+        if (hidden || !each.name.startsWith('.')) each,
+    ];
+    final next = (from ?? 0) + rows;
+    return FolderListing(
+      path: at,
+      home: home,
+      checkout: readings.containsKey(at),
+      entries: all.skip(from ?? 0).take(rows).toList(),
+      next: next < all.length ? next : null,
+    );
+  }
+
+  @override
+  Future<CheckoutReading> checkout(String path, {Future<void>? left}) async {
+    await _answering('Checkout', path);
+    return readings[path] ?? (throw _refusedFolder(path, 'NO_CHECKOUT'));
+  }
+
   final _readings = <String, List<Object>>{};
 
   /// Forgets every reading, as the machine does after its time.

@@ -836,7 +836,7 @@ class Readiness {
   final List<SourceCheck> sources;
 
   /// With `CHECKOUT_REFUSED`, why, as the machine's word: `FOLDER_MISSING`, `NOT_WRITABLE`, `NAME_TAKEN`,
-  /// `NAME_REFUSED` or `NO_FOLDER_HERE`, or one this build does not know; empty otherwise.
+  /// or `NAME_REFUSED`, or one this build does not know; empty otherwise.
   final String checkoutReason;
 
   /// Whether the machine says work can start on exactly [asked]: a check passed for each of them, in their order.

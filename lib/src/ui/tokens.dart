@@ -510,6 +510,9 @@ abstract final class Sizes {
   /// An icon inside a row.
   static const rowIcon = 18.0;
 
+  /// The line of a sign drawn here beside the icon set's, on an icon's grid of 24.
+  static const signLine = 1.8;
+
   /// A dialog that asks several things at once, wide enough for a URL or a key on one line.
   static const dialog = 620.0;
 
@@ -545,6 +548,15 @@ abstract final class Sizes {
 
   /// The mark at the one chosen in that list.
   static const placeMark = 20.0;
+
+  /// The folders a checkout or a place for one is chosen among.
+  static const folderList = 300.0;
+
+  /// What stands in [folderList] in place of its rows, the list's own edges taken off.
+  static const folderListInside = folderList - Space.loose * 2;
+
+  /// A row in [folderList], its own edges taken off.
+  static const folderRow = placeRow - Space.small * 2;
 
   /// A branch in a repository's row.
   static const branchField = 170.0;
@@ -726,6 +738,9 @@ abstract final class ActionTiles {
 
 /// Shared translucent fills.
 abstract final class Opacities {
+  /// The ground of the chosen row in a list of the start.
+  static const chosenRow = 0.4;
+
   /// Tint behind a state chip.
   static const stateChip = 0.12;
 

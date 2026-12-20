@@ -44,7 +44,7 @@ class StartFormHandlers {
   /// The name of the machine the form was opened on.
   final String machine;
 
-  /// Whether that machine is this computer, where a folder picked here means something.
+  /// Whether that machine is this computer.
   final bool thisComputer;
 
   /// Whether that machine works in the person's own checkouts, whose subtrees the form shows: this computer, or a WSL

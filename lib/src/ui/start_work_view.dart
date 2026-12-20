@@ -6,17 +6,16 @@ import 'package:porelo_frontend/client.dart';
 import '../app/checkout_subtrees.dart';
 import '../app/default_sources.dart';
 import '../app/start_place.dart';
-import '../app/run_here.dart';
 import '../app/start_sources.dart';
 import '../app/shown_address.dart' show saidShown;
 import '../app/start_work.dart';
 import 'checkout_subtrees_view.dart';
 import 'choice_field.dart';
+import 'choose_folder_dialog.dart';
 import 'first_start_view.dart';
 import 'reading.dart';
 import 'tokens.dart';
 import 'missing_credentials_view.dart';
-import 'pick_a_file.dart';
 import 'sign_in_panel.dart';
 import 'start_parts.dart';
 import 'start_review_view.dart';
@@ -25,7 +24,8 @@ import 'start_sources_view.dart';
 import 'wizard.dart';
 import '../app/links.dart';
 
-/// Starts work in three steps, the repository, the task and more options, and a review the work starts from.
+/// Starts work in four steps, the machine and project, the repositories, the task and more options, and a review the
+/// work starts from.
 ///
 /// The mode is the decision here. It is what says whether anybody is going to be there, and it
 /// governs the rest of the form: a prompt belongs to an unattended run and to nothing else,
@@ -46,35 +46,23 @@ class StartWorkDialog extends StatefulWidget {
     this.machine = '',
     this.thisComputer = false,
     this.checkoutsHere = false,
-    this.pickAFolder = pickFolderWithTheDesktop,
     this.place,
     this.inDefault,
-    this.pickACheckout = pickFolderWithTheDesktop,
-    this.runGit = runHere,
     super.key,
   });
 
-  /// Whether the work runs on this computer: only there does a folder picked here mean anything.
+  /// Whether the work runs on this computer.
   final bool thisComputer;
 
   /// Whether the machine works in the person's own checkouts, as this computer and a WSL distribution on it do: there
   /// the form shows the subtrees of the one it starts in.
   final bool checkoutsHere;
 
-  /// Asks the desktop for the folder a new checkout is made in.
-  final PickAFolder pickAFolder;
-
   /// Where the work goes, chosen on the first step; null where the form offers no choice of it.
   final StartPlace? place;
 
   /// What a start in Default needs of the window; null where the form offers none.
   final DefaultStart? inDefault;
-
-  /// Asks the desktop for the checkout a start in Default is made from.
-  final PickAFolder pickACheckout;
-
-  /// Reads a checkout's branch and origin on this computer.
-  final RunHere runGit;
 
   /// What is being started.
   final StartWork starting;
@@ -149,8 +137,14 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       widget.starting,
       window,
       ask: (first) async => mounted ? await askFirstStart(context, first: first) : null,
-      pickAFolder: () => widget.pickACheckout(title: 'Use this checkout'),
-      runGit: widget.runGit,
+      chooseACheckout: () async => mounted
+          ? await chooseACheckout(
+              context,
+              sources: widget.starting.openedOn!.sources,
+              machine: window.machineName,
+              thisComputer: window.thisComputer,
+            )
+          : null,
     )..addListener(_redraw);
     unawaited(_default!.read());
   }
@@ -498,7 +492,6 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             sources: sources,
             machine: widget.machine.isEmpty ? 'the machine' : widget.machine,
             thisComputer: widget.thisComputer,
-            pickAFolder: widget.pickAFolder,
             onStoreTheMissing: widget.onStoreTheMissing,
             inDefault: _inDefault,
             subtrees: _subtreesView(),
@@ -840,7 +833,7 @@ class _ChosenRepositories extends StatelessWidget {
                           'The checkout in ${saidShown(here.path)}${here.branch == null ? '' : ' on ${saidShown(here.branch!)}'}',
                         if (project != null)
                           project == defaultProject ? 'Default project' : 'Project ${saidShown(project)}',
-                        'to change it, go back to step 1',
+                        'to change it, go back to Repositories',
                       ].join(' · '),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),

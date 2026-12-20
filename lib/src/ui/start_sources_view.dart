@@ -4,13 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../app/default_sources.dart';
+import '../app/folder_choice.dart' show folderShown;
 import '../app/shown_address.dart';
 import '../app/shown_text.dart';
 import '../app/start_sources.dart';
 import '../app/start_work.dart';
 import 'default_start_view.dart';
 import 'missing_credentials_view.dart';
-import 'pick_a_file.dart';
+import 'choose_folder_dialog.dart';
 import 'reading.dart';
 import 'start_parts.dart';
 import 'tokens.dart';
@@ -34,7 +35,6 @@ class StartSourcesPanel extends StatelessWidget {
     this.inDefault,
     this.subtrees,
     this.thisComputer = false,
-    this.pickAFolder = pickFolderWithTheDesktop,
     this.onStoreTheMissing,
     super.key,
   });
@@ -54,11 +54,8 @@ class StartSourcesPanel extends StatelessWidget {
   /// The subtrees of the checkout the work starts in; null where none are shown.
   final Widget? subtrees;
 
-  /// Whether the work runs on this computer: only there does a folder picked here mean anything.
+  /// Whether the work runs on this computer.
   final bool thisComputer;
-
-  /// Asks the desktop for the folder the new checkout is made in.
-  final PickAFolder pickAFolder;
 
   /// Runs on the machine the command it named for a credential it lacks, then asks again; null where not offered.
   final Future<void> Function(MissingCredential missing)? onStoreTheMissing;
@@ -84,7 +81,7 @@ class StartSourcesPanel extends StatelessWidget {
 
   Widget _tabs(DefaultSources from) => StartTabs(
     tabs: [
-      if (from.thisComputer) _place(from, DefaultPlace.checkout),
+      _place(from, DefaultPlace.checkout),
       _way(StartWay.myForges),
       _place(from, DefaultPlace.before),
       _place(from, DefaultPlace.address),
@@ -149,13 +146,7 @@ class StartSourcesPanel extends StatelessWidget {
   List<Widget> _made() => <Widget>[
     if (starting.sources.isNotEmpty) ...<Widget>[
       const SizedBox(height: Space.normal),
-      _TheNewCheckout(
-        starting: starting,
-        sources: sources,
-        machine: machine,
-        thisComputer: thisComputer,
-        pickAFolder: pickAFolder,
-      ),
+      _TheNewCheckout(starting: starting, sources: sources, machine: machine, thisComputer: thisComputer),
     ],
   ];
 }
@@ -667,14 +658,12 @@ class _TheNewCheckout extends StatefulWidget {
     required this.sources,
     required this.machine,
     required this.thisComputer,
-    required this.pickAFolder,
   });
 
   final StartWork starting;
   final StartSources sources;
   final String machine;
   final bool thisComputer;
-  final PickAFolder pickAFolder;
 
   @override
   State<_TheNewCheckout> createState() => _TheNewCheckoutState();
@@ -696,7 +685,15 @@ class _TheNewCheckoutState extends State<_TheNewCheckout> {
   }
 
   Future<void> _chooseAFolder() async {
-    final folder = await widget.pickAFolder(initialDirectory: widget.starting.checkoutFolder, title: 'Make it in here');
+    final folders = widget.starting.openedOn?.sources;
+    if (folders == null) return;
+    final folder = await chooseAFolder(
+      context,
+      sources: folders,
+      machine: widget.machine,
+      thisComputer: widget.thisComputer,
+      making: widget.starting.checkoutName,
+    );
     if (folder != null && mounted) widget.starting.makeItIn(folder);
   }
 
@@ -729,7 +726,7 @@ class _TheNewCheckoutState extends State<_TheNewCheckout> {
       child: InputDecorator(
         decoration: const InputDecoration(border: OutlineInputBorder()),
         child: Text(
-          saidShown(folder ?? place ?? '${widget.machine}’s own place'),
+          folderShown(folder ?? place ?? '${widget.machine}’s own place'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.bodyLarge,
@@ -746,35 +743,26 @@ class _TheNewCheckoutState extends State<_TheNewCheckout> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: Space.small,
       children: <Widget>[
-        if (!widget.thisComputer)
-          name
-        else
-          LayoutBuilder(
-            builder: (context, room) => room.maxWidth < Sizes.sideBySide
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: Space.small,
-                    children: <Widget>[where, choose, name],
-                  )
-                : Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: Space.small,
-                    children: <Widget>[
-                      Expanded(flex: 3, child: where),
-                      Padding(
-                        padding: const EdgeInsets.only(top: Space.wide + Space.small),
-                        child: choose,
-                      ),
-                      Expanded(flex: 2, child: name),
-                    ],
-                  ),
-          ),
-        if (!widget.thisComputer || starting.way != StartWay.theProjects)
-          Text(
-            placeWords(place: place, machine: widget.machine, thisComputer: widget.thisComputer),
-            key: const Key('start-checkout-place'),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
+        LayoutBuilder(
+          builder: (context, room) => room.maxWidth < Sizes.sideBySide
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: Space.small,
+                  children: <Widget>[where, choose, name],
+                )
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: Space.small,
+                  children: <Widget>[
+                    Expanded(flex: 3, child: where),
+                    Padding(
+                      padding: const EdgeInsets.only(top: Space.wide + Space.small),
+                      child: choose,
+                    ),
+                    Expanded(flex: 2, child: name),
+                  ],
+                ),
+        ),
         _WhatPoreloMakes(starting: starting),
       ],
     );
@@ -837,13 +825,6 @@ class _WhatPoreloMakes extends StatelessWidget {
     );
   }
 }
-
-/// What is said of where the new checkout is made: [place] is [machine]'s own one, null where not known.
-String placeWords({required String? place, required String machine, required bool thisComputer}) => thisComputer
-    ? "On another machine Porelo keeps the checkout in that machine's place for checkouts; no folder is asked."
-    : place == null
-    ? 'Made in $machine’s own place for checkouts.'
-    : 'Made in ${saidShown(place)} on $machine, its place for checkouts.';
 
 /// [count] as a sentence says it.
 String countInWords(int count) => switch (count) {

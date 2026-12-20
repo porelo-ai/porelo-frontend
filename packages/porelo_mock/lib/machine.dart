@@ -202,6 +202,8 @@ method Start(
     daemon.method('Backups', _backups);
     daemon.method('WorkHeld', _workHeld);
     daemon.method('ImageSettings', _imageSettings);
+    daemon.method('Folder', _folder);
+    daemon.method('Checkout', _checkout);
     daemon.method('FirstStart', _firstStart);
     daemon.method('ConfirmFirstStart', _confirmFirstStart);
     daemon.method('DeleteBackup', _deleteBackup);
@@ -2038,6 +2040,76 @@ method Start(
       },
     ],
   };
+
+  static const _home = '/home/person';
+
+  /// The folders of this machine, each with those in it; one named here and not listed cannot be entered.
+  static const _folders = <String, List<String>>{
+    '/': <String>['home'],
+    '/home': <String>['person'],
+    _home: <String>['.config', 'locked', 'src'],
+    '$_home/.config': <String>[],
+    '$_home/src': <String>['app', 'empty'],
+    '$_home/src/app': <String>['lib'],
+    '$_home/src/app/lib': <String>[],
+    '$_home/src/empty': <String>[],
+  };
+
+  /// The checkouts among them, each with its branch and its origin.
+  static const _checkouts = <String, (String, String)>{
+    '$_home/src/app': ('main', 'https://forge.example.test/team/app.git'),
+  };
+
+  static String _inFolder(String folder, String name) => folder == '/' ? '/$name' : '$folder/$name';
+
+  static String? _above(String path) => path == '/' ? null : path.substring(0, path.lastIndexOf('/').clamp(1, 4096));
+
+  static MockRefusal _folderRefused(String path) {
+    final above = _above(path);
+    final there = above != null && (_folders[above]?.contains(path.split('/').last) ?? false);
+    return MockRefusal('org.fuin.porelo.Tasks1.FolderRefused', <String, dynamic>{
+      'path': path,
+      'reason': there ? 'NO_ACCESS' : 'NOT_THERE',
+    });
+  }
+
+  static String _absolute(Object? path) => path is String && path.startsWith('/')
+      ? path
+      : throw const MockRefusal('org.varlink.service.InvalidParameter', <String, dynamic>{'parameter': 'path'});
+
+  Map<String, dynamic> _folder(Map<String, dynamic> parameters) {
+    final path = _absolute(parameters['path'] ?? _home);
+    final names = _folders[path] ?? (throw _folderRefused(path));
+    final from = parameters['from'] as int? ?? 0;
+    return <String, dynamic>{
+      'path': path,
+      'parent': ?_above(path),
+      'home': _home,
+      'checkout': _checkouts.containsKey(path),
+      'entries': <Map<String, dynamic>>[
+        for (final name in names.where((each) => parameters['hidden'] == true || !each.startsWith('.')).skip(from))
+          <String, dynamic>{
+            'name': name,
+            'path': _inFolder(path, name),
+            'checkout': _checkouts.containsKey(_inFolder(path, name)),
+            'link': false,
+            'readable': _folders.containsKey(_inFolder(path, name)),
+          },
+      ],
+    };
+  }
+
+  Map<String, dynamic> _checkout(Map<String, dynamic> parameters) {
+    final path = _absolute(parameters['path']);
+    if (!_folders.containsKey(path)) throw _folderRefused(path);
+    final (branch, origin) =
+        _checkouts[path] ??
+        (throw MockRefusal('org.fuin.porelo.Tasks1.FolderRefused', <String, dynamic>{
+          'path': path,
+          'reason': 'NO_CHECKOUT',
+        }));
+    return <String, dynamic>{'path': path, 'branch': branch, 'origin': origin};
+  }
 
   /// What a task holds that never reached the gate.
   ///

@@ -322,8 +322,8 @@ abstract interface class StartsWork {
   /// Yields detailed lines and the daemon's steps, without composing words about those steps.
   /// With [dryRun] it does everything up to starting the container and then reports, creating
   /// nothing. With [now] it ends once the task exists, without waiting for its image to be built.
-  /// [from] is the branch a checkout on this computer is on, for work started from that checkout: the machine cannot
-  /// see it. Where the machine says which branch the work started from, and why, that is a line of its own.
+  /// [from] is the branch a chosen checkout is on, for work started from that checkout. Where the
+  /// machine says which branch the work started from, and why, that is a line of its own.
   /// [sources] are added to the checkout made as [newCheckout]: both or neither, and then no [repository].
   Stream<StartEvent> startTask({
     String? task,

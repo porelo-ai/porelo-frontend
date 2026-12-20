@@ -19,6 +19,10 @@ class SelectionList<T> extends StatefulWidget {
     required this.focusNode,
     required this.emptyMessage,
     this.onActivate,
+    this.onPress,
+    this.divided = false,
+    this.markedWith,
+    this.emptyAt = Alignment.center,
     super.key,
   });
 
@@ -43,6 +47,18 @@ class SelectionList<T> extends StatefulWidget {
   /// holds every single tap back until the double-tap timeout has passed, so selecting anything
   /// would lag by a third of a second.
   final void Function(String id)? onActivate;
+
+  /// Called on a click instead of [onSelect], for a list where a click opens what it is on.
+  final void Function(String id)? onPress;
+
+  /// Whether a line stands under each row.
+  final bool divided;
+
+  /// What the selected row is drawn on; the theme's own where null.
+  final Color? markedWith;
+
+  /// Where [emptyMessage] stands.
+  final Alignment emptyAt;
 
   /// The pane's focus, owned by the shell so a command can move the keyboard here.
   final FocusNode focusNode;
@@ -111,7 +127,8 @@ class _SelectionListState<T> extends State<SelectionList<T>> {
     if (widget.items.isEmpty) {
       return Focus(
         focusNode: widget.focusNode,
-        child: Center(
+        child: Align(
+          alignment: widget.emptyAt,
           child: Padding(
             padding: const EdgeInsets.all(Space.loose),
             child: Text(
@@ -139,13 +156,20 @@ class _SelectionListState<T> extends State<SelectionList<T>> {
             key: isSelected ? _selectedRow : null,
             onTap: () {
               widget.focusNode.requestFocus();
-              widget.onSelect(id);
+              (widget.onPress ?? widget.onSelect)(id);
             },
             child: Container(
               // The selection is what a test can see, and what a person can see: one row is
               // marked, and it is the same mark whichever pane it is in.
               key: isSelected ? const Key('selected-row') : null,
-              color: isSelected ? Theme.of(context).colorScheme.primaryContainer : Colors.transparent,
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? widget.markedWith ?? Theme.of(context).colorScheme.primaryContainer
+                    : Colors.transparent,
+                border: widget.divided
+                    ? Border(bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant))
+                    : null,
+              ),
               padding: const EdgeInsets.symmetric(horizontal: Space.normal, vertical: Space.small),
               child: widget.rowOf(context, item, isSelected),
             ),

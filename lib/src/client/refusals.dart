@@ -286,6 +286,21 @@ class CheckoutRefused extends VarlinkException {
   final String detail;
 }
 
+/// The machine cannot show a folder, or finds no checkout in it.
+class FolderRefused extends VarlinkException {
+  /// Constructor taking the refusal as it came.
+  FolderRefused(VarlinkException refusal)
+    : path = '${refusal.parameters['path'] ?? ''}',
+      reason = '${refusal.parameters['reason'] ?? ''}',
+      super(refusal.name, refusal.parameters);
+
+  /// The folder that was named.
+  final String path;
+
+  /// Why not: `NOT_THERE`, `NO_FOLDER`, `NO_ACCESS` or `NO_CHECKOUT`, or one this build does not know.
+  final String reason;
+}
+
 /// The address does not hold the subtree, or could not be asked; nothing was kept.
 class NotThatSource extends VarlinkException {
   /// Constructor taking the refusal as it came.
@@ -325,6 +340,7 @@ class CheckoutNotClean extends VarlinkException {
 Object sourceRefusal(Object error) => switch (error) {
   VarlinkException(simpleName: 'SourcesRefused') => SourcesRefused(error),
   VarlinkException(simpleName: 'CheckoutRefused') => CheckoutRefused(error),
+  VarlinkException(simpleName: 'FolderRefused') => FolderRefused(error),
   VarlinkException(simpleName: 'NotThatSource') => NotThatSource(error),
   VarlinkException(simpleName: 'ForgeReadingGone') => ForgeReadingGone(error),
   VarlinkException(simpleName: 'CheckoutNotClean') => CheckoutNotClean(error),

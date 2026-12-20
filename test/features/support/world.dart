@@ -5051,6 +5051,18 @@ class World {
     return tester.widget<Semantics>(marks).properties.label!.split(': ').last;
   }
 
+  /// Chooses the checkout at [path] of the machine the start runs on, in the window's own dialog.
+  static Future<void> chooseACheckout(WidgetTester tester, String path) async {
+    await tapInView(tester, 'default-checkout');
+    final at = path.lastIndexOf('/');
+    await tester.enterText(find.byKey(const Key('folder-filter')), path.substring(0, at));
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester);
+    await tapInView(tester, 'folder $path');
+    await tester.tap(find.byKey(const Key('folder-use')));
+    await settle(tester);
+  }
+
   /// Chooses in the open start dialog the [machine], where one is named, and the [project] the work goes to, and goes
   /// on to the repositories.
   static Future<void> chooseWhereItRuns(WidgetTester tester, {String? machine, required String project}) async {

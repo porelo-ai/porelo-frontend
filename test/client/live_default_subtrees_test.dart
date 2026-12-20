@@ -58,9 +58,7 @@ void main() {
           say: (words) => fail(words),
         ),
         ask: (_) async => null,
-        pickAFolder: () async => folder,
-        runGit: (program, arguments, {inDirectory, environment = const <String, String>{}, input}) async =>
-            arguments.first == 'remote' ? (code: 0, out: origin, err: '') : (code: 0, out: 'main', err: ''),
+        chooseACheckout: () => backend.sources.checkout(folder),
       );
       addTearDown(named.dispose);
       addTearDown(form.dispose);

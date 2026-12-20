@@ -1414,13 +1414,7 @@ class _ShellState extends State<Shell> {
       usedBy: _usedBy,
     ),
     begin: (machine) => _wiring.starts.begin(machine),
-    showForm: (place) => showTheStartForm(
-      context,
-      widget.services.starting,
-      place,
-      pickAFolder: widget.services.pickAFolder,
-      runGit: widget.services.runGitHere,
-    ),
+    showForm: (place) => showTheStartForm(context, widget.services.starting, place),
     showAgents: (starting, {required onLogIn, required onStoreTheMissing}) =>
         openStartAgents(context, starting: starting, onLogIn: onLogIn, onStoreTheMissing: onStoreTheMissing),
     open: () => mounted,

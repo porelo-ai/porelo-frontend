@@ -36,14 +36,17 @@ class PoreloSession {
   }
 
   /// One call on a connection of its own, answered within [within], or [answerWithin] where none is given; [qualify]
-  /// puts the agreed interface before [method].
+  /// puts the agreed interface before [method]. Once [abandoned] completes nobody waits for it any more, and its
+  /// connection closes, which is what the machine is told by.
   Future<Map<String, dynamic>> call(
     String method, [
     Map<String, dynamic> parameters = const {},
     bool qualify = true,
     Duration? within,
+    Future<void>? abandoned,
   ]) async {
-    final connection = await backend.open();
+    final connection = await backend.open(abandoned: abandoned);
+    unawaited(abandoned?.then((_) => connection.close()));
     try {
       return await connection.call(
         qualify ? '$interfaceName.$method' : method,

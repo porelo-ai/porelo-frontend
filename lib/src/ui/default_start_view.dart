@@ -15,7 +15,7 @@ String defaultPlaceWords(DefaultPlace place, {required String machine, required 
   DefaultPlace.address => 'By its address',
 };
 
-/// The one repository a start in Default works on: a checkout here, one worked on before, or its address.
+/// The one repository a start in Default works on: a checkout on the machine, one worked on before, or its address.
 class DefaultStartPanel extends StatefulWidget {
   /// Constructor taking what is chosen and the subtrees of the checkout, shown under it.
   const DefaultStartPanel({required this.sources, this.subtrees, super.key});
@@ -170,14 +170,6 @@ class _DefaultStartPanelState extends State<DefaultStartPanel> {
   List<Widget> _byAddress(BuildContext context) {
     final sources = widget.sources;
     return <Widget>[
-      if (!sources.thisComputer)
-        Text(
-          'Nothing is detected on ${sources.machineName}: work there uses what the repository holds, and with no '
-          'porelo.yml or project.yml in it, Porelo’s own settings.',
-          key: const Key('default-nothing-detected'),
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      const SizedBox(height: Space.tight),
       // Two ways to fill the same field, side by side: typed, or picked at a forge.
       if (sources.picksAtAForge)
         WithItsButton(

@@ -140,7 +140,6 @@ String checkoutRefusedWords(String reason, String detail) => switch (reason) {
   'NAME_TAKEN' when detail.isNotEmpty => detail.endsWith('.') ? detail : '$detail.',
   'NAME_TAKEN' => 'the folder already holds something of that name. Give the checkout another name.',
   'NAME_REFUSED' => 'the checkout cannot have that name${detail.isEmpty ? '.' : ': $detail'}',
-  'NO_FOLDER_HERE' => 'this machine makes checkouts only in its own place. Choose no folder.',
   _ => detail.isEmpty ? 'the checkout cannot be made there.' : detail,
 };
 

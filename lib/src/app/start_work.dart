@@ -494,7 +494,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     return null;
   }
 
-  /// The checkout on this computer this start was asked from, or null where none was.
+  /// The checkout on the machine this start was asked from, or null where none was.
   CheckoutHere? checkout;
 
   /// The branch the checkout is on, where the work starts in the repository the checkout is of: the machine cannot
@@ -1794,7 +1794,7 @@ class _Refusal {
   final StartChoices choices;
 }
 
-/// A checkout on this computer that work was asked to start from: the branch it is on, null where it is detached,
+/// A checkout on the machine that work was asked to start from: the branch it is on, null where it is detached,
 /// and the address of its origin.
 class CheckoutHere {
   /// Constructor taking what was read of it.

@@ -246,6 +246,13 @@ The IDL carries the detail, a comment per method and per field. The shape of it:
 - `SourcesRefused`, `CheckoutRefused`, `NotThatSource`, `ForgeReadingGone` and `CheckoutNotClean` are each a refusal of
   their own. A step `CHECKOUT` names its `directory`, and one run shows one for each.
 - `AccountSettings.checkouts` is the machine's place for checkouts; absent, it is not known.
+- `Folder` lists the folders in one folder of the machine, without a `path` in the account's home, at most 1000 a page;
+  `next` is the `from` of the page after it. A page that does not move on, or an entry without a name or an absolute
+  path, is a failure, never a shorter list. `hidden` is sent only where hidden folders are shown.
+- `Checkout` names the `branch` and the `origin` of a checkout; an empty one is said as none and never guessed.
+- `FolderRefused` names the `path` and why: `NOT_THERE`, `NO_FOLDER`, `NO_ACCESS` or `NO_CHECKOUT`.
+- Each `Folder` and each `Checkout` goes over a connection of its own, which is closed after 15 seconds or once the
+  person goes to another folder, so a mount that does not answer holds back no other call.
 
 ### Running tasks
 

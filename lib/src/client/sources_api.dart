@@ -63,8 +63,8 @@ class BranchesOf {
   int get hashCode => Object.hash(address, project, repository);
 }
 
-/// What a start of several repositories is chosen from: the forges' repositories, their branches, and the subtrees of
-/// a checkout.
+/// What a start is chosen from: the forges' repositories and their branches, the machine's folders and the checkouts in
+/// them, and the subtrees of a checkout.
 class SourcesApi {
   /// Constructor taking the session its calls go over.
   SourcesApi(this._session);
@@ -73,6 +73,31 @@ class SourcesApi {
 
   /// How long a call may take that asks several forges or addresses before it answers.
   static const asksOutside = Duration(minutes: 3);
+
+  /// How long a folder may take: nothing on the machine limits a mount that does not answer.
+  static const readsFolders = Duration(seconds: 15);
+
+  /// The folders in the one at [path] on the machine, or in its account's home for null; those whose name begins with
+  /// a dot only where [hidden]. [from] is an earlier page's [FolderListing.next]. Once [left] completes the machine is
+  /// told that nobody waits for it.
+  Future<FolderListing> folder({String? path, bool hidden = false, int? from, Future<void>? left}) async =>
+      FolderListing.from(
+        await _said(
+          _session.call(
+            'Folder',
+            <String, dynamic>{'path': ?path, if (hidden) 'hidden': true, 'from': ?from},
+            true,
+            readsFolders,
+            left,
+          ),
+        ),
+        from: from ?? 0,
+      );
+
+  /// The branch and the origin of the checkout at [path] on the machine; [left] as for [folder].
+  Future<CheckoutReading> checkout(String path, {Future<void>? left}) async => CheckoutReading.from(
+    await _said(_session.call('Checkout', <String, dynamic>{'path': path}, true, readsFolders, left)),
+  );
 
   /// The repositories the person's forge credentials on the machine reach, those whose name holds [search].
   ///
