@@ -82,7 +82,7 @@ class OrganizationProjectsPage extends StatefulWidget {
   /// Opens a project's page.
   final void Function(String project) onProject;
 
-  /// Opens the project on its host, where work, agents, messages and saved jobs start.
+  /// Opens the project on its host, where work, agents and messages start.
   final void Function(String project, String host)? onHost;
 
   /// What can be done with a project on its host from here: a host lists a project only after the person's first start

@@ -7,10 +7,8 @@ import 'package:porelo_frontend/src/app/host_progress.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
-import 'package:porelo_frontend/src/app/templates.dart';
 import 'package:porelo_frontend/src/app/ssh_console.dart';
 import 'package:porelo_frontend/src/ui/expandable_list_row.dart';
-import 'package:porelo_frontend/src/ui/machine_view.dart' show TemplateRow;
 import 'package:porelo_frontend/src/ui/page_explanation.dart';
 import 'package:porelo_frontend/src/ui/project_details_page.dart';
 
@@ -591,24 +589,6 @@ void main() {
     await World.settle(tester);
     expect(World.backend.taken, isEmpty);
     expect(World.starting.project?.name, isNot('demo'));
-  });
-
-  // Harm: a saved job starts in a project its machine waits for the token for.
-  testWidgets('a saved job does not start in a project its machine waits for the token for', (tester) async {
-    final machine = await _waitingDemo(tester);
-    await World.templates.keep(
-      const Template(name: 'nightly', project: 'demo', agent: 'an-agent', mode: Mode.agent, prompt: 'run'),
-    );
-    World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.projects));
-    await World.settle(tester);
-    await _tap(tester, 'project build/demo');
-    // Below the page's explanation, which stands open the first time.
-    final row = tester.widget<TemplateRow>(find.byType(TemplateRow, skipOffstage: false));
-    expect(row.unavailable, isNotNull);
-    row.onPressed();
-    await World.settle(tester);
-    expect(World.backend.taken, isEmpty);
-    expect(World.starting.project, isNull);
   });
 
   // Harm: opening the start form asks the machine as root for a person who is no Machine Admin of it, a refused login

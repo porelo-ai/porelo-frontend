@@ -3,9 +3,8 @@ final class SettingsLink {
   /// Keeps the calls of the settings that own the part.
   const SettingsLink({required this.write, required this.notify, required this.read, required this.loaded});
 
-  /// Writes every part of the settings in one save, queued behind the saves asked for before. Throws where it did not
-  /// reach the disk and `surely` was asked for.
-  final Future<void> Function({bool surely}) write;
+  /// Writes every part of the settings in one save, queued behind the saves asked for before.
+  final Future<void> Function() write;
 
   /// Tells whoever listens to the settings.
   final void Function() notify;

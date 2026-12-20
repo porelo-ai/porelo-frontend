@@ -3,7 +3,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
-import 'package:porelo_frontend/src/app/templates.dart';
 import 'package:porelo_frontend/src/app/forge_connection.dart';
 import 'package:porelo_frontend/src/ui/expandable_list_row.dart';
 import 'package:porelo_frontend/src/ui/page_explanation.dart';
@@ -149,9 +148,6 @@ void main() {
   testWidgets('a phone keeps the machine project inner section titles', (tester) async {
     await World.startBackend(World.work);
     await World.startApp(tester);
-    await World.templates.keep(
-      const Template(name: 'Check API', project: 'checkout', agent: 'claude', mode: Mode.agent, prompt: ''),
-    );
     World.shell.openProject(World.machines.current, 'checkout');
     await World.settle(tester);
     tester.view.physicalSize = const Size(390, 1600);
@@ -163,13 +159,11 @@ void main() {
           matching: find.byType(Scrollable),
         )
         .first;
-    for (final title in ['Machines', 'Saved jobs']) {
-      final text = find.byWidgetPredicate(
-        (widget) => widget is Text && widget.key == const Key('leaf-title') && widget.data == title,
-      );
-      await tester.scrollUntilVisible(text, 200, scrollable: scrollable);
-      expect(text.hitTestable(), findsOneWidget);
-    }
+    final text = find.byWidgetPredicate(
+      (widget) => widget is Text && widget.key == const Key('leaf-title') && widget.data == 'Machines',
+    );
+    await tester.scrollUntilVisible(text, 200, scrollable: scrollable);
+    expect(text.hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

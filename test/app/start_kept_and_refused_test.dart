@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
-import 'package:porelo_frontend/src/app/templates.dart';
 
 import '../features/support/world.dart';
 
@@ -78,131 +77,6 @@ void main() {
       ..putIn(_web);
     await pumpEventQueue();
   }
-
-  Template job() {
-    starting.callTheTemplate('nightly');
-    return Template.fromStored(starting.asTemplate!.stored);
-  }
-
-  group('a job', () {
-    // Harm: the job starts on fewer repositories, or at another branch, than was kept.
-    test('keeps every repository with its branch and directory, and no folder', () async {
-      await chooseBoth();
-      starting.makeItIn('/home/me/work');
-      final kept = job();
-      expect((kept.project, kept.repository), ('default', 'api-site'));
-      expect(kept.sources, const [_api, _web]);
-      expect('${kept.stored}', isNot(contains('/home/me/work')));
-      expect(kept.startable, isTrue);
-    });
-
-    test('starts in its checkout while the machine has it', () async {
-      await chooseBoth();
-      await starting.openFrom(machine, _project('default', holdsTheCheckout: true), job());
-      expect((starting.repository, starting.inANewCheckout), ('api-site', false));
-    });
-
-    test('makes its checkout anew once it is gone, asking for the folder and the name again', () async {
-      await chooseBoth();
-      starting.makeItIn('/home/me/work');
-      await starting.openFrom(machine, _project('default'), job());
-      await pumpEventQueue();
-      expect(starting.way, StartWay.myForges);
-      expect(starting.sources, const [_api, _web]);
-      expect((starting.checkoutFolder, starting.checkoutName), (null, 'api-site'));
-      expect(starting.goneCheckout, 'api-site');
-      expect(starting.sourceChecks, hasLength(2), reason: 'the machine is asked about them');
-    });
-
-    // Harm: the work starts in somebody's own repository that happens to have the name.
-    test('never takes another repository of the same name for its checkout', () async {
-      await chooseBoth();
-      await starting.openFrom(machine, _project('default', holdsTheCheckout: true, kept: false), job());
-      expect((starting.repository, starting.inANewCheckout), (null, true));
-    });
-
-    test('kept from the checkout itself holds the repositories it is made of, by name in their project', () async {
-      await starting.open(machine, _project('checkout', holdsTheCheckout: true), repository: 'api-site');
-      starting.chooseAgent('an-agent');
-      final kept = job();
-      expect(kept.sources, const [
-        ChosenSource('api', branch: 'next'),
-        ChosenSource('web', branch: 'main', directory: 'site'),
-      ]);
-      await starting.openFrom(machine, _project('checkout'), kept);
-      expect((starting.way, starting.startsIn), (StartWay.theProjects, 'checkout'));
-    });
-
-    // Harm: a checkout is later made from an address nobody confirmed.
-    for (final from in const ['remote', 'project', 'a word of later']) {
-      test('is not kept from a checkout whose addresses are only suggested by "$from"', () async {
-        final project = _project('checkout', holdsTheCheckout: true, from: from);
-        await starting.open(machine, project, repository: 'api-site');
-        starting
-          ..chooseAgent('an-agent')
-          ..chooseMode(Mode.agent)
-          ..callTheTemplate('nightly');
-        expect(starting.asTemplate, isNull);
-        expect(starting.templateProblem, contains('cannot be kept as a job'));
-      });
-    }
-
-    for (final (what, sources) in <(String, Object?)>[
-      ('no list', 'api'),
-      ('none', <Object?>[]),
-      (
-        'an entry that is no repository',
-        <Object?>[
-          <String, Object?>{'address': 'https://f.example.org/a.git'},
-          7,
-        ],
-      ),
-      (
-        'one without an address',
-        <Object?>[
-          <String, Object?>{'branch': 'next'},
-        ],
-      ),
-      (
-        'a branch that is no name',
-        <Object?>[
-          <String, Object?>{'address': 'https://f.example.org/a.git', 'branch': 7},
-        ],
-      ),
-      (
-        'a secret',
-        <Object?>[
-          <String, Object?>{'address': 'https://me:secret@f.example.org/a.git'},
-        ],
-      ),
-    ]) {
-      test('whose stored repositories are $what is not started, says why, and loses nothing', () {
-        final stored = <String, Object?>{
-          'name': 'nightly',
-          'project': 'default',
-          'agent': 'an-agent',
-          'mode': 'AGENT',
-          'prompt': '',
-          'repository': 'a',
-          'sources': sources,
-          'sourcesFrom': 'forges',
-        };
-        final read = Template.fromStored(stored);
-        expect(read.startable, isFalse);
-        expect(read.whyNot, contains('cannot be read'));
-        expect(read.stored, stored);
-      });
-    }
-
-    test('is not kept with an address that carries a secret', () async {
-      await chooseBoth();
-      starting
-        ..callTheTemplate('nightly')
-        ..putIn(const ChosenSource('https://me:secret@forge.example.org/me/shop.git'));
-      expect(starting.asTemplate, isNull);
-      expect(starting.templateProblem, contains('is not kept'));
-    });
-  });
 
   group('work whose checkout is gone', () {
     test('holds, and is made anew as new work with the branches asked again', () async {

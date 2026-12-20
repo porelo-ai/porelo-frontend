@@ -2,9 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../app/commands.dart';
-import '../app/templates.dart';
-import 'command_menu.dart';
 import 'tokens.dart';
 
 /// Marks where the finder went: an outline around it, and a key the way there can be followed by.
@@ -58,55 +55,4 @@ class _HighlightState extends State<Highlight> {
       ),
     );
   }
-}
-
-/// A saved job with its start command in a row menu.
-class TemplateRow extends StatelessWidget {
-  /// Constructor taking the job and what starting it does.
-  const TemplateRow({
-    required this.job,
-    required this.onPressed,
-    this.unavailable,
-    this.highlighted = false,
-    this.onShown,
-    super.key,
-  });
-
-  /// The job.
-  final Template job;
-
-  /// Starts it.
-  final VoidCallback onPressed;
-
-  /// Why it cannot run now, or null.
-  final String? unavailable;
-
-  /// Whether the finder went here.
-  final bool highlighted;
-
-  /// Reports that the finder destination's row menu has opened.
-  final VoidCallback? onShown;
-
-  @override
-  Widget build(BuildContext context) => ListTile(
-    key: ValueKey<String>('job ${job.project}/${job.name}'),
-    title: Text(job.name),
-    subtitle: unavailable == null ? Text('Saved job in ${job.project}') : Text(unavailable!),
-    leading: const Icon(Icons.replay),
-    trailing: CommandMenu(
-      highlight: highlighted ? 'template.start/${job.project}/${job.name}' : null,
-      onShown: onShown,
-      commands: [
-        Command(
-          id: 'template.start/${job.project}/${job.name}',
-          label: 'Run ${job.name}',
-          group: 'Saved jobs',
-          home: Home.templateTile,
-          unavailable: unavailable,
-          run: onPressed,
-        ),
-      ],
-      tooltip: 'Saved job ${job.name}',
-    ),
-  );
 }

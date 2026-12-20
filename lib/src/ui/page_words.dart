@@ -50,7 +50,7 @@ const Map<String, PageWords> pageWords = {
     (
       title: 'What is Projects?',
       words:
-          'The projects on this machine. Open one to see its repositories and saved jobs, and to start work on it. On a '
+          'The projects on this machine. Open one to see its repositories, and to start work on it. On a '
           "machine of an organization, its Machine Admin also puts one of the organization's projects on it here.",
     ),
   ],
@@ -123,7 +123,7 @@ const Map<String, PageWords> pageWords = {
     (
       title: "What is a project's page?",
       words:
-          'One project on a machine: its repositories, the machines it is on, its saved jobs, the pushes waiting at '
+          'One project on a machine: its repositories, the machines it is on, the pushes waiting at '
           'the gate, where it may reach on the network, and its room. Start work on it from here.',
     ),
   ],

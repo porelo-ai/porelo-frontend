@@ -11,7 +11,6 @@ import 'package:porelo_frontend/src/app/notifications.dart';
 import 'package:porelo_frontend/src/app/operations.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
-import 'package:porelo_frontend/src/app/templates.dart';
 import 'package:porelo_frontend/src/app/vault.dart';
 import 'package:porelo_frontend/src/ui/command_menu.dart';
 
@@ -128,7 +127,6 @@ void main() {
     final notifications = Notifications(RecordingNotifier(), settings);
     final operations = Operations();
     final shell = ShellModel();
-    final templates = Templates(settings);
     final vault = Vault(keys: MemoryDeviceKeyStore());
     const machine = Machine(name: 'demo server', socketPath: '/tmp/demo.sock', kind: 'host', hostProject: 'demo');
     final run = HostPreparation(
@@ -143,14 +141,10 @@ void main() {
       notifications.dispose();
       operations.dispose();
       shell.dispose();
-      templates.dispose();
       settings.dispose();
     });
     await fleet.connect();
     fleet.selectProject('checkout');
-    await templates.keep(
-      const Template(name: 'nightly', project: 'checkout', agent: 'agent', mode: Mode.unattended, prompt: 'Build'),
-    );
     await settings.rememberHostUp(
       'prepared',
       HostUpRecord.fromStored({...run.record.stored, 'host': 'prepared', 'hostName': 'prepared'})!,
@@ -164,7 +158,6 @@ void main() {
         settings: settings,
         operations: operations,
         notifications: notifications,
-        templates: templates,
         openFinder: () {},
         checkWorkCanStart: () {},
         askToRemove: (_) {},
@@ -189,7 +182,6 @@ void main() {
         startWork: () {},
         showAgents: () {},
         showTheVault: () {},
-        startFromTemplate: (_) {},
         stopEverything: () {},
         stopEverywhere: () {},
         watchAnotherMachine: () {},
@@ -355,7 +347,6 @@ void main() {
       'remove',
       'setup.workUser',
       'start-in-repo',
-      'template.start/checkout/nightly',
       'vault.enroll',
       'vault.make',
       'vault.open',

@@ -22,7 +22,7 @@ Future<({StartWork starting, FakeBackend machine})> _open(WidgetTester tester) a
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
-        body: StartWorkDialog(starting: starting, onStart: () => true, onKeep: () {}),
+        body: StartWorkDialog(starting: starting, onStart: () => true),
       ),
     ),
   );

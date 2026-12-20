@@ -5,7 +5,6 @@ import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/agent_sign_in.dart';
 import 'package:porelo_frontend/src/app/start_agents.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
-import 'package:porelo_frontend/src/app/templates.dart';
 
 import '../features/support/world.dart';
 
@@ -119,24 +118,15 @@ void main() {
       expect(starting.ready, isFalse);
     });
 
-    test('a job opened on a machine older than CanStart and its sign-ins can still start', () async {
+    test('a start on a machine older than CanStart and its sign-ins can still start', () async {
       // Harm: on an older machine the form waits forever on a sign-in it never asked about.
       final machine = _Older();
       final starting = StartWork();
       addTearDown(starting.dispose);
-      await starting.openFrom(
-        machine,
-        machine.theProjectsItHas.first,
-        const Template(
-          name: 'job',
-          project: 'checkout',
-          agent: 'an-agent',
-          mode: Mode.agent,
-          prompt: '',
-          repository: '',
-        ),
-      );
-      starting.callIt('work');
+      await starting.open(machine, machine.theProjectsItHas.first);
+      starting
+        ..chooseAgent('an-agent')
+        ..callIt('work');
       await pumpEventQueue();
 
       expect(starting.signIn.served, isFalse);
@@ -343,28 +333,18 @@ void main() {
       expect(starting.offeredRepositories, <String>['ledger']);
     });
 
-    test('is not started in from a job that names it', () async {
+    test('is not started in by a start that names it', () async {
       final project = _withOneNotCarried();
       final machine = FakeBackend(const <Task>[])..theProjectsItHas = <Project>[project];
       final starting = StartWork();
       addTearDown(starting.dispose);
-      await starting.openFrom(
-        machine,
-        project,
-        const Template(
-          name: 'job',
-          project: 'checkout',
-          agent: 'an-agent',
-          mode: Mode.agent,
-          prompt: '',
-          repository: 'payments-api',
-        ),
-      );
-      starting.callIt('work');
+      await starting.open(machine, project, repository: 'payments-api');
+      starting
+        ..chooseAgent('an-agent')
+        ..callIt('work');
       await pumpEventQueue();
 
-      expect(starting.repository, isNot('payments-api'));
-      expect(starting.ready, isFalse);
+      expect(starting.repository, 'ledger', reason: 'the only one offered');
       expect(machine.askedAboutRepositories, isNot(contains('payments-api')));
     });
 

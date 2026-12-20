@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
-import 'package:porelo_frontend/src/app/templates.dart';
 
 import '../features/support/world.dart';
 
@@ -630,18 +629,24 @@ void main() {
       expect(starting.needsASignIn, isTrue);
     });
 
-    test('an agent carried over that is gone is not swapped for the one the machine would choose', () async {
-      // Harm: a job kept for one agent runs with another, because that one is gone and nobody was asked.
+    test('an agent chosen before that is gone is not swapped for the one the machine would choose', () async {
+      // Harm: a start opened again runs with another agent, because its own is gone and nobody was asked.
       final machine = machineWith(found);
-      final starting = StartWork();
-      addTearDown(starting.dispose);
-      await starting.openFrom(
-        machine,
-        machine.theProjectsItHas.first,
-        const Template(name: 'job', project: 'p', agent: 'removed', mode: Mode.agent, prompt: '', repository: ''),
-      );
-      starting.callIt('work');
+      final project = machine.theProjectsItHas.first;
+      final starting = await opened(machine);
+      starting
+        ..chooseAgent('claude')
+        ..callIt('work');
       await starting.askAgain();
+      final pressed = starting.press()!;
+      starting.close();
+      machine.theAgentsItHas = [
+        for (final each in machine.theAgentsItHas)
+          if (each.name != 'claude') each,
+      ];
+      await starting.openAgain(machine, project, pressed.choices, const VarlinkException('a.Refusal', {}));
+      starting.tryAgainAsItIs();
+      await pumpEventQueue();
 
       expect(starting.agent, isNull);
       expect(starting.agentToRun, isNull);
@@ -672,16 +677,6 @@ void main() {
       await opening;
 
       expect(starting.readiness?.agent, 'codex');
-    });
-
-    test('a template keeps the agent the machine chose, by name', () async {
-      // Harm: nothing to keep, or a job kept that later starts another agent than the one seen here.
-      final starting = await opened(machineWith(found));
-      starting
-        ..mode = Mode.agent
-        ..templateName = 'job';
-
-      expect(starting.asTemplate?.agent, 'codex');
     });
   });
 

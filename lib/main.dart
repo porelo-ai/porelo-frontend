@@ -21,7 +21,6 @@ import 'src/app/agent_inventory.dart';
 import 'src/app/authentication.dart';
 import 'src/app/emergency_stop.dart';
 import 'src/app/start_work.dart';
-import 'src/app/templates.dart';
 import 'src/app/keystore.dart';
 import 'src/app/login_forward.dart';
 import 'src/app/vault.dart';
@@ -111,10 +110,6 @@ Future<PoreloApp> _compose() async {
   await settings.load();
 
   final shell = ShellModel();
-  // Read rather than awaited: a named job that arrives a frame late costs nothing, and the
-  // window opening does not wait on a file.
-  final templates = Templates(settings);
-  unawaited(templates.load());
   final machines = Machines(settings, lookFor: Machine.mock());
 
   // Two interfaces watching the same machines raise every question twice and answer it from
@@ -175,7 +170,6 @@ Future<PoreloApp> _compose() async {
     widening: Widening(),
     starting: StartWork(),
     inventory: AgentInventory(),
-    templates: templates,
     stopping: EmergencyStop(),
     vault: Vault(keys: PlatformDeviceKeyStore()),
     newerVersion: newerVersion,

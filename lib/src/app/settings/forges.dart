@@ -1,6 +1,6 @@
 import 'link.dart';
 
-/// What the person keeps on this computer about forges, secrets, folders and recurring jobs.
+/// What the person keeps on this computer about forges, secrets and folders.
 class ForgeSettings {
   /// Keeps the choices, saving through [_link].
   ForgeSettings(this._link);
@@ -17,32 +17,6 @@ class ForgeSettings {
     _forges = forges;
     await _link.write();
   }
-
-  /// The recurring jobs somebody named, as stored.
-  ///
-  /// **Kept here rather than with the project, and that is settled rather than temporary.** The
-  /// requirement asks for templates shared with the project; the answer is no.
-  ///
-  /// Not because a project file cannot be written — `SetEgress` edits `project.yml` in place, so
-  /// it plainly can. A job kept *with a project* is one the machine could start with nobody
-  /// present, and there is no scheduler: work starts when somebody starts it. So a template lives
-  /// beside this interface's other choices and follows the person.
-  Future<List<Map<String, Object?>>> templates() async {
-    final stored = (await _link.read())['templates'];
-    if (stored is! List) return const <Map<String, Object?>>[];
-    return <Map<String, Object?>>[
-      for (final each in stored)
-        if (each is Map<String, Object?>) each,
-    ];
-  }
-
-  /// Remembers the recurring jobs, or throws where they did not reach the disk.
-  Future<void> rememberTemplates(List<Map<String, Object?>> templates) async {
-    _templates = templates;
-    await _link.write(surely: true);
-  }
-
-  List<Map<String, Object?>> _templates = const <Map<String, Object?>>[];
 
   String? _secretsFile;
 
@@ -97,20 +71,12 @@ class ForgeSettings {
     }
     final secrets = stored['secretsFile'];
     _secretsFile = secrets is String && secrets.startsWith('/') && !secrets.contains('\x00') ? secrets : null;
-    final templates = stored['templates'];
-    if (templates is List) {
-      _templates = <Map<String, Object?>>[
-        for (final each in templates)
-          if (each is Map<String, Object?>) each,
-      ];
-    }
     final forges = stored['forges'];
     if (forges is List) _forges = List<Object?>.of(forges);
   }
 
   /// What this part adds to the settings file.
   Map<String, Object?> get known => <String, Object?>{
-    'templates': _templates,
     'forges': _forges,
     'tresorFolders': _tresorFolders,
     'secretsFile': _secretsFile,

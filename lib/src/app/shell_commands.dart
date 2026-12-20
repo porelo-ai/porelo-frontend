@@ -21,7 +21,6 @@ import 'settings.dart';
 import 'shell_command_ports.dart';
 import 'shell_model.dart';
 import 'start_work.dart';
-import 'templates.dart';
 import 'unattended_run.dart';
 import 'vault_unlock.dart';
 import 'window_log.dart' show windowLogFile;
@@ -37,7 +36,6 @@ class ShellCommands {
     required this.shell,
     required this.operations,
     required this.notifications,
-    required this.templates,
     required this.hostRuns,
     required this.runs,
     required this.signInsAfterAFailedStart,
@@ -62,9 +60,6 @@ class ShellCommands {
 
   /// The notifications raised.
   final Notifications notifications;
-
-  /// The templates offered.
-  final Templates templates;
 
   /// The host preparations run from this window.
   final HostRuns hostRuns;
@@ -125,7 +120,6 @@ class ShellCommands {
           Home.projectMenu,
           Home.repositoryRow,
           Home.startTile,
-          Home.templateTile,
         }.contains(command.home) ||
         command.id == 'project.default' ||
         command.id == 'detail.open' ||
@@ -197,7 +191,6 @@ class ShellCommands {
     settings: settings,
     operations: operations,
     notifications: notifications,
-    templates: templates,
     openFinder: ports.openFinder,
     checkWorkCanStart: ports.checkWorkCanStart,
     askToRemove: ports.askToRemove,
@@ -243,7 +236,6 @@ class ShellCommands {
     showTheVault: ports.showTheVault,
     showConnections: () => unawaited(ports.showConnections()),
     showDestinations: ports.showDestinations,
-    startFromTemplate: ports.startFromTemplate,
     stopEverything: ports.stopEverything,
     stopEverywhere: ports.stopEverywhere,
     letItRunOn: () => unawaited(ports.letItRunOn()),

@@ -132,7 +132,6 @@ class _Counting {
       widening: world.widening,
       starting: world.starting,
       inventory: world.inventory,
-      templates: world.templates,
       stopping: world.stopping,
       vault: world.vault,
       newerVersion: world.newerVersion,

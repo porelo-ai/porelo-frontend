@@ -37,8 +37,6 @@ description: porelo-frontend: the frame (layout, windows). Use when changing the
 - **The interface takes no secret into a form of its own.** A password, passphrase, token or sign-in
   code is typed into a terminal on the machine it is for, the provider's own login where it has
   one, and a one-time code is asked only after the password.
-- **A saved job holds name, project, agent, mode and prompt only**, read field by field, never
-  clearance or the gate.
 - **The interface writes no `project.yml`**; a project's settings are changed only in its repository.
 - **A flow with several inputs that need explanation uses a wizard with one step per screen.** Show
   the current step, back and next controls, and a summary before the action.

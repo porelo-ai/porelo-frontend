@@ -627,9 +627,13 @@ Feature: Starting work with an agent, a mode and a credential
 
     # A repository still to choose is not a refusal, even for a run nobody watches.
     Scenario: an unattended run waiting for its repository is not told it would be refused
-        Given the job {'nightly-tests'} is already named
-        And the project {'checkout'} has the repositories {'checkout, payments-api, billing'}
-        When I choose the command {'Run nightly-tests in checkout'}
+        Given the project {'checkout'} has the repositories {'checkout, payments-api, billing'}
+        When I start work in this project
+        And I choose the repository {'payments-api'}
+        And I choose the agent {'An Agent'}
+        And I choose {'Unattended, against a prompt'}
+        And I ask it to {'Run the nightly tests'}
+        And I take back the repository {'payments-api'}
         Then starting is not offered yet
         And nothing warns about starting
 

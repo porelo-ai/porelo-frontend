@@ -615,12 +615,6 @@ abstract final class Sizes {
   /// The mark on the tile that starts work.
   static const startMark = 32.0;
 
-  /// A saved job's tile.
-  static const jobTile = 220.0;
-
-  /// How tall a saved job's tile is.
-  static const jobTileHeight = 48.0;
-
   /// A running operation's spinner, in place of its mark.
   static const operationSpinner = 14.0;
 

@@ -10,7 +10,6 @@ import '../../app/machines.dart';
 import '../../app/organization_source.dart';
 import '../../app/shell_model.dart';
 import '../../app/start_work.dart';
-import '../../app/templates.dart';
 import '../machine_tree.dart';
 import '../organization_token_words.dart';
 import '../page_explanation.dart';
@@ -19,8 +18,6 @@ import '../project_details_page.dart';
 import '../shell_services.dart';
 
 import 'package:porelo_frontend/client.dart';
-
-import '../machine_view.dart';
 
 /// What the project's page asks of the frame: reading what the machine said, and the flows its buttons start.
 class ProjectPagePorts {
@@ -43,7 +40,6 @@ class ProjectPagePorts {
     required this.checkWorkCanStart,
     required this.openEgress,
     required this.startWork,
-    required this.startFromTemplate,
   });
 
   /// What the machine said, as its own list of projects reads now.
@@ -97,9 +93,6 @@ class ProjectPagePorts {
 
   /// Starts work in a repository, or in the project.
   final Future<void> Function({String? repository}) startWork;
-
-  /// Starts a recurring job.
-  final Future<void> Function(Template job) startFromTemplate;
 }
 
 /// One project's page on [machine]: under My projects, or, opened [from] the machine, what of it is on that machine,
@@ -286,24 +279,6 @@ class ProjectPage extends StatelessWidget {
             ? 'This machine is not connected.'
             : waitWhyNot ?? StartWork.whyNot(project.project) ?? notAnswering(services.machines.watching(machine)),
       ),
-      jobs: [
-        for (final job in services.templates.forProject(project.name))
-          (
-            words: '${job.name} ${job.agent} ${job.mode.name}',
-            child: TemplateRow(
-              job: job,
-              highlighted: highlight == 'template.start/${job.project}/${job.name}',
-              onShown: services.shell.shown,
-              unavailable: watched && job.startable
-                  ? waitWhyNot ?? notAnswering(services.machines.watching(machine))
-                  : 'This job cannot start here${job.whyNot == null ? '' : ': ${job.whyNot}'}.',
-              onPressed: () {
-                ports.openPageProject(machine, project.name);
-                unawaited(ports.startFromTemplate(job));
-              },
-            ),
-          ),
-      ],
     );
   }
 }

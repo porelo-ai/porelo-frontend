@@ -33,7 +33,6 @@ Future<void> showTheStartForm(
         pickACheckout: pickACheckout,
         runGit: runGit,
         onStart: on?.onStart ?? () => false,
-        onKeep: on?.onKeep ?? () {},
         onStoreTheCredential: on?.onStoreTheCredential,
         onImportTheSignIn: on?.onImportTheSignIn,
         onLogIn: on?.onLogIn,

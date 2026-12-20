@@ -4,7 +4,6 @@ import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/start_agents.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
-import 'package:porelo_frontend/src/app/templates.dart';
 import 'package:porelo_frontend/src/ui/start_agents_view.dart';
 
 import '../features/support/world.dart';
@@ -97,21 +96,6 @@ void main() {
       expect(World.backend.taken, <String>['foo']);
       expect(find.byType(StartAgentsWizard), findsNothing);
       expect(find.textContaining('which agent'), findsWidgets);
-    });
-
-    // Harm: a template's button starts in a project this person has not taken, with no repository.
-    testWidgets('a saved job takes it first', (tester) async {
-      await _onTheMachine(tester, _carried());
-      await World.templates.keep(
-        const Template(name: 'nightly', project: 'foo', agent: 'an-agent', mode: Mode.agent, prompt: 'run'),
-      );
-      World.shell.openProject(World.machines.current, 'foo');
-      await World.settle(tester);
-      World.shell.show('template.start/foo/nightly', section: Section.project);
-      await World.settle(tester);
-      await tester.tap(find.byKey(const Key('highlighted')));
-      await World.settle(tester);
-      expect(World.backend.taken, <String>['foo']);
     });
 
     // Harm: *Delete* and the like are offered for a project with no file here to act on.

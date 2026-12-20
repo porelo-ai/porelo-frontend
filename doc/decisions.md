@@ -256,7 +256,7 @@ A project is one or more repositories. The project stays what the tree navigates
 its own for repositories; the project's header has a line per repository, and the gate lists what
 waits in every repository. **Starting work names a repository somebody chose**: preselected only where
 the project has exactly one repository to work in, so there is nothing to choose. *This exception
-waits for the operator's confirmation in a coming test run.* *Start again*, *Recreate*, *Continue* and a saved job keep the
+waits for the operator's confirmation in a coming test run.* *Start again*, *Recreate* and *Continue* keep the
 repository the work was in.
 
 **A project whose file names `repositories:` is never worked in itself**: its own repository holds

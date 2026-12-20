@@ -85,7 +85,7 @@ FinderLanding landFound(
   // and the rest on the machine's page.
   return FinderShows(switch (home) {
     Home.tileMenu => Section.work,
-    Home.projectMenu || Home.repositoryRow || Home.startTile || Home.templateTile => Section.project,
+    Home.projectMenu || Home.repositoryRow || Home.startTile => Section.project,
     Home.attentionRow => Section.attention,
     Home.machineRow => Section.machines,
     Home.forgeRow => Section.forges,

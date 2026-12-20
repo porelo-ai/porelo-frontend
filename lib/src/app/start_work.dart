@@ -9,7 +9,6 @@ import 'quiet_after_dispose.dart';
 import 'shown_address.dart';
 import 'start_refusals.dart' show SignInNeeded, checkoutRefusedWords, startRefusalWords;
 import 'task_names.dart';
-import 'templates.dart';
 import '../wire/limit_factors.dart';
 
 /// Where the repositories of a start come from.
@@ -157,8 +156,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     _forgetTheWay();
     way = chosen;
     sources = List<ChosenSource>.unmodifiable(of);
-    // Another way is no longer the job it was opened from.
-    from = null;
     repository = null;
     openedForRepository = null;
     checkout = null;
@@ -235,7 +232,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     _refusal = null;
   }
 
-  /// The checkout Porelo made for the work or the job opened here, by its name, where the machine no longer has it;
+  /// The checkout Porelo made for the work opened here, by its name, where the machine no longer has it;
   /// null otherwise.
   String? goneCheckout;
 
@@ -360,8 +357,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     repository = choices._repository;
     continuing = choices._continuing;
     restarting = choices._restarting;
-    from = choices._from;
-    templateName = choices._templateName;
     agent = choices._agent;
     mode = choices._mode;
     prompt = choices._prompt;
@@ -809,12 +804,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// The existing task whose name this reviewed restart may reuse.
   Task? restarting;
 
-  /// The template this was opened from, or null when it was not.
-  Template? from;
-
-  /// What to call this job if it is kept as a template.
-  String templateName = '';
-
   /// The vault's entries, by name, or empty while the vault cannot be read.
   List<Credential> vaultEntries = const <Credential>[];
 
@@ -1224,45 +1213,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     return null;
   }
 
-  /// Opens it on a project, prefilled from a recurring job somebody named.
-  ///
-  /// The prompt is put in the box rather than sent as it stands: a template carries the shape of
-  /// a job, and the one thing that changes between two runs of the same job is what it is asked
-  /// to do this time.
-  Future<void> openFrom(FleetBackend backend, Project project, Template template) async {
-    this.project = project;
-    namesFirst = false;
-    openedForRepository = null;
-    checkout = null;
-    _forgetTheWay();
-    _offerEvery();
-    // Where the job was named to start — unless the project no longer has that repository, when
-    // it is chosen again rather than sent to be refused.
-    final anew = template.sources.isNotEmpty && !_hasTheCheckout(project, template.repository);
-    repository = !anew && project.workRepositories.contains(template.repository) ? _carried(template.repository) : null;
-    if (anew) {
-      goneCheckout = template.repository;
-      way = template.ofTheProject ? StartWay.theProjects : StartWay.myForges;
-      sources = template.sources;
-      checkoutName = suggestedCheckoutName(sources);
-    }
-    continuing = null;
-    restarting = null;
-    from = template;
-    templateName = template.name;
-    agent = template.agent;
-    mode = template.mode;
-    prompt = template.prompt;
-    name = '';
-    problem = null;
-    _forgetTheModel();
-    _forgetReadiness();
-    notifyListeners();
-    final reading = _reading(backend);
-    await _askAboutTheWay();
-    await reading;
-  }
-
   /// Opens it on a project, and reads what agents the machine has.
   ///
   /// With [namesFirst] the repository is named on the first step, and none is taken before.
@@ -1282,8 +1232,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     this.repository = openedForRepository;
     continuing = null;
     restarting = null;
-    from = null;
-    templateName = '';
     agent = null;
     // The agent attached, with the person in its session: a first start
     // lands in Claude Code, not in a shell to type it into. A shell is a choice somebody makes.
@@ -1344,8 +1292,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     repository = goneCheckout == null ? _carried(made ?? project.repositoryOf(task)) : null;
     continuing = restarting ? null : task;
     this.restarting = restarting ? task : null;
-    from = null;
-    templateName = '';
     agent = task.agent.isEmpty ? null : task.agent;
     this.mode = mode;
     prompt = task.prompt;
@@ -1396,7 +1342,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     repository = null;
     openedForRepository = null;
     checkout = null;
-    from = null;
     problem = null;
     _forgetTheWay();
     _offerEvery();
@@ -1425,7 +1370,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     namesFirst = project.name == defaultProject;
     openedForRepository = null;
     repository = null;
-    from = null;
     this.checkout = checkout;
     _forgetTheWay();
     _offerEvery();
@@ -1508,66 +1452,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     givenByThePerson = true;
     mode = chosen;
     notifyListeners();
-  }
-
-  /// Takes what was typed as the template's name.
-  void callTheTemplate(String typed) {
-    givenByThePerson = true;
-    templateName = typed.trim();
-    notifyListeners();
-  }
-
-  /// What would be kept as a template, or null when there is not enough to keep.
-  ///
-  /// Built from what is on screen rather than from what a template was opened with, so keeping a
-  /// job after editing it keeps what was edited.
-  Template? get asTemplate {
-    final where = project;
-    // By name, the machine's choice too: a job kept is the agent seen here, not whichever is signed in later.
-    final which = agentToRun;
-    final how = mode;
-    if (where == null || which == null || how == null || templateName.isEmpty || templateProblem != null) return null;
-    final kept = _keptSources ?? const <ChosenSource>[];
-    return Template(
-      name: templateName,
-      // Where the work is: repositories of the person's own forges start in Default, whatever project was open.
-      project: startsIn!,
-      agent: which,
-      mode: how,
-      prompt: takesAPrompt ? prompt.trim() : '',
-      repository: inANewCheckout ? checkoutName : repository ?? '',
-      sources: kept,
-      ofTheProject: kept.isNotEmpty && (inANewCheckout ? way : _wayIn(where)) == StartWay.theProjects,
-    );
-  }
-
-  /// Why these choices cannot be kept as a job, in words, or null where nothing of them is in the way.
-  String? get templateProblem {
-    if (!inANewCheckout) {
-      return _isAMadeCheckout && _keptSources == null
-          ? 'This checkout cannot be kept as a job: where each of its repositories comes from is not known or not '
-                'confirmed.'
-          : null;
-    }
-    if (sources.isEmpty || checkoutNameProblem != null) return 'Choose the repositories and the checkout’s name first.';
-    return way == StartWay.myForges && sources.any((each) => carriesASecret(each.address))
-        ? 'An address with a name or a password in it is not kept.'
-        : null;
-  }
-
-  Repository? get _repositoryChosen => project?.repositoryStates.where((each) => each.name == repository).firstOrNull;
-
-  bool get _isAMadeCheckout => _repositoryChosen?.keptHere == true && _repositoryChosen?.subtrees != null;
-
-  /// The repositories a job kept now holds, **all or none**: those chosen, or those of the made checkout it starts in.
-  List<ChosenSource>? get _keptSources {
-    if (inANewCheckout) return sources;
-    final subtrees = _repositoryChosen?.subtrees;
-    if (!_isAMadeCheckout || subtrees == null || !subtrees.every((each) => each.addressConfirmed)) return null;
-    final kept = _chosenFrom(project!, [for (final each in subtrees) (each.address, each.branch, each.directory)]);
-    return kept != null && _wayIn(project!) == StartWay.myForges && kept.any((each) => carriesASecret(each.address))
-        ? null
-        : kept;
   }
 
   /// Takes what was typed as the name, and asks the machine about it once nothing here objects.
@@ -2052,8 +1936,6 @@ class StartChoices {
       _repository = form.repository,
       _continuing = form.continuing,
       _restarting = form.restarting,
-      _from = form.from,
-      _templateName = form.templateName,
       _agent = form.agent,
       _mode = form.mode,
       _prompt = form.prompt,
@@ -2075,8 +1957,6 @@ class StartChoices {
   final String? _repository;
   final Task? _continuing;
   final Task? _restarting;
-  final Template? _from;
-  final String _templateName;
   final String? _agent;
   final Mode? _mode;
   final String _prompt;

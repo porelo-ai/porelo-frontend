@@ -455,9 +455,6 @@ class Settings extends ChangeNotifier {
   /// Remembers which machines to open next time.
   Future<void> rememberMachines(List<Machine> machines) => _machines.rememberMachines(machines);
 
-  /// The recurring jobs somebody named, as stored; kept with the person, not with a project.
-  Future<List<Map<String, Object?>>> templates() => _forges.templates();
-
   /// The forges set up on this computer, as a forge entry keeps them: kind, name and address.
   /// **Never a token**: those are in the keychain.
   List<Object?> get forges => _forges.forges;
@@ -465,18 +462,15 @@ class Settings extends ChangeNotifier {
   /// Keeps the forges set up on this computer.
   Future<void> rememberForges(List<Map<String, Object?>> forges) => _forges.rememberForges(forges);
 
-  /// Remembers the recurring jobs.
-  Future<void> rememberTemplates(List<Map<String, Object?>> templates) => _forges.rememberTemplates(templates);
-
   // Protocol updates and other preferences share one atomic replacement file.
   Future<void>? _writes;
 
   /// Whether the store itself holds [machine] as it is: a file store says nothing of a write that failed.
   Future<bool> holdsMachine(Machine machine) => _machines.holdsMachine(machine);
 
-  Future<void> _write({bool surely = false}) {
+  Future<void> _write() {
     final known = _known;
-    return _queued(() => _writeKnown(known, surely: surely));
+    return _queued(() => _writeKnown(known));
   }
 
   /// Runs [write] once every write asked for before has ended.
@@ -493,7 +487,7 @@ class Settings extends ChangeNotifier {
   }
 
   /// Keys an earlier build wrote that are kept no more: dropped at the next write rather than carried for ever.
-  static const _dropped = {'forgeCa', 'ideasHanded', 'discussions'};
+  static const _dropped = {'forgeCa', 'ideasHanded', 'discussions', 'templates'};
 
   Future<void> _writeKnown(
     Map<String, Object?> known, {

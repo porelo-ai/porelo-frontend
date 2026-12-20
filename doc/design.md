@@ -532,7 +532,7 @@ The wizard asks one question per page, and a page opens only once the one before
 - Work is started in the `Wizard`: *Repositories*, *The task*, *More options*, then *Check and start*, its review
   (`ReviewedStep`), where *Start it* stands. *The task* also leads to the review at once.
   Every new start opens on the first step, with what is known chosen there already, such as a project's only repository.
-  Work continued or started again and a kept job open on the task where their repository is known. Continued work has no
+  Work continued or started again opens on the task where its repository is known. Continued work has no
   first step while the machine still has its repository, and the review says *Continue it*.
 - **A step is gone to by its mark in the head**: back always, forward only where every answer before it holds, asked as
   *Next* asks it, its outside check included. The review has no *Change* of its own and names several repositories by
@@ -563,11 +563,7 @@ The wizard asks one question per page, and a page opens only once the one before
 - *On this computer* takes a checkout (`ProjectCheckout`) for the repository of the project whose address its origin is,
   with the branch it is on; a checkout of none of them holds *Next*. Going to another tab lets its repository go.
 - *The task* sums up the repositories in a card; they are changed on the first step alone. *More options* lists no
-  credential before *Add a credential* is pressed, and a job that is checked is kept as the work starts;
-  without a name it holds the step.
-- A job (`Template`) on several repositories keeps them all with their branches and the name of their checkout, never
-  a folder. It starts in that checkout, and where the machine has it no longer, in a new one; repositories stored in a
-  form this cannot read make the job not startable and are kept as they were.
+  credential before *Add a credential* is pressed. The window keeps nothing of a start to start it again by.
 - A start refused once the machine fetched its repositories (`SourcesRefused`, `CheckoutRefused`) opens the form again
   on the same choices (`StartWork.openAgain`). The refusal holds until what it names is changed or tried again, since
   an answer that work can start does not know of it.

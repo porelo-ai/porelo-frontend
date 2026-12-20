@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:porelo_frontend/src/app/templates.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
@@ -8,42 +7,11 @@ import 'package:porelo_frontend/src/app/commands.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/ui/projects_page.dart';
 import 'package:porelo_frontend/src/ui/machine_details_page.dart';
-import 'package:porelo_frontend/src/ui/start_work_view.dart';
 import 'package:porelo_frontend/src/ui/command_menu.dart';
 
 import '../features/support/world.dart';
 
 void main() {
-  // Harm: a saved job hidden by its section must remain reachable for deliberate execution through the finder.
-  testWidgets('finding a saved job reveals its filtered collapsed section and opens the row command', (tester) async {
-    await World.startBackend(World.work);
-    await World.startApp(tester);
-    await World.templates.keep(
-      const Template(name: 'Check API', project: 'checkout', agent: 'claude', mode: Mode.agent, prompt: ''),
-    );
-    final machine = World.machines.current;
-    World.fleet.selectProject('checkout');
-    World.shell.openProject(machine, 'checkout');
-    await World.settle(tester);
-    final identity = 'project-jobs ${machine.name}/checkout';
-    await tester.enterText(find.byKey(ValueKey('$identity-filter')), 'no match');
-    await World.settle(tester);
-    await World.tapInView(tester, '$identity-fold');
-    World.shell.show('template.start/checkout/Check API', section: Section.project);
-    await World.settle(tester);
-    expect(find.byKey(const Key('highlighted')), findsOneWidget);
-    expect(find.byKey(const Key('job checkout/Check API')), findsOneWidget);
-    expect(World.shell.highlight, isNull, reason: 'the row reports when its command has been shown');
-    expect(tester.widget<MenuItemButton>(find.byKey(const Key('highlighted'))).enabled, isTrue);
-    expect(World.fleet.selectedProject?.name, 'checkout');
-    await tester.ensureVisible(find.byKey(const Key('highlighted')));
-    await tester.tap(find.byKey(const Key('highlighted')));
-    await World.settle(tester);
-    expect(World.starting.project?.name, 'checkout');
-    expect(find.byType(StartWorkDialog), findsOneWidget);
-    await tester.pumpWidget(const SizedBox());
-  });
-
   // Harm: an unreported default project must still allow deliberate removal of its repositories.
   testWidgets('the default item page and finder retain repository management before the daemon lists default', (
     tester,

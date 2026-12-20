@@ -17,7 +17,6 @@ import 'product.dart';
 import 'settings.dart';
 import 'shell_model.dart';
 import 'start_work.dart';
-import 'templates.dart';
 import 'vault.dart';
 
 export 'commands/attention.dart';
@@ -50,7 +49,6 @@ List<Command> commandsFor({
   required Settings settings,
   required Operations operations,
   required Notifications notifications,
-  required Templates templates,
   required VoidCallback openFinder,
   required VoidCallback checkWorkCanStart,
   required void Function(Task task) askToRemove,
@@ -93,7 +91,6 @@ List<Command> commandsFor({
   required VoidCallback showTheVault,
   VoidCallback? showConnections,
   VoidCallback? showDestinations,
-  required void Function(Template job) startFromTemplate,
   required VoidCallback stopEverything,
   required VoidCallback stopEverywhere,
   VoidCallback? letItRunOn,
@@ -275,16 +272,6 @@ List<Command> commandsFor({
       run: startWork,
       unavailable: selectedProjectWaits ?? StartWork.whyNot(selectedProject?.project) ?? notAnswering(fleet),
     ),
-    // One command per named job, so a template turns up in the finder like any other action.
-    for (final job in selectedProject == null ? const <Template>[] : templates.forProject(selectedProject.name))
-      Command(
-        id: 'template.start/${job.project}/${job.name}',
-        label: 'Run ${job.name} in ${job.project}',
-        group: 'Work',
-        home: Home.templateTile,
-        run: () => startFromTemplate(job),
-        unavailable: job.whyNot ?? selectedProjectWaits ?? StartWork.whyNot(selectedProject?.project),
-      ),
     Command(
       id: 'detail.open',
       label: 'Open the selected work',

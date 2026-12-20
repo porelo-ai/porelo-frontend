@@ -144,12 +144,3 @@ Feature: Starting work on several repositories in a new checkout
         And I press {'Change the repositories'}
         Then the new checkout is called {'shop'}
         And I cannot go on
-
-    Scenario: a job on several repositories makes its checkout anew where the machine has it no longer
-        Given the job {'nightly'} is already named on the checkout {'utils4j-shop'} of {'fuinorg/utils4j, acme/shop@next'}
-        When I select the project {'default'}
-        And I choose the command {'Run nightly in default'}
-        Then it says {'The checkout utils4j-shop is not on this machine.'}
-        And the new checkout is called {'utils4j-shop'}
-        When I start it
-        Then the launch was in {'default'} with the checkout {'utils4j-shop'} of {'fuinorg/utils4j, acme/shop@next'}

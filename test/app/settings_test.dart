@@ -46,11 +46,22 @@ void main() {
   });
 
   // Harm: reports the person read show as new again after a restart, an older number takes a newer one's place, or a
-  // stored entry nobody wrote is trusted; what an earlier build kept of ideas and discussions stays in the file for ever.
+  // stored entry nobody wrote is trusted; what an earlier build kept of ideas, discussions and jobs stays in the file for
+  // ever.
   test('the reports seen survive a restart, only grow, are checked when read, and old idea marks go', () async {
     final store = MemorySettingsStore({
       'ideasHanded': ['an earlier build\'s marks'],
       'discussions': ['an earlier build\'s discussions'],
+      'templates': [
+        {
+          'name': 'nightly',
+          'project': 'checkout',
+          'agent': 'an-agent',
+          'mode': 'UNATTENDED',
+          'prompt': 'Read the mail',
+        },
+      ],
+      'of a later build': 'kept',
       'reportsSeen': [
         {'machine': 'laptop', 'container': 'porelo-demo-pi', 'run': 'kept', 'seen': 2},
         {'machine': 'laptop', 'container': 'porelo-demo-pi', 'run': 'zero', 'seen': 0},
@@ -78,6 +89,8 @@ void main() {
     final written = await store.read();
     expect(written.containsKey('ideasHanded'), isFalse);
     expect(written.containsKey('discussions'), isFalse);
+    expect(written.containsKey('templates'), isFalse, reason: 'the prompts of saved jobs do not stay for ever');
+    expect(written['of a later build'], 'kept');
   });
 
   // Harm: malformed settings supply a branch or identity that was never confirmed.

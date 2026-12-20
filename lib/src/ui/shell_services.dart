@@ -13,7 +13,6 @@ import '../app/authentication.dart';
 import '../app/backups.dart';
 import '../app/emergency_stop.dart';
 import '../app/start_work.dart';
-import '../app/templates.dart';
 import '../app/vault.dart';
 import '../app/widening.dart';
 import '../app/work_held.dart';
@@ -54,7 +53,6 @@ class ShellServices {
     required this.widening,
     required this.starting,
     required this.inventory,
-    required this.templates,
     required this.stopping,
     required this.vault,
     required this.newerVersion,
@@ -143,9 +141,6 @@ class ShellServices {
 
   /// What agents are installed on the machine being watched.
   final AgentInventory inventory;
-
-  /// The recurring jobs somebody named.
-  final Templates templates;
 
   /// Cutting every form of access at once.
   final EmergencyStop stopping;

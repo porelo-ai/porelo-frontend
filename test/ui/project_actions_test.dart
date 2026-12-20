@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
-import 'package:porelo_frontend/src/app/templates.dart';
 import 'package:porelo_frontend/src/ui/command_menu.dart';
 import 'package:porelo_frontend/src/ui/start_work_view.dart';
 
@@ -68,28 +67,14 @@ void main() {
     expect(World.elsewhere.starts, isEmpty);
   });
 
-  // Harm: a person sees what work is started in only after going back, or a kept job asks what it already holds.
-  testWidgets('a new start opens on the first step, a kept job on the task', (tester) async {
+  // Harm: a person sees what work is started in only after going back.
+  testWidgets('a new start opens on the first step', (tester) async {
     await _project(tester);
     await theProjectHasTheRepositories(tester, 'checkout', 'checkout');
     await World.tapInView(tester, 'project-menu');
     await World.tapInView(tester, 'work.start');
     expect(World.startStepShown(tester), 'Repositories');
     expect(World.ofTheProjectChosen(tester, 'checkout'), isTrue, reason: 'the only one is chosen already');
-    await World.leaveTheStart(tester);
-    const job = Template(
-      name: 'nightly',
-      project: 'checkout',
-      agent: 'an-agent',
-      mode: Mode.unattended,
-      prompt: 'Run the nightly tests',
-      repository: 'checkout',
-    );
-    await World.templates.keep(job);
-    World.shell.show('template.start/checkout/nightly', section: Section.project);
-    await World.settle(tester);
-    await World.tapInView(tester, 'highlighted');
-    expect(World.startStepShown(tester), 'The task');
   });
 
   // Harm: the button starts what the menu refuses, or is grey without a word on why.

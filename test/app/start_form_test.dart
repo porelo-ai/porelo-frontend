@@ -18,7 +18,6 @@ import 'package:porelo_frontend/src/app/start_place.dart';
 import 'package:porelo_frontend/src/app/start_refusals.dart';
 import 'package:porelo_frontend/src/app/start_terminals.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
-import 'package:porelo_frontend/src/app/templates.dart';
 
 import '../features/support/world.dart';
 
@@ -37,7 +36,6 @@ class _StartWork extends StartWork {
   FleetBackend? openedBackend;
   Project? openedProject;
   String? openedRepository;
-  Template? template;
   Task? task;
   final reading = Completer<void>();
   List<String>? elsewhereWhenOpened;
@@ -64,14 +62,6 @@ class _StartWork extends StartWork {
     record(backend, project);
     openedRepository = repository;
     steps.add('open');
-    return reading.future;
-  }
-
-  @override
-  Future<void> openFrom(FleetBackend backend, Project project, Template template) {
-    record(backend, project);
-    this.template = template;
-    steps.add('template');
     return reading.future;
   }
 
@@ -116,7 +106,6 @@ class _Window implements MachineWindow {
   Set<String> noWork = <String>{};
 
   late final starting = _StartWork(steps);
-  late final templates = Templates(settings);
   late final actions = MachineActions(machines: machines, operations: operations, window: this);
   late final terminals = StartTerminals(
     machines: machines,
@@ -148,7 +137,6 @@ class _Window implements MachineWindow {
   late final form = StartForm(
     machines: machines,
     starting: starting,
-    templates: templates,
     startingAgents: agents,
     signInsNeeded: needed,
     signInsAfterAFailedStart: afterFailure,
@@ -225,7 +213,6 @@ class _Window implements MachineWindow {
     for (final tool in tools.values) {
       tool.dispose();
     }
-    templates.dispose();
     operations.dispose();
     shell.dispose();
     machines.dispose();
@@ -256,8 +243,6 @@ Project _project(String name, {bool carried = false}) => Project.from(<String, d
 
 Task _task(String project, {required bool running, String activity = 'WORKING'}) =>
     Task.from(<String, dynamic>{'name': 'work', 'project': project, 'running': running, 'activity': activity});
-
-const _job = Template(name: 'inspect', project: 'checkout', agent: 'helper', mode: Mode.agent, prompt: 'Read');
 
 void main() {
   // Harm: a start uses a machine whose connection has not opened.
@@ -439,24 +424,6 @@ void main() {
     await choosing;
     await pumpEventQueue();
     expect(window.starting.openedProject, isNull);
-  });
-
-  // Harm: a recurring job loses its selected template or starts on a different backend.
-  test('a template opens through its own port with the selected project and backend', () async {
-    final window = await _open();
-    final project = window.fleet.selectedProject!.project;
-    await window.form.startFromTemplate(_job);
-    expect(window.starting.openedBackend, same(window.backend));
-    expect(window.starting.template, same(_job));
-    expect(window.starting.openedProject, same(project));
-    expect(window.starting.keysWhenOpened, window.publishedHostKeys);
-    expect(window.starting.reading.isCompleted, isFalse);
-    expect(window.steps, <String>[
-      'wait ${window.machines.current.name} checkout',
-      'template',
-      'show ${window.machines.current.name}',
-      'close',
-    ]);
   });
 
   // Harm: a late project answer opens a form after the window closes.

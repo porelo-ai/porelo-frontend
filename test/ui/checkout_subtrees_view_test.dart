@@ -52,7 +52,6 @@ void main() {
           body: StartWorkDialog(
             starting: starting,
             onStart: () => true,
-            onKeep: () {},
             machine: 'saturn',
             checkoutsHere: checkoutsHere,
           ),

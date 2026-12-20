@@ -11,7 +11,6 @@ import '../app/run_here.dart';
 import '../app/start_sources.dart';
 import '../app/shown_address.dart' show saidShown;
 import '../app/start_work.dart';
-import '../app/templates.dart';
 import 'checkout_subtrees_view.dart';
 import 'choice_field.dart';
 import 'first_start_view.dart';
@@ -37,7 +36,6 @@ class StartWorkDialog extends StatefulWidget {
   const StartWorkDialog({
     required this.starting,
     required this.onStart,
-    required this.onKeep,
     this.onStoreTheCredential,
     this.onImportTheSignIn,
     this.onLogIn,
@@ -83,9 +81,6 @@ class StartWorkDialog extends StatefulWidget {
 
   /// Starts it, and answers whether a start was sent: the dialog closes only then.
   final bool Function() onStart;
-
-  /// Keeps what is on screen as a recurring job under the name that was typed.
-  final VoidCallback onKeep;
 
   /// Stores the missing credential in a terminal on the machine, then asks again; null where
   /// nothing here reaches that machine.
@@ -233,8 +228,8 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     return starting.needsARepository && (_goesOnIn == null || starting.repository != _goesOnIn);
   }
 
-  /// The step the dialog opens on: the first for every new start, the task for work continued or started again and for a
-  /// kept job, where their repository is known.
+  /// The step the dialog opens on: the first for every new start, the task for work continued or started again,
+  /// where its repository is known.
   late final int _opensOn;
 
   @override
@@ -242,7 +237,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     super.initState();
     final starting = widget.starting;
     _goesOnIn = starting.continuing == null ? null : starting.repository;
-    final goesOnWithAnEarlierOne = starting.continuing != null || starting.restarting != null || starting.from != null;
+    final goesOnWithAnEarlierOne = starting.continuing != null || starting.restarting != null;
     final asksAnew =
         starting.project == null ||
         (widget.place?.chosenHere ?? false) ||
@@ -322,11 +317,10 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
   Future<bool> _start() async {
     final starting = widget.starting;
     await starting.confirm();
-    if (!mounted || !starting.ready || _firstStepProblem != null || _jobProblem != null) return false;
+    if (!mounted || !starting.ready || _firstStepProblem != null) return false;
     if (!widget.onStart()) throw const StartHeld('nothing was sent, as this machine is not watched from here now.');
-    // Only now that it was sent: whoever leaves without a start leaves no job and no repository behind.
+    // Only now that it was sent: whoever leaves without a start leaves no repository behind.
     _default?.keep();
-    if (_keepsAJob && !_jobKept) widget.onKeep();
     return true;
   }
 
@@ -337,9 +331,8 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       final starting = widget.starting;
       return Wizard(
         title: 'Start work',
-        titleAt: (step) => switch ((starting.continuing, starting.from)) {
-          (final Task task, _) => 'Continue ${task.shown}',
-          (_, final Template job) => 'Run ${job.name} in ${starting.startsIn ?? ''}',
+        titleAt: (step) => switch (starting.continuing) {
+          final Task task => 'Continue ${task.shown}',
           _ when step > 0 || starting.startsIn == null => 'Start work',
           _ when starting.startsIn == defaultProject => 'Start work in the Default project',
           _ => 'Start work in ${starting.startsIn ?? ''}',
@@ -384,7 +377,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             title: 'More options',
             next: 'Check and start',
             words: 'Optional. Everything here has a default; you can go on without changing anything.',
-            check: () => _jobProblem ?? (starting.credentials.isEmpty ? null : starting.machineProblem),
+            check: () => starting.credentials.isEmpty ? null : starting.machineProblem,
             summary: () => const <String>[],
             panel: (context) => _onLightFields(context, _morePanel),
           ),
@@ -420,12 +413,6 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
                         for (final given in starting.credentials.entries)
                           '${saidShown(given.key)} for ${saidShown(given.value)}',
                       ].join(', '),
-              ),
-              (
-                asked: 'Keep it to start again',
-                answer: _keepsAJob && starting.templateName.isNotEmpty
-                    ? 'As ${saidShown(starting.templateName)}'
-                    : 'No',
               ),
             ],
           ),
@@ -872,41 +859,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     );
   }
 
-  /// Whether the person asked to keep these choices as a job, and whether that is done.
-  late bool _keepsAJob = widget.starting.templateName.isNotEmpty;
-  late bool _jobKept = _keepsAJob;
-
-  /// Why the job asked for cannot be kept, or null where nothing is in its way.
-  String? get _jobProblem => !_keepsAJob || _jobKept
-      ? null
-      : widget.starting.templateProblem ??
-            (widget.starting.templateName.isEmpty ? 'Give what is kept a name, or take its check mark away.' : null);
-
-  Widget _morePanel(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: <Widget>[
-      StartCard(child: _MoreCredentials(starting: widget.starting)),
-      const SizedBox(height: Space.normal),
-      StartCard(
-        child: _KeepAsTemplate(
-          starting: widget.starting,
-          wanted: _keepsAJob,
-          onWanted: (wanted) {
-            if (!wanted) widget.starting.callTheTemplate('');
-            setState(() {
-              _keepsAJob = wanted;
-              _jobKept = false;
-            });
-          },
-          onNamed: (name) {
-            widget.starting.callTheTemplate(name);
-            setState(() => _jobKept = false);
-          },
-        ),
-      ),
-    ],
-  );
+  Widget _morePanel(BuildContext context) => StartCard(child: _MoreCredentials(starting: widget.starting));
 }
 
 /// Copies what the agent already holds on the machine into the vault there, by the machine's own command.
@@ -1339,7 +1292,7 @@ class _WhichMode extends StatelessWidget {
   );
 }
 
-/// Says that the checkout the work or the job had is gone, and offers to make it anew.
+/// Says that the checkout the work had is gone, and offers to make it anew.
 class _GoneCheckout extends StatelessWidget {
   const _GoneCheckout({required this.starting, required this.gone});
 
@@ -1406,91 +1359,6 @@ class _RefusedOnStarting extends StatelessWidget {
       ],
     ),
   );
-}
-
-/// Keeping what is on screen as a recurring job: asked by a check, and its name only then.
-///
-/// Nothing here can carry a setting the dialog above does not show, which is what keeps a job from quietly widening
-/// what work may reach.
-class _KeepAsTemplate extends StatefulWidget {
-  const _KeepAsTemplate({required this.starting, required this.wanted, required this.onWanted, required this.onNamed});
-
-  final StartWork starting;
-  final bool wanted;
-  final ValueChanged<bool> onWanted;
-  final ValueChanged<String> onNamed;
-
-  @override
-  State<_KeepAsTemplate> createState() => _KeepAsTemplateState();
-}
-
-class _KeepAsTemplateState extends State<_KeepAsTemplate> {
-  late final TextEditingController _name = TextEditingController(text: widget.starting.templateName);
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
-  void _want(bool wanted) {
-    if (!wanted) _name.clear();
-    widget.onWanted(wanted);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final starting = widget.starting;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: Space.normal,
-      children: <Widget>[
-        InkWell(
-          onTap: () => _want(!widget.wanted),
-          child: Row(
-            spacing: Space.normal,
-            children: <Widget>[
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: Space.tight,
-                  children: <Widget>[
-                    Text('Keep it to start again', style: text.titleSmall),
-                    Text(
-                      "Keeps this task's settings, so it starts again with one click from the list of work.",
-                      style: text.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-              Checkbox(
-                key: const Key('template-wanted'),
-                semanticLabel: 'Keep it to start again',
-                value: widget.wanted,
-                onChanged: (wanted) => _want(wanted ?? false),
-              ),
-            ],
-          ),
-        ),
-        if (widget.wanted)
-          LabelledField(
-            label: 'Its name',
-            child: TextField(
-              key: const Key('template-name'),
-              controller: _name,
-              decoration: InputDecoration(
-                errorText: starting.templateName.isEmpty ? null : starting.templateProblem,
-                hintText: 'nightly-tests',
-                helperText: 'Kept when it starts.',
-              ),
-              onChanged: widget.onNamed,
-            ),
-          ),
-      ],
-    );
-  }
 }
 
 /// What stands in the way of starting, and what to do about it.

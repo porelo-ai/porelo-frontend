@@ -39,8 +39,6 @@ import './step/i_call_the_new_checkout.dart';
 import './step/the_machine_cannot_start_several_repositories.dart';
 import './step/the_start_is_refused_as_the_repository_holds_a_submodule.dart';
 import './step/i_leave_without_starting.dart';
-import './step/the_job_is_already_named_on_the_checkout_of.dart';
-import './step/i_choose_the_command.dart';
 
 void main() {
   group('''Starting work on several repositories in a new checkout''', () {
@@ -208,18 +206,6 @@ void main() {
       await iPress(tester, 'Change the repositories');
       await theNewCheckoutIsCalled(tester, 'shop');
       await iCannotGoOn(tester);
-    });
-    testWidgets('''a job on several repositories makes its checkout anew where the machine has it no longer''', (
-      tester,
-    ) async {
-      await bddSetUp(tester);
-      await theJobIsAlreadyNamedOnTheCheckoutOf(tester, 'nightly', 'utils4j-shop', 'fuinorg/utils4j, acme/shop@next');
-      await iSelectTheProject(tester, 'default');
-      await iChooseTheCommand(tester, 'Run nightly in default');
-      await itSays(tester, 'The checkout utils4j-shop is not on this machine.');
-      await theNewCheckoutIsCalled(tester, 'utils4j-shop');
-      await iStartIt(tester);
-      await theLaunchWasInWithTheCheckoutOf(tester, 'default', 'utils4j-shop', 'fuinorg/utils4j, acme/shop@next');
     });
   });
 }

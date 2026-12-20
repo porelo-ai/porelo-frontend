@@ -30,7 +30,6 @@ import 'package:porelo_frontend/src/app/egress.dart';
 import 'package:porelo_frontend/src/app/agent_inventory.dart';
 import 'package:porelo_frontend/src/app/emergency_stop.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
-import 'package:porelo_frontend/src/app/templates.dart';
 import 'package:porelo_frontend/src/app/project_deletion.dart';
 import 'package:porelo_frontend/src/app/pty.dart';
 import 'package:porelo_frontend/src/app/session.dart';
@@ -4364,9 +4363,6 @@ class World {
   /// What agents the machine has.
   static late AgentInventory inventory;
 
-  /// The recurring jobs somebody named.
-  static late Templates templates;
-
   /// Cutting every form of access at once.
   static late EmergencyStop stopping;
 
@@ -4783,8 +4779,6 @@ class World {
     loginUid = null;
     uidsAsked.clear();
     poreloIsInstalledHere = true;
-    templates = Templates(settings);
-    await templates.load();
     stopping = EmergencyStop();
     vault = Vault(keys: keys = MemoryDeviceKeyStore());
     newerVersion = NewerVersion(what: File('/tmp/porelo-not-a-build'));
@@ -4915,7 +4909,6 @@ class World {
           widening: widening,
           starting: starting,
           inventory: inventory,
-          templates: templates,
           stopping: stopping,
           vault: vault,
           newerVersion: newerVersion,
@@ -5000,7 +4993,6 @@ class World {
           widening: widening,
           starting: starting,
           inventory: inventory,
-          templates: templates,
           stopping: stopping,
           vault: vault,
           newerVersion: newerVersion,
@@ -5041,7 +5033,6 @@ class World {
           widening: widening,
           starting: starting,
           inventory: inventory,
-          templates: templates,
           stopping: stopping,
           vault: vault,
           newerVersion: newerVersion,

@@ -76,7 +76,6 @@ Future<StartWork> _start(
         body: StartWorkDialog(
           starting: starting,
           onStart: () => true,
-          onKeep: () {},
           machine: 'build',
           onStoreTheMissing: onStoreTheMissing,
         ),

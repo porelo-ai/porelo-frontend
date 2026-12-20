@@ -13,7 +13,6 @@ import 'machine_tools.dart';
 import 'machines.dart';
 import 'settings/host_up_record.dart';
 import 'shell_model.dart';
-import 'templates.dart';
 import 'unattended_run.dart';
 import 'vault.dart';
 import 'window_log.dart' show LogLevel;
@@ -88,7 +87,6 @@ class ShellCommandPorts {
     required this.showTheVault,
     required this.showConnections,
     required this.showDestinations,
-    required this.startFromTemplate,
     required this.stopEverything,
     required this.stopEverywhere,
     required this.letItRunOn,
@@ -309,9 +307,6 @@ class ShellCommandPorts {
 
   /// Shows a machine's destinations.
   final void Function({Machine? on}) showDestinations;
-
-  /// Starts work from a template.
-  final Future<void> Function(Template job) startFromTemplate;
 
   /// Stops everything on a machine.
   final Future<void> Function({Machine? on}) stopEverything;

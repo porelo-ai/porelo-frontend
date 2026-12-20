@@ -496,6 +496,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- Saved jobs are gone: *More options* no longer offers *Keep it to start again*, a project's page lists no *Saved jobs*, and neither the finder nor a menu runs one. Those an earlier version kept in the window's settings, their prompts included, are no longer read and leave the file the next time the window saves a setting.
 - A building block no longer starts, stops or reports tasks through the window, reads no task's result, offers no sign-in, and runs no program or terminal on this computer of its own: the planner starts and follows its tasks through Porelo itself, and a block opens a task's page or terminal only on a press. `run` and `terminal` on this computer stay on Linux; on Windows a block's `run` and `terminal` wait for the WSL machine, which is not offered yet.
 - *Push the approved main…* and *Take the central state…*, the terminal transfer through the secrets file and the host's old push program, are gone from the project menu and the organization's project rows: *Bring it to central…* on the project's page on its host replaces them.
 - The interface's own organization checkout and its reads: the repository setting, the private checkout, the bundle

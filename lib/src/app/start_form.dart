@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:io';
 
-import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:porelo_frontend/client.dart';
 
 import 'agent_sign_in.dart';
@@ -19,7 +17,6 @@ import 'start_place.dart';
 import 'start_refusals.dart' show SignInsNeeded;
 import 'start_terminals.dart';
 import 'start_work.dart';
-import 'templates.dart';
 import 'vault_devices.dart' show sitsAtTheMachine;
 
 /// What the start form offers the person besides its own fields: each is null where the machine it was opened on
@@ -28,7 +25,6 @@ class StartFormHandlers {
   /// Constructor taking each way the form can go on, and the machine's name.
   const StartFormHandlers({
     required this.onStart,
-    required this.onKeep,
     required this.machine,
     this.thisComputer = false,
     this.checkoutsHere = false,
@@ -44,9 +40,6 @@ class StartFormHandlers {
 
   /// Runs what the form asks for, and answers whether a start was sent.
   final bool Function() onStart;
-
-  /// Keeps what is on screen as a recurring job.
-  final VoidCallback onKeep;
 
   /// The name of the machine the form was opened on.
   final String machine;
@@ -97,7 +90,6 @@ class StartForm {
   StartForm({
     required this.machines,
     required this.starting,
-    required this.templates,
     required this.startingAgents,
     required this.signInsNeeded,
     required this.signInsAfterAFailedStart,
@@ -125,9 +117,6 @@ class StartForm {
 
   /// The start form.
   final StartWork starting;
-
-  /// The recurring jobs.
-  final Templates templates;
 
   /// The wizard that starts the agent each repository of a project names.
   final StartAgents startingAgents;
@@ -196,26 +185,6 @@ class StartForm {
 
   /// What is on the machine being acted on while it is watched, as it is at the moment asked.
   FleetModel? get _fleet => machines.watching(machines.current);
-
-  /// Starts work from a recurring job somebody named.
-  Future<void> startFromTemplate(Template job) async {
-    final fleet = _fleet;
-    if (fleet == null) return notWatchedYet();
-    final selected = fleet.selectedProject?.project;
-    if (selected == null) return;
-    // Its machine waits for the token: it takes nothing of the project, and would refuse the start.
-    if (waitWhyNot(machines.current, selected.name) case final waits?) return fleet.say(waits);
-    final why = await _takeIfCarried(selected.name, on: fleet);
-    if (!open()) return;
-    if (why != null) return fleet.say(why);
-    final project = _listed(selected.name, on: fleet) ?? selected;
-    // Open at once and read behind it: waiting for the machine first left the press unanswered.
-    starting.publishedHostKeys = publishedHostKeys;
-    starting.runningElsewhere = runningElsewhere(project.name);
-    unawaited(starting.openFrom(fleet.backend, project, job));
-    unawaited(terminals.offerWhatTheHostHas(project.name));
-    await offerToStart();
-  }
 
   /// Starts new work on [on], or on the machine chosen in the form, which opens at once: the machine and the project
   /// are both chosen there.
@@ -367,11 +336,7 @@ class StartForm {
       return;
     }
     // Work that goes on, and a start the machine refused, stay where they are.
-    final stays =
-        starting.continuing != null ||
-        starting.restarting != null ||
-        starting.from != null ||
-        starting.refusedOnStarting != null;
+    final stays = starting.continuing != null || starting.restarting != null || starting.refusedOnStarting != null;
     await _show(_placeOf(machine, starting.project?.name, mayChange: !stays));
   }
 
@@ -399,7 +364,6 @@ class StartForm {
     return StartFormHandlers(
       inDefault: _inDefault(place, machine),
       onStart: () => begin(machine),
-      onKeep: () => unawaited(_keepAsTemplate(machine)),
       onStoreTheCredential: onTheMachineAsWritten(machine, 'porelo') == null
           ? null
           : () => _storeTheCredentialToStart(machine),
@@ -478,18 +442,6 @@ class StartForm {
             : null,
       ),
     );
-  }
-
-  /// Keeps what is on screen as a recurring job, and says on [machine] where it could not be saved.
-  Future<void> _keepAsTemplate(Machine machine) async {
-    final job = starting.asTemplate;
-    if (job == null) return;
-    try {
-      await templates.keep(job);
-    } on Exception catch (error) {
-      final why = error is FileSystemException ? [error.message, ?error.osError?.message].join(' ') : '$error';
-      say('The job ${job.name} could not be saved and is gone once this window closes: $why', on: machine);
-    }
   }
 
   /// Reports what the project file opens, creating nothing.

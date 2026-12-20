@@ -26,7 +26,6 @@ class ProjectDetailsPage extends StatelessWidget {
     this.highlight,
     this.onShown,
     this.details,
-    this.jobs = const [],
     this.machinePath,
     this.onGeneralPage,
     this.machineNote,
@@ -77,9 +76,6 @@ class ProjectDetailsPage extends StatelessWidget {
 
   /// The additional information belonging to this item.
   final Widget? details;
-
-  /// The saved jobs available on this project.
-  final List<FilteredRow> jobs;
 
   /// Where the page's explanation is kept, or null for a page without one.
   final Settings? settings;
@@ -187,16 +183,6 @@ class ProjectDetailsPage extends StatelessWidget {
                 ),
               ),
             ],
-          ),
-        if (jobs.isNotEmpty)
-          FilteredListSection(
-            title: 'Saved jobs',
-            leaf: true,
-            subtitle: counted(jobs.length, 'saved job', 'saved jobs'),
-            storageId: 'project-jobs ${machine.name}/${project.name}',
-            collapsible: true,
-            reveal: highlight?.startsWith('template.start/${project.name}/') == true ? highlight : null,
-            rows: jobs,
           ),
       ],
     );

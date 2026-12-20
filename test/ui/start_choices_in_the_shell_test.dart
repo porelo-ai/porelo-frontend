@@ -76,34 +76,22 @@ void main() {
     expect(World.backend.sources.asked.where((each) => each.startsWith('Keep')), isEmpty);
   });
 
-  // Harm: the person asked for a job and finds none, or one nobody named stands among the jobs.
-  testWidgets('a job asked for is kept with the start, and holds it while it has no name', (tester) async {
+  // Harm: the prompt of a start is kept on this computer, where nobody looks for it.
+  testWidgets('More options offers credentials alone, and the review names no job', (tester) async {
     await World.startBackend(World.work);
     await World.startApp(tester);
     await theProjectHasTheRepositories(tester, 'checkout', 'checkout, payments-api');
     await iSelectTheProject(tester, 'checkout');
     await iStartWorkInThisProject(tester);
     await World.openMoreOptions(tester);
-    await World.tapInView(tester, 'template-wanted');
-    final next = find.byKey(const Key('wizard-next'));
-    expect(tester.widget<ButtonStyleButton>(next).onPressed, isNull);
-    await tester.enterText(find.byKey(const Key('template-name')), 'nightly');
-    await World.settle(tester);
-    await World.pressStart(tester);
-    expect(World.backend.starts, hasLength(1));
-    expect([for (final each in World.templates.all) each.name], <String>['nightly']);
+    expect(find.textContaining('More credentials'), findsWidgets);
+    expect(find.textContaining('Keep it to start again'), findsNothing);
+    await World.toStartStep(tester, StartPage.review);
+    expect(find.textContaining('Keep it to start again'), findsNothing);
   });
 
-  Future<void> toTheReviewWithAJob(WidgetTester tester) async {
-    await World.openMoreOptions(tester);
-    await World.tapInView(tester, 'template-wanted');
-    await tester.enterText(find.byKey(const Key('template-name')), 'nightly');
-    await World.settle(tester);
-    await World.toStartStep(tester, StartPage.review);
-  }
-
-  // Harm: a person who started nothing keeps a job and a repository in Default they know nothing of.
-  testWidgets('a start that is not sent keeps neither the job nor the repository', (tester) async {
+  // Harm: a person who started nothing keeps a repository in Default they know nothing of.
+  testWidgets('a start that is not sent does not keep the repository', (tester) async {
     await World.startBackend(World.work);
     await theMachineHasTheProjectDefault(tester);
     await World.startApp(tester);
@@ -117,28 +105,12 @@ void main() {
     await World.chooseWhereItRuns(tester, machine: 'elsewhere', project: defaultProject);
     await iStartWorkInDefaultOn(tester, 'git@example.org:acme/tools.git');
     expect(World.elsewhere.inDefault, hasLength(1));
-    await toTheReviewWithAJob(tester);
+    await World.toStartStep(tester, StartPage.review);
     World.elsewhere.whileAskedToStart = () => World.machines.forget(elsewhere);
     await tester.tap(find.byKey(const Key('start-go')));
     await World.settle(tester);
     expect(World.elsewhere.starts, isEmpty);
     await World.leaveTheStart(tester);
-    expect(World.templates.all, isEmpty);
     expect(World.elsewhere.inDefault, isEmpty);
-  });
-
-  // Harm: the person counts on a job that is gone once the window closes.
-  testWidgets('a job that could not be saved is said, and the start goes on', (tester) async {
-    await World.startBackend(World.work);
-    await World.startApp(tester);
-    await theProjectHasTheRepositories(tester, 'checkout', 'checkout, payments-api');
-    await iSelectTheProject(tester, 'checkout');
-    await iStartWorkInThisProject(tester);
-    await toTheReviewWithAJob(tester);
-    World.settingsRefuse = 'No space left on device';
-    await tester.tap(find.byKey(const Key('start-go')));
-    await World.settle(tester);
-    expect(World.backend.starts, hasLength(1));
-    expect(find.textContaining('No space left on device'), findsWidgets);
   });
 }

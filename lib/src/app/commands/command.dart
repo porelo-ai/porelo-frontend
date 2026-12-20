@@ -32,9 +32,6 @@ enum Home {
   /// The tile that starts work.
   startTile,
 
-  /// A named job's own tile.
-  templateTile,
-
   /// The menu on the selected work's tile.
   tileMenu,
 

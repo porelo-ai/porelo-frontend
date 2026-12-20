@@ -30,7 +30,6 @@ Future<StartWork> _open(
         body: StartWorkDialog(
           starting: starting,
           onStart: () => true,
-          onKeep: () {},
           onImportTheSignIn: onImport,
           onStoreTheCredential: onStore,
           onLogIn: onLogIn,

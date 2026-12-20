@@ -119,8 +119,7 @@ import './step/nothing_warns_about_starting.dart';
 import './step/the_machine_was_asked_whether_work_can_start_in.dart';
 import './step/the_repository_is_not_offered_to_start_in.dart';
 import './step/the_repository_chosen_is.dart';
-import './step/the_job_is_already_named.dart';
-import './step/i_choose_the_command.dart';
+import './step/i_take_back_the_repository.dart';
 import './step/the_launch_named_no_repository.dart';
 import './step/the_machine_declares_the_destination_at.dart';
 import './step/i_give_it_the_entry_for.dart';
@@ -836,9 +835,13 @@ void main() {
     });
     testWidgets('''an unattended run waiting for its repository is not told it would be refused''', (tester) async {
       await bddSetUp(tester);
-      await theJobIsAlreadyNamed(tester, 'nightly-tests');
       await theProjectHasTheRepositories(tester, 'checkout', 'checkout, payments-api, billing');
-      await iChooseTheCommand(tester, 'Run nightly-tests in checkout');
+      await iStartWorkInThisProject(tester);
+      await iChooseTheRepository(tester, 'payments-api');
+      await iChooseTheAgent(tester, 'An Agent');
+      await iChoose(tester, 'Unattended, against a prompt');
+      await iAskItTo(tester, 'Run the nightly tests');
+      await iTakeBackTheRepository(tester, 'payments-api');
       await startingIsNotOfferedYet(tester);
       await nothingWarnsAboutStarting(tester);
     });

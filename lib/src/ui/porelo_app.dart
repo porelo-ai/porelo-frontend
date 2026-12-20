@@ -15,7 +15,6 @@ import '../app/backups.dart';
 import '../app/emergency_stop.dart';
 import '../app/forge_connection.dart';
 import '../app/start_work.dart';
-import '../app/templates.dart';
 import '../app/vault.dart';
 import '../app/widening.dart';
 import '../app/work_held.dart';
@@ -58,7 +57,6 @@ class PoreloApp extends StatelessWidget {
     required this.widening,
     required this.starting,
     required this.inventory,
-    required this.templates,
     required this.stopping,
     required this.vault,
     required this.newerVersion,
@@ -145,9 +143,6 @@ class PoreloApp extends StatelessWidget {
 
   /// What agents are installed on the machine being watched.
   final AgentInventory inventory;
-
-  /// The recurring jobs somebody named.
-  final Templates templates;
 
   /// Cutting every form of access at once.
   final EmergencyStop stopping;
@@ -239,7 +234,6 @@ class PoreloApp extends StatelessWidget {
           widening,
           starting,
           inventory,
-          templates,
           stopping,
           vault,
           vault.devices,
@@ -266,7 +260,6 @@ class PoreloApp extends StatelessWidget {
             widening: widening,
             starting: starting,
             inventory: inventory,
-            templates: templates,
             stopping: stopping,
             vault: vault,
             newerVersion: newerVersion,

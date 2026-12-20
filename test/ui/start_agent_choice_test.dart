@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:porelo_frontend/client.dart';
-import 'package:porelo_frontend/src/app/templates.dart';
 import 'package:porelo_frontend/src/ui/start_work_view.dart';
 
 import '../features/step/i_start_work_in_this_project.dart';
@@ -55,28 +53,6 @@ void main() {
       reason: 'returning the choice must allow the machine-selected start',
     );
 
-    await World.starting.openFrom(
-      World.backend,
-      World.starting.project!,
-      const Template(
-        name: 'check',
-        project: 'checkout',
-        agent: 'other-agent',
-        mode: Mode.agent,
-        prompt: '',
-        repository: '',
-      ),
-    );
-    await World.settle(tester);
-    await tester.tap(field);
-    await World.settle(tester);
-    await tester.tap(find.text('The machine chooses').last);
-    await World.settle(tester);
-    expect(
-      tester.widget<ButtonStyleButton>(find.byKey(const Key('wizard-next'))).onPressed,
-      isNotNull,
-      reason: 'a saved job can explicitly return the choice too',
-    );
     await World.pressStart(tester);
     expect(World.backend.starts, hasLength(1));
     expect(World.backend.starts.single.agent, isNull, reason: 'the machine must receive no agent override');
