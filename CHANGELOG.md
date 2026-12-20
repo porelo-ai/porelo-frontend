@@ -23,6 +23,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- A plan on *Plans* is released once for all its work: the release asks for the latest end and a reserve of keys, and the plan's tasks draw from one stock of keys. Where more keys are wanted than are certified, the plan says so and offers *Certify more*.
 - A press on *Board* in the menu opens the board with every story, on the project shown last, also while stories wait for your review; its row still counts them, and *Needs your review* is chosen on the board.
 - *Start again* on the page of a finished run starts that same task at once, with its workspace, its branch and its session, and asks nothing; *Start it again* in the menu of an unattended task opens the page of its run at once.
 - A project's page has *Start work…* in its head, beside the menu. It opens the start with the page's machine and project; where no work can start there, the button is gray and the reason stands beneath it.
@@ -176,6 +177,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- On Windows, *Start the planner service* starts it in the WSL distribution, where it failed with "Could not enable linger".
 - On Windows the window warns that no WSL distribution was found only where there is none, and once. It warned at every start, before it had asked `wsl.exe`.
 - On Windows, *Board* and *Plans* reach the porelo-planner in the WSL distribution that is this computer, and a block's command or terminal there runs in that distribution. They looked for the planner on Windows itself and said that it does not answer. A distribution that does not run is not started.
 - *Start it again* can be pressed for an unattended run that has ended while its container is still up, where the window said it is already running.
