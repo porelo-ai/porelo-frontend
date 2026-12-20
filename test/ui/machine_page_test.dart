@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
@@ -94,6 +96,48 @@ void main() {
     await World.tapInView(tester, 'machine-signal-action');
     expect(World.fleet.reachability, Reachability.connected);
     expect(_says('Ready to work'), findsOneWidget);
+  });
+
+  // Harm: the window knows that the distribution is stopped, and the page says only that nothing is known.
+  testWidgets('a stopped machine is said to be stopped, also while it is tried, until it answers', (tester) async {
+    const words =
+        'Ubuntu-26.04 is stopped, and this window does not start it. Start it yourself, for example from the '
+        'Start menu; it is then reached again by itself.';
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    await _page(tester);
+    World.backend.absent = const NotNow(words, stopped: true);
+    World.backend.lose();
+    await World.settle(tester);
+    await World.fleet.connect(onItsOwn: true);
+    await World.settle(tester);
+    expect(_says('Stopped'), findsOneWidget);
+    expect(_says(words), findsOneWidget);
+    expect(_says('Not answering'), findsNothing);
+    expect(find.descendant(of: _signal, matching: find.text('Try again')), findsOneWidget);
+
+    final answer = World.backend.answersLater = Completer<void>();
+    final again = World.fleet.connect(onItsOwn: true);
+    await tester.pump();
+    expect(World.fleet.reachability, Reachability.connecting);
+    expect(_says('Stopped'), findsOneWidget);
+    expect(_says(words), findsOneWidget);
+    answer.complete();
+    await again;
+    World.backend.answersLater = null;
+
+    // Harm: a machine away for another reason is still called stopped, and a person starts what runs.
+    World.backend.absent = const VarlinkDisconnected('the line went away');
+    await World.fleet.connect(onItsOwn: true);
+    await World.settle(tester);
+    expect(_says('Not answering'), findsOneWidget);
+    expect(_says('This window cannot reach it. Whether its work goes on is not known.'), findsOneWidget);
+
+    World.backend.absent = null;
+    await World.fleet.connect(onItsOwn: true);
+    await World.settle(tester);
+    expect(_says('Ready to work'), findsOneWidget);
+    expect(World.fleet.notNow, isNull);
   });
 
   // Harm: Check again reads the health alone, and the page goes on calling a vault open that was shut meanwhile.

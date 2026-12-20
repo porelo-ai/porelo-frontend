@@ -441,6 +441,31 @@ void main() {
     expect(World.terminals, hasLength(before));
   });
 
+  // Harm: Health of a stopped distribution says only that it does not answer, and nobody learns how to start it.
+  testWidgets('Health of a machine stopped since the window opened says so, and how it is reached again', (
+    tester,
+  ) async {
+    const words = 'elsewhere is stopped, and this window does not start it.';
+    final backend = _GuardedBackend()..absent = const NotNow(words, stopped: true);
+    await _start(tester, secondBackend: backend);
+    await _open(tester, MachineSection.health);
+    expect(find.text('Stopped'), findsOneWidget);
+    expect(find.text(words), findsOneWidget);
+    expect(find.text('${_second.name} does not answer.'), findsNothing);
+
+    // Harm: a reason other than stopped is called stopped, or not said at all.
+    backend.absent = const NotNow('elsewhere runs under WSL1.');
+    await World.tapInView(tester, 'machine-section-retry');
+    await World.settle(tester);
+    expect(find.text('Stopped'), findsNothing);
+    expect(find.text('${_second.name} does not answer.'), findsOneWidget);
+    expect(find.text('elsewhere runs under WSL1.'), findsOneWidget);
+    backend.absent = null;
+    await World.tapInView(tester, 'machine-section-retry');
+    await World.settle(tester);
+    expect(find.text('elsewhere runs under WSL1.'), findsNothing);
+  });
+
   // Harm: retrying a lost machine leaves its destination list unread and its commands stranded.
   testWidgets('Credentials retries its destinations once the machine answers', (tester) async {
     final backend = _GuardedBackend()..absent = const VarlinkDisconnected('No daemon');

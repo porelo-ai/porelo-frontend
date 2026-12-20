@@ -10,6 +10,11 @@ How to install it on Windows is on the [first page](index.md#windows).
 - There, *This computer* is the WSL distribution the window reaches through `wsl.exe`. Porelo's command line,
   which the window asks for the organization, the identity and the vault, runs in that distribution.
 
+## A distribution that is stopped
+
+The window never starts a stopped WSL distribution. The machine's page and its *Health* then say *Stopped* and how to
+start it, and it is reached again by itself once it runs.
+
 ## A terminal that takes no keys
 
 You type or scroll in a task's terminal, and nothing happens.

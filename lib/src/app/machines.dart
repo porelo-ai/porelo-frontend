@@ -630,7 +630,7 @@ class Machines extends ChangeNotifier {
       label: machine.name,
       notReachable: machine.whyNotReachableOn(windows: windows),
       relay: relay?.command,
-      whyNotNow: machine.kind == 'wsl' && windows ? () => Wsl().whyNotNow(machine.distribution) : null,
+      whyNotNow: machine.kind == 'wsl' && windows ? () => Wsl().notNow(machine.distribution) : null,
       admission: relay?.kind == 'ssh' ? budget.daemonOf(machine.name) : null,
       startRelay: startRelay,
     );

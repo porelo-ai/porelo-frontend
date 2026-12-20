@@ -155,7 +155,11 @@ class MachineSectionPage extends StatelessWidget {
         final over = opened(on: machine);
         final notices = <Widget>[
           if (!answering) ...[
-            Text('${machine.name} does not answer.', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            Text(
+              fleet.notNow?.stopped ?? false ? 'Stopped' : '${machine.name} does not answer.',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+            if (fleet.notNow case final notNow?) Text(notNow.message),
             Text(readAgo == null ? 'The read time of these rows is not known.' : 'Read $readAgo ago; last known rows.'),
             Align(
               alignment: Alignment.centerLeft,

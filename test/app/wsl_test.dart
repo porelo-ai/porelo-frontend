@@ -50,10 +50,15 @@ void main() {
   });
 
   test('a stopped distribution is not, and the person is told to start it', () async {
-    final said = await german().whyNotNow('Debian');
+    final said = await german().notNow('Debian');
 
-    expect(said, contains('Debian is stopped'));
-    expect(said, contains('does not start it'));
+    expect(said?.stopped, isTrue);
+    expect(
+      said?.message,
+      'Debian is stopped, and this window does not start it. Start it yourself, for example from the Start menu; '
+      'it is then reached again by itself.',
+    );
+    expect(await german().whyNotNow('Debian'), said?.message);
   });
 
   test('a WSL1 distribution is not, with the conversion named and not run', () async {

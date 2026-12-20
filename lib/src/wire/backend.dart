@@ -16,6 +16,15 @@ class RelayDisconnected extends VarlinkDisconnected {
   final int? exitCode;
 }
 
+/// The relay was not started, because what it reaches is not to be called into now.
+class NotNow extends VarlinkDisconnected {
+  /// Constructor taking why not, in words, and whether it is because what it reaches is [stopped].
+  const NotNow(super.message, {this.stopped = false});
+
+  /// Whether it is stopped, and a person can start it.
+  final bool stopped;
+}
+
 /// What a connection through a relay is for, which decides the place it waits for.
 class RelayUse {
   /// A single call, answered within its deadline.
@@ -81,7 +90,7 @@ class Backend {
 
   /// Asked before each connection through [relay]: why not now, or null. A relay can start what it
   /// reaches, and this is where a WSL distribution that is stopped stays stopped.
-  final Future<String?> Function()? whyNotNow;
+  final Future<NotNow?> Function()? whyNotNow;
 
   /// Admits each process of [relay] to a place, or null where they are not bounded here.
   final RelayAdmission? admission;
@@ -110,7 +119,7 @@ class Backend {
     final through = relay;
     if (through == null) return VarlinkConnection.open(socketPath);
     final notNow = await whyNotNow?.call();
-    if (notNow != null) throw VarlinkDisconnected(notNow);
+    if (notNow != null) throw notNow;
     final RelayPlace? place;
     if (admission case final admission?) {
       var gone = false;

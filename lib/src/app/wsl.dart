@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../wire/backend.dart' show NotNow;
 import '../wire/limit_factors.dart';
 
 /// Runs `wsl.exe` with arguments and answers its exit code and the bytes it printed. Injectable,
@@ -98,21 +99,29 @@ class Wsl {
   ///
   /// **Asked before every call into it**, because `wsl.exe -d` starts a distribution that is stopped,
   /// and the interface never does: the person starts it.
-  Future<String?> whyNotNow(String name) async {
+  Future<NotNow?> notNow(String name) async {
     final found = await distribution(name);
     if (found == null) {
-      return 'There is no WSL distribution called $name for this Windows user, or WSL does not answer.';
+      return NotNow('There is no WSL distribution called $name for this Windows user, or WSL does not answer.');
     }
     if (!found.running) {
-      return '$name is stopped. The interface does not start it: start it yourself, for example by '
-          'opening it from the Start menu, and it is reached again.';
+      return NotNow(
+        '$name is stopped, and this window does not start it. Start it yourself, for example from the Start menu; '
+        'it is then reached again by itself.',
+        stopped: true,
+      );
     }
     if (found.version == 1) {
-      return '$name runs under WSL1, which runs neither podman nor systemd. '
-          '`wsl --set-version $name 2` converts it; the interface does not run that.';
+      return NotNow(
+        '$name runs under WSL1, which runs neither podman nor systemd. '
+        '`wsl --set-version $name 2` converts it; the interface does not run that.',
+      );
     }
     return null;
   }
+
+  /// The words of [notNow], for what only says them.
+  Future<String?> whyNotNow(String name) async => (await notNow(name))?.message;
 
   /// What reaches the daemon of the distribution [name]: `porelo daemon connect` in it, its standard
   /// input and output joined to the daemon's socket. **Started as a process of its own, never

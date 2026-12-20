@@ -265,13 +265,13 @@ void main() {
       relay: const <String>['a-program-that-is-not-there'],
       whyNotNow: () async {
         asked++;
-        return 'Ubuntu is stopped.';
+        return const NotNow('Ubuntu is stopped.', stopped: true);
       },
     );
 
     await expectLater(
       backend.open(),
-      throwsA(isA<VarlinkDisconnected>().having((e) => e.message, 'message', 'Ubuntu is stopped.')),
+      throwsA(isA<NotNow>().having((e) => (e.message, e.stopped), 'message and stopped', ('Ubuntu is stopped.', true))),
     );
     expect(asked, 1);
   });

@@ -542,10 +542,12 @@ MachineSignal _signal({
   if (fleet == null) return _notRead(again('Ask again'));
   switch (fleet.reachability) {
     case Reachability.unreachable:
-      return _notAnswering(again('Try again'));
+      return _notAnswering(again('Try again'), fleet.notNow);
     case Reachability.connecting:
       // Asked again after it went away: it stays away until it answers, rather than changing its words at each try.
-      return fleet.lastAnswered == null ? _notRead(again('Ask again')) : _notAnswering(again('Try again'));
+      return fleet.lastAnswered == null && fleet.notNow == null
+          ? _notRead(again('Ask again'))
+          : _notAnswering(again('Try again'), fleet.notNow);
     case Reachability.incompatible:
       return MachineSignal(
         MachineStanding.incompatible,
@@ -654,10 +656,10 @@ MachineSignal _notRead(Command ask) => MachineSignal(
   action: ask,
 );
 
-MachineSignal _notAnswering(Command again) => MachineSignal(
+MachineSignal _notAnswering(Command again, NotNow? notNow) => MachineSignal(
   MachineStanding.notAnswering,
-  title: 'Not answering',
-  words: 'This window cannot reach it. Whether its work goes on is not known.',
+  title: notNow?.stopped ?? false ? 'Stopped' : 'Not answering',
+  words: notNow?.message ?? 'This window cannot reach it. Whether its work goes on is not known.',
   action: again,
   filled: true,
 );

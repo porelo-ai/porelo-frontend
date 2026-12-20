@@ -289,6 +289,12 @@ class FleetModel extends ChangeNotifier {
   /// When the machine last gave this window its list of work, null where it has not yet.
   DateTime? get lastAnswered => _lastAnswered;
   DateTime? _lastAnswered;
+
+  /// Why the machine is not to be called into now, kept while it is away and through each new try; null once it
+  /// answered, or went away for another reason.
+  NotNow? get notNow => _notNow;
+  NotNow? _notNow;
+
   String _status = 'Starting up.';
   bool _busy = false;
   bool _live = false;
@@ -440,6 +446,7 @@ class FleetModel extends ChangeNotifier {
       _retry?.cancel();
       _reachability = Reachability.connected;
       _answered = true;
+      _notNow = null;
       _say('Connected to ${backend.label}, ${info.product} ${info.version}.', LogLevel.info, onItsOwn);
       await _readLimits();
       if (_limitsProblem == null && _settingsProblem == null && !_firstLimits.isCompleted) _firstLimits.complete();
@@ -458,6 +465,7 @@ class FleetModel extends ChangeNotifier {
       authorizations.watch(backend);
     } on VarlinkDisconnected catch (ex) {
       _reachability = Reachability.unreachable;
+      _notNow = ex is NotNow ? ex : null;
       _opening = false;
       _holds = null;
       _say(
@@ -470,6 +478,7 @@ class FleetModel extends ChangeNotifier {
       _tryAgainLater();
     } on StateError catch (ex) {
       _reachability = Reachability.incompatible;
+      _notNow = null;
       _opening = false;
       _say(ex.message, LogLevel.warn, onItsOwn);
     }
@@ -854,6 +863,7 @@ class FleetModel extends ChangeNotifier {
     // The last known list is kept on purpose. Clearing it would show a machine with nothing
     // running on it, which is the one reading a lost tunnel must never produce.
     _reachability = Reachability.unreachable;
+    _notNow = ex is NotNow ? ex : null;
     _holds = null;
     _live = false;
     pullRequests.lostContact();
