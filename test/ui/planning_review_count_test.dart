@@ -5,7 +5,6 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_planning/porelo_planning.dart' show PlanningFilter;
 
 import '../features/support/world.dart';
 
@@ -52,9 +51,8 @@ Map<String, dynamic> _board({required int review}) => {
 };
 
 void main() {
-  // Harm: the stories waiting for the person's review are seen only on the board, so the board's row does not lead to
-  // them.
-  testWidgets("the board's row opens the review list while stories wait over any project", (tester) async {
+  // Harm: the board opens with stories missing, and nothing says that a filter nobody chose holds them back.
+  testWidgets("the board's row opens the board with every story while stories wait for a review", (tester) async {
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
       Project.from({'name': 'checkout'}),
@@ -68,19 +66,18 @@ void main() {
     await tester.tap(World.boardRow());
     await World.settle(tester);
     expect(World.shell.place.block, 'board');
-    expect(World.boardPlace.filter, PlanningFilter.review);
+    expect(World.boardPlace.filter, isNull);
+    expect(find.text('A story still to build'), findsOneWidget, reason: 'it waits for no review, and is shown too');
   });
 
-  // Harm: the row says stories wait, and pressing it shows a board where none waits.
-  testWidgets('pressing the row opens a project that has stories in review', (tester) async {
+  // Harm: pressing the row moves the person to another project than the one they work on.
+  testWidgets('pressing the row opens the project last shown, though another has stories in review', (tester) async {
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
       Project.from({'name': 'checkout'}),
       Project.from({'name': 'billing'}),
     ];
     World.planning.boards['checkout'] = _board(review: 0);
-    // A project not shown is counted from the planner's list of projects, never from its board: its board says none
-    // waits, so a row that read it would not open it.
     World.planning.boards['billing'] = _board(review: 0);
     World.planning.needsYouOf['billing'] = 3;
     await World.startApp(tester);
@@ -89,8 +86,9 @@ void main() {
 
     await tester.tap(World.boardRow());
     await World.settle(tester);
-    expect(World.boardPlace.project, 'billing');
-    expect(World.boardPlace.filter, PlanningFilter.review);
+    expect(World.planning.followed, {'checkout'}, reason: 'the board of billing is not opened');
+    expect(World.boardPlace.filter, isNull);
+    expect(find.text('A story still to build'), findsOneWidget);
   });
 
   // Harm: the title bar says the same for both blocks, so it does not tell the board from the plans.
