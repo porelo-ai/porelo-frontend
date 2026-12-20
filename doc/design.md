@@ -529,9 +529,9 @@ The wizard asks one question per page, and a page opens only once the one before
 
 ### Starting work
 
-- Work is started in the `Wizard`: *Repositories*, *The task*, *More options*, then *Check and start*, its review
-  (`ReviewedStep`), where *Start it* stands. *The task* also leads to the review at once.
-  Every new start opens on the first step, with what is known chosen there already, such as a project's only repository.
+- Work is started in the `Wizard`: *Machine & project*, *Repositories*, *The task*, *More options*, then *Check and
+  start*, its review (`ReviewedStep`), where *Start it* stands. *The task* also leads to the review at once.
+  Every new start opens on the first step, with what is known chosen already, such as a project's only repository.
   The `Wizard` is for new work alone.
 - **A task that exists is taken up without the `Wizard` and without a dialog** (`StartRun.again`): *Start again* on the
   page of a finished run and *Start it again* in the menu of an unattended task send `Start` with its project, its name
@@ -545,16 +545,17 @@ The wizard asks one question per page, and a page opens only once the one before
 - A chosen repository's field names its real branch: where no list said the default one, its branches are read as the
   repository is chosen. A default branch that cannot be read is said under the repository with its reason, holds
   nothing, and is read again as the field is opened. Its branches are searched in the field itself.
-- **No dialog stands before it.** The machine, where several answer, and the project are rows of the first step
-  (`StartPlace`), each with a list to choose from. Preset is only what the start was pressed on, or the only one there
-  is; what the window looked at before is never a choice. *Next* waits for both. Another machine keeps the project
+- **The first step is *Machine & project*** (`StartPlace`, `StartPlaceView`), two lists, and the project waits for the
+  machine. A machine's second line says where it runs, and one that does not answer stands grey and cannot be chosen.
+  Preset is only what the start was pressed on, or the only machine there is; a project is never taken by itself, and
+  what the window looked at before is never a choice. *Next* waits for both. Another machine keeps the project
   where it has it too, and the name, the prompt and the minutes stay whatever is changed; the form lives on one machine
   at a time, so what it read of the one before is let go.
-- **A start in *Default* names its repository on the first step** (`DefaultSources`): a checkout on this computer, one
+- **A start in *Default* names its repository on *Repositories*** (`DefaultSources`): a checkout on this computer, one
   of the person's forges, one worked on before, or its address. Nothing is put into *Default* before *Next*, and what
   the form put in goes out again when it is left, when another repository or project is chosen, or when the start goes
   another way, unless the work started. It is taken out only while it is still the
-  same repository and no project names it; what could not be taken out is said. A checkout is named to the machine with
+  same repository; what could not be taken out is said. A checkout is named to the machine with
   its repository, so the addresses confirmed for its subtrees are not asked for again; a repository that was in
   *Default* before keeps them also when the form is left.
 - Each step says why it holds the start (`StartWork.repositoryProblem`, `taskProblem`), and `ready` is both being
@@ -562,14 +563,16 @@ The wizard asks one question per page, and a page opens only once the one before
 - **The press asks `CanStart` once more on the choices as they stand, and nothing starts on an earlier answer**: a
   refusal, a cost not shown before or no answer keeps the review open with the reason. A machine older than
   `CanStart` is started on without it.
-- *Repositories* chooses the way (`StartSourcesPanel`) by its tabs: *On this computer*, *From my forges*, and for a project
-  *The project's*. One repository of the project's list starts as one repository, several start in a new checkout.
-- *On this computer* takes a checkout (`ProjectCheckout`) for the repository of the project whose address its origin is,
-  with the branch it is on; a checkout of none of them holds *Next*. Going to another tab lets its repository go.
-- *The task* sums up the repositories in a card; they are changed on the first step alone. *More options* lists no
+- *Repositories* (`StartSourcesPanel`) offers in a project that project's repositories alone, without tabs: one of them
+  starts as one repository, several start in a new checkout. In *Default* it chooses the way by its tabs, the first
+  named after the machine.
+- **Who chooses *Default* stays in *Default***: a checkout whose repository a project names starts there too, with
+  Porelo's own settings, and nothing is asked about its `project.yml`. Only whether a new `porelo.yml` is written is
+  asked, since its yes stays in *Default*. The window does not say that a project names such a repository.
+- *The task* sums up the repositories in a card; they are changed on *Repositories* alone. *More options* lists no
   credential before *Add a credential* is pressed. The window keeps nothing of a start to start it again by.
 - A start refused once the machine fetched its repositories (`SourcesRefused`, `CheckoutRefused`) opens the form again
-  on the same choices (`StartWork.openAgain`). The refusal holds until what it names is changed or tried again, since
+  on *Repositories* with the same choices (`StartWork.openAgain`), and *Back* leads to its machine and project. The refusal holds until what it names is changed or tried again, since
   an answer that work can start does not know of it.
 - A list the machine reads (`SearchedRows`) has one question out at a time: what is typed meanwhile is asked next from
   the same reading, and a page that failed keeps the rows and says how many are still missing.
@@ -583,9 +586,9 @@ The wizard asks one question per page, and a page opens only once the one before
 - An address the checkout suggests is named in its row and waits for *Confirm*; the row has a field only where no address
   is known or another is given. It is sent without a credential, but with the user an ssh address needs. Nothing is kept
   without the press, and one typed over the suggestion is kept without the suggestion's branch. `whyNotAnAddress` refuses a password, a query and a fragment before anything is sent.
-- One thing at a time changes a checkout or what is kept of it, and the first step waits for it. A pull goes on while
+- One thing at a time changes a checkout or what is kept of it, and *Repositories* waits for it. A pull goes on while
   another repository is chosen, and its connection is closed with the form, which asks before it is left.
-- The first step waits for the first reading of the subtrees. One that failed holds the start only where the machine
+- *Repositories* waits for the first reading of the subtrees. One that failed holds the start only where the machine
   named subtrees before; otherwise it is said, and the machine's own check decides.
 - Leaving asks only about what the person gave (`StartWork.givenByThePerson`), never about what the machine's answers
   filled in.

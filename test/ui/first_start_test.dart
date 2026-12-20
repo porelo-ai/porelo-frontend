@@ -23,9 +23,6 @@ void main() {
     hash: 'h1',
   );
 
-  late List<String> started;
-  late List<String> startedWith;
-  late CheckoutHere? startedFrom;
   late StartWork starting;
   late DefaultSources named;
   late List<List<String>> gitAsked;
@@ -42,9 +39,7 @@ void main() {
     tester.view.physicalSize = const Size(1280, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    started = <String>[];
     gitAsked = <List<String>>[];
-    startedFrom = null;
     final backend = FakeBackend(const <Task>[])..theFirstStartSays = first;
     final project = Project.from(const <String, dynamic>{'name': defaultProject});
     starting = StartWork();
@@ -66,12 +61,6 @@ void main() {
                       'name': defaultProject,
                       'repositories': <String>[for (final each in backend.inDefault) each.name],
                     }),
-                    startProject: (project, notes, checkout) async {
-                      started.add(project);
-                      startedWith = notes;
-                      startedFrom = checkout;
-                      return null;
-                    },
                     say: (_) {},
                   ),
                   ask: (first) => askFirstStart(context, first: first),
@@ -166,10 +155,10 @@ void main() {
     expect(tester.widget<SelectableText>(note).data, 'The Maven plugin ended with 1.');
   });
 
-  testWidgets('a known checkout hands its notes to where the work starts', (tester) async {
+  testWidgets('a checkout of a project says its notes too', (tester) async {
     await open(tester, const FirstStart(outcome: FirstStart.known, project: 'x', notes: <String>['a note']));
     await pick(tester);
-    expect(startedWith, <String>['a note']);
+    expect(tester.widget<SelectableText>(find.byKey(const ValueKey<String>('default-note 0'))).data, 'a note');
   });
 
   test('an answer from a Porelo without notes reads as having none', () {
@@ -193,7 +182,7 @@ void main() {
   });
 
   // Harm: a repository's file opens the network with nobody having said yes to its text.
-  testWidgets('a yes names the hash of what was shown, and work starts in its project', (tester) async {
+  testWidgets('a yes names the hash of what was shown', (tester) async {
     final backend = await open(tester, asks);
     await pick(tester);
     expect(backend.firstStartsAsked, <String>['/home/me/x']);
@@ -206,7 +195,6 @@ void main() {
     await tester.tap(find.byKey(const Key('first-start-yes')));
     await tester.pumpAndSettle();
     expect(backend.firstStartsConfirmed, <(String, String)>[('/home/me/x', 'h1')]);
-    expect(started, <String>['x-project']);
   });
 
   // Harm: a No that kept something, or started something else, would not be a no.
@@ -216,7 +204,6 @@ void main() {
     await tester.tap(find.byKey(const Key('first-start-no')));
     await tester.pumpAndSettle();
     expect(backend.firstStartsConfirmed, isEmpty);
-    expect(started, isEmpty);
     expect(address(tester), 'git@forge.example:me/x.git');
     expect(gitAsked.single, <String>['git', 'remote', 'get-url', 'origin', '/home/me/x']);
     expect(find.textContaining('asks again'), findsOneWidget);
@@ -235,35 +222,17 @@ void main() {
   });
 
   testWidgets('with nothing marked a yes is the default', (tester) async {
-    await open(tester, const FirstStart(outcome: FirstStart.askUnknownFile, project: 'x-project', hash: 'h2'));
+    await open(tester, const FirstStart(outcome: FirstStart.askNew, project: defaultProject, hash: 'h2'));
     await pick(tester);
     expect(tester.widget<FilledButton>(find.byKey(const Key('first-start-yes'))).autofocus, isTrue);
-  });
-
-  testWidgets('a known checkout asks nothing and starts in its project', (tester) async {
-    final backend = await open(tester, const FirstStart(outcome: FirstStart.known, project: 'x-project'));
-    await pick(tester);
-    expect(find.byKey(const Key('first-start')), findsNothing);
-    expect(backend.firstStartsConfirmed, isEmpty);
-    expect(started, <String>['x-project']);
-  });
-
-  // Harm: the machine cannot see this checkout, so without its branch work starts from another one.
-  testWidgets('a project a checkout names starts with the branch that checkout is on', (tester) async {
-    await open(tester, const FirstStart(outcome: FirstStart.known, project: 'x-project'));
-    await pick(tester);
-    expect(started, <String>['x-project']);
-    expect(startedFrom?.branch, 'feature/x');
-    expect(startedFrom?.origin, 'git@forge.example:me/x.git');
-    expect(startedFrom?.path, '/home/me/x', reason: 'a file may name the folder where there is no origin');
-    expect(startedFrom?.namedTheProject, isTrue, reason: 'the project is the one this checkout named');
   });
 
   testWidgets('a detached checkout names no branch, and the machine decides', (tester) async {
     await open(tester, const FirstStart(outcome: FirstStart.known, project: 'x-project'), branch: null);
     await pick(tester);
-    expect(started, <String>['x-project']);
-    expect(startedFrom?.branch, isNull);
+    await goOn(tester);
+    expect(starting.repository, 'x');
+    expect(starting.checkout?.branch, isNull);
   });
 
   testWidgets('a checkout started in default goes with the repository it is the origin of', (tester) async {
@@ -285,7 +254,6 @@ void main() {
     await tester.tap(find.byKey(const Key('first-start-yes')));
     await tester.pumpAndSettle();
     expect(backend.firstStartsConfirmed, <(String, String)>[('/home/me/x', 'h1')]);
-    expect(started, isEmpty);
     await goOn(tester);
     expect(backend.addedToDefault, <String>['git@forge.example:me/x.git']);
     expect(starting.repository, 'x');
@@ -324,20 +292,12 @@ void main() {
     expect(starting.checkout, isNull);
   });
 
-  testWidgets('a repository of an organization\'s project has no question', (tester) async {
-    await open(tester, const FirstStart(outcome: FirstStart.notDefault, project: 'theirs'));
-    await pick(tester);
-    expect(find.byKey(const Key('first-start')), findsNothing);
-    expect(started, <String>['theirs']);
-  });
-
   for (final outcome in const <String>['NO_PLUGIN', 'NOTHING_RECOGNIZED']) {
     testWidgets('$outcome starts in default on the checkout\'s address', (tester) async {
       await open(tester, FirstStart(outcome: outcome));
       await pick(tester);
       expect(find.byKey(const Key('first-start')), findsNothing);
       expect(address(tester), 'git@forge.example:me/x.git');
-      expect(started, isEmpty);
     });
   }
 
@@ -392,17 +352,6 @@ void main() {
     expect(said.data, 'the file is not what that hash named');
   });
 
-  // Harm: an older Porelo answers the same with no reason, as `67261bbc` does, and that must warn too.
-  testWidgets('a file not taken with no reason given warns, and says where the reason is', (tester) async {
-    await open(tester, const FirstStart(outcome: FirstStart.askUnknownFile));
-    await pick(tester);
-    expect(find.byKey(const Key('first-start')), findsNothing);
-    final said = tester.widget<Text>(find.byKey(const Key('default-problem')));
-    expect(said.data, contains('was not taken'));
-    expect(said.data, contains('in a terminal'));
-    expect(find.byKey(const Key('default-said')), findsNothing);
-  });
-
   // Harm: the person pressed yes, nothing happened, and nothing said why.
   testWidgets('a refused yes says the machine\'s words and leaves the start as it is', (tester) async {
     final backend = await open(tester, asks);
@@ -416,7 +365,6 @@ void main() {
     final said = tester.widget<Text>(find.byKey(const Key('default-problem')));
     expect(said.data, contains('x-project is another project of this machine.'));
     expect(said.data, contains('in Default, not that file'));
-    expect(started, isEmpty);
     expect(address(tester), 'git@forge.example:me/x.git');
   });
 

@@ -27,15 +27,10 @@ void main() {
     return reply;
   });
 
-  test('its repositories say which followed project names one too', () async {
+  test('its repositories come with their address and checkout', () async {
     answering('DefaultRepositories', <String, dynamic>{
       'repositories': <Map<String, dynamic>>[
-        <String, dynamic>{
-          'name': 'api',
-          'upstream': 'git@github.com:acme/api.git',
-          'checkout': '/home/me/api',
-          'claimedBy': 'payments',
-        },
+        <String, dynamic>{'name': 'api', 'upstream': 'git@github.com:acme/api.git', 'checkout': '/home/me/api'},
       ],
     });
 
@@ -44,17 +39,11 @@ void main() {
     expect(found.name, 'api');
     expect(found.upstream, 'git@github.com:acme/api.git');
     expect(found.checkout, '/home/me/api');
-    expect(found.claimedBy, 'payments');
   });
 
   test('one is added by its address, with a name only where one was given', () async {
     answering('AddToDefault', <String, dynamic>{
-      'repository': <String, dynamic>{
-        'name': 'tools',
-        'upstream': 'git@example.org:acme/tools.git',
-        'checkout': '',
-        'claimedBy': '',
-      },
+      'repository': <String, dynamic>{'name': 'tools', 'upstream': 'git@example.org:acme/tools.git', 'checkout': ''},
     });
     final client = await connect();
 
@@ -103,9 +92,9 @@ void main() {
     expect(done.keys, isEmpty);
   });
 
-  // Harm: a repository a project names is taken out while a task of Default works on it, or a machine without
+  // Harm: a repository is taken out while a task of Default works on it, or a machine without
   // LeaveDefault cannot take it out at all.
-  test('one a project names leaves by LeaveDefault, and a Porelo without it is asked RemoveFromDefault', () async {
+  test('one leaves by LeaveDefault, and a Porelo without it is asked RemoveFromDefault', () async {
     answering('LeaveDefault', <String, dynamic>{
       'removed': <String, dynamic>{
         'name': 'checkout',
@@ -113,7 +102,6 @@ void main() {
         'checkout': '',
         'source': 'REMOTE',
         'remote': '',
-        'claimedBy': 'payments',
       },
       'keys': <Object>[],
     });
@@ -132,33 +120,5 @@ void main() {
     final client = await PoreloClient.connect(Backend(socketPath: older.socketPath, label: 'older'));
     expect((await client.leaveDefault('checkout')).removed, isTrue);
     expect(removed, <String, dynamic>{'name': 'checkout'});
-  });
-
-  // Harm: the work page cannot tell which project names a repository of Default, by which of its repositories, or how
-  // to take it out at a terminal; or a Porelo without the call is taken as one that names none.
-  test("the repositories the organization's projects name come with the project, its key and the command", () async {
-    answering('NamedDefaultRepositories', <String, dynamic>{
-      'repositories': <Map<String, dynamic>>[
-        <String, dynamic>{
-          'name': 'checkout',
-          'upstream': 'git@github.com:acme/checkout.git',
-          'project': 'payments',
-          'projectRepository': 'checkout-service',
-          'removal': 'porelo project default remove checkout',
-        },
-      ],
-    });
-    final found = (await (await connect()).namedDefaultRepositories()).single;
-    expect(found.name, 'checkout');
-    expect(found.upstream, 'git@github.com:acme/checkout.git');
-    expect(found.project, 'payments');
-    expect(found.projectRepository, 'checkout-service');
-    expect(found.removal, 'porelo project default remove checkout');
-
-    final older = MockDaemon();
-    await older.start();
-    addTearDown(older.stop);
-    final client = await PoreloClient.connect(Backend(socketPath: older.socketPath, label: 'older'));
-    await expectLater(client.namedDefaultRepositories(), throwsA(isA<FeatureNotSupported>()));
   });
 }

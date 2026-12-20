@@ -8,12 +8,11 @@ Feature: Starting work on several repositories in a new checkout
         And my forges on the machine serve {'fuinorg/utils4j, fuinorg/objects4j, fuinorg/ddd-4-java, acme/shop'}
         And the app is running
         And I go to the work
-        And I select the project {'checkout'}
+        And I select the project {'default'}
 
     Scenario: repositories of my forges are chosen from a searched list and start in a new checkout in Default
         Given {'fuinorg/objects4j'} has the branches {'main, develop, maintenance/2.x'}
         When I start work in this project
-        And I go back to the repositories
         And I let the repositories come from {'From my forges'}
         Then my forges list {'fuinorg/utils4j, fuinorg/objects4j, fuinorg/ddd-4-java, acme/shop'}
         And it says {'4 repositories'}
@@ -33,7 +32,6 @@ Feature: Starting work on several repositories in a new checkout
     Scenario: a forge that does not answer is named above the list of the others
         Given the forge {'bitbucket.org'} does not list its repositories because {'no-credential'}
         When I start work in this project
-        And I go back to the repositories
         And I let the repositories come from {'From my forges'}
         Then it says {'bitbucket.org is not in this list: the machine holds no credential for it'}
         And my forges list {'fuinorg/utils4j, fuinorg/objects4j, fuinorg/ddd-4-java, acme/shop'}
@@ -41,7 +39,6 @@ Feature: Starting work on several repositories in a new checkout
     Scenario: a long list says how much of it is read, and reads on
         Given my forges answer {'2'} repositories at a time
         When I start work in this project
-        And I go back to the repositories
         And I let the repositories come from {'From my forges'}
         Then it says {'4 repositories, the rest not read yet'}
         When I press {'Show more'}
@@ -51,7 +48,6 @@ Feature: Starting work on several repositories in a new checkout
     Scenario: a list that cannot be read is said, and read again
         Given my forges cannot be asked because {'the vault is locked'}
         When I start work in this project
-        And I go back to the repositories
         And I let the repositories come from {'From my forges'}
         Then it says {'The list could not be read: the vault is locked'}
         And it does not say {'serve no repository'}
@@ -61,8 +57,8 @@ Feature: Starting work on several repositories in a new checkout
 
     Scenario: the project's own repositories start together in a new checkout in the project
         Given the project {'checkout'} has the repositories {'checkout, payments-api, billing'}
-        When I start work in this project
-        And I let the repositories come from {'The project’s'}
+        When I select the project {'checkout'}
+        And I start work in this project
         And I put the project repository {'payments-api'} into the new checkout
         And I put the project repository {'billing'} into the new checkout
         And I start it
@@ -72,7 +68,6 @@ Feature: Starting work on several repositories in a new checkout
     Scenario: a repository that cannot take the work holds the start and says so on its row
         Given the machine finds the repository {'utils4j'} as {'PUSH_REFUSED'}
         When I start work in this project
-        And I go back to the repositories
         And I let the repositories come from {'From my forges'}
         And I put {'fuinorg/utils4j'} into the new checkout
         Then it says {'Your credential may not push there'}
@@ -81,7 +76,6 @@ Feature: Starting work on several repositories in a new checkout
     Scenario: a repository whose push nobody could check is warned about and starts
         Given nobody can check the push to the repository {'utils4j'}
         When I start work in this project
-        And I go back to the repositories
         And I let the repositories come from {'From my forges'}
         And I put {'fuinorg/utils4j'} into the new checkout
         Then it says {'Nobody could check whether it takes the branch of this work'}
@@ -92,7 +86,6 @@ Feature: Starting work on several repositories in a new checkout
 
     Scenario: a name the machine would refuse is refused before it is asked
         When I start work in this project
-        And I go back to the repositories
         And I let the repositories come from {'From my forges'}
         And I put {'fuinorg/utils4j'} into the new checkout
         And I call the new checkout {'My Checkout'}
@@ -103,24 +96,13 @@ Feature: Starting work on several repositories in a new checkout
     Scenario: a machine that cannot start several repositories says so and is asked for none
         Given the machine cannot start several repositories
         When I start work in this project
-        And I go back to the repositories
         And I let the repositories come from {'From my forges'}
         Then it says {'This machine needs a newer Porelo.'}
         And I cannot go on
 
-    Scenario: several repositories of my forges are reached from the Default project's own start
-        When I select the project {'default'}
-        And I start work in this project
-        And I let the repositories come from {'From my forges'}
-        Then my forges list {'fuinorg/utils4j, fuinorg/objects4j, fuinorg/ddd-4-java, acme/shop'}
-        When I put {'acme/shop'} into the new checkout
-        And I start it
-        Then the launch was in {'default'} with the checkout {'shop'} of {'acme/shop'}
-
     # Harm: everything chosen is lost where the machine finds a submodule only after fetching.
     Scenario: a repository refused after the dialog closed opens the same choices again with the refusal on its row
         When I start work in this project
-        And I go back to the repositories
         And I let the repositories come from {'From my forges'}
         And I put {'fuinorg/utils4j'} into the new checkout
         And I put {'acme/shop'} into the new checkout
@@ -135,7 +117,6 @@ Feature: Starting work on several repositories in a new checkout
 
     Scenario: a start refused that was left can be changed from its own page
         When I start work in this project
-        And I go back to the repositories
         And I let the repositories come from {'From my forges'}
         And I put {'acme/shop'} into the new checkout
         And I start it

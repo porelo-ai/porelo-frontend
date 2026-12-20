@@ -2753,25 +2753,6 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
     return List<DefaultRepository>.of(inDefault);
   }
 
-  /// The repositories of [inDefault] a project names, as `NamedDefaultRepositories` answers them: each by the project
-  /// its `claimedBy` names, under its own name there.
-  @override
-  Future<List<NamedDefaultRepository>> namedDefaultRepositories() async {
-    await _answering();
-    if (defaultReadFails case final fault?) throw fault;
-    return [
-      for (final each in inDefault)
-        if (each.claimedBy.isNotEmpty)
-          NamedDefaultRepository(
-            name: each.name,
-            upstream: each.upstream,
-            project: each.claimedBy,
-            projectRepository: each.name,
-            removal: 'porelo project default remove ${each.name}',
-          ),
-    ];
-  }
-
   @override
   Future<DefaultRepository> addToDefault(String upstream, {String? name, String? checkout}) async {
     addedToDefault.add(upstream);
@@ -2788,7 +2769,6 @@ class FakeBackend implements FleetBackend, SetsUpRooms, ChecksCommitSignatures, 
       name: name ?? upstream.split(RegExp(r'[/:]')).last.replaceAll(RegExp(r'\.git$'), ''),
       upstream: upstream,
       checkout: '',
-      claimedBy: '',
     );
     inDefault = <DefaultRepository>[...inDefault, added];
     _failToKeepAddresses(checkout);
@@ -4105,6 +4085,9 @@ class RecordingNotifier implements Notifier {
 
 /// The pages of the start dialog, in their order.
 enum StartPage {
+  /// On which machine, and in which project.
+  where,
+
   /// Which repository.
   repository,
 
@@ -5068,14 +5051,19 @@ class World {
     return tester.widget<Semantics>(marks).properties.label!.split(': ').last;
   }
 
-  /// Chooses in the open start dialog the machine, where several answer, and the project the work goes to.
+  /// Chooses in the open start dialog the [machine], where one is named, and the [project] the work goes to, and goes
+  /// on to the repositories.
   static Future<void> chooseWhereItRuns(WidgetTester tester, {String? machine, required String project}) async {
-    for (final (id, name) in <(String, String?)>[('start-machine', machine), ('start-project', project)]) {
-      if (name == null || find.byKey(Key('$id-change')).evaluate().isEmpty) continue;
-      await tapInView(tester, '$id-change');
-      await tester.tap(find.byKey(ValueKey<String>('$id $name')));
-      await settle(tester);
-    }
+    if (machine != null) await chooseAtTheStart(tester, 'start-machine', machine);
+    await chooseAtTheStart(tester, 'start-project', project);
+    await toStartStep(tester, StartPage.repository);
+  }
+
+  /// Chooses [name] in the list [id] of the start dialog's first step, `start-machine` or `start-project`.
+  static Future<void> chooseAtTheStart(WidgetTester tester, String id, String name) async {
+    await toStartStep(tester, StartPage.where);
+    await tapInView(tester, '$id-field');
+    await tapInView(tester, '$id $name');
   }
 
   /// Goes to [step] of the open start dialog, by *Next* and *Back* as a person does; nothing where no start dialog is

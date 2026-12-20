@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../app/default_sources.dart';
-import '../app/project_checkout.dart';
 import '../app/shown_address.dart';
 import '../app/shown_text.dart';
 import '../app/start_sources.dart';
@@ -27,13 +26,12 @@ String startWayWords(StartWay way) => switch (way) {
 /// checkout.
 class StartSourcesPanel extends StatelessWidget {
   /// Constructor taking the start, what it is chosen from, the machine's name, what names the one repository of a start
-  /// in Default or a checkout here of the project's, and the subtrees of the checkout it starts in.
+  /// in Default, and the subtrees of the checkout it starts in.
   const StartSourcesPanel({
     required this.starting,
     required this.sources,
     required this.machine,
     this.inDefault,
-    this.ofTheProject,
     this.subtrees,
     this.thisComputer = false,
     this.pickAFolder = pickFolderWithTheDesktop,
@@ -53,10 +51,6 @@ class StartSourcesPanel extends StatelessWidget {
   /// What names the one repository of a start in Default, each of its places a tab; null for any other start.
   final DefaultSources? inDefault;
 
-  /// What names a project's repository by a checkout on this computer; null where the work runs elsewhere, and in
-  /// Default.
-  final ProjectCheckout? ofTheProject;
-
   /// The subtrees of the checkout the work starts in; null where none are shown.
   final Widget? subtrees;
 
@@ -73,50 +67,12 @@ class StartSourcesPanel extends StatelessWidget {
     id: way.name,
     words: startWayWords(way),
     shown: starting.way == way,
-    choose: (inDefault?.busy ?? false) || (ofTheProject?.busy ?? false)
-        ? null
-        : () {
-            ofTheProject?.hide(another: true);
-            unawaited(starting.chooseWay(way));
-          },
+    choose: (inDefault?.busy ?? false) ? null : () => unawaited(starting.chooseWay(way)),
   );
-
-  bool get _fromACheckout => !starting.inANewCheckout && (ofTheProject?.shown ?? false);
-
-  /// The tabs of a start in a project: a checkout here, the person's forges, and its own repositories.
-  List<({String id, String words, bool shown, VoidCallback? choose})> _ofAProject() {
-    final here = ofTheProject;
-    final held = here?.busy ?? false;
-    void back() {
-      if (starting.way == StartWay.myForges) unawaited(starting.chooseWay(StartWay.oneRepository));
-    }
-
-    return <({String id, String words, bool shown, VoidCallback? choose})>[
-      if (here != null)
-        (
-          id: DefaultPlace.checkout.name,
-          words: defaultPlaceWords(DefaultPlace.checkout),
-          shown: _fromACheckout,
-          choose: held ? null : here.show,
-        ),
-      _way(StartWay.myForges),
-      (
-        id: StartWay.theProjects.name,
-        words: startWayWords(StartWay.theProjects),
-        shown: starting.way != StartWay.myForges && !_fromACheckout,
-        choose: held
-            ? null
-            : () {
-                back();
-                here?.hide();
-              },
-      ),
-    ];
-  }
 
   ({String id, String words, bool shown, VoidCallback? choose}) _place(DefaultSources from, DefaultPlace place) => (
     id: place.name,
-    words: defaultPlaceWords(place),
+    words: defaultPlaceWords(place, machine: from.machineName, thisComputer: from.thisComputer),
     shown: !starting.inANewCheckout && from.place == place,
     choose: from.busy
         ? null
@@ -126,16 +82,13 @@ class StartSourcesPanel extends StatelessWidget {
           },
   );
 
-  Widget _tabs(BuildContext context) => StartTabs(
-    tabs: switch (inDefault) {
-      final from? => [
-        if (from.thisComputer) _place(from, DefaultPlace.checkout),
-        _way(StartWay.myForges),
-        _place(from, DefaultPlace.before),
-        _place(from, DefaultPlace.address),
-      ],
-      _ => _ofAProject(),
-    },
+  Widget _tabs(DefaultSources from) => StartTabs(
+    tabs: [
+      if (from.thisComputer) _place(from, DefaultPlace.checkout),
+      _way(StartWay.myForges),
+      _place(from, DefaultPlace.before),
+      _place(from, DefaultPlace.address),
+    ],
   );
 
   @override
@@ -145,13 +98,15 @@ class StartSourcesPanel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text('Where the repositories come from', style: text.titleSmall),
-        const SizedBox(height: Space.tight),
-        ListenableBuilder(
-          listenable: Listenable.merge(<Listenable?>[inDefault, ofTheProject]),
-          builder: (context, _) => _tabs(context),
-        ),
-        const SizedBox(height: Space.normal),
+        if (inDefault case final from?) ...<Widget>[
+          Text('Where the repositories come from', style: text.titleSmall),
+          const SizedBox(height: Space.tight),
+          ListenableBuilder(listenable: from, builder: (context, _) => _tabs(from)),
+          const SizedBox(height: Space.normal),
+        ] else ...<Widget>[
+          Text('Repositories of the project', style: text.titleSmall),
+          const SizedBox(height: Space.small),
+        ],
         if (starting.way == StartWay.myForges) ...<Widget>[
           if (_howTheWayStands(context) case final held?)
             held
@@ -161,11 +116,6 @@ class StartSourcesPanel extends StatelessWidget {
           ],
         ] else if (inDefault case final named? when !starting.inANewCheckout)
           DefaultStartPanel(sources: named, subtrees: subtrees)
-        else if (_fromACheckout)
-          ListenableBuilder(
-            listenable: ofTheProject!,
-            builder: (context, _) => _ProjectCheckoutPanel(checkout: ofTheProject!, subtrees: subtrees),
-          )
         else if (starting.offeredRepositories.isEmpty && starting.sources.isEmpty) ...<Widget>[
           Text(starting.notOfferedWords ?? 'This machine names no repository of the project to choose.'),
         ] else ...<Widget>[
@@ -208,29 +158,6 @@ class StartSourcesPanel extends StatelessWidget {
       ),
     ],
   ];
-}
-
-/// The checkout on this computer a start in a project goes out from.
-class _ProjectCheckoutPanel extends StatelessWidget {
-  const _ProjectCheckoutPanel({required this.checkout, required this.subtrees});
-
-  final ProjectCheckout checkout;
-  final Widget? subtrees;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.start,
-    spacing: Space.small,
-    children: <Widget>[
-      CheckoutCard(
-        folder: checkout.folder,
-        checkout: checkout.checkout,
-        onChoose: checkout.busy ? null : () => unawaited(checkout.pick()),
-      ),
-      ?subtrees,
-    ],
-  );
 }
 
 /// The repositories the person's forges serve, searched and read on, with every forge that could not answer.

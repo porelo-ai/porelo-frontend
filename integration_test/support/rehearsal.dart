@@ -187,15 +187,18 @@ Future<void> startWorkOn(WidgetTester tester, String repository, {String? name, 
   );
 }
 
-/// Goes on from the start form's first step, where a new start opens with its repository chosen, to the task.
+/// Goes on from the start form's first step, where a new start opens with its machine and project chosen, over the
+/// repository chosen too, to the task.
 Future<void> pastTheRepositories(WidgetTester tester) async {
-  await untilTheFormGoesOn(tester);
-  await tester.tap(find.byKey(const Key('wizard-next')));
-  await pumpUntil(
-    tester,
-    () => find.byKey(const ValueKey<String>('wizard-at 2')).evaluate().isNotEmpty,
-    what: 'the form to go on to the task',
-  );
+  for (final (step, what) in const <(int, String)>[(2, 'the repositories'), (3, 'the task')]) {
+    await untilTheFormGoesOn(tester);
+    await tester.tap(find.byKey(const Key('wizard-next')));
+    await pumpUntil(
+      tester,
+      () => find.byKey(ValueKey<String>('wizard-at $step')).evaluate().isNotEmpty,
+      what: 'the form to go on to $what',
+    );
+  }
 }
 
 /// Waits until the start form lets a person go on from the step it shows.

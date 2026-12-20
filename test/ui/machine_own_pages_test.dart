@@ -567,8 +567,7 @@ void main() {
     expect(find.byKey(const Key('repository-demo')), findsOneWidget);
   });
 
-  // Harm: work starts in a project its machine waits for the token for, from *Start work* on the machine's page,
-  // which takes the only project the machine lists.
+  // Harm: work starts in a project its machine waits for the token for, from *Start work* on the machine's page.
   testWidgets('start work on a machine waiting for the token takes no project there', (tester) async {
     final machine = await _waitingDemo(tester);
     World.shell.choosePlace(ShellPlace(Section.machine, machine: machine));
@@ -576,7 +575,7 @@ void main() {
     // Asked of a machine listing other projects too, it is not offered among them.
     await World.tapInView(tester, 'organization.startWork/build');
     await World.settle(tester);
-    await World.tapInView(tester, 'start-project-change');
+    await World.tapInView(tester, 'start-project-field');
     expect(find.byKey(const ValueKey('start-project default')), findsOneWidget);
     expect(find.byKey(const ValueKey('start-project demo')), findsNothing);
     await World.leaveTheStart(tester);

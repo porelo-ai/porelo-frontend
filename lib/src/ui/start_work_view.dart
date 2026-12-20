@@ -5,7 +5,6 @@ import 'package:porelo_frontend/client.dart';
 
 import '../app/checkout_subtrees.dart';
 import '../app/default_sources.dart';
-import '../app/project_checkout.dart';
 import '../app/start_place.dart';
 import '../app/run_here.dart';
 import '../app/start_sources.dart';
@@ -21,6 +20,7 @@ import 'pick_a_file.dart';
 import 'sign_in_panel.dart';
 import 'start_parts.dart';
 import 'start_review_view.dart';
+import 'start_place_view.dart';
 import 'start_sources_view.dart';
 import 'wizard.dart';
 import '../app/links.dart';
@@ -140,16 +140,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
   /// [_default] while the start is one in Default whose repository is named here.
   DefaultSources? get _inDefault => widget.starting.namesFirst ? _default : null;
 
-  /// What names a project's repository by a checkout here; null where the work runs elsewhere or has its checkout.
-  late final ProjectCheckout? _ofTheProject = widget.thisComputer && _sources != null
-      ? ProjectCheckout(
-          widget.starting,
-          pickAFolder: () => widget.pickACheckout(title: 'Use this checkout'),
-          runGit: widget.runGit,
-        )
-      : null;
-
-  late final Listenable _changes = Listenable.merge(<Listenable?>[widget.starting, _subtrees, _ofTheProject]);
+  late final Listenable _changes = Listenable.merge(<Listenable?>[widget.starting, _subtrees]);
 
   void _nameInDefault() {
     final window = widget.inDefault;
@@ -170,18 +161,17 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     setState(() {});
   }
 
-  /// Why the first step holds the start, or null where it does not.
-  String? get _firstStepProblem {
-    if (widget.place?.whyNot case final why?) return why;
+  /// Why the repositories hold the start, or null where they do not.
+  String? get _repositoriesProblem {
     final inDefault = _inDefault;
     if (widget.starting.inANewCheckout) return widget.starting.repositoryProblem;
     return inDefault == null
-        ? _ofTheProject?.whyNot ?? widget.starting.repositoryProblem
+        ? widget.starting.repositoryProblem
         : inDefault.whyNot ?? (_fromACheckoutInDefault ? widget.starting.subtreesProblem?.call() : null);
   }
 
   /// Puts the repository named for Default where the start can use it; a checkout found to hold subtrees keeps the
-  /// first step once more, so that they are seen.
+  /// step once more, so that they are seen.
   Future<bool> _settleTheRepository() async {
     final named = _default;
     if (named == null) return true;
@@ -260,7 +250,6 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       unawaited(named.leave());
       named.dispose();
     }
-    _ofTheProject?.dispose();
     _subtrees?.dispose();
     _sources?.dispose();
     super.dispose();
@@ -283,7 +272,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
   Future<bool> _start() async {
     final starting = widget.starting;
     await starting.confirm();
-    if (!mounted || !starting.ready || _firstStepProblem != null) return false;
+    if (!mounted || !starting.ready || widget.place?.whyNot != null || _repositoriesProblem != null) return false;
     if (!widget.onStart()) throw const StartHeld('nothing was sent, as this machine is not watched from here now.');
     // Only now that it was sent: whoever leaves without a start leaves no repository behind.
     _default?.keep();
@@ -295,15 +284,17 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     animation: _changes,
     builder: (context, _) {
       final starting = widget.starting;
+      final place = widget.place;
       return Wizard(
         title: 'Start work',
         titleAt: (step) => switch (starting.startsIn) {
-          final project? when step == 0 =>
+          final project? when step == 1 =>
             project == defaultProject ? 'Start work in the Default project' : 'Start work in $project',
           _ => 'Start work',
         },
-        given: () => starting.givenByThePerson || (widget.place?.chosenHere ?? false),
+        given: () => starting.givenByThePerson || (place?.chosenHere ?? false),
         marksSteps: true,
+        firstStep: (place?.opensOnTheRepositories ?? false) && !place!.chosenHere ? 1 : null,
         leaveWords: 'Cancel',
         review: _review,
         reviewWords: 'Check it before it starts. To change something, click its step above.',
@@ -311,6 +302,19 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
         actionKey: const Key('start-go'),
         start: _start,
         steps: <WizardStep>[
+          WizardStep(
+            title: 'Machine & project',
+            words: '',
+            next: 'Next: the repositories',
+            shown: () => place != null,
+            saysWhyItself: true,
+            check: () => place?.whyNot,
+            summary: () => const <String>[],
+            panel: (context) => switch (place) {
+              final place? => StartPlaceView(place: place, held: _default?.busy ?? false),
+              _ => const SizedBox.shrink(),
+            },
+          ),
           WizardStep(
             title: 'Repositories',
             words: starting.startsIn == defaultProject && !_fromACheckoutInDefault
@@ -320,7 +324,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
                 : '',
             next: 'Next: the task',
             beforeNext: _settleTheRepository,
-            check: () => _firstStepProblem,
+            check: () => _repositoriesProblem,
             summary: () => const <String>[],
             panel: (context) => _onLightFields(context, _repositoryPanel),
           ),
@@ -467,55 +471,6 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     ];
   }
 
-  /// The machine and the project the work goes to, each with the way to another.
-  List<Widget> _whereRows(BuildContext context) {
-    final place = widget.place;
-    if (place == null || !place.mayChange) return const <Widget>[];
-    final answering = place.answering;
-    final held = place.asking != null || (_default?.busy ?? false);
-    String shown(String name) => name == defaultProject ? 'Default' : saidShown(name);
-    final project = place.project;
-    return <Widget>[
-      if (answering.length > 1)
-        _WhereRow(
-          id: 'start-machine',
-          label: 'Machine',
-          chosen: place.machine?.name,
-          held: held,
-          offered: <(String, String)>[for (final each in answering) (each.name, saidShown(each.name))],
-          onChosen: (name) => unawaited(place.chooseMachine(answering.firstWhere((each) => each.name == name))),
-        ),
-      if (place.machine != null)
-        _WhereRow(
-          id: 'start-project',
-          label: 'Project',
-          chosen: project == null ? null : shown(project),
-          held: held,
-          offered: <(String, String)>[
-            (defaultProject, 'Default'),
-            for (final each in place.projects) (each.name, saidShown(each.label)),
-          ],
-          onChosen: (name) => unawaited(place.chooseProject(name)),
-        ),
-      if (place.asking case final asking?) Reading(words: asking),
-      if (place.problem case final why?)
-        Text(
-          why,
-          key: const Key('start-where-problem'),
-          style: TextStyle(color: Theme.of(context).colorScheme.error),
-        ),
-      if (place.asking == null && project == null)
-        Text(
-          place.machine == null
-              ? 'Its projects and repositories are read once the machine is chosen.'
-              : 'Its repositories are read once the project is chosen.',
-          key: const Key('start-where-waits'),
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      const SizedBox(height: Space.small),
-    ];
-  }
-
   /// [panel] with fields of the lightest ground, as they stand on the dialog's darker one.
   Widget _onLightFields(BuildContext context, WidgetBuilder panel) {
     final theme = Theme.of(context);
@@ -536,7 +491,6 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        ..._whereRows(context),
         if (starting.refusedOnStarting case final refused?) _RefusedOnStarting(starting: starting, words: refused),
         if (_sources case final sources? when starting.project != null)
           StartSourcesPanel(
@@ -547,7 +501,6 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             pickAFolder: widget.pickAFolder,
             onStoreTheMissing: widget.onStoreTheMissing,
             inDefault: _inDefault,
-            ofTheProject: starting.startsIn == defaultProject && !starting.inANewCheckout ? null : _ofTheProject,
             subtrees: _subtreesView(),
           ),
       ],
@@ -1551,62 +1504,4 @@ class StartModelField extends StatelessWidget {
       onChanged: onChanged,
     );
   }
-}
-
-/// One row of where the work goes: what is chosen, and the list it is chosen from.
-class _WhereRow extends StatelessWidget {
-  const _WhereRow({
-    required this.id,
-    required this.label,
-    required this.chosen,
-    required this.held,
-    required this.offered,
-    required this.onChosen,
-  });
-
-  final String id;
-  final String label;
-  final String? chosen;
-  final bool held;
-  final List<(String, String)> offered;
-  final ValueChanged<String> onChosen;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    spacing: Space.small,
-    children: <Widget>[
-      SizedBox(
-        width: Sizes.whereLabel,
-        child: Text(label, style: Theme.of(context).textTheme.titleSmall),
-      ),
-      if (chosen case final name?)
-        Flexible(
-          child: Text(name, key: Key('$id-chosen'), overflow: TextOverflow.ellipsis),
-        ),
-      DropDown(
-        field: (context, toggle, {required open}) => TextButton(
-          key: Key('$id-change'),
-          onPressed: held ? null : toggle,
-          child: Text(chosen == null ? 'choose' : 'change'),
-        ),
-        list: (context, close) => ListView(
-          shrinkWrap: true,
-          padding: EdgeInsets.zero,
-          children: <Widget>[
-            for (final (name, words) in offered)
-              ListTile(
-                key: ValueKey<String>('$id $name'),
-                dense: true,
-                selected: words == chosen,
-                title: Text(words),
-                onTap: () {
-                  close();
-                  onChosen(name);
-                },
-              ),
-          ],
-        ),
-      ),
-    ],
-  );
 }

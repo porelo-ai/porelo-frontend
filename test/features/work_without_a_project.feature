@@ -151,16 +151,6 @@ Feature: Work on a repository without writing a project first
         Then default still holds {'foo-2'}
         And it says {'Tasks of default still work on foo-2: porelo-default-fix'}
 
-    # A project that names the repository takes it over for new tasks.
-    Scenario: a repository a project names too is offered to be taken out of default
-        Given default holds {'api'} at {'https://github.com/acme/api.git'}, named by {'payments'} too
-        When I select the project {'default'}
-        And I choose the command {'Repositories of the Default project'}
-        Then it says {'payments names it too: its next task starts there'}
-        When I take {'api'} out of default
-        Then default no longer holds {'api'}
-        And it says {'Its mirror, and anything waiting in it, stay'}
-
     Scenario: only the Default project holds such repositories
         When I select the project {'checkout'}
         And I open the command finder

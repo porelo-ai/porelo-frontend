@@ -51,13 +51,7 @@ class _StartWork extends StartWork {
   }
 
   @override
-  Future<void> open(
-    FleetBackend backend,
-    Project project, {
-    String? repository,
-    CheckoutHere? checkout,
-    bool namesFirst = false,
-  }) {
+  Future<void> open(FleetBackend backend, Project project, {String? repository, bool namesFirst = false}) {
     record(backend, project);
     openedRepository = repository;
     steps.add('open');
@@ -318,10 +312,15 @@ void main() {
     expect(window.starting.openedProject, isNull);
   });
 
-  test('new work takes the only machine that answers and its only project', () async {
+  test('new work takes the only machine there is, and no project for the person', () async {
     final window = await _open();
     window.backend.theProjectsItHas = <Project>[_project(defaultProject)];
-    window.whileShown = (_) => pumpEventQueue();
+    window.whileShown = (place) async {
+      await pumpEventQueue();
+      expect(place.machine, window.machines.current);
+      expect(place.project, isNull, reason: 'Default alone there is no choice of the person');
+      await place.chooseProject(defaultProject);
+    };
     await window.form.startNew();
     expect(window.starting.openedBackend, same(window.backend));
     expect(window.starting.openedProject?.name, defaultProject);
@@ -362,17 +361,18 @@ void main() {
     expect(window.began, <Machine>[lacking]);
   });
 
-  // Harm: Default, taken as the only project of one machine, is the start's project on a machine with more.
-  test('a project taken as the only one is not kept on a machine with more', () async {
+  // Harm: work goes to a machine that is gone, or the person looks for one the list leaves out without a word.
+  test('a machine that does not answer is listed as such, and is not taken though no other answers', () async {
     final window = await _open();
-    final more = window.machines.current;
-    final bare = await window.add('bare', const <Task>[]);
-    window.backends['bare']!.theProjectsItHas = <Project>[_project(defaultProject)];
+    final gone = await window.add('gone', const <Task>[]);
+    window.backends['gone']!
+      ..absent = const VarlinkDisconnected('gone')
+      ..lose();
+    await pumpEventQueue();
     window.whileShown = (place) async {
-      await place.chooseMachine(bare);
-      expect(place.project, defaultProject);
-      await place.chooseMachine(more);
-      expect(place.project, isNull);
+      await pumpEventQueue();
+      expect(place.machines, contains((machine: gone, answers: false)));
+      expect(place.machine, isNull, reason: 'the one that answers is not the only one there is');
     };
     await window.form.startNew();
     expect(window.place, isNotNull);

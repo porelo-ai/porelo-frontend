@@ -402,11 +402,11 @@ void main() {
       ],
     });
 
-    Future<(FakeBackend, StartWork)> opened(CheckoutHere? checkout) async {
+    Future<(FakeBackend, StartWork)> opened() async {
       final machine = FakeBackend(const <Task>[])..theProjectsItHas = <Project>[project];
       final starting = StartWork();
       addTearDown(starting.dispose);
-      await starting.open(machine, project, checkout: checkout);
+      await starting.open(machine, project);
       return (machine, starting);
     }
 
@@ -420,92 +420,26 @@ void main() {
       return machine.startedFrom.single;
     }
 
-    test('names its branch for the repository it is a checkout of', () async {
-      final (machine, starting) = await opened(
-        const CheckoutHere(branch: 'feature/x', origin: 'git@forge.example:me/payments-api.git'),
-      );
-      starting.chooseRepository('payments-api');
+    CheckoutHere on(String? branch) => CheckoutHere(branch: branch, origin: 'git@elsewhere.example:me/x.git');
+
+    test('names its branch for the repository it was put in as, and for no other', () async {
+      final (machine, starting) = await opened();
+      starting.takeInDefault(project, 'web', checkout: on('feature/x').putInAs('web'));
       expect(starting.checkoutBranch, 'feature/x');
+      starting.chooseRepository('payments-api');
+      expect(starting.checkoutBranch, isNull);
+      starting.chooseRepository('web');
       expect(await startedFrom(machine, starting), 'feature/x');
     });
 
-    test('knows its repository written another way', () async {
-      final (_, starting) = await opened(
-        const CheckoutHere(branch: 'feature/x', origin: 'git@forge.example:me/web.git'),
-      );
-      starting.chooseRepository('web');
-      expect(starting.checkoutBranch, 'feature/x');
-    });
-
-    test('names no branch for another repository of the project', () async {
-      final (machine, starting) = await opened(
-        const CheckoutHere(branch: 'feature/x', origin: 'git@forge.example:me/payments-api.git'),
-      );
-      starting.chooseRepository('web');
-      expect(starting.checkoutBranch, isNull);
-      expect(await startedFrom(machine, starting), isNull);
-    });
-
-    test('names its branch for the repository it was put in as, whatever the machine lists', () async {
-      final (_, starting) = await opened(
-        const CheckoutHere(branch: 'feature/x', origin: 'git@elsewhere.example:me/x.git', repository: 'web'),
-      );
-      starting.chooseRepository('web');
-      expect(starting.checkoutBranch, 'feature/x');
-    });
-
-    // Harm: a checkout with no origin, whose project's file names its folder, starts from the machine's choice.
-    test('knows its repository by its folder where the file names that', () async {
-      final local = Project.from(const <String, dynamic>{
-        'name': 'mine',
-        'repositories': <Map<String, dynamic>>[
-          <String, dynamic>{'name': 'mine', 'upstream': '/home/me/mine'},
-        ],
-      });
-      final starting = StartWork();
-      addTearDown(starting.dispose);
-      await starting.open(
-        FakeBackend(const <Task>[])..theProjectsItHas = <Project>[local],
-        local,
-        checkout: const CheckoutHere(branch: 'feature/x', origin: '', path: '/home/me/mine/'),
-      );
-      starting.chooseRepository('mine');
-      expect(starting.checkoutBranch, 'feature/x');
-    });
-
-    // Harm: a project the checkout named, whose file names no upstream, starts from the machine's choice.
-    test('knows the one repository of a project it named, whose file names no upstream', () async {
-      final guarded = Project.from(const <String, dynamic>{
-        'name': 'guarded',
-        'repositories': <Map<String, dynamic>>[
-          <String, dynamic>{'name': 'guarded', 'upstream': ''},
-        ],
-      });
-      Future<String?> branchFor(CheckoutHere checkout) async {
-        final starting = StartWork();
-        addTearDown(starting.dispose);
-        await starting.open(
-          FakeBackend(const <Task>[])..theProjectsItHas = <Project>[guarded],
-          guarded,
-          checkout: checkout,
-        );
-        starting.chooseRepository('guarded');
-        return starting.checkoutBranch;
-      }
-
-      const here = CheckoutHere(branch: 'feature/x', origin: 'git@fork.example:me/guarded.git');
-      expect(await branchFor(here.naming), 'feature/x');
-      expect(await branchFor(here), isNull, reason: 'a checkout that named another project is not this one');
-    });
-
     test('a detached checkout names none', () async {
-      final (_, starting) = await opened(const CheckoutHere(branch: null, origin: 'git@forge.example:me/web.git'));
-      starting.chooseRepository('web');
+      final (_, starting) = await opened();
+      starting.takeInDefault(project, 'web', checkout: on(null).putInAs('web'));
       expect(starting.checkoutBranch, isNull);
     });
 
     test('work opened another way names none', () async {
-      final (machine, starting) = await opened(null);
+      final (machine, starting) = await opened();
       starting.chooseRepository('web');
       expect(await startedFrom(machine, starting), isNull);
     });

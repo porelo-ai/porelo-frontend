@@ -59,7 +59,11 @@ void main() {
     World.machines.select(second);
     await World.settle(tester);
     await World.tapInView(tester, 'project-start-work');
-    expect(World.startStepShown(tester), 'Repositories', reason: 'also where the project has one repository alone');
+    expect(
+      World.startStepShown(tester),
+      'Machine & project',
+      reason: 'also where the project has one repository alone',
+    );
     await _start(tester);
     expect(World.backend.starts.map((each) => (each.project, each.repository)), <(String, String)>[
       ('checkout', 'checkout'),
@@ -73,7 +77,8 @@ void main() {
     await theProjectHasTheRepositories(tester, 'checkout', 'checkout');
     await World.tapInView(tester, 'project-menu');
     await World.tapInView(tester, 'work.start');
-    expect(World.startStepShown(tester), 'Repositories');
+    expect(World.startStepShown(tester), 'Machine & project');
+    await World.toStartStep(tester, StartPage.repository);
     expect(World.ofTheProjectChosen(tester, 'checkout'), isTrue, reason: 'the only one is chosen already');
   });
 
@@ -95,7 +100,8 @@ void main() {
   testWidgets('a row start keeps its repository until another is chosen', (tester) async {
     await _project(tester);
     await World.fromARepositorysMenu(tester, 'payments-api', 'start-in');
-    expect(World.startStepShown(tester), 'Repositories', reason: 'every new start opens there');
+    expect(World.startStepShown(tester), 'Machine & project', reason: 'every new start opens there');
+    await World.toStartStep(tester, StartPage.repository);
     expect(World.ofTheProjectChosen(tester, 'payments-api'), isTrue);
     expect(World.ofTheProjectChosen(tester, 'billing-api'), isFalse);
     await _start(tester);
@@ -134,6 +140,7 @@ void main() {
     await World.leaveTheStart(tester);
     await World.tapInView(tester, 'project-menu');
     await World.tapInView(tester, 'work.start');
+    await World.toStartStep(tester, StartPage.repository);
     expect(World.ofTheProjectChosen(tester, 'billing-api'), isFalse);
     final next = find.byKey(const Key('wizard-next'));
     expect(tester.widget<ButtonStyleButton>(next).onPressed, isNull, reason: 'none is chosen yet');

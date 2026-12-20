@@ -52,7 +52,6 @@ import '../app/token_giving.dart';
 import '../app/porelo_organization_source.dart';
 import '../app/start_refusals.dart' show SignInsNeeded;
 import '../app/start_agents.dart';
-import '../app/start_work.dart';
 import '../app/vault.dart';
 import '../app/window_log.dart' show LogLevel;
 import '../app/machines.dart';
@@ -1450,13 +1449,11 @@ class _ShellState extends State<Shell> {
     String name, {
     String? repository,
     List<String> notes = const <String>[],
-    CheckoutHere? checkout,
     bool namesFirst = false,
   }) => _workActions.startWorkIn(
     name,
     repository: repository,
     notes: notes,
-    checkout: checkout,
     namesFirst: namesFirst,
     say: _say,
     notWatchedYet: _notWatchedYet,

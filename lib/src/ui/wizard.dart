@@ -20,7 +20,11 @@ class WizardStep {
     this.shown,
     this.next,
     this.mayBeLast = false,
+    this.saysWhyItself = false,
   });
+
+  /// Whether its fields say themselves what is still missing, so the reason is not said once more under *Next*.
+  final bool saysWhyItself;
 
   /// Whether the review can be gone to from here at once, passing over the questions still to come.
   final bool mayBeLast;
@@ -534,7 +538,10 @@ class _WizardState extends State<Wizard> {
     final words = question?.words ?? action?.words ?? widget.reviewWords ?? 'Check every answer before starting.';
     final reason = _reason;
     final toReview = question?.mayBeLast ?? false;
-    final said = reason ?? (review ? _failed : null) ?? (toReview ? _problemBefore(widget.steps.length) : null);
+    final said =
+        (question?.saysWhyItself ?? false ? null : reason) ??
+        (review ? _failed : null) ??
+        (toReview ? _problemBefore(widget.steps.length) : null);
     final shownIndex = _index;
     final width = widget.marksSteps ? Sizes.startWizard : Sizes.dialogMedium;
     final back = _index > _shownFrom(0, 1) && !_actionRuns && !_executing
@@ -759,13 +766,16 @@ class _StepMarks extends StatelessWidget {
   }
 
   TextStyle? _style(BuildContext context, int index) => Theme.of(context).textTheme.bodyMedium?.copyWith(
+    // Without it five steps stand named in one line.
+    letterSpacing: 0,
     fontWeight: index == at ? FontWeight.w500 : null,
     color: index == at ? null : Theme.of(context).colorScheme.onSurfaceVariant,
   );
 
   /// How wide the row is with every step named, each line between two of them at its shortest.
   double _every(BuildContext context) {
-    var width = titles.length * (Sizes.wizardMark + Space.small) + (titles.length - 1) * (Space.small * 2 + Space.wide);
+    var width =
+        titles.length * (Sizes.wizardMark + Space.small) + (titles.length - 1) * (Space.small * 2 + Space.normal);
     for (final (index, title) in titles.indexed) {
       final words = TextPainter(
         text: TextSpan(text: title, style: _style(context, index)),

@@ -19,6 +19,11 @@ import './step/it_no_longer_shows_that_it_is_reading.dart';
 import './step/the_start_is_on_step.dart';
 import './step/starting_is_not_offered_yet.dart';
 import './step/starting_is_offered.dart';
+import './step/i_watch_another_machine_called.dart';
+import './step/i_start_new_work.dart';
+import './step/i_cannot_go_on.dart';
+import './step/i_choose_the_machine_for_it.dart';
+import './step/i_choose_the_project_for_it.dart';
 import './step/the_project_has_the_repositories.dart';
 import './step/i_choose_the_repository.dart';
 import './step/i_call_it.dart';
@@ -138,7 +143,6 @@ import './step/the_launch_named_no_model.dart';
 import './step/i_give_it_the_model.dart';
 import './step/the_launch_named_the_model.dart';
 import './step/the_agent_runs_through_the_provider.dart';
-import './step/i_watch_another_machine_called.dart';
 import './step/the_machine_is_chosen_behind_the_form.dart';
 import './step/the_start_reached_only_the_machine_its_form_was_opened_on.dart';
 import './step/the_session_opened_is_on_the_machine_its_form_was_opened_on.dart';
@@ -160,6 +164,7 @@ void main() {
       await bddSetUp(tester);
       await readingTheAgentsIsSlow(tester);
       await iStartWorkInThisProject(tester);
+      await iPress(tester, 'Next: the repositories');
       await iPress(tester, 'Next: the task');
       await itSays(tester, 'Asking the machine what it has');
       await itShowsThatItIsReading(tester, 'Asking the machine what it has');
@@ -173,6 +178,8 @@ void main() {
       await bddSetUp(tester);
       await readingTheAgentsIsSlow(tester);
       await iStartWorkInThisProject(tester);
+      await theStartIsOnStep(tester, 'Machine & project');
+      await iPress(tester, 'Next: the repositories');
       await theStartIsOnStep(tester, 'Repositories');
       await iPress(tester, 'Next: the task');
       await theStartIsOnStep(tester, 'The task');
@@ -182,12 +189,32 @@ void main() {
       await theMachineHasAnswered(tester);
       await startingIsOffered(tester);
     });
-    testWidgets('''a start is asked in three steps and reviewed before it starts, and going back keeps each answer''', (
+    testWidgets('''new work goes no further until its machine and its project are chosen''', (tester) async {
+      await bddSetUp(tester);
+      await iWatchAnotherMachineCalled(tester, 'elsewhere');
+      await iStartNewWork(tester);
+      await theStartIsOnStep(tester, 'Machine & project');
+      await itSays(tester, 'Choose where the work runs');
+      await itSays(tester, 'Choose the machine first');
+      await iCannotGoOn(tester);
+      await iChooseTheMachineForIt(tester, 'elsewhere');
+      await itSays(tester, 'Choose a project on elsewhere');
+      await iCannotGoOn(tester);
+      await iChooseTheProjectForIt(tester, 'checkout');
+      await theStartIsOnStep(tester, 'Repositories');
+      await itSays(tester, 'Start work in checkout');
+      await iPress(tester, 'Back');
+      await theStartIsOnStep(tester, 'Machine & project');
+      await itSays(tester, 'elsewhere');
+    });
+    testWidgets('''a start is asked in steps and reviewed before it starts, and going back keeps each answer''', (
       tester,
     ) async {
       await bddSetUp(tester);
       await theProjectHasTheRepositories(tester, 'checkout', 'checkout, payments-api, billing');
       await iStartWorkInThisProject(tester);
+      await theStartIsOnStep(tester, 'Machine & project');
+      await iPress(tester, 'Next: the repositories');
       await theStartIsOnStep(tester, 'Repositories');
       await iChooseTheRepository(tester, 'payments-api');
       await iPress(tester, 'Next: the task');
@@ -411,6 +438,7 @@ void main() {
       await bddSetUp(tester);
       await oneAgentOnTheMachineCannotBeRead(tester);
       await iStartWorkInThisProject(tester);
+      await iPress(tester, 'Next: the repositories');
       await iPress(tester, 'Next: the task');
       await itSays(tester, 'could not be read');
     });

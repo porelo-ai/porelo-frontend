@@ -10,13 +10,13 @@ import '../features/support/world.dart';
 void main() {
   const asks = FirstStart(outcome: FirstStart.askNew, project: 'x-project', file: 'project: x-project\n', hash: 'h1');
 
-  Future<void> toTheQuestion(WidgetTester tester) async {
+  Future<void> toTheQuestion(WidgetTester tester, {FirstStart says = asks}) async {
     final picker = pickACheckout;
     addTearDown(() => pickACheckout = picker);
     pickACheckout = ({initialDirectory, title}) async => '/home/me/x';
     await World.startBackend(World.work);
     await World.startApp(tester);
-    World.backend.theFirstStartSays = asks;
+    World.backend.theFirstStartSays = says;
     World.shell.goTo(Section.work);
     await World.settle(tester);
     await tester.tap(find.byKey(const Key('new-work')));
@@ -24,78 +24,32 @@ void main() {
     await World.chooseWhereItRuns(tester, project: defaultProject);
     await tester.tap(find.byKey(const Key('default-checkout')));
     await World.settle(tester);
-    expect(find.byKey(const Key('first-start')), findsOneWidget);
+    if (says.asks) expect(find.byKey(const Key('first-start')), findsOneWidget);
   }
 
-  // Harm: the yes was this computer's, and work starts on a machine that holds a project of that name.
-  testWidgets('a yes starts on the machine that asked, though another was selected meanwhile', (tester) async {
+  // Harm: the yes was this computer's, and the file is written on the machine selected meanwhile.
+  testWidgets('a yes is given to the machine that asked, though another was selected meanwhile', (tester) async {
     await toTheQuestion(tester);
-    final asked = World.machines.current;
-    expect(asked.isThisComputer, isTrue);
     await World.machines.add(const Machine(name: 'elsewhere', socketPath: '/unused'));
     World.machines.select(World.machines.all.firstWhere((each) => each.name == 'elsewhere'));
     await World.settle(tester);
-    World.backend.theProjectsItHas.add(
-      Project.from(const <String, dynamic>{'name': 'x-project', 'file': '/srv/x/project.yml'}),
-    );
     await tester.tap(find.byKey(const Key('first-start-yes')));
     await World.settle(tester);
-    expect(World.starting.openedOn, same(World.backend));
-    expect(World.starting.project?.name, 'x-project');
     expect(World.backend.firstStartsConfirmed.single.$2, 'h1');
-    expect(World.machines.current, asked);
+    expect(World.elsewhere.firstStartsConfirmed, isEmpty);
+    expect(World.starting.openedOn, same(World.backend));
   });
 
-  // Harm: a checkout that asks nothing starts at once, and what its plugin said of it goes with the dialog.
-  testWidgets('a known checkout\'s notes are said where its work starts', (tester) async {
-    final picker = pickACheckout;
-    addTearDown(() => pickACheckout = picker);
-    pickACheckout = ({initialDirectory, title}) async => '/home/me/x';
-    await World.startBackend(World.work);
-    await World.startApp(tester);
-    World.backend.theFirstStartSays = const FirstStart(
-      outcome: FirstStart.known,
-      project: 'checkout',
-      notes: <String>['The lookup did not answer.'],
+  // Harm: the person chose Default, and the Wizard moves the work into a project of their organization by itself.
+  testWidgets('a checkout of a project chosen in Default stays in Default', (tester) async {
+    await toTheQuestion(
+      tester,
+      says: const FirstStart(outcome: FirstStart.known, project: 'checkout', notes: <String>['It did not answer.']),
     );
-    World.shell.goTo(Section.work);
-    await World.settle(tester);
-    await tester.tap(find.byKey(const Key('new-work')));
-    await World.settle(tester);
-    await World.chooseWhereItRuns(tester, project: defaultProject);
-    await tester.tap(find.byKey(const Key('default-checkout')));
-    await World.settle(tester);
-    expect(World.fleet.status, contains('The lookup did not answer.'));
-  });
-
-  // Harm: the start fails at once, its words replace the plugin's, and the dialog that held them is gone.
-  testWidgets('a known checkout\'s notes stay though its start cannot go on', (tester) async {
-    final picker = pickACheckout;
-    addTearDown(() => pickACheckout = picker);
-    pickACheckout = ({initialDirectory, title}) async => '/home/me/x';
-    await World.startBackend(World.work);
-    await World.startApp(tester);
-    World.backend.theFirstStartSays = const FirstStart(
-      outcome: FirstStart.known,
-      project: 'not-listed',
-      notes: <String>['The lookup did not answer.'],
-    );
-    World.shell.goTo(Section.work);
-    await World.settle(tester);
-    await tester.tap(find.byKey(const Key('new-work')));
-    await World.settle(tester);
-    await World.chooseWhereItRuns(tester, project: defaultProject);
-    await tester.tap(find.byKey(const Key('default-checkout')));
-    await World.settle(tester);
-    expect(find.textContaining('does not list not-listed'), findsOneWidget);
-    expect(World.fleet.status, contains('The lookup did not answer.'));
-  });
-
-  // Harm: the person said yes, the file was written, and the window then did nothing and said nothing.
-  testWidgets('a project the machine does not list after a yes is said, not left silent', (tester) async {
-    await toTheQuestion(tester);
-    await tester.tap(find.byKey(const Key('first-start-yes')));
-    await World.settle(tester);
-    expect(find.textContaining('does not list x-project'), findsOneWidget);
+    expect(find.byKey(const Key('first-start')), findsNothing);
+    expect(World.startStepShown(tester), 'Repositories');
+    expect(World.starting.project?.name, defaultProject);
+    expect(find.text('Start work in the Default project'), findsOneWidget);
+    expect(find.text('It did not answer.'), findsOneWidget);
   });
 }

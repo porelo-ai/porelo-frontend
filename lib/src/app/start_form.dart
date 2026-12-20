@@ -254,7 +254,7 @@ class StartForm {
 
   /// Opens the form on the project [name] of [machine], as [place] chose it, taken there first if need be; answers why
   /// it cannot, or null. What the person gave already stays where it does not hang on the place.
-  Future<String?> _openOn(StartPlace place, Machine machine, String name, CheckoutHere? checkout) async {
+  Future<String?> _openOn(StartPlace place, Machine machine, String name) async {
     final fleet = machines.watching(machine);
     if (fleet == null) return '${machine.name} is not watched from here now.';
     if (waitWhyNot(machine, name) case final waits?) return waits;
@@ -271,15 +271,15 @@ class StartForm {
     starting.publishedHostKeys = publishedHostKeys;
     starting.runningElsewhere = runningElsewhere(name, than: machine);
     if (identical(starting.openedOn, fleet.backend)) {
-      starting.moveTo(project, checkout: checkout);
+      starting.moveTo(project);
     } else {
-      unawaited(starting.openOrGoOn(fleet.backend, project, checkout: checkout));
+      unawaited(starting.openOrGoOn(fleet.backend, project));
     }
     unawaited(terminals.offerWhatTheHostHas(name));
     return null;
   }
 
-  StartPlace _placeOf(Machine? machine, String? project, {bool mayChange = true}) => StartPlace(
+  StartPlace _placeOf(Machine? machine, String? project, {bool onTheRepositories = false}) => StartPlace(
     machines,
     takesNoWork: takesNoWork,
     offeredOn: _offeredOn,
@@ -290,11 +290,11 @@ class StartForm {
     },
     machine: machine,
     project: project,
-    mayChange: mayChange,
+    opensOnTheRepositories: onTheRepositories,
   );
 
   /// What a start in Default on [machine] needs of this window, always of that machine, whichever is chosen meanwhile.
-  DefaultStart _inDefault(StartPlace place, Machine machine) => DefaultStart(
+  DefaultStart _inDefault(Machine machine) => DefaultStart(
     machineName: machine.name,
     thisComputer: machine.isThisComputer,
     readAgain: () async {
@@ -302,10 +302,6 @@ class StartForm {
       if (fleet == null) return null;
       await fleet.refresh(quietly: true);
       return _listed(defaultProject, on: fleet);
-    },
-    startProject: (project, notes, checkout) {
-      if (notes.isNotEmpty) say(notes.join(' '), on: machine);
-      return place.goTo(project, checkout: checkout);
     },
     say: (words) => say(words, on: machine),
     pickAtAForge: () => pickAtAForge(machine),
@@ -320,8 +316,7 @@ class StartForm {
       starting.close();
       return;
     }
-    // A start the machine refused stays where it is.
-    await _show(_placeOf(machine, starting.project?.name, mayChange: starting.refusedOnStarting == null));
+    await _show(_placeOf(machine, starting.project?.name, onTheRepositories: starting.refusedOnStarting != null));
   }
 
   /// Shows the form on [place], and lets go of its sign-in once it is closed, however it was left.
@@ -346,7 +341,7 @@ class StartForm {
     final vault = toolsFor(machine).vault;
     terminals.signInOn(starting.signIn, machine);
     return StartFormHandlers(
-      inDefault: _inDefault(place, machine),
+      inDefault: _inDefault(machine),
       onStart: () => begin(machine),
       onStoreTheCredential: onTheMachineAsWritten(machine, 'porelo') == null
           ? null

@@ -32,13 +32,8 @@ class _StartWork extends StartWork {
   final List<String> steps;
 
   @override
-  Future<void> open(
-    FleetBackend backend,
-    Project project, {
-    String? repository,
-    CheckoutHere? checkout,
-    bool namesFirst = false,
-  }) async => steps.add('open ${project.name}${checkout == null ? '' : ' with a checkout'}');
+  Future<void> open(FleetBackend backend, Project project, {String? repository, bool namesFirst = false}) async =>
+      steps.add('open ${project.name}');
 
   @override
   void chooseRepository(String name) => steps.add('choose $name');
@@ -78,12 +73,10 @@ class _Window {
     String name, {
     String? repository,
     List<String> notes = const <String>[],
-    CheckoutHere? checkout,
   }) => actions.startWorkIn(
     name,
     repository: repository,
     notes: notes,
-    checkout: checkout,
     say: (words) => steps.add('say $words'),
     notWatchedYet: () => steps.add('not watched'),
     waitWhyNot: waitWhyNot,
@@ -283,16 +276,12 @@ void main() {
       o.backend.projectsHeld = Completer<void>();
       addTearDown(() => o.backend.projectsHeld!.complete());
 
-      await o.window.startWorkIn(
-        o.actions,
-        'checkout',
-        checkout: const CheckoutHere(branch: 'main', origin: '', path: '/home/person/checkout'),
-      );
+      await o.window.startWorkIn(o.actions, 'checkout');
 
       expect(o.steps, <String>[
         'wait? this machine checkout',
         'running elsewhere checkout',
-        'open checkout with a checkout',
+        'open checkout',
         'offer what the host has checkout',
         'offer to start',
       ]);

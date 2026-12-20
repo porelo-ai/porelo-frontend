@@ -8,9 +8,9 @@ import 'reading.dart';
 import 'start_parts.dart';
 import 'tokens.dart';
 
-/// What a place Default's repository is named in is called.
-String defaultPlaceWords(DefaultPlace place) => switch (place) {
-  DefaultPlace.checkout => 'On this computer',
+/// What a place Default's repository is named in is called, on the machine called [machine].
+String defaultPlaceWords(DefaultPlace place, {required String machine, required bool thisComputer}) => switch (place) {
+  DefaultPlace.checkout => thisComputer ? 'On this machine' : 'On ${saidShown(machine)}',
   DefaultPlace.before => 'Worked on before',
   DefaultPlace.address => 'By its address',
 };
@@ -152,12 +152,7 @@ class _DefaultStartPanelState extends State<DefaultStartPanel> {
                   value: each.name,
                   enabled: !sources.busy,
                   title: Text(saidShown(each.name)),
-                  subtitle: Text(
-                    each.claimedBy.isEmpty
-                        ? each.comesFromAndGoes
-                        : '${each.comesFromAndGoes} · ${each.claimedBy} names it too: its next task starts there, '
-                              'so it can be taken out of default',
-                  ),
+                  subtitle: Text(each.comesFromAndGoes),
                   secondary: IconButton(
                     key: ValueKey<String>('default-remove ${each.name}'),
                     tooltip: 'Take it out of default',

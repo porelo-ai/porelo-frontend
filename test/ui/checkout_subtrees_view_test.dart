@@ -40,12 +40,14 @@ void main() {
       ],
     });
     machine.theProjectsItHas = <Project>[project];
-    await starting.open(
-      machine,
-      project,
-      repository: 'shop',
-      checkout: fromACheckout ? const CheckoutHere(branch: 'main', origin: '', path: '/home/me/shop') : null,
-    );
+    await starting.open(machine, project, repository: 'shop');
+    if (fromACheckout) {
+      starting.takeInDefault(
+        project,
+        'shop',
+        checkout: const CheckoutHere(branch: 'main', origin: '', path: '/home/me/shop', repository: 'shop'),
+      );
+    }
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(

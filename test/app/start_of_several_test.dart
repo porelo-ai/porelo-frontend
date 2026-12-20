@@ -61,8 +61,12 @@ void main() {
     (['utils', 'shop', 'web.git'], 'utils-shop-web'),
     (['utils', 'shop', 'web', 'api'], 'utils-shop-plus-2'),
     (['utils', 'shop', 'web', 'api', 'docs'], 'utils-shop-plus-3'),
+    (['porelo', 'porelo-adapters', 'porelo-frontend'], 'porelo-adapters-frontend'),
+    (['porelo-adapters'], 'porelo-adapters'),
+    (['porelo', 'porelos-tools'], 'porelo-porelos-tools'),
+    (['porelo', 'porelo-adapters', 'porelo-frontend', 'porelo-pi'], 'porelo-adapters-plus-2'),
   ]) {
-    test('the checkout of ${names.length} is suggested as $suggested', () {
+    test('the checkout of ${names.join(', ')} is suggested as $suggested', () {
       expect(
         suggestedCheckoutName([for (final name in names) ChosenSource('https://forge.example.org/me/$name')]),
         suggested,

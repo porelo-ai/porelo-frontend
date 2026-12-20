@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart' show defaultProject;
 
 import '../support/e2e.dart';
-import '../support/rehearsal.dart' show isPressable;
+import '../support/rehearsal.dart' show untilTheFormGoesOn;
 import 'the_test_machine_has_a_repository_to_work_on.dart';
 
 /// Opens the start in default as the window offers it: Work, "New work", then the test machine and "Default" on the
@@ -34,26 +34,29 @@ Future<void> openTheDefaultFromWork(WidgetTester tester) async {
   await pumpFor(tester);
   await pumpUntil(
     tester,
-    () => find.byKey(const Key('start-project-change')).evaluate().isNotEmpty || _toChoose('start-machine', tester),
-    what: 'the start to open, and the machine asked for its projects',
+    () => find.byKey(const Key('start-machine-field')).evaluate().isNotEmpty,
+    what: 'the start to open on its machine and its project',
   );
   await _choose(tester, 'start-machine', E2e.name);
   await _choose(tester, 'start-project', defaultProject);
+  await untilTheFormGoesOn(tester);
+  await tester.tap(find.byKey(const Key('wizard-next')));
   await pumpUntil(
     tester,
     () => find.byKey(const Key('start-way-address')).evaluate().isNotEmpty,
-    what: 'the first step, with the ways to name a repository of default',
+    what: 'the ways to name a repository of default',
   );
 }
 
-bool _toChoose(String id, WidgetTester tester) =>
-    find.byKey(Key('$id-change')).evaluate().isNotEmpty && isPressable(tester, find.byKey(Key('$id-change')));
-
-/// Chooses [name] in the row [id] of the start, where there is a choice.
+/// Chooses [name] in the list [id] of the start's first step, once it can be opened.
 Future<void> _choose(WidgetTester tester, String id, String name) async {
-  if (id == 'start-machine' && find.byKey(Key('$id-change')).evaluate().isEmpty) return;
-  await pumpUntil(tester, () => _toChoose(id, tester), what: 'the row $id to be offered');
-  await tester.tap(find.byKey(Key('$id-change')));
+  final field = find.byKey(Key('$id-field'));
+  await pumpUntil(
+    tester,
+    () => field.evaluate().isNotEmpty && tester.widget<InkWell>(field).onTap != null,
+    what: 'the list $id to be offered',
+  );
+  await tester.tap(field);
   await pumpFor(tester);
   await tester.tap(find.byKey(ValueKey<String>('$id $name')));
   await pumpFor(tester);
@@ -69,7 +72,7 @@ Future<void> goOnWithItsAddress(WidgetTester tester, String name) async {
   await pumpUntil(
     tester,
     () =>
-        find.byKey(const ValueKey<String>('wizard-at 2')).evaluate().isNotEmpty ||
+        find.byKey(const ValueKey<String>('wizard-at 3')).evaluate().isNotEmpty ||
         find.byKey(const Key('default-problem')).evaluate().isNotEmpty,
     timeout: const Duration(seconds: 60),
     what: 'the machine to put $name into default and the start to go on',

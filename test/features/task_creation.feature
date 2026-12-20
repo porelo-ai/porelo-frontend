@@ -13,6 +13,7 @@ Feature: Starting work with an agent, a mode and a credential
     Scenario: the start dialog opens at once, and says it is still asking the machine
         Given reading the agents is slow
         When I start work in this project
+        And I press {'Next: the repositories'}
         And I press {'Next: the task'}
         Then it says {'Asking the machine what it has'}
         And it shows that it is reading {'Asking the machine what it has'}
@@ -23,6 +24,8 @@ Feature: Starting work with an agent, a mode and a credential
     Scenario: the task can be read while the machine is still asked, and nothing starts before it answers
         Given reading the agents is slow
         When I start work in this project
+        Then the start is on step {'Machine & project'}
+        When I press {'Next: the repositories'}
         Then the start is on step {'Repositories'}
         When I press {'Next: the task'}
         Then the start is on step {'The task'}
@@ -32,10 +35,30 @@ Feature: Starting work with an agent, a mode and a credential
         When the machine has answered
         Then starting is offered
 
+    # Harm: work starts on a machine or in a project nobody chose.
+    Scenario: new work goes no further until its machine and its project are chosen
+        When I watch another machine called {'elsewhere'}
+        And I start new work
+        Then the start is on step {'Machine & project'}
+        And it says {'Choose where the work runs'}
+        And it says {'Choose the machine first'}
+        And I cannot go on
+        When I choose the machine {'elsewhere'} for it
+        Then it says {'Choose a project on elsewhere'}
+        And I cannot go on
+        When I choose the project {'checkout'} for it
+        Then the start is on step {'Repositories'}
+        And it says {'Start work in checkout'}
+        When I press {'Back'}
+        Then the start is on step {'Machine & project'}
+        And it says {'elsewhere'}
+
     # One question at a time, and everything read once more before anything is created.
-    Scenario: a start is asked in three steps and reviewed before it starts, and going back keeps each answer
+    Scenario: a start is asked in steps and reviewed before it starts, and going back keeps each answer
         Given the project {'checkout'} has the repositories {'checkout, payments-api, billing'}
         When I start work in this project
+        Then the start is on step {'Machine & project'}
+        When I press {'Next: the repositories'}
         Then the start is on step {'Repositories'}
         When I choose the repository {'payments-api'}
         And I press {'Next: the task'}
@@ -241,6 +264,7 @@ Feature: Starting work with an agent, a mode and a credential
     Scenario: an agent that could not be read is named rather than left out
         Given one agent on the machine cannot be read
         When I start work in this project
+        And I press {'Next: the repositories'}
         And I press {'Next: the task'}
         Then it says {'could not be read'}
 

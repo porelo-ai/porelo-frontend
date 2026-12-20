@@ -120,7 +120,6 @@ class CheckoutCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: Space.small,
       children: <Widget>[
-        Text('Offered only when the work runs on this computer.', style: text.bodySmall),
         StartCard(
           child: WithItsButton(
             button: OutlinedButton(
@@ -171,6 +170,8 @@ class DropDown extends StatefulWidget {
     required this.list,
     this.width = Sizes.dropDown,
     this.endsWithItsField = false,
+    this.gap = 0,
+    this.height = Sizes.repositoryPicker,
     super.key,
   });
 
@@ -185,6 +186,12 @@ class DropDown extends StatefulWidget {
 
   /// Whether the list ends where its field does, for a field at the end of its row.
   final bool endsWithItsField;
+
+  /// How far the list stands from its field.
+  final double gap;
+
+  /// How high the list can get: it opens above its field only where that does not fit below.
+  final double height;
 
   @override
   State<DropDown> createState() => _DropDownState();
@@ -210,7 +217,8 @@ class _DropDownState extends State<DropDown> {
     final below = window.height - at.dy - box.size.height - Space.normal;
     final above = at.dy - Space.normal;
     setState(() {
-      _above = below < Sizes.repositoryPicker && above > below;
+      final wanted = math.min(widget.height, Sizes.repositoryPicker);
+      _above = below < wanted && above > below;
       // Whole on the screen, however narrow, and wherever its field stands.
       _width = math.min(widget.width, window.width - Space.normal * 2);
       final from = widget.endsWithItsField ? at.dx + box.size.width - _width : at.dx;
@@ -240,7 +248,7 @@ class _DropDownState extends State<DropDown> {
               showWhenUnlinked: false,
               targetAnchor: _above ? Alignment.topLeft : Alignment.bottomLeft,
               followerAnchor: _above ? Alignment.bottomLeft : Alignment.topLeft,
-              offset: Offset(_aside, 0),
+              offset: Offset(_aside, _above ? -widget.gap : widget.gap),
               child: TapRegion(
                 groupId: _group,
                 child: Material(

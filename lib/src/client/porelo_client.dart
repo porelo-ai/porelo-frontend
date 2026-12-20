@@ -717,9 +717,6 @@ class PoreloClient {
   /// See [SettingsApi.defaultRepositories].
   Future<List<DefaultRepository>> defaultRepositories() => _settings.defaultRepositories();
 
-  /// See [SettingsApi.namedDefaultRepositories].
-  Future<List<NamedDefaultRepository>> namedDefaultRepositories() => _settings.namedDefaultRepositories();
-
   /// See [SettingsApi.addToDefault].
   Future<DefaultRepository> addToDefault(String upstream, {String? name, String? checkout}) =>
       _settings.addToDefault(upstream, name: name, checkout: checkout);

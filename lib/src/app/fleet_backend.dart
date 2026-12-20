@@ -800,10 +800,6 @@ abstract interface class KeepsDefaultRepositories {
   /// The repositories worked on in the Default project, in `default`.
   Future<List<DefaultRepository>> defaultRepositories();
 
-  /// The repositories of `default` a project of the organization names; a Porelo without it throws
-  /// `FeatureNotSupported`.
-  Future<List<NamedDefaultRepository>> namedDefaultRepositories();
-
   /// Adds the repository at [upstream] to `default`, under [name] where one is given, with the addresses kept for the
   /// subtrees of [checkout], a path on the machine, also where it is there already.
   Future<DefaultRepository> addToDefault(String upstream, {String? name, String? checkout});
@@ -1667,9 +1663,6 @@ class PoreloBackend implements CarryingBackend, SetsUpRooms, ChecksCommitSignatu
 
   @override
   Future<List<DefaultRepository>> defaultRepositories() => _opened().defaultRepositories();
-
-  @override
-  Future<List<NamedDefaultRepository>> namedDefaultRepositories() => _opened().namedDefaultRepositories();
 
   @override
   Future<DefaultRepository> addToDefault(String upstream, {String? name, String? checkout}) =>

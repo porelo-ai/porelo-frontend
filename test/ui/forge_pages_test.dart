@@ -423,18 +423,8 @@ void main() {
   ) async {
     await World.startBackend(World.work);
     World.backend.inDefault = [
-      const DefaultRepository(
-        name: 'api',
-        upstream: 'https://forge.example.org/acme/api.git',
-        checkout: '',
-        claimedBy: '',
-      ),
-      const DefaultRepository(
-        name: 'other',
-        upstream: 'https://forge.example.org/acme/other.git',
-        checkout: '',
-        claimedBy: '',
-      ),
+      const DefaultRepository(name: 'api', upstream: 'https://forge.example.org/acme/api.git', checkout: ''),
+      const DefaultRepository(name: 'other', upstream: 'https://forge.example.org/acme/other.git', checkout: ''),
     ];
     World.backend.theProjectsItHas.add(
       Project.from({
@@ -600,7 +590,7 @@ void main() {
     addTearDown(tester.view.reset);
     final forge = _IdentityForge()..repositoriesHere.add(_repository);
     final backend = FakeBackend([])
-      ..inDefault = [DefaultRepository(name: 'api', upstream: _repository.httpsUrl, checkout: '', claimedBy: '')];
+      ..inDefault = [DefaultRepository(name: 'api', upstream: _repository.httpsUrl, checkout: '')];
     addTearDown(backend.stop);
     final forges = ForgeConnection(await _pageTokens(), forgeFor: (_, _) => forge);
     addTearDown(forges.dispose);

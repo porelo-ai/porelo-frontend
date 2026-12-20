@@ -8,7 +8,7 @@ import '../support/remote.dart';
 Future<void> theWorkStartsOnWhichIsInDefaultNow(WidgetTester tester, String name) async {
   if (!walkingAsANewPerson) return;
   // The form went on to the task only once the machine held the repository.
-  expect(find.byKey(const ValueKey<String>('wizard-at 2')), findsOneWidget);
+  expect(find.byKey(const ValueKey<String>('wizard-at 3')), findsOneWidget);
   final listed = await onTheTestMachine(r'PATH="$HOME/.local/bin:$PATH"; porelo project default list --json');
   expect(defaultListed(listed), contains(name), reason: listed);
 }

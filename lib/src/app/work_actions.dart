@@ -94,7 +94,7 @@ class WorkActions {
 
   /// Starts work in the project called [name] on the machine acted on, once it lists it: taken where it carries it,
   /// the machine asked first only where the project or [repository] is not known yet, the project selected and gone
-  /// to unless it is Default, and the form opened on it with [repository] and [checkout] chosen.
+  /// to unless it is Default, and the form opened on it with [repository] chosen.
   ///
   /// With [namesFirst] the form names the repository on its first step, as a start in Default does.
   ///
@@ -107,7 +107,6 @@ class WorkActions {
     String name, {
     String? repository,
     List<String> notes = const <String>[],
-    CheckoutHere? checkout,
     bool namesFirst = false,
     required void Function(String words) say,
     required void Function() notWatchedYet,
@@ -156,7 +155,7 @@ class WorkActions {
     }
     starting.publishedHostKeys = publishedHostKeys;
     starting.runningElsewhere = runningElsewhere(project.name);
-    unawaited(starting.open(fleet.backend, project, checkout: checkout, namesFirst: namesFirst));
+    unawaited(starting.open(fleet.backend, project, namesFirst: namesFirst));
     if (repository != null) starting.chooseRepository(repository);
     // What the form opens on is the window's choice, so leaving it untouched asks about nothing.
     starting.givenByThePerson = false;

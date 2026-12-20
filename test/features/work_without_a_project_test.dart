@@ -51,7 +51,6 @@ import './step/it_does_not_say.dart';
 import './step/the_machine_cannot_say_what_default_holds.dart';
 import './step/i_choose_the_command.dart';
 import './step/i_take_out_of_default.dart';
-import './step/default_holds_at_named_by_too.dart';
 import './step/i_review_what_is_waiting_at_the_gate.dart';
 import './step/i_open_the_waiting_push.dart';
 import './step/i_start_forwarding_it_to_its_origin.dart';
@@ -241,16 +240,6 @@ void main() {
       await iTakeOutOfDefault(tester, 'foo-2');
       await defaultStillHolds(tester, 'foo-2');
       await itSays(tester, 'Tasks of default still work on foo-2: porelo-default-fix');
-    });
-    testWidgets('''a repository a project names too is offered to be taken out of default''', (tester) async {
-      await bddSetUp(tester);
-      await defaultHoldsAtNamedByToo(tester, 'api', 'https://github.com/acme/api.git', 'payments');
-      await iSelectTheProject(tester, 'default');
-      await iChooseTheCommand(tester, 'Repositories of the Default project');
-      await itSays(tester, 'payments names it too: its next task starts there');
-      await iTakeOutOfDefault(tester, 'api');
-      await defaultNoLongerHolds(tester, 'api');
-      await itSays(tester, 'Its mirror, and anything waiting in it, stay');
     });
     testWidgets('''only the Default project holds such repositories''', (tester) async {
       await bddSetUp(tester);

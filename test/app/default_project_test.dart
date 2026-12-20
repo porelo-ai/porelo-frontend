@@ -39,7 +39,7 @@ class _Backend extends FakeBackend {
   }
 }
 
-const _repository = DefaultRepository(name: 'api', upstream: 'https://example.org/api', checkout: '', claimedBy: '');
+const _repository = DefaultRepository(name: 'api', upstream: 'https://example.org/api', checkout: '');
 
 class _Window {
   _Window(this.machines, this.backend, this.steps, this.backends);

@@ -122,16 +122,11 @@ class _DefaultDialogState extends State<DefaultDialog> {
                   key: ValueKey<String>('default-repository ${each.name}'),
                   contentPadding: EdgeInsets.zero,
                   title: Text(each.name),
-                  subtitle: Text(
-                    each.claimedBy.isEmpty
-                        ? each.comesFromAndGoes
-                        : '${each.comesFromAndGoes} · ${each.claimedBy} names it too: its next task starts there, '
-                              'so it can be taken out of default',
-                  ),
+                  subtitle: Text(each.comesFromAndGoes),
                   trailing: TextButton(
                     key: ValueKey<String>('default-remove ${each.name}'),
                     onPressed: _busy ? null : () => unawaited(_remove(each)),
-                    child: Text(each.claimedBy.isEmpty ? 'Take it out' : 'Take it out of default'),
+                    child: const Text('Take it out'),
                   ),
                 ),
             ],

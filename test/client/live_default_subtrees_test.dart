@@ -55,7 +55,6 @@ void main() {
           machineName: 'the live machine',
           thisComputer: true,
           readAgain: inDefault,
-          startProject: (project, _, _) async => 'the checkout named the project $project',
           say: (words) => fail(words),
         ),
         ask: (_) async => null,

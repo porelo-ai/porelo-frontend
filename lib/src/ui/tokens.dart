@@ -534,8 +534,17 @@ abstract final class Sizes {
   /// Half of [wizardMark], as a circle takes it.
   static const wizardMarkRadius = wizardMark / 2;
 
-  /// What a row of a start's place is called, so that the places stand under each other.
-  static const whereLabel = 64.0;
+  /// The field of a start's machine or project, with its name and what it is.
+  static const placeField = 60.0;
+
+  /// One to choose in the list under [placeField].
+  static const placeRow = 56.0;
+
+  /// How tall a list of [rows] places is before it scrolls, its edges counted.
+  static double placeList(int rows) => placeRow * rows + Space.small * 2 + Space.tight;
+
+  /// The mark at the one chosen in that list.
+  static const placeMark = 20.0;
 
   /// A branch in a repository's row.
   static const branchField = 170.0;

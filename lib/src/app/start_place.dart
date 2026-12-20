@@ -6,12 +6,11 @@ import 'machines.dart';
 import 'quiet_after_dispose.dart';
 import 'shown_address.dart';
 import 'start_form.dart' show StartFormHandlers;
-import 'start_work.dart' show CheckoutHere;
 
 /// Where a start goes: the machine and the project, each seen and changed on the form's first step.
 ///
-/// **Nothing is taken for the person but what the start was pressed on, or the only one there is**: what the window
-/// looked at earlier is never a choice of theirs.
+/// **Nothing is taken for the person but what the start was pressed on, and the machine where there is only one**: what
+/// the window looked at earlier is never a choice of theirs.
 class StartPlace extends ChangeNotifier with QuietAfterDispose {
   /// Constructor taking the machines watched, the projects that take no work, and the form's part: what it offers on a
   /// machine, opening it on a project, and leaving a machine. [machine] and [project] are what it is open on already.
@@ -23,23 +22,20 @@ class StartPlace extends ChangeNotifier with QuietAfterDispose {
     required this._leave,
     this._machine,
     this._project,
-    this.mayChange = true,
+    this.opensOnTheRepositories = false,
   });
 
   final Machines _machines;
   final bool Function(Machine machine, String project) _takesNoWork;
   final StartFormHandlers Function(StartPlace place, Machine machine) _offeredOn;
-  final Future<String?> Function(StartPlace place, Machine machine, String project, CheckoutHere? checkout) _open;
+  final Future<String?> Function(StartPlace place, Machine machine, String project) _open;
   final void Function(Machine machine) _leave;
 
-  /// Whether the machine and the project are offered to change at all: work continued or started again has both.
-  final bool mayChange;
+  /// Whether the form opens past this step, on the repositories: a start the machine refused for them, with its choices.
+  final bool opensOnTheRepositories;
 
   Machine? _machine;
   String? _project;
-
-  /// Whether the project was taken as the only one there is, which says nothing on a machine with more.
-  bool _taken = false;
 
   /// The machine the work runs on; null until one is chosen.
   Machine? get machine => _machine;
@@ -73,6 +69,15 @@ class StartPlace extends ChangeNotifier with QuietAfterDispose {
       if (_machines.watching(machine)?.reachability == Reachability.connected) machine,
   ];
 
+  /// Every machine work could run on, and whether it answers now: one that does not is shown and cannot be chosen.
+  List<({Machine machine, bool answers})> get machines {
+    final answer = answering;
+    return <({Machine machine, bool answers})>[
+      for (final machine in _machines.all)
+        if (!machine.serverOnly) (machine: machine, answers: answer.contains(machine)),
+    ];
+  }
+
   /// The projects of the machine chosen that work can start in, Default aside: those taken or carried there, except one
   /// its machine waits for the token for.
   List<ProjectOnScreen> get projects {
@@ -94,10 +99,10 @@ class StartPlace extends ChangeNotifier with QuietAfterDispose {
       ? 'Choose the project first.'
       : null;
 
-  /// Takes the machine the start was pressed on, [on], or the only one that answers.
+  /// Takes the machine the start was pressed on, [on], or the only one there is.
   Future<void> begin(Machine? on) async {
-    final answer = answering;
-    final known = on ?? (answer.length == 1 ? answer.single : null);
+    final every = machines;
+    final known = on ?? (every.length == 1 ? every.single.machine : null);
     if (known != null) await _goOn(known);
   }
 
@@ -113,19 +118,17 @@ class StartPlace extends ChangeNotifier with QuietAfterDispose {
   Future<void> chooseProject(String chosen) async {
     if (asking != null) return;
     chosenHere = true;
-    _taken = false;
     if (chosen == _project) return;
-    problem = await goTo(chosen);
+    problem = await _goTo(chosen);
     notifyListeners();
   }
 
   Future<void> _goOn(Machine on) async {
     final before = _machine;
-    final kept = _taken ? null : _project;
+    final kept = _project;
     if (before != null) _leave(before);
     _machine = on;
     _project = null;
-    _taken = false;
     _handlers = _offeredOn(this, on);
     problem = null;
     asking = 'Asking ${on.name} which projects it has…';
@@ -147,12 +150,8 @@ class StartPlace extends ChangeNotifier with QuietAfterDispose {
       problem = '${on.name} does not answer now.';
       return notifyListeners();
     }
-    final there = projects;
-    if (kept == defaultProject || there.any((each) => each.name == kept)) {
-      problem = await goTo(kept!);
-    } else if (there.isEmpty) {
-      problem = await goTo(defaultProject);
-      _taken = true;
+    if (kept != null && (kept == defaultProject || projects.any((each) => each.name == kept))) {
+      problem = await _goTo(kept);
     }
     notifyListeners();
   }
@@ -163,9 +162,8 @@ class StartPlace extends ChangeNotifier with QuietAfterDispose {
     _ => '${on.name} could not answer: ${saidShown('$error')}',
   };
 
-  /// Opens the form on [name] of the machine chosen; answers why it cannot, or null. [checkout] is the one here that
-  /// named the project.
-  Future<String?> goTo(String name, {CheckoutHere? checkout}) async {
+  /// Opens the form on [name] of the machine chosen; answers why it cannot, or null.
+  Future<String?> _goTo(String name) async {
     final on = _machine;
     if (on == null) return 'No machine is chosen.';
     if (asking != null) return 'The machine is still asked.';
@@ -173,7 +171,7 @@ class StartPlace extends ChangeNotifier with QuietAfterDispose {
     problem = null;
     notifyListeners();
     try {
-      final why = await _open(this, on, name, checkout);
+      final why = await _open(this, on, name);
       if (why == null && !closed) _project = name;
       return why;
     } on Object catch (error) {

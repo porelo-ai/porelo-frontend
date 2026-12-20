@@ -33,10 +33,17 @@ enum StartWay {
 }
 
 /// The name suggested for the checkout of [sources]: their directories joined, from four on the first two and how many
-/// more there are.
+/// more there are. The word all of them begin with, up to a hyphen, stands once at the front.
 String suggestedCheckoutName(List<ChosenSource> sources) {
-  final all = <String>[for (final each in sources) each.takes];
-  final named = all.length < 4 ? all : <String>[...all.take(2), 'plus', '${all.length - 2}'];
+  final all = <String>[for (final each in sources) each.takes.toLowerCase()];
+  final words = <String>{for (final each in all) each.split('-').first};
+  final shared = all.length > 1 && words.length == 1 ? words.single : null;
+  final named = <String>[
+    ?shared,
+    for (final each in all.length < 4 ? all : all.take(2))
+      if (shared == null) each else if (each.length > shared.length) each.substring(shared.length + 1),
+    if (all.length >= 4) ...<String>['plus', '${all.length - 2}'],
+  ];
   return named.isEmpty ? '' : suggestedTaskName(named.join('-'), const <String>{});
 }
 
@@ -187,14 +194,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     _goAnotherWay(StartWay.oneRepository);
     final one = wanted ? name : chosen.where((each) => each != name).firstOrNull;
     if (one != null) _takeRepository(one);
-  }
-
-  /// Starts in [repository] of the project from [here], a checkout of it on this computer.
-  void startFrom(CheckoutHere here, String repository) {
-    if (inANewCheckout) _goAnotherWay(StartWay.oneRepository);
-    givenByThePerson = true;
-    checkout = here;
-    _takeRepository(repository);
   }
 
   Future<void> _askAboutTheWay() async {
@@ -501,20 +500,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// The branch the checkout is on, where the work starts in the repository the checkout is of: the machine cannot
   /// see a checkout here, so it is told. Null for a detached checkout or another repository, which start as the
   /// machine decides.
-  String? get checkoutBranch {
-    final here = checkout;
-    final branch = here?.branch;
-    if (here == null || branch == null) return null;
-    if (repository != null && repository == here.repository) return branch;
-    final project = this.project;
-    final chosen = project?.repositoryStates.where((each) => each.name == repository).firstOrNull;
-    if (project == null || chosen == null) return null;
-    if (sameAddress(chosen.upstream, here.origin) || sameAddress(chosen.upstream, here.path)) return branch;
-    // A project the checkout itself named, whose file names no upstream: the checkout is its one repository, or the
-    // one called as the project, as the machine itself matches a checkout.
-    final itself = chosen.upstream.isEmpty && (project.workRepositories.length == 1 || chosen.name == project.name);
-    return here.namedTheProject && itself ? branch : null;
-  }
+  String? get checkoutBranch => repository != null && repository == checkout?.repository ? checkout?.branch : null;
 
   /// Whether the person gave or changed anything since the form was opened. What the machine's answers fill in is
   /// not theirs, so leaving the form never asks about it.
@@ -1115,19 +1101,13 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// Opens it on a project, and reads what agents the machine has.
   ///
   /// With [namesFirst] the repository is named on the first step, and none is taken before.
-  Future<void> open(
-    FleetBackend backend,
-    Project project, {
-    String? repository,
-    CheckoutHere? checkout,
-    bool namesFirst = false,
-  }) async {
+  Future<void> open(FleetBackend backend, Project project, {String? repository, bool namesFirst = false}) async {
     this.project = project;
     this.namesFirst = namesFirst;
     _forgetTheWay();
     _offerEvery();
     openedForRepository = _carried(repository);
-    this.checkout = checkout;
+    checkout = null;
     this.repository = openedForRepository;
     agent = null;
     // The agent attached, with the person in its session: a first start
@@ -1195,11 +1175,11 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   }
 
   /// Opens it on [project] of [backend], or goes on there with what the person gave on the machine before.
-  Future<void> openOrGoOn(FleetBackend backend, Project project, {CheckoutHere? checkout}) async {
+  Future<void> openOrGoOn(FleetBackend backend, Project project) async {
     final inDefault = project.name == defaultProject;
-    if (!_leftAMachine) return open(backend, project, checkout: checkout, namesFirst: inDefault);
+    if (!_leftAMachine) return open(backend, project, namesFirst: inDefault);
     final minutes = minutesText;
-    moveTo(project, checkout: checkout);
+    moveTo(project);
     final reading = _reading(backend);
     minutesText = minutes;
     notifyListeners();
@@ -1210,13 +1190,13 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   }
 
   /// Moves the start to [project]: the repositories are chosen anew, and what does not hang on them stays.
-  void moveTo(Project project, {CheckoutHere? checkout}) {
+  void moveTo(Project project) {
     givenByThePerson = true;
     this.project = project;
     namesFirst = project.name == defaultProject;
     openedForRepository = null;
     repository = null;
-    this.checkout = checkout;
+    checkout = null;
     _forgetTheWay();
     _offerEvery();
     // What the project gives its work anyway cannot be pointed elsewhere.
@@ -1818,13 +1798,7 @@ class _Refusal {
 /// and the address of its origin.
 class CheckoutHere {
   /// Constructor taking what was read of it.
-  const CheckoutHere({
-    required this.branch,
-    required this.origin,
-    this.path = '',
-    this.repository,
-    this.namedTheProject = false,
-  });
+  const CheckoutHere({required this.branch, required this.origin, this.path = '', this.repository});
 
   /// The branch the checkout is on, or null where it is on none.
   final String? branch;
@@ -1832,22 +1806,14 @@ class CheckoutHere {
   /// Its origin's address, as git names it, or empty where it names none.
   final String origin;
 
-  /// Its folder on this computer, which a project's file may name as its upstream where it has no origin.
+  /// Its folder.
   final String path;
 
   /// The repository it was put in as, by name, or null where it was not put in from here.
   final String? repository;
 
-  /// Whether the project work starts in is the one this checkout's own file or plugins named.
-  final bool namedTheProject;
-
   /// The same checkout, put in as [name].
-  CheckoutHere putInAs(String name) =>
-      CheckoutHere(branch: branch, origin: origin, path: path, repository: name, namedTheProject: namedTheProject);
-
-  /// The same checkout, as the one that named the project work starts in.
-  CheckoutHere get naming =>
-      CheckoutHere(branch: branch, origin: origin, path: path, repository: repository, namedTheProject: true);
+  CheckoutHere putInAs(String name) => CheckoutHere(branch: branch, origin: origin, path: path, repository: name);
 }
 
 /// Whether two addresses name one repository, as the machine's own `RepositoryAddress.sameUpstream` judges it: host,

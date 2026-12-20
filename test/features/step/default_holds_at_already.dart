@@ -7,7 +7,7 @@ import '../support/world.dart';
 Future<void> defaultHoldsAtAlready(WidgetTester tester, String name, String upstream) async {
   World.backend.inDefault = <DefaultRepository>[
     ...World.backend.inDefault,
-    DefaultRepository(name: name, upstream: upstream, checkout: '', claimedBy: ''),
+    DefaultRepository(name: name, upstream: upstream, checkout: ''),
   ];
   // Read again, as a machine answers what default holds in its list of projects too.
   await World.machines.fleet.refresh(quietly: true);

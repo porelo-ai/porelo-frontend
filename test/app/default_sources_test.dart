@@ -7,12 +7,8 @@ import 'package:porelo_frontend/src/app/start_work.dart';
 
 import '../features/support/world.dart';
 
-DefaultRepository _held(String name, {String? upstream, String claimedBy = ''}) => DefaultRepository(
-  name: name,
-  upstream: upstream ?? 'git@example.org:acme/$name.git',
-  checkout: '',
-  claimedBy: claimedBy,
-);
+DefaultRepository _held(String name, {String? upstream}) =>
+    DefaultRepository(name: name, upstream: upstream ?? 'git@example.org:acme/$name.git', checkout: '');
 
 /// A machine that holds back its answer to putting a repository into Default until [held].
 class _Slow extends FakeBackend {
@@ -34,14 +30,20 @@ class _Slow extends FakeBackend {
   }
 }
 
-typedef _Open = ({_Slow machine, StartWork starting, DefaultSources sources, List<String> said, List<String> opened});
+typedef _Open = ({
+  _Slow machine,
+  StartWork starting,
+  DefaultSources sources,
+  List<String> said,
+  List<FirstStart> asked,
+});
 
 Future<_Open> _open({List<DefaultRepository> holds = const <DefaultRepository>[], String? origin}) async {
   final machine = _Slow()..inDefault = holds;
   final starting = StartWork();
   await starting.open(machine, Project.from(const <String, dynamic>{'name': defaultProject}), namesFirst: true);
   final said = <String>[];
-  final opened = <String>[];
+  final asked = <FirstStart>[];
   final sources = DefaultSources(
     starting,
     DefaultStart(
@@ -50,13 +52,12 @@ Future<_Open> _open({List<DefaultRepository> holds = const <DefaultRepository>[]
         'name': defaultProject,
         'repositories': <String>[for (final each in machine.inDefault) each.name],
       }),
-      startProject: (project, _, _) async {
-        opened.add(project);
-        return null;
-      },
       say: said.add,
     ),
-    ask: (_) async => null,
+    ask: (first) async {
+      asked.add(first);
+      return null;
+    },
     pickAFolder: () async => '/home/me/x',
     runGit: (program, arguments, {inDirectory, environment = const <String, String>{}, input}) async =>
         arguments.first == 'remote' && origin != null ? (code: 0, out: origin, err: '') : (code: 1, out: '', err: ''),
@@ -64,7 +65,7 @@ Future<_Open> _open({List<DefaultRepository> holds = const <DefaultRepository>[]
   addTearDown(sources.dispose);
   addTearDown(starting.dispose);
   await sources.read();
-  return (machine: machine, starting: starting, sources: sources, said: said, opened: opened);
+  return (machine: machine, starting: starting, sources: sources, said: said, asked: asked);
 }
 
 List<String> _names(_Open o) => <String>[for (final each in o.machine.inDefault) each.name];
@@ -107,19 +108,35 @@ void main() {
   });
 
   // Harm: another window's repository is taken out, as its name is the one this form once put in.
-  test('leaving takes out nothing that became another repository, or a project\'s, meanwhile', () async {
-    for (final now in <DefaultRepository>[
-      _held('tools', upstream: 'git@example.org:other/tools.git'),
-      _held('tools', claimedBy: 'payments'),
+  test('leaving takes out nothing that became another repository meanwhile', () async {
+    final o = await _open();
+    o.sources
+      ..choosePlace(DefaultPlace.address)
+      ..typeAddress(address);
+    await o.sources.settle();
+    o.machine.inDefault = <DefaultRepository>[_held('tools', upstream: 'git@example.org:other/tools.git')];
+    await o.sources.leave();
+    expect(o.machine.leftDefault, isEmpty);
+  });
+
+  // Harm: the person chose Default, and the work starts in a project of their organization, with its reach.
+  test('a checkout of a project\'s repository starts in Default and asks nothing about its file', () async {
+    for (final first in const <FirstStart>[
+      FirstStart(outcome: FirstStart.known, project: 'payments'),
+      FirstStart(outcome: FirstStart.notDefault, project: 'payments'),
+      FirstStart(outcome: FirstStart.askUnknownFile, project: 'payments', fileName: 'project.yml', hash: 'h1'),
     ]) {
-      final o = await _open();
-      o.sources
-        ..choosePlace(DefaultPlace.address)
-        ..typeAddress(address);
-      await o.sources.settle();
-      o.machine.inDefault = <DefaultRepository>[now];
+      final o = await _open(origin: address);
+      o.machine.theFirstStartSays = first;
+      o.sources.choosePlace(DefaultPlace.checkout);
+      await o.sources.pickACheckout();
+      expect(o.asked, isEmpty, reason: first.outcome);
+      expect(await o.sources.settle(), isTrue);
+      expect(o.starting.project?.name, defaultProject);
+      expect(o.starting.repository, 'tools');
+      expect(o.machine.firstStartsConfirmed, isEmpty);
       await o.sources.leave();
-      expect(o.machine.leftDefault, isEmpty);
+      expect(_names(o), isEmpty, reason: 'left, nothing of it stays in Default');
     }
   });
 
@@ -282,7 +299,7 @@ void main() {
     await o.sources.settle();
     o.machine
       ..asked = Completer<void>()
-      ..theFirstStartSays = const FirstStart(outcome: FirstStart.known, project: 'theirs');
+      ..theFirstStartSays = const FirstStart(outcome: FirstStart.askNew, fileName: 'porelo.yml', hash: 'h1');
     final picking = o.sources.pickACheckout();
     await pumpEventQueue();
     await o.sources.leave();
@@ -290,6 +307,6 @@ void main() {
     await picking;
     await pumpEventQueue();
     expect(_names(o), isEmpty);
-    expect(o.opened, isEmpty, reason: 'nothing is opened in a form that is gone');
+    expect(o.asked, isEmpty, reason: 'nothing is asked by a form that is gone');
   });
 }

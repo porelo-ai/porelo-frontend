@@ -12,7 +12,6 @@ import './step/i_go_to_the_work.dart';
 import './step/i_select_the_project.dart';
 import './step/has_the_branches.dart';
 import './step/i_start_work_in_this_project.dart';
-import './step/i_go_back_to_the_repositories.dart';
 import './step/i_let_the_repositories_come_from.dart';
 import './step/my_forges_list.dart';
 import './step/it_says.dart';
@@ -48,7 +47,7 @@ void main() {
       await myForgesOnTheMachineServe(tester, 'fuinorg/utils4j, fuinorg/objects4j, fuinorg/ddd-4-java, acme/shop');
       await theAppIsRunning(tester);
       await iGoToTheWork(tester);
-      await iSelectTheProject(tester, 'checkout');
+      await iSelectTheProject(tester, 'default');
     }
 
     testWidgets(
@@ -57,7 +56,6 @@ void main() {
         await bddSetUp(tester);
         await hasTheBranches(tester, 'fuinorg/objects4j', 'main, develop, maintenance/2.x');
         await iStartWorkInThisProject(tester);
-        await iGoBackToTheRepositories(tester);
         await iLetTheRepositoriesComeFrom(tester, 'From my forges');
         await myForgesList(tester, 'fuinorg/utils4j, fuinorg/objects4j, fuinorg/ddd-4-java, acme/shop');
         await itSays(tester, '4 repositories');
@@ -83,7 +81,6 @@ void main() {
       await bddSetUp(tester);
       await theForgeDoesNotListItsRepositoriesBecause(tester, 'bitbucket.org', 'no-credential');
       await iStartWorkInThisProject(tester);
-      await iGoBackToTheRepositories(tester);
       await iLetTheRepositoriesComeFrom(tester, 'From my forges');
       await itSays(tester, 'bitbucket.org is not in this list: the machine holds no credential for it');
       await myForgesList(tester, 'fuinorg/utils4j, fuinorg/objects4j, fuinorg/ddd-4-java, acme/shop');
@@ -92,7 +89,6 @@ void main() {
       await bddSetUp(tester);
       await myForgesAnswerRepositoriesAtATime(tester, '2');
       await iStartWorkInThisProject(tester);
-      await iGoBackToTheRepositories(tester);
       await iLetTheRepositoriesComeFrom(tester, 'From my forges');
       await itSays(tester, '4 repositories, the rest not read yet');
       await iPress(tester, 'Show more');
@@ -103,7 +99,6 @@ void main() {
       await bddSetUp(tester);
       await myForgesCannotBeAskedBecause(tester, 'the vault is locked');
       await iStartWorkInThisProject(tester);
-      await iGoBackToTheRepositories(tester);
       await iLetTheRepositoriesComeFrom(tester, 'From my forges');
       await itSays(tester, 'The list could not be read: the vault is locked');
       await itDoesNotSay(tester, 'serve no repository');
@@ -114,8 +109,8 @@ void main() {
     testWidgets('''the project's own repositories start together in a new checkout in the project''', (tester) async {
       await bddSetUp(tester);
       await theProjectHasTheRepositories(tester, 'checkout', 'checkout, payments-api, billing');
+      await iSelectTheProject(tester, 'checkout');
       await iStartWorkInThisProject(tester);
-      await iLetTheRepositoriesComeFrom(tester, 'The project’s');
       await iPutTheProjectRepositoryIntoTheNewCheckout(tester, 'payments-api');
       await iPutTheProjectRepositoryIntoTheNewCheckout(tester, 'billing');
       await iStartIt(tester);
@@ -125,7 +120,6 @@ void main() {
       await bddSetUp(tester);
       await theMachineFindsTheRepositoryAs(tester, 'utils4j', 'PUSH_REFUSED');
       await iStartWorkInThisProject(tester);
-      await iGoBackToTheRepositories(tester);
       await iLetTheRepositoriesComeFrom(tester, 'From my forges');
       await iPutIntoTheNewCheckout(tester, 'fuinorg/utils4j');
       await itSays(tester, 'Your credential may not push there');
@@ -135,7 +129,6 @@ void main() {
       await bddSetUp(tester);
       await nobodyCanCheckThePushToTheRepository(tester, 'utils4j');
       await iStartWorkInThisProject(tester);
-      await iGoBackToTheRepositories(tester);
       await iLetTheRepositoriesComeFrom(tester, 'From my forges');
       await iPutIntoTheNewCheckout(tester, 'fuinorg/utils4j');
       await itSays(tester, 'Nobody could check whether it takes the branch of this work');
@@ -147,7 +140,6 @@ void main() {
     testWidgets('''a name the machine would refuse is refused before it is asked''', (tester) async {
       await bddSetUp(tester);
       await iStartWorkInThisProject(tester);
-      await iGoBackToTheRepositories(tester);
       await iLetTheRepositoriesComeFrom(tester, 'From my forges');
       await iPutIntoTheNewCheckout(tester, 'fuinorg/utils4j');
       await iCallTheNewCheckout(tester, 'My Checkout');
@@ -158,29 +150,15 @@ void main() {
       await bddSetUp(tester);
       await theMachineCannotStartSeveralRepositories(tester);
       await iStartWorkInThisProject(tester);
-      await iGoBackToTheRepositories(tester);
       await iLetTheRepositoriesComeFrom(tester, 'From my forges');
       await itSays(tester, 'This machine needs a newer Porelo.');
       await iCannotGoOn(tester);
-    });
-    testWidgets('''several repositories of my forges are reached from the Default project's own start''', (
-      tester,
-    ) async {
-      await bddSetUp(tester);
-      await iSelectTheProject(tester, 'default');
-      await iStartWorkInThisProject(tester);
-      await iLetTheRepositoriesComeFrom(tester, 'From my forges');
-      await myForgesList(tester, 'fuinorg/utils4j, fuinorg/objects4j, fuinorg/ddd-4-java, acme/shop');
-      await iPutIntoTheNewCheckout(tester, 'acme/shop');
-      await iStartIt(tester);
-      await theLaunchWasInWithTheCheckoutOf(tester, 'default', 'shop', 'acme/shop');
     });
     testWidgets(
       '''a repository refused after the dialog closed opens the same choices again with the refusal on its row''',
       (tester) async {
         await bddSetUp(tester);
         await iStartWorkInThisProject(tester);
-        await iGoBackToTheRepositories(tester);
         await iLetTheRepositoriesComeFrom(tester, 'From my forges');
         await iPutIntoTheNewCheckout(tester, 'fuinorg/utils4j');
         await iPutIntoTheNewCheckout(tester, 'acme/shop');
@@ -197,7 +175,6 @@ void main() {
     testWidgets('''a start refused that was left can be changed from its own page''', (tester) async {
       await bddSetUp(tester);
       await iStartWorkInThisProject(tester);
-      await iGoBackToTheRepositories(tester);
       await iLetTheRepositoriesComeFrom(tester, 'From my forges');
       await iPutIntoTheNewCheckout(tester, 'acme/shop');
       await iStartIt(tester);

@@ -12,14 +12,7 @@ Future<void> defaultHoldsFromTheCheckoutWhoseRemoteIs(
 ) async {
   World.backend.inDefault = <DefaultRepository>[
     ...World.backend.inDefault,
-    DefaultRepository(
-      name: name,
-      upstream: checkout,
-      checkout: checkout,
-      claimedBy: '',
-      source: 'CHECKOUT',
-      remote: remote,
-    ),
+    DefaultRepository(name: name, upstream: checkout, checkout: checkout, source: 'CHECKOUT', remote: remote),
   ];
   // Read again, as a machine answers what default holds in its list of projects too.
   await World.machines.fleet.refresh(quietly: true);

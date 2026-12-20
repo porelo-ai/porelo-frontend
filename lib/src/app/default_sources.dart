@@ -24,11 +24,10 @@ enum DefaultPlace {
 
 /// What a start in Default needs of the window around it.
 class DefaultStart {
-  /// Constructor taking the machine's name, how it is read again, and the ways out of Default.
+  /// Constructor taking the machine's name, how it is read again, and where words go once the form is gone.
   const DefaultStart({
     required this.machineName,
     required this.readAgain,
-    required this.startProject,
     required this.say,
     this.thisComputer = false,
     this.pickAtAForge,
@@ -39,9 +38,6 @@ class DefaultStart {
 
   /// Reads the machine again and answers Default as it then lists it, or null where it lists none.
   final Future<Project?> Function() readAgain;
-
-  /// Goes on in the project a checkout belongs to, with what its plugins said; answers why it cannot, or null.
-  final Future<String?> Function(String project, List<String> notes, CheckoutHere? checkout) startProject;
 
   /// Says words where the form is gone.
   final void Function(String words) say;
@@ -332,8 +328,8 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
     if (picked != null && !_left) typeAddress(picked);
   }
 
-  /// Asks for a checkout of this computer, and the question a first start in a terminal asks of it. Anything but a yes
-  /// leaves the start in Default, on the checkout's origin.
+  /// Asks for a checkout of this computer, and whether a `porelo.yml` is written for one nothing is configured in.
+  /// **The start stays in Default, on the checkout's origin, whatever project the repository belongs to.**
   Future<void> pickACheckout() async {
     if (busy) return;
     final picked = await _pickAFolder();
@@ -345,29 +341,18 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
       checkoutAddress = '';
       checkout = await readCheckoutHere(_runGit, picked);
       _follow();
-      final String? project;
       try {
-        project = await _projectOf(picked);
+        await _askAboutItsSettings(picked);
       } on VarlinkException catch (refusal) {
         if (refusal.simpleName != 'FirstStartRefused') rethrow;
         final detail = refusal.parameters['detail'] as String? ?? refusal.simpleName;
         problem = _ofTheFile.contains(refusal.parameters['reason']) ? _notTaken(detail) : detail;
-        return _takeTheOrigin();
       } on FeatureNotSupported {
         said =
             '$machineName runs a Porelo that does not ask about a checkout yet, so this start uses Porelo’s own '
             'settings.';
-        return _takeTheOrigin();
       }
-      if (_left) return;
-      // A machine that keeps a repository of its own in default wrote its porelo.yml: the work starts there, on the
-      // repository the checkout is of, never as a project of its own.
-      if (project == null || project == defaultProject) return _takeTheOrigin();
-      // What this form put in before is not what the work starts on now.
-      await _takeBack();
-      if (_left) return;
-      final why = await _window.startProject(project, notes, checkout?.naming);
-      if (why != null) problem = why;
+      if (!_left) _takeTheOrigin();
     });
   }
 
@@ -376,36 +361,25 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
 
   static String _notTaken(String why) => '$why This start uses Porelo’s own settings in Default, not that file.';
 
-  /// The project to start in, or null where this start goes on in Default.
-  Future<String?> _projectOf(String folder) async {
+  /// Asks the machine what it knows of [folder], and the person only whether a new `porelo.yml` is written, whose yes
+  /// stays in Default. A `project.yml` there is not what this start uses, so nothing is asked about it.
+  Future<void> _askAboutItsSettings(String folder) async {
     final first = await _machine.firstStart(folder);
-    if (_left) return null;
-    if (first.asks) {
-      // A question with nothing a yes could name is a file not taken. It is a warning: it is the person's own file
-      // that is not used, and the start goes on without it.
-      if (first.refusal.isNotEmpty || first.hash.isEmpty) {
-        notes = first.notes;
-        problem = first.refusal.isEmpty
-            ? 'The ${first.fileWords} in this checkout was not taken, so this start uses Porelo’s own settings in '
-                  'Default, not that file. A start in a terminal in this checkout says why.'
-            : _notTaken(first.refusal);
-        return null;
-      }
-      if (await _ask(first) != true || _left) {
+    if (_left) return;
+    final asks = first.refusal.isEmpty && first.outcome == FirstStart.askNew;
+    // A question shows them itself.
+    if (!asks) notes = first.notes;
+    if (first.refusal.isNotEmpty) {
+      problem = _notTaken(first.refusal);
+    } else if (asks) {
+      if (await _ask(first) == true && !_left) {
+        await _machine.confirmFirstStart(folder, first.hash);
+      } else {
         said = 'Nothing was written or kept, and the next start in this checkout asks again.';
-        return null;
       }
-      return _machine.confirmFirstStart(folder, first.hash);
+    } else if (first.outcome == 'NO_PLUGIN') {
+      said = 'No plugin on this computer can read this checkout, so this start uses Porelo’s own settings.';
     }
-    notes = first.notes;
-    if ((first.outcome == FirstStart.known || first.outcome == FirstStart.notDefault) && first.project.isNotEmpty) {
-      return first.project;
-    }
-    said = switch (first.outcome) {
-      'NO_PLUGIN' => 'No plugin on this computer can read this checkout, so this start uses Porelo’s own settings.',
-      _ => null,
-    };
-    return null;
   }
 
   void _takeTheOrigin() {
@@ -522,9 +496,9 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
     _ours = null;
     String? words;
     try {
-      // By its name alone another repository put in under it meanwhile would go, or one a project names by now.
+      // By its name alone another repository put in under it meanwhile would go.
       final there = (await _machine.defaultRepositories()).where((each) => each.name == ours.name).firstOrNull;
-      if (there == null || there.upstream != ours.upstream || there.claimedBy.isNotEmpty) return;
+      if (there == null || there.upstream != ours.upstream) return;
       final done = await takeOutOfDefault(_machine, machineName, ours.name);
       if (done.refused || done.keys) words = done.words;
       if (_left) unawaited(_window.readAgain());

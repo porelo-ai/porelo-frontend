@@ -28,16 +28,11 @@ class DefaultRepository {
   /// Where it is checked out on the machine, where it was added from one, or empty.
   final String checkout;
 
-  /// The project that names the same repository, or empty. Where it is set, that project's
-  /// tasks are the ones to start, and the repository can be taken out of `default`.
-  final String claimedBy;
-
   /// Constructor taking every field.
   const DefaultRepository({
     required this.name,
     required this.upstream,
     required this.checkout,
-    required this.claimedBy,
     this.source,
     this.remote,
   });
@@ -56,46 +51,8 @@ class DefaultRepository {
     name: wireString(map, 'name'),
     upstream: wireString(map, 'upstream'),
     checkout: wireString(map, 'checkout'),
-    claimedBy: wireString(map, 'claimedBy'),
     source: map['source'] is String ? map['source'] as String : null,
     remote: map['remote'] is String ? map['remote'] as String : null,
-  );
-}
-
-/// A repository of `default` that a project of the organization names (`NamedDefaultRepositories`): its next task
-/// starts in that project, and it stays in `default` until the person takes it out.
-class NamedDefaultRepository {
-  /// Its name in `default`, what `LeaveDefault` takes.
-  final String name;
-
-  /// Where its history comes from and its approved work goes in `default`.
-  final String upstream;
-
-  /// The organization's project that names it.
-  final String project;
-
-  /// The repository's key in [project], or empty where the machine did not say.
-  final String projectRepository;
-
-  /// The command that takes it out of `default` at a terminal, or empty where the machine did not say.
-  final String removal;
-
-  /// Constructor taking every field.
-  const NamedDefaultRepository({
-    required this.name,
-    required this.upstream,
-    required this.project,
-    this.projectRepository = '',
-    this.removal = '',
-  });
-
-  /// Reads one from a reply.
-  factory NamedDefaultRepository.from(Map<String, dynamic> map) => NamedDefaultRepository(
-    name: wireString(map, 'name'),
-    upstream: wireString(map, 'upstream'),
-    project: wireString(map, 'project'),
-    projectRepository: wireString(map, 'projectRepository'),
-    removal: wireString(map, 'removal'),
   );
 }
 

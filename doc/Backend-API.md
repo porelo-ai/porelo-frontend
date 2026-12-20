@@ -233,7 +233,7 @@ The IDL carries the detail, a comment per method and per field. The shape of it:
 - A start in a checkout on this computer, or in a WSL distribution on it, sends `repository` alone. `Subtrees` is
   asked by the checkout's path until the machine has the repository, then by project and repository, and `CanStart.sources` holds a check for each subtree and for each
   submodule beside one: any that is not `READY`, and a `READY` answer that leaves a subtree out, hold the start.
-- `AddToDefault` names the `checkout` a repository was found by, each time the start's first step is left and before
+- `AddToDefault` names the `checkout` a repository was found by, each time the start's repositories are left and before
   `CanStart`, also for a repository already there: the machine then keeps for it what was kept for that checkout's
   subtrees. `NoSuchCheckout` and `NotThatCheckout` hold the step and are said.
 - After `KeepSubtreeSource`, `ForgetSubtreeSource` and `PullSubtrees`, `Subtrees` and then `CanStart` are asked again.

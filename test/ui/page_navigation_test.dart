@@ -19,12 +19,7 @@ void main() {
     await World.startBackend(World.work);
     World.backend.theProjectsItHas.removeWhere((project) => project.name == defaultProject);
     World.backend.inDefault = [
-      const DefaultRepository(
-        name: 'api',
-        upstream: 'https://forge.example.org/acme/api.git',
-        checkout: '',
-        claimedBy: '',
-      ),
+      const DefaultRepository(name: 'api', upstream: 'https://forge.example.org/acme/api.git', checkout: ''),
     ];
     await World.startApp(tester);
     final machine = World.machines.current;
