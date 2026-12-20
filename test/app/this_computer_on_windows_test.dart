@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
+import 'package:porelo_frontend/src/app/window_log.dart';
 
 import '../features/support/world.dart';
 
@@ -24,8 +27,9 @@ void main() {
   Machines machinesWith(Map<String, Object?> stored, {String? found = 'Ubuntu'}) => Machines(
     Settings(MemorySettingsStore(stored)),
     reach: (machine) {
+      if (machine.kind != 'wsl') return FakeBackend(const <Task>[]);
       opened.add(machine.distribution);
-      return FakeBackend(const <Task>[]);
+      return machine.distribution.isEmpty ? Machines.overSocket(machine) : FakeBackend(const <Task>[]);
     },
     tunnels: FakeTunnels(),
     thisComputersDistribution: () async => found,
@@ -79,6 +83,59 @@ void main() {
       expect(opened.where((each) => each == 'Ubuntu'), hasLength(1), reason: 'opened once, found $found');
       machines.dispose();
       opened.clear();
+    }
+  });
+
+  // Harm: a window that starts well warns of a missing distribution, so the person looks for a fault there is none of.
+  group('the warning that no distribution was found', () {
+    late Directory scratch;
+    late WindowLog before;
+    setUp(() {
+      scratch = Directory.systemTemp.createTempSync('wsl-warning-');
+      before = windowLog;
+      windowLog = WindowLog('${scratch.path}/logs', keepPrivate: (_) async {});
+    });
+    tearDown(() {
+      windowLog = before;
+      scratch.deleteSync(recursive: true);
+    });
+
+    Future<int> warnings(Map<String, Object?> stored, String? found) async {
+      final machines = machinesWith(stored, found: found);
+      // As long as `wsl.exe` takes to answer, which is when the entry naming no distribution was tried before.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await machines.load();
+      for (final each in machines.all) {
+        await machines.of(each).untilAsked();
+      }
+      machines.dispose();
+      final file = File('${scratch.path}/logs/${WindowLog.fileName}');
+      return file.existsSync() ? 'none was found'.allMatches(file.readAsStringSync()).length : 0;
+    }
+
+    const withAHost = <String, Object?>{
+      'form': settingsForm,
+      'machines': <Object?>[
+        <String, Object?>{
+          'name': 'orchard',
+          'host': 'me@orchard',
+          'remoteSocket': '/run/user/1000/porelo/porelod.sock',
+        },
+      ],
+    };
+
+    for (final (what, stored) in <(String, Map<String, Object?>)>[
+      ('nothing stored', const <String, Object?>{}),
+      ('a machine stored', withAHost),
+    ]) {
+      test('is never said where one is found, with $what', () async {
+        expect(await warnings(stored, 'Ubuntu'), 0);
+        expect(opened, isNot(contains('')), reason: 'the entry naming no distribution is never opened');
+      });
+
+      test('is said once where there is none, with $what', () async {
+        expect(await warnings(stored, null), 1);
+      });
     }
   });
 }

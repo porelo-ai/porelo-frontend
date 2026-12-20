@@ -518,7 +518,8 @@ class Machines extends ChangeNotifier {
     final local = Machine.local();
     _machines.add(local);
     _selected = local.name;
-    _open(local);
+    // On Windows it names no distribution yet; [load] asks for one and opens this entry only where there is none.
+    if (!desk.isWindows) _open(local);
   }
 
   final Settings _settings;
@@ -852,7 +853,11 @@ class Machines extends ChangeNotifier {
     final stored = _machines.where((each) => each.kind == 'wsl' && each.distribution.isNotEmpty);
     Machine.thisComputersDistribution = found ?? (stored.isEmpty ? null : stored.first.distribution);
     _dropTheStandIn();
-    if (_machines.any((each) => each.isAlwaysListed)) return;
+    final listed = _machines.where((each) => each.isAlwaysListed).firstOrNull;
+    if (listed != null) {
+      if (watching(listed) == null) _open(listed);
+      return;
+    }
     var local = Machine.local();
     // A machine of another kind may carry the distribution's name; names tell machines apart.
     if (_machines.any((each) => each.name == local.name)) {
