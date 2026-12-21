@@ -138,7 +138,7 @@ void main() {
     tester,
   ) async {
     await _onTheBoard(tester);
-    await tapPlanning(tester, planningElement('story ST291'));
+    await tapPlanningStory(tester, 'ST291');
     await tapPlanning(tester, planningElement('issue B541'));
     await expectPlanningCrumbs(tester, 'Board,ST291,B541');
 
@@ -152,7 +152,7 @@ void main() {
   // Harm: the back key on a story found from another story returns to that other story instead of the board.
   testWidgets('the back key on a story found from another story leads to the board', (tester) async {
     await _onTheBoard(tester);
-    await tapPlanning(tester, planningElement('story ST294'));
+    await tapPlanningStory(tester, 'ST294');
     await expectPlanningCrumbs(tester, 'Board,ST294');
 
     await _find(tester, 'Open story ST291');

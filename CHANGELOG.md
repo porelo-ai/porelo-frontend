@@ -181,6 +181,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Each story card on the *Planning* board shows again the bar of its issues' states, a badge for each open state and what is left to build by size and time.
 - On Windows the window no longer starts a stopped WSL distribution by itself. It ran Porelo's command line there, such as to read your identity, without asking first whether the distribution runs; every such command now says that it is stopped, and starts nothing. A distribution stopped in the very moment the window asks it something can still start again: stop it once more then, or close the window first.
 - On Windows, *Start the planner service* starts it in the WSL distribution, where it failed with "Could not enable linger".
 - A repository whose branches the machine cannot read says why in words in the start's *Repositories* step. It showed the name of the machine's error and its fields.

@@ -172,6 +172,28 @@ Future<void> tapPlanning(WidgetTester tester, Finder finder) async {
   await World.settle(tester);
 }
 
+/// Opens a story from its card, pressed on a plain text of the card the board shows: the middle of a card can be its
+/// issues or the button that lists them, and its top edge lies under the boxes pinned at the top of its column. The
+/// board is scrolled only where none of them is in view, so a check of its position sees it as the person left it.
+Future<void> tapPlanningStory(WidgetTester tester, String id) async {
+  final card = planningElement('story $id');
+  final plain = <Finder>[
+    find.descendant(of: card, matching: find.text(id)),
+    planningElement('card-open $id'),
+    planningElement('card-left $id'),
+  ];
+  for (final each in plain) {
+    if (each.hitTestable().evaluate().length == 1) {
+      await tester.tap(each.hitTestable());
+      await World.settle(tester);
+      return;
+    }
+  }
+  await revealPlanning(tester, card);
+  expect(card, findsOneWidget);
+  await tapPlanning(tester, plain.first.first);
+}
+
 /// Checks visible detail text: plain, selectable, or rendered from Markdown.
 void expectPlanningDetail(String words, {bool present = true}) {
   final detail = planningElement('detail');
@@ -329,21 +351,23 @@ Future<void> scrollPlanningBoard(WidgetTester tester) async {
   await revealPlanning(tester, story);
   await tester.ensureVisible(story);
   await World.settle(tester);
-  // Centred next: the card shows its issues, so a card brought only to the edge leaves the view with the scroll.
-  await revealPlanning(tester, story, alignment: 0.5);
+  // Its id centred next: the card shows its issues and its open work, so a card brought only to the edge leaves the
+  // view with the scroll, and one centred whole can be taller than the view, its id above it.
+  final named = find.descendant(of: story, matching: find.text('ST291')).first;
+  await revealPlanning(tester, named, alignment: 0.5);
   await World.settle(tester);
   final phase = planningPhaseHolding(tester, story);
   // A wheel over the card scrolls the board as a person does; a drag that starts on a card would pick the card up
   // instead. Both scroll back, as the card brought into view may stand at the end of either.
   final pointer = TestPointer(1, PointerDeviceKind.mouse);
-  await tester.sendEventToBinding(pointer.hover(tester.getCenter(story)));
+  await tester.sendEventToBinding(pointer.hover(tester.getCenter(named)));
   await tester.sendEventToBinding(pointer.scroll(const Offset(0, -60)));
   await World.settle(tester);
   await tester.sendEventToBinding(pointer.scroll(const Offset(-70, 0)));
   await World.settle(tester);
   expect(_offsets(tester).first, greaterThan(0));
   expect(phase.position.pixels, greaterThan(0));
-  expect(story.hitTestable(), findsOneWidget);
+  expect(named.hitTestable(), findsOneWidget);
 }
 
 /// A section assertion cannot match a summary or another page.

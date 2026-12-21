@@ -38,6 +38,20 @@ Future<void> holdPlanningStory(WidgetTester tester, String id, String state, {bo
     source.evaluate().single,
     alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
   );
+  // A tall card kept visible at the end pushes a heading above it out of the column, which then no longer builds it:
+  // the heading is brought back to the top, the card's own top beneath it.
+  if (!boxed) {
+    await tester.pump();
+    final view = tester.getRect(planningElement('board-scroll'));
+    if (target.evaluate().isEmpty || tester.getRect(target).bottom <= view.top) {
+      await revealPlanning(tester, target);
+      await Scrollable.ensureVisible(
+        target.evaluate().single,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      );
+      await tester.pump();
+    }
+  }
   // Keeping a card visible at the end leaves one in a column left of the view there, as after a reopen into the
   // first phase, so the board is scrolled sideways to its column.
   final board = tester.state<ScrollableState>(
