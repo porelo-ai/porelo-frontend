@@ -1,6 +1,7 @@
 import 'dart:io';
 
-import 'package:porelo_frontend/client.dart' show CommitSignatureRefused, FeatureNotSupported, VarlinkException;
+import 'package:porelo_frontend/client.dart'
+    show CommitSignatureRefused, FeatureNotSupported, VarlinkException, waitingRef;
 import 'package:porelo_host/porelo_host.dart' show HostFiles;
 
 import 'machines.dart';
@@ -207,13 +208,13 @@ class ProjectWorkspace {
   Future<void> writeFile(String name, String text) => File('$folder/$name').writeAsString(text);
 
   /// Takes pending work [name] from a machine's gate, as the bundle it handed out, into this clone
-  /// at `refs/porelo/incoming/<name>`, and answers what it changes against the default branch.
+  /// at the ref [waitingRef] names, and answers what it changes against the default branch.
   Future<String> takeBundle(List<int> bundle, String name) async {
     final here = await Directory.systemTemp.createTemp('porelo-bundle-');
     try {
       final file = File('${here.path}/pending.bundle');
       await file.writeAsBytes(bundle);
-      final ref = 'refs/porelo/incoming/$name';
+      final ref = waitingRef(name);
       await _git(<String>['fetch', file.path, '$ref:$ref']);
       return (await _git(<String>['diff', 'HEAD...$ref'])).out;
     } finally {
@@ -244,7 +245,7 @@ class ProjectWorkspace {
       '-S',
       '-m',
       message,
-      'refs/porelo/incoming/$name',
+      waitingRef(name),
     ]);
     final commit = (await _git(<String>['rev-parse', 'HEAD'])).out.trim();
     await _signedBy(key, commit, login: login, check: check);

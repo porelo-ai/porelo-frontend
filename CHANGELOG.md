@@ -23,6 +23,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Work rescued from a task is fetched, taken, merged and tried with a key from `refs/porelo/rescued/<task>`, where Porelo now keeps it apart from every task's own pushes.
 - While the only machine you have does not answer, the first step on *Work* names it, says whether it is stopped, and offers *Try again* instead of *Set up a machine*.
 - Once the row behind an open dialog of *Needs you* is resolved, the dialog's buttons can no longer be pressed, and for a machine that was away it says that the machine is reached again.
 - The page of a machine in WSL and its *Health* say that the distribution is stopped and how to start it, also while the window tries it again, instead of saying only that it does not answer. Another reason why it is not called into, such as WSL1, is shown there too.

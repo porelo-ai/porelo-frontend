@@ -293,6 +293,18 @@ Feature: Reviewing what work pushed, and what it holds back
         And no push went upstream
         And nothing was declared
 
+    # Harm: a key is tried for a ref where the rescued work does not wait, and its answer says nothing about that work.
+    Scenario: a key tried for a rescue is tried for the rescue's own ref
+        Given the waiting push is the rescue of {'migrate'}
+        When I review what is waiting at the gate
+        And I open the waiting push
+        And the forge refuses the push for its deploy key
+        And the forge takes the key {'SHA256:personalKeyOfThePerson'}
+        And I forward it onto the branch {'fix-rounding'}
+        And I try the key {'SHA256:personalKeyOfThePerson'}
+        Then the key {'SHA256:personalKeyOfThePerson'} was tried alone for {'refs/porelo/rescued/migrate:refs/heads/fix-rounding'}
+        And no push went upstream
+
     Scenario: keeping a key keeps it for that address alone, and forwards the reviewed commit again
         When I review what is waiting at the gate
         And I open the waiting push

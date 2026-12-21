@@ -54,6 +54,22 @@ void main() {
     expect(fetch.lands, 'refs/remotes/porelo/migrate');
   });
 
+  // Harm: approving, trying a key for or taking a rescue names a ref where its work does not wait.
+  test("a waiting push's ref: a rescue's own, every other under incoming", () {
+    expect(waitingRef('migrate'), 'refs/porelo/incoming/migrate');
+    expect(waitingRef('migrate-rescued'), 'refs/porelo/rescued/migrate');
+    expect(waitingRef('team/migrate-rescued'), 'refs/porelo/rescued/team/migrate');
+    expect(waitingRef('rescued'), 'refs/porelo/incoming/rescued');
+  });
+
+  // Harm: a rescue's fetch line is refused, or fetched from a ref where its work never waits.
+  test("a rescue's line fetches its own ref under the rescue's name", () {
+    final fetch = PushFetch.parse('git fetch $url refs/porelo/rescued/migrate:refs/remotes/porelo/migrate-rescued');
+    expect(fetch.name, 'migrate-rescued');
+    expect(fetch.refspec, '+refs/porelo/rescued/migrate:refs/remotes/porelo/migrate-rescued');
+    expect(fetch.lands, 'refs/remotes/porelo/migrate-rescued');
+  });
+
   // The harm: a line from the machine runs as something other than one fetch on this computer, with the person's rights.
   test('a line of another shape is refused', () {
     for (final line in <String>[
@@ -105,6 +121,11 @@ void main() {
       r'refs/porelo/incoming/$(touch):refs/remotes/porelo/m',
       'refs/porelo/incoming/../x:refs/remotes/porelo/x',
       'refs/porelo/incoming/migrate',
+      'refs/porelo/incoming/migrate-rescued:refs/remotes/porelo/migrate-rescued',
+      'refs/porelo/rescued/migrate:refs/remotes/porelo/migrate',
+      'refs/porelo/rescued/../x:refs/remotes/porelo/../x-rescued',
+      'refs/porelo/rescued/a/:refs/remotes/porelo/a/-rescued',
+      'refs/porelo/rescued/a.lock:refs/remotes/porelo/a.lock-rescued',
     ]) {
       expect(() => PushFetch.parse('git fetch $url $spec'), throwsA(isA<FetchRefused>()), reason: spec);
     }

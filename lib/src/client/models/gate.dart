@@ -180,9 +180,17 @@ class PullRequestsSeen {
   );
 }
 
+/// The ref a waiting push named [name] stands at: a rescue, named `<task>-rescued`, at `refs/porelo/rescued/<task>`,
+/// every other at `refs/porelo/incoming/<name>`. No task's own name ends in `-rescued`: Porelo refuses one.
+String waitingRef(String name) => name.endsWith(_rescued) && name.length > _rescued.length
+    ? 'refs/porelo/rescued/${name.substring(0, name.length - _rescued.length)}'
+    : 'refs/porelo/incoming/$name';
+
+const _rescued = '-rescued';
+
 /// A push waiting at the gate for a decision.
 class PendingPush {
-  /// The task name under `refs/porelo/incoming/`, which gate decisions take.
+  /// The name gate decisions take; [waitingRef] gives the ref it stands at.
   final String name;
 
   /// Commit at the tip.

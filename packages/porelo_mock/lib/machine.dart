@@ -703,9 +703,10 @@ method Start(
 
   /// What is waiting at the gate, by ref name. Approving or dropping one takes it out.
   ///
-  /// **The name is the ref *under* `refs/porelo/incoming/`, never the whole ref** — the contract
-  /// says so and `Review`, `Approve` and `Reject` take the short form. This served whole refs
-  /// once, which is a fixture describing something the daemon cannot produce.
+  /// **The name is the ref's short form, never the whole ref** — the contract says so and `Review`, `Approve` and
+  /// `Reject` take it: `<name>` under `refs/porelo/incoming/`, and a rescue's `<task>-rescued` for
+  /// `refs/porelo/rescued/<task>`. This served whole refs once, which is a fixture describing something the daemon
+  /// cannot produce.
   ///
   /// `migrate` belongs to a task on this machine and `drop-dead-code` does not, deliberately:
   /// several containers over time share one ref, so a ref whose container is gone is an ordinary

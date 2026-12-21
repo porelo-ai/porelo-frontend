@@ -420,65 +420,66 @@ void main() {
   });
 
   // What a machine that only reads the project's repository hands over: its pending work as a bundle,
-  // merged here signed with the person's key and pushed.
-  test('pending work from a gate is taken as a bundle, merged signed and pushed', () async {
-    Future<ProcessResult> git(List<String> args, String dir) =>
-        Process.run('git', args, workingDirectory: dir, environment: _alone(here.path));
-    // What a machine's task made: one commit on top of main, handed over as a bundle.
-    await git(<String>['checkout', '-q', '-b', 'task'], '${here.path}/seed');
-    await File('${here.path}/seed/project.yml').writeAsString('project:\n  name: "api"\n');
-    await git(<String>['add', 'project.yml'], '${here.path}/seed');
-    await git(<String>[
-      '-c',
-      'user.name=task',
-      '-c',
-      'user.email=task@example.invalid',
-      'commit',
-      '-q',
-      '-m',
-      'Add the project file',
-    ], '${here.path}/seed');
-    await git(<String>['bundle', 'create', '${here.path}/pending.bundle', 'main..task'], '${here.path}/seed');
-    // The bundle names the task branch; the gate's names the pending ref, as the machine makes it.
-    await git(<String>['update-ref', 'refs/porelo/incoming/work', 'task'], '${here.path}/seed');
-    await git(<String>[
-      'bundle',
-      'create',
-      '${here.path}/pending.bundle',
-      'main..refs/porelo/incoming/work',
-    ], '${here.path}/seed');
+  // merged here signed with the person's key and pushed. A rescue waits under a ref of its own.
+  // Harm: a rescue's bundle is fetched and merged under a ref it does not carry, and its work never reaches main.
+  for (final (name, ref) in const [
+    ('work', 'refs/porelo/incoming/work'),
+    ('work-rescued', 'refs/porelo/rescued/work'),
+  ]) {
+    test('pending work $name from a gate is taken as a bundle from $ref, merged signed and pushed', () async {
+      Future<ProcessResult> git(List<String> args, String dir) =>
+          Process.run('git', args, workingDirectory: dir, environment: _alone(here.path));
+      // What a machine's task made: one commit on top of main, handed over as a bundle.
+      await git(<String>['checkout', '-q', '-b', 'task'], '${here.path}/seed');
+      await File('${here.path}/seed/project.yml').writeAsString('project:\n  name: "api"\n');
+      await git(<String>['add', 'project.yml'], '${here.path}/seed');
+      await git(<String>[
+        '-c',
+        'user.name=task',
+        '-c',
+        'user.email=task@example.invalid',
+        'commit',
+        '-q',
+        '-m',
+        'Add the project file',
+      ], '${here.path}/seed');
+      await git(<String>['bundle', 'create', '${here.path}/pending.bundle', 'main..task'], '${here.path}/seed');
+      // The bundle names the task branch; the gate's names the pending ref, as the machine makes it.
+      await git(<String>['update-ref', ref, 'task'], '${here.path}/seed');
+      await git(<String>['bundle', 'create', '${here.path}/pending.bundle', 'main..$ref'], '${here.path}/seed');
 
-    final work = workspace();
-    await work.open();
-    final diff = await work.takeBundle(await File('${here.path}/pending.bundle').readAsBytes(), 'work');
-    expect(diff, contains('+  name: "api"'));
+      final work = workspace();
+      await work.open();
+      final diff = await work.takeBundle(await File('${here.path}/pending.bundle').readAsBytes(), name);
+      expect(diff, contains('+  name: "api"'));
 
-    final key = (await work.signingKeys()).single;
-    vouchesFor = key.fingerprint;
-    final merged = await work.mergeAndPush(
-      'work',
-      'Take the planning task’s project file',
-      key,
-      login: 'alice',
-      check: check,
-    );
+      final key = (await work.signingKeys()).single;
+      vouchesFor = key.fingerprint;
+      final merged = await work.mergeAndPush(
+        name,
+        'Take the planning task’s project file',
+        key,
+        login: 'alice',
+        check: check,
+      );
 
-    await File('${here.path}/allowed').writeAsString('person@test ${key.publicKey}\n');
-    final verified = await Process.run(
-      'git',
-      <String>['-c', 'gpg.ssh.allowedSignersFile=${here.path}/allowed', 'verify-commit', merged],
-      workingDirectory: '${here.path}/forge.git',
-      environment: _alone(here.path),
-    );
-    expect(verified.exitCode, 0, reason: '${verified.stderr}');
-    final onMain = await Process.run(
-      'git',
-      <String>['show', 'main:project.yml'],
-      workingDirectory: '${here.path}/forge.git',
-      environment: _alone(here.path),
-    );
-    expect('${onMain.stdout}', contains('name: "api"'));
-  });
+      await File('${here.path}/allowed').writeAsString('person@test ${key.publicKey}\n');
+      final verified = await Process.run(
+        'git',
+        <String>['-c', 'gpg.ssh.allowedSignersFile=${here.path}/allowed', 'verify-commit', merged],
+        workingDirectory: '${here.path}/forge.git',
+        environment: _alone(here.path),
+      );
+      expect(verified.exitCode, 0, reason: '${verified.stderr}');
+      final onMain = await Process.run(
+        'git',
+        <String>['show', 'main:project.yml'],
+        workingDirectory: '${here.path}/forge.git',
+        environment: _alone(here.path),
+      );
+      expect('${onMain.stdout}', contains('name: "api"'));
+    });
+  }
 }
 
 /// The environment git and ssh run in here: the test's own home, and none of the host's git

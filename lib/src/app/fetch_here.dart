@@ -44,13 +44,13 @@ class PushFetch {
   /// An `ssh://` address of plain characters.
   final String url;
 
-  /// The push's name under `refs/porelo/incoming/`.
+  /// The push's name, which [waitingRef] gives the ref of.
   final String name;
 
   /// What is fetched, built here and never taken from the line: the push's ref, forced, since a push sent again under
   /// its name is no fast-forward of the one fetched before, into `refs/remotes/porelo/` alone, so no other remote's
   /// ref is ever moved.
-  String get refspec => '+refs/porelo/incoming/$name:$lands';
+  String get refspec => '+${waitingRef(name)}:$lands';
 
   /// The ref the push lands under in the clone.
   String get lands => 'refs/remotes/porelo/$name';
@@ -60,10 +60,12 @@ class PushFetch {
     r'^ssh://([A-Za-z0-9_][A-Za-z0-9._-]*@)?([A-Za-z0-9_][A-Za-z0-9._-]*|\[[0-9A-Fa-f:.]+\])(:[0-9]{1,5})?'
     r'/[A-Za-z0-9._~/-]+$',
   );
-  static final _refspec = RegExp(r'^refs/porelo/incoming/([A-Za-z0-9_][A-Za-z0-9._/-]*):refs/remotes/porelo/(.+)$');
+  static final _refspec = RegExp(
+    r'^(refs/porelo/(incoming|rescued)/([A-Za-z0-9_][A-Za-z0-9._/-]*)):refs/remotes/porelo/(.+)$',
+  );
 
-  /// [line] taken apart, which must be exactly `git fetch <url> refs/porelo/incoming/<name>:refs/remotes/porelo/<name>`;
-  /// anything else is refused.
+  /// [line] taken apart, which must be exactly `git fetch <url> <ref>:refs/remotes/porelo/<name>`, where `<ref>` is
+  /// the one [waitingRef] gives for `<name>`; anything else is refused.
   factory PushFetch.parse(String line) {
     final words = line.split(' ');
     if (words.length != 4 || words[0] != 'git' || words[1] != 'fetch') {
@@ -78,17 +80,18 @@ class PushFetch {
       throw FetchRefused('The address "$url" is not a plain ssh:// address, so the fetch is not run here.');
     }
     final named = _refspec.firstMatch(refspec);
-    final name = named?.group(1);
+    final name = named?.group(4);
+    // Both what is fetched and where it lands are held to a ref name git takes: a rescue's task too, not only its name.
+    bool plain(String part) =>
+        !part.contains('..') && !part.contains('//') && !part.endsWith('/') && !part.endsWith('.lock');
     if (named == null ||
         name == null ||
-        named.group(2) != name ||
-        name.contains('..') ||
-        name.contains('//') ||
-        name.endsWith('/') ||
-        name.endsWith('.lock')) {
+        named.group(1) != waitingRef(name) ||
+        !plain(name) ||
+        !plain(named.group(3)!)) {
       throw FetchRefused(
-        'The refspec "$refspec" is not one of a waiting push, refs/porelo/incoming/<name> into '
-        'refs/remotes/porelo/<name>, so the fetch is not run here.',
+        'The refspec "$refspec" is not one of a waiting push, refs/porelo/incoming/<name> or a rescue\'s '
+        'refs/porelo/rescued/<task> into refs/remotes/porelo/<name>, so the fetch is not run here.',
       );
     }
     return PushFetch._(url, name);

@@ -71,6 +71,7 @@ import './step/the_forge_takes_the_key.dart';
 import './step/i_try_the_key.dart';
 import './step/the_key_was_tried_alone_for.dart';
 import './step/nothing_was_declared.dart';
+import './step/the_waiting_push_is_the_rescue_of.dart';
 import './step/i_keep_the_key.dart';
 import './step/the_key_was_kept_for_from.dart';
 import './step/the_account_also_has_a_key_file_locked_by_a_passphrase.dart';
@@ -486,6 +487,22 @@ void main() {
       );
       await noPushWentUpstream(tester);
       await nothingWasDeclared(tester);
+    });
+    testWidgets('''a key tried for a rescue is tried for the rescue's own ref''', (tester) async {
+      await bddSetUp(tester);
+      await theWaitingPushIsTheRescueOf(tester, 'migrate');
+      await iReviewWhatIsWaitingAtTheGate(tester);
+      await iOpenTheWaitingPush(tester);
+      await theForgeRefusesThePushForItsDeployKey(tester);
+      await theForgeTakesTheKey(tester, 'SHA256:personalKeyOfThePerson');
+      await iForwardItOntoTheBranch(tester, 'fix-rounding');
+      await iTryTheKey(tester, 'SHA256:personalKeyOfThePerson');
+      await theKeyWasTriedAloneFor(
+        tester,
+        'SHA256:personalKeyOfThePerson',
+        'refs/porelo/rescued/migrate:refs/heads/fix-rounding',
+      );
+      await noPushWentUpstream(tester);
     });
     testWidgets('''keeping a key keeps it for that address alone, and forwards the reviewed commit again''', (
       tester,

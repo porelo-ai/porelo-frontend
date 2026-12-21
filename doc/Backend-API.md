@@ -557,11 +557,14 @@ Worth knowing before designing around them:
 
 - `PendingPush.fetch` is shown with the host this computer reaches the machine by, copied, and run here only when the
   person asks, into a clone they choose: only a line of exactly `git fetch <ssh address>
-  refs/porelo/incoming/<name>:refs/remotes/porelo/<name>` is run, as git with that address and a forced refspec of the
-  same name built here, after `git rev-parse` and `git remote -v` in the folder showed a clone of the push's repository.
+  <ref>:refs/remotes/porelo/<name>` is run, as git with that address and a forced refspec of the same name built here,
+  after `git rev-parse` and `git remote -v` in the folder showed a clone of the push's repository.
   git runs with the environment variables that would override its folder, its ssh or its config cleared, and through
   ssh with the options the window reaches the machine with: a card's own, or none; a machine reached otherwise is
   refused.
+- A waiting push's ref follows from its name: a rescue, named `<task>-rescued`, waits at `refs/porelo/rescued/<task>`,
+  every other push at `refs/porelo/incoming/<name>`; Porelo refuses a task name ending in `-rescued`. The fetch line,
+  a bundle taken and merged here, and the refspec of a key tried for a refused forward all name that ref.
 - `PendingPush.sourceLevel` and `PendingPush.riskClass` (`?string`, not served yet; see `Contract-Gaps.md`) are shown
   above the fetch; missing or a value not known here is `unknown`, and for `E0`, `C2`, `C3` or `unknown` a warning is
   shown beside the copy and asked again before the fetch here.

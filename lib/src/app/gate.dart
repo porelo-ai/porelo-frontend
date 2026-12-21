@@ -944,7 +944,7 @@ class Gate extends ChangeNotifier {
       final answer = await backend.credentialTryPush(
         file,
         repository: _where(push),
-        refspec: 'refs/porelo/incoming/${push.name}:refs/heads/${refusal.branch}',
+        refspec: '${waitingRef(push.name)}:refs/heads/${refusal.branch}',
         source: _source(key),
         id: id,
       );
