@@ -197,7 +197,7 @@ class FleetModel extends ChangeNotifier {
       return (outcome: newer ? GoOn.newerHold : GoOn.lifted, words: '');
     } on VarlinkDisconnected catch (ex) {
       _lostContact(ex);
-      return (outcome: GoOn.refused, words: 'Lost contact with ${backend.label}: ${ex.message}');
+      return (outcome: GoOn.refused, words: status);
     } on FeatureNotSupported {
       return (outcome: GoOn.refused, words: '${backend.label} has no Go on; it needs a newer Porelo.');
     }
@@ -444,7 +444,9 @@ class FleetModel extends ChangeNotifier {
     try {
       final held = onItsOwn ? mayPrepareOnItsOwn?.call() : null;
       final transportRefusal = held ?? await prepareConnection?.call();
-      if (transportRefusal != null) throw VarlinkDisconnected(transportRefusal);
+      if (transportRefusal != null) {
+        throw VarlinkDisconnected(transportRefusal, reason: DisconnectionReason.setupRefused);
+      }
       final info = await backend.open();
       _info = info;
       _retry?.cancel();
@@ -474,13 +476,11 @@ class FleetModel extends ChangeNotifier {
       _away = true;
       _opening = false;
       _holds = null;
-      _say(
-        hostReachability == HostReachability.reached || hostReachability == HostReachability.waitingForKey
-            ? '$hostState: ${backend.label}. Daemon unavailable: ${ex.message}'
-            : 'Cannot reach ${backend.label}: ${ex.message}',
-        LogLevel.warn,
-        onItsOwn,
-      );
+      final why = ex.reasonWords;
+      final about = hostReachability == HostReachability.reached || hostReachability == HostReachability.waitingForKey
+          ? '$hostState: ${backend.label}. Daemon unavailable'
+          : '${backend.label} cannot be reached';
+      _say('$about: $why${why.endsWith('.') ? '' : '.'}', LogLevel.warn, onItsOwn, ex.message);
       _tryAgainLater();
     } on StateError catch (ex) {
       _reachability = Reachability.incompatible;
@@ -874,7 +874,8 @@ class FleetModel extends ChangeNotifier {
     _holds = null;
     _live = false;
     pullRequests.lostContact();
-    _say('Lost contact with ${backend.label}: ${ex.message}', LogLevel.warn);
+    final why = ex.reasonWords;
+    _say('${backend.label} stopped answering: $why${why.endsWith('.') ? '' : '.'}', LogLevel.warn, false, ex.message);
     _tryAgainLater();
   }
 
@@ -928,16 +929,18 @@ class FleetModel extends ChangeNotifier {
     };
   }
 
-  /// Puts [status] on the status line and, at [level] where one is given, into the window's log.
+  /// Puts [status] on the status line and, at [level] where one is given, into the window's log. Adds [diagnostic]
+  /// only when it is not already in [status].
   ///
   /// A line of a try nobody asked for ([onItsOwn]) is not logged in the same words as the last one: a machine that
   /// stays unreachable is tried every few seconds, and its log would hold nothing else. What a person asked for is
   /// logged every time.
-  void _say(String status, [LogLevel? level, bool onItsOwn = false]) {
+  void _say(String status, [LogLevel? level, bool onItsOwn = false, String? diagnostic]) {
     _status = status;
     if (level != null && !(onItsOwn && status == _lastLogged)) {
       if (level != LogLevel.debug) _lastLogged = status;
-      windowLog.write(level, status, machine: machine);
+      final words = diagnostic == null || status.contains(diagnostic) ? status : '$status $diagnostic';
+      windowLog.write(level, words, machine: machine);
     }
     _notify();
   }

@@ -217,6 +217,6 @@ void main() {
     await World.fleet.refresh();
     await World.settle(tester);
     World.backend.listingProjectsFails = null;
-    expect(World.fleet.status, contains('Lost contact'));
+    expect(World.fleet.status, 'mock stopped answering: the connection closed.');
   });
 }

@@ -36,6 +36,65 @@ void main() {
     await pumpEventQueue();
   }
 
+  // Harm: the window suggests a checkout name Porelo refuses, also after a name is taken.
+  test('four long repository names fit with one and two digit checkout numbers', () {
+    final sources = [
+      for (final letter in ['a', 'b', 'c', 'd']) ChosenSource(letter * 40),
+    ];
+    final joined = '${'a' * 40}-${'b' * 40}-plus-2';
+    final taken = <String>{};
+    for (var number = 1; number <= 12; number++) {
+      final suffix = number == 1 ? '' : '-$number';
+      final name = suggestedCheckoutName(sources, taken);
+      expect(name, '${joined.substring(0, 63 - suffix.length)}$suffix');
+      expect(name.length, lessThanOrEqualTo(63));
+      expect(name.endsWith('-'), isFalse);
+      expect(taken.add(name), isTrue);
+    }
+  });
+
+  test('a checkout cut at a hyphen drops it before the end or the number', () {
+    final sources = [ChosenSource('a' * 62), const ChosenSource('b')];
+    expect(suggestedCheckoutName(sources), 'a' * 62);
+    final numbered = [ChosenSource('a' * 60), const ChosenSource('bbbb')];
+    final first = suggestedCheckoutName(numbered);
+    expect(suggestedCheckoutName(numbered, {first}), '${'a' * 60}-2');
+  });
+
+  test('a long suggested checkout is numbered on after the machine reports names taken', () async {
+    final sources = [
+      for (final letter in ['a', 'b', 'c', 'd']) ChosenSource(letter * 40),
+    ];
+    final joined = '${'a' * 40}-${'b' * 40}-plus-2';
+    machine.checkoutsTaken[''] = {
+      joined.substring(0, 63),
+      for (var number = 2; number <= 9; number++) '${joined.substring(0, 61)}-$number',
+    };
+    await choose(StartWay.theProjects, sources);
+    expect(starting.checkoutName, '${joined.substring(0, 60)}-10');
+    expect(starting.checkoutNameProblem, isNull);
+    expect(
+      machine.askedAboutSources.where((each) => each != null).map((each) => each!.checkout.name),
+      contains(starting.checkoutName),
+    );
+  });
+
+  // Harm: an overlong typed name reaches the machine instead of being refused in the form.
+  test('a typed checkout accepts 63 characters and refuses 64 before asking the machine', () async {
+    await choose(StartWay.myForges, const [_utils, _shop]);
+    starting.callTheCheckout('a' * 63);
+    await pumpEventQueue();
+    expect(starting.checkoutNameProblem, isNull);
+    final asked = machine.askedAboutSources.length;
+    starting.callTheCheckout('a' * 64);
+    await pumpEventQueue();
+    expect(starting.checkoutNameProblem, 'The name of a checkout holds at most 63 characters; this one has 64.');
+    expect(starting.ready, isFalse);
+    expect(starting.press(), isNull);
+    expect(machine.askedAboutSources.length, asked);
+    expect(machine.starts, isEmpty);
+  });
+
   test('repositories of the person\'s forges start in Default, with their branches and the new checkout', () async {
     await choose(StartWay.myForges, const [_utils, _shop]);
     starting.makeItIn('/home/me/work');

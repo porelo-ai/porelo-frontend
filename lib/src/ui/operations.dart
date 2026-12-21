@@ -519,16 +519,25 @@ class _RunState extends StatelessWidget {
       'AT_REST' => 'At rest',
       'DONE' => 'Done',
       'ENDED' => 'Ended',
+      'DEAD' => 'Stopped',
       'WAITING' => 'Waiting for clearance${task!.waitingFor.isEmpty ? '' : ': ${task.waitingFor}'}',
       '' || null => 'The agent state has not been reported',
       final other => other,
+    };
+    final summary = switch ((task?.running, task?.activity.name)) {
+      (null, _) => 'Its machine has not reported the task yet.',
+      (false, _) || (_, 'DEAD') => 'The run is finished: its task is stopped.',
+      (_, 'DONE') => 'The run is finished: its agent said its work is done.',
+      (_, 'ENDED') => 'The run is finished: its agent ended.',
+      (_, 'WAITING' || 'IDLE' || 'AT_REST') => 'The task runs',
+      _ => 'The task runs; the agent works now',
     };
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: Space.normal),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('The task runs; the agent works now'),
+          Text(summary),
           Text('${run.named} · ${run.project} · ${run.machine.name}'),
           if (!connected) const Text('Lost contact with the machine; showing its last report.'),
           Text(state),

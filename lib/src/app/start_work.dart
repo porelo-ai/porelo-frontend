@@ -11,6 +11,9 @@ import 'start_refusals.dart' show SignInNeeded, checkoutRefusedWords, startRefus
 import 'task_names.dart';
 import '../wire/limit_factors.dart';
 
+/// The most characters Porelo accepts in a checkout name, including any number added to it.
+const int longestCheckoutName = 63;
+
 /// Where the repositories of a start come from.
 enum StartWay {
   /// One repository of the project, in the machine's copy of it.
@@ -45,7 +48,7 @@ String suggestedCheckoutName(List<ChosenSource> sources, [Set<String> taken = co
       if (shared == null) each else if (each.length > shared.length) each.substring(shared.length + 1),
     if (all.length >= 4) ...<String>['plus', '${all.length - 2}'],
   ];
-  return named.isEmpty ? '' : suggestedTaskName(named.join('-'), taken);
+  return named.isEmpty ? '' : suggestedTaskName(named.join('-'), taken, maxLength: longestCheckoutName);
 }
 
 /// Starting work: which project, which agent, which way of being involved, and what to ask for.
@@ -438,6 +441,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// Why the new checkout cannot have the name on screen, or null when it can.
   String? get checkoutNameProblem => checkoutName.isEmpty
       ? 'Give the new checkout a name.'
+      : checkoutName.length > longestCheckoutName
+      ? 'The name of a checkout holds at most $longestCheckoutName characters; this one has ${checkoutName.length}.'
       : RegExp(r'^[a-z0-9]([a-z0-9-]*[a-z0-9])?$').hasMatch(checkoutName)
       ? null
       : 'The name of a checkout holds only lowercase letters, digits and "-", and starts and ends with a letter or '

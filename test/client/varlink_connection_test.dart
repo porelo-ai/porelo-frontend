@@ -29,6 +29,18 @@ void main() {
     scratch.deleteSync(recursive: true);
   });
 
+  test('a socket with no service carries a socket unavailable reason and keeps its path in the diagnostic', () async {
+    final absent = '${scratch.path}/absent.sock';
+    await expectLater(
+      VarlinkConnection.open(absent),
+      throwsA(
+        isA<VarlinkDisconnected>()
+            .having((error) => error.reason, 'reason', DisconnectionReason.socketUnavailable)
+            .having((error) => error.message, 'diagnostic', contains(absent)),
+      ),
+    );
+  });
+
   /// A peer that answers with something no reader can use.
   ///
   /// Every one of these used to throw inside the socket callback, where a throw does not reach

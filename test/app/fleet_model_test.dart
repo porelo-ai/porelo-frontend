@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,7 @@ import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/fleet_model.dart';
 import 'package:porelo_frontend/src/app/start_refusals.dart';
+import 'package:porelo_frontend/src/app/window_log.dart';
 import 'package:porelo_frontend/src/wire/limit_factors.dart';
 
 /// A backend that is reachable and useless: the socket opens and nothing is ever answered.
@@ -1127,7 +1129,194 @@ class _StopReply extends _Wedged {
   Future<Stopped> stopTask(String task) async => Stopped.from(reply);
 }
 
+class _CannotReach extends _Machine {
+  _CannotReach(this.failure);
+
+  final VarlinkDisconnected failure;
+
+  @override
+  String get label => 'orchard';
+
+  @override
+  Future<ServiceInfo> open() async => throw failure;
+}
+
+class _LiftLosesContact extends _Machine implements ReadsHolds {
+  _LiftLosesContact(this.failure);
+
+  final VarlinkDisconnected failure;
+
+  @override
+  String get label => 'orchard';
+
+  @override
+  Stream<HostHolds> get holdsSeen => const Stream<HostHolds>.empty();
+
+  @override
+  Future<List<String>> liftStartsHold(String kind, String id) async => throw failure;
+}
+
 void main() {
+  // Harm: Go on returns raw transport details after the status line already gave a plain reason.
+  test('Go on losing contact returns the plain refusal and keeps the diagnostic only in the log', () async {
+    final scratch = Directory.systemTemp.createTempSync('fleet-go-on-');
+    final before = windowLog;
+    windowLog = WindowLog(scratch.path);
+    addTearDown(() {
+      windowLog = before;
+      scratch.deleteSync(recursive: true);
+    });
+    const failure = VarlinkDisconnected(
+      'SocketException: cannot reach /run/user/1000/porelod.sock: Connection refused',
+      reason: DisconnectionReason.socketUnavailable,
+    );
+    final fleet = FleetModel(_LiftLosesContact(failure), machine: 'orchard', retryAfter: Duration.zero);
+    addTearDown(fleet.dispose);
+    await fleet.connect();
+
+    final result = await fleet.goOn(const StartsHold(kind: 'restart', id: 'held-work', since: ''));
+
+    expect(result.outcome, GoOn.refused);
+    expect(result.words, 'orchard stopped answering: no service answers at its socket.');
+    expect(result.words, fleet.status);
+    expect(fleet.reachability, Reachability.unreachable);
+    for (final raw in ['/run/user', 'SocketException', 'Connection refused']) {
+      expect(result.words, isNot(contains(raw)));
+      expect(fleet.status, isNot(contains(raw)));
+    }
+    final log = File('${scratch.path}/${WindowLog.fileName}').readAsStringSync();
+    expect(log, contains(result.words));
+    expect(log, contains(failure.message));
+  });
+
+  // Harm: a daemon failure makes a reached host or a host waiting for a key read as an unreachable computer.
+  for (final (state, words) in [
+    (HostReachability.reached, 'Reached'),
+    (HostReachability.waitingForKey, 'Waiting for your key'),
+  ]) {
+    test('a daemon connection failure keeps the host state $words and uses a plain reason', () async {
+      final fleet = FleetModel(
+        _CannotReach(
+          const VarlinkDisconnected(
+            'cannot reach /run/user/1000/porelod.sock: Connection refused',
+            reason: DisconnectionReason.socketUnavailable,
+          ),
+        ),
+        hostConnection: () => state,
+        retryAfter: Duration.zero,
+      );
+      addTearDown(fleet.dispose);
+      await fleet.connect();
+
+      expect(fleet.status, '$words: orchard. Daemon unavailable: no service answers at its socket.');
+      expect(fleet.status, isNot(contains('/run/user')));
+      expect(fleet.status, isNot(contains('Connection refused')));
+    });
+  }
+
+  // Harm: a raw transport failure hides which computer is unreachable and why; losing the raw detail prevents
+  // diagnosis.
+  for (final (failure, words) in [
+    (
+      const VarlinkDisconnected(
+        'cannot reach /run/user/1000/porelod.sock: Connection refused',
+        reason: DisconnectionReason.socketUnavailable,
+      ),
+      'no service answers at its socket',
+    ),
+    (
+      const VarlinkDisconnected('GetInfo was not answered within 30 seconds', reason: DisconnectionReason.timedOut),
+      'the call was not answered in time',
+    ),
+    (
+      const VarlinkDisconnected(
+        '`ssh` could not be started: ProcessException: No such file or directory',
+        reason: DisconnectionReason.relayNotStarted,
+      ),
+      'the relay program could not be started',
+    ),
+    (const VarlinkDisconnected('SocketException: Connection reset by peer'), 'the connection closed'),
+    (const RelayDisconnected('ssh: Connection refused at /run/user/1000/porelod.sock', 255), 'the connection closed'),
+  ]) {
+    for (final lost in [false, true]) {
+      test('${lost ? 'a lost contact' : 'an unreachable machine'} says $words and logs the detail', () async {
+        final scratch = Directory.systemTemp.createTempSync('fleet-disconnection-');
+        final before = windowLog;
+        windowLog = WindowLog(scratch.path);
+        addTearDown(() {
+          windowLog = before;
+          scratch.deleteSync(recursive: true);
+        });
+        final fleet = FleetModel(
+          lost ? _WatchFails(failure) : _CannotReach(failure),
+          machine: 'stored-machine-key',
+          retryAfter: Duration.zero,
+        );
+        addTearDown(fleet.dispose);
+        await fleet.connect();
+        await pumpEventQueue();
+
+        final label = lost ? 'the mock' : 'orchard';
+        final expected = '$label ${lost ? 'stopped answering' : 'cannot be reached'}: $words.';
+        expect(fleet.status, expected);
+        expect(fleet.reachability, Reachability.unreachable);
+        for (final raw in ['/run/user', 'Exception', 'Connection refused', 'GetInfo', 'No such file']) {
+          expect(fleet.status, isNot(contains(raw)));
+        }
+        final log = File('${scratch.path}/${WindowLog.fileName}').readAsStringSync();
+        expect(log, contains(expected));
+        expect(log, contains(failure.message));
+        if (lost) expect(fleet.tasks, isNotEmpty, reason: 'a lost connection keeps its last report');
+      });
+    }
+  }
+
+  for (final words in ['This machine is stopped.', 'This transport is unavailable']) {
+    for (final lost in [false, true]) {
+      test('${lost ? 'a lost contact' : 'a connection refusal'} keeps and logs the setup words once: $words', () async {
+        final scratch = Directory.systemTemp.createTempSync('fleet-setup-refusal-');
+        final before = windowLog;
+        windowLog = WindowLog(scratch.path);
+        addTearDown(() {
+          windowLog = before;
+          scratch.deleteSync(recursive: true);
+        });
+        final failure = VarlinkDisconnected(words, reason: DisconnectionReason.setupRefused);
+        final fleet = FleetModel(lost ? _WatchFails(failure) : _CannotReach(failure), retryAfter: Duration.zero);
+        addTearDown(fleet.dispose);
+        await fleet.connect();
+        await pumpEventQueue();
+
+        final about = lost ? 'the mock stopped answering' : 'orchard cannot be reached';
+        expect(fleet.status, '$about: ${words.endsWith('.') ? words : '$words.'}');
+        final log = File('${scratch.path}/${WindowLog.fileName}').readAsStringSync();
+        expect(log, contains(fleet.status));
+        expect(RegExp(RegExp.escape(words)).allMatches(log), hasLength(1));
+      });
+    }
+  }
+
+  test('a transport refusal keeps its words without opening the backend', () async {
+    final fleet = FleetModel(
+      _Machine(),
+      prepareConnection: () async => 'Unlock the key before connecting.',
+      retryAfter: Duration.zero,
+    );
+    addTearDown(fleet.dispose);
+    await fleet.connect();
+    expect(fleet.status, 'the mock cannot be reached: Unlock the key before connecting.');
+  });
+
+  test('a stopped distribution keeps the words its setup supplied', () async {
+    final fleet = FleetModel(
+      _CannotReach(const NotNow('The distribution is stopped.', stopped: true)),
+      retryAfter: Duration.zero,
+    );
+    addTearDown(fleet.dispose);
+    await fleet.connect();
+    expect(fleet.status, 'orchard cannot be reached: The distribution is stopped.');
+  });
+
   // Harm: hiding a surviving helper in the frame leaves it running without an actionable name.
   test('the frame reports the helper that outlived a stop by name', () async {
     final fleet = FleetModel(
@@ -1287,8 +1476,7 @@ void main() {
     await fleet.connect();
 
     expect(fleet.reachability, Reachability.unreachable);
-    // The model's own sentence around the reason, which is the only part the fake supplies.
-    expect(fleet.status, 'Cannot reach the mock: the fake said nothing');
+    expect(fleet.status, 'the mock cannot be reached: the connection closed.');
     fleet.dispose();
   });
 

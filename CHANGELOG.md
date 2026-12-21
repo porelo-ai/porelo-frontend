@@ -185,6 +185,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Run pages reflect the run state, and connection failures use plain words with diagnostics kept in the window log. Suggested checkout names fit Porelo's 63-character limit, and longer typed names are refused.
 - Each story card on the *Planning* board shows again the bar of its issues' states, a badge for each open state and what is left to build by size and time.
 - On Windows the window no longer starts a stopped WSL distribution by itself. It ran Porelo's command line there, such as to read your identity, without asking first whether the distribution runs; every such command now says that it is stopped, and starts nothing. A distribution stopped in the very moment the window asks it something can still start again: stop it once more then, or close the window first.
 - On Windows, *Start the planner service* starts it in the WSL distribution, where it failed with "Could not enable linger".

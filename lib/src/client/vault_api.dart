@@ -52,7 +52,10 @@ class VaultApi {
     final opened = await _session.backend.open(use: const RelayUse.stream(), abandoned: abandoned);
     if (left) {
       await opened.close();
-      throw VarlinkDisconnected('The sign-in start to ${_session.backend.label} was no longer wanted.');
+      throw VarlinkDisconnected(
+        'The sign-in start to ${_session.backend.label} was no longer wanted.',
+        reason: DisconnectionReason.noLongerWanted,
+      );
     }
     connection = opened;
     try {

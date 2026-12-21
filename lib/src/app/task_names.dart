@@ -49,15 +49,23 @@ String? taskNameProblem(String name, {String? project, Set<String> taken = const
 }
 
 /// A name a task can have, made from [from] (a repository's or a project's name) and numbered on
-/// where [taken] has it already.
-String suggestedTaskName(String from, Set<String> taken) {
+/// where [taken] has it already. When [maxLength] is given, the number fits within it too.
+String suggestedTaskName(String from, Set<String> taken, {int? maxLength}) {
   var base = from.toLowerCase().replaceAll(RegExp('[^a-z0-9-]+'), '-').replaceAll(RegExp('-+'), '-');
   base = base.replaceAll(RegExp(r'^-+|-+$'), '');
   if (base.isEmpty || _onlyDigits.hasMatch(base)) base = 'work${base.isEmpty ? '' : '-$base'}';
   if (reservedTaskNames.contains(base)) base = 'work';
-  var candidate = base;
+  String numbered(String suffix) {
+    var stem = base;
+    if (maxLength != null && stem.length + suffix.length > maxLength) {
+      stem = stem.substring(0, maxLength - suffix.length).replaceAll(RegExp(r'-+$'), '');
+    }
+    return '$stem$suffix';
+  }
+
+  var candidate = numbered('');
   for (var number = 2; taken.contains(candidate); number++) {
-    candidate = '$base-$number';
+    candidate = numbered('-$number');
   }
   return candidate;
 }

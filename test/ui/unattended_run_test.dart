@@ -13,20 +13,21 @@ import '../features/step/i_choose_from_the_menu_of_the_tile.dart';
 import '../features/step/i_start_work_in_this_project.dart';
 import '../features/support/world.dart';
 
-Task _task({String activity = 'WORKING', int? inbox = 0, String prompt = 'Check the change'}) => Task.from({
-  'name': 'porelo-checkout-check',
-  'task': 'check',
-  'project': 'checkout',
-  'agent': 'other-agent',
-  'mode': 'UNATTENDED',
-  'prompt': prompt,
-  'running': true,
-  // As the machine lists an ended run too while its container is up.
-  'startAction': 'RUNNING',
-  'helpers': 2,
-  'activity': activity,
-  'inboxWaiting': ?inbox,
-});
+Task _task({String activity = 'WORKING', bool running = true, int? inbox = 0, String prompt = 'Check the change'}) =>
+    Task.from({
+      'name': 'porelo-checkout-check',
+      'task': 'check',
+      'project': 'checkout',
+      'agent': 'other-agent',
+      'mode': 'UNATTENDED',
+      'prompt': prompt,
+      'running': running,
+      // As the machine lists an ended run too while its container is up.
+      'startAction': 'RUNNING',
+      'helpers': 2,
+      'activity': activity,
+      'inboxWaiting': ?inbox,
+    });
 
 Future<void> _start(WidgetTester tester) async {
   await World.startBackend([]);
@@ -45,6 +46,45 @@ Future<void> _start(WidgetTester tester) async {
 }
 
 void main() {
+  // Harm: a finished or resting agent is described as working now, or an unreported task as running.
+  for (final (activity, running, words, state) in const [
+    ('DONE', true, 'The run is finished: its agent said its work is done.', 'Done'),
+    ('ENDED', true, 'The run is finished: its agent ended.', 'Ended'),
+    ('DEAD', true, 'The run is finished: its task is stopped.', 'Stopped'),
+    ('WORKING', false, 'The run is finished: its task is stopped.', 'Working'),
+    ('WAITING', true, 'The task runs', 'Waiting for clearance'),
+    ('IDLE', true, 'The task runs', 'Resting'),
+    ('AT_REST', true, 'The task runs', 'At rest'),
+    ('WORKING', true, 'The task runs; the agent works now', 'Working'),
+    ('UNKNOWN', true, 'The task runs; the agent works now', 'UNKNOWN'),
+  ]) {
+    testWidgets('the run describes $activity with its task running $running', (tester) async {
+      await _start(tester);
+      World.backend.publish([_task(activity: activity, running: running)]);
+      await World.backend.launch.close();
+      await World.settle(tester);
+
+      expect(find.text(words), findsOneWidget);
+      expect(find.text(state), findsOneWidget);
+      if (words.startsWith('The run is finished')) {
+        expect(find.textContaining('The task runs'), findsNothing);
+      }
+      if ((activity != 'WORKING' && activity != 'UNKNOWN') || !running) {
+        expect(find.textContaining('works now'), findsNothing);
+      }
+    });
+  }
+
+  testWidgets('a run whose machine has not listed its task says so', (tester) async {
+    await _start(tester);
+    await World.backend.launch.close();
+    await World.settle(tester);
+
+    expect(find.text('Its machine has not reported the task yet.'), findsOneWidget);
+    expect(find.textContaining('The task runs'), findsNothing);
+    expect(find.textContaining('works now'), findsNothing);
+  });
+
   // Harm: leaving the start output interrupts work by canceling its start or stopping its task.
   testWidgets('leaving a completed unattended start keeps its work running', (tester) async {
     await _start(tester);

@@ -107,7 +107,10 @@ class VarlinkConnection {
       final socket = await Socket.connect(InternetAddress(socketPath, type: InternetAddressType.unix), 0);
       return VarlinkConnection.over(incoming: socket, outgoing: socket, destroy: socket.destroy);
     } on SocketException catch (ex) {
-      throw VarlinkDisconnected('cannot reach $socketPath: ${ex.message}');
+      throw VarlinkDisconnected(
+        'cannot reach $socketPath: ${ex.message}',
+        reason: DisconnectionReason.socketUnavailable,
+      );
     }
   }
 
@@ -137,7 +140,10 @@ class VarlinkConnection {
         return _parameters(reply);
       }
     } on TimeoutException {
-      throw VarlinkDisconnected('$method was not answered within ${timeout.inSeconds} seconds');
+      throw VarlinkDisconnected(
+        '$method was not answered within ${timeout.inSeconds} seconds',
+        reason: DisconnectionReason.timedOut,
+      );
     }
     throw const VarlinkDisconnected('the connection closed before the call was answered');
   }

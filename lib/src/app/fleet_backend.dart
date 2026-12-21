@@ -1915,7 +1915,9 @@ class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHol
     final client = _client;
     // As its backend says: where it cannot be reached, every call ends at once as a lost connection.
     if (client != null) return client;
-    if (backend.notReachable case final why?) throw VarlinkDisconnected(why);
+    if (backend.notReachable case final why?) {
+      throw VarlinkDisconnected(why, reason: DisconnectionReason.setupRefused);
+    }
     throw StateError('open() has not answered yet');
   }
 }

@@ -19,7 +19,7 @@ class RelayDisconnected extends VarlinkDisconnected {
 /// The relay was not started, because what it reaches is not to be called into now.
 class NotNow extends VarlinkDisconnected {
   /// Constructor taking why not, in words, and whether it is because what it reaches is [stopped].
-  const NotNow(super.message, {this.stopped = false});
+  const NotNow(super.message, {this.stopped = false}) : super(reason: DisconnectionReason.setupRefused);
 
   /// Whether it is stopped, and a person can start it.
   final bool stopped;
@@ -115,7 +115,7 @@ class Backend {
   /// exited; once [abandoned] completes, a wait still under way ends, and nothing is started.
   Future<VarlinkConnection> open({RelayUse use = const RelayUse.call(), Future<void>? abandoned}) async {
     final why = notReachable;
-    if (why != null) throw VarlinkDisconnected(why);
+    if (why != null) throw VarlinkDisconnected(why, reason: DisconnectionReason.setupRefused);
     final through = relay;
     if (through == null) return VarlinkConnection.open(socketPath);
     final notNow = await whyNotNow?.call();
@@ -125,11 +125,19 @@ class Backend {
       var gone = false;
       unawaited(abandoned?.then<void>((_) => gone = true, onError: (Object _) => gone = true));
       place = await admission.enter(use, abandoned: abandoned);
-      if (place == null) throw VarlinkDisconnected('The connection to $label was no longer wanted.');
+      if (place == null) {
+        throw VarlinkDisconnected(
+          'The connection to $label was no longer wanted.',
+          reason: DisconnectionReason.noLongerWanted,
+        );
+      }
       // Left before its place came: nothing is started for it.
       if (gone) {
         place.leave();
-        throw VarlinkDisconnected('The connection to $label was no longer wanted.');
+        throw VarlinkDisconnected(
+          'The connection to $label was no longer wanted.',
+          reason: DisconnectionReason.noLongerWanted,
+        );
       }
     } else {
       place = null;
@@ -139,7 +147,10 @@ class Backend {
       process = await startRelay(through.first, through.sublist(1));
     } on ProcessException catch (failed) {
       place?.leave();
-      throw VarlinkDisconnected('`${through.first}` could not be started: ${failed.message}');
+      throw VarlinkDisconnected(
+        '`${through.first}` could not be started: ${failed.message}',
+        reason: DisconnectionReason.relayNotStarted,
+      );
     } on Object {
       place?.leave();
       rethrow;

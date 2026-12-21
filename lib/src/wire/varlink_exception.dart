@@ -26,17 +26,51 @@ class VarlinkException implements Exception {
   String toString() => parameters.isEmpty ? name : '$name $parameters';
 }
 
+/// Why a connection failed, separate from its transport diagnostic.
+enum DisconnectionReason {
+  /// No service could be reached at the socket.
+  socketUnavailable,
+
+  /// A call passed its answer deadline.
+  timedOut,
+
+  /// The connection ended or could no longer carry replies.
+  connectionClosed,
+
+  /// The relay process could not be started.
+  relayNotStarted,
+
+  /// The caller left before the connection could be opened.
+  noLongerWanted,
+
+  /// The machine's setup or transport supplied words already meant for a person.
+  setupRefused,
+}
+
 /// The connection failed, or ended before the call was answered.
 ///
 /// Distinct from [VarlinkException] on purpose: one means the far end refused, the other means it
 /// is not there. An interface must show a lost tunnel as a disconnection and never as a machine
 /// with nothing running on it.
 class VarlinkDisconnected implements Exception {
-  /// What happened, for a person.
+  /// The full diagnostic, which may contain a socket path or a platform error.
   final String message;
 
-  /// Constructor with the reason.
-  const VarlinkDisconnected(this.message);
+  /// What happened, without interpreting the diagnostic's wording.
+  final DisconnectionReason reason;
+
+  /// Constructor retaining the diagnostic and the kind of disconnection.
+  const VarlinkDisconnected(this.message, {this.reason = DisconnectionReason.connectionClosed});
+
+  /// Plain words for a status line; setup refusals retain the words supplied for a person.
+  String get reasonWords => switch (reason) {
+    DisconnectionReason.socketUnavailable => 'no service answers at its socket',
+    DisconnectionReason.timedOut => 'the call was not answered in time',
+    DisconnectionReason.connectionClosed => 'the connection closed',
+    DisconnectionReason.relayNotStarted => 'the relay program could not be started',
+    DisconnectionReason.noLongerWanted => 'the connection is no longer wanted',
+    DisconnectionReason.setupRefused => message,
+  };
 
   @override
   String toString() => 'Disconnected: $message';
