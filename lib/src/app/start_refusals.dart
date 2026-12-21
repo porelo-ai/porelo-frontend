@@ -90,8 +90,8 @@ String startRefusalWords(Object error, {required String machine}) {
           'taken.${text('detail').isEmpty ? '' : ' ${sentence(text('detail'))}'} Name another branch.',
     VarlinkException(simpleName: 'ContainerNameTaken') when text('blocking').isNotEmpty =>
       '${_task(text('task'))} was not started: its container ${text('container')} is held by '
-          '${lineShownWithin(text('blocking'), 64)} on $machine, which Porelo does not recognize. '
-          "'porelo doctor' there says how to clear it.",
+          '${lineShownWithin(text('blocking'), 64)} on $machine. '
+          "'porelo doctor' there says more.",
     VarlinkException(simpleName: 'ContainerNameTaken') =>
       '${_task(text('task'))} was not started: its container ${text('container')} is held by '
           '${text('ownerTask').isEmpty ? 'something $machine cannot name' : 'the task ${text('ownerTask')}${text('ownerProject').isEmpty ? '' : ' of ${text('ownerProject')}'}'}. '

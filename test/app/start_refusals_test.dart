@@ -87,8 +87,8 @@ void main() {
       expect(said['NoSuchDestination'], contains('The credential extra'));
     });
 
-    // Harm: an unrecognized state path blocks a start, but the person is told neither where nor how to clear it.
-    test('an unrecognized path holding a container name names the path, machine and doctor', () {
+    // Harm: a state path blocks a start, but the person is told neither where it is nor where to learn more.
+    test('a path holding a container name names the path, machine and doctor', () {
       const blocking = '/home/a/.local/state/porelo/transport/old-record';
       final words = _words('ContainerNameTaken', {
         'container': 'porelo-demo-fix',
@@ -99,8 +99,8 @@ void main() {
 
       expect(words, startsWith('fix was not started: its container porelo-demo-fix is held by '));
       expect(words, contains('$blocking on build-host'));
-      expect(words, contains('which Porelo does not recognize'));
-      expect(words, contains("'porelo doctor' there says how to clear it"));
+      expect(words, contains("$blocking on build-host. 'porelo doctor' there says more."));
+      expect(words, isNot(contains('does not recognize')), reason: 'the path may be a leftover or unreadable as well');
       expect(words, isNot(contains('something build-host cannot name')));
     });
 
@@ -113,7 +113,7 @@ void main() {
       final shortened = words(blocking);
       expect(shortened, contains('/${'a' * 63} … cut on build-host'));
       expect(shortened, isNot(contains(blocking)));
-      expect(shortened, contains("'porelo doctor' there says how to clear it"));
+      expect(shortened, contains("'porelo doctor' there says more."));
       expect(words('/home/jörg/alt'), contains('/home/jörg/alt on build-host'));
       expect(words('/old\n${String.fromCharCode(0x202e)}-record'), contains(r'/old\n\u{202e}-record on build-host'));
     });
