@@ -20,11 +20,24 @@ class HomeserverForwards extends ChangeNotifier {
   HomeserverForwards(
     this._settings, {
     RaiseLoginForward? raise,
+    RaiseForwardFrom? raiseFrom,
+    Future<int> Function()? freePort,
     Future<bool> Function(int port)? answers,
     this.lookEvery = const Duration(seconds: 30),
     this.tunnels,
   }) : _raise = raise ?? raiseForward,
-       _answers = answers ?? answering;
+       _raiseFrom =
+           raiseFrom ??
+           ((Machine machine, int port, int here) =>
+               here == port && raise != null ? raise(machine, port) : raiseForwardFrom(machine, port, here)),
+       _freePort = freePort ?? freeLoopbackPort,
+       _answers = answers ?? answering {
+    _settings.homeserverPorts.addListener(_portChoicesChanged);
+  }
+
+  void _portChoicesChanged() {
+    if (!_disposed) notifyListeners();
+  }
 
   /// The host tunnel owner, whose own forward reaches the homeserver at the port a host's card names.
   Tunnels? tunnels;
@@ -35,13 +48,15 @@ class HomeserverForwards extends ChangeNotifier {
 
   final Settings _settings;
   final RaiseLoginForward _raise;
+  final RaiseForwardFrom _raiseFrom;
+  final Future<int> Function() _freePort;
   final Future<bool> Function(int port) _answers;
 
   /// How often each held forward is tried, and raised again where it dropped.
   final Duration lookEvery;
 
   // By machine name, with the machine and port each was raised for: a name may come to mean another machine.
-  final Map<String, ({Machine machine, int port, HeldForward forward})> _held = {};
+  final Map<String, ({Machine machine, int port, int here, HeldForward forward})> _held = {};
   final Map<String, String> _problems = <String, String>{};
   final Map<String, ({Machine machine, int port, Future<void> done})> _raising = {};
   Timer? _looking;
@@ -64,7 +79,7 @@ class HomeserverForwards extends ChangeNotifier {
   };
 
   bool _holds(Machine machine, int port) => switch (_held[machine.name]) {
-    final held? => held.machine == machine && held.port == port,
+    final held? => held.machine == machine && held.port == port && held.forward.live,
     null => false,
   };
 
@@ -73,9 +88,11 @@ class HomeserverForwards extends ChangeNotifier {
     final port = _keptFor(machine);
     if (port == null) return null;
     if (machine.hostCard case final card?) {
-      return port == card.matrixPort && tunnels?.of(machine)?.state == TunnelState.up ? port : null;
+      final tunnel = tunnels?.of(machine);
+      final here = _settings.homeservers.where((each) => each.machine == machine.name).firstOrNull?.here;
+      return port == card.matrixPort && tunnel?.state == TunnelState.up && tunnel?.matrixHere == here ? here : null;
     }
-    return _holds(machine, port) ? port : null;
+    return _holds(machine, port) ? _held[machine.name]!.here : null;
   }
 
   /// Every homeserver that cannot be forwarded now, with why: said under *Needs you*, since a Matrix
@@ -84,6 +101,14 @@ class HomeserverForwards extends ChangeNotifier {
     for (final each in _settings.homeservers)
       if (_problems[each.machine] case final words?) (machine: each.machine, words: words),
   ];
+
+  /// Homeservers reached at a new local address after a saved port was taken.
+  List<({String machine, String words})> get moved => _settings.homeserverPorts.moved;
+
+  /// Acknowledges the new address, using the same Seen action as other machine notices.
+  void movedSeen(String machine) {
+    if (!_disposed) _settings.homeserverPorts.seen(machine);
+  }
 
   /// Tries [machine]'s homeserver again, as remembered.
   Future<void> retry(Machine machine) async {
@@ -97,7 +122,7 @@ class HomeserverForwards extends ChangeNotifier {
   /// Holds [machine]'s homeserver forwarded on [port] from now on, and remembers it. Throws a [ForwardRefused] for
   /// any port but the one a host's card names: the card is what the person took in, not what the host answers.
   Future<void> hold(Machine machine, int port) async {
-    if (_disposed || _isGone(machine)) return;
+    if (_disposed || _isGone(machine) || machine.isHere || machine.host.isEmpty) return;
     if (machine.hostCard case final card? when card.matrixPort != port) {
       throw ForwardRefused("Port $port is not the Matrix port on ${machine.name}'s card.");
     }
@@ -111,6 +136,7 @@ class HomeserverForwards extends ChangeNotifier {
 
   /// Raises again what was held before, for the machines in [machines], and keeps looking.
   Future<void> restore(Machines machines) async {
+    if (_disposed) return;
     tunnels = machines.tunnels;
     _machines?.removeListener(_letGo);
     _machines = machines..addListener(_letGo);
@@ -148,12 +174,17 @@ class HomeserverForwards extends ChangeNotifier {
       for (final MapEntry(:key, :value) in _held.entries)
         if (_isGone(value.machine)) key,
     ];
-    final said = _problems.keys.where((name) => _connected(machines, name) == null).toList();
+    final said = {
+      ..._problems.keys,
+      ...moved.map((each) => each.machine),
+    }.where((name) => _connected(machines, name) == null).toList();
     if (held.isEmpty && said.isEmpty) return;
     for (final name in held) {
       unawaited(_held.remove(name)!.forward.close());
+      _settings.homeserverPorts.seen(name);
     }
     said.forEach(_problems.remove);
+    said.forEach(_settings.homeserverPorts.seen);
     notifyListeners();
   }
 
@@ -177,36 +208,64 @@ class HomeserverForwards extends ChangeNotifier {
 
   Future<void> _raiseOnce(Machine machine, int port) async {
     final key = machine.name;
-    if (_disposed || _isGone(machine)) return;
+    if (_disposed || _isGone(machine) || machine.isHere || machine.host.isEmpty) return;
     if (machine.hostCard case final card?) {
       await _held.remove(key)?.forward.close();
       final owner = tunnels;
       if (port != card.matrixPort) return _say(machine, 'The remembered Matrix port differs from this machine card.');
       if (owner == null) return _say(machine, 'The shared machine connection is unavailable.');
       final up = await owner.raiseFor(machine);
-      return _say(machine, up ? null : owner.of(machine)?.problem ?? 'The machine connection could not be reached.');
+      if (_disposed || _isGone(machine)) return;
+      final here = owner.of(machine)?.matrixHere;
+      if (up && here != null) {
+        try {
+          await _settings.homeserverPorts.keep(machine, port, here);
+        } on ForwardRefused catch (refused) {
+          return _say(machine, refused.words);
+        } on Object catch (error) {
+          return _say(machine, 'The homeserver local address could not be saved: $error');
+        }
+      }
+      return _say(
+        machine,
+        up && here != null ? null : owner.of(machine)?.problem ?? 'The machine connection could not be reached.',
+      );
     }
-    if (_holds(machine, port) && await _answers(port)) return;
+    if (_holds(machine, port) && await _answers(_held[key]!.here) && _holds(machine, port)) return;
     await _held.remove(key)?.forward.close();
     try {
-      final raised = await _raise(machine, port);
+      final (raised, here) = await _raiseHere(machine, port);
       // Closed meanwhile, or the machine let go: nobody would ever take this one down.
       if (_disposed || _isGone(machine)) {
         await raised.close();
         return;
       }
-      _held[key] = (machine: machine, port: port, forward: raised);
+      _held[key] = (machine: machine, port: port, here: here, forward: raised);
       _say(machine, null);
     } on ForwardRefused catch (refused) {
+      await _held.remove(key)?.forward.close();
       _say(machine, refused.words);
     } on Object catch (error) {
+      await _held.remove(key)?.forward.close();
       _say(machine, 'The homeserver could not be forwarded: $error');
     }
   }
 
+  Future<(HeldForward, int)> _raiseHere(Machine machine, int port) {
+    final before = _settings.homeservers.where((each) => each.machine == machine.name).firstOrNull?.here;
+    return _settings.homeserverPorts.hold<HeldForward>(
+      machine,
+      port,
+      (here) => before == null && here == port ? _raise(machine, port) : _raiseFrom(machine, port, here),
+      release: (held) => held.close(),
+      wanted: () => !_disposed && !_isGone(machine),
+      freePort: _freePort,
+    );
+  }
+
   /// Keeps [words] as why [machine]'s homeserver is not forwarded, null where it is; nothing of a machine let go.
   void _say(Machine machine, String? words) {
-    if (_disposed || _isGone(machine)) return;
+    if (_disposed || _isGone(machine) || machine.isHere || machine.host.isEmpty) return;
     if (words == null) {
       _problems.remove(machine.name);
     } else {
@@ -235,6 +294,7 @@ class HomeserverForwards extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _settings.homeserverPorts.removeListener(_portChoicesChanged);
     _looking?.cancel();
     _machines?.removeListener(_letGo);
     for (final each in _held.values) {

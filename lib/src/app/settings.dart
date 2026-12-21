@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show ChangeNotifier, ValueListenable;
 
 import 'desk.dart';
 import 'machines.dart';
+import 'homeserver_ports.dart';
 import 'settings/attention.dart';
 import 'settings/forges.dart';
 import 'settings/host_up_record.dart';
@@ -396,11 +397,22 @@ class Settings extends ChangeNotifier {
   /// Keeps [rows] as the panel rows notified.
   Future<void> rememberPanelsNotified(Set<String> rows) => _attention.rememberPanelsNotified(rows);
 
+  /// Local homeserver port selection shared by the card transport and plan chats.
+  HomeserverPorts get homeserverPorts => _homeserverPorts ??= HomeserverPorts(this);
+  HomeserverPorts? _homeserverPorts;
+
+  @override
+  void dispose() {
+    _homeserverPorts?.dispose();
+    super.dispose();
+  }
+
   /// The homeservers kept forwarded while the window runs and raised again when it starts, one for each machine.
-  List<({String machine, int port})> get homeservers => _machines.homeservers;
+  List<({String machine, int port, int? here})> get homeservers => _machines.homeservers;
 
   /// Remembers [machine]'s homeserver on [port], replacing what was kept for it.
-  Future<void> rememberHomeserver(String machine, int port) => _machines.rememberHomeserver(machine, port);
+  Future<void> rememberHomeserver(String machine, int port, {int? here}) =>
+      _machines.rememberHomeserver(machine, port, here: here);
 
   /// Forgets [machine]'s homeserver: the machine was taken off the list.
   Future<void> forgetHomeserver(String machine) => _machines.forgetHomeserver(machine);

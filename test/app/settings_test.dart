@@ -6,6 +6,28 @@ import 'package:porelo_host/porelo_host.dart' show PreparedHost;
 import '../support/host_organization.dart' show hostKey, sshCompletion;
 
 void main() {
+  // Harm: a saved local address is lost, or an invalid port is used as a homeserver.
+  test('local Matrix ports load alongside old entries and survive remote port changes', () async {
+    final store = MemorySettingsStore({
+      'matrixPorts': {'vm': 8010, 'old': 8011, 'bad': 8012, 'high': 8013},
+      'matrixLocalPorts': {'vm': 18123, 'bad': 22, 'high': 65536, 'orphan': 18124},
+    });
+    final settings = Settings(store);
+    await settings.load();
+    expect(settings.homeservers.firstWhere((e) => e.machine == 'vm').here, 18123);
+    for (final name in ['old', 'bad', 'high']) {
+      expect(settings.homeservers.firstWhere((e) => e.machine == name).here, isNull);
+    }
+    expect(settings.homeservers.where((e) => e.machine == 'orphan'), isEmpty);
+    await settings.rememberHomeserver('vm', 8014);
+    final again = Settings(store);
+    await again.load();
+    expect(again.homeservers.firstWhere((e) => e.machine == 'vm'), (machine: 'vm', port: 8014, here: 18123));
+    await again.forgetHomeserver('vm');
+    final saved = await store.read();
+    expect((saved['matrixLocalPorts'] as Map<String, int>).containsKey('vm'), isFalse);
+  });
+
   // Harm: one task's confirmed branch becomes another task's destination after a restart.
   test('last forwarded branches survive a restart with every identity component isolated', () async {
     final store = MemorySettingsStore();

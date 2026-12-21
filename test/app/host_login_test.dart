@@ -297,8 +297,14 @@ void main() {
 }
 
 class _Forward implements HeldForward {
+  @override
+  bool live = true;
+
   _Forward(this.onClose);
   final void Function() onClose;
   @override
-  Future<void> close() async => onClose();
+  Future<void> close() async {
+    live = false;
+    onClose();
+  }
 }

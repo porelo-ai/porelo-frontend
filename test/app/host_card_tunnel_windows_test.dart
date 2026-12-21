@@ -7,6 +7,7 @@ import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/loopback_carrier.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
+import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/tunnel.dart';
 import 'package:porelo_host/porelo_host.dart';
 
@@ -99,8 +100,16 @@ void main() {
     }
   }
 
-  Tunnels tunnelsWith({Duration appears = const Duration(seconds: 5), CarrierBudget? budget, BindLoopback? bind}) {
+  Tunnels tunnelsWith({
+    Settings? settings,
+    Future<int> Function()? freeMatrixPort,
+    Duration appears = const Duration(seconds: 5),
+    CarrierBudget? budget,
+    BindLoopback? bind,
+  }) {
     final tunnels = Tunnels(
+      settings: settings,
+      freeMatrixPort: freeMatrixPort,
       carrierBudget: budget,
       carrierBind: bind ?? takeReserved,
       configEnvironment: environment,
@@ -171,6 +180,28 @@ void main() {
       desk = before;
       folder.deleteSync(recursive: true);
     });
+  });
+
+  // Harm: Windows refuses the host for its Matrix port instead of carrying the homeserver on a kept local one.
+  test('a busy Matrix port is relocated by the Windows carrier and keeps its remote role', () async {
+    await unreserve(InternetAddress.loopbackIPv4, ports[2]);
+    final occupied = await ServerSocket.bind(InternetAddress.loopbackIPv4, ports[2]);
+    addTearDown(occupied.close);
+    final settings = Settings(MemorySettingsStore());
+    // The replacement comes from the test's own held ports, so no test running beside it can take it first.
+    final tunnels = tunnelsWith(settings: settings, freeMatrixPort: freePort);
+    expect(await tunnels.raiseFor(host), isTrue, reason: tunnels.of(host)?.problem);
+    final here = tunnels.of(host)!.matrixHere!;
+    expect(here, isNot(ports[2]));
+    expect(settings.homeservers.single.here, here);
+    final client = await Socket.connect(InternetAddress.loopbackIPv4, here);
+    addTearDown(client.destroy);
+    await until(() => carried.isNotEmpty);
+    expect(carried.last, contains('porelo service connect homeserver'));
+    expect(host.hostCard!.matrixPort, ports[2]);
+    for (final port in [ports[0], ports[1]]) {
+      expect(await bindable(InternetAddress.loopbackIPv4, port), isFalse);
+    }
   });
 
   // Harm: an ssh -L port on Windows is bound with SO_REUSEADDR after ssh says it listens, so another program takes or

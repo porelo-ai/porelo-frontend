@@ -260,12 +260,24 @@ class _Pidfd {
 /// Whether [command] forwards the unix socket [socket] here.
 bool forwardsSocket(List<String> command, String socket) => _forwards(command, (spec) => spec.startsWith('$socket:'));
 
-/// Whether [command] forwards port [port] here to the same port on the far end, as a login forward does: from the port
-/// itself, or from a socket of its own the window relays the port to.
-bool forwardsPort(List<String> command, int port) => _forwards(
+/// Whether [command] occupies the local login endpoint [here], or [port] when absent. The remote port can have
+/// changed since a crash; cleanup follows the occupied local endpoint, using the same remote host as the command.
+bool forwardsPort(List<String> command, int port, {int? here}) => _forwards(
   command,
-  (spec) => spec == '$port:localhost:$port' || (spec.startsWith('/') && spec.endsWith('/l-$port:localhost:$port')),
+  (spec) =>
+      RegExp(
+        '^${RegExp.escape('${here ?? port}:localhost:')}'
+        r'[0-9]+$',
+      ).hasMatch(spec) ||
+      RegExp(
+        '^/.*/l-${RegExp.escape('${here ?? port}:localhost:')}'
+        r'[0-9]+$',
+      ).hasMatch(spec),
 );
+
+/// Whether a recorded command is a login or homeserver forward, including one whose local port was never saved.
+bool isLoginForward(List<String> command) =>
+    _forwards(command, (spec) => RegExp(r'^(?:[0-9]+|/.*/l-[0-9]+):localhost:[0-9]+$').hasMatch(spec));
 
 bool _forwards(List<String> command, bool Function(String spec) matches) {
   for (var i = 0; i + 1 < command.length; i++) {

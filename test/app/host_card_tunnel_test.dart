@@ -97,6 +97,265 @@ void main() {
     });
   });
 
+  Tunnels matrixTunnels(Settings settings, {List<List<String>>? commands}) {
+    final owner = Tunnels(
+      settings: settings,
+      configEnvironment: {'XDG_CONFIG_HOME': folder.path},
+      keyAvailable: (_) async => true,
+      unlocker: unlock,
+      start: (command) async {
+        commands?.add(command);
+        return _Process();
+      },
+      run: (_) async => ProcessResult(0, 0, '', ''),
+    );
+    addTearDown(() async {
+      await owner.dropEverything();
+      owner.dispose();
+    });
+    return owner;
+  }
+
+  Machine matrixCard(int port, {String name = 'alpha', int? web, int? git}) => Machine.fromHostCard(
+    HostCardSsh(
+      name: name,
+      address: '$name.example.org',
+      sshPort: 22,
+      hostKey: publicKey,
+      publicKey: publicKey,
+      login: 'alice',
+      matrixPort: port,
+      webPort: web,
+      gitPort: git,
+    ),
+    socketPath: '${folder.path}/$name-d',
+    sshConfig: '${folder.path}/porelo/ssh/$name.conf',
+  );
+
+  // Harm: the card is refused for its Matrix port, or ssh forwards a different remote service after relocation.
+  for (final relay in [true, false]) {
+    test('a busy card Matrix port moves only the local end, relay: $relay', () async {
+      final before = PersonOnlyRelay.here;
+      final bindBefore = PersonOnlyRelay.bindPort;
+      addTearDown(() {
+        PersonOnlyRelay.here = before;
+        PersonOnlyRelay.bindPort = bindBefore;
+      });
+      PersonOnlyRelay.here = relay;
+      PersonOnlyRelay.bindPort = PersonOnlyRelay.bindExclusive;
+      final occupied = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(occupied.close);
+      final machine = matrixCard(occupied.port);
+      final settings = Settings(MemorySettingsStore());
+      addTearDown(settings.dispose);
+      final commands = <List<String>>[];
+      final owner = matrixTunnels(settings, commands: commands);
+
+      expect(await owner.raiseFor(machine), isTrue, reason: owner.of(machine)?.problem);
+      final here = owner.of(machine)!.matrixHere!;
+      expect(here, isNot(occupied.port));
+      expect(settings.homeservers.single, (machine: 'alpha', port: occupied.port, here: here));
+      expect(machine.hostCard!.matrixPort, occupied.port);
+      if (relay) {
+        expect(
+          commands.single,
+          contains('${machine.hostCard!.relaySocket(machine.sshConfig, here)}:/run/porelo-matrix/client.sock'),
+        );
+        await expectLater(ServerSocket.bind(InternetAddress.loopbackIPv4, here), throwsA(isA<SocketException>()));
+      } else {
+        for (final spec in HostCardSsh.listenSpecs(here, '/run/porelo-matrix/client.sock')) {
+          expect(commands.single, contains(spec));
+        }
+      }
+    });
+  }
+
+  // Harm: restarting changes a signed-in client's address, or a later replacement goes unsaid.
+  test('a card reuses its saved local port and says one replacement when it becomes busy', () async {
+    final bindBefore = PersonOnlyRelay.bindPort;
+    addTearDown(() => PersonOnlyRelay.bindPort = bindBefore);
+    PersonOnlyRelay.bindPort = PersonOnlyRelay.bindExclusive;
+    final occupied = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(occupied.close);
+    final machine = matrixCard(occupied.port);
+    final store = MemorySettingsStore();
+    final firstSettings = Settings(store);
+    final first = matrixTunnels(firstSettings);
+    expect(await first.raiseFor(machine), isTrue);
+    final here = first.of(machine)!.matrixHere!;
+    await first.dropEverything();
+    final settings = Settings(store);
+    await settings.load();
+    final second = matrixTunnels(settings);
+    expect(await second.raiseFor(machine), isTrue);
+    expect(second.of(machine)!.matrixHere, here);
+    await second.dropEverything();
+    final squatter = await ServerSocket.bind(InternetAddress.loopbackIPv4, here);
+    addTearDown(squatter.close);
+    final third = matrixTunnels(settings);
+    expect(await third.raiseFor(machine), isTrue);
+    final replacement = third.of(machine)!.matrixHere!;
+    expect(replacement, isNot(here));
+    final forwards = HomeserverForwards(settings, tunnels: third);
+    addTearDown(forwards.dispose);
+    expect(forwards.portOf(machine), replacement);
+    expect(forwards.moved, hasLength(1));
+    final address = HostCardSsh.ipv6Loopback
+        ? 'http://alpha.localhost:$replacement/'
+        : 'http://127.0.0.1:$replacement/';
+    expect(forwards.moved.single.words, contains(address));
+    await forwards.hold(machine, occupied.port);
+    expect(forwards.moved, hasLength(1));
+    forwards.movedSeen(machine.name);
+    expect(forwards.moved, isEmpty);
+  });
+
+  // Harm: allowing Matrix relocation also lets a card silently use a different forge address.
+  for (final web in [true, false]) {
+    test('a busy card ${web ? 'web' : 'git'} port still refuses its connection', () async {
+      final occupied = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(occupied.close);
+      final matrix = await freeLoopbackPort();
+      final machine = matrixCard(matrix, web: web ? occupied.port : null, git: web ? null : occupied.port);
+      final settings = Settings(MemorySettingsStore());
+      final owner = matrixTunnels(settings);
+      expect(await owner.raiseFor(machine), isFalse);
+      expect(owner.of(machine)?.problem, contains('${occupied.port}'));
+      expect(settings.homeservers, isEmpty);
+    });
+  }
+
+  // Harm: admission rejects two otherwise independent hosts before their Matrix ports can be relocated.
+  test('two cards with the same Matrix port are both up on separate local ports', () async {
+    final bindBefore = PersonOnlyRelay.bindPort;
+    addTearDown(() => PersonOnlyRelay.bindPort = bindBefore);
+    PersonOnlyRelay.bindPort = PersonOnlyRelay.bindExclusive;
+    final occupied = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(occupied.close);
+    final alpha = matrixCard(occupied.port);
+    final beta = matrixCard(occupied.port, name: 'beta');
+    final settings = Settings(MemorySettingsStore());
+    final owner = matrixTunnels(settings);
+    await owner.registerCards([alpha, beta]);
+    expect(await owner.raiseFor(alpha), isTrue);
+    expect(await owner.raiseFor(beta), isTrue);
+    expect(owner.of(alpha)!.matrixHere, isNot(owner.of(beta)!.matrixHere));
+    expect(owner.of(alpha)!.state, TunnelState.up);
+    expect(owner.of(beta)!.state, TunnelState.up);
+    // Kept in the list too: storing the two cards refused them for their shared Matrix port before.
+    await settings.rememberMachines([alpha, beta]);
+  });
+
+  // Harm: a raise overtaken while it saves its Matrix port closes the relay the newer raise goes on with, so the card
+  // reads up while nothing listens on its homeserver's port here.
+  test("an overtaken card raise leaves the newer raise its relay", () async {
+    final before = PersonOnlyRelay.here;
+    final bindBefore = PersonOnlyRelay.bindPort;
+    addTearDown(() {
+      PersonOnlyRelay.here = before;
+      PersonOnlyRelay.bindPort = bindBefore;
+    });
+    PersonOnlyRelay.here = true;
+    PersonOnlyRelay.bindPort = PersonOnlyRelay.bindExclusive;
+    final store = _GatedStore();
+    final settings = Settings(store);
+    addTearDown(settings.dispose);
+    final machine = matrixCard(await freeLoopbackPort());
+    // A tunnel of its own: the tunnel owner queues raises of one machine, and only a direct second raise overtakes.
+    final tunnel = Tunnel(
+      machine,
+      settings: settings,
+      configEnvironment: {'XDG_CONFIG_HOME': folder.path},
+      keyAvailable: (_) async => true,
+      unlocker: unlock,
+      start: (_) async => _Process(),
+      run: (_) async => ProcessResult(0, 0, '', ''),
+    );
+    addTearDown(tunnel.drop);
+    final gate = store.gate = Completer<void>();
+    final first = tunnel.raise();
+    // The first raise holds its relay and is saving the port it holds.
+    await store.writing.future;
+    final second = tunnel.raise();
+    await pumpEventQueue();
+    gate.complete();
+    await first;
+    await second;
+    expect(tunnel.state, TunnelState.up, reason: tunnel.problem);
+    final here = tunnel.matrixHere!;
+    expect(settings.homeservers.single.here, here);
+    await expectLater(ServerSocket.bind(InternetAddress.loopbackIPv4, here), throwsA(isA<SocketException>()));
+  });
+
+  // Harm: a lost Matrix listener remains advertised as up, or its next raise refuses instead of relocating it.
+  test('a lost Linux Matrix listener takes the card down and a later raise relocates a taken endpoint', () async {
+    final bindBefore = PersonOnlyRelay.bindPort;
+    addTearDown(() => PersonOnlyRelay.bindPort = bindBefore);
+    final listeners = <ServerSocket>[];
+    PersonOnlyRelay.bindPort = (address, port) async {
+      final listener = await PersonOnlyRelay.bindExclusive(address, port);
+      listeners.add(listener);
+      return listener;
+    };
+    final machine = matrixCard(await freeLoopbackPort());
+    final settings = Settings(MemorySettingsStore());
+    final owner = matrixTunnels(settings);
+    expect(await owner.raiseFor(machine), isTrue);
+    final before = owner.of(machine)!.matrixHere!;
+    await listeners.first.close();
+    await pumpEventQueue();
+    expect(owner.of(machine)!.state, TunnelState.down);
+    expect(owner.of(machine)!.problem, contains('$before'));
+    final squatter = await ServerSocket.bind(InternetAddress.loopbackIPv4, before);
+    addTearDown(squatter.close);
+    expect(await owner.raiseFor(machine), isTrue);
+    expect(owner.of(machine)!.matrixHere, isNot(before));
+    final forwards = HomeserverForwards(settings, tunnels: owner);
+    addTearDown(forwards.dispose);
+    expect(forwards.moved, hasLength(1));
+  });
+
+  // Harm: ssh loses the bind after a successful preflight, leaving a card refused instead of trying another port.
+  test('a direct ssh Matrix bind race retries without changing the remote socket', () async {
+    final before = PersonOnlyRelay.here;
+    addTearDown(() => PersonOnlyRelay.here = before);
+    PersonOnlyRelay.here = false;
+    final occupied = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(occupied.close);
+    final machine = matrixCard(occupied.port);
+    final settings = Settings(MemorySettingsStore());
+    final children = <_Process>[];
+    final commands = <List<String>>[];
+    final owner = Tunnels(
+      settings: settings,
+      configEnvironment: {'XDG_CONFIG_HOME': folder.path},
+      keyAvailable: (_) async => true,
+      portsAvailable: (_) async {},
+      unlocker: unlock,
+      start: (command) async {
+        commands.add(command);
+        final child = _Process();
+        children.add(child);
+        if (children.length == 1) child.end('bind [127.0.0.1]:${occupied.port}: Address already in use');
+        return child;
+      },
+      run: (_) async {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        return ProcessResult(0, children.last.ended ? 1 : 0, '', '');
+      },
+    );
+    addTearDown(() async {
+      await owner.dropEverything();
+      owner.dispose();
+    });
+    expect(await owner.raiseFor(machine), isTrue, reason: owner.of(machine)?.problem);
+    expect(commands, hasLength(2));
+    final here = owner.of(machine)!.matrixHere!;
+    expect(here, isNot(occupied.port));
+    expect(commands.last, contains('127.0.0.1:$here:/run/porelo-matrix/client.sock'));
+    expect(settings.homeservers.single.here, here);
+  });
+
   // Harm: ssh told by the card's config to unlink before binding deletes whatever is at the socket path.
   test("the card's ssh never unlinks what is at the socket path before binding, whatever its config says", () async {
     File(host.sshConfig)
@@ -2199,3 +2458,18 @@ Machine _onPort22(Machine machine) => Machine.fromHostCard(
   socketPath: machine.socketPath,
   sshConfig: machine.sshConfig,
 );
+
+/// A store whose writes wait for [gate] while one is set, saying when the first such write began.
+class _GatedStore extends MemorySettingsStore {
+  Completer<void>? gate;
+  final writing = Completer<void>();
+
+  @override
+  Future<void> write(Map<String, Object?> values) async {
+    if (gate case final waiting?) {
+      if (!writing.isCompleted) writing.complete();
+      await waiting.future;
+    }
+    await super.write(values);
+  }
+}

@@ -213,6 +213,26 @@ void main() {
     hanging.complete();
   });
 
+  // Harm: a relocated homeserver outlives the window because only fixed-port forwards were tracked.
+  test('window shutdown tracks a forward with different local and remote ports', () async {
+    final before = raiseLoginForwardFrom;
+    addTearDown(() => raiseLoginForwardFrom = before);
+    raiseLoginForwardFrom = (_, port, here) async => _Recorded(() => closed.add(here));
+    final held = await raiseForwardFrom(vm, 8010, 18123);
+    await letGoOfTheForwards();
+    await held.close();
+    expect(closed, [18123]);
+  });
+
+  // Harm: a remote port change leaves a recorded forward holding the saved local endpoint forever.
+  test('leftover matching follows the local endpoint regardless of the previous remote port', () {
+    expect(forwardsPort(['ssh', '-L', '18123:localhost:8010'], 8011, here: 18123), isTrue);
+    expect(forwardsPort(['ssh', '-L', '/tmp/l-18123:localhost:8010'], 8011, here: 18123), isTrue);
+    expect(forwardsPort(['ssh', '-L', '18124:localhost:8010'], 8011, here: 18123), isFalse);
+    expect(forwardsPort(['ssh', '-L', '18123:elsewhere:8010'], 8011, here: 18123), isFalse);
+    expect(loginForwardCommand(vm, 8010, here: 18123), contains('18123:localhost:8010'));
+  });
+
   group(
     'a login forward a run that ended without asking left behind',
     () {
@@ -258,7 +278,11 @@ void main() {
       }
 
       /// A process listening on [port] whose own command line forwards it as a login forward's ssh does.
-      Future<({Process process, List<String> command})> listening(int port, {bool stubborn = false}) async {
+      Future<({Process process, List<String> command})> listening(
+        int port, {
+        bool stubborn = false,
+        int? remote,
+      }) async {
         final command = <String>[
           'python3',
           '-c',
@@ -266,7 +290,7 @@ void main() {
               's=socket.socket();s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);'
               's.bind(("127.0.0.1",$port));s.listen(8);time.sleep(300)',
           '-L',
-          '$port:localhost:$port',
+          '$port:localhost:${remote ?? port}',
           'alice@vm',
         ];
         final process = await Process.start(command.first, command.sublist(1));
@@ -298,14 +322,24 @@ void main() {
               'else:\n'
               '  s=socket.socket(); s.bind(("127.0.0.1",int(p)))\n'
               's.listen(8)\n'
+              'listeners=[s]\n'
+              'if not p.startswith("/"):\n'
+              '  print("debug1: Local forwarding listening on 127.0.0.1 port "+p+".",file=sys.stderr,flush=True)\n'
+              '  if ${HostCardSsh.ipv6Loopback ? 'True' : 'False'}:\n'
+              '    v=socket.socket(socket.AF_INET6); v.setsockopt(socket.IPPROTO_IPV6,socket.IPV6_V6ONLY,1)\n'
+              '    v.bind(("::1",int(p))); v.listen(8); listeners.append(v)\n'
+              '    print("debug1: Local forwarding listening on ::1 port "+p+".",file=sys.stderr,flush=True)\n'
               'def echo(c):\n'
               '  while True:\n'
               '    d=c.recv(4096)\n'
               '    if not d: break\n'
               '    c.sendall(d)\n'
               '  c.close()\n'
-              'while True:\n'
-              '  c,_=s.accept(); threading.Thread(target=echo,args=(c,),daemon=True).start()\n',
+              'def serve(listener):\n'
+              '  while True:\n'
+              '    c,_=listener.accept(); threading.Thread(target=echo,args=(c,),daemon=True).start()\n'
+              'for listener in listeners: threading.Thread(target=serve,args=(listener,),daemon=True).start()\n'
+              'while True: time.sleep(1)\n',
           local,
         ]);
         started.add(process);
@@ -341,6 +375,29 @@ void main() {
         final held = await withSsh(here, port);
         await held.close();
 
+        expect(File('$records/${started.last.pid}.forward').existsSync(), isTrue);
+      });
+
+      // Harm: an ssh that never binds and ignores shutdown is forgotten while it is still running.
+      test('a refused startup keeps its record while ssh still runs', () async {
+        final local = await freeLoopbackPort();
+        forwardRecords = ForwardRecords(records);
+        startLoginForward = (_) async {
+          final process = await Process.start('python3', [
+            '-c',
+            'import signal,time,pathlib,sys; signal.signal(signal.SIGTERM,signal.SIG_IGN); '
+                'pathlib.Path(sys.argv[1]).write_text("ready"); time.sleep(300)',
+            '${where.path}/startup-ready',
+          ]);
+          started.add(process);
+          final ready = File('${where.path}/startup-ready');
+          for (var tries = 0; tries < 100 && !ready.existsSync(); tries++) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+          expect(ready.existsSync(), isTrue);
+          return process;
+        };
+        await expectLater(raiseLoginForwardFrom(here, 8010, local), throwsA(isA<ForwardRefused>()));
         expect(File('$records/${started.last.pid}.forward').existsSync(), isTrue);
       });
 
@@ -387,6 +444,209 @@ void main() {
         await connection.flush();
         expect(utf8.decode(await connection.timeout(const Duration(seconds: 2)).first), '/callback?code=1');
         connection.destroy();
+      });
+
+      // Harm: the second machine's socket collision prevents choosing a different local port.
+      test('two machines with the same remote port reach separate local endpoints', () async {
+        final port = await freePort();
+        final other = Machine(
+          name: 'box',
+          socketPath: '${where.path}/box.sock',
+          host: 'alice@box',
+          remoteSocket: '/r.sock',
+        );
+        startLoginForward = forwarding;
+        final first = await withSsh(here, port);
+        addTearDown(first.close);
+        await expectLater(withSsh(other, port), throwsA(isA<PortInUse>()));
+        final local = await freeLoopbackPort();
+        final second = await raiseLoginForwardFrom(other, port, local);
+        addTearDown(second.close);
+        for (final heldPort in [port, local]) {
+          final connection = await Socket.connect(InternetAddress.loopbackIPv4, heldPort);
+          connection.write('hello');
+          await connection.flush();
+          expect(utf8.decode(await connection.timeout(const Duration(seconds: 2)).first), 'hello');
+          connection.destroy();
+        }
+      });
+
+      // Harm: relocation loses the callback, the local endpoint, or the record during shutdown.
+      for (final relay in [true, false]) {
+        test('different local and remote ports carry the callback and close, relay: $relay', () async {
+          final before = PersonOnlyRelay.here;
+          addTearDown(() => PersonOnlyRelay.here = before);
+          PersonOnlyRelay.here = relay;
+          final local = await freeLoopbackPort();
+          final commands = <List<String>>[];
+          forwardRecords = ForwardRecords(records);
+          startLoginForward = (command) {
+            commands.add(command);
+            return forwarding(command);
+          };
+          final held = await raiseLoginForwardFrom(here, 8010, local);
+          addTearDown(held.close);
+          expect(commands.single, contains('${relay ? '${where.path}/l-$local' : local}:localhost:8010'));
+          final connection = await Socket.connect(InternetAddress.loopbackIPv4, local);
+          connection.write('/callback?code=hello');
+          await connection.flush();
+          expect(utf8.decode(await connection.timeout(const Duration(seconds: 2)).first), '/callback?code=hello');
+          connection.destroy();
+          await held.close();
+          expect(held.live, isFalse);
+          expect(File('$records/${started.last.pid}.forward').existsSync(), isFalse);
+          await expectLater(Socket.connect(InternetAddress.loopbackIPv4, local), throwsA(isA<SocketException>()));
+        });
+      }
+
+      // Harm: a port free on IPv4 but held on IPv6 is offered as a usable local address.
+      test('an IPv6-only listener makes a local port busy', () async {
+        if (!HostCardSsh.ipv6Loopback) return;
+        final taken = await ServerSocket.bind(InternetAddress.loopbackIPv6, 0, v6Only: true);
+        addTearDown(taken.close);
+        for (final relay in [true, false]) {
+          final before = PersonOnlyRelay.here;
+          PersonOnlyRelay.here = relay;
+          try {
+            await expectLater(raiseLoginForwardFrom(here, 8010, taken.port), throwsA(isA<PortInUse>()));
+          } finally {
+            PersonOnlyRelay.here = before;
+          }
+        }
+      });
+
+      // Harm: another program wins the ssh bind race and is mistaken for the homeserver.
+      test('ssh losing a bind race refuses instead of trusting the racing listener', () async {
+        final before = PersonOnlyRelay.here;
+        addTearDown(() => PersonOnlyRelay.here = before);
+        PersonOnlyRelay.here = false;
+        final local = await freeLoopbackPort();
+        ServerSocket? racer;
+        addTearDown(() async => racer?.close());
+        startLoginForward = (_) async {
+          racer = await ServerSocket.bind(InternetAddress.loopbackIPv4, local);
+          final process = await Process.start('python3', [
+            '-c',
+            'import sys,time; time.sleep(0.4); sys.stderr.write("bind: Address already in use\\n"); sys.exit(1)',
+          ]);
+          started.add(process);
+          return process;
+        };
+        await expectLater(raiseLoginForwardFrom(here, 8010, local), throwsA(isA<PortInUse>()));
+      });
+
+      // Harm: the person reads up to fifty lines of ssh's -v trace under Needs you instead of why ssh refused.
+      test("ssh's -v trace is left out of the words, its own error kept", () async {
+        final before = PersonOnlyRelay.here;
+        addTearDown(() => PersonOnlyRelay.here = before);
+        PersonOnlyRelay.here = false;
+        final local = await freeLoopbackPort();
+        startLoginForward = (_) async {
+          final process = await Process.start('python3', [
+            '-c',
+            'import sys\n'
+                'for i in range(60): print("debug1: marker line %d" % i, file=sys.stderr)\n'
+                'print("debug2: marker", file=sys.stderr)\n'
+                'print("debug3: marker", file=sys.stderr)\n'
+                'print("alice@vm: Permission denied (publickey).", file=sys.stderr)\n'
+                'sys.exit(255)\n',
+          ]);
+          started.add(process);
+          return process;
+        };
+        await expectLater(
+          raiseLoginForwardFrom(here, 8010, local),
+          throwsA(
+            isA<ForwardRefused>()
+                .having((refused) => refused, 'kind', isNot(isA<PortInUse>()))
+                .having((refused) => refused.words, 'words', contains('Permission denied (publickey).'))
+                .having((refused) => refused.words, 'words', isNot(contains('debug'))),
+          ),
+        );
+      });
+
+      // Harm: an ssh that held 127.0.0.1 but not ::1 is said as a machine that never answered, which sends the
+      // person to look at the wrong end.
+      test(
+        'ssh holding only the IPv4 loopback is said as that, not as a machine that does not answer',
+        () async {
+          final before = PersonOnlyRelay.here;
+          final v6 = HostCardSsh.ipv6Loopback;
+          addTearDown(() {
+            PersonOnlyRelay.here = before;
+            HostCardSsh.ipv6Loopback = v6;
+          });
+          PersonOnlyRelay.here = false;
+          HostCardSsh.ipv6Loopback = true;
+          final local = await freeLoopbackPort();
+          startLoginForward = (_) async {
+            final process = await Process.start('python3', [
+              '-c',
+              'import socket,sys,time\n'
+                  'p=sys.argv[1]\n'
+                  's=socket.socket(); s.bind(("127.0.0.1",int(p))); s.listen(8)\n'
+                  'print("debug1: Local forwarding listening on 127.0.0.1 port "+p+".",file=sys.stderr,flush=True)\n'
+                  'print("bind [::1]:"+p+": Cannot assign requested address",file=sys.stderr,flush=True)\n'
+                  'time.sleep(300)\n',
+              '$local',
+            ]);
+            started.add(process);
+            return process;
+          };
+          await expectLater(
+            raiseLoginForwardFrom(here, 8010, local),
+            throwsA(
+              isA<ForwardRefused>()
+                  .having((refused) => refused.words, 'words', contains('IPv6 loopback'))
+                  .having((refused) => refused.words, 'words', isNot(contains('answered'))),
+            ),
+          );
+        },
+        // Where the system has no ::1 at all, ssh never offers it and this cannot happen.
+        skip: HostCardSsh.hasIpv6Loopback() ? false : 'this computer has no IPv6 loopback',
+      );
+
+      // Harm: a local endpoint stays held by a leftover whose remote port changed since the crash.
+      test('a relocated leftover is ended even after the remote port changes', () async {
+        final local = await freeLoopbackPort();
+        final left = await listening(local, remote: 8010);
+        ForwardRecords(records).record(left.process.pid, left.command);
+        forwardRecords = ForwardRecords(records);
+        startLoginForward = forwarding;
+        final held = await raiseLoginForwardFrom(here, 8011, local);
+        addTearDown(held.close);
+        expect(await alive(left.process), isFalse);
+        expect(held.live, isTrue);
+      });
+
+      // Harm: a dead ssh is still advertised as owning a listener another program can take over.
+      for (final relay in [true, false]) {
+        test('ssh exit marks its forward dead and releases its local port, relay: $relay', () async {
+          final before = PersonOnlyRelay.here;
+          addTearDown(() => PersonOnlyRelay.here = before);
+          PersonOnlyRelay.here = relay;
+          final local = await freeLoopbackPort();
+          startLoginForward = forwarding;
+          final held = await raiseLoginForwardFrom(here, 8010, local);
+          addTearDown(held.close);
+          started.last.kill();
+          await started.last.exitCode;
+          await pumpEventQueue();
+          expect(held.live, isFalse);
+          await held.close();
+          final replacement = await ServerSocket.bind(InternetAddress.loopbackIPv4, local);
+          await replacement.close();
+        });
+      }
+
+      // Harm: settings omit the chosen local port when a crash falls between starting ssh and saving it.
+      test('startup ends a recorded login forward even without a saved local port', () async {
+        final local = await freePort();
+        final left = await listening(local);
+        ForwardRecords(records).record(left.process.pid, left.command);
+        final next = ForwardRecords(records);
+        expect(next.endLeftovers(isLoginForward), isTrue);
+        expect(await alive(left.process), isFalse);
       });
 
       group('through a card', () {
@@ -510,21 +770,33 @@ void main() {
 }
 
 class _Hanging implements HeldForward {
+  @override
+  bool live = true;
+
   _Hanging(this._until);
 
   final Future<void> _until;
 
   @override
-  Future<void> close() => _until;
+  Future<void> close() async {
+    live = false;
+    await _until;
+  }
 }
 
 class _Recorded implements HeldForward {
+  @override
+  bool live = true;
+
   _Recorded(this._onClose);
 
   final void Function() _onClose;
 
   @override
-  Future<void> close() async => _onClose();
+  Future<void> close() async {
+    live = false;
+    _onClose();
+  }
 }
 
 /// A terminal whose close takes until the test lets it end, as a program printing its last answer does.

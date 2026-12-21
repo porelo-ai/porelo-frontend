@@ -138,17 +138,31 @@ class MachineSettings {
 
   /// The homeservers of the machines whose chats were opened from this computer, kept forwarded while the window runs
   /// and raised again when it starts: each a machine and the person's Matrix port there, one for each machine.
-  List<({String machine, int port})> get homeservers => List.unmodifiable(_homeservers);
+  List<({String machine, int port, int? here})> get homeservers => List.unmodifiable(_homeservers);
 
   /// Remembers [machine]'s homeserver on [port], replacing what was kept for it.
-  Future<void> rememberHomeserver(String machine, int port) async {
-    if (_homeservers.contains((machine: machine, port: port))) return;
-    _homeservers = <({String machine, int port})>[
+  Future<void> rememberHomeserver(String machine, int port, {int? here}) async {
+    final local = here ?? _homeservers.where((each) => each.machine == machine).firstOrNull?.here;
+    if (here == null && _homeservers.contains((machine: machine, port: port, here: local))) return;
+    final before = _homeservers;
+    final kept = _homeservers = <({String machine, int port, int? here})>[
       for (final each in _homeservers)
         if (each.machine != machine) each,
-      (machine: machine, port: port),
+      (machine: machine, port: port, here: local),
     ];
     await _link.write();
+    if (here != null) {
+      // A file store may leave an unsuccessful write unsaid for ordinary preferences. A client's address must survive
+      // a restart: do not hand it out as kept until the store itself says it was saved.
+      final saved = await _link.read();
+      final ports = saved['matrixPorts'];
+      final locals = saved['matrixLocalPorts'];
+      if (ports is! Map || ports[machine] != port || locals is! Map || locals[machine] != here) {
+        // Not kept here either, unless changed since: a later call must not find it and take it for saved.
+        if (identical(_homeservers, kept)) _homeservers = before;
+        throw StateError('The homeserver local address could not be saved.');
+      }
+    }
   }
 
   /// Forgets [machine]'s homeserver.
@@ -161,15 +175,23 @@ class MachineSettings {
     await _link.write();
   }
 
-  List<({String machine, int port})> _homeservers = const [];
+  List<({String machine, int port, int? here})> _homeservers = const [];
 
   /// Reads what an earlier run stored.
   void load(Map<String, Object?> stored) {
     final ports = stored['matrixPorts'];
-    _homeservers = <({String machine, int port})>[
+    final local = stored['matrixLocalPorts'];
+    _homeservers = <({String machine, int port, int? here})>[
       if (ports is Map)
         for (final MapEntry(key: machine, value: port) in ports.entries)
-          if (machine is String && port is int && isMatrixPort(port)) (machine: machine, port: port),
+          if (machine is String && port is int && isMatrixPort(port))
+            (
+              machine: machine,
+              port: port,
+              here: local is Map && local[machine] is int && isMatrixPort(local[machine] as int)
+                  ? local[machine] as int
+                  : null,
+            ),
     ];
     _unknownVersion = _versionNotRead(stored);
     final machines = stored['machines'];
@@ -183,5 +205,6 @@ class MachineSettings {
   Map<String, Object?> get known => <String, Object?>{
     if (_unknownVersion == null) 'machines': _machines,
     'matrixPorts': <String, int>{for (final each in _homeservers) each.machine: each.port},
+    'matrixLocalPorts': <String, int>{for (final each in _homeservers) each.machine: ?each.here},
   };
 }

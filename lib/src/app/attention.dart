@@ -106,6 +106,9 @@ enum AttentionKind {
   /// A homeserver forward failed.
   forward,
 
+  /// A saved homeserver address changed to another local port.
+  forwardMoved,
+
   /// Messages wait for a machine's vault.
   waiting,
 
@@ -483,6 +486,9 @@ class Attention extends ChangeNotifier {
     }
     for (final row in forwardsRefused) {
       yield AttentionRow(AttentionKind.forward, 'forward ${row.machine}', row.machine, row);
+    }
+    for (final row in _homeservers?.moved ?? const <({String machine, String words})>[]) {
+      yield AttentionRow(AttentionKind.forwardMoved, 'forward moved ${row.machine}', row.machine, row);
     }
     for (final row in messagesWaiting) {
       yield AttentionRow(AttentionKind.waiting, 'waiting ${row.machine.name}/${row.vault}', row.machine.name, row);
@@ -1053,6 +1059,12 @@ class Attention extends ChangeNotifier {
   /// Every homeserver a Matrix client here cannot reach, since its forward cannot be raised.
   List<({String machine, String words})> get forwardsRefused =>
       _homeservers?.refused ?? const <({String machine, String words})>[];
+
+  /// Puts away the new-address notice like other Seen machine notices.
+  void forwardMovedSeen(String machine) {
+    _putAway('forward moved $machine');
+    _homeservers?.movedSeen(machine);
+  }
 
   /// Every message waiting for a person to read it and decide, on every machine, oldest first.
   /// Said as messages, never as a tile: a message is not work, and the task that wrote it may be

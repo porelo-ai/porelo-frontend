@@ -7,16 +7,24 @@ import 'package:porelo_frontend/src/app/homeserver_forwards.dart';
 import 'package:porelo_frontend/src/app/login_forward.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
+import 'package:porelo_frontend/src/app/tunnel.dart';
+import 'package:porelo_host/porelo_host.dart' show HostCardSsh;
 
 import '../features/support/world.dart';
 
 class _Forward implements HeldForward {
+  @override
+  bool live = true;
+
   _Forward(this.closed);
 
   final void Function() closed;
 
   @override
-  Future<void> close() async => closed();
+  Future<void> close() async {
+    live = false;
+    closed();
+  }
 }
 
 void main() {
@@ -32,6 +40,257 @@ void main() {
     await machines.add(vm);
     return machines;
   }
+
+  // Harm: every look at a card's homeserver, every 30 seconds, writes the settings file again though nothing changed.
+  test("a card's repeated look writes nothing while its saved ports are unchanged", () async {
+    final store = _CountingStore();
+    final settings = Settings(store);
+    addTearDown(settings.dispose);
+    final card = Machine.fromHostCard(_card(), socketPath: '/tmp/alpha.sock');
+    final tunnels = _UpTunnels(Tunnel(card, settings: settings)..state = TunnelState.up);
+    addTearDown(tunnels.dispose);
+    final forwards = HomeserverForwards(settings, tunnels: tunnels);
+    addTearDown(forwards.dispose);
+    await forwards.hold(card, 18082);
+    expect(settings.homeservers.single, (machine: 'alpha', port: 18082, here: 18082));
+    final written = store.writes;
+    await forwards.hold(card, 18082);
+    await forwards.hold(card, 18082);
+    expect(store.writes, written);
+    expect(forwards.portOf(card), 18082);
+  });
+
+  // Harm: a new local port is saved and then its address cannot be made, so the window keeps a port it never handed
+  // to Element and the notice of the move is never shown.
+  test('a card address that cannot be read is refused before the new port is saved', () async {
+    final settings = Settings(MemorySettingsStore());
+    addTearDown(settings.dispose);
+    final card = Machine.fromHostCard(_UnreadableAddressCard(), socketPath: '/tmp/alpha.sock');
+    await settings.rememberHomeserver('alpha', 18082, here: 19000);
+    await expectLater(settings.homeserverPorts.keep(card, 18082, 19123), throwsA(isA<ForwardRefused>()));
+    expect(settings.homeservers.single.here, 19000);
+    expect(settings.homeserverPorts.moved, isEmpty);
+  });
+
+  // Harm: a client is sent to another program on the machine's usual port here.
+  test('a busy remote port uses a free local port and keeps both ends', () async {
+    final settings = Settings(MemorySettingsStore());
+    final from = <(int, int)>[];
+    final forwards = HomeserverForwards(
+      settings,
+      raise: (machine, port) async => throw PortInUse(machine, port),
+      raiseFrom: (machine, port, here) async {
+        from.add((port, here));
+        return _Forward(() {});
+      },
+      freePort: () async => 18123,
+      answers: (_) async => true,
+    );
+    addTearDown(forwards.dispose);
+    await forwards.hold(vm, 8010);
+    expect(from, [(8010, 18123)]);
+    expect(forwards.portOf(vm), 18123);
+    expect(settings.homeservers.single, (machine: 'vm', port: 8010, here: 18123));
+    expect(forwards.refused, isEmpty);
+    expect(forwards.moved, isEmpty, reason: 'the first choice replaces no saved address');
+  });
+
+  // Harm: restarting the window changes the address saved in the Matrix client.
+  test('a restart reuses the saved local port before trying the remote port', () async {
+    final store = MemorySettingsStore();
+    final settings = Settings(store);
+    final first = HomeserverForwards(
+      settings,
+      raise: (machine, port) async => throw PortInUse(machine, port),
+      raiseFrom: (_, _, _) async => _Forward(() {}),
+      freePort: () async => 18123,
+    );
+    await first.hold(vm, 8010);
+    first.dispose();
+    final again = Settings(store);
+    await again.load();
+    final raised = <int>[];
+    final forwards = HomeserverForwards(
+      again,
+      raise: (_, _) async => throw StateError('the saved address must be tried first'),
+      raiseFrom: (_, port, here) async {
+        raised.add(here);
+        return _Forward(() {});
+      },
+    );
+    addTearDown(forwards.dispose);
+    final machines = await machinesWithVm(again);
+    addTearDown(machines.dispose);
+    await forwards.restore(machines);
+    expect(raised, [18123]);
+    expect(forwards.portOf(vm), 18123);
+    expect(forwards.moved, isEmpty);
+  });
+
+  // Harm: an old signed-in client loses its server without any explanation.
+  test('a saved port now taken is replaced and said until seen', () async {
+    for (final before in [8010, 18123]) {
+      final settings = Settings(MemorySettingsStore());
+      await settings.rememberHomeserver('vm', 8010, here: before);
+      final machines = await machinesWithVm(settings);
+      final forwards = HomeserverForwards(
+        settings,
+        raiseFrom: (machine, port, here) async {
+          if (here == before) throw PortInUse(machine, here);
+          return _Forward(() {});
+        },
+        freePort: () async => 19123,
+        answers: (_) async => true,
+      );
+      await forwards.restore(machines);
+      expect(forwards.portOf(vm), 19123);
+      expect(forwards.moved.single.words, contains('http://127.0.0.1:19123'));
+      expect(forwards.moved.single.words, contains('already signed in'));
+      await forwards.retry(vm);
+      expect(forwards.moved, hasLength(1));
+      forwards.movedSeen('vm');
+      expect(forwards.moved, isEmpty);
+      forwards.dispose();
+      machines.dispose();
+    }
+  });
+
+  // Harm: a probe's port is taken between probing and binding, stopping an otherwise reachable chat.
+  test('free-port bind races retry and stop with a refusal after bounded attempts', () async {
+    for (final succeeds in [true, false]) {
+      final settings = Settings(MemorySettingsStore());
+      var attempts = 0;
+      var candidate = 18122;
+      final forwards = HomeserverForwards(
+        settings,
+        raise: (machine, port) async => throw PortInUse(machine, port),
+        raiseFrom: (machine, port, here) async {
+          attempts++;
+          if (!succeeds || attempts == 1) throw PortInUse(machine, here);
+          return _Forward(() {});
+        },
+        freePort: () async => ++candidate,
+      );
+      await forwards.hold(vm, 8010);
+      if (succeeds) {
+        expect(attempts, 2);
+        expect(forwards.portOf(vm), 18124);
+      } else {
+        expect(attempts, inInclusiveRange(2, 10));
+        expect(forwards.portOf(vm), isNull);
+        expect(forwards.problemOf(vm), isNotEmpty);
+        expect(settings.homeservers.single.here, isNull);
+      }
+      forwards.dispose();
+    }
+  });
+
+  // Harm: another program taking a dead forward's port is trusted as the homeserver.
+  test('a dropped forward is replaced even if another program answers its old port', () async {
+    final settings = Settings(MemorySettingsStore());
+    final dead = _LiveForward();
+    var calls = 0;
+    final probes = <int>[];
+    final forwards = HomeserverForwards(
+      settings,
+      raise: (_, _) async => dead,
+      raiseFrom: (machine, port, here) async {
+        calls++;
+        if (here == 8010) throw PortInUse(machine, here);
+        return _LiveForward();
+      },
+      freePort: () async => 18123,
+      answers: (port) async {
+        probes.add(port);
+        return true;
+      },
+    );
+    addTearDown(forwards.dispose);
+    await forwards.hold(vm, 8010);
+    dead.live = false;
+    expect(forwards.portOf(vm), isNull);
+    await forwards.retry(vm);
+    expect(calls, 2);
+    expect(forwards.portOf(vm), 18123);
+    expect(forwards.moved, hasLength(1));
+    await forwards.retry(vm);
+    expect(probes, [18123], reason: 'only the live local endpoint is probed');
+  });
+
+  // Harm: a local installation acquires a redundant forward and saved remote state.
+  test('this computer raises and remembers no homeserver forward', () async {
+    final settings = Settings(MemorySettingsStore());
+    var raised = 0;
+    final forwards = HomeserverForwards(
+      settings,
+      raise: (_, _) async {
+        raised++;
+        return _Forward(() {});
+      },
+    );
+    addTearDown(forwards.dispose);
+    await forwards.hold(Machine.local(), 18080);
+    expect(raised, 0);
+    expect(settings.homeservers, isEmpty);
+  });
+
+  // Harm: a client is handed an address the next window cannot restore after a settings write failed silently.
+  test('a local address that was not saved is refused and its forward is closed', () async {
+    final settings = Settings(_IgnoreLocalPortStore());
+    var closed = 0;
+    final forwards = HomeserverForwards(settings, raise: (_, _) async => _Forward(() => closed++));
+    addTearDown(forwards.dispose);
+    await forwards.hold(vm, 8010);
+    expect(forwards.portOf(vm), isNull);
+    expect(forwards.problemOf(vm), contains('saved'));
+    expect(closed, 1);
+  });
+
+  // Harm: a moved address stays attached to a disconnected or forgotten machine.
+  test('letting a machine go clears its moved-address notice', () async {
+    for (final forgets in [false, true]) {
+      final settings = Settings(MemorySettingsStore());
+      await settings.rememberHomeserver('vm', 8010, here: 18123);
+      final machines = await machinesWithVm(settings);
+      final forwards = HomeserverForwards(
+        settings,
+        raiseFrom: (machine, port, here) async {
+          if (here == 18123) throw PortInUse(machine, here);
+          return _Forward(() {});
+        },
+        freePort: () async => 19123,
+      );
+      await forwards.restore(machines);
+      expect(forwards.moved, hasLength(1));
+      forgets ? await machines.forget(vm) : await machines.disconnect(vm);
+      expect(forwards.moved, isEmpty);
+      expect(forwards.portOf(vm), isNull);
+      forwards.dispose();
+      machines.dispose();
+    }
+  });
+
+  // Harm: a slow health check starts another ssh after the window has already closed.
+  test('closing during a health check raises no replacement afterward', () async {
+    final settings = Settings(MemorySettingsStore());
+    final checked = Completer<bool>();
+    var raised = 0;
+    final forwards = HomeserverForwards(
+      settings,
+      raise: (_, _) async {
+        raised++;
+        return _Forward(() {});
+      },
+      answers: (_) => checked.future,
+    );
+    await forwards.hold(vm, 8010);
+    final retrying = forwards.retry(vm);
+    await pumpEventQueue();
+    forwards.dispose();
+    checked.complete(false);
+    await retrying;
+    expect(raised, 1);
+  });
 
   // Walk 10: nheko lost its server when the Messages dialog closed. What was joined
   // before is reachable again when the window starts, at the same port.
@@ -252,4 +511,72 @@ void main() {
 
     expect(answered, isFalse);
   });
+}
+
+class _LiveForward implements HeldForward {
+  @override
+  bool live = true;
+
+  @override
+  Future<void> close() async {
+    live = false;
+  }
+}
+
+class _IgnoreLocalPortStore extends MemorySettingsStore {
+  @override
+  Future<void> write(Map<String, Object?> values) => super.write({...values, 'matrixLocalPorts': <String, int>{}});
+}
+
+const _key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+
+HostCardSsh _card() => HostCardSsh(
+  name: 'alpha',
+  address: 'alpha.example.org',
+  sshPort: 22,
+  hostKey: _key,
+  login: 'alice',
+  publicKey: _key,
+  matrixPort: 18082,
+);
+
+/// A card whose homeserver address cannot be read, which a real card never gives: the refusal path alone.
+class _UnreadableAddressCard extends HostCardSsh {
+  _UnreadableAddressCard()
+    : super(
+        name: 'alpha',
+        address: 'alpha.example.org',
+        sshPort: 22,
+        hostKey: _key,
+        login: 'alice',
+        publicKey: _key,
+        matrixPort: 18082,
+      );
+
+  @override
+  String? get matrixUrl => 'no address';
+}
+
+/// A store that counts its writes.
+class _CountingStore extends MemorySettingsStore {
+  int writes = 0;
+
+  @override
+  Future<void> write(Map<String, Object?> values) {
+    writes++;
+    return super.write(values);
+  }
+}
+
+/// A card's tunnel that is up, raising nothing.
+class _UpTunnels extends Tunnels {
+  _UpTunnels(this.tunnel);
+
+  final Tunnel tunnel;
+
+  @override
+  Tunnel? of(Machine machine) => tunnel;
+
+  @override
+  Future<bool> raiseFor(Machine machine) async => true;
 }

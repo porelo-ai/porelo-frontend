@@ -484,6 +484,13 @@ extension on _AttentionViewState {
           },
           unavailable: reason ?? (machine == null ? 'the machine is no longer watched' : null),
         );
+      case AttentionKind.forwardMoved:
+        final each = row.value as ({String machine, String words});
+        title = 'The homeserver of ${each.machine}';
+        state = 'Local address changed';
+        icon = Icons.link;
+        primary = machineNoticeSeenCommand(run: () => attention.forwardMovedSeen(each.machine), unavailable: reason);
+        primaryKey = ValueKey('homeserver-moved-seen ${each.machine}');
       case AttentionKind.waiting:
         final each = row.value as WaitingMessages;
         title = _chatPaused;
@@ -729,6 +736,7 @@ extension on _AttentionViewState {
           ? _StateMark((row.value as Tile).demand, Theme.of(context).colorScheme)
           : Icon(icon),
       title: said?.title ?? NeedsYouTitle.of(row.kind, title, row.machine),
+      wrapTitle: row.kind == AttentionKind.forwardMoved,
       subtitle: said?.under ?? subtitle,
       primaryFilled: row.kind == AttentionKind.tile,
       state: resolved ? resolvedState : state,
@@ -932,6 +940,27 @@ extension on _AttentionViewState {
                   ? null
                   : retryAttentionForwardCommand(run: () => unawaited(attention.homeservers?.retry(machine))).run,
               child: const Text('Try again'),
+            ),
+          ),
+        );
+      case AttentionKind.forwardMoved:
+        final each = row.value as ({String machine, String words});
+        return Card(
+          key: ValueKey('homeserver-moved ${each.machine}'),
+          child: Padding(
+            padding: const EdgeInsets.all(Space.normal),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                NeedsMachine(each.machine),
+                Text(each.words),
+                if (includePrimary)
+                  TextButton(
+                    key: ValueKey('homeserver-moved-seen ${each.machine}'),
+                    onPressed: resolved ? null : () => attention.forwardMovedSeen(each.machine),
+                    child: const Text('Seen'),
+                  ),
+              ],
             ),
           ),
         );

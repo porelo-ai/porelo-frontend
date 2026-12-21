@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_host/porelo_host.dart' show HostCardSsh;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/element_desktop.dart';
 import 'package:porelo_frontend/src/app/homeserver_forwards.dart';
@@ -13,12 +14,18 @@ import '../features/support/world.dart';
 import '../support/recorded_element.dart';
 
 class _Forward implements HeldForward {
+  @override
+  bool live = true;
+
   _Forward(this.closed);
 
   final void Function() closed;
 
   @override
-  Future<void> close() async => closed();
+  Future<void> close() async {
+    live = false;
+    closed();
+  }
 }
 
 const _vm = Machine(name: 'vm', socketPath: '/tmp/vm.sock', host: 'alice@vm', remoteSocket: '/run/p.sock');
@@ -84,6 +91,12 @@ void main() {
         raised.add((machine.name, port));
         return _Forward(() {});
       },
+      // A machine whose Matrix port changes keeps the local port it was given: that forward is recorded too, never
+      // left to the real one.
+      raiseFrom: (machine, port, _) async {
+        raised.add((machine.name, port));
+        return _Forward(() {});
+      },
       answers: (_) async => true,
     );
     chats = PlanChats(machines: machines, settings: settings, forwards: forwards);
@@ -93,6 +106,53 @@ void main() {
       settings.dispose();
     });
   });
+
+  // Harm: Element opens the busy remote port instead of the local forward chosen for this machine.
+  test('Element receives the held local address when the Node port is busy here', () async {
+    final forwards = HomeserverForwards(
+      settings,
+      raise: (machine, port) async => throw PortInUse(machine, port),
+      raiseFrom: (_, port, here) async {
+        expect(port, 18002, reason: 'the remote port comes from this machine Node answer');
+        expect(here, 18123);
+        return _Forward(() {});
+      },
+      freePort: () async => 18123,
+    );
+    addTearDown(forwards.dispose);
+    chats = PlanChats(machines: machines, settings: settings, forwards: forwards);
+    await open(_vm);
+    expect(element.opened.single.homeserver, 'http://127.0.0.1:18123');
+  });
+
+  // Harm: Element keeps the card's original local port after the tunnel has relocated it.
+  for (final ipv6 in [true, false]) {
+    test('Element keeps the card scheme and host and uses its held local port, IPv6: $ipv6', () async {
+      final before = HostCardSsh.ipv6Loopback;
+      addTearDown(() => HostCardSsh.ipv6Loopback = before);
+      HostCardSsh.ipv6Loopback = ipv6;
+      const key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+      final card = HostCardSsh(
+        name: 'alpha',
+        address: 'alpha.example.org',
+        sshPort: 22,
+        hostKey: key,
+        login: 'alice',
+        publicKey: key,
+        matrixPort: 18082,
+      );
+      final machine = Machine.fromHostCard(card, socketPath: '/tmp/alpha.sock');
+      await machines.add(machine);
+      await machines.of(machine).untilAsked();
+      backends['alpha']!.matrixPortSaid = const MatrixPort(port: 18082);
+      final forwards = _CardForwards(settings);
+      addTearDown(forwards.dispose);
+      chats = PlanChats(machines: machines, settings: settings, forwards: forwards);
+      await open(machine);
+      // Written out rather than derived from the card, so a change of scheme, host or path shows here.
+      expect(element.opened.single.homeserver, ipv6 ? 'http://alpha.localhost:19123/' : 'http://127.0.0.1:19123/');
+    });
+  }
 
   // Harm: a person signs in anew for every plan, or a chat opens at another machine's server.
   test('two plans on one machine ask one name and raise one forward, and a second machine has its own', () async {
@@ -340,4 +400,16 @@ void main() {
     expect(element.opened.single.homeserver, 'http://127.0.0.1:18080');
     expect(raised, isEmpty);
   }, tags: 'linux');
+}
+
+class _CardForwards extends HomeserverForwards {
+  _CardForwards(super.settings);
+
+  @override
+  Future<void> hold(Machine machine, int port) async {
+    expect(port, machine.hostCard!.matrixPort, reason: 'the Node answer still names the remote port');
+  }
+
+  @override
+  int? portOf(Machine machine) => 19123;
 }

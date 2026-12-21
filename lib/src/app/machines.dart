@@ -515,7 +515,7 @@ class Machines extends ChangeNotifier {
        hostKeys = hostKeys ?? SshHostKeys(),
        setup = setup ?? MachineSetup(),
        _answers = answers ?? _answersAt,
-       tunnels = tunnels ?? Tunnels(carrierBudget: CarrierBudget.window) {
+       tunnels = tunnels ?? Tunnels(settings: _settings, carrierBudget: CarrierBudget.window) {
     // On Windows the distribution is found again by [load], for this list, whatever an earlier one found.
     if (desk.isWindows) Machine.thisComputersDistribution = null;
     final local = Machine.local();

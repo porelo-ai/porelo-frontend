@@ -5,6 +5,8 @@ import 'package:porelo_frontend/client.dart';
 import 'element_desktop.dart';
 import 'fleet_backend.dart';
 import 'homeserver_forwards.dart';
+import 'homeserver_ports.dart';
+import 'login_forward.dart' show ForwardRefused;
 import 'machines.dart';
 import 'settings.dart';
 import 'settings/machines.dart' show isMatrixPort;
@@ -202,14 +204,18 @@ class PlanChats {
         throw ChatRefused("${machine.name}'s homeserver cannot be reached from here: $fault");
       }
       _stillWanted(machine, backend);
-      if (_forwards.portOf(machine) != port) {
+      final here = _forwards.portOf(machine);
+      if (here == null) {
         throw ChatRefused(
           "${machine.name}'s homeserver cannot be reached from here: "
           '${_forwards.problemOf(machine) ?? 'the forward did not come up.'}',
         );
       }
-      // The address its card advertises is this very port, under the host's own name.
-      if (machine.hostCard case final card?) return card.matrixUrl!;
+      try {
+        return homeserverAddress(machine, here);
+      } on ForwardRefused catch (refused) {
+        throw ChatRefused("${machine.name}'s homeserver cannot be reached from here: ${refused.words}");
+      }
     }
     return 'http://127.0.0.1:$port';
   }

@@ -13,6 +13,15 @@ import 'ssh.dart';
 /// only system the window ships for.
 const unixSocketPathLimit = 107;
 
+/// A local service endpoint already held on one loopback family. Matrix callers may choose another local port.
+class HostPortInUse extends HostFilesRefused {
+  /// Names the endpoint while retaining the existing refusal text.
+  const HostPortInUse(this.port, super.message);
+
+  /// The local port that could not be bound.
+  final int port;
+}
+
 /// Public transport values supplied by Core after verifying a signed host card.
 ///
 /// This boundary does not verify signatures or infer admission. The login and the
@@ -113,17 +122,20 @@ class HostCardSsh {
   /// The fixed local Git-over-HTTP port, or null on a host running no forge.
   final int? gitPort;
 
-  /// The fixed local Matrix port, or null on a host running no homeserver.
+  /// The card's Matrix port, used locally unless a saved free local port replaces it; null with no homeserver.
   final int? matrixPort;
 
   /// The local ports reserved by this card.
   List<int> get ports => [for (final (port, _) in forwards) port];
 
   /// Each local port with the service endpoint on the host it reaches: only what the host runs.
-  List<(int, String)> get forwards => [
+  List<(int, String)> get forwards => forwardsAt();
+
+  /// The same remote services, with only Matrix's local endpoint allowed to move.
+  List<(int, String)> forwardsAt({int? matrixHere}) => [
     if (webPort case final port?) (port, serviceSockets[0]),
     if (gitPort case final port?) (port, serviceSockets[1]),
-    if (matrixPort case final port?) (port, serviceSockets[2]),
+    if (matrixPort case final port?) (matrixHere ?? port, serviceSockets[2]),
   ];
 
   /// The agreed Unix service endpoints on the host.
@@ -225,18 +237,23 @@ class HostCardSsh {
         }
         continue;
       }
-      for (final port in ports) {
-        if (other.ports.contains(port)) throw HostFilesRefused('Port $port is used by both ${other.name} and $name.');
+      for (final port in [webPort, gitPort].whereType<int>()) {
+        if (port == other.webPort || port == other.gitPort) {
+          throw HostFilesRefused('Port $port is used by both ${other.name} and $name.');
+        }
       }
     }
   }
 
   /// Checks all fixed binds, retaining them together until the check finishes.
-  Future<void> checkPortsAvailable({Future<({String program, int pid})?> Function(int port)? holder}) async {
+  Future<void> checkPortsAvailable({
+    int? matrixHere,
+    Future<({String program, int pid})?> Function(int port)? holder,
+  }) async {
     final held = <ServerSocket>[];
     final loopbacks = [InternetAddress.loopbackIPv4, if (ipv6Loopback) InternetAddress.loopbackIPv6];
     try {
-      for (final port in ports) {
+      for (final (port, _) in forwardsAt(matrixHere: matrixHere)) {
         for (final loopback in loopbacks) {
           try {
             held.add(await ServerSocket.bind(loopback, port, v6Only: true, shared: false));
@@ -245,7 +262,8 @@ class HostCardSsh {
             // command line, which may carry anything.
             final who = await (holder ?? portHolder)(port);
             final on = loopback.address;
-            throw HostFilesRefused(
+            throw HostPortInUse(
+              port,
               who == null
                   ? 'Host $name cannot start: port $port is busy on $on.'
                   : 'Host $name cannot start: port $port is busy on $on, held by ${who.program} (pid ${who.pid}), not by '

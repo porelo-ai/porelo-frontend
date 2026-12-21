@@ -5817,12 +5817,18 @@ Map<String, dynamic> wire(Task task) => <String, dynamic>{
 
 /// A forward that only records being taken down.
 class _RecordedForward implements HeldForward {
+  @override
+  bool live = true;
+
   _RecordedForward(this._onClose);
 
   final void Function() _onClose;
 
   @override
-  Future<void> close() async => _onClose();
+  Future<void> close() async {
+    live = false;
+    _onClose();
+  }
 }
 
 /// A forge that answers as a scenario says, with nothing on the network.

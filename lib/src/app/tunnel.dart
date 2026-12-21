@@ -4,10 +4,12 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:porelo_host/porelo_host.dart'
-    show HostCardSsh, HostFileWriter, HostFilesRefused, unixSocketPathLimit, withEmptySshConfig;
+    show HostCardSsh, HostFileWriter, HostFilesRefused, HostPortInUse, unixSocketPathLimit, withEmptySshConfig;
 
 import 'desk.dart';
 import 'machines.dart';
+import 'login_forward.dart' show ForwardRefused, PortInUse;
+import 'settings.dart';
 import 'own_sockets.dart';
 import 'fleet_backend.dart';
 import 'forward_records.dart';
@@ -38,6 +40,8 @@ class Tunnel {
   /// the socket and stays up, or one that fails the way `ssh` fails, exercises every path here.
   Tunnel(
     this.machine, {
+    Settings? settings,
+    this.freeMatrixPort,
     Future<Process> Function(List<String> command)? start,
     Future<ProcessResult> Function(List<String> command)? run,
     Duration appears = const Duration(seconds: 10),
@@ -55,7 +59,8 @@ class Tunnel {
     ConnectToSocket? connect,
     CarrierBudget? budget,
     this.bindLoopback,
-  }) : _ownRecords = records,
+  }) : _settings = settings ?? Settings(MemorySettingsStore()),
+       _ownRecords = records,
        _connect = connect ?? connectToSocket,
        _launch = start ?? _runIt,
        _tighten = run ?? _runAndWait,
@@ -63,6 +68,20 @@ class Tunnel {
        _explainsWithin = explains,
        _unlocker = unlocker ?? hostUnlockerHere(environment: configEnvironment),
        _budget = budget ?? CarrierBudget();
+
+  final Settings _settings;
+
+  /// How a free Matrix endpoint is selected, injectable without binding test ports by number.
+  final Future<int> Function()? freeMatrixPort;
+
+  /// The local port this card's Matrix forward holds, or will try from its saved record on its next raise; null for a
+  /// machine with no card or a card with no homeserver, whose saved record, if any, is not this tunnel's.
+  int? get matrixHere => machine.hostCard?.matrixPort == null
+      ? null
+      : _matrixHere ??
+            _settings.homeservers.where((each) => each.machine == machine.name).firstOrNull?.here ??
+            machine.hostCard!.matrixPort;
+  int? _matrixHere;
 
   /// The local public-key availability check, without agent forwarding.
   final Future<bool> Function(HostCardSsh)? keyAvailable;
@@ -182,7 +201,7 @@ class Tunnel {
   int raised = 0;
 
   /// The command that raises it.
-  List<String> get command => sshCommand(machine, messengerSocket: messengerSocket);
+  List<String> get command => sshCommand(machine, messengerSocket: messengerSocket, matrixHere: matrixHere);
 
   /// The command that carries one connection of [role] to [machine]'s card host on Windows.
   static List<String> carryCommand(Machine machine, CarriedRole role) => carryRoleCommand(machine, role);
@@ -364,8 +383,50 @@ class Tunnel {
     return false;
   }
 
+  // A direct ssh bind can lose the preflight race. Keep the whole attempt inside the shared chooser so its own bind
+  // refusal, as well as a busy preflight, retries another local Matrix port before the connection is called down.
   Future<void> _raiseCard() async {
-    final generation = ++_generation;
+    final card = machine.hostCard!;
+    if (desk.isWindows || PersonOnlyRelay.here || card.matrixPort == null) return _raiseCardAttempt();
+    var generation = ++_generation;
+    _wanted = true;
+    state = TunnelState.raising;
+    try {
+      await _settings.homeserverPorts.hold<int>(
+        machine,
+        card.matrixPort!,
+        (here) async {
+          _matrixHere = here;
+          _matrixBindRefused = false;
+          generation = ++_generation;
+          await _raiseCardAttempt(attempt: generation, chooseMatrix: false);
+          if (generation != _generation) throw const ForwardRefused('The machine is no longer watched.');
+          if (_matrixBindRefused) throw PortInUse(machine, here);
+          if (state != TunnelState.up) throw ForwardRefused(problem ?? 'The machine connection could not be reached.');
+          return here;
+        },
+        // Only this very raise's own ssh, whose address could not be saved: a drop already ended it, and a newer raise
+        // owns whatever runs now. Its exit then belongs to no raise, so it cannot overwrite why it was ended.
+        release: (_) async {
+          if (generation != _generation) return;
+          generation = ++_generation;
+          await _stopWhatWeStarted();
+          _clearOwnedCardEndpoints();
+        },
+        wanted: () => _wanted && generation == _generation,
+        freePort: freeMatrixPort,
+      );
+    } on ForwardRefused catch (refused) {
+      if (generation != _generation) return;
+      if (state != TunnelState.waitingForKey) state = TunnelState.down;
+      problem = refused.words;
+    }
+  }
+
+  bool _matrixBindRefused = false;
+
+  Future<void> _raiseCardAttempt({int? attempt, bool chooseMatrix = true}) async {
+    final generation = attempt ?? ++_generation;
     final card = machine.hostCard!;
     final windows = desk.isWindows;
     _wanted = true;
@@ -387,6 +448,12 @@ class Tunnel {
       if (messengerSocket != null) HostCardSsh.checkMessengerSocket(messengerSocket!);
       await _endOrphanedMaster(card);
       if (generation != _generation) return;
+      if (chooseMatrix) {
+        if (!await _holdPorts(card, generation)) return;
+      } else {
+        if (matrixHere == card.webPort || matrixHere == card.gitPort) throw PortInUse(machine, matrixHere!);
+        await _holdPortsAt(card, generation);
+      }
       for (final endpoint in _cardEndpoints(card)) {
         // A leftover nobody holds goes; anything else stays and is said.
         if (FileSystemEntity.typeSync(endpoint, followLinks: false) != FileSystemEntityType.notFound) {
@@ -399,7 +466,6 @@ class Tunnel {
           return;
         }
       }
-      if (!await _holdPorts(card, generation)) return;
       final available = await (keyAvailable?.call(card) ?? _agentHasKey(card));
       if (generation != _generation) return;
       if (!available) {
@@ -463,6 +529,11 @@ class Tunnel {
       if (generation != _generation) return;
       state = TunnelState.down;
       problem = 'Checking the machine connection timed out.';
+    } on ForwardRefused catch (refused) {
+      if (generation != _generation) return;
+      _matrixBindRefused = refused is PortInUse;
+      state = TunnelState.down;
+      problem = refused.words;
     } on HostFilesRefused catch (refused) {
       if (generation != _generation) return;
       state = TunnelState.down;
@@ -490,24 +561,88 @@ class Tunnel {
     machine.socketPath,
     card.controlSocket(machine.sshConfig),
     if (PersonOnlyRelay.here)
-      for (final (port, _) in card.forwards) card.relaySocket(machine.sshConfig, port),
+      for (final (port, _) in card.forwardsAt(matrixHere: matrixHere)) card.relaySocket(machine.sshConfig, port),
   ];
 
-  /// Holds the card's ports where the window relays them, once from the first raise until [drop]; false, with the
-  /// problem said, where one is held by somebody else. Elsewhere only checks that they are free.
+  /// Holds fixed forge ports and the saved or free Matrix port with the same chooser as plain SSH homeservers.
   Future<bool> _holdPorts(HostCardSsh card, int generation) async {
-    if (!PersonOnlyRelay.here) {
-      await (portsAvailable?.call(card) ?? card.checkPortsAvailable());
-      return true;
+    if (_relay != null || _carrier != null) {
+      // Held from an earlier raise, which a newer one may have overtaken before it saved its port: saved here, so the
+      // address handed to Element and the one held never part.
+      final saved = _settings.homeservers.where((each) => each.machine == machine.name).firstOrNull?.here;
+      if (card.matrixPort case final port? when _matrixHere != null && saved != _matrixHere) {
+        await _settings.homeserverPorts.keep(machine, port, _matrixHere!);
+      }
+      return generation == _generation;
     }
-    if (_relay != null) return true;
-    // Asked first for its words: who holds a port, where it can say.
-    await (portsAvailable?.call(card) ?? card.checkPortsAvailable());
-    // Dropped or raised again meanwhile: whatever comes next holds the ports, never this raise after a drop.
-    if (generation != _generation) return false;
-    final relay = _relay = PersonOnlyRelay(
-      {for (final (port, _) in card.forwards) port: card.relaySocket(machine.sshConfig, port)},
+    if (card.matrixPort == null) {
+      await _holdPortsAt(card, generation);
+      return generation == _generation;
+    }
+    await _settings.homeserverPorts.hold<void>(
+      machine,
+      card.matrixPort!,
+      (here) async {
+        _matrixHere = here;
+        if (here == card.webPort || here == card.gitPort) throw PortInUse(machine, here);
+        await _holdPortsAt(card, generation);
+      },
+      // Only while this raise is the current one, whose port could not be saved: a drop let go of the ports itself, and
+      // a newer raise goes on with the ones held here.
+      release: (_) async {
+        if (generation == _generation) await _releaseCardPorts();
+      },
+      wanted: () => generation == _generation && _wanted,
+      freePort: freeMatrixPort,
+    );
+    return generation == _generation;
+  }
+
+  Future<void> _releaseCardPorts() async {
+    final relay = _relay;
+    _relay = null;
+    await relay?.close();
+    final carrier = _carrier;
+    _carrier = null;
+    await carrier?.release();
+  }
+
+  Future<void> _holdPortsAt(HostCardSsh card, int generation) async {
+    if (desk.isWindows) {
+      late final LoopbackCarrier carrier;
+      carrier = LoopbackCarrier(
+        rolesOf(card, matrixHere: matrixHere),
+        carry: (role) => _launch(carryCommand(machine, role)),
+        budget: _budget,
+        bind: bindLoopback,
+        onExit: _carriedExited,
+        onLost: (port, address) => _carrierLost(carrier, port, address),
+      );
+      _carrier = carrier;
+      try {
+        await carrier.hold();
+      } on CarrierRefused catch (refused) {
+        if (identical(_carrier, carrier)) _carrier = null;
+        if (card.matrixPort != null && refused.port == matrixHere) throw PortInUse(machine, refused.port);
+        throw HostFilesRefused('Machine ${card.name} cannot connect: ${refused.message}');
+      }
+      return;
+    }
+    try {
+      await (portsAvailable?.call(card) ?? card.checkPortsAvailable(matrixHere: matrixHere));
+    } on HostPortInUse catch (refused) {
+      if (card.matrixPort != null && refused.port == matrixHere) throw PortInUse(machine, refused.port);
+      rethrow;
+    }
+    if (generation != _generation || !PersonOnlyRelay.here) return;
+    late final PersonOnlyRelay relay;
+    relay = _relay = PersonOnlyRelay(
+      {
+        for (final (port, _) in card.forwardsAt(matrixHere: matrixHere))
+          port: card.relaySocket(machine.sshConfig, port),
+      },
       loopbacks: [InternetAddress.loopbackIPv4, if (HostCardSsh.ipv6Loopback) InternetAddress.loopbackIPv6],
+      onLost: (port, address) => _relayLost(relay, port, address),
     );
     // Only the very socket its master was seen to make, while the card is up: anything else is closed at once.
     relay.routeTo = (socket) => state == TunnelState.up ? _ownEndpoints[socket]?.through : null;
@@ -515,47 +650,18 @@ class Tunnel {
       await relay.hold();
     } on RelayRefused catch (refused) {
       if (identical(_relay, relay)) _relay = null;
-      if (generation != _generation) return false;
-      state = TunnelState.down;
-      problem = 'Machine ${card.name} cannot connect: $refused.';
-      return false;
+      if (card.matrixPort != null && refused.port == matrixHere) throw PortInUse(machine, refused.port);
+      throw HostFilesRefused('Machine ${card.name} cannot connect: $refused.');
     }
-    if (generation == _generation) return true;
-    // A drop meanwhile closed the relay it found; one it did not find is closed here.
-    if (!_wanted && identical(_relay, relay)) {
-      _relay = null;
-      await relay.close();
-    }
-    return false;
+    if (generation != _generation && !_wanted && identical(_relay, relay)) await _releaseCardPorts();
   }
 
   /// On Windows, whose OpenSSH holds no master and binds a `-L` port it cannot prove its own, the window holds the
   /// card's ports itself, on both families, from the first raise until [drop], through every reconnect; each
   /// connection goes over an ssh of its own. Up only once the daemon answered through the relay.
   Future<void> _raiseOnWindows(int generation, HostCardSsh card) async {
-    var carrier = _carrier;
-    if (carrier == null) {
-      late final LoopbackCarrier made;
-      made = carrier = LoopbackCarrier(
-        rolesOf(card),
-        carry: (role) => _launch(carryCommand(machine, role)),
-        budget: _budget,
-        bind: bindLoopback,
-        onExit: _carriedExited,
-        onLost: (port, address) => _carrierLost(made, port, address),
-      );
-      _carrier = carrier;
-      try {
-        await carrier.hold();
-      } on CarrierRefused catch (refused) {
-        if (identical(_carrier, carrier)) _carrier = null;
-        if (generation != _generation) return;
-        state = TunnelState.down;
-        problem = 'Machine ${card.name} cannot connect: ${refused.message}';
-        return;
-      }
-      if (generation != _generation || !identical(_carrier, carrier)) return;
-    }
+    if (!await _holdPorts(card, generation)) return;
+    final carrier = _carrier!;
     final available = await (keyAvailable?.call(card) ?? _agentHasKey(card));
     if (generation != _generation) return;
     if (!available) {
@@ -591,6 +697,26 @@ class Tunnel {
     problem =
         'Machine ${machine.hostCard!.name} lost hold of its port $port on ${address.address}, so nothing of it is held '
         'any more. Connect again.';
+    onChanged?.call();
+  }
+
+  /// The system closed one of [relay]'s listeners, so its port is anyone's: as with the carrier, the card is down and
+  /// nothing of it is held, its master included, so down is what it is; the next raise binds every port anew and
+  /// moves a Matrix port another program took meanwhile.
+  void _relayLost(PersonOnlyRelay relay, int port, InternetAddress address) {
+    if (!identical(_relay, relay)) return;
+    _relay = null;
+    final lost = ++_generation;
+    state = TunnelState.down;
+    problem =
+        'Machine ${machine.hostCard!.name} lost hold of its port $port on ${address.address}, so nothing of it '
+        'is held any more. Connect again.';
+    // The master's exit then belongs to no raise; endpoints a newer raise made are its own.
+    unawaited(
+      _stopWhatWeStarted().then((_) {
+        if (lost == _generation) _clearOwnedCardEndpoints();
+      }),
+    );
     onChanged?.call();
   }
 
@@ -821,6 +947,17 @@ class Tunnel {
     final said = await saying;
     if (!_wanted || generation != _generation) return;
     final words = said.join(' ');
+    if (machine.hostCard != null &&
+        !desk.isWindows &&
+        !PersonOnlyRelay.here &&
+        state == TunnelState.raising &&
+        machine.hostCard!.matrixPort != null &&
+        (words.contains('bind [127.0.0.1]:$matrixHere:') ||
+            words.contains('bind [::1]:$matrixHere:') ||
+            words.contains('cannot listen to port: $matrixHere')) &&
+        words.contains('Address already in use')) {
+      _matrixBindRefused = true;
+    }
     state = TunnelState.down;
     if (machine.hostCard != null) {
       problem = cardStopped(said, code);
@@ -880,6 +1017,8 @@ class Tunnel {
 class Tunnels extends ChangeNotifier {
   /// Constructor taking how to start a forward, injectable for tests.
   Tunnels({
+    Settings? settings,
+    this.freeMatrixPort,
     Future<Process> Function(List<String> command)? start,
     Future<ProcessResult> Function(List<String> command)? run,
     Duration appears = const Duration(seconds: 10),
@@ -891,11 +1030,19 @@ class Tunnels extends ChangeNotifier {
     this.configEnvironment,
     CarrierBudget? carrierBudget,
     this.carrierBind,
-  }) : _budget = carrierBudget ?? CarrierBudget(),
+  }) : _settings = settings ?? Settings(MemorySettingsStore()),
+       _ownsSettings = settings == null,
+       _budget = carrierBudget ?? CarrierBudget(),
        _launch = start,
        _run = run ?? _runIt,
        _untilItBinds = appears,
        _unlocker = unlocker ?? hostUnlockerHere(environment: configEnvironment);
+
+  final Settings _settings;
+  final bool _ownsSettings;
+
+  /// Selects a free Matrix endpoint with the shared bounded chooser; injectable for tests.
+  final Future<int> Function()? freeMatrixPort;
 
   /// The public-key availability boundary, without guessing from remote refusals.
   final Future<bool> Function(HostCardSsh)? keyAvailable;
@@ -1153,6 +1300,7 @@ class Tunnels extends ChangeNotifier {
     for (final ends in _admissionEnds.values) {
       ends.cancel();
     }
+    if (_ownsSettings) _settings.dispose();
     super.dispose();
   }
 
@@ -1161,6 +1309,8 @@ class Tunnels extends ChangeNotifier {
 
   Tunnel _newTunnel(Machine machine) => Tunnel(
     machine,
+    settings: _settings,
+    freeMatrixPort: freeMatrixPort,
     start: _launch,
     run: _run,
     appears: _untilItBinds,
@@ -1375,6 +1525,7 @@ class Tunnels extends ChangeNotifier {
     final dropped = await _serial.run<_TrialDrain>([_queueKey(machine)], () async {
       final key = _key(machine);
       _retained.remove(key);
+      _settings.homeserverPorts.seen(machine.name);
       if (_trials.containsKey(key)) {
         return _TrialDrain(_trialsDone.putIfAbsent(key, Completer<void>.new).future);
       }

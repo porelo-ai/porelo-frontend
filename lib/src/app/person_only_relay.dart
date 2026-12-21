@@ -45,6 +45,7 @@ class PersonOnlyRelay {
     BindRelayPort? bind,
     ConnectionOwner? owner,
     int? person,
+    this.onLost,
   }) : targets = Map.unmodifiable(targets),
        loopbacks = List.unmodifiable(loopbacks),
        _bind = bind ?? bindPort,
@@ -56,6 +57,9 @@ class PersonOnlyRelay {
 
   /// The loopback addresses each port is held on.
   final List<InternetAddress> loopbacks;
+
+  /// Told after an unexpected listener loss closes every endpoint, so a card can stop advertising them as held.
+  final void Function(int port, InternetAddress address)? onLost;
 
   final BindRelayPort _bind;
   final ConnectionOwner _owner;
@@ -82,6 +86,10 @@ class PersonOnlyRelay {
   final List<ServerSocket> _listeners = [];
   final Set<Socket> _open = {};
   bool _closed = false;
+  Future<void>? _closing;
+
+  /// Whether this relay still holds its listeners, independent of anything else answering on their ports.
+  bool get live => !_closed && _listeners.isNotEmpty;
 
   /// The ports as bound, by the port asked for: the same, except where a test's binding chose another.
   final Map<int, List<int>> bound = {};
@@ -116,8 +124,21 @@ class PersonOnlyRelay {
     }
     for (final (listener, socket) in held) {
       _listeners.add(listener);
-      listener.listen((client) => unawaited(_accepted(client, socket)), onError: (Object _) {});
+      final port = listener.port;
+      final address = listener.address;
+      listener.listen(
+        (client) => unawaited(_accepted(client, socket)),
+        onError: (Object _) => _lose(port, address),
+        onDone: () => _lose(port, address),
+        cancelOnError: true,
+      );
     }
+  }
+
+  void _lose(int port, InternetAddress address) {
+    if (_closed) return;
+    unawaited(close());
+    onLost?.call(port, address);
   }
 
   Future<void> _accepted(Socket client, String socket) async {
@@ -173,7 +194,9 @@ class PersonOnlyRelay {
   }
 
   /// Lets go of every port and closes every connection relayed.
-  Future<void> close() async {
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
     _closed = true;
     for (final each in _open.toList()) {
       each.destroy();

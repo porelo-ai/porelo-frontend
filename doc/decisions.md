@@ -594,14 +594,19 @@ session there serves every chat of that machine and no other machine's.
 
 **One forward for each machine**, where it is not this computer: shared by its chats, kept while the window runs and not
 only while a chat is opened, since a Matrix client that loses its homeserver says so only later, and what was written
-meanwhile never arrives. The same port stands at both ends. It is remembered in the settings and raised again when the
-window starts or when it drops; one that cannot be raised is under *Needs you*. It closes at once when the machine is
-disconnected or taken off the list. A host is forwarded at the Matrix port of its card alone, whatever the host answers:
-the card is what the person took in.
+meanwhile never arrives. The window first tries its saved local Matrix port, or the machine's Matrix port when none is
+saved: a plain SSH machine supplies it in its Node answer, and a host card names it for its shared tunnel. A port taken here is replaced by a free
+loopback port, so two machines with the same Matrix port can both be reached. Both ends are remembered in the settings;
+the held local address is given to the person's Matrix client. The forward is raised again when the window starts or
+when it drops; one that cannot be raised is under *Needs you*. It closes at once when the machine is disconnected or
+taken off the list. For a host card, the Matrix service still reaches the card's remote socket; its local port may move
+on every platform, while the card's forge web and Git ports remain fixed and refuse a conflict. The Matrix client's
+address keeps the card's scheme and host and follows the held local port. The Node answer must still match the card's
+remote Matrix port: the card is what the person took in.
 
-**What it costs:** two machines whose homeservers have the same port cannot both be reached from one computer at once.
-The second is refused in words, because a forward at another port would give Element an address its saved session does
-not know.
+**What it costs:** a Matrix client already signed in keeps its homeserver address. When a saved local port becomes
+unavailable, *Needs you* says the new address the client must use; Seen puts that notice away like other machine
+notices. The sign-in redirect comes back through the held local address or the client's callback scheme.
 
 ## The homeserver starts with a machine's first conversation, not with the machine
 

@@ -14,8 +14,8 @@ import '../../wire/limit_factors.dart';
 /// `-N` because nothing is run at the far end; `ExitOnForwardFailure` so a forward that cannot
 /// bind fails the process rather than leaving `ssh` up with no socket under it, which would
 /// read as connected.
-List<String> sshCommand(Machine machine, {String? messengerSocket}) => machine.hostCard != null
-    ? cardCommand(machine, messengerSocket)
+List<String> sshCommand(Machine machine, {String? messengerSocket, int? matrixHere}) => machine.hostCard != null
+    ? cardCommand(machine, messengerSocket, matrixHere: matrixHere)
     : machine.host.startsWith('-')
     ? throw ArgumentError('A machine’s ssh address must not start with a dash.')
     : <String>[
@@ -35,7 +35,7 @@ List<String> sshCommand(Machine machine, {String? messengerSocket}) => machine.h
       ];
 
 /// The command that raises a host card's shared master.
-List<String> cardCommand(Machine machine, String? messengerSocket) {
+List<String> cardCommand(Machine machine, String? messengerSocket, {int? matrixHere}) {
   final card = machine.hostCard!;
   return [
     openSsh('ssh'),
@@ -49,7 +49,7 @@ List<String> cardCommand(Machine machine, String? messengerSocket) {
     'ServerAliveInterval=${machineSeconds(15, machine: machine.name)}',
     '-o',
     'ServerAliveCountMax=2',
-    for (final (port, socket) in card.forwards)
+    for (final (port, socket) in card.forwardsAt(matrixHere: matrixHere))
       if (PersonOnlyRelay.here) ...[
         '-L',
         '${card.relaySocket(machine.sshConfig, port)}:$socket',
@@ -79,10 +79,10 @@ List<String> carryRoleCommand(Machine machine, CarriedRole role) => [
 ];
 
 /// Each port of [card] with the role it carries to.
-Map<int, CarriedRole> rolesOf(HostCardSsh card) => {
+Map<int, CarriedRole> rolesOf(HostCardSsh card, {int? matrixHere}) => {
   ?card.webPort: CarriedRole.forgeWeb,
   ?card.gitPort: CarriedRole.forgeGit,
-  ?card.matrixPort: CarriedRole.homeserver,
+  if (card.matrixPort != null) (matrixHere ?? card.matrixPort!): CarriedRole.homeserver,
 };
 
 /// [said] explained for [host], naming the key ssh would use where it refused every key offered.

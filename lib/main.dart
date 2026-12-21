@@ -136,7 +136,9 @@ Future<PoreloApp> _compose() async {
   }
   windowLog.info('The window started.');
   // Only once in charge: a launch about to be turned away records and ends nothing.
-  forwardRecords = ForwardRecords.inRuntime(setIn('XDG_RUNTIME_DIR'))?..removeStale();
+  forwardRecords = ForwardRecords.inRuntime(setIn('XDG_RUNTIME_DIR'))
+    ?..removeStale()
+    ..endLeftovers(isLoginForward);
 
   // A card copy a crash left behind is removed now, not only when the next replacement runs.
   final newerVersion = NewerVersion()..watch();

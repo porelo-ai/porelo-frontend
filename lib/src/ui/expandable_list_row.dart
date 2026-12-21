@@ -42,6 +42,7 @@ class ExpandableListRow extends StatefulWidget {
     this.trailing,
     this.subtitle,
     this.primaryFilled = false,
+    this.wrapTitle = false,
     super.key,
   });
 
@@ -66,6 +67,9 @@ class ExpandableListRow extends StatefulWidget {
 
   /// The item's name.
   final String title;
+
+  /// Whether this row must keep its full title visible, including in a narrow window.
+  final bool wrapTitle;
 
   /// A short state, with the full explanation in [details].
   final String state;
@@ -137,6 +141,7 @@ class _ExpandableListRowState extends State<ExpandableListRow> {
                           child: _RowWords(
                             leading: widget.leading,
                             title: widget.title,
+                            wrapTitle: widget.wrapTitle,
                             titleKey: widget.titleKey,
                             subtitle: (_expanded ? null : why) ?? widget.subtitle ?? '',
                             state: widget.state,
@@ -330,12 +335,14 @@ class _RowWords extends StatelessWidget {
   const _RowWords({
     required this.leading,
     required this.title,
+    required this.wrapTitle,
     required this.subtitle,
     required this.state,
     this.titleKey,
   });
   final Widget leading;
   final String title;
+  final bool wrapTitle;
   final String subtitle;
   final String state;
   final Key? titleKey;
@@ -356,8 +363,8 @@ class _RowWords extends StatelessWidget {
             child: Text(
               title,
               key: titleKey,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              maxLines: wrapTitle ? null : 1,
+              overflow: wrapTitle ? TextOverflow.visible : TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.titleSmall,
             ),
           ),
