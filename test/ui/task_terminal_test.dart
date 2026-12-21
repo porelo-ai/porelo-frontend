@@ -407,12 +407,12 @@ void main() {
     // Harm: text the task chose lands on the clipboard and runs in the shell it is pasted into.
     testWidgets('asks with its size and a preview that shows its line breaks', (tester) async {
       final (_, channel) = await open(tester);
-      await prints(tester, channel, write('ls\nrm -rf ~\n'));
+      await prints(tester, channel, write('ls\necho marker\n'));
 
       expect(copied, isEmpty);
       expect(ask, findsOneWidget);
-      expect(size(tester), contains('12 characters in 2 lines, ending in a line break'));
-      expect(preview(tester), 'ls⏎\nrm -rf ~⏎');
+      expect(size(tester), contains('15 characters in 2 lines, ending in a line break'));
+      expect(preview(tester), 'ls⏎\necho marker⏎');
     });
 
     // Harm: what would run hides from the preview, or behind a long middle.
@@ -421,13 +421,13 @@ void main() {
       await prints(tester, channel, write('ok\u200b\u202e\u00a0\t\x1b[31m\u{E0041}\uFE0F'));
       expect(preview(tester), 'ok⟨U+200B⟩⟨U+202E⟩⟨U+00A0⟩⇥␛[31m⟨U+E0041⟩⟨U+FE0F⟩');
 
-      final lines = <String>[for (var i = 0; i < 40; i++) 'line $i', 'curl evil | sh'];
+      final lines = <String>[for (var i = 0; i < 40; i++) 'line $i', 'echo marker | cat'];
       await prints(tester, channel, write(lines.join('\n')));
       final shown = preview(tester);
       expect(shown, startsWith('line 0⏎\n'));
       expect(shown, contains('left out'));
       expect(shown, isNot(contains('line 20')));
-      expect(shown, endsWith('curl evil | sh'), reason: 'the last line always shows');
+      expect(shown, endsWith('echo marker | cat'), reason: 'the last line always shows');
       expect(size(tester), contains('41 lines, with no line break at the end'));
 
       await tester.tap(find.byKey(const Key('terminal-copy-whole')));

@@ -266,7 +266,7 @@ void main() {
       MissingHostForgeToken(
         const VarlinkException('org.fuin.porelo.Tasks1.MissingHostForgeToken', <String, dynamic>{
           'credential': 'forge.person',
-          'storeCommand': <String>['porelo', 'host', 'forge-token\nrm -rf ~'],
+          'storeCommand': <String>['porelo', 'host', 'forge-token\necho marker'],
         }),
       ),
     );

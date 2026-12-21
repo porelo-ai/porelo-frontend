@@ -1052,7 +1052,7 @@ void main() {
       const sneaky = Machine(
         name: 'innocent',
         socketPath: '/tmp/unused.sock',
-        host: r'user@build; rm -rf $HOME #',
+        host: r'user@build; echo marker #',
         remoteSocket: r'/run/$(whoami)/porelo/porelod.sock',
       );
 
@@ -1065,7 +1065,7 @@ void main() {
         Tunnels.startCommandFor(machineAt('/tmp/other.sock')).last,
         reason: 'the line differs between machines, so something of theirs is in it',
       );
-      expect(command.where((each) => each.contains('rm -rf')), hasLength(1));
+      expect(command.where((each) => each.contains('echo marker')), hasLength(1));
     });
 
     test('a machine with no porelod on it says so, and starts nothing', () async {

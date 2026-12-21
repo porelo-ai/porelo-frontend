@@ -43,10 +43,10 @@ void main() {
     var told = 0;
     session.addListener(() => told++);
 
-    await prints(channel, write('rm -rf ~\n'));
+    await prints(channel, write('echo marker\n'));
 
     expect(copied, isEmpty, reason: 'nothing the task sent by itself reaches the clipboard');
-    expect(session.held?.text, 'rm -rf ~\n');
+    expect(session.held?.text, 'echo marker\n');
     expect(told, greaterThan(0), reason: 'the view must hear there is something to ask');
   });
 

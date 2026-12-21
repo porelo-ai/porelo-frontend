@@ -211,7 +211,7 @@ void main() {
   });
 
   test('a wrong name stored by hand reads as the default', () async {
-    final settings = Settings(MemorySettingsStore(<String, Object?>{'workUser': "x'; rm -rf /"}));
+    final settings = Settings(MemorySettingsStore(<String, Object?>{'workUser': "x'; echo marker"}));
 
     await settings.load();
 

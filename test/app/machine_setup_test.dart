@@ -189,7 +189,7 @@ void main() {
     test('a name that could not be a package never reaches a root command line', () {
       final packages = MachineSetup.installableIn(
         '{"packages": ['
-        '{"name": "x\'; rm -rf / #"}, {"name": "Upper"}, {"name": "ok-1.0+b"}]}',
+        '{"name": "x\'; echo marker #"}, {"name": "Upper"}, {"name": "ok-1.0+b"}]}',
       );
 
       expect(packages.map((each) => each.name), <String>['ok-1.0+b']);
@@ -244,7 +244,7 @@ void main() {
     });
 
     test('nothing but a user name and package names reaches root, whatever a kept draft held', () {
-      expect(() => MachineSetup.show("agents'; rm -rf / #", <String>[]), throwsA(isA<MachineSetupFailed>()));
+      expect(() => MachineSetup.show("agents'; echo marker #", <String>[]), throwsA(isA<MachineSetupFailed>()));
       expect(() => MachineSetup.show('agents', <String>["x'; id #"]), throwsA(isA<MachineSetupFailed>()));
       expect(
         SetupRun.fromStored(<String, Object?>{'name': 'box', 'workUser': "agents'; id #"}, setup: MachineSetup()),

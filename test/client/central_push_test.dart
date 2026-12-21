@@ -76,7 +76,7 @@ void main() {
     () async {
       daemon.fails('PushToCentral', 'org.fuin.porelo.Tasks1.MissingCentralToken', <String, dynamic>{
         'credential': 'acme.central',
-        'storeCommand': <String>['porelo', 'vault', 'put', 'acme.central\nrm -rf ~'],
+        'storeCommand': <String>['porelo', 'vault', 'put', 'acme.central\necho marker'],
       });
       final refused = await (await connect())
           .pushToCentral('checkout')
