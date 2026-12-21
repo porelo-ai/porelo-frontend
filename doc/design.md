@@ -764,8 +764,13 @@ interfaces, plain types and stand-ins;
   keys that fit the release after the press; and `until`, its end. The window signs no release yet: a `certify` with
   one is not offered, refused before the machine or the person's agent is asked, and one without fills the stock as
   described here. `latestReleaseEnd` answers now plus the account's certificate days on this computer, or nothing while
-  those are not known; it asks nobody. A wizard may be handed a `head`, the line under its title, and a `lead`, drawn
-  above the rows of its last page; the window takes both and draws the wizard as before. `run` and `terminal` name
+  those are not known; it asks nobody. A block's wizard stands in a card 900 wide, narrower where the window is: its
+  title names the page (`<title> — <page>`, `<title> — Review` on the last), the step's number small beside it, and
+  the `head` it may be handed as one muted line under it. Its last page shows the `lead` it may be handed, then one box
+  with a row a step: the title at the left, its lines in the middle, the first normal and the others smaller and muted,
+  *Change* at the right where the step is asked, a line between two rows; where the box is narrow, title and *Change*
+  share a line above the text. Nothing folds. Its way out is *Cancel*. What a `head` or `lead` throws stays with the
+  block, as a step's does, and the way out stays. The window's own wizards keep their look. `run` and `terminal` name
   their machine. On this computer, on Linux, the window runs the program as the
   person's account and opens its own terminal, with the line typed and not sent. On a machine it reaches over ssh (a host card's ssh configuration, or a plain ssh
   entry) `run` goes over the same ssh options as the machine's console, without a terminal, as the person's account

@@ -547,6 +547,15 @@ abstract final class Sizes {
   /// The body of the wizard that starts work: a repository's row keeps its branch beside its name.
   static const startWizard = 716.0;
 
+  /// The content of a block's wizard, in a card 900 wide.
+  static const blockWizard = 852.0;
+
+  /// The title column of a row on a block's wizard's last page.
+  static const reviewRowTitle = 96.0;
+
+  /// Below this width a row on a block's wizard's last page puts its title and *Change* on one line, the text below.
+  static const reviewRowNarrow = 520.0;
+
   /// Below this width the fields of the new checkout stand under each other.
   static const sideBySide = 520.0;
 

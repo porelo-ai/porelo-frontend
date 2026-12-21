@@ -61,7 +61,7 @@ abstract interface class BlockFrame {
   /// Puts the person's token for [origin] into this computer's vault; answers whether it stands there now.
   Future<bool> handOnForgeTokenHere(String origin);
 
-  /// Shows a wizard of [block].
+  /// Shows a wizard of [block], with [head] as the line under its title and [lead] above the rows of its last page.
   Future<bool> wizard(
     String block,
     BuildContext context, {
@@ -71,6 +71,8 @@ abstract interface class BlockFrame {
     required String Function() startLabel,
     required Future<bool> Function() start,
     required bool Function() canCancel,
+    String Function()? head,
+    WidgetBuilder? lead,
   });
 
   /// Opens a terminal on this computer with [typedLine] typed and not sent, in [title]'s and [explanation]'s words or
@@ -819,7 +821,6 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     required String Function() startLabel,
     required Future<bool> Function() start,
     required bool Function() canCancel,
-    // Taken, neither called nor drawn yet: the wizard is drawn as before.
     String Function()? head,
     WidgetBuilder? lead,
   }) => _frame('show a wizard').wizard(
@@ -831,6 +832,8 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     startLabel: startLabel,
     start: start,
     canCancel: canCancel,
+    head: head,
+    lead: lead,
   );
 
   @override

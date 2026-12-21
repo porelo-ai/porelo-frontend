@@ -10,6 +10,7 @@ import 'package:porelo_block/testing.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/ui/block_shell.dart';
+import 'package:porelo_frontend/src/ui/tokens.dart' show Space;
 
 import '../features/support/world.dart';
 
@@ -24,6 +25,7 @@ void main() {
   Future<void> start(
     WidgetTester tester, {
     double width = 1280,
+    double height = 800,
     String? second,
     BlockLevelAnswer Function(BlockLogLevel level)? leveling,
   }) async {
@@ -37,7 +39,7 @@ void main() {
     };
     await World.startApp(tester);
     tester.view
-      ..physicalSize = Size(width, 800)
+      ..physicalSize = Size(width, height)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await World.settle(tester);
@@ -366,54 +368,151 @@ void main() {
     expect(await shown, isFalse);
   });
 
-  // Harm: a block that hands the parts of a newer wizard breaks the window's wizard, or has words drawn it never meant.
-  testWidgets('a wizard handed a head and a lead is drawn as one without them, neither called', (tester) async {
+  // Harm: a block's head or lead that throws takes the wizard down, or the way out with it.
+  testWidgets("a block's wizard whose head and lead throw keeps its pages and its way out", (tester) async {
     await start(tester);
     host.go(const BlockPlace(place: 'first'));
     await World.settle(tester);
-    var called = 0;
-    Future<(List<String>, bool)> drawn({String Function()? head, WidgetBuilder? lead}) async {
-      final shown = host.wizard(
-        tester.element(find.text('page first')),
-        title: 'A wizard',
-        steps: [
-          BlockWizardStep(
-            title: 'One',
-            panel: (_) => const Text('panel one'),
-            check: () => null,
-            summary: () => ['one'],
-          ),
-        ],
-        changes: ChangeNotifier(),
-        startLabel: () => 'Start',
-        start: () async => true,
-        canCancel: () => true,
-        head: head,
-        lead: lead,
-      );
-      await World.settle(tester);
-      final texts = [for (final each in find.byType(Text).evaluate()) (each.widget as Text).data ?? ''];
-      await tester.tap(find.byKey(const Key('wizard-leave')));
-      await World.settle(tester);
-      return (texts, await shown);
-    }
-
-    final (without, startedWithout) = await drawn();
-    final (handed, startedHanded) = await drawn(
-      head: () {
-        called++;
-        return 'head words';
-      },
-      lead: (_) {
-        called++;
-        return const Text('lead words');
-      },
+    final shown = host.wizard(
+      tester.element(find.text('page first')),
+      title: 'A wizard',
+      steps: [
+        BlockWizardStep(title: 'One', panel: (_) => const Text('panel one'), check: () => null, summary: () => ['one']),
+      ],
+      changes: ChangeNotifier(),
+      startLabel: () => 'Start',
+      start: () async => true,
+      canCancel: () => true,
+      head: () => throw StateError('broken head'),
+      lead: (_) => throw StateError('broken lead'),
     );
-    expect(without, contains('panel one'));
-    expect(handed, without);
-    expect(find.byKey(const Key('block-failed')), findsNothing);
-    expect(called, 0);
-    expect((startedWithout, startedHanded), (false, false));
+    await World.settle(tester);
+    expect(find.text('panel one'), findsOneWidget);
+    expect(find.byKey(const Key('wizard-head')), findsNothing, reason: 'a head that throws stands as none');
+    await tester.tap(find.byKey(const Key('wizard-next')));
+    await World.settle(tester);
+    expect(tester.widget<Text>(find.byKey(const Key('wizard-title'))).data, 'A wizard — Review');
+    expect(find.byKey(const Key('block-failed')), findsOneWidget, reason: 'the lead that threw stays with the block');
+    expect(find.byKey(const Key('wizard-review-rows')), findsOneWidget);
+    expect(find.byKey(const Key('wizard-start')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('wizard-leave')));
+    await World.settle(tester);
+    expect(await shown, isFalse);
+  });
+
+  // Harm: a block's wizard does not say which page it is on or what the work is, so the person starts work they did
+  // not mean.
+  testWidgets("a block's wizard names its page, its head under the title, and its lead above one box of rows", (
+    tester,
+  ) async {
+    await start(tester, width: 1280);
+    host.go(const BlockPlace(place: 'first'));
+    await World.settle(tester);
+    final shown = host.wizard(
+      tester.element(find.text('page first')),
+      title: 'Start work',
+      steps: [
+        BlockWizardStep(
+          title: 'Where',
+          panel: (_) => const Text('panel where'),
+          check: () => null,
+          summary: () => ['on mock', 'state Implementing'],
+        ),
+        BlockWizardStep(
+          title: 'Limits',
+          panel: (_) => const Text('panel limits'),
+          check: () => null,
+          summary: () => ['42 tasks'],
+        ),
+      ],
+      changes: ChangeNotifier(),
+      startLabel: () => 'Start 7 tasks',
+      start: () async => true,
+      canCancel: () => true,
+      head: () => 'Story ST1 on demo',
+      lead: (_) => const Text('You release 42 tasks'),
+    );
+    await World.settle(tester);
+    expect(tester.widget<Text>(find.byKey(const Key('wizard-title'))).data, 'Start work — Where');
+    expect(tester.widget<Text>(find.byKey(const Key('wizard-step'))).data, 'Step 1 of 3');
+    expect(tester.widget<Text>(find.byKey(const Key('wizard-head'))).data, 'Story ST1 on demo');
+    expect(find.text('Cancel'), findsOneWidget);
+    expect(
+      tester.getSize(find.descendant(of: find.byType(AlertDialog), matching: find.byType(Material)).first).width,
+      900,
+      reason: 'the card is 900 wide',
+    );
+    await tester.tap(find.byKey(const Key('wizard-next')));
+    await World.settle(tester);
+    expect(tester.widget<Text>(find.byKey(const Key('wizard-title'))).data, 'Start work — Limits');
+    await tester.tap(find.byKey(const Key('wizard-next')));
+    await World.settle(tester);
+    expect(tester.widget<Text>(find.byKey(const Key('wizard-title'))).data, 'Start work — Review');
+    expect(find.text('Check every answer before starting.'), findsNothing);
+    final rows = find.byKey(const Key('wizard-review-rows'));
+    expect(find.text('You release 42 tasks'), findsOneWidget);
+    expect(
+      tester.getBottomLeft(find.text('You release 42 tasks')).dy,
+      lessThanOrEqualTo(tester.getTopLeft(rows).dy),
+      reason: 'the lead stands above the rows',
+    );
+    for (final text in ['Where', 'on mock', 'state Implementing', 'Limits', '42 tasks']) {
+      expect(
+        find.descendant(of: rows, matching: find.text(text)),
+        findsOneWidget,
+        reason: text,
+      );
+    }
+    expect(find.descendant(of: rows, matching: find.byType(Divider)), findsOneWidget);
+    expect(find.byKey(const Key('wizard-change-0')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('wizard-leave')));
+    await World.settle(tester);
+    expect(await shown, isFalse);
+  });
+
+  // Harm: on a narrow window a long title or line is cut, or the way out scrolls away.
+  testWidgets("at 390 a block's wizard cuts nothing and keeps its buttons in sight", (tester) async {
+    await start(tester, width: 390, height: 844);
+    host.go(const BlockPlace(place: 'first'));
+    await World.settle(tester);
+    final long = 'a long line ' * 12;
+    final shown = host.wizard(
+      tester.element(find.text('page first')),
+      title: 'Start work on a story with a long name',
+      steps: [
+        for (final name in ['Where', 'How', 'Who', 'Reading', 'Limits'])
+          BlockWizardStep(
+            title: name,
+            panel: (_) => Column(children: [for (var i = 0; i < 30; i++) Text('$name $i')]),
+            check: () => null,
+            summary: () => [long, long],
+          ),
+      ],
+      changes: ChangeNotifier(),
+      startLabel: () => 'Start 7 tasks',
+      start: () async => true,
+      canCancel: () => true,
+      head: () => long,
+    );
+    await World.settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getSize(find.descendant(of: find.byType(AlertDialog), matching: find.byType(Material)).first).width,
+      lessThanOrEqualTo(390 - 2 * Space.wide),
+    );
+    bool inSight(Finder finder) => tester.getRect(finder).bottom <= 844 && tester.getRect(finder).top >= 0;
+    expect(inSight(find.byKey(const Key('wizard-next'))), isTrue);
+    expect(inSight(find.byKey(const Key('wizard-leave'))), isTrue);
+    for (var i = 0; i < 5; i++) {
+      await tester.tap(find.byKey(const Key('wizard-next')));
+      await World.settle(tester);
+    }
+    expect(tester.takeException(), isNull);
+    expect(tester.widget<Text>(find.byKey(const Key('wizard-title'))).data, endsWith('— Review'));
+    expect(inSight(find.byKey(const Key('wizard-start'))), isTrue);
+    await tester.tap(find.byKey(const Key('wizard-leave')));
+    await World.settle(tester);
+    expect(await shown, isFalse);
   });
 
   // Harm: what the person typed into a block's page is gone once they look at the start they pressed for.

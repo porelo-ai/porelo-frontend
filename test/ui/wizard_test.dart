@@ -86,6 +86,28 @@ void main() {
     await World.settle(tester);
   }
 
+  // Harm: a change made for a block's wizard moves the window's own wizards away from the look people know.
+  testWidgets("the window's own wizard keeps its step line, its review words and its way out", (tester) async {
+    await open(tester);
+    expect(find.text('Step 1 of 4 — First'), findsOneWidget);
+    expect(find.text('Leave'), findsOneWidget);
+    expect(find.byKey(const Key('wizard-step')), findsNothing);
+    expect(
+      tester.getSize(find.descendant(of: find.byType(AlertDialog), matching: find.byType(Material)).first).width,
+      608,
+      reason: 'the 560 body of a dialog that explains',
+    );
+    await tester.enterText(find.byKey(const Key('first')), 'one');
+    await tester.pump();
+    await tap(tester, 'wizard-next');
+    await tester.enterText(find.byKey(const Key('second')), 'two');
+    await tester.pump();
+    await tap(tester, 'wizard-next');
+    expect(find.text('Step 3 of 4 — Check and start'), findsOneWidget);
+    expect(find.text('Check every answer before starting.'), findsOneWidget);
+    expect(find.byKey(const Key('wizard-review-rows')), findsNothing);
+  });
+
   // Harm: incomplete answers can reach an external action that costs money or writes data.
   testWidgets('next refuses an incomplete step and names the reason', (tester) async {
     await open(tester);

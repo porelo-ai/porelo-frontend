@@ -291,6 +291,8 @@ Future<bool> showBlockWizard(
   required String Function() startLabel,
   required Future<bool> Function() start,
   required bool Function() canCancel,
+  String Function()? head,
+  WidgetBuilder? lead,
 }) async {
   final block = blocks.named(id);
   if (block == null) return false;
@@ -300,6 +302,18 @@ Future<bool> showBlockWizard(
         barrierDismissible: false,
         builder: (context) => Wizard(
           title: blocks.text(block, 'title', title),
+          // A block's wizard is drawn in the approved look: the page in the title, the block's head under it, its lead
+          // and one box of rows on the last page. What either throws stays with the block, as a step's does.
+          ofABlock: true,
+          head: switch (head) {
+            final head? => () => blocks.text(block, 'head', blocks.ask(block, 'head', '', head)),
+            null => null,
+          },
+          lead: switch (lead) {
+            final lead? => (context) => BlockElement(blocks: blocks, block: block, what: 'lead', builder: lead),
+            null => null,
+          },
+          leaveWords: 'Cancel',
           action: label(),
           actionWords: label,
           changes: blocks.listen(block, 'changes', () => changes),

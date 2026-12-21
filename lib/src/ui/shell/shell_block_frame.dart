@@ -210,6 +210,8 @@ class ShellBlockFrame implements BlockFrame {
     required String Function() startLabel,
     required Future<bool> Function() start,
     required bool Function() canCancel,
+    String Function()? head,
+    WidgetBuilder? lead,
   }) => showBlockWizard(
     context,
     blocks: services().blocks!.blocks,
@@ -220,6 +222,8 @@ class ShellBlockFrame implements BlockFrame {
     startLabel: startLabel,
     start: start,
     canCancel: canCancel,
+    head: head,
+    lead: lead,
   );
 
   @override

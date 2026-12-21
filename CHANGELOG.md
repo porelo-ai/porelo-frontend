@@ -23,6 +23,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- A block's wizard, such as the planner's Start work, names its page in its title with the step's number beside it, says under it what the work is, and on its last page shows what is released above one box with a row for each step; its way out is *Cancel*. The window's own wizards look as before.
 - A machine's homeserver whose Matrix port is taken on this computer is reached through a free local port instead of refusing the chat, and a host card no longer refuses its connection for that port; its web and Git ports are still refused when taken. The local port is kept across restarts, Element is opened at it, and two machines with the same Matrix port are reached at once. A kept port taken later is replaced and said under *Needs you*, naming the new address, since a Matrix client already signed in reaches the homeserver there. On Linux a host card whose local Matrix listener closes goes down and takes a free port on the next connect. This computer's own homeserver raises no forward.
 - A start refused because a state path holds its container name names that path and the machine, and says that 'porelo doctor' there says more.
 - A removal whose machine could not count the files only the task held says that this is unknown, where it said nothing about them.

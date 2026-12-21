@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -130,6 +131,9 @@ class Wizard extends StatefulWidget {
     this.firstStep,
     this.given,
     this.marksSteps = false,
+    this.ofABlock = false,
+    this.head,
+    this.lead,
     this.leaveWords = 'Leave',
     this.titleAt,
     this.review,
@@ -140,6 +144,16 @@ class Wizard extends StatefulWidget {
 
   /// Whether the steps stand as marks in a row under the title, in a wider dialog, in place of one line of words.
   final bool marksSteps;
+
+  /// Whether it is a block's wizard, drawn in the approved look: the page named in the title with its step's number
+  /// small beside it, [head] under it, a card 900 wide, and on the last page [lead] above one box with a row a step.
+  final bool ofABlock;
+
+  /// The line under the title that says what the work is; null or empty for none. Only a block's wizard draws it.
+  final String Function()? head;
+
+  /// What stands above the rows of the last page; null for nothing. Only a block's wizard draws it.
+  final WidgetBuilder? lead;
 
   /// The title on the step of an index, the review's being the number of [steps]; null for [title] on every one.
   final String Function(int index)? titleAt;
@@ -529,13 +543,74 @@ class _WizardState extends State<Wizard> {
     }
   }
 
+  /// The block's line under the title, or null where it hands none or an empty one.
+  String? _head() {
+    final head = widget.head?.call().trim() ?? '';
+    return head.isEmpty ? null : head;
+  }
+
+  /// *Change* for the step at [index] on the last page, or null where the step is not asked or work runs; [inLine] makes
+  /// it no taller than a line of text, as a block's row has it beside its title.
+  Widget? _changeOf(int index, {bool inLine = false}) => !_busy && _asks(index)
+      ? TextButton(
+          key: Key('wizard-change-$index'),
+          style: inLine
+              ? TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                )
+              : null,
+          onPressed: _checking ? null : () => _change(index),
+          child: const Text('Change'),
+        )
+      : null;
+
+  /// A block's last page: its lead, then one box with a row for each step, a line between two rows.
+  Widget _blockReview(BuildContext context) {
+    final rows = <Widget>[
+      for (final (index, step) in widget.steps.indexed)
+        _ReviewRow(title: step.title, lines: step.summary(), change: _changeOf(index, inLine: true)),
+    ];
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Space.normal,
+      children: [
+        if (widget.lead case final lead?) lead(context),
+        DecoratedBox(
+          key: const Key('wizard-review-rows'),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(Radii.small),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, row) in rows.indexed) ...[
+                if (index > 0) const Divider(height: Sizes.divider, indent: Space.wide, endIndent: Space.wide),
+                row,
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final question = _index < widget.steps.length ? widget.steps[_index] : null;
     final action = _actionStep;
     final review = question == null && action == null;
-    final title = question?.title ?? action?.title ?? 'Check and start';
-    final words = question?.words ?? action?.words ?? widget.reviewWords ?? 'Check every answer before starting.';
+    final title = question?.title ?? action?.title ?? (widget.ofABlock ? 'Review' : 'Check and start');
+    final words =
+        question?.words ??
+        action?.words ??
+        widget.reviewWords ??
+        (widget.ofABlock ? '' : 'Check every answer before starting.');
     final reason = _reason;
     final toReview = question?.mayBeLast ?? false;
     final said =
@@ -543,7 +618,16 @@ class _WizardState extends State<Wizard> {
         (review ? _failed : null) ??
         (toReview ? _problemBefore(widget.steps.length) : null);
     final shownIndex = _index;
-    final width = widget.marksSteps ? Sizes.startWizard : Sizes.dialogMedium;
+    final steps = widget.steps.length + widget.actionSteps.length + 1;
+    // A block's card is 900 wide, narrower where the window is.
+    final width = widget.ofABlock
+        ? math.max(
+            0.0,
+            math.min(Sizes.blockWizard, MediaQuery.sizeOf(context).width - 2 * Space.wide - 2 * Space.loose),
+          )
+        : widget.marksSteps
+        ? Sizes.startWizard
+        : Sizes.dialogMedium;
     final back = _index > _shownFrom(0, 1) && !_actionRuns && !_executing
         ? TextButton(key: const Key('wizard-back'), onPressed: _back, child: const Text('Back'))
         : null;
@@ -590,7 +674,9 @@ class _WizardState extends State<Wizard> {
       },
       child: AlertDialog(
         insetPadding: const EdgeInsets.all(Space.wide),
-        title: Text(widget.titleAt?.call(_index) ?? widget.title),
+        title: widget.ofABlock
+            ? _BlockTitle(title: '${widget.title} — $title', step: 'Step ${_index + 1} of $steps', head: _head())
+            : Text(widget.titleAt?.call(_index) ?? widget.title),
         // The scrollbar stands in the dialog's margin, so that what scrolls ends flush with the steps and the buttons.
         contentPadding: widget.marksSteps
             ? const EdgeInsets.fromLTRB(Space.loose, Space.wide, Space.loose - Space.normal, Space.loose)
@@ -615,8 +701,8 @@ class _WizardState extends State<Wizard> {
                     onPressed: (index) => _mayGoTo(index) ? () => _goTo(index) : null,
                   ),
                 )
-              else
-                Text('Step ${_index + 1} of ${widget.steps.length + widget.actionSteps.length + 1} — $title'),
+              else if (!widget.ofABlock)
+                Text('Step ${_index + 1} of $steps — $title'),
               Flexible(
                 child: DialogScroll(
                   key: ValueKey(_index),
@@ -643,6 +729,7 @@ class _WizardState extends State<Wizard> {
                             question?.panel(context) ??
                             action?.panel(context) ??
                             widget.review?.call(context) ??
+                            (widget.ofABlock ? _blockReview(context) : null) ??
                             Column(
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -652,12 +739,7 @@ class _WizardState extends State<Wizard> {
                                   Row(
                                     children: [
                                       Expanded(child: Text(step.title, style: Theme.of(context).textTheme.titleSmall)),
-                                      if (!_busy && _asks(index))
-                                        TextButton(
-                                          key: Key('wizard-change-$index'),
-                                          onPressed: _checking ? null : () => _change(index),
-                                          child: const Text('Change'),
-                                        ),
+                                      ?_changeOf(index),
                                     ],
                                   ),
                                   for (final line in step.summary()) Text(line),
@@ -798,6 +880,93 @@ class _StepMarks extends StatelessWidget {
       child: index < at
           ? const Icon(Icons.check, size: Sizes.mark)
           : Text('${index + 1}', style: const TextStyle(fontSize: Sizes.mark * 0.8)),
+    );
+  }
+}
+
+/// A block's wizard's title: the page named in it with its step's number small beside it, the block's head under it.
+class _BlockTitle extends StatelessWidget {
+  const _BlockTitle({required this.title, required this.step, required this.head});
+
+  final String title;
+  final String step;
+  final String? head;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: Space.small,
+      children: [
+        Wrap(
+          spacing: Space.normal,
+          runSpacing: Space.tight,
+          crossAxisAlignment: WrapCrossAlignment.end,
+          children: [
+            Text(title, key: const Key('wizard-title')),
+            Text(step, key: const Key('wizard-step'), style: theme.textTheme.bodySmall),
+          ],
+        ),
+        if (head case final head?)
+          Text(
+            head,
+            key: const Key('wizard-head'),
+            style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+      ],
+    );
+  }
+}
+
+/// One step's row on a block's last page: its title at the left, its lines in the middle, the first normal and the
+/// others smaller and muted, *Change* at the right; where the box is narrow, title and *Change* share a line above them.
+class _ReviewRow extends StatelessWidget {
+  const _ReviewRow({required this.title, required this.lines, required this.change});
+
+  final String title;
+  final List<String> lines;
+  final Widget? change;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final text = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: Space.tight,
+      children: [for (final (index, line) in lines.indexed) Text(line, style: index == 0 ? null : muted)],
+    );
+    final heading = Text(title);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Space.wide, vertical: Space.normal),
+      child: LayoutBuilder(
+        builder: (context, constraints) => constraints.maxWidth < Sizes.reviewRowNarrow
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: Space.tight,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: heading),
+                      ?change,
+                    ],
+                  ),
+                  text,
+                ],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: Space.normal,
+                children: [
+                  SizedBox(width: Sizes.reviewRowTitle, child: heading),
+                  Expanded(child: text),
+                  ?change,
+                ],
+              ),
+      ),
     );
   }
 }
