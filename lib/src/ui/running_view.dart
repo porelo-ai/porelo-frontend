@@ -195,6 +195,10 @@ class _RunningViewState extends State<RunningView> {
     // A session open and answering is the machine's own word that it has one, whatever a look just before it said.
     if (_isSessionOf(widget.sessions.current, tile) && widget.sessions.current!.state != SessionState.over) {
       _view.terminalSaid(tile.machine.name, task, live: true);
+      // Shown in the side panel: a visit here takes the same session, which closes the panel.
+      if (widget.sessions.home != SessionHome.running) {
+        widget.sessions.openOn(task.name, tile.machine, startedAt: task.running ? task.startedAt : null);
+      }
       return;
     }
     if (_keepsWhatWasSaid(tile)) return;

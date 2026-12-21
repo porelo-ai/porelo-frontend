@@ -16,6 +16,12 @@ abstract final class Primitives {
   /// The website's second ground, a shade lighter.
   static const Color ground2 = Color(0xFF0B0B1A);
 
+  /// The side panel's console ground, the dark blue-grey its design draws.
+  static const Color panelGround = Color(0xFF0F1A1F);
+
+  /// The side panel's head, a shade lighter than its console.
+  static const Color panelHead = Color(0xFF16242B);
+
   /// The website's text.
   static const Color text = Color(0xFFE8ECFF);
 
@@ -394,6 +400,22 @@ abstract final class Sizes {
 
   /// How far a terminal's or an agent's log text stands from the sides of the pane.
   static const double terminalSide = 26;
+
+  /// The narrowest the side panel with a task's console stands: about 70 columns of its terminal.
+  static const double consolePanelNarrowest = 560;
+
+  /// The widest the side panel with a task's console is dragged.
+  static const double consolePanelWidest = 900;
+
+  /// The narrowest a page stands beside the side panel with a task's console: a building block's narrowest page. Where
+  /// the window holds less beside the panel, the panel covers the page.
+  static const double pageBesideConsole = 560;
+
+  /// How far one press of an arrow key moves the side panel's edge.
+  static const double consolePanelStep = 20;
+
+  /// The width of the side panel's edge that is dragged.
+  static const double consolePanelEdge = 8;
 
   /// How tall an output that grows, such as a machine's Prepare protocol, stands in its dialog.
   static const followingOutput = 260.0;

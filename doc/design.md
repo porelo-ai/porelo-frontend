@@ -806,6 +806,16 @@ interfaces, plain types and stand-ins;
   account's settings nothing is asked, since how long a certificate may live is then not known. An answer the window
   cannot read is declined, and no answer after the certificates went out is said as not known. A machine a block is told of names, beside its id and the
   name the window shows, the organization's name of the host it is, as a project's row names the host it is placed on.
+- **A task's console beside a block's page** (`lib/src/app/console_panel.dart`, `lib/src/ui/shell/console_panel_*.dart`):
+  `showConsole` opens the live terminal of a listed, running task in a side panel on the right of the page area, under
+  a head naming the agent and the task with *Open on the Task page* and a close button; the terminal is the one
+  *Running* draws, with everything it shows there. The window holds one session: a console in the panel leaves the one
+  open elsewhere, saying so, and a visit to *Running* opens its tab's terminal there and closes the panel, the panel's
+  own task included. The panel is 560 to 900 wide, moved by its left edge with the pointer or the arrow
+  keys, and capped so the page keeps 560 beside it; where the page area cannot hold both at 560, the panel covers it
+  and closing it returns to the page. F6 moves the keyboard between the page and the panel and never reaches the agent;
+  closing the panel returns the keyboard where it was. A console that cannot open is said on every page and nothing is
+  thrown; `closeConsole` closes the panel only while it shows that task. `canShowConsole` is true in the window.
 - **Leaving and closing**: a block is asked whether its page may be left, and told whether the window closes or the
   person goes to another page, so its question speaks of closing or of leaving.
 - **Tasks** (`lib/src/app/block_task_reading.dart`): a block reads a machine's tasks and opens a task's page or

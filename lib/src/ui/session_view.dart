@@ -37,6 +37,7 @@ class SessionView extends StatefulWidget {
     this.backend,
     this.nextStep,
     this.onKey,
+    this.ground,
     super.key,
   });
 
@@ -46,6 +47,9 @@ class SessionView extends StatefulWidget {
 
   /// Sees a key before the far end does; what it handles never gets there.
   final FocusOnKeyEventCallback? onKey;
+
+  /// The console's ground where it is not the window's own dark, as in the side panel; null for the usual one.
+  final Color? ground;
 
   /// The session being typed into.
   final Session session;
@@ -253,7 +257,7 @@ class _SessionViewState extends State<SessionView> {
             ),
           if (widget.backend != null && _earlier == null)
             ColoredBox(
-              color: TerminalLook.screen.background,
+              color: widget.ground ?? TerminalLook.screen.background,
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: ExcludeFocus(
@@ -270,7 +274,7 @@ class _SessionViewState extends State<SessionView> {
           Expanded(
             flex: 3,
             child: ColoredBox(
-              color: TerminalLook.screen.background,
+              color: widget.ground ?? TerminalLook.screen.background,
               // On Windows the wheel is reported to tmux by the session itself; see
               // [Session.wheel]. Elsewhere the terminal answers it, as tmux asked it to.
               child: Stack(
@@ -307,7 +311,10 @@ class _SessionViewState extends State<SessionView> {
                             session: session,
                             viewKey: const Key('terminal'),
                             scrollController: _scroll,
-                            theme: TerminalLook.themeOf(context),
+                            theme: switch (widget.ground) {
+                              final ground? => TerminalLook.darkConsoleOn(ground),
+                              null => TerminalLook.themeOf(context),
+                            },
                             controller: _selection,
                             focusNode: widget.focusNode,
                             onKey: _key,

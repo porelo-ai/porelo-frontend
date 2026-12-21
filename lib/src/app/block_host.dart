@@ -42,6 +42,16 @@ abstract interface class BlockFrame {
   /// Opens [task]'s terminal on [machine].
   void openTerminal(Machine machine, BlockTask task, {required bool startedNow});
 
+  /// Whether this window has terminal sessions to show a console in.
+  bool get canShowConsole;
+
+  /// Shows [task]'s console, its [agent]'s terminal, in the side panel; [machine] is null where this window no longer
+  /// lists the task's machine. Where it cannot open, says why where the person sees it, and throws nothing.
+  void showConsole(Machine? machine, BlockTask task, String agent);
+
+  /// Closes the side panel while it shows [task]; otherwise does nothing.
+  void closeConsole(BlockTask task);
+
   /// The agents [machine] offers a start.
   Future<BlockAgents> agents(Machine machine);
 
@@ -394,6 +404,21 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     if (why != null) throw BlockRefusal('NoTask', why);
     _frame('open a terminal').openTerminal(_machine(task.machine), task, startedNow: startedNow);
   }
+
+  @override
+  bool get canShowConsole => frame?.canShowConsole ?? false;
+
+  @override
+  void showConsole(BlockTask task, String agent) {
+    final shown = frame;
+    if (shown == null) {
+      return log(BlockLogLevel.warn, 'The console of ${task.name} was not shown: no window is on screen.');
+    }
+    shown.showConsole(_machines.all.where((each) => each.name == task.machine).firstOrNull, task, agent);
+  }
+
+  @override
+  void closeConsole(BlockTask task) => frame?.closeConsole(task);
 
   @override
   String? whyNotOpen(BlockTask task) {

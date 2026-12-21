@@ -39,6 +39,8 @@ class ShellBlockFrame implements BlockFrame {
     required this.openNeedsYouRow,
     required this.sayOn,
     required this.openChat,
+    required this.showConsoleIn,
+    required this.closeConsoleIn,
     this.handOn,
   });
 
@@ -83,6 +85,22 @@ class ShellBlockFrame implements BlockFrame {
 
   /// Opens a conversation of a project on a machine in the person's own chat client, or tells the person why not.
   final Future<void> Function(Machine machine, String project, String conversation) openChat;
+
+  /// Shows a task's console in the side panel, or says why not.
+  final void Function(Machine? machine, BlockTask task, String agent) showConsoleIn;
+
+  /// Closes the side panel while it shows a task.
+  final void Function(BlockTask task) closeConsoleIn;
+
+  @override
+  void showConsole(Machine? machine, BlockTask task, String agent) => showConsoleIn(machine, task, agent);
+
+  @override
+  void closeConsole(BlockTask task) => closeConsoleIn(task);
+
+  /// This window has terminal sessions, so it shows a task's console.
+  @override
+  bool get canShowConsole => true;
 
   /// Hands the person's token for a forge's https origin on to this computer's vault, asking them in [context]; by
   /// default through this computer's own Porelo.

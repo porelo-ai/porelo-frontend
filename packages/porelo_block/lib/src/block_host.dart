@@ -7,7 +7,8 @@ import 'block_types.dart';
 ///
 /// Every `machine` is a [BlockMachine.id]; a call for a machine no longer listed throws a [BlockRefusal] and is never
 /// made on another one. A call the window does not offer throws a [BlockRefusal] whose [BlockRefusal.notOffered] is
-/// true; it never answers as if it had been done.
+/// true; it never answers as if it had been done. [showConsole] and [closeConsole] are the exceptions: they never
+/// throw, and the window says itself why a console did not open.
 abstract interface class BlockHost implements Listenable {
   /// The machines the window lists.
   ValueListenable<List<BlockMachine>> get machines;
@@ -48,6 +49,19 @@ abstract interface class BlockHost implements Listenable {
 
   /// Why [task] cannot be opened now, or null when it can.
   String? whyNotOpen(BlockTask task);
+
+  /// Whether this window can show a task's console beside a block's page at all; a block hides what would ask for one
+  /// where it cannot.
+  bool get canShowConsole;
+
+  /// Shows the live console of [task], the terminal of its [agent], in the window's side panel beside the block's page,
+  /// or that task in the panel already open; returns at once. The panel and its failures are the window's: where the
+  /// console cannot open, the window says why and nothing is thrown. Called for the task already shown, it changes
+  /// nothing but moves the keyboard to the panel.
+  void showConsole(BlockTask task, String agent);
+
+  /// Closes the side panel while it shows [task]; for another task, or with no panel open, does nothing. Never refused.
+  void closeConsole(BlockTask task);
 
   /// The agents a start on [machine] may choose.
   Future<BlockAgents> agents(String machine);

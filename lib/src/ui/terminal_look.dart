@@ -62,6 +62,33 @@ abstract final class TerminalLook {
     searchHitForeground: Primitives.ground,
   );
 
+  /// The dark console on [ground] instead of its own, for a place whose design draws another dark.
+  static TerminalTheme darkConsoleOn(Color ground) => TerminalTheme(
+    cursor: Primitives.cyan,
+    selection: Primitives.cyanSelection,
+    foreground: Primitives.text,
+    background: ground,
+    black: ground,
+    red: Primitives.red,
+    green: Primitives.lime,
+    yellow: Primitives.amber,
+    blue: Primitives.terminalBlue,
+    magenta: Primitives.magenta,
+    cyan: Primitives.cyan,
+    white: Primitives.terminalWhite,
+    brightBlack: Primitives.dusk,
+    brightRed: Primitives.brightRed,
+    brightGreen: Primitives.brightLime,
+    brightYellow: Primitives.brightAmber,
+    brightBlue: Primitives.brightBlue,
+    brightMagenta: Primitives.brightMagenta,
+    brightCyan: Primitives.brightCyan,
+    brightWhite: Colors.white,
+    searchHitBackground: Primitives.amber,
+    searchHitBackgroundCurrent: Primitives.lime,
+    searchHitForeground: ground,
+  );
+
   /// A session's colours on the light console: the same hues darkened until they read on white, and
   /// The colours of what a terminal or an agent's log shows: dark in the light theme too.
   static const ConsoleColours screen = ConsoleColours.dark;

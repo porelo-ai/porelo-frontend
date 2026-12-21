@@ -68,6 +68,21 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
   @override
   String? whyNotOpen(BlockTask task) => notOpen[task];
 
+  @override
+  bool canShowConsole = true;
+
+  /// The consoles shown, each by its task and agent.
+  final shownConsoles = <(BlockTask task, String agent)>[];
+
+  @override
+  void showConsole(BlockTask task, String agent) => shownConsoles.add((task, agent));
+
+  /// The tasks whose console was asked to close.
+  final closedConsoles = <BlockTask>[];
+
+  @override
+  void closeConsole(BlockTask task) => closedConsoles.add(task);
+
   /// Lists the agents.
   Future<BlockAgents> Function(String machine)? listing;
 

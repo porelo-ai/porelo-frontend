@@ -437,12 +437,19 @@ class Sessions extends ChangeNotifier {
   final OpenTerminal? openTerminal;
 
   Session? _current;
+  SessionHome _home = SessionHome.running;
 
   /// The session that is open, or null.
   Session? get current => _current;
 
+  /// Where the open session is shown: in its tab under *Running*, or in the window's side panel.
+  SessionHome get home => _home;
+
   /// Whether one is open.
   bool get any => _current != null;
+
+  /// Whether one is open and shown under *Running*.
+  bool get anyUnderRunning => _current != null && _home == SessionHome.running;
 
   /// Why [task] cannot be worked in by hand, or null when it can.
   ///
@@ -469,14 +476,21 @@ class Sessions extends ChangeNotifier {
   /// Opens the session against [task] on [machine], and returns it.
   ///
   /// **The same work again returns what is there**: one container holds one session, and a second way
-  /// in would draw the same screen twice. **Other work leaves the one that was open** without asking —
-  /// nothing at the far end stops.
-  Session openOn(String task, Machine machine, {DateTime? startedAt}) {
+  /// in would draw the same screen twice; asked for in another [home], it moves there. **Other work leaves the one
+  /// that was open** without asking — nothing at the far end stops.
+  Session openOn(String task, Machine machine, {DateTime? startedAt, SessionHome home = SessionHome.running}) {
     final open = _current;
-    if (open != null && open.task == task && open.machine == machine && open.startedAt == startedAt) return open;
+    if (open != null && open.task == task && open.machine == machine && open.startedAt == startedAt) {
+      if (_home != home) {
+        _home = home;
+        notifyListeners();
+      }
+      return open;
+    }
     if (open != null) unawaited(_end(open));
     final session = Session(task: task, machine: machine, open: openTerminal, startedAt: startedAt);
     _current = session;
+    _home = home;
     notifyListeners();
     return session;
   }
@@ -486,6 +500,7 @@ class Sessions extends ChangeNotifier {
     final open = _current;
     if (open == null) return;
     _current = null;
+    _home = SessionHome.running;
     notifyListeners();
     await _end(open);
   }
@@ -510,6 +525,15 @@ class Sessions extends ChangeNotifier {
     if (open != null) unawaited(_end(open));
     super.dispose();
   }
+}
+
+/// Where the one open session is shown.
+enum SessionHome {
+  /// In its task's tab under *Running*.
+  running,
+
+  /// In the window's side panel, beside whatever page is shown.
+  panel,
 }
 
 /// What a task asked to put on this computer's clipboard on its own. Compared by identity: allowing one copies that

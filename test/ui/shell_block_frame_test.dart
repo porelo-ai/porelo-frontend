@@ -35,6 +35,8 @@ void main() {
         openNeedsYouRow: (_) => unused(),
         sayOn: (_, {on}) => unused(),
         openChat: (_, _, _) => unused(),
+        showConsoleIn: (_, _, _) => unused(),
+        closeConsoleIn: (_) => unused(),
         handOn: (_, origin, given) async {
           expect(given, same(forges));
           asked.add(origin);

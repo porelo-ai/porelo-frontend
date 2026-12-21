@@ -75,6 +75,8 @@ import 'shell/work_dialogs.dart';
 import '../app/forges_in_settings.dart';
 import 'shell/forget_dialogs.dart';
 import 'shell/run_command.dart';
+import 'shell/console_panel_acts.dart';
+import 'shell/console_panel_view.dart';
 import 'shell/shell_block_frame.dart';
 import 'shell/shell_window.dart';
 import 'shell/start_form_view.dart';
@@ -285,6 +287,36 @@ class _ShellState extends State<Shell> {
   Vault get _vault => _wiring.watch.toolsFor(_toolMachine).vault;
 
   final _openedFocus = FocusNode(debugLabel: 'opened');
+
+  /// What the window does for the building blocks.
+  late final ShellBlockFrame _blockFrame = ShellBlockFrame(
+    mounted: () => mounted,
+    services: () => widget.services,
+    context: () => context,
+    forges: () => _forges,
+    workView: _workView,
+    openPageMachine: _openPageMachine,
+    beforeNavigation: _blockNavigation.beforeNavigation,
+    notWatchedYet: _notWatchedYet,
+    openWork: _openWork,
+    openSessionOn: _openSession,
+    unlockMachine: _unlockMachine,
+    openNeedsYouRow: _openNeedsYou,
+    sayOn: _say,
+    openChat: _openChat,
+    showConsoleIn: _console.show,
+    closeConsoleIn: _console.closeFor,
+  );
+
+  /// The side panel with one task's console, beside whatever page is shown.
+  late final ConsolePanelActs _console = ConsolePanelActs(
+    sessions: widget.services.sessions,
+    machines: widget.services.machines,
+    sayEverywhere: (words) {
+      if (mounted) _sayEverywhere(words);
+    },
+    openTaskPage: (machine, task) => _blockFrame.openTask(machine, task),
+  );
   final _scaffold = GlobalKey<ScaffoldState>();
 
   /// Starting the agent each repository of a project names, at one click.
@@ -369,22 +401,7 @@ class _ShellState extends State<Shell> {
       blockAbout: () => _blocks?.aboutChanges,
       hasBlocks: () => _blocks != null,
       readBlocks: () => unawaited(_blocks?.refresh()),
-      frame: () => ShellBlockFrame(
-        mounted: () => mounted,
-        services: () => widget.services,
-        context: () => context,
-        forges: () => _forges,
-        workView: _workView,
-        openPageMachine: _openPageMachine,
-        beforeNavigation: _blockNavigation.beforeNavigation,
-        notWatchedYet: _notWatchedYet,
-        openWork: _openWork,
-        openSessionOn: _openSession,
-        unlockMachine: _unlockMachine,
-        openNeedsYouRow: _openNeedsYou,
-        sayOn: _say,
-        openChat: _openChat,
-      ),
+      frame: () => _blockFrame,
       beforeNavigation: _blockNavigation.beforeNavigation,
       blockAbove: (place) => _blocks?.above(place),
       openBlockRows: _openBlockRows,
@@ -544,7 +561,8 @@ class _ShellState extends State<Shell> {
   late final _keyboardHome = KeyboardHome(
     open: () => mounted,
     // A session on screen holds the keyboard as much as anything opened over the frame.
-    anythingOpen: () => widget.services.shell.anythingOpen || (widget.services.sessions.any && _runningIsShown),
+    anythingOpen: () =>
+        widget.services.shell.anythingOpen || (widget.services.sessions.anyUnderRunning && _runningIsShown),
     afterTheFrame: (run) => WidgetsBinding.instance.addPostFrameCallback((_) => run()),
     focusOpened: _openedFocus.requestFocus,
     frameHasFocus: () => _frameFocus.hasFocus,
@@ -1835,7 +1853,7 @@ class _ShellState extends State<Shell> {
                           const VerticalDivider(width: Sizes.divider),
                         ],
                         Expanded(
-                          child: switch (widget.services.shell.section) {
+                          child: _besideTheConsole(switch (widget.services.shell.section) {
                             Section.work => _workArea(),
                             Section.attention => _needsYou(),
                             Section.block => _beneath(_opened(), _blockPage()),
@@ -1867,7 +1885,7 @@ class _ShellState extends State<Shell> {
                                       final MachineSection section => _machineSection(section),
                                     },
                             ),
-                          },
+                          }),
                         ),
                       ],
                     ),
@@ -1882,6 +1900,59 @@ class _ShellState extends State<Shell> {
   }
 
   final _menuFocus = FocusNode(debugLabel: 'Open navigation menu');
+
+  /// [page] with the side panel beside it while one is open. The page stays the same child whether the panel is open or
+  /// not, so nothing typed into it is lost; F6 on it moves the keyboard to the panel.
+  Widget _besideTheConsole(Widget page) => ListenableBuilder(
+    listenable: Listenable.merge(<Listenable>[_console.panel, widget.services.sessions]),
+    builder: (context, _) => LayoutBuilder(
+      builder: (context, room) {
+        final panel = _console.panel;
+        final place = panel.isOpen ? consolePanelPlace(panel.width, room.maxWidth) : null;
+        final covers = place?.covers ?? false;
+        return Stack(
+          children: <Widget>[
+            Positioned.fill(
+              right: covers ? 0 : place?.width ?? 0,
+              child: ExcludeFocus(
+                excluding: covers,
+                // Covered, the page is out of reach for a screen reader as for the keyboard.
+                child: ExcludeSemantics(
+                  excluding: covers,
+                  child: Focus(
+                    focusNode: _console.pageFocus,
+                    onKeyEvent: (_, event) => _console.fromThePage(event),
+                    child: page,
+                  ),
+                ),
+              ),
+            ),
+            if (place != null)
+              Positioned(
+                top: 0,
+                bottom: 0,
+                right: 0,
+                width: place.width,
+                child: ConsolePanelView(
+                  panel: panel,
+                  width: place.width,
+                  covers: place.covers,
+                  session: _console.session,
+                  backend: switch (panel.machine) {
+                    final machine? => widget.services.machines.watching(machine)?.backend,
+                    null => null,
+                  },
+                  terminalFocus: _console.terminalFocus,
+                  onClose: _console.close,
+                  onOpenTaskPage: _console.openOnTheTaskPage,
+                  onToPage: _console.toThePage,
+                ),
+              ),
+          ],
+        );
+      },
+    ),
+  );
 
   Widget _blockPage() =>
       _blocks?.page(widget.services.shell.place) ?? const Center(child: Text('This window has no such page.'));
@@ -2368,7 +2439,7 @@ class _ShellState extends State<Shell> {
 
   /// Leaving the tab's page leaves its session: the agent runs on, and coming back opens it again.
   void _leaveTheSessionWithItsPage() {
-    if (widget.services.sessions.any && !_runningIsShown) unawaited(widget.services.sessions.leave());
+    if (widget.services.sessions.anyUnderRunning && !_runningIsShown) unawaited(widget.services.sessions.leave());
   }
 
   /// One machine: its title and menu, then its projects and work, then what it ran.
@@ -2753,6 +2824,7 @@ class _ShellState extends State<Shell> {
     _organization?.dispose();
     _centralReleases.dispose();
     _workView.dispose();
+    _console.dispose();
     _openedFocus.dispose();
     _frameFocus.dispose();
     _handing.dispose();
