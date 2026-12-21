@@ -182,9 +182,12 @@ The IDL carries the detail, a comment per method and per field. The shape of it:
 
 ### Keys certified ahead for a plan
 
-- `KeyStock(project, purpose, count, until)` answers `wanted: []{name, principal, key, key_id}`, `left` and `certifiers`; the
-  window checks each key, has the local agent sign it with `-I <key_id>` and hands the lines to
-  `CertifyStock(project, purpose, certificates)`, which answers `left` or `StockCertificateRefused(name, reason)`.
+- `KeyStock(project, purpose, count, until, release: {work, repositories, wholeProject})` counts only the unused keys
+  whose own release covers this one, and answers `wanted: []{name, principal, key, key_id}`, `left` and `certifiers`;
+  the window checks each key, has the local agent sign it with `-I <key_id>` and
+  `-O extension:release@porelo=<value>`, the value it made from the press alone, and hands the lines to
+  `CertifyStock(project, purpose, certificates)`, which answers `left` or `StockCertificateRefused(name, reason)`. The
+  answer carries no release, and nothing of it goes into the value.
 - Both refuse `VaultLocked` while the machine's vault is locked; the window then waits until `credentials()` reads
   open and asks again for that order alone, until the order is cancelled.
 - `MethodNotFound` on `KeyStock` means the daemon has no stock: certifying is not offered there. Every field of both

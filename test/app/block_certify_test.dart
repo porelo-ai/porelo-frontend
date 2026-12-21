@@ -34,11 +34,19 @@ class _Stock extends FakeBackend implements CertifiesStock {
   Completer<void>? holds;
 
   final asked = <(String project, String purpose, int count, DateTime until)>[];
+  final releases = <StockRelease>[];
   final handed = <(String purpose, List<String> certificates)>[];
 
   @override
-  Future<KeyStockAnswer> keyStock(String project, String purpose, int count, DateTime until) async {
+  Future<KeyStockAnswer> keyStock(
+    String project,
+    String purpose,
+    int count,
+    DateTime until, {
+    required StockRelease release,
+  }) async {
     asked.add((project, purpose, count, until));
+    releases.add(release);
     await holds?.future;
     if (keyStockFails case final failure?) throw failure;
     if (lockedFor > 0) {
@@ -64,7 +72,7 @@ void main() {
   late _Stock stock;
   late Machines machines;
   late WindowBlockHost host;
-  late List<(String, List<String>, DateTime)> signed;
+  late List<(String, List<String>, DateTime, String)> signed;
   const there = Machine(name: 'there', socketPath: '/nowhere/there.sock');
   const plain = Machine(name: 'plain', socketPath: '/nowhere/plain.sock');
   final before = machineSettings.of(null);
@@ -87,8 +95,8 @@ void main() {
     await machines.add(plain);
     host = WindowBlockHost('b', machines: machines, shell: ShellModel(), settings: settings);
     signed = [];
-    host.certifyKey = (key, {required project, required certifiers, required until}) async {
-      signed.add((key.name, certifiers, until));
+    host.certifyKey = (key, {required project, required certifiers, required until, required release}) async {
+      signed.add((key.name, certifiers, until, release));
       return 'cert-${key.name}';
     };
     host.vaultLook = const Duration(milliseconds: 10);
@@ -107,7 +115,7 @@ void main() {
       ..wanted = [_wanted('ahead-0000000a'), _wanted('ahead-0000000b')]
       ..left = 1;
 
-    final events = await host.certify('there', 'acme', 'planner/run-1', 3, until).toList();
+    final events = await _ask(host, 'there', 'planner/run-1', 3, until).toList();
 
     expect(events.first, isA<BlockCertifyAsking>());
     expect(events.whereType<BlockCertifyProgress>().map((each) => (each.done, each.count)), [(1, 2), (2, 2)]);
@@ -124,7 +132,7 @@ void main() {
   test('a stock that lacks nothing asks nobody', () async {
     stock.left = 3;
 
-    final events = await host.certify('there', 'acme', 'planner/run-1', 3, until).toList();
+    final events = await _ask(host, 'there', 'planner/run-1', 3, until).toList();
 
     expect(events, hasLength(1));
     expect(((events.single as BlockCertified).made, (events.single as BlockCertified).count), (0, 3));
@@ -142,7 +150,7 @@ void main() {
       stock.wanted = wanted;
 
       await expectLater(
-        host.certify('there', 'acme', 'planner/run-1', count, until).toList(),
+        _ask(host, 'there', 'planner/run-1', count, until).toList(),
         throwsA(
           isA<BlockCertifyRefused>()
               .having((each) => each.failure, 'failure', BlockCertifyFailure.declined)
@@ -153,18 +161,24 @@ void main() {
     });
   }
 
-  // Harm: keys outlive the account's certificate days because a block asked for longer.
-  test('the keys end no later than the account allows', () async {
+  // Harm: keys outlive the account's certificate days because a block asked for longer, or end earlier than the end
+  // the person was shown.
+  test("an end past the account's certificate days is refused as too long before anybody is asked", () async {
     stock.wanted = [_wanted('ahead-0000000a')];
+    final later = host.latestReleaseEnd()!.add(const Duration(minutes: 1));
 
-    final events = await host
-        .certify('there', 'acme', 'planner/run-1', 1, DateTime.now().toUtc().add(const Duration(days: 30)))
-        .toList();
+    await expectLater(
+      _ask(host, 'there', 'planner/run-1', 1, later).toList(),
+      throwsA(isA<BlockCertifyRefused>().having((each) => each.failure, 'failure', BlockCertifyFailure.tooLong)),
+    );
+    expect(stock.asked, isEmpty);
+    expect(signed, isEmpty);
 
-    final latest = DateTime.now().toUtc().add(const Duration(days: 7));
-    expect(signed.single.$3.isAfter(latest), isFalse);
-    expect(stock.asked.single.$4, signed.single.$3);
-    expect((events.last as BlockCertified).validBefore, signed.single.$3);
+    final latest = host.latestReleaseEnd()!;
+    final events = await _ask(host, 'there', 'planner/run-1', 1, latest).toList();
+    expect(stock.asked.single.$4, latest);
+    expect(signed.single.$3, latest);
+    expect((events.last as BlockCertified).validBefore, latest);
   });
 
   // Harm: a locked vault gets keys, or a plan pressed while it was locked needs a second press once it is open.
@@ -174,7 +188,7 @@ void main() {
       ..lockedFor = 1
       ..vaultOpen = false;
     final events = <BlockCertifyEvent>[];
-    final done = host.certify('there', 'acme', 'planner/run-1', 1, until).forEach(events.add);
+    final done = _ask(host, 'there', 'planner/run-1', 1, until).forEach(events.add);
 
     await Future<void>.delayed(const Duration(milliseconds: 60));
     expect(events, isEmpty);
@@ -192,8 +206,8 @@ void main() {
     stock
       ..wanted = [_wanted('ahead-0000000a')]
       ..holds = Completer<void>();
-    final first = host.certify('there', 'acme', 'planner/run-1', 1, until).toList();
-    final second = host.certify('there', 'acme', 'planner/run-2', 1, until).toList();
+    final first = _ask(host, 'there', 'planner/run-1', 1, until).toList();
+    final second = _ask(host, 'there', 'planner/run-2', 1, until).toList();
     await pumpEventQueue();
 
     expect(stock.asked.map((each) => each.$2), ['planner/run-1']);
@@ -205,17 +219,17 @@ void main() {
   // Harm: the agent's refusal, or the machine's of a certificate, is lost, and the plan waits for keys it never gets.
   test("the agent's refusal and the machine's are said in words", () async {
     stock.wanted = [_wanted('ahead-0000000a')];
-    host.certifyKey = (key, {required project, required certifiers, required until}) async =>
+    host.certifyKey = (key, {required project, required certifiers, required until, required release}) async =>
         throw const CertifyRefused('Your SSH agent holds no key to certify this task with.');
     await expectLater(
-      host.certify('there', 'acme', 'planner/run-1', 1, until).toList(),
+      _ask(host, 'there', 'planner/run-1', 1, until).toList(),
       throwsA(isA<BlockCertifyRefused>().having((each) => each.words, 'words', contains('SSH agent'))),
     );
 
-    host.certifyKey = (key, {required project, required certifiers, required until}) async => 'cert';
+    host.certifyKey = (key, {required project, required certifiers, required until, required release}) async => 'cert';
     stock.refusing = const StockCertificateRefused('ahead-0000000a', 'ends too late');
     await expectLater(
-      host.certify('there', 'acme', 'planner/run-1', 1, until).toList(),
+      _ask(host, 'there', 'planner/run-1', 1, until).toList(),
       throwsA(isA<BlockCertifyRefused>().having((each) => each.words, 'words', contains('ahead-0000000a'))),
     );
   });
@@ -223,11 +237,11 @@ void main() {
   // Harm: a machine without a stock is taken for one that refused, and the block says so to the person.
   test('a machine without a stock is not offered, and a blank purpose is wrong use first', () async {
     await expectLater(
-      host.certify('plain', 'acme', 'planner/run-1', 1, until).toList(),
+      _ask(host, 'plain', 'planner/run-1', 1, until).toList(),
       throwsA(isA<BlockRefusal>().having((each) => each.notOffered, 'notOffered', isTrue)),
     );
     await expectLater(
-      host.certify('there', 'acme', ' ', 1, until).toList(),
+      _ask(host, 'there', ' ', 1, until).toList(),
       throwsA(isA<BlockCertifyRefused>().having((each) => each.failure, 'failure', BlockCertifyFailure.wrongUse)),
     );
     expect(stock.asked, isEmpty);
@@ -246,6 +260,7 @@ void main() {
         project: 'acme',
         certifiers: const [_certifier],
         until: until,
+        release: _release('planner/run-1', 1, until).value,
         run: (program, arguments, {inDirectory, environment = const {}, input}) async =>
             (code: 0, out: '$_certifier\n', err: ''),
       ),
@@ -266,6 +281,7 @@ void main() {
       project: 'acme',
       certifiers: const [_key],
       until: until,
+      release: _release('planner/run-1', 1, until).value,
       run: (program, arguments, {inDirectory, environment = const {}, input}) async {
         if (arguments.contains('-I')) signedWith = arguments;
         return (code: 0, out: '$_key\n', err: '');
@@ -282,7 +298,7 @@ void main() {
       ..wanted = [_wanted('ahead-0000000a')]
       ..lockedFor = 1
       ..vaultOpen = false;
-    final waiting = host.certify('there', 'acme', 'planner/run-1', 1, until).listen((_) {});
+    final waiting = _ask(host, 'there', 'planner/run-1', 1, until).listen((_) {});
     await Future<void>.delayed(const Duration(milliseconds: 40));
     expect(stock.asked, hasLength(1));
 
@@ -291,10 +307,7 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 40));
     expect(stock.asked, hasLength(1));
 
-    final next = await host
-        .certify('there', 'acme', 'planner/run-2', 1, until)
-        .toList()
-        .timeout(const Duration(seconds: 5));
+    final next = await _ask(host, 'there', 'planner/run-2', 1, until).toList().timeout(const Duration(seconds: 5));
     expect((next.last as BlockCertified).made, 1);
     expect(stock.asked.map((each) => each.$2), ['planner/run-1', 'planner/run-2']);
   });
@@ -309,7 +322,7 @@ void main() {
         WindowBlockHost('c', machines: machines, shell: ShellModel(), settings: Settings(MemorySettingsStore()))
           ..certifyKey = host.certifyKey
           ..vaultLook = const Duration(milliseconds: 10);
-    final waiting = ending.certify('there', 'acme', 'planner/run-1', 1, until).toList();
+    final waiting = _ask(ending, 'there', 'planner/run-1', 1, until).toList();
     await Future<void>.delayed(const Duration(milliseconds: 40));
 
     ending.dispose();
@@ -321,7 +334,7 @@ void main() {
 
     // Harm: a block that asks a closed window waits for ever, or has the machine make keys for nobody.
     await expectLater(
-      ending.certify('there', 'acme', 'planner/run-2', 1, until).toList(),
+      _ask(ending, 'there', 'planner/run-2', 1, until).toList(),
       throwsA(isA<BlockRefusal>().having((each) => each.words, 'words', contains('closed'))),
     );
     expect(stock.asked, hasLength(1));
@@ -333,9 +346,9 @@ void main() {
     stock
       ..wanted = [_wanted('ahead-0000000a')]
       ..holds = Completer<void>();
-    final first = host.certify('there', 'acme', 'planner/run-1', 1, until).toList();
-    final queued = host.certify('there', 'acme', 'planner/run-2', 1, until).listen((_) {});
-    final third = host.certify('there', 'acme', 'planner/run-3', 1, until).toList();
+    final first = _ask(host, 'there', 'planner/run-1', 1, until).toList();
+    final queued = _ask(host, 'there', 'planner/run-2', 1, until).listen((_) {});
+    final third = _ask(host, 'there', 'planner/run-3', 1, until).toList();
     await pumpEventQueue();
 
     await queued.cancel();
@@ -352,7 +365,7 @@ void main() {
     stock.keyStockFails = const VarlinkException('org.varlink.service.MethodNotFound');
 
     await expectLater(
-      host.certify('there', 'acme', 'planner/run-1', 1, until).toList(),
+      _ask(host, 'there', 'planner/run-1', 1, until).toList(),
       throwsA(isA<BlockRefusal>().having((each) => each.notOffered, 'notOffered', isTrue)),
     );
   });
@@ -364,7 +377,7 @@ void main() {
       ..certifyFails = const VarlinkException('org.fuin.porelo.Tasks1.notListed', {'message': 'not listed today'});
 
     await expectLater(
-      host.certify('there', 'acme', 'planner/run-1', 1, until).toList(),
+      _ask(host, 'there', 'planner/run-1', 1, until).toList(),
       throwsA(
         isA<BlockCertifyRefused>()
             .having((each) => each.failure, 'failure', BlockCertifyFailure.notListed)
@@ -380,7 +393,7 @@ void main() {
       ..certifyFails = StateError('the connection closed');
 
     await expectLater(
-      host.certify('there', 'acme', 'planner/run-1', 1, until).toList(),
+      _ask(host, 'there', 'planner/run-1', 1, until).toList(),
       throwsA(isA<BlockUnanswered>().having((each) => each.words, 'words', contains('not known'))),
     );
   });
@@ -391,7 +404,7 @@ void main() {
     stock.wanted = [_wanted('ahead-0000000a')];
 
     await expectLater(
-      host.certify('there', 'acme', 'planner/run-1', 1, until).toList(),
+      _ask(host, 'there', 'planner/run-1', 1, until).toList(),
       throwsA(isA<BlockCertifyRefused>().having((each) => each.words, 'words', contains('account settings'))),
     );
     expect(stock.asked, isEmpty);
@@ -421,32 +434,130 @@ void main() {
     stock.keyStockFails = const FormatException('short');
 
     await expectLater(
-      host.certify('there', 'acme', 'planner/run-1', 1, until).toList(),
+      _ask(host, 'there', 'planner/run-1', 1, until).toList(),
       throwsA(isA<BlockCertifyRefused>().having((each) => each.words, 'words', contains('does not read'))),
     );
   });
 
-  // Harm: the window fills a stock for a release it never signed, as if the person had released that work.
-  test('a certify with a release is not offered, and neither the stock nor the agent is asked', () async {
+  // Harm: a key carries another release than the person was shown, or one the machine's answer put into it, and its
+  // tasks reach repositories nobody released.
+  test('each key carries the value made from the release alone, whatever the stock answers', () async {
+    final release = _release(
+      'planner/7',
+      2,
+      until,
+      work: 'story “CCNG 7”',
+      repositories: const ['porelo', 'porelo-planner'],
+    );
+    const value = 'v1:cGxhbm5lci83:c3Rvcnkg4oCcQ0NORyA34oCd:own:porelo,porelo-planner';
+    stock.wanted = [_wanted('ahead-0000000a'), _wanted('ahead-0000000b')];
+
+    await _ask(host, 'there', 'planner/7', 2, until, release: release).toList();
     stock
-      ..wanted = [_wanted('ahead-0000000a')]
-      ..left = 0;
-    final release = BlockRelease(
-      work: 'plan “Round 13”',
-      purpose: 'planner/round-13',
-      repositories: const ['backend', 'web'],
-      wholeProject: false,
-      tasks: 1,
-      until: until,
+      ..wanted = [_wanted('ahead-0000000c')]
+      ..left = 1
+      ..certifiers = const [_key, _certifier];
+    await _ask(host, 'there', 'planner/7', 2, until, release: release).toList();
+
+    expect(signed.map((each) => each.$4), [value, value, value]);
+    expect(stock.releases, hasLength(2));
+    for (final asked in stock.releases) {
+      expect(asked.work, 'story “CCNG 7”');
+      expect(asked.repositories, ['porelo', 'porelo-planner']);
+      expect(asked.wholeProject, isFalse);
+    }
+  });
+
+  // Harm: a start pressed for one offer fills a stock no key may join, or reaches more than its one repository.
+  test('a start pressed for one offer carries its one repository, or the whole project, and an empty work', () async {
+    stock.wanted = [_wanted('ahead-0000000a')];
+    final one = _release('planner/press/offer-1', 1, until, work: '', repositories: const ['web']);
+    final whole = _release('planner/press/offer-2', 1, until, work: '', repositories: const [], wholeProject: true);
+
+    await _ask(host, 'there', 'planner/press/offer-1', 1, until, release: one).toList();
+    await _ask(host, 'there', 'planner/press/offer-2', 1, until, release: whole).toList();
+
+    expect(signed.map((each) => each.$4), [
+      'v1:cGxhbm5lci9wcmVzcy9vZmZlci0x::own:web',
+      'v1:cGxhbm5lci9wcmVzcy9vZmZlci0y::project:',
+    ]);
+  });
+
+  // Harm: a release the machine takes is refused by the window, and the person cannot release that work at all.
+  test('a work of 300 emoji, a character assigned in Unicode 16.0 and a name with two dashes are signed', () async {
+    stock.wanted = [_wanted('ahead-0000000a')];
+    final release = _release(
+      'planner/7',
+      1,
+      until,
+      work: '${String.fromCharCode(0x1F600) * 299}${String.fromCharCode(0x1FAE9)}',
+      repositories: const ['a--b'],
     );
 
+    await _ask(host, 'there', 'planner/7', 1, until, release: release).toList();
+
+    expect(signed.single.$4, release.value);
+  });
+
+  // Harm: a release the machine cannot read, or one wider than the person was shown, reaches the machine's stock or
+  // the person's agent; a hidden character makes the work read as other work.
+  final later = until.add(const Duration(seconds: 1));
+  (String, BlockRelease Function(), String, int, DateTime) beside(String why, BlockRelease Function() release) =>
+      (why, release, 'planner/7', 1, until);
+  for (final (why, release, purpose, count, end) in <(String, BlockRelease Function(), String, int, DateTime)>[
+    beside('a value of 2049 characters', () => _sized(2049, until)),
+    beside('a work of 301 code points', () => _release('planner/7', 1, until, work: 'a' * 301)),
+    beside('a work of 301 emoji', () => _release('planner/7', 1, until, work: String.fromCharCode(0x1F600) * 301)),
+    for (final (name, rune) in [
+      ('a line break', 0x0A),
+      ('U+200B', 0x200B),
+      ('U+202E', 0x202E),
+      ('U+2028', 0x2028),
+      ('U+E000', 0xE000), // not-a-citation
+      ('U+1FAEA', 0x1FAEA),
+      ('a lone high surrogate', 0xD800),
+      ('a lone low surrogate', 0xDC00),
+    ])
+      beside(
+        'a work holding $name',
+        () => _release('planner/7', 1, until, work: 'story ${String.fromCharCode(rune)} x'),
+      ),
+    beside('a repository twice', () => _release('planner/7', 1, until, repositories: const ['web', 'web'])),
+    beside('repositories not sorted', () => _release('planner/7', 1, until, repositories: const ['web', 'api'])),
+    for (final name in ['Web', '.', '..', '-a', 'a.', 'a..b', 'a/b', '', 'a' * 64])
+      beside('the repository "$name"', () => _release('planner/7', 1, until, repositories: [name])),
+    beside('no repository without the whole project', () => _release('planner/7', 1, until, repositories: const [])),
+    ('0 tasks', () => _release('planner/7', 0, until), 'planner/7', 0, until),
+    ('1001 tasks', () => _release('planner/7', 1001, until), 'planner/7', 1001, until),
+    ('another purpose beside it', () => _release('planner/7', 1, until), 'planner/8', 1, until),
+    ('another count beside it', () => _release('planner/7', 1, until), 'planner/7', 2, until),
+    ('another end beside it', () => _release('planner/7', 1, until), 'planner/7', 1, later),
+  ]) {
+    test('a release with $why is wrong use, refused before the stock and the agent are asked', () async {
+      stock.wanted = [_wanted('ahead-0000000a')];
+
+      await expectLater(
+        _ask(host, 'there', purpose, count, end, release: release()).toList(),
+        throwsA(isA<BlockCertifyRefused>().having((each) => each.failure, 'failure', BlockCertifyFailure.wrongUse)),
+      );
+      expect(stock.asked, isEmpty);
+      expect(signed, isEmpty);
+      expect(stock.handed, isEmpty);
+    });
+  }
+
+  // Harm: the person reads a refusal they cannot act on where a release is too large to sign.
+  test('a release too large to sign says so in the words the person reads', () async {
     await expectLater(
-      host.certify('there', 'acme', 'planner/round-13', 1, until, release: release).toList(),
-      throwsA(isA<BlockRefusal>().having((each) => each.notOffered, 'notOffered', isTrue)),
+      _ask(host, 'there', 'planner/7', 1, until, release: _sized(2049, until)).toList(),
+      throwsA(
+        isA<BlockCertifyRefused>().having(
+          (each) => each.words,
+          'words',
+          'This release is too large to be signed in one go. Release less of it at once.',
+        ),
+      ),
     );
-    expect(stock.asked, isEmpty);
-    expect(signed, isEmpty);
-    expect(stock.handed, isEmpty);
   });
 
   // Harm: a block offers a release longer than the account lets a certificate live, or one with no end known.
@@ -461,4 +572,41 @@ void main() {
     machineSettings.forget(machineLimits.local ?? '');
     expect(host.latestReleaseEnd(), isNull);
   });
+}
+
+/// Asks [host] to certify [count] keys of [purpose] in `acme` on [machine] until [until], releasing [release] or one
+/// that matches the order.
+Stream<BlockCertifyEvent> _ask(
+  WindowBlockHost host,
+  String machine,
+  String purpose,
+  int count,
+  DateTime until, {
+  BlockRelease? release,
+}) => host.certify(machine, 'acme', purpose, count, until, release: release ?? _release(purpose, count, until));
+
+/// A release of [purpose] for [tasks] tasks until [until]: the story `CCNG 7` in the repository `web` unless named.
+BlockRelease _release(
+  String purpose,
+  int tasks,
+  DateTime until, {
+  String work = 'story “CCNG 7”',
+  List<String> repositories = const ['web'],
+  bool wholeProject = false,
+}) => BlockRelease(
+  work: work,
+  purpose: purpose,
+  repositories: repositories,
+  wholeProject: wholeProject,
+  tasks: tasks,
+  until: until,
+);
+
+/// A release of `planner/7` with an empty work whose value has [length] characters, 2048 to 2100, by 338 repositories.
+BlockRelease _sized(int length, DateTime until) {
+  final names = [for (var i = 0; i < 338; i++) 'r${'$i'.padLeft(4, '0')}'];
+  names[names.length - 1] += 'x' * (length - 2048);
+  final release = _release('planner/7', 1, until, work: '', repositories: names);
+  expect(release.value, hasLength(length));
+  return release;
 }

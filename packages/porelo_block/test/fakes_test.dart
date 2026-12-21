@@ -33,7 +33,7 @@ void main() {
   });
 
   // Harm: a block's test cannot see what release, head or lead it handed, so a wrong one passes.
-  testWidgets('the stand-in keeps the release, head and lead it was handed, and null for each it was not', (
+  testWidgets('the stand-in keeps each release it was handed, and the head and lead, null for each not handed', (
     tester,
   ) async {
     await tester.pumpWidget(const SizedBox());
@@ -41,17 +41,11 @@ void main() {
     final host = FakeBlockHost()..certifying = FakeKeyStock().certify;
     addTearDown(host.dispose);
     final until = DateTime.utc(2030);
-    final release = BlockRelease(
-      work: 'story “CCNG 7”',
-      purpose: 'planner/run-1',
-      repositories: const ['web'],
-      wholeProject: false,
-      tasks: 2,
-      until: until,
-    );
+    final release = _release('planner/run-1', 2, until);
+    final whole = _release('planner/run-1', 2, until, repositories: const [], wholeProject: true);
     await host.certify('box', 'demo', 'planner/run-1', 2, until, release: release).drain<void>();
-    await host.certify('box', 'demo', 'planner/run-1', 2, until).drain<void>();
-    expect(host.releases, [release, null]);
+    await host.certify('box', 'demo', 'planner/run-1', 2, until, release: whole).drain<void>();
+    expect(host.releases, [release, whole]);
     expect(host.certified, hasLength(2));
 
     String head() => 'Work on story';
@@ -293,11 +287,14 @@ void main() {
   group('certify', () {
     final until = DateTime.utc(2026, 12, 7);
 
+    Stream<BlockCertifyEvent> ask(FakeBlockHost host, String purpose, int count) =>
+        host.certify('box', 'acme', purpose, count, until, release: _release(purpose, count, until));
+
     test('a window without it says not offered, in its stream', () async {
       final host = FakeBlockHost();
       addTearDown(host.dispose);
       await expectLater(
-        host.certify('box', 'acme', 'planner/run-1', 2, until),
+        ask(host, 'planner/run-1', 2),
         emitsError(isA<BlockRefusal>().having((each) => each.notOffered, 'notOffered', isTrue)),
       );
     });
@@ -307,7 +304,7 @@ void main() {
       final stock = FakeKeyStock();
       final host = FakeBlockHost()..certifying = stock.certify;
       addTearDown(host.dispose);
-      final asked = host.certify('box', 'acme', 'planner/run-1', 3, until);
+      final asked = ask(host, 'planner/run-1', 3);
       expect(host.certified, hasLength(1), reason: 'recorded when asked, before it is listened to');
       final events = await asked.toList();
       expect(events.first, isA<BlockCertifyAsking>());
@@ -316,12 +313,12 @@ void main() {
       expect((certified.made, certified.count, certified.validBefore), (3, 3, until));
       expect(host.certified.single, ('box', 'acme', 'planner/run-1', 3, until));
 
-      final again = await host.certify('box', 'acme', 'planner/run-1', 3, until).toList();
+      final again = await ask(host, 'planner/run-1', 3).toList();
       expect(again, hasLength(1), reason: 'nobody is asked for nothing');
       expect(((again.single as BlockCertified).made, (again.single as BlockCertified).count), (0, 3));
 
       expect(stock.use('box', 'acme', 'planner/run-1'), isTrue);
-      final topped = await host.certify('box', 'acme', 'planner/run-1', 3, until).toList();
+      final topped = await ask(host, 'planner/run-1', 3).toList();
       expect((topped.last as BlockCertified).made, 1, reason: 'one used, one made');
       expect(stock.held('box', 'acme', 'planner/run-1'), 3);
       expect(stock.held('box', 'acme', 'planner/run-2'), 0, reason: "one purpose's stock is not another's");
@@ -332,8 +329,8 @@ void main() {
       final stock = FakeKeyStock();
       final host = FakeBlockHost()..certifying = stock.certify;
       addTearDown(host.dispose);
-      await host.certify('box', 'acme', 'planner/run-1', 1, until).toList();
-      final events = StreamIterator(host.certify('box', 'acme', 'planner/run-1', 3, until));
+      await ask(host, 'planner/run-1', 1).toList();
+      final events = StreamIterator(ask(host, 'planner/run-1', 3));
       expect(await events.moveNext(), isTrue);
       expect(events.current, isA<BlockCertifyAsking>());
       expect(stock.use('box', 'acme', 'planner/run-1'), isTrue);
@@ -344,10 +341,7 @@ void main() {
       final certified = rest.last as BlockCertified;
       expect((certified.made, certified.count), (2, 2), reason: 'the used key stays used');
 
-      final both = await Future.wait([
-        host.certify('box', 'acme', 'planner/run-2', 3, until).toList(),
-        host.certify('box', 'acme', 'planner/run-2', 3, until).toList(),
-      ]);
+      final both = await Future.wait([ask(host, 'planner/run-2', 3).toList(), ask(host, 'planner/run-2', 3).toList()]);
       expect(stock.held('box', 'acme', 'planner/run-2'), 3);
       expect(both.map((each) => (each.last as BlockCertified).made).fold(0, (a, b) => a + b), 3);
     });
@@ -355,11 +349,11 @@ void main() {
     for (final failure in BlockCertifyFailure.values) {
       test('the fake answers ${failure.name}', () async {
         final host = FakeBlockHost()
-          ..certifying = (machine, project, purpose, count, until) =>
+          ..certifying = (machine, project, purpose, count, until, release) =>
               Stream.error(BlockCertifyRefused.fromMachine(failure.name, 'said by the machine'));
         addTearDown(host.dispose);
         await expectLater(
-          host.certify('box', 'acme', 'planner/run-1', 1, until),
+          ask(host, 'planner/run-1', 1),
           emitsError(
             isA<BlockCertifyRefused>()
                 .having((each) => each.failure, 'failure', failure)
@@ -378,13 +372,13 @@ void main() {
       test('$name is wrong use, refused before anyone is asked', () async {
         var asked = 0;
         final host = FakeBlockHost()
-          ..certifying = (machine, project, purpose, count, until) {
+          ..certifying = (machine, project, purpose, count, until, release) {
             asked++;
             return const Stream.empty();
           };
         addTearDown(host.dispose);
         await expectLater(
-          host.certify('box', 'acme', purpose, count, until),
+          ask(host, purpose, count),
           emitsError(
             isA<BlockCertifyRefused>()
                 .having((each) => each.failure, 'failure', BlockCertifyFailure.wrongUse)
@@ -426,4 +420,135 @@ void main() {
       expect(host.terminalsOn.single, ('third', 'echo marker', 'A title', null));
     });
   });
+
+  group('a release', () {
+    final until = DateTime.utc(2026, 12, 7);
+    const story = 'story “CCNG 7”';
+
+    // Harm: the window signs a value the machine reads otherwise, and every key of the release is refused there.
+    test('its value comes out as the contract writes it', () {
+      expect(
+        _release('planner/7', 1, until, work: story, repositories: const ['porelo', 'porelo-planner']).value,
+        'v1:cGxhbm5lci83:c3Rvcnkg4oCcQ0NORyA34oCd:own:porelo,porelo-planner',
+      );
+      expect(
+        _release('planner/7', 1, until, work: story, repositories: const ['porelo'], wholeProject: true).value,
+        'v1:cGxhbm5lci83:c3Rvcnkg4oCcQ0NORyA34oCd:project:porelo',
+      );
+    });
+
+    // Harm: a start pressed for one offer, or a work whose bytes need padding or the URL alphabet, is signed in a form
+    // the machine does not read.
+    test('an empty work is an empty field, and base64url has no padding', () {
+      expect(
+        _release('planner/press/offer-1', 1, until, work: '', repositories: const ['web']).value,
+        'v1:cGxhbm5lci9wcmVzcy9vZmZlci0x::own:web',
+      );
+      expect(_release('planner/7', 1, until, work: 'ü?>').value, 'v1:cGxhbm5lci83:w7w_Pg:own:web');
+    });
+
+    // Harm: a release the machine takes is refused by the window, and the person cannot release that work at all.
+    test('what the machine takes passes the check', () {
+      for (final release in [
+        _release('planner/7', 1000, until),
+        _release('planner/7', 1, until, work: String.fromCharCode(0x1F600) * 300),
+        _release('planner/7', 1, until, work: String.fromCharCode(0x1FAE9)),
+        _release('planner/7', 1, until, repositories: const ['a--b', 'a.b', 'web']),
+        _release('planner/7', 1, until, repositories: const [], wholeProject: true),
+        _sized(BlockRelease.mostValue, until),
+      ]) {
+        expect(BlockCertifyOrder.check(release.purpose, release.tasks, release.until, release), isNull);
+      }
+    });
+
+    // Harm: a block's test passes with a release the window refuses, or cannot see the release its stock was handed.
+    test('the stand-in refuses what the window refuses, and hands its stock the release', () async {
+      final given = <BlockRelease>[];
+      final host = FakeBlockHost()
+        ..certifying = (machine, project, purpose, count, until, release) {
+          given.add(release);
+          return const Stream.empty();
+        };
+      addTearDown(host.dispose);
+      final twice = _release('planner/7', 1, until, repositories: const ['web', 'web']);
+      await expectLater(
+        host.certify('box', 'acme', 'planner/7', 1, until, release: twice),
+        emitsError(isA<BlockCertifyRefused>().having((each) => each.failure, 'failure', BlockCertifyFailure.wrongUse)),
+      );
+      expect(given, isEmpty);
+
+      final release = _release('planner/7', 2, until);
+      await host.certify('box', 'acme', 'planner/7', 2, until, release: release).drain<void>();
+      expect(given.single, same(release));
+    });
+
+    // Harm: a block's test passes with an end the window refuses, so the block ships a release that never signs.
+    test('the stand-in refuses an end later than the latest a release may have, as the window does', () async {
+      final given = <BlockRelease>[];
+      final host = FakeBlockHost()
+        ..latestEnd = until
+        ..certifying = (machine, project, purpose, count, until, release) {
+          given.add(release);
+          return const Stream.empty();
+        };
+      addTearDown(host.dispose);
+      final later = until.add(const Duration(minutes: 1));
+      await expectLater(
+        host.certify('box', 'acme', 'planner/7', 1, later, release: _release('planner/7', 1, later)),
+        emitsError(isA<BlockCertifyRefused>().having((each) => each.failure, 'failure', BlockCertifyFailure.tooLong)),
+      );
+      expect(given, isEmpty);
+      await host.certify('box', 'acme', 'planner/7', 1, until, release: _release('planner/7', 1, until)).drain<void>();
+      expect(given, hasLength(1), reason: 'an end at the latest is signed');
+    });
+
+    // Harm: the table of characters a work may not hold is off by one at a range's end, so the window and the machine
+    // refuse different works.
+    test("a work's characters are judged right at the ends of the table's ranges", () {
+      bool takes(int code) {
+        final release = _release('planner/7', 1, until, work: String.fromCharCodes([0x61, code]));
+        return BlockCertifyOrder.check(release.purpose, release.tasks, release.until, release) == null;
+      }
+
+      for (final (code, taken) in [
+        (0x1F, false),
+        (0x20, true),
+        (0x7E, true),
+        (0x7F, false),
+        (0x9F, false),
+        (0xA0, true),
+        (0xE01EF, true),
+        (0xE01F0, false),
+        (0x10FFFF, false),
+      ]) {
+        expect(takes(code), taken, reason: 'U+${code.toRadixString(16).toUpperCase()}');
+      }
+    });
+  });
+}
+
+/// A release of [purpose] for [tasks] tasks until [until]: the story `CCNG 7` in the repository `web` unless named.
+BlockRelease _release(
+  String purpose,
+  int tasks,
+  DateTime until, {
+  String work = 'story “CCNG 7”',
+  List<String> repositories = const ['web'],
+  bool wholeProject = false,
+}) => BlockRelease(
+  work: work,
+  purpose: purpose,
+  repositories: repositories,
+  wholeProject: wholeProject,
+  tasks: tasks,
+  until: until,
+);
+
+/// A release of `planner/7` with an empty work whose value has [length] characters, 2048 to 2100, by 338 repositories.
+BlockRelease _sized(int length, DateTime until) {
+  final names = [for (var i = 0; i < 338; i++) 'r${'$i'.padLeft(4, '0')}'];
+  names[names.length - 1] += 'x' * (length - 2048);
+  final release = _release('planner/7', 1, until, work: '', repositories: names);
+  expect(release.value, hasLength(length));
+  return release;
 }

@@ -1,7 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+
+import 'release_work_ranges.dart';
 
 /// A project listed on a machine.
 @immutable
@@ -289,8 +292,8 @@ class BlockCertified extends BlockCertifyEvent {
   /// The unused keys the plan's stock holds now: the count asked for, or more where it held more already.
   final int count;
 
-  /// When the keys made by this certify end: earlier than asked where the organization allows less. Where none was
-  /// made, the end the keys were to have, never that of the keys held already.
+  /// When the keys made by this certify end: the end asked for, which is never shortened. Where none was made, the end
+  /// the keys were to have, never that of the keys held already.
   final DateTime validBefore;
 }
 
@@ -308,18 +311,75 @@ enum BlockCertifyFailure {
   /// The time asked for lies beyond what may be given.
   tooLong,
 
-  /// The order cannot hold: a count below one, or no purpose. The window refuses it before anyone is asked and before
-  /// the machine is reached.
+  /// The order cannot hold: a count below one, no purpose, or a release outside its bounds or other than the order
+  /// beside it (see [BlockCertifyOrder.check]). The window refuses it before anyone is asked and before the machine is
+  /// reached.
   wrongUse,
 }
 
 /// The check of a certify order that every window applies before it asks anyone.
 abstract final class BlockCertifyOrder {
-  /// Why an order of [count] keys for [purpose] cannot hold, or null where it can.
-  static BlockCertifyRefused? check(String purpose, int count) {
+  /// Why an order of [count] keys for [purpose] until [until], releasing [release], cannot hold, or null where it can:
+  /// a count below one, a blank purpose, a purpose, count or end other than the release's [BlockRelease.purpose],
+  /// [BlockRelease.tasks] and [BlockRelease.until], or a release outside the bounds [BlockRelease] names.
+  static BlockCertifyRefused? check(String purpose, int count, DateTime until, BlockRelease release) {
     if (count < 1) return _wrong('A certify asks for at least one key, not $count.');
     if (purpose.trim().isEmpty) return _wrong('A certify names what its keys are for.');
+    if (release.purpose != purpose) return _wrong('A certify names another stock than its release.');
+    if (release.tasks != count) {
+      return _wrong('A certify asks for $count keys where its release names ${release.tasks} tasks.');
+    }
+    if (!release.until.isAtSameMomentAs(until)) return _wrong('A certify names another end than its release.');
+    if (release.tasks > BlockRelease.mostTasks) {
+      return _wrong('A release names at most ${BlockRelease.mostTasks} tasks, not ${release.tasks}.');
+    }
+    final work = release.work.runes;
+    if (work.length > BlockRelease.mostWork) {
+      return _wrong(
+        'What a release starts is said in at most ${BlockRelease.mostWork} characters, not ${work.length}.',
+      );
+    }
+    if (work.any(_forbidden)) {
+      return _wrong('What a release starts holds a control, format, private or unassigned character.');
+    }
+    final repositories = release.repositories;
+    if (repositories.isEmpty && !release.wholeProject) {
+      return _wrong('A release names at least one repository, or the whole project.');
+    }
+    for (final name in repositories) {
+      if (!_repository.hasMatch(name)) {
+        return _wrong('A repository of a release is named by 1 to 63 of a-z, 0-9, dashes and single dots.');
+      }
+    }
+    if (repositories.toSet().length != repositories.length) return _wrong('A release names a repository twice.');
+    for (var i = 1; i < repositories.length; i++) {
+      if (repositories[i - 1].compareTo(repositories[i]) > 0) {
+        return _wrong('A release names its repositories sorted by character code.');
+      }
+    }
+    if (release.value.length > BlockRelease.mostValue) return _wrong(BlockRelease.tooLarge);
     return null;
+  }
+
+  /// A repository's name, as the machine allows it: 1 to 63 characters, dashes and single dots only between letters
+  /// and digits.
+  static final _repository = RegExp(r'^(?=.{1,63}$)[a-z0-9]+(?:(?:-+|\.)[a-z0-9]+)*$');
+
+  /// Whether [rune] lies in one of [forbiddenWorkRanges], found by binary search.
+  static bool _forbidden(int rune) {
+    var low = 0, high = forbiddenWorkRanges.length - 1;
+    while (low <= high) {
+      final middle = (low + high) >> 1;
+      final (first, last) = forbiddenWorkRanges[middle];
+      if (rune < first) {
+        high = middle - 1;
+      } else if (rune > last) {
+        low = middle + 1;
+      } else {
+        return true;
+      }
+    }
+    return false;
   }
 
   static BlockCertifyRefused _wrong(String words) =>
@@ -327,7 +387,8 @@ abstract final class BlockCertifyOrder {
 }
 
 /// What one press releases: the work started, the stock it draws on, the repositories its tasks may reach, how many
-/// keys fit it and until when. A block hands it to `BlockHost.certify` beside the order.
+/// keys fit it and until when. A block hands it to `BlockHost.certify` beside the order, and the window signs its
+/// [value] into each key it certifies for it.
 @immutable
 class BlockRelease {
   /// Takes every field.
@@ -341,15 +402,17 @@ class BlockRelease {
   });
 
   /// What is started, in the words the sentence shows after `Work on`, such as `story “CCNG 7”`, `issue #12 “Fix the
-  /// button”` or `plan “Round 13”`: at most 300 Unicode code points (`runes`, so an emoji counts once), no control or
-  /// format character, empty only for a start pressed for one offer. The window reads no kind out of it.
+  /// button”` or `plan “Round 13”`: at most 300 Unicode code points (`runes`, so an emoji counts once), none of them a
+  /// control, format, surrogate, private-use or unassigned character or a line or paragraph separator of Unicode 16.0,
+  /// empty only for a start pressed for one offer. The window reads no kind out of it.
   final String work;
 
   /// The stock it draws on: `planner/<plan>` for a plan, released once with one stock for all its work,
   /// `planner/<run>` for a start from the board, `planner/press/<offer>` for a start pressed for one offer.
   final String purpose;
 
-  /// The repositories its tasks may reach, sorted by character code, each once; empty only beside [wholeProject].
+  /// The repositories its tasks may reach, each 1 to 63 of `a-z 0-9 - .` with dashes or a single dot only between
+  /// letters and digits, sorted by character code, each once; empty only beside [wholeProject].
   final List<String> repositories;
 
   /// Whether a task may also read every repository of the project.
@@ -360,6 +423,28 @@ class BlockRelease {
 
   /// The end of the release.
   final DateTime until;
+
+  /// The most [tasks] a release may name.
+  static const mostTasks = 1000;
+
+  /// The most Unicode code points [work] may have.
+  static const mostWork = 300;
+
+  /// The most characters [value] may have.
+  static const mostValue = 2048;
+
+  /// What the window says of a release whose [value] is longer than [mostValue].
+  static const tooLarge = 'This release is too large to be signed in one go. Release less of it at once.';
+
+  /// The value of the certificate extension `release@porelo`, made from this release alone:
+  /// `v1:<purpose>:<work>:<reads>:<repositories>`, [purpose] and [work] as UTF-8 in base64url without padding,
+  /// `<reads>` `project` where [wholeProject] holds and `own` where not, and [repositories] joined by commas. It holds no
+  /// end, no count and no project: those are the certificate's own. Whether it may be signed is
+  /// [BlockCertifyOrder.check]'s.
+  String get value =>
+      'v1:${_base64url(purpose)}:${_base64url(work)}:${wholeProject ? 'project' : 'own'}:${repositories.join(',')}';
+
+  static String _base64url(String text) => base64Url.encode(utf8.encode(text)).replaceAll('=', '');
 }
 
 /// A certify that ended without certificates, with why. A window without certify answers a plain [BlockRefusal] whose

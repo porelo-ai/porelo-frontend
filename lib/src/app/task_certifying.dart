@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
+import 'package:porelo_block/porelo_block.dart' show BlockRelease;
 
 import 'package:porelo_frontend/client.dart';
 
@@ -48,11 +49,23 @@ bool _hides(int rune) =>
 /// a secret; the private key stays in the agent, which is what signs.
 ///
 /// [project] and [task] are what the person asked to start; where they named one, the host must
-/// have asked for that one. [now] and [run] stand in for the clock and the programs in tests.
+/// have asked for that one. [now] and [run] stand in for the clock and the programs in tests. A start
+/// certified for itself carries no release.
 Future<String> certifyHere(
   StartCertify asked, {
   String? project,
   String? task,
+  RunHere run = runHere,
+  Map<String, String> environment = const <String, String>{},
+  DateTime? now,
+}) => _certify(asked, project: project, task: task, run: run, environment: environment, now: now);
+
+/// As [certifyHere], with the extension `release@porelo` holding [release] where one is given.
+Future<String> _certify(
+  StartCertify asked, {
+  String? project,
+  String? task,
+  String? release,
   RunHere run = runHere,
   Map<String, String> environment = const <String, String>{},
   DateTime? now,
@@ -106,6 +119,7 @@ Future<String> certifyHere(
         '-V',
         // No Z, which an older ssh-keygen refuses; it reads local time, so local time is UTC here.
         '${_stamp(at.subtract(const Duration(seconds: 60)))}:${_stamp(asked.validBefore.toUtc())}',
+        if (release != null) ...<String>['-O', 'extension:release@porelo=$release'],
         key,
       ],
       environment: <String, String>{...environment, 'TZ': 'UTC'},
@@ -128,8 +142,8 @@ Future<String> certifyHere(
 final RegExp _stockName = RegExp(r'^ahead-[0-9a-f]{8}$');
 
 /// Why the keys a machine's stock asked to certify for [project] cannot all be, or null where each can: each named in
-/// the stock's form, each once, each for exactly its own task of [project], and no more than [count], the keys the
-/// person's press asked the stock to hold. A host is not trusted to ask only for what was pressed.
+/// the stock's form, each once, each for exactly its own task of [project], and no more than [count], the tasks the
+/// person's press released. A host is not trusted to ask only for what was pressed.
 String? whyNotStock(KeyStockAnswer answer, {required String project, required int count}) {
   if (answer.wanted.length > count) {
     return 'The machine asked to certify ${answer.wanted.length} keys where $count were asked for, so none was '
@@ -154,16 +168,18 @@ String? whyNotStock(KeyStockAnswer answer, {required String project, required in
 
 /// Has this computer's agent certify one key of [project]'s stock until [until], checked as [certifyHere] checks a
 /// start's: the key's own task alone, an Ed25519 key, at most the account's certificate days, by the first of
-/// [certifiers] the agent holds, with the key id the machine named for it.
+/// [certifiers] the agent holds, with the key id the machine named for it, and with [release], a [BlockRelease.value]
+/// made on this computer, as the extension `release@porelo`.
 Future<String> certifyStockKey(
   StockKey key, {
   required String project,
   required List<String> certifiers,
   required DateTime until,
+  required String release,
   RunHere run = runHere,
   Map<String, String> environment = const <String, String>{},
   DateTime? now,
-}) => certifyHere(
+}) => _certify(
   StartCertify(
     start: '',
     key: key.key,
@@ -174,6 +190,7 @@ Future<String> certifyStockKey(
   ),
   project: project,
   task: key.name,
+  release: release,
   run: run,
   environment: environment,
   now: now,

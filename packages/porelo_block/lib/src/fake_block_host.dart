@@ -144,16 +144,23 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
     return open(machine, project, conversation);
   }
 
-  /// Answers a certify that passed [BlockCertifyOrder.check]; null where this window does not offer it.
-  /// [FakeKeyStock.certify] answers as a machine's stock does.
-  Stream<BlockCertifyEvent> Function(String machine, String project, String purpose, int count, DateTime until)?
+  /// Answers a certify that passed [BlockCertifyOrder.check], with its release; null where this window does not offer
+  /// it. [FakeKeyStock.certify] answers as a machine's stock does.
+  Stream<BlockCertifyEvent> Function(
+    String machine,
+    String project,
+    String purpose,
+    int count,
+    DateTime until,
+    BlockRelease release,
+  )?
   certifying;
 
   /// The certifies asked that passed the order check, each by what it named.
   final certified = <(String machine, String project, String purpose, int count, DateTime until)>[];
 
-  /// The release handed with each certify of [certified], null where none was, in the same order.
-  final releases = <BlockRelease?>[];
+  /// The release handed with each certify of [certified], in the same order.
+  final releases = <BlockRelease>[];
 
   @override
   Stream<BlockCertifyEvent> certify(
@@ -162,10 +169,20 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
     String purpose,
     int count,
     DateTime until, {
-    BlockRelease? release,
+    required BlockRelease release,
   }) {
-    if (BlockCertifyOrder.check(purpose, count) case final wrong?) return Stream.error(wrong);
-    final Stream<BlockCertifyEvent> Function(String, String, String, int, DateTime) certify;
+    if (BlockCertifyOrder.check(purpose, count, until, release) case final wrong?) return Stream.error(wrong);
+    // As the window does: an end later than the latest a release may have is refused, never shortened.
+    if (latestEnd case final latest? when until.isAfter(latest)) {
+      return Stream.error(
+        const BlockCertifyRefused(
+          BlockCertifyFailure.tooLong,
+          'tooLong',
+          'The keys asked for would end later than a certificate of this account may live, so none was certified.',
+        ),
+      );
+    }
+    final Stream<BlockCertifyEvent> Function(String, String, String, int, DateTime, BlockRelease) certify;
     try {
       certify = _offered(certifying, 'certify');
     } on BlockRefusal catch (refusal) {
@@ -174,7 +191,7 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
     // Recorded when asked, as a connect is, whether or not its stream is listened to.
     certified.add((machine, project, purpose, count, until));
     releases.add(release);
-    return certify(machine, project, purpose, count, until);
+    return certify(machine, project, purpose, count, until, release);
   }
 
   /// What [latestReleaseEnd] answers, set by the test; null by default, as for settings not known.
@@ -376,10 +393,18 @@ class FakeKeyStock {
     return true;
   }
 
-  /// Answers as a machine's stock does, for [FakeBlockHost.certifying].
+  /// Answers as a machine's stock does, for [FakeBlockHost.certifying]; [release] is taken and not read, as every key
+  /// of one purpose here fits it.
   /// Each key is added to what the stock holds at that moment, and none once it holds [count], so a key used or
   /// certified meanwhile is kept and two certifies at once never fill it past the count.
-  Stream<BlockCertifyEvent> certify(String machine, String project, String purpose, int count, DateTime until) async* {
+  Stream<BlockCertifyEvent> certify(
+    String machine,
+    String project,
+    String purpose,
+    int count,
+    DateTime until,
+    BlockRelease release,
+  ) async* {
     final key = (machine, project, purpose);
     final had = held(machine, project, purpose);
     final lacking = count > had ? count - had : 0;

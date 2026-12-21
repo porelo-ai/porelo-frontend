@@ -48,6 +48,41 @@ void main() {
     );
   });
 
+  // Harm: the machine counts keys of another release as fitting this one, or refuses every key for want of a release.
+  test('KeyStock sends the release beside the order, in the form the daemon takes it', () async {
+    Map<String, dynamic>? seen;
+    daemon.method('KeyStock', (parameters) {
+      seen = parameters;
+      return <String, dynamic>{'wanted': <Object>[], 'left': 2, 'certifiers': <String>[]};
+    });
+    final until = DateTime.utc(2030, 1, 2, 3, 4, 5);
+
+    final answer = await (await connect()).keyStock(
+      'acme',
+      'planner/7',
+      2,
+      until,
+      release: const StockRelease(
+        work: 'story “CCNG 7”',
+        repositories: ['porelo', 'porelo-planner'],
+        wholeProject: false,
+      ),
+    );
+
+    expect(seen, <String, dynamic>{
+      'project': 'acme',
+      'purpose': 'planner/7',
+      'count': 2,
+      'until': '2030-01-02T03:04:05.000Z',
+      'release': <String, dynamic>{
+        'work': 'story “CCNG 7”',
+        'repositories': <String>['porelo', 'porelo-planner'],
+        'wholeProject': false,
+      },
+    });
+    expect(answer.left, 2);
+  });
+
   test('a commit is sent as base64 of its bytes and the signer is read from the answer', () async {
     Map<String, dynamic>? seen;
     daemon.method('VerifyCommitSignature', (parameters) {

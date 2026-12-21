@@ -102,21 +102,22 @@ abstract interface class BlockHost implements Listenable {
   /// none of this window's, or no window is on screen.
   Future<void> openConversation(String machine, String project, String conversation);
 
-  /// Has the person certify keys for [purpose] in [project] of [machine], valid until [until] at the latest: the
-  /// machine's stock makes them and they never leave it. [count] is the number of unused keys the plan's stock is to
-  /// hold, never a number to add: the same count again makes nothing. [purpose] is passed on unread. Tells each step
-  /// and ends with [BlockCertified]. Ends with a [BlockCertifyRefused] where it was refused,
-  /// [BlockCertifyFailure.wrongUse] before anyone is asked where [BlockCertifyOrder.check] refuses the order, and with a
-  /// [BlockRefusal] whose [BlockRefusal.notOffered] is true where this window cannot certify at all. [release] says
-  /// what the press releases; a window that cannot sign a release refuses an order with one as not offered, before
-  /// the machine or the person's agent is asked, and fills the stock as before where none is given.
+  /// Has the person certify keys for [purpose] in [project] of [machine], valid until [until]: the machine's stock
+  /// makes them and they never leave it. [count] is the number of unused keys the plan's stock is to hold, never a
+  /// number to add: the same count again makes nothing. [purpose] is passed on unread. [release] says what the press
+  /// releases; its purpose, tasks and end are [purpose], [count] and [until], and the window signs its
+  /// [BlockRelease.value] into each key. Tells each step and ends with [BlockCertified]. Ends with a
+  /// [BlockCertifyRefused] where it was refused, [BlockCertifyFailure.wrongUse] before anyone is asked where
+  /// [BlockCertifyOrder.check] refuses the order, [BlockCertifyFailure.tooLong] before anyone is asked where [until] is
+  /// later than [latestReleaseEnd], which is never shortened, and with a [BlockRefusal] whose [BlockRefusal.notOffered]
+  /// is true where this window cannot certify at all.
   Stream<BlockCertifyEvent> certify(
     String machine,
     String project,
     String purpose,
     int count,
     DateTime until, {
-    BlockRelease? release,
+    required BlockRelease release,
   });
 
   /// The latest end a release may have: now plus the certificate days of this account on this computer, or null while

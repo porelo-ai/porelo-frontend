@@ -155,8 +155,13 @@ class PoreloClient {
   Stream<TaskListing> watchListing() => _tasks.watchListing();
 
   /// See [TasksApi.keyStock].
-  Future<KeyStockAnswer> keyStock(String project, String purpose, int count, DateTime until) =>
-      _tasks.keyStock(project, purpose, count, until);
+  Future<KeyStockAnswer> keyStock(
+    String project,
+    String purpose,
+    int count,
+    DateTime until, {
+    required StockRelease release,
+  }) => _tasks.keyStock(project, purpose, count, until, release: release);
 
   /// See [TasksApi.certifyStock].
   Future<int> certifyStock(String project, String purpose, List<String> certificates) =>

@@ -940,7 +940,13 @@ abstract interface class ReadsHolds {
 /// A role of its own, so a stand-in without a stock is one where certifying is not offered.
 abstract interface class CertifiesStock {
   /// See [PoreloClient.keyStock].
-  Future<KeyStockAnswer> keyStock(String project, String purpose, int count, DateTime until);
+  Future<KeyStockAnswer> keyStock(
+    String project,
+    String purpose,
+    int count,
+    DateTime until, {
+    required StockRelease release,
+  });
 
   /// See [PoreloClient.certifyStock].
   Future<int> certifyStock(String project, String purpose, List<String> certificates);
@@ -994,8 +1000,13 @@ class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHol
   Future<List<String>> liftStartsHold(String kind, String id) => _opened().liftStartsHold(kind, id);
 
   @override
-  Future<KeyStockAnswer> keyStock(String project, String purpose, int count, DateTime until) =>
-      _opened().keyStock(project, purpose, count, until);
+  Future<KeyStockAnswer> keyStock(
+    String project,
+    String purpose,
+    int count,
+    DateTime until, {
+    required StockRelease release,
+  }) => _opened().keyStock(project, purpose, count, until, release: release);
 
   @override
   Future<int> certifyStock(String project, String purpose, List<String> certificates) =>

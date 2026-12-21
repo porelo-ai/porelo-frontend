@@ -72,6 +72,7 @@ taken, `git log` answers.
 | [The window only shows a task's reports; the planner reads its own](#the-window-only-shows-a-tasks-reports) |
 | [A building block's ask for a forge token follows the person's declarations](#a-building-blocks-ask-for-a-forge-token-follows-the-persons-declarations) |
 | [A task on a host is certified by this computer's agent, which is never forwarded](#a-task-on-a-host-is-certified-by-this-computers-agent) |
+| [The release in a key certified ahead comes from the window, never from the host](#the-release-in-a-key-certified-ahead-comes-from-the-window-never-from-the-host) |
 | [An organization may be created at an https address, with a word that no machine can follow it](#an-organization-may-be-created-at-an-https-address) |
 | [The side bar is a folding tree, and only a leaf shows a list](#the-side-bar-is-a-folding-tree-and-only-a-leaf-shows-a-list) |
 | [The scenarios' stub agent is the newest snapshot, checked by its own digest](#the-scenarios-stub-agent-is-the-newest-snapshot-checked-by-its-own-digest) |
@@ -1030,6 +1031,22 @@ for that plan's purpose, checks each key it names as one of that plan in that pr
 and never past the account's certificate days, and the agent here signs each; the agent never leaves this computer.
 
 **What it costs:** a card key missing from the agent stops the start; the window names the key beside the start.
+
+## The release in a key certified ahead comes from the window, never from the host
+
+Each key the window certifies for a stock carries the extension `release@porelo`: what is started, its repositories,
+whether its tasks read the whole project, and as the certificate's end the end the person was shown. The window makes
+the value from the block's `BlockRelease` alone, before the machine is asked, and signs that one value into every key of
+the press. `KeyStock` is told the release only to count the keys that fit it; its answer names keys and certifiers, never
+a release, and where it asks for more keys than were released none is signed. An end later than the account's
+certificate days is refused, never shortened, so the certificate never names another end than the sentence did.
+
+**Not the release the host names:** the host is what the release limits, so a release it wrote would limit nothing.
+**Not a shorter end in place of a refusal:** the person released until the end shown, and a key that ends earlier
+leaves work standing that the sentence said would run.
+
+**What it costs:** a release of more than about ninety repositories cannot be signed in one press, and a host without the
+new check refuses every key with the field, so hosts get it before the first such key is signed.
 
 ## An organization may be created at an https address
 

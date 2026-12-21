@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:porelo_block/porelo_block.dart';
 import 'package:porelo_frontend/client.dart'
-    show KeyStockAnswer, StockCertificateRefused, StockKey, StockVaultLocked, defaultProject;
+    show KeyStockAnswer, StockCertificateRefused, StockKey, StockRelease, StockVaultLocked, defaultProject;
 
 import '../wire/limit_factors.dart';
 import '../wire/varlink_exception.dart';
@@ -528,14 +528,14 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     });
   }
 
-  /// Has [machine]'s stock for [purpose] in [project] hold [count] unused keys, certified by the person's agent here
-  /// until [until] or the end of this account's certificate days, whichever comes first: the machine makes the keys it
-  /// lacks, the window checks each it was asked for and has the agent certify it, and hands the certificates back. One
-  /// filling per machine at a time; the same count again asks nobody. Where the machine's vault is locked, the filling
-  /// waits until it reads open and then goes on for this order alone, with no new press. Not offered on a machine
-  /// whose daemon has no stock; refused as not connected where the machine is not reached. An order that cannot hold
-  /// is refused as such first. Cancelling the stream, or this host's end, ends the order wherever it waits. An order
-  /// with a [release] is not offered: this window signs no release yet, so it asks neither the machine nor the agent.
+  /// Has [machine]'s stock for [purpose] in [project] hold [count] unused keys that fit [release], certified by the
+  /// person's agent here until [until], each carrying the release's value made here from [release] alone: the machine
+  /// makes the keys it lacks, the window checks each it was asked for and has the agent certify it, and hands the
+  /// certificates back. One filling per machine at a time; the same count again asks nobody. Where the machine's vault
+  /// is locked, the filling waits until it reads open and then goes on for this order alone, with no new press. Not
+  /// offered on a machine whose daemon has no stock; refused as not connected where the machine is not reached. An
+  /// order that cannot hold is refused as such first, and an end later than [latestReleaseEnd] as too long, never
+  /// shortened. Cancelling the stream, or this host's end, ends the order wherever it waits.
   @override
   Stream<BlockCertifyEvent> certify(
     String machine,
@@ -543,16 +543,12 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     String purpose,
     int count,
     DateTime until, {
-    BlockRelease? release,
+    required BlockRelease release,
   }) {
-    if (release != null) {
-      return Stream.error(
-        BlockRefusal('NotOffered', 'This window does not offer releasing work for $purpose.', notOffered: true),
-      );
-    }
     final order = _CertifyOrder();
     final controller = StreamController<BlockCertifyEvent>();
-    controller.onListen = () => unawaited(_certify(controller, order, machine, project, purpose, count, until));
+    controller.onListen = () =>
+        unawaited(_certify(controller, order, machine, project, purpose, count, until, release));
     controller.onCancel = () => order.cancel(byListener: true);
     return controller.stream;
   }
@@ -565,6 +561,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     String purpose,
     int count,
     DateTime until,
+    BlockRelease release,
   ) async {
     _orders.add(order);
     var said = false;
@@ -573,10 +570,18 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
         order.cancel();
         return;
       }
-      if (BlockCertifyOrder.check(purpose, count) case final wrong?) throw wrong;
+      if (BlockCertifyOrder.check(purpose, count, until, release) case final wrong?) throw wrong;
       final named = _machine(machine);
       _stockOf(named, purpose);
       _endOf(until);
+      // Made once, here, from what the person was shown, before anything is awaited, so a list the block changes later
+      // changes neither; nothing the machine answers goes into it.
+      final value = release.value;
+      final asked = StockRelease(
+        work: release.work,
+        repositories: List.unmodifiable(release.repositories),
+        wholeProject: release.wholeProject,
+      );
       // One filling per machine at a time: the next waits for the one before to end, however it ended.
       final before = _filling[named.name] ?? Future<void>.value();
       final mine = Completer<void>();
@@ -586,7 +591,8 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
         if (order.cancelled) return;
         // Read again after the wait: the machine may have gone meanwhile, and the time moved on.
         final stock = _stockOf(named, purpose);
-        await for (final event in _fill(order, named, stock, project, purpose, count, _endOf(until))) {
+        final filling = _fill(order, named, stock, project, purpose, count, asked, value, _endOf(until));
+        await for (final event in filling) {
           if (order.cancelled) return;
           into.add(event);
         }
@@ -628,8 +634,9 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     return days == null ? null : DateTime.now().toUtc().add(Duration(days: days));
   }
 
-  /// The end of keys ordered until [until]: no later than this account's certificate days from now. Refused where the
-  /// account's settings are not known, since how long a certificate may live is then not known, and where it is past.
+  /// The end of keys ordered until [until], as it was asked: refused as too long where it is later than
+  /// [latestReleaseEnd], never shortened, since the person was shown that end; refused where the account's settings are
+  /// not known, since how long a certificate may live is then not known, and where it is past.
   DateTime _endOf(DateTime until) {
     final days = machineSettings.of(null)?.certificateDays;
     if (days == null) {
@@ -641,8 +648,15 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
       );
     }
     final now = DateTime.now().toUtc();
-    final latest = now.add(Duration(days: days));
-    final ends = until.toUtc().isAfter(latest) ? latest : until.toUtc();
+    final ends = until.toUtc();
+    if (ends.isAfter(now.add(Duration(days: days)))) {
+      throw BlockCertifyRefused(
+        BlockCertifyFailure.tooLong,
+        'tooLong',
+        'The keys asked for would end later than the $days days a certificate of this account may live, so none was '
+            'certified.',
+      );
+    }
     if (!ends.isAfter(now)) {
       throw const BlockCertifyRefused(
         BlockCertifyFailure.wrongUse,
@@ -660,13 +674,14 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
 
   static const _windowEnded = BlockRefusal('NotConnected', 'The window was closed, so no keys were certified.');
 
-  /// Has this computer's agent certify one key of a stock; stood in for in tests.
+  /// Has this computer's agent certify one key of a stock, carrying the release's value; stood in for in tests.
   @visibleForTesting
   Future<String> Function(
     StockKey key, {
     required String project,
     required List<String> certifiers,
     required DateTime until,
+    required String release,
   })
   certifyKey = certifyStockKey;
 
@@ -681,13 +696,15 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     String project,
     String purpose,
     int count,
+    StockRelease asked,
+    String value,
     DateTime until,
   ) async* {
     KeyStockAnswer? answer;
     while (answer == null) {
       if (order.cancelled) return;
       try {
-        answer = await stock.keyStock(project, purpose, count, until);
+        answer = await stock.keyStock(project, purpose, count, until, release: asked);
       } on StockVaultLocked {
         // The person opens it where they choose; this order goes on then, for this purpose alone.
         await _vaultOpens(order, machine, stock);
@@ -713,7 +730,9 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     for (final key in answer.wanted) {
       if (order.cancelled) return;
       try {
-        certificates.add(await certifyKey(key, project: project, certifiers: answer.certifiers, until: until));
+        certificates.add(
+          await certifyKey(key, project: project, certifiers: answer.certifiers, until: until, release: value),
+        );
       } on CertifyRefused catch (refused) {
         throw BlockCertifyRefused(BlockCertifyFailure.declined, 'declined', refused.words);
       }

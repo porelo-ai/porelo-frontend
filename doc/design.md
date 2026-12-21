@@ -756,15 +756,21 @@ interfaces, plain types and stand-ins;
   count again makes nothing, and a block never sends a difference. It tells the person's certifying step by step, how
   many of how many, and ends with how many were made and how many the stock holds. A count below one or a blank purpose
   is wrong use. Each has its typed failures, and a word the window does not know is read as refused or declined, in the
-  machine's words. Beside the order a block may hand a `BlockRelease`, what one press releases: `work`, what is started
-  in the words its sentence shows after `Work on`, at most 300 Unicode code points with no control or format character,
-  empty only for a start pressed for one offer, and never read for a kind; `purpose`, the stock (`planner/<plan>`,
-  `planner/<run>` or `planner/press/<offer>`); `repositories`, sorted by character code, each once, empty only beside
-  `wholeProject`, which says that a task may also read every repository of the project; `tasks`, 1 to 1000, the unused
-  keys that fit the release after the press; and `until`, its end. The window signs no release yet: a `certify` with
-  one is not offered, refused before the machine or the person's agent is asked, and one without fills the stock as
-  described here. `latestReleaseEnd` answers now plus the account's certificate days on this computer, or nothing while
-  those are not known; it asks nobody. A block's wizard stands in a card 900 wide, narrower where the window is: its
+  machine's words. Beside the order a block hands a `BlockRelease`, what one press releases: `work`, what is started
+  in the words its sentence shows after `Work on`, at most 300 Unicode code points, none of them of the general
+  categories Cc, Cf, Cs, Co, Cn, Zl or Zp of Unicode 16.0 (a table of ranges in `porelo_block`), empty only for a start
+  pressed for one offer, and never read for a kind; `purpose`, the stock (`planner/<plan>`, `planner/<run>` or
+  `planner/press/<offer>`); `repositories`, each 1 to 63 of `a-z 0-9 - .` as the machine's repository names are, sorted
+  by character code, each once, empty only beside `wholeProject`, which says that a task may also read every
+  repository of the project; `tasks`, 1 to 1000, the unused keys that fit the release after the press; and `until`, its
+  end. The order's purpose, count and end are the release's; any difference, and a release outside these bounds, is
+  wrong use, refused by `BlockCertifyOrder.check` in the window and in `FakeBlockHost` alike before the machine or the
+  person's agent is asked. The release's `value`, `v1:<purpose>:<work>:<reads>:<repositories>` with purpose and work as
+  UTF-8 in base64url without padding, `<reads>` `project` or `own` and the repositories joined by commas, is made from
+  the release alone and is at most 2048 characters; a longer one is refused with "This release is too large to be
+  signed in one go. Release less of it at once." `latestReleaseEnd` answers now plus the account's certificate days on
+  this computer, or nothing while those are not known; it asks nobody. A block's wizard stands in a card 900 wide,
+  narrower where the window is: its
   title names the page (`<title> — <page>`, `<title> — Review` on the last), the step's number small beside it, and
   the `head` it may be handed as one muted line under it. Its last page shows the `lead` it may be handed, then one box
   with a row a step: the title at the left, its lines in the middle, the first normal and the others smaller and muted,
@@ -800,12 +806,15 @@ interfaces, plain types and stand-ins;
   and an absent service leaves the machine's daemon connection up. The forward is shared by the connections to one
   service and cancelled once the last of them is closed, its socket here removed while it is still the one the master
   made; a machine dropped or disconnected ends the `done` of each connection to it, and two connects or a connect and a
-  cancel of one forward take their turns. Any other machine is not offered for connect. `certify` asks the machine's
-  stock (`KeyStock`) for the keys the purpose lacks up to the count, checks each it names (a name `ahead-<8 hex>`, each
-  once, its principal exactly `task:<project>:<name>`, no more than the count), has the person's agent here certify each
-  by the first of the project's certifiers it holds, until the order's end or the account's certificate days, whichever
-  is first, and hands them back (`CertifyStock`), saying how many of how many; one filling per machine at a time. Where
-  the machine's vault is locked, the filling waits until it reads open, then goes on for that order alone with no new
+  cancel of one forward take their turns. Any other machine is not offered for connect. `certify` refuses an end later
+  than `latestReleaseEnd` as too long before anybody is asked, never shortening it, makes the release's value once,
+  asks the machine's stock (`KeyStock`, with the release's work, repositories and whole-project mark) for the keys of
+  that release the purpose lacks up to the count, checks each it names (a name `ahead-<8 hex>`, each once, its principal
+  exactly `task:<project>:<name>`, no more than the release's tasks), has the person's agent here certify each by the
+  first of the project's certifiers it holds, until the order's end, with that value as the extension `release@porelo`
+  (`ssh-keygen -O extension:release@porelo=<value>`; nothing of the stock's answer goes into it), and hands them back
+  (`CertifyStock`), saying how many of how many; one filling per machine at a time. A start certified for itself
+  carries no release. Where the machine's vault is locked, the filling waits until it reads open, then goes on for that order alone with no new
   press; cancelling the order, or the window's end, ends that wait and asks the machine nothing more. A machine whose
   daemon has no stock (`MethodNotFound`) is not offered; one not reached is refused as not connected, and without the
   account's settings nothing is asked, since how long a certificate may live is then not known. An answer the window

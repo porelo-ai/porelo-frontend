@@ -24,6 +24,30 @@ class StockKey {
   final String key;
 }
 
+/// What a press releases, as `KeyStock` takes it to count the keys that fit: what is started, the repositories its
+/// tasks may reach, and whether they may also read every repository of the project. The machine counts with it and
+/// never hands it back; the window signs what it showed.
+class StockRelease {
+  /// Constructor taking every field.
+  const StockRelease({required this.work, required this.repositories, required this.wholeProject});
+
+  /// What is started, in the words the person read; the machine does not compare it.
+  final String work;
+
+  /// The repositories its tasks may reach, sorted by character code.
+  final List<String> repositories;
+
+  /// Whether a task may also read every repository of the project.
+  final bool wholeProject;
+
+  /// As the call takes it.
+  Map<String, dynamic> toWire() => <String, dynamic>{
+    'work': work,
+    'repositories': repositories,
+    'wholeProject': wholeProject,
+  };
+}
+
 /// What `KeyStock` answered: the keys lacking a certificate, how many certified keys are left, and the keys that may
 /// certify the project's keys (empty for the default project, which its starter's key certifies).
 class KeyStockAnswer {

@@ -174,7 +174,21 @@ void main() {
       throwsA(notOffered),
     );
     await expectLater(
-      host.certify(machines.current.name, 'demo', 'planner/run-1', 2, DateTime.utc(2026, 12, 7)),
+      host.certify(
+        machines.current.name,
+        'demo',
+        'planner/run-1',
+        2,
+        DateTime.utc(2026, 12, 7),
+        release: BlockRelease(
+          work: 'story “CCNG 7”',
+          purpose: 'planner/run-1',
+          repositories: const ['web'],
+          wholeProject: false,
+          tasks: 2,
+          until: DateTime.utc(2026, 12, 7),
+        ),
+      ),
       emitsError(notOffered),
     );
   });
@@ -182,7 +196,21 @@ void main() {
   // Harm: an order that cannot hold is told as a window that cannot certify, so the block never learns its own fault.
   test('a certify order that cannot hold is wrong use, not not offered', () async {
     await expectLater(
-      host.certify(machines.current.name, 'demo', 'planner/run-1', 0, DateTime.utc(2026, 12, 7)),
+      host.certify(
+        machines.current.name,
+        'demo',
+        'planner/run-1',
+        0,
+        DateTime.utc(2026, 12, 7),
+        release: BlockRelease(
+          work: 'story “CCNG 7”',
+          purpose: 'planner/run-1',
+          repositories: const ['web'],
+          wholeProject: false,
+          tasks: 0,
+          until: DateTime.utc(2026, 12, 7),
+        ),
+      ),
       emitsError(
         isA<BlockCertifyRefused>()
             .having((refusal) => refusal.failure, 'failure', BlockCertifyFailure.wrongUse)

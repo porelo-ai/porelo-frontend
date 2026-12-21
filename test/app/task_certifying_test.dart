@@ -2,9 +2,11 @@
 @Tags(<String>['linux'])
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_block/porelo_block.dart' show BlockRelease;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/run_here.dart';
@@ -93,7 +95,55 @@ void main() {
     expect(shown.exitCode, 0, reason: '${shown.stderr}');
     expect('${shown.stdout}', contains('task:foo-project:work'));
     expect('${shown.stdout}', contains('Key ID: "alice"'));
+    expect('${shown.stdout}', isNot(contains('release@porelo')), reason: 'a start for itself releases nothing');
     expect(certificate, startsWith('ssh-ed25519-cert-v01@openssh.com '));
+  });
+
+  // Harm: a stock key is signed without what the person released, with another end than the one shown, or without the
+  // rights every task's key has.
+  test('a stock key carries the release, ends at its end to the second, and keeps the default extensions', () async {
+    final later = DateTime.now().toUtc().add(const Duration(days: 3));
+    final end = DateTime.utc(later.year, later.month, later.day, later.hour, later.minute, later.second);
+    final release = BlockRelease(
+      work: 'story “CCNG 7”',
+      purpose: 'planner/7',
+      repositories: const ['porelo', 'porelo-planner'],
+      wholeProject: false,
+      tasks: 1,
+      until: end,
+    );
+    final certificate = await certifyStockKey(
+      StockKey(
+        name: 'ahead-0000000a',
+        principal: 'task:foo-project:ahead-0000000a',
+        key: taskKey,
+        keyId: 'porelo task ahead-0000000a by person',
+      ),
+      project: 'foo-project',
+      certifiers: <String>[person],
+      until: end,
+      release: release.value,
+      environment: agent,
+    );
+    final file = File('${home.path}/stock-cert.pub')..writeAsStringSync('$certificate\n');
+    final shown = await Process.run('ssh-keygen', ['-L', '-f', file.path], environment: {'TZ': 'UTC'});
+    expect(shown.exitCode, 0, reason: '${shown.stderr}');
+    final listing = '${shown.stdout}';
+    expect(listing, contains('release@porelo'));
+    // ssh-keygen shows an extension it does not know by its bytes in hex, or by its text.
+    final line = listing.split('\n').firstWhere((each) => each.contains('release@porelo')).toLowerCase();
+    final hex = utf8.encode(release.value).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+    expect(line.contains(hex) || line.contains(release.value.toLowerCase()), isTrue, reason: line);
+    expect(listing, contains(' to ${end.toIso8601String().substring(0, 19)}'));
+    for (final each in [
+      'permit-X11-forwarding', // not-a-citation
+      'permit-agent-forwarding',
+      'permit-port-forwarding',
+      'permit-pty',
+      'permit-user-rc',
+    ]) {
+      expect(listing, contains(each));
+    }
   });
 
   // Harm: a certificate is signed for a length nobody set, where this computer's Porelo did not give the settings.

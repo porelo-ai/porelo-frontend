@@ -53,9 +53,16 @@ class TasksApi {
     }
   }
 
-  /// Has the machine's stock for [purpose] in [project] hold [count] unused keys until [until], making those it lacks;
-  /// answers the keys lacking a certificate. Throws a [StockVaultLocked] while the machine's vault is locked.
-  Future<KeyStockAnswer> keyStock(String project, String purpose, int count, DateTime until) async {
+  /// Has the machine's stock for [purpose] in [project] hold [count] unused keys until [until] whose own release covers
+  /// [release], making those it lacks; answers the keys lacking a certificate. Throws a [StockVaultLocked] while the
+  /// machine's vault is locked.
+  Future<KeyStockAnswer> keyStock(
+    String project,
+    String purpose,
+    int count,
+    DateTime until, {
+    required StockRelease release,
+  }) async {
     try {
       return KeyStockAnswer.from(
         await _session.call('KeyStock', <String, dynamic>{
@@ -63,6 +70,7 @@ class TasksApi {
           'purpose': purpose,
           'count': count,
           'until': until.toUtc().toIso8601String(),
+          'release': release.toWire(),
         }),
       );
     } on VarlinkException catch (error) {
