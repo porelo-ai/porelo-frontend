@@ -87,6 +87,53 @@ void main() {
       expect(said['NoSuchDestination'], contains('The credential extra'));
     });
 
+    // Harm: an unrecognized state path blocks a start, but the person is told neither where nor how to clear it.
+    test('an unrecognized path holding a container name names the path, machine and doctor', () {
+      const blocking = '/home/a/.local/state/porelo/transport/old-record';
+      final words = _words('ContainerNameTaken', {
+        'container': 'porelo-demo-fix',
+        'project': 'demo',
+        'task': 'fix',
+        'blocking': blocking,
+      });
+
+      expect(words, startsWith('fix was not started: its container porelo-demo-fix is held by '));
+      expect(words, contains('$blocking on build-host'));
+      expect(words, contains('which Porelo does not recognize'));
+      expect(words, contains("'porelo doctor' there says how to clear it"));
+      expect(words, isNot(contains('something build-host cannot name')));
+    });
+
+    // Harm: a machine's long path fills the refusal, or its controls break or turn around the line.
+    test('a blocking path is shortened, preserves Unicode and writes out controls', () {
+      final blocking = '/${'a' * 299}';
+      String words(String path) =>
+          _words('ContainerNameTaken', {'container': 'porelo-demo-fix', 'task': 'fix', 'blocking': path});
+
+      final shortened = words(blocking);
+      expect(shortened, contains('/${'a' * 63} … cut on build-host'));
+      expect(shortened, isNot(contains(blocking)));
+      expect(shortened, contains("'porelo doctor' there says how to clear it"));
+      expect(words('/home/jörg/alt'), contains('/home/jörg/alt on build-host'));
+      expect(words('/old\n${String.fromCharCode(0x202e)}-record'), contains(r'/old\n\u{202e}-record on build-host'));
+    });
+
+    test('an absent or empty blocking path keeps the known owner or unnamed holder', () {
+      for (final extra in <Map<String, dynamic>>[
+        {},
+        {'blocking': null},
+        {'blocking': ''},
+      ]) {
+        final parameters = <String, dynamic>{'container': 'porelo-demo-fix', 'task': 'fix', ...extra};
+        final unnamed = _words('ContainerNameTaken', parameters);
+        expect(unnamed, contains('something build-host cannot name'));
+        expect(unnamed, endsWith('Choose another task name.'));
+        final owned = _words('ContainerNameTaken', {...parameters, 'ownerTask': 'mend', 'ownerProject': 'other'});
+        expect(owned, contains('the task mend of other'));
+        expect(owned, endsWith('Choose another task name.'));
+      }
+    });
+
     // Harm: a person reads a wire name and cannot tell which right a task holds, or reads one label for another right.
     test('each of Porelo\'s rights has its own plain words, and one the window does not know its name', () {
       const labels = <String, String>{

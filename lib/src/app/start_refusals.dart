@@ -4,6 +4,7 @@ import 'package:porelo_frontend/client.dart';
 import 'agent_sign_in.dart';
 import 'fleet_backend.dart';
 import 'shown_address.dart';
+import 'shown_text.dart';
 
 /// Start refused because the agent's model credential is missing on the machine; nothing was made. Carries what to
 /// call the agent where the window knows it, so every path that says it names the agent alike.
@@ -87,6 +88,10 @@ String startRefusalWords(Object error, {required String machine}) {
     VarlinkException(simpleName: 'BranchTaken') =>
       '${_task(text('task'))} was not started: its branch${text('branch').isEmpty ? '' : ' ${text('branch')}'} is '
           'taken.${text('detail').isEmpty ? '' : ' ${sentence(text('detail'))}'} Name another branch.',
+    VarlinkException(simpleName: 'ContainerNameTaken') when text('blocking').isNotEmpty =>
+      '${_task(text('task'))} was not started: its container ${text('container')} is held by '
+          '${lineShownWithin(text('blocking'), 64)} on $machine, which Porelo does not recognize. '
+          "'porelo doctor' there says how to clear it.",
     VarlinkException(simpleName: 'ContainerNameTaken') =>
       '${_task(text('task'))} was not started: its container ${text('container')} is held by '
           '${text('ownerTask').isEmpty ? 'something $machine cannot name' : 'the task ${text('ownerTask')}${text('ownerProject').isEmpty ? '' : ' of ${text('ownerProject')}'}'}. '

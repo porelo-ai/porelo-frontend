@@ -24,6 +24,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - A machine's homeserver whose Matrix port is taken on this computer is reached through a free local port instead of refusing the chat, and a host card no longer refuses its connection for that port; its web and Git ports are still refused when taken. The local port is kept across restarts, Element is opened at it, and two machines with the same Matrix port are reached at once. A kept port taken later is replaced and said under *Needs you*, naming the new address, since a Matrix client already signed in reaches the homeserver there. On Linux a host card whose local Matrix listener closes goes down and takes a free port on the next connect. This computer's own homeserver raises no forward.
+- A start refused because an unrecognized state path holds its container name names that path and the machine, and says that 'porelo doctor' there says how to clear it.
 - A removal whose machine could not count the files only the task held says that this is unknown, where it said nothing about them.
 - Element, opened from *Open chat*, no longer asks about analytics, and where it asks a person who signed in with that account elsewhere before to confirm their identity, they can skip that and reach the plan's chat.
 - A plan's picture on the *Planning* page shows beside each issue's build its readings, its VM run, its push, the forge's Build and a raised pin, each as long as the work rules set it.
