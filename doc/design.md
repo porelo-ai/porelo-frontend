@@ -756,7 +756,17 @@ interfaces, plain types and stand-ins;
   count again makes nothing, and a block never sends a difference. It tells the person's certifying step by step, how
   many of how many, and ends with how many were made and how many the stock holds. A count below one or a blank purpose
   is wrong use. Each has its typed failures, and a word the window does not know is read as refused or declined, in the
-  machine's words. `run` and `terminal` name their machine. On this computer, on Linux, the window runs the program as the
+  machine's words. Beside the order a block may hand a `BlockRelease`, what one press releases: `work`, what is started
+  in the words its sentence shows after `Work on`, at most 300 Unicode code points with no control or format character,
+  empty only for a start pressed for one offer, and never read for a kind; `purpose`, the stock (`planner/<plan>`,
+  `planner/<run>` or `planner/press/<offer>`); `repositories`, sorted by character code, each once, empty only beside
+  `wholeProject`, which says that a task may also read every repository of the project; `tasks`, 1 to 1000, the unused
+  keys that fit the release after the press; and `until`, its end. The window signs no release yet: a `certify` with
+  one is not offered, refused before the machine or the person's agent is asked, and one without fills the stock as
+  described here. `latestReleaseEnd` answers now plus the account's certificate days on this computer, or nothing while
+  those are not known; it asks nobody. A wizard may be handed a `head`, the line under its title, and a `lead`, drawn
+  above the rows of its last page; the window takes both and draws the wizard as before. `run` and `terminal` name
+  their machine. On this computer, on Linux, the window runs the program as the
   person's account and opens its own terminal, with the line typed and not sent. On a machine it reaches over ssh (a host card's ssh configuration, or a plain ssh
   entry) `run` goes over the same ssh options as the machine's console, without a terminal, as the person's account
   there: the account's login shell runs `env XDG_RUNTIME_DIR=/run/user/<uid> <program> <arguments>` with the uid the

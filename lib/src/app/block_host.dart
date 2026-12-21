@@ -507,9 +507,22 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   /// filling per machine at a time; the same count again asks nobody. Where the machine's vault is locked, the filling
   /// waits until it reads open and then goes on for this order alone, with no new press. Not offered on a machine
   /// whose daemon has no stock; refused as not connected where the machine is not reached. An order that cannot hold
-  /// is refused as such first. Cancelling the stream, or this host's end, ends the order wherever it waits.
+  /// is refused as such first. Cancelling the stream, or this host's end, ends the order wherever it waits. An order
+  /// with a [release] is not offered: this window signs no release yet, so it asks neither the machine nor the agent.
   @override
-  Stream<BlockCertifyEvent> certify(String machine, String project, String purpose, int count, DateTime until) {
+  Stream<BlockCertifyEvent> certify(
+    String machine,
+    String project,
+    String purpose,
+    int count,
+    DateTime until, {
+    BlockRelease? release,
+  }) {
+    if (release != null) {
+      return Stream.error(
+        BlockRefusal('NotOffered', 'This window does not offer releasing work for $purpose.', notOffered: true),
+      );
+    }
     final order = _CertifyOrder();
     final controller = StreamController<BlockCertifyEvent>();
     controller.onListen = () => unawaited(_certify(controller, order, machine, project, purpose, count, until));
@@ -581,6 +594,12 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     final CertifiesStock stock => stock,
     _ => _notOffered('certifying keys for $purpose on ${machine.name}'),
   };
+
+  @override
+  DateTime? latestReleaseEnd() {
+    final days = machineSettings.of(null)?.certificateDays;
+    return days == null ? null : DateTime.now().toUtc().add(Duration(days: days));
+  }
 
   /// The end of keys ordered until [until]: no later than this account's certificate days from now. Refused where the
   /// account's settings are not known, since how long a certificate may live is then not known, and where it is past.
@@ -775,6 +794,9 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     required String Function() startLabel,
     required Future<bool> Function() start,
     required bool Function() canCancel,
+    // Taken, neither called nor drawn yet: the wizard is drawn as before.
+    String Function()? head,
+    WidgetBuilder? lead,
   }) => _frame('show a wizard').wizard(
     id,
     context,

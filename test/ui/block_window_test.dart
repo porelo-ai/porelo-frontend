@@ -366,6 +366,56 @@ void main() {
     expect(await shown, isFalse);
   });
 
+  // Harm: a block that hands the parts of a newer wizard breaks the window's wizard, or has words drawn it never meant.
+  testWidgets('a wizard handed a head and a lead is drawn as one without them, neither called', (tester) async {
+    await start(tester);
+    host.go(const BlockPlace(place: 'first'));
+    await World.settle(tester);
+    var called = 0;
+    Future<(List<String>, bool)> drawn({String Function()? head, WidgetBuilder? lead}) async {
+      final shown = host.wizard(
+        tester.element(find.text('page first')),
+        title: 'A wizard',
+        steps: [
+          BlockWizardStep(
+            title: 'One',
+            panel: (_) => const Text('panel one'),
+            check: () => null,
+            summary: () => ['one'],
+          ),
+        ],
+        changes: ChangeNotifier(),
+        startLabel: () => 'Start',
+        start: () async => true,
+        canCancel: () => true,
+        head: head,
+        lead: lead,
+      );
+      await World.settle(tester);
+      final texts = [for (final each in find.byType(Text).evaluate()) (each.widget as Text).data ?? ''];
+      await tester.tap(find.byKey(const Key('wizard-leave')));
+      await World.settle(tester);
+      return (texts, await shown);
+    }
+
+    final (without, startedWithout) = await drawn();
+    final (handed, startedHanded) = await drawn(
+      head: () {
+        called++;
+        return 'head words';
+      },
+      lead: (_) {
+        called++;
+        return const Text('lead words');
+      },
+    );
+    expect(without, contains('panel one'));
+    expect(handed, without);
+    expect(find.byKey(const Key('block-failed')), findsNothing);
+    expect(called, 0);
+    expect((startedWithout, startedHanded), (false, false));
+  });
+
   // Harm: what the person typed into a block's page is gone once they look at the start they pressed for.
   testWidgets('a page stays built beneath the operation of a start pressed on it', (tester) async {
     await start(tester);

@@ -32,6 +32,59 @@ void main() {
     expect(store.read('key'), hasLength(BlockStore.most ~/ 2));
   });
 
+  // Harm: a block's test cannot see what release, head or lead it handed, so a wrong one passes.
+  testWidgets('the stand-in keeps the release, head and lead it was handed, and null for each it was not', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const SizedBox());
+    final context = tester.element(find.byType(SizedBox));
+    final host = FakeBlockHost()..certifying = FakeKeyStock().certify;
+    addTearDown(host.dispose);
+    final until = DateTime.utc(2030);
+    final release = BlockRelease(
+      work: 'story “CCNG 7”',
+      purpose: 'planner/run-1',
+      repositories: const ['web'],
+      wholeProject: false,
+      tasks: 2,
+      until: until,
+    );
+    await host.certify('box', 'demo', 'planner/run-1', 2, until, release: release).drain<void>();
+    await host.certify('box', 'demo', 'planner/run-1', 2, until).drain<void>();
+    expect(host.releases, [release, null]);
+    expect(host.certified, hasLength(2));
+
+    String head() => 'Work on story';
+    Widget lead(BuildContext context) => const SizedBox();
+    final steps = <BlockWizardStep>[];
+    await host.wizard(
+      context,
+      title: 'with',
+      steps: steps,
+      changes: ChangeNotifier(),
+      startLabel: () => 'Start',
+      start: () async => true,
+      canCancel: () => true,
+      head: head,
+      lead: lead,
+    );
+    await host.wizard(
+      context,
+      title: 'without',
+      steps: steps,
+      changes: ChangeNotifier(),
+      startLabel: () => 'Start',
+      start: () async => true,
+      canCancel: () => true,
+    );
+    expect(host.wizards, ['with', 'without']);
+    expect(host.wizardParts, [(head, lead), (null, null)]);
+
+    expect(host.latestReleaseEnd(), isNull);
+    host.latestEnd = until;
+    expect(host.latestReleaseEnd(), until);
+  });
+
   test('a place of no machine is not the same place of one', () {
     expect(const BlockPlace(place: 'board'), isNot(const BlockPlace(machine: 'box', place: 'board')));
   });

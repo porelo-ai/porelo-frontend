@@ -425,4 +425,40 @@ void main() {
       throwsA(isA<BlockCertifyRefused>().having((each) => each.words, 'words', contains('does not read'))),
     );
   });
+
+  // Harm: the window fills a stock for a release it never signed, as if the person had released that work.
+  test('a certify with a release is not offered, and neither the stock nor the agent is asked', () async {
+    stock
+      ..wanted = [_wanted('ahead-0000000a')]
+      ..left = 0;
+    final release = BlockRelease(
+      work: 'plan “Round 13”',
+      purpose: 'planner/round-13',
+      repositories: const ['backend', 'web'],
+      wholeProject: false,
+      tasks: 1,
+      until: until,
+    );
+
+    await expectLater(
+      host.certify('there', 'acme', 'planner/round-13', 1, until, release: release).toList(),
+      throwsA(isA<BlockRefusal>().having((each) => each.notOffered, 'notOffered', isTrue)),
+    );
+    expect(stock.asked, isEmpty);
+    expect(signed, isEmpty);
+    expect(stock.handed, isEmpty);
+  });
+
+  // Harm: a block offers a release longer than the account lets a certificate live, or one with no end known.
+  test("the latest end of a release is the account's certificate days from now, and unknown without its settings", () {
+    final from = DateTime.now().toUtc();
+    final latest = host.latestReleaseEnd()!;
+    final to = DateTime.now().toUtc();
+    expect(latest.isUtc, isTrue);
+    expect(latest.isBefore(from.add(const Duration(days: 7))), isFalse);
+    expect(latest.isAfter(to.add(const Duration(days: 7))), isFalse);
+
+    machineSettings.forget(machineLimits.local ?? '');
+    expect(host.latestReleaseEnd(), isNull);
+  });
 }

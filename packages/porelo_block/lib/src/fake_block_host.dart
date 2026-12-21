@@ -137,8 +137,18 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
   /// The certifies asked that passed the order check, each by what it named.
   final certified = <(String machine, String project, String purpose, int count, DateTime until)>[];
 
+  /// The release handed with each certify of [certified], null where none was, in the same order.
+  final releases = <BlockRelease?>[];
+
   @override
-  Stream<BlockCertifyEvent> certify(String machine, String project, String purpose, int count, DateTime until) {
+  Stream<BlockCertifyEvent> certify(
+    String machine,
+    String project,
+    String purpose,
+    int count,
+    DateTime until, {
+    BlockRelease? release,
+  }) {
     if (BlockCertifyOrder.check(purpose, count) case final wrong?) return Stream.error(wrong);
     final Stream<BlockCertifyEvent> Function(String, String, String, int, DateTime) certify;
     try {
@@ -148,8 +158,15 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
     }
     // Recorded when asked, as a connect is, whether or not its stream is listened to.
     certified.add((machine, project, purpose, count, until));
+    releases.add(release);
     return certify(machine, project, purpose, count, until);
   }
+
+  /// What [latestReleaseEnd] answers, set by the test; null by default, as for settings not known.
+  DateTime? latestEnd;
+
+  @override
+  DateTime? latestReleaseEnd() => latestEnd;
 
   /// Unlocks the vaults.
   Future<bool> Function(String machine)? unlocking;
@@ -167,6 +184,10 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
   /// The wizards shown, by title; each is started at once where its steps and [BlockHost.wizard]'s start allow it.
   final wizards = <String>[];
 
+  /// The head and lead handed with each wizard of [wizards], null for each not handed, in the same order; neither is
+  /// called here.
+  final wizardParts = <(String Function()? head, WidgetBuilder? lead)>[];
+
   @override
   Future<bool> wizard(
     BuildContext context, {
@@ -176,8 +197,11 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
     required String Function() startLabel,
     required Future<bool> Function() start,
     required bool Function() canCancel,
+    String Function()? head,
+    WidgetBuilder? lead,
   }) async {
     wizards.add(title);
+    wizardParts.add((head, lead));
     if (steps.any((step) => step.shown() && step.check() != null)) return false;
     return start();
   }

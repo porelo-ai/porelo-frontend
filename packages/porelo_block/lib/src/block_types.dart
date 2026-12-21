@@ -326,6 +326,42 @@ abstract final class BlockCertifyOrder {
       BlockCertifyRefused(BlockCertifyFailure.wrongUse, 'wrongUse', words);
 }
 
+/// What one press releases: the work started, the stock it draws on, the repositories its tasks may reach, how many
+/// keys fit it and until when. A block hands it to [BlockHost.certify] beside the order.
+@immutable
+class BlockRelease {
+  /// Takes every field.
+  const BlockRelease({
+    required this.work,
+    required this.purpose,
+    required this.repositories,
+    required this.wholeProject,
+    required this.tasks,
+    required this.until,
+  });
+
+  /// What is started, in the words the sentence shows after `Work on`, such as `story “CCNG 7”`, `issue #12 “Fix the
+  /// button”` or `plan “Round 13”`: at most 300 Unicode code points (`runes`, so an emoji counts once), no control or
+  /// format character, empty only for a start pressed for one offer. The window reads no kind out of it.
+  final String work;
+
+  /// The stock it draws on: `planner/<plan>` for a plan, released once with one stock for all its work,
+  /// `planner/<run>` for a start from the board, `planner/press/<offer>` for a start pressed for one offer.
+  final String purpose;
+
+  /// The repositories its tasks may reach, sorted by character code, each once; empty only beside [wholeProject].
+  final List<String> repositories;
+
+  /// Whether a task may also read every repository of the project.
+  final bool wholeProject;
+
+  /// From 1 to 1000: the unused keys that fit this release after the press, never a number to add.
+  final int tasks;
+
+  /// The end of the release.
+  final DateTime until;
+}
+
 /// A certify that ended without certificates, with why. A window without certify answers a plain [BlockRefusal] whose
 /// [BlockRefusal.notOffered] is true instead, never this.
 class BlockCertifyRefused extends BlockRefusal {

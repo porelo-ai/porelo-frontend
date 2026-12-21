@@ -60,7 +60,9 @@ abstract interface class BlockHost implements Listenable {
   Future<bool> handOnForgeToken(String machine, String origin);
 
   /// Shows [steps] and a review in the window's wizard, redrawn on each of [changes]; its last button reads
-  /// [startLabel], runs [start] and closes when that answers true. Answers whether it was started.
+  /// [startLabel], runs [start] and closes when that answers true. Answers whether it was started. [head] is the line
+  /// under the title that says what the work is, and [lead] what the block draws above the rows of the last page; a
+  /// wizard without them is drawn as before, and a window may take them without drawing them.
   Future<bool> wizard(
     BuildContext context, {
     required String title,
@@ -69,6 +71,8 @@ abstract interface class BlockHost implements Listenable {
     required String Function() startLabel,
     required Future<bool> Function() start,
     required bool Function() canCancel,
+    String Function()? head,
+    WidgetBuilder? lead,
   });
 
   /// Holds a way open from this computer to [service] on [machine], as the window chooses to reach it. Throws a
@@ -89,8 +93,21 @@ abstract interface class BlockHost implements Listenable {
   /// hold, never a number to add: the same count again makes nothing. [purpose] is passed on unread. Tells each step
   /// and ends with [BlockCertified]. Ends with a [BlockCertifyRefused] where it was refused,
   /// [BlockCertifyFailure.wrongUse] before anyone is asked where [BlockCertifyOrder.check] refuses the order, and with a
-  /// [BlockRefusal] whose [BlockRefusal.notOffered] is true where this window cannot certify at all.
-  Stream<BlockCertifyEvent> certify(String machine, String project, String purpose, int count, DateTime until);
+  /// [BlockRefusal] whose [BlockRefusal.notOffered] is true where this window cannot certify at all. [release] says
+  /// what the press releases; a window that cannot sign a release refuses an order with one as not offered, before
+  /// the machine or the person's agent is asked, and fills the stock as before where none is given.
+  Stream<BlockCertifyEvent> certify(
+    String machine,
+    String project,
+    String purpose,
+    int count,
+    DateTime until, {
+    BlockRelease? release,
+  });
+
+  /// The latest end a release may have: now plus the certificate days of this account on this computer, or null while
+  /// those are not known. Asks nobody and changes nothing.
+  DateTime? latestReleaseEnd();
 
   /// The factors [machine] stretches the window's waits by.
   BlockLimits limits(String machine);
