@@ -99,11 +99,17 @@ String elementProfile(String machine) {
 /// The config Element reads over its bundled one: [homeserver] as its server, and its SSO sign-in begun at once
 /// where nobody is signed in yet. `on_welcome_page` would not begin it: Element takes that only where it starts without
 /// an address, and here it starts at a room, to which the sign-in then leads back.
+///
+/// `posthog` set to nothing leaves Element no analytics to ask about. `force_verification` off lets a person who meets
+/// Element's page that asks them to confirm their identity, in another profile of the same account, skip it and reach
+/// the room.
 String elementConfig(String homeserver) => const JsonEncoder.withIndent('  ').convert(<String, Object?>{
   'default_server_config': <String, Object?>{
     'm.homeserver': <String, Object?>{'base_url': homeserver},
   },
   'sso_redirect_options': <String, Object?>{'immediate': true},
+  'posthog': null,
+  'force_verification': false,
 });
 
 /// The address that opens [room], a room's alias, in Element: the whole alias is one part of its path.

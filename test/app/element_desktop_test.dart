@@ -74,6 +74,11 @@ void main() {
         'm.homeserver': {'base_url': 'http://127.0.0.1:18082'},
       });
       expect(config['sso_redirect_options'], {'immediate': true});
+      // Harm: Element asks about analytics, or holds a person who signed in before on its page that asks them to
+      // confirm their identity, with no way past it to the plan's room.
+      expect(config.containsKey('posthog'), isTrue, reason: 'Element asks about analytics where none is set');
+      expect(config['posthog'], isNull);
+      expect(config['force_verification'], isFalse);
     },
   );
 
