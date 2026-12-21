@@ -732,8 +732,10 @@ Worth knowing before designing around them:
 - **`RoomMembers` answers a conversation's room**, its address and everybody in it or invited. With `paged`, the rest comes
   from `RoomMembersPage`; every page is read, and pages that do not fit together are an error, never a shorter list.
 - **`MessageMembers` names whom a join recorded**, not somebody only a task's start invited. Where it does not name the
-  person, `JoinMessages` is asked, and its `login.user` is the `id` looked for in `RoomMembers`. `MemberExists` is no
-  failure there. `reset` is never sent.
+  person, `JoinMessages(project, conversation, person)` is asked, and its `login.user` is the `id` looked for in
+  `RoomMembers`. `MemberExists` is no failure there. Every join is an invitation of the person's own login, with no
+  password; the answer holds `transport`, `login` (`homeserver`, `user`, `room`, and `port` where the homeserver is the
+  machine's loopback) and `shown`, nothing else.
 - **`Node.matrixPort` is the port the machine's homeserver is reached at**, `matrixPortRefused` why it gives none. The
   port in a join's login is never used.
 

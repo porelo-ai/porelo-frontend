@@ -92,7 +92,6 @@ void main() {
   test('a join names its conversation, and the room and the members then list the person', () async {
     final joined = await client.joinMessages('demo', 'plan-1', 'anna');
     expect(joined.user, '@anna:localhost');
-    expect(joined.invited, isTrue);
     expect((await client.messageMembers('demo', 'plan-1')).single.person, 'anna');
     expect((await client.roomMembers('demo', 'plan-1')).members.last.state, 'invite');
   });

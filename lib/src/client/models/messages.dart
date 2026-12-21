@@ -16,29 +16,27 @@ class MessageMember {
       MessageMember(person: wireString(map, 'person'), user: wireString(map, 'user'));
 }
 
-/// What letting a person into a conversation answered: they are invited, and sign in with their own login.
+/// What letting a person into a conversation answered: every join is an invitation of the person's own login, with no
+/// password.
 class MessagesJoined {
   /// The transport it is on.
   final String transport;
 
-  /// The login as the transport gave it, passed through: for Matrix `homeserver`, `user`, `room` and `loopback`.
+  /// The login as the transport gave it, passed through: for Matrix `homeserver`, `user` and `room`, and
+  /// `port` where the homeserver is the machine's own loopback.
   final Map<String, String> login;
 
   /// What a terminal prints.
   final String shown;
 
-  /// Whether the person was invited.
-  final bool invited;
-
   /// Constructor taking every field.
-  const MessagesJoined({required this.transport, required this.login, required this.shown, required this.invited});
+  const MessagesJoined({required this.transport, required this.login, required this.shown});
 
   /// Reads one from a reply.
   factory MessagesJoined.from(Map<String, dynamic> map) => MessagesJoined(
     transport: wireString(map, 'transport'),
     login: wireStringMap(map, 'login'),
     shown: wireString(map, 'shown'),
-    invited: map['invited'] == true,
   );
 
   /// The person's account, as the room lists it; empty where the machine named none.

@@ -2627,7 +2627,6 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
       transport: 'matrix',
       shown: 'shown on a terminal',
       login: <String, String>{'homeserver': 'http://127.0.0.1:8008', 'user': user, 'room': room.room},
-      invited: true,
     );
   }
 

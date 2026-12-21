@@ -94,10 +94,9 @@ class MockDaemon {
           'homeserver': 'http://127.0.0.1:8008',
           'user': user,
           'room': room.alias,
-          'loopback': 'true',
+          'port': '8008',
         },
         'shown': '',
-        'invited': true,
       };
     });
   }
