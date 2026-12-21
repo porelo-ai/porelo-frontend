@@ -327,7 +327,7 @@ abstract final class BlockCertifyOrder {
 }
 
 /// What one press releases: the work started, the stock it draws on, the repositories its tasks may reach, how many
-/// keys fit it and until when. A block hands it to [BlockHost.certify] beside the order.
+/// keys fit it and until when. A block hands it to `BlockHost.certify` beside the order.
 @immutable
 class BlockRelease {
   /// Takes every field.
