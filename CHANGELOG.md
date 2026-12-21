@@ -23,6 +23,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- A plan's picture on the *Planning* page shows beside each issue's build its readings, its VM run, its push, the forge's Build and a raised pin, each as long as the work rules set it.
 - Work rescued from a task is fetched, taken, merged and tried with a key from `refs/porelo/rescued/<task>`, where Porelo now keeps it apart from every task's own pushes.
 - While the only machine you have does not answer, the first step on *Work* names it, says whether it is stopped, and offers *Try again* instead of *Set up a machine*.
 - Once the row behind an open dialog of *Needs you* is resolved, the dialog's buttons can no longer be pressed, and for a machine that was away it says that the machine is reached again.
