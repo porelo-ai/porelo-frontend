@@ -21,7 +21,13 @@ void main() {
     addTearDown(tester.view.reset);
     final settings = Settings(MemorySettingsStore());
     final backend = FakeBackend(const <Task>[]);
-    final machines = Machines(settings, reach: (_) => backend, tunnels: FakeTunnels());
+    // Installed here as the row needs it, whether or not the computer running the test has a porelod.
+    final machines = Machines(
+      settings,
+      reach: (_) => backend,
+      tunnels: FakeTunnels(),
+      poreloIsInstalledHere: () => true,
+    );
     final machine = machines.current;
     final fleet = machines.of(machine);
     await fleet.untilAsked();
