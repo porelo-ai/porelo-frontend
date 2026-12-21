@@ -1531,8 +1531,8 @@ class Removed {
   final bool removed;
 
   /// How many paths the container held that its image did not, gone with it: `Remove`'s
-  /// `discarded` is a count of paths, not bytes. Zero when unknown.
-  final int discarded;
+  /// `discarded` is a count of paths, not bytes. Null where the machine removed it and could not count them.
+  final int? discarded;
 
   /// What the machine adds in its own words, or empty: a refusal's or a failure's reason.
   final String detail;
@@ -1553,7 +1553,10 @@ class Removed {
     work: wireString(map, 'work'),
     rescuedRef: wireString(map, 'rescuedRef'),
     removed: map['removed'] == true,
-    discarded: wireInt(map, 'discarded'),
+    discarded: switch (map['discarded']) {
+      final num count => count.toInt(),
+      _ => null,
+    },
     detail: wireString(map, 'detail'),
   );
 }

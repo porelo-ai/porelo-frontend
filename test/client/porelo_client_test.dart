@@ -338,9 +338,8 @@ void main() {
       );
     });
 
-    test('a reply from a daemon too old to count it reads as none', () async {
-      // Additive: a backend that has not gained the field yet simply does not send it, and that
-      // has to read as zero rather than as a client that cannot talk to it.
+    // Harm: a removal whose count the machine could not read says nothing, as if nothing only the task held went.
+    test('a removal without its count says that how many files went is unknown', () async {
       daemon.method(
         'Remove',
         (_) => {
@@ -354,10 +353,30 @@ void main() {
         },
       );
 
-      final stopped = await (await connect()).remove('porelo-demo-shell-1');
+      final removed = await (await connect()).remove('porelo-demo-shell-1');
 
-      expect(stopped.discarded, 0);
-      expect(stopped.removed, isTrue);
+      expect(removed.discarded, isNull);
+      expect(removed.removed, isTrue);
+      expect(
+        removeWords('porelo-demo-shell-1', removed),
+        'porelo-demo-shell-1 was removed. How many files only the task held could not be counted.',
+      );
+      expect(
+        removeWords(
+          't',
+          const Removed(outcome: Outcome.removed, work: '', rescuedRef: '', removed: true, discarded: 0),
+        ),
+        't was removed.',
+        reason: 'a count of none still says nothing',
+      );
+      expect(
+        removeWords(
+          't',
+          const Removed(outcome: Outcome('LATER_OUTCOME'), work: '', rescuedRef: '', removed: false, discarded: null),
+        ),
+        isNot(contains('could not be counted')),
+        reason: 'only a removed container had files to count',
+      );
     });
 
     test('a named error keeps its name so one refusal can be told from another', () async {

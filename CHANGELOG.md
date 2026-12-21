@@ -23,6 +23,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- A removal whose machine could not count the files only the task held says that this is unknown, where it said nothing about them.
 - Element, opened from *Open chat*, no longer asks about analytics, and where it asks a person who signed in with that account elsewhere before to confirm their identity, they can skip that and reach the plan's chat.
 - A plan's picture on the *Planning* page shows beside each issue's build its readings, its VM run, its push, the forge's Build and a raised pin, each as long as the work rules set it.
 - Work rescued from a task is fetched, taken, merged and tried with a key from `refs/porelo/rescued/<task>`, where Porelo now keeps it apart from every task's own pushes.

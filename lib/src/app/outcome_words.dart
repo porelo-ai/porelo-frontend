@@ -31,6 +31,8 @@ String removeWords(String task, Removed result) {
   // Nothing else records what the container held beyond its image, so a removal that does not say
   // is the last chance to know that anything went. A count of paths, not a size.
   final discarded = switch (result.discarded) {
+    null when result.removed => ' How many files only the task held could not be counted.',
+    null => '',
     0 => '',
     1 => ' One path only it held went with it.',
     final count => ' $count paths only it held went with it.',
