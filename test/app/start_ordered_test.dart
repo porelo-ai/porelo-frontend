@@ -542,6 +542,14 @@ void main() {
       expect(asked.single['noGate'], isTrue);
     });
 
+    // Harm: Porelo refuses a repository beside every repository, so a role that reads the whole project never starts.
+    test('an order over every repository reaches Start without the repository it names', () async {
+      final asked = await asking(const StartParts(rights: ['report'], projectServices: false, allRepositories: true));
+
+      expect(asked.single['allRepositories'], isTrue);
+      expect(asked.single.containsKey('repository'), isFalse);
+    });
+
     // Harm: Porelo refuses a start that names an account to write as, so a reviewer at a pull request never starts.
     test('a reviewer at a pull request is started with no account to write as', () async {
       final asked = await asking(

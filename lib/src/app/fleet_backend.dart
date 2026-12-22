@@ -1249,25 +1249,29 @@ class PoreloBackend
     String? result,
     Map<String, String> given = const {},
     String? task,
-  }) => _startRunning(
-    project: project,
-    repository: repository,
-    callerKey: callerKey,
-    onEvent: onEvent,
-    () => _startWith(
-      parts,
-      task: task,
+  }) {
+    // A role over every repository still names the one its work is about, which Porelo refuses beside them all.
+    final only = parts.allRepositories ? null : repository;
+    return _startRunning(
       project: project,
-      repository: repository,
-      agent: agent,
-      model: model,
-      mode: mode,
-      prompt: prompt,
+      repository: only,
       callerKey: callerKey,
-      result: result,
-      given: given.isEmpty ? null : given,
-    ),
-  );
+      onEvent: onEvent,
+      () => _startWith(
+        parts,
+        task: task,
+        project: project,
+        repository: only,
+        agent: agent,
+        model: model,
+        mode: mode,
+        prompt: prompt,
+        callerKey: callerKey,
+        result: result,
+        given: given.isEmpty ? null : given,
+      ),
+    );
+  }
 
   /// Start with [parts] as they are: a kind of workspace and the tasks read only where they are named, the rights
   /// and the project's services always, so neither is left to the machine's default.

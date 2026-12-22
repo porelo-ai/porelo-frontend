@@ -313,6 +313,7 @@ unchanged:
 |---|---|
 | `now: true` | The start counts as made once Start streams the step `AGENT` in state `STARTED`, its container named there or else the task `List` newly shows. Start's final reply comes only when the agent's run ends. |
 | `readOnly`, `allRepositories`, `noGate` | Only where named. |
+| `repository` | Left out beside `allRepositories`, where Porelo refuses it. |
 | `place`, `readLanded`, `projectServices` | As the order names. |
 | `rights` | Always: an order naming no right as `[]`, never left out, since Porelo gives an absent list its default set. |
 | `credentials`, `clearance`, `upstream` | Never: an order has no member for them. |
