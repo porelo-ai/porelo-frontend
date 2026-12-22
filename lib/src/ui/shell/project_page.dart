@@ -215,6 +215,7 @@ class ProjectPage extends StatelessWidget {
       onShown: services.shell.shown,
       details: ProjectHeader(
         project: project,
+        fleet: watched ? services.machines.watching(machine) : null,
         muted: services.notifications.muted.contains(project.name),
         menu: menu,
         showTitle: false,

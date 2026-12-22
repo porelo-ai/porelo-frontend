@@ -6,6 +6,7 @@ import '../../app/fleet_model.dart';
 import '../../app/forge_connection.dart';
 import '../../app/forge_records.dart';
 import '../../app/host_runs.dart';
+import '../../app/machine_functions.dart' as functions;
 import '../../app/machines.dart';
 import '../../app/organization_source.dart';
 import '../../app/shell_model.dart';
@@ -136,6 +137,11 @@ class RailPanel extends StatelessWidget {
           for (final machine in services.machines.all)
             if (hasMachineAdmins(machine)) machine.name,
         },
+        hasSection: (name, section) =>
+            functions.hasSection(switch (services.machines.all.where((machine) => machine.name == name).firstOrNull) {
+              final machine? => services.machines.watching(machine),
+              null => null,
+            }, section),
         machineEntries: [
           for (final run in rows.preparations)
             (

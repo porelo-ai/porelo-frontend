@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../app/commands.dart';
 import '../../app/fleet_model.dart';
 import '../../app/host_runs.dart';
+import '../../app/machine_functions.dart';
 import '../../app/machine_tools.dart';
 import '../../app/machines.dart';
 import '../../app/vault_unlock.dart';
@@ -91,6 +92,7 @@ class MachineVaultPage extends StatelessWidget {
       vault: tools.vault,
       head: head,
       atTheMachine: sitsAtTheMachine(machine),
+      showsDevices: hasPart(fleet, MachinePart.vaultDevices),
       actions: [
         if (primary != null)
           Tooltip(

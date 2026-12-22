@@ -12,7 +12,10 @@ import 'fleet_backend.dart';
 /// record follows, for the same reason.
 class LogTail {
   /// Constructor taking which log of which task this is.
-  LogTail({required this.task, required this.log, this.formatted = false});
+  LogTail({required this.task, required this.log, this.formatted = false, this.earlierLines = true});
+
+  /// Whether its machine gives the lines before those the tail sent.
+  final bool earlierLines;
 
   /// Whether its lines come as the task's agent shows them, hidden ones left out.
   final bool formatted;
@@ -190,7 +193,13 @@ class LogTail {
 
   /// Whether a request for earlier lines may be made now.
   bool get wantsOlder =>
-      of != null && start != null && !atStart && older == OlderLines.idle && problem == null && !waitForScroll;
+      earlierLines &&
+      of != null &&
+      start != null &&
+      !atStart &&
+      older == OlderLines.idle &&
+      problem == null &&
+      !waitForScroll;
 
   /// Whether the view is taken to new output as it arrives.
   ///
@@ -237,13 +246,14 @@ class Logs extends ChangeNotifier {
   /// How many of a log's last lines are read when it is opened.
   static const int firstLines = 1000;
 
-  /// Opens a log, or hands back the one already open on it.
-  LogTail open(FleetBackend backend, String task, String log, {bool formatted = false}) {
+  /// Opens a log, or hands back the one already open on it; without [earlierLines] nothing before what its tail sends is
+  /// asked for, as its machine has no call for it.
+  LogTail open(FleetBackend backend, String task, String log, {bool formatted = false, bool earlierLines = true}) {
     final key = _keyOf(task, log, formatted);
     final already = _open[key];
     if (already != null) return already;
 
-    final tail = LogTail(task: task, log: log, formatted: formatted);
+    final tail = LogTail(task: task, log: log, formatted: formatted, earlierLines: earlierLines);
     _open[key] = tail;
     _backends[key] = backend;
     _read(key, backend, tail);

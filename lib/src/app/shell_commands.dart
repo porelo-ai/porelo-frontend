@@ -13,6 +13,7 @@ import 'desk.dart';
 import 'fleet_model.dart';
 import 'host_progress.dart' show HostProgress;
 import 'host_runs.dart';
+import 'machine_functions.dart';
 import 'machines.dart';
 import 'notifications.dart';
 import 'operations.dart';
@@ -84,17 +85,30 @@ class ShellCommands {
     final machine = ports.machinePlaceOwner();
     final scoped = <String, Command>{
       if (machine != null)
-        for (final command in [...machineMenu(on: machine), machinePanic(machine), machineLetRunOn(machine)])
-          command.id: command,
+        for (final command in _ofTheMachine(machine)) command.id: command,
     };
     final all = [..._unscopedCommands(), if (ofBlocks) ...ports.blockCommands()];
     final ids = all.map((command) => command.id).toSet();
     return [
-      for (final command in all) scoped[command.id] ?? _commandForItem(command).unless(itemScopeProblem(command)),
+      for (final command in all)
+        // What the open page's machine does not offer is not there, rather than the current machine's in its place.
+        if (machine == null || scoped.containsKey(command.id) || !_missingOn(machine, command))
+          scoped[command.id] ?? _commandForItem(command).unless(itemScopeProblem(command)),
       for (final command in scoped.values)
         if (!ids.contains(command.id)) command,
     ];
   }
+
+  /// What can be done with [machine] itself, on its page.
+  List<Command> _ofTheMachine(Machine machine) => [
+    ...machineMenu(on: machine),
+    ...[machinePanic(machine), machineLetRunOn(machine)].servedBy(machines.watching(machine)),
+  ];
+
+  /// Whether [command] is one of a machine itself that [machine] offers no function for.
+  bool _missingOn(Machine machine, Command command) =>
+      const {'machine', 'vault', 'agents'}.contains(command.id.split('.').first) &&
+      !servesCommand(machines.watching(machine), command.id);
 
   Command _commandForItem(Command command) {
     if (command.id != 'project.default' ||
@@ -106,8 +120,13 @@ class ShellCommands {
     final project = projectsOnMachine(
       machines,
       machines.current,
-    ).singleWhere((project) => project.name == defaultProject);
-    return pageProjectCommands(machines.current, project).singleWhere((command) => command.id == 'project.default');
+    ).where((project) => project.name == defaultProject).firstOrNull;
+    if (project == null) return command;
+    return pageProjectCommands(
+          machines.current,
+          project,
+        ).where((command) => command.id == 'project.default').firstOrNull ??
+        command;
   }
 
   /// Why [command] cannot be run from the open page of an item, or null: the words say what to open again.
@@ -262,6 +281,12 @@ class ShellCommands {
   /// Whether the current machine's vault can be made here: never a rented server's, which its setup makes.
   bool get _canMakeHere => makeCommandFor(machines.current) != null;
 
+  /// What is on the machine called [name]; null while it is not watched.
+  FleetModel? _named(String name) => switch (machines.all.where((each) => each.name == name).firstOrNull) {
+    final machine? => machines.watching(machine),
+    null => null,
+  };
+
   UnattendedRun? get _openedRun => switch (shell.opened) {
     OperationOpened(:final id) => runs[id],
     _ => null,
@@ -273,7 +298,12 @@ class ShellCommands {
       _ => null,
     };
     final signingIn = <Command>[
-      if (signIn != null) ...[signInCommand(signIn), importTheSignInCommand(signIn), signInAnywayCommand(signIn)],
+      if (signIn != null)
+        ...[
+          signInCommand(signIn),
+          importTheSignInCommand(signIn),
+          signInAnywayCommand(signIn),
+        ].servedBy(_named(signIn.machine)),
     ];
     final run = _openedRun;
     if (run != null) {
@@ -581,6 +611,6 @@ class ShellCommands {
             command: store,
           ),
         ),
-    ];
+    ].servedBy(machines.all.contains(machine) ? machines.watching(machine) : null);
   }
 }

@@ -425,6 +425,24 @@ void main() {
       expect(o.backend.declared, isEmpty);
     });
 
+    // Harm: the page of the credentials reports a missing function the wizard only asked for by itself.
+    test('the adapters are not asked for where the machine has no gate', () async {
+      final (o, fleet, tools) = await openTools();
+      o.backend.offersOnly({'Vault'});
+      await fleet.connect();
+      // The connection made before may still have asked for something it offered then.
+      o.backend.askedBeyond.clear();
+      await o.actions.addAConnection(
+        o.machines.current,
+        fleet: fleet,
+        tools: tools,
+        stillWatching: () => true,
+        ask: (_) async => null,
+      );
+      expect(o.backend.askedBeyond, isEmpty);
+      expect(tools.connections.problem, isNull);
+    });
+
     // Harm: a credential declared on a machine the person left.
     test('nothing is declared once the machine was left while the wizard asked', () async {
       final (o, fleet, tools) = await openTools();

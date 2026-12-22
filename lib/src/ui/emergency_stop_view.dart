@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app/emergency_stop.dart';
 import '../app/fleet_backend.dart';
 import '../app/fleet_model.dart';
+import '../app/machine_functions.dart';
 import '../app/machine_page.dart' show countInWords;
 import 'protection_mark.dart';
 import 'tokens.dart';
@@ -251,7 +252,8 @@ class EmergencyStopDialog extends StatelessWidget {
 ///
 /// The same two refusals as one machine's: nothing stops on the first press, and leaving is the
 /// default. Each machine is asked on its own, so one that cannot be reached says so and the others
-/// still stop. [fleets] are their models by the same names, which say what protection the tasks there lack.
+/// still stop. [fleets] are their models by the same names: a machine that says it does not offer the stop is asked
+/// nothing and stands here as not stopped, and one that lacks a protection says so where it names its tasks.
 Future<void> openEmergencyStopEverywhere(
   BuildContext context, {
   required Map<String, FleetBackend> machines,
@@ -273,7 +275,8 @@ class _Everywhere extends StatefulWidget {
 
 class _EverywhereState extends State<_Everywhere> {
   late final Map<String, EmergencyStop> _stops = <String, EmergencyStop>{
-    for (final name in widget.machines.keys) name: EmergencyStop(),
+    for (final name in widget.machines.keys)
+      if (hasPart(widget.fleets[name], MachinePart.stopEverything)) name: EmergencyStop(),
   };
   bool _stopped = false;
 
@@ -297,7 +300,8 @@ class _EverywhereState extends State<_Everywhere> {
     ]);
   }
 
-  String _about(EmergencyStop stop) {
+  String _about(EmergencyStop? stop) {
+    if (stop == null) return 'not stopped this way. Its Porelo does not offer stopping everything.';
     if (stop.busy) return 'asking…';
     if (stop.problem != null) return stop.problem!;
     if (stop.done != null) return stop.words;
@@ -326,29 +330,29 @@ class _EverywhereState extends State<_Everywhere> {
                 'where it is, and Start brings each piece of work back.',
               ),
               const SizedBox(height: Space.normal),
-              for (final MapEntry(:key, :value) in _stops.entries)
+              for (final name in widget.machines.keys)
                 Padding(
                   padding: const EdgeInsets.only(bottom: Space.small),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text.rich(
-                        key: ValueKey<String>('everywhere $key'),
+                        key: ValueKey<String>('everywhere $name'),
                         TextSpan(
                           children: <InlineSpan>[
                             TextSpan(
-                              text: key,
+                              text: name,
                               style: const TextStyle(fontWeight: FontWeight.bold),
                             ),
-                            TextSpan(text: ': ${_about(value)}'),
+                            TextSpan(text: ': ${_about(_stops[name])}'),
                           ],
                         ),
                       ),
                       // The tasks of a machine are named in one sentence here, so one mark stands for all of them.
-                      if ((value.done?.tasks ?? value.preview?.tasks ?? const []).isNotEmpty)
+                      if ((_stops[name]?.done?.tasks ?? _stops[name]?.preview?.tasks ?? const []).isNotEmpty)
                         ProtectionMark(
-                          fleet: widget.fleets[key],
-                          machine: key,
+                          fleet: widget.fleets[name],
+                          machine: name,
                           padding: const EdgeInsets.only(top: Space.tight),
                         ),
                     ],
@@ -364,7 +368,7 @@ class _EverywhereState extends State<_Everywhere> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(_stopped ? 'Close' : 'Leave it'),
         ),
-        if (!_stopped)
+        if (!_stopped && _stops.isNotEmpty)
           FilledButton(
             key: const Key('stop-everywhere-now'),
             style: FilledButton.styleFrom(backgroundColor: red),

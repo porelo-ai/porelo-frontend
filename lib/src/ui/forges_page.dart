@@ -10,6 +10,7 @@ import '../app/connections.dart' show onTheMachine;
 import '../app/credential_instances.dart';
 import 'expandable_list_row.dart';
 import '../app/fleet_backend.dart';
+import '../app/fleet_model.dart';
 import '../app/forge.dart';
 import '../app/forge_connection.dart';
 import '../app/forge_key_check.dart';
@@ -17,6 +18,7 @@ import '../app/forge_records.dart';
 import '../app/forge_saving.dart';
 import '../app/links.dart';
 import '../app/machine_binding.dart';
+import '../app/machine_functions.dart';
 import '../app/machines.dart';
 import '../app/session.dart';
 import 'forges_view.dart';
@@ -385,14 +387,15 @@ Widget forgeMenu(
         home: Home.forgeRow,
         run: () => unawaited(showForgeForm(context, forges, editing: entry, useToken: true)),
       ),
-      Command(
-        id: 'forge.storeToken',
-        label: 'Store its token in this machine’s vault…',
-        group: 'Forges',
-        home: Home.forgeRow,
-        unavailable: _whyNoTokenStored(entry, tokenVault),
-        run: () => unawaited(_storeToken(context, entry, tokenVault)),
-      ),
+      if (offeredBy(tokenVault?.backend, PoreloFunction.vault))
+        Command(
+          id: 'forge.storeToken',
+          label: 'Store its token in this machine’s vault…',
+          group: 'Forges',
+          home: Home.forgeRow,
+          unavailable: _whyNoTokenStored(entry, tokenVault),
+          run: () => unawaited(_storeToken(context, entry, tokenVault)),
+        ),
       Command(
         id: 'forge.remove',
         label: 'Forget this forge…',
@@ -618,6 +621,7 @@ class ForgePage extends StatefulWidget {
     required this.usedBy,
     required this.usedOn,
     this.inDefault,
+    this.fleet,
     this.machine,
     this.machineName = 'the machine',
     this.onStartWork,
@@ -645,6 +649,9 @@ class ForgePage extends StatefulWidget {
 
   /// Whether a repository is worked on in the Default project on this machine.
   final bool Function(String fullName)? inDefault;
+
+  /// What the machine offers; null where it is not watched.
+  final FleetModel? fleet;
 
   /// The machine this item belongs to.
   final FleetBackend? machine;
@@ -834,7 +841,7 @@ class _ForgePageState extends State<ForgePage> {
                 : 'This needs a connected machine and a working repository adapter.',
             run: () => unawaited(_act(context, forges, repository, 'tools')),
           ),
-        ],
+        ].servedBy(widget.fleet),
       ),
     );
   }

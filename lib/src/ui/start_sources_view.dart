@@ -81,7 +81,7 @@ class StartSourcesPanel extends StatelessWidget {
 
   Widget _tabs(DefaultSources from) => StartTabs(
     tabs: [
-      _place(from, DefaultPlace.checkout),
+      if (starting.readsFolders) _place(from, DefaultPlace.checkout),
       _way(StartWay.myForges),
       _place(from, DefaultPlace.before),
       _place(from, DefaultPlace.address),
@@ -724,17 +724,18 @@ class _TheNewCheckoutState extends State<_TheNewCheckout> {
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: Space.small,
-                  children: <Widget>[where, choose, name],
+                  children: <Widget>[where, if (starting.readsFolders) choose, name],
                 )
               : Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: Space.small,
                   children: <Widget>[
                     Expanded(flex: 3, child: where),
-                    Padding(
-                      padding: const EdgeInsets.only(top: Space.wide + Space.small),
-                      child: choose,
-                    ),
+                    if (starting.readsFolders)
+                      Padding(
+                        padding: const EdgeInsets.only(top: Space.wide + Space.small),
+                        child: choose,
+                      ),
                     Expanded(flex: 2, child: name),
                   ],
                 ),

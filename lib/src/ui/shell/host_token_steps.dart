@@ -9,6 +9,7 @@ import '../../app/forge_tokens.dart';
 import '../../app/host_progress.dart' show HostProgress, HostProjectProgress;
 import '../../app/host_runs.dart';
 import '../../app/host_token_sources.dart';
+import '../../app/machine_functions.dart';
 import '../../app/machines.dart';
 import '../../app/organization_source.dart';
 import '../../app/token_hand_on.dart';
@@ -185,6 +186,8 @@ class HostTokenSteps {
 
   /// *Give it my … token…* for [project] on [machine], where it waits for the token; offered to its Machine Admin.
   Command? giveTokenFor(Machine machine, String project) {
+    final fleet = services.machines.all.contains(machine) ? services.machines.watching(machine) : null;
+    if (!servesCommand(fleet, 'giveToken')) return null;
     final said = waitOn(machine, project);
     final host = machine.hostCard?.name;
     if (said == null || host == null || !(hostConnections()?.asksForToken(host, said) ?? said.waitsForToken)) {

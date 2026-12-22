@@ -6,6 +6,7 @@ import '../../app/commands.dart';
 import '../../app/fleet_backend.dart';
 import '../../app/fleet_model.dart';
 import '../../app/machine_tools.dart';
+import '../../app/machine_functions.dart';
 import '../../app/machines.dart';
 import '../../app/shell_model.dart';
 import '../agents_view.dart';
@@ -146,33 +147,39 @@ class MachineToolPage extends StatelessWidget {
           ),
         );
       case MachineSection.agents:
+        final hasProviders = hasPart(fleet, MachinePart.providers);
         return AgentsView(
           head: head,
           inventory: tools.inventory,
-          subtitle:
-              '${AgentsView.countWords(tools.inventory)} · ${AuthenticationView.countWords(tools.authentication)}',
-          providers: Command(
-            id: 'machine.providers',
-            label: 'Providers on this machine',
-            group: 'Machine',
-            run: onRevealProviders,
-          ),
-          providerRows: KeyedSubtree(
-            key: providersKey(),
-            child: AuthenticationView(
-              authentication: tools.authentication,
-              filter: head.filter,
-              reads: machine.isThisComputer
-                  ? ImportReads.thisComputer
-                  : machine.kind == 'wsl'
-                  ? ImportReads.wsl
-                  : ImportReads.host,
-              onImport: onImport,
-              onCarry: machine.isThisComputer || machine.kind == 'wsl' || backend is! CarriesCredentials
-                  ? null
-                  : onCarry,
-            ),
-          ),
+          subtitle: hasProviders
+              ? '${AgentsView.countWords(tools.inventory)} · ${AuthenticationView.countWords(tools.authentication)}'
+              : AgentsView.countWords(tools.inventory),
+          providers: !hasProviders
+              ? null
+              : Command(
+                  id: 'machine.providers',
+                  label: 'Providers on this machine',
+                  group: 'Machine',
+                  run: onRevealProviders,
+                ),
+          providerRows: !hasProviders
+              ? null
+              : KeyedSubtree(
+                  key: providersKey(),
+                  child: AuthenticationView(
+                    authentication: tools.authentication,
+                    filter: head.filter,
+                    reads: machine.isThisComputer
+                        ? ImportReads.thisComputer
+                        : machine.kind == 'wsl'
+                        ? ImportReads.wsl
+                        : ImportReads.host,
+                    onImport: onImport,
+                    onCarry: machine.isThisComputer || machine.kind == 'wsl' || backend is! CarriesCredentials
+                        ? null
+                        : onCarry,
+                  ),
+                ),
         );
       case MachineSection.health:
         return HostReadinessView(

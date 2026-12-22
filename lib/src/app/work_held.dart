@@ -65,6 +65,9 @@ class WorkHeld extends ChangeNotifier {
 
   /// Forgets it, for a task that is no longer open.
   void letItBe() {
+    // An answer still under way belongs to nothing shown any more.
+    _asked++;
+    busy = false;
     task = null;
     answer = null;
     problem = null;

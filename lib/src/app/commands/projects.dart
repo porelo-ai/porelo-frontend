@@ -7,6 +7,7 @@ import 'package:porelo_frontend/client.dart';
 import '../fleet_model.dart';
 import '../host_access.dart';
 import '../host_runs.dart';
+import '../machine_functions.dart';
 import '../notifications.dart';
 import '../settings.dart';
 import '../start_agents.dart';
@@ -16,7 +17,8 @@ import 'work.dart';
 /// What one project can be told to do, on its card and in the finder.
 ///
 /// Judged for [project] itself, so a card that is not the selected one offers what is true of it. [waits] is why its
-/// machine takes none of its repositories now, as while it waits for its token.
+/// machine takes none of its repositories now, as while it waits for its token. What the machine [fleet] watches offers
+/// no function for is left out.
 List<Command> projectCommands({
   required ProjectOnScreen? project,
   required FleetModel? fleet,
@@ -210,7 +212,7 @@ List<Command> projectCommands({
           ? 'the Default project is always there'
           : whyNoRemoval,
     ),
-  ].map((command) => command.unless(notAnswering(fleet))).toList();
+  ].servedBy(fleet).map((command) => command.unless(notAnswering(fleet))).toList();
 }
 
 /// Opens server preparation from the Machines page.

@@ -20,6 +20,7 @@ import '../app/fleet_model.dart';
 import '../app/host_forge_token.dart';
 import '../app/host_hold_words.dart';
 import '../app/host_pull_requests.dart';
+import '../app/machine_functions.dart';
 import '../app/machines.dart';
 import '../app/operations.dart';
 import 'block_element.dart';
@@ -1582,7 +1583,11 @@ abstract final class TileSaid {
         if (task case Task(runEnded: true, agentEnded: AgentEnded(lastAnswer: final answer)) when answer.isNotEmpty)
           Text(answer, key: const Key('tile-last-answer')),
         if (task case Task(runEnded: true, mode: Mode.unattended, agentEnded: final ended?))
-          Text(TileWords._cameTo(task, ended), key: const Key('tile-run-ended'), style: text.bodyMedium),
+          Text(
+            TileWords._cameTo(task, ended, gate: hasPart(tile.fleet, MachinePart.gate)),
+            key: const Key('tile-run-ended'),
+            style: text.bodyMedium,
+          ),
       ],
       // Why it is down, when a restart of its machine took it: in the machine's words.
       if (task != null && task.takenDownByARestart)
@@ -1660,19 +1665,29 @@ abstract final class NeedsYouTitle {
 
 /// What is said of a piece of work, in words: its state's sentence, a question's time and what came out of it.
 abstract final class TileWords {
-  /// What [task]'s unattended run came to, from what the machine says of its end and its gate.
-  static String _cameTo(Task task, AgentEnded ended) => switch ((ended.finished, task.hasWorkWaiting)) {
-    (true, true) => 'Finished: its work waits at the gate, to be reviewed there.',
-    (false, true) => 'Stopped before its end, and its work waits at the gate: its output above says why.',
-    (true, false) when ended.unpushed > 0 => 'Finished, but ${_unpushed(ended.unpushed)}.',
-    (true, false) when task.online =>
-      'Finished, in an online project, where nothing is reviewed: its output above '
-          'says what it did.',
-    (false, false) when task.online =>
-      'Stopped before its end, in an online project, where nothing is reviewed: '
-          'its output above says why.',
-    (true, false) => 'Finished, and nothing waits at the gate: its output above says what it did.',
-    (false, false) => 'Stopped before its end, and nothing waits at the gate: its output above says why.',
+  /// What [task]'s unattended run came to, from what the machine says of its end and its gate; nothing of a gate on a
+  /// machine without one.
+  static String _cameTo(Task task, AgentEnded ended, {required bool gate}) => !gate
+      ? _endedWithoutAGate(ended)
+      : switch ((ended.finished, task.hasWorkWaiting)) {
+          (true, true) => 'Finished: its work waits at the gate, to be reviewed there.',
+          (false, true) => 'Stopped before its end, and its work waits at the gate: its output above says why.',
+          (true, false) when ended.unpushed > 0 => 'Finished, but ${_unpushed(ended.unpushed)}.',
+          (true, false) when task.online =>
+            'Finished, in an online project, where nothing is reviewed: its output above '
+                'says what it did.',
+          (false, false) when task.online =>
+            'Stopped before its end, in an online project, where nothing is reviewed: '
+                'its output above says why.',
+          (true, false) => 'Finished, and nothing waits at the gate: its output above says what it did.',
+          (false, false) => 'Stopped before its end, and nothing waits at the gate: its output above says why.',
+        };
+
+  static String _endedWithoutAGate(AgentEnded ended) => switch ((ended.finished, ended.unpushed)) {
+    (true, 0) => 'Finished: its output above says what it did.',
+    (true, 1) => 'Finished, but 1 changed file was never pushed.',
+    (true, final files) => 'Finished, but $files changed files were never pushed.',
+    (false, _) => 'Stopped before its end: its output above says why.',
   };
 
   /// Files its agent changed that no push carried to the gate, which go with the task when it is removed.
@@ -2095,7 +2110,8 @@ class WorkRow extends StatelessWidget {
                       ),
                     ),
                     if (task != null) _WorkFacts(tile: tile),
-                    if ((task, settings) case (_?, final settings?)) TaskReportsView(tile: tile, settings: settings),
+                    if ((task, settings) case (_?, final settings?) when hasPart(tile.fleet, MachinePart.reports))
+                      TaskReportsView(tile: tile, settings: settings),
                     ...TileSaid.of(context, tile, onTheRow: true),
                     // The last answer, so a question that ran out does not quietly disappear.
                     if (tile.questions.isEmpty && tile.settled != null)
@@ -2143,7 +2159,8 @@ class WorkRow extends StatelessWidget {
         else
           readLog(),
       ],
-      if (task != null && onImageSettings != null) step('tile-image-settings', 'Image settings', onImageSettings),
+      if (task != null && onImageSettings != null && hasPart(tile.fleet, MachinePart.imageSettings))
+        step('tile-image-settings', 'Image settings', onImageSettings),
       if (_needsSomebody) step('tile-see-needs', 'See it in Needs you', onSeeInNeedsYou),
       if (task != null && !task.running) ...<Widget>[
         readLog(),
@@ -2200,7 +2217,7 @@ class _WorkFactsState extends State<_WorkFacts> {
 
   Future<void> _read() async {
     final task = widget.tile.task;
-    if (task == null) return;
+    if (task == null || !hasPart(widget.tile.fleet, MachinePart.usage)) return;
     try {
       final usage = (await widget.tile.fleet.backend.usage(task.name)).read;
       final tokens = usage == null ? null : usageInWords(usage);
@@ -2243,9 +2260,10 @@ class _WorkFactsState extends State<_WorkFacts> {
             'Started',
             task.running && started != null ? clockTime(started.toIso8601String()) : 'not said',
           ),
-          fact('tokens', 'Tokens used', _tokens?.used ?? 'not said', beside: _tokens?.beside),
+          if (hasPart(widget.tile.fleet, MachinePart.usage))
+            fact('tokens', 'Tokens used', _tokens?.used ?? 'not said', beside: _tokens?.beside),
           // Work that only reads has no gate: nothing it does can be at one.
-          if (widget.tile.writesCode)
+          if (widget.tile.writesCode && hasPart(widget.tile.fleet, MachinePart.gate))
             fact(
               'gate',
               'Commits at the gate',

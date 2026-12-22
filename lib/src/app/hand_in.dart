@@ -295,6 +295,15 @@ class HandInRecord extends ChangeNotifier {
     }
   }
 
+  /// Forgets it, for a task whose machine keeps no record.
+  void letItBe() {
+    _asked++;
+    task = null;
+    record = null;
+    problem = null;
+    notifyListeners();
+  }
+
   /// The record as lines for a person, newest last; empty when there is nothing to say.
   List<String> lines(String name) {
     if (task != name) return const [];

@@ -70,6 +70,7 @@ class ShellRail extends StatefulWidget {
     this.machineEntries = const [],
     this.machinesWithSections,
     this.machinesWithAdmins = const {},
+    this.hasSection,
     this.organizations = const [],
     this.organizationsKnown = true,
     this.place,
@@ -99,6 +100,9 @@ class ShellRail extends StatefulWidget {
 
   /// Names of the machines an organization's card names, which alone have a leaf of their Machine Admins.
   final Set<String> machinesWithAdmins;
+
+  /// Whether the machine named has a page of its own for a section; every one has them all where null.
+  final bool Function(String machine, MachineSection section)? hasSection;
 
   /// Organizations read; the shape also accepts several.
   final List<OrganizationView> organizations;
@@ -230,7 +234,8 @@ class _ShellRailState extends State<ShellRail> {
         if ((widget.machinesWithSections?.contains(entry.machine.name) ?? true) &&
             widget.foldedOpen.contains(ShellPlace.machineKey(entry.machine.name)))
           for (final section in MachineSection.values)
-            if ((section != MachineSection.console || sshConsoleOffered(entry.machine)) &&
+            if ((widget.hasSection?.call(entry.machine.name, section) ?? true) &&
+                (section != MachineSection.console || sshConsoleOffered(entry.machine)) &&
                 (section != MachineSection.managing || widget.machinesWithAdmins.contains(entry.machine.name)))
               _TreeRow(
                 ShellPlace(Section.machine, machine: entry.machine, machineSection: section),
@@ -322,6 +327,13 @@ class _ShellRailState extends State<ShellRail> {
   String _selectedIn(List<_TreeRow> entries) {
     final place = widget.place;
     if (place == null) return widget.section.name;
+    if (place.section == Section.machine && place.machineSection != null) {
+      // A page the machine does not have shows the machine, whose row stands for it.
+      final machine = place.machine!.name;
+      return widget.hasSection?.call(machine, place.machineSection!) ?? true
+          ? place.key
+          : ShellPlace.machineKey(machine);
+    }
     if (place.section != Section.block) return place.key;
     for (final of in widget.blocks) {
       if (of.block != place.block || of.machine != place.blockPlace?.machine) continue;

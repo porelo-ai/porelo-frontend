@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../app/fleet_model.dart';
+import '../app/machine_functions.dart';
 import '../app/machines.dart';
 import '../app/commands.dart';
 import 'command_menu.dart';
@@ -128,7 +129,11 @@ Widget projectListRow({
       if (project.project.pending > 0) '${project.project.pending} waiting for review',
       if (waits != null) 'The machine $waits',
       if (project.project.carried && waits == null) 'Carried by this machine; starting work takes it here',
-      if (!isDefault && !project.project.carried && !project.project.prepared) 'Environment not prepared',
+      if (hasPart(watched ? machines.watching(machine) : null, MachinePart.environment) &&
+          !isDefault &&
+          !project.project.carried &&
+          !project.project.prepared)
+        'Environment not prepared',
       if (project.project.environmentIsStale) 'Environment older than its project file',
       if (!isDefault && !project.canStartWork && !project.project.carried && waits == null) 'Not on this machine',
       if (muted) 'Notifications off',

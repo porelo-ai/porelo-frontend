@@ -29,6 +29,7 @@ import '../app/forge.dart';
 import '../app/forge_connection.dart';
 import '../app/forge_records.dart';
 import '../app/machine_actions.dart';
+import '../app/machine_functions.dart';
 import '../app/project_forge.dart';
 import '../app/window_leaving.dart';
 import '../app/push_approval.dart';
@@ -1743,17 +1744,26 @@ class _ShellState extends State<Shell> {
     final task = tile.task;
     if (task == null) return;
     _actOn(tile);
-    widget.services.logs.open(tile.fleet.backend, task.name, taskLog, formatted: true);
+    widget.services.logs.open(
+      tile.fleet.backend,
+      task.name,
+      taskLog,
+      formatted: true,
+      earlierLines: hasPart(tile.fleet, MachinePart.earlierLines),
+    );
     widget.services.shell.openLog(task.name, taskLog, formatted: true);
   }
 
-  /// Asks which log, then opens it. Reading starts whether or not it stays on screen.
+  /// Asks which log, then opens it; the task's own straight away where its machine lists none to choose from. Reading
+  /// starts whether or not it stays on screen.
   Future<void> _askWhichLog(Task task) async {
     final fleet = _fleet;
     if (fleet == null) return _notWatchedYet();
-    final log = await askWhichLog(context, task: task.name, logs: fleet.backend.logsOf(task.name));
-    if (log == null) return;
-    widget.services.logs.open(fleet.backend, task.name, log);
+    final log = hasPart(fleet, MachinePart.logList)
+        ? await askWhichLog(context, task: task.name, logs: fleet.backend.logsOf(task.name))
+        : taskLog;
+    if (log == null || !mounted) return;
+    widget.services.logs.open(fleet.backend, task.name, log, earlierLines: hasPart(fleet, MachinePart.earlierLines));
     widget.services.shell.openLog(task.name, log);
   }
 
@@ -1943,7 +1953,10 @@ class _ShellState extends State<Shell> {
                   covers: place.covers,
                   session: _console.session,
                   backend: switch (panel.machine) {
-                    final machine? => widget.services.machines.watching(machine)?.backend,
+                    final machine? => switch (widget.services.machines.watching(machine)) {
+                      final fleet? when hasPart(fleet, MachinePart.earlierOutput) => fleet.backend,
+                      _ => null,
+                    },
                     null => null,
                   },
                   terminalFocus: _console.terminalFocus,
@@ -2203,7 +2216,10 @@ class _ShellState extends State<Shell> {
     readAt: _sectionReadAt,
     organizationName: () => _organization?.view?.name,
     onOrganizationsPage: _onTheOrganizationsPage,
-    commandsOf: (machine) => [..._commandBuilder.machineMenu(on: machine), _commandBuilder.machinePanic(machine)],
+    commandsOf: (machine) => [
+      ..._commandBuilder.machineMenu(on: machine),
+      ...[_commandBuilder.machinePanic(machine)].servedBy(widget.services.machines.watching(machine)),
+    ],
     onePage: _machineOnePage,
     onMyMachines: () => _treePlace.choose(const ShellPlace(Section.machines), true),
     onOpen: (machine, section) => _treePlace.goToMachineSection(section, on: machine),

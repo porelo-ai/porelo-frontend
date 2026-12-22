@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:porelo_contracts_wire/wire.dart';
 
 import '../wire/backend.dart';
@@ -25,6 +26,11 @@ class PoreloSession {
 
   /// The machine whose factors its calls' bounds follow; this computer's for null.
   final String? machine;
+
+  /// Told each call that was answered here since the machine does not offer it: what still asks for one shows here, as it
+  /// never reaches the machine.
+  @visibleForTesting
+  static void Function(String call)? notSent;
 
   /// What the machine last said it offers; null until it said, while every call goes to it.
   ContractCapabilities? offered;
@@ -76,6 +82,7 @@ class _Named implements Transport {
   Future<WireResponse> send(WireRequest request) {
     _call = request.call;
     if (_offered case final said? when !said.offers(request.contract)) {
+      PoreloSession.notSent?.call(_call);
       return Future.error(FeatureNotSupported(_call), StackTrace.current);
     }
     return _to.send(request);

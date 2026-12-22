@@ -8,6 +8,7 @@ import 'fleet_model.dart';
 import 'host_readiness.dart';
 import 'host_runs.dart';
 import 'host_session.dart';
+import 'machine_functions.dart';
 import 'machines.dart';
 import 'protections.dart';
 import 'shell_model.dart';
@@ -367,8 +368,10 @@ MachinePageModel machinePage({
       if (machine.socketPath.isNotEmpty) (label: 'Socket', value: machine.socketPath, at: null, code: true),
       (label: 'Porelo', value: fleet?.info?.version ?? 'not read yet', at: null, code: false),
       (label: 'Last read', value: 'not read yet', at: fleet?.lastAnswered, code: false),
-      (label: 'Health checked', value: 'not checked yet', at: healthReadAt, code: false),
-      (label: 'Time limits', value: _limits(machine.name, fleet), at: null, code: false),
+      if (hasPart(fleet, MachinePart.healthChecked))
+        (label: 'Health checked', value: 'not checked yet', at: healthReadAt, code: false),
+      if (hasPart(fleet, MachinePart.timeLimits))
+        (label: 'Time limits', value: _limits(machine.name, fleet), at: null, code: false),
     ],
     notices: _notices(machine, fleet, tunnel),
     heldTasks: [
@@ -446,24 +449,25 @@ List<MachineFigure> _figures(FleetModel? fleet, Vault? vault, int projects) {
       section: MachineSection.tasks,
     ),
     (label: 'Projects', value: '$projects', detail: 'on this machine', section: MachineSection.projects),
-    (
-      label: 'Vault',
-      value: state == null
-          ? 'Not read'
-          : !state.exists
-          ? 'None'
-          : state.readable
-          ? 'Open'
-          : 'Shut',
-      detail: state == null
-          ? 'it has not answered'
-          : !state.exists
-          ? 'none made yet'
-          : !state.readable
-          ? 'entries not read'
-          : '${state.credentials.length} ${state.credentials.length == 1 ? 'entry' : 'entries'}',
-      section: MachineSection.vault,
-    ),
+    if (hasPart(fleet, MachinePart.vaultFigure))
+      (
+        label: 'Vault',
+        value: state == null
+            ? 'Not read'
+            : !state.exists
+            ? 'None'
+            : state.readable
+            ? 'Open'
+            : 'Shut',
+        detail: state == null
+            ? 'it has not answered'
+            : !state.exists
+            ? 'none made yet'
+            : !state.readable
+            ? 'entries not read'
+            : '${state.credentials.length} ${state.credentials.length == 1 ? 'entry' : 'entries'}',
+        section: MachineSection.vault,
+      ),
   ];
 }
 

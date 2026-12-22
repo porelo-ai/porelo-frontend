@@ -19,6 +19,7 @@ import '../wire/daemon_connection.dart';
 import '../wire/info.dart';
 import '../wire/limit_factors.dart';
 import 'loopback_carrier.dart';
+import 'machine_functions.dart';
 import 'machine_setup.dart';
 import 'tunnel.dart';
 import 'window_log.dart' show windowLog;
@@ -1256,16 +1257,19 @@ class Machines extends ChangeNotifier {
   }
 }
 
-/// Every project on [machine], with its permanent default before the daemon's first answer.
+/// Every project on [machine], with its permanent default before the daemon's first answer; on one that offers no
+/// projects of its own, default only where the machine lists it.
 List<ProjectOnScreen> projectsOnMachine(Machines machines, Machine machine) {
   final local = machines.all.contains(machine)
       ? machines.watching(machine)?.projects ?? <ProjectOnScreen>[]
       : <ProjectOnScreen>[];
   final projects = <String, ProjectOnScreen>{for (final project in local) project.name: project};
-  projects.putIfAbsent(
-    defaultProject,
-    () => ProjectOnScreen(project: const Project.named(defaultProject), tasks: const []),
-  );
+  if (hasPart(machines.all.contains(machine) ? machines.watching(machine) : null, MachinePart.defaultProject)) {
+    projects.putIfAbsent(
+      defaultProject,
+      () => ProjectOnScreen(project: const Project.named(defaultProject), tasks: const []),
+    );
+  }
   return projects.values.toList();
 }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/client.dart';
 
 import '../support/tiles.dart';
 import '../support/world.dart';
@@ -13,6 +14,9 @@ Future<void> iReadTheLog(WidgetTester tester, String log) async {
   await tester.tap(inTheFinder('Read one of its logs'));
   await World.settle(tester);
   await followTheFinder(tester);
+
+  // Without the list of them there is one log to read, and it is open already.
+  if (!World.backend.whatItIs.capabilities.offers(PoreloFunction.taskHistory)) return;
 
   // Chosen from what the daemon says the task has, never typed: which files exist depends on
   // what the task started, and only that end knows.

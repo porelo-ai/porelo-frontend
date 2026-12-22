@@ -30,10 +30,11 @@ Feature: Working with a machine that offers only the core
         And nothing beyond the core was asked
 
     Scenario: a task is watched and stopped
-        Given I select the project {'checkout'}
+        Given the work also has the log {'task.log'}
+        And I select the project {'checkout'}
         And I select the work {'porelo-checkout-shell'}
         And I open the selection
-        When I read the log {'agent.log'}
+        When I read the log {'task.log'}
         And the log prints {'building the image'}
         Then the log shows {'building the image'}
         When I go to the work

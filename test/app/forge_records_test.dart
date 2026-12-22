@@ -100,6 +100,15 @@ void main() {
     },
   );
 
+  // Harm: a machine without a gate is said to have adapters that miss the forge, and a project file is sent for.
+  test('a machine that offers no gate is not asked, and not said to miss a forge', () async {
+    watched['laptop']!.offered = const ContractCapabilities(functions: {'Vault'}, protections: {});
+    forges.entries = [_github];
+    await look();
+    expect(watched['laptop']!.asked, 0);
+    expect(records.problems, isEmpty);
+  });
+
   // Harm: an older Porelo, one not reached or one that refused is said to serve no forge, as if that were its answer.
   test('only a machine that was read can serve no forge; a tunnel forge is never compared', () async {
     watched = {'older': _Machine()..older = true, 'gone': _Machine()..unreached = true, 'refused': _Machine()};
@@ -311,7 +320,10 @@ void main() {
 }
 
 /// A machine whose adapters serve what [serves] names.
-class _Machine extends Fake implements FleetBackend {
+class _Machine extends Fake implements FleetBackend, SaysWhatItOffers {
+  @override
+  ContractCapabilities? offered;
+
   List<AdapterInfo> serves = const [];
   bool older = false, unreached = false;
   DaemonRefusal? refusal;

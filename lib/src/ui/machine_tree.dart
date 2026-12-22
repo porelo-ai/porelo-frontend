@@ -5,6 +5,7 @@ import '../app/central_release.dart';
 import '../app/commands.dart';
 import '../app/fleet_model.dart';
 import '../app/host_progress.dart';
+import '../app/machine_functions.dart';
 import 'command_menu.dart';
 import 'expandable_list_row.dart';
 import 'organization_token_words.dart';
@@ -350,8 +351,12 @@ class ProjectHeader extends StatelessWidget {
     this.inDefault,
     this.onTakeOut,
     this.takeOutUnavailable,
+    this.fleet,
     super.key,
   });
+
+  /// What the machine of this page offers; null where it is not watched, and nothing is left out then.
+  final FleetModel? fleet;
 
   /// What `default` holds, as the machine answered it, for where each repository of it comes from and goes; null
   /// on any other project's page and while it is not read.
@@ -455,7 +460,8 @@ class ProjectHeader extends StatelessWidget {
         ? const <Repository>[]
         : workRepositories.where((each) => carried(each) == false).toList();
     final facts = <String>[
-      if (!p.prepared && !isDefault && !p.carried) 'environment not prepared',
+      if (hasPart(fleet, MachinePart.environment) && !p.prepared && !isDefault && !p.carried)
+        'environment not prepared',
       if (p.environmentIsStale) 'environment older than its project file',
       if (p.pending > 0) '${p.pending} waiting at the gate',
       if (muted) 'not notified',
@@ -590,6 +596,7 @@ class ProjectHeader extends StatelessWidget {
                 whereFrom: isDefault ? whereFrom : const {},
                 onTakeOut: isDefault ? onTakeOut : null,
                 takeOutUnavailable: takeOutUnavailable,
+                fleet: fleet,
               ),
         ],
       ],
@@ -630,9 +637,11 @@ class _Repositories extends StatelessWidget {
     this.whereFrom = const {},
     this.onTakeOut,
     this.takeOutUnavailable,
+    this.fleet,
     super.key,
   });
 
+  final FleetModel? fleet;
   final String title;
   final bool initiallyOpen;
   final List<Repository> repositories;
@@ -675,6 +684,7 @@ class _Repositories extends StatelessWidget {
             whereFrom: whereFrom[repository.name],
             onTakeOut: onTakeOut,
             takeOutUnavailable: takeOutUnavailable,
+            fleet: fleet,
           ),
         ),
     ],
@@ -700,8 +710,10 @@ class _RepositoryLine extends StatelessWidget {
     this.whereFrom,
     this.onTakeOut,
     this.takeOutUnavailable,
+    this.fleet,
   });
 
+  final FleetModel? fleet;
   final Repository repository;
   final OnTheMachine? onTheMachine;
   final Command? giveToken;
@@ -814,7 +826,7 @@ class _RepositoryLine extends StatelessWidget {
                 run: () {},
                 unavailable: 'Limits are set in the project repository.',
               ),
-          ],
+          ].servedBy(fleet),
         );
         return ListTile(
           key: Key('repository-$name'),
@@ -826,7 +838,7 @@ class _RepositoryLine extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[if (state.isNotEmpty) Text(state), chip],
                 ),
-          onTap: start.available ? start.run : null,
+          onTap: start.available && [start].servedBy(fleet).isNotEmpty ? start.run : null,
           trailing: chip == null || !beside
               ? menu
               : Row(

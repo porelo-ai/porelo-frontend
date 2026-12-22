@@ -7,6 +7,7 @@ import '../app/builds.dart';
 import '../app/fleet_backend.dart';
 import '../app/fleet_model.dart';
 import '../app/hand_in.dart';
+import '../app/machine_functions.dart';
 import '../app/task_parts.dart';
 import '../app/work_held.dart';
 import '../app/missing_credentials.dart' show MissingCredentialWords;
@@ -108,7 +109,8 @@ class WorkDetail extends StatelessWidget {
   /// What building blocks say of the task, or null in a window without blocks.
   final BlockTasks? blockTasks;
 
-  /// The model of [machine], which says what protection it lacks; null where this window does not watch it.
+  /// The model of [machine], which says what it offers and what protection it lacks; null where this window does not
+  /// watch it.
   final FleetModel? fleet;
 
   /// The name of the machine it runs on, as the window shows it.
@@ -150,8 +152,10 @@ class WorkDetail extends StatelessWidget {
 
   Widget _detail(BuildContext context) {
     // A container that is up with no helpers has lost its gate or its clearance watcher, and is
-    // not the same thing as a healthy task. It is the one reading worth calling out here.
-    final ungated = task.running && task.helpers == 0;
+    // not the same thing as a healthy task. It is the one reading worth calling out here, on a
+    // machine that has either.
+    final ungated =
+        task.running && task.helpers == 0 && (hasPart(fleet, MachinePart.gate) || hasPart(fleet, MachinePart.egress));
     final blockTask = BlockTask(machine: machine, project: task.project, name: task.name);
 
     return Column(
@@ -204,7 +208,7 @@ class WorkDetail extends StatelessWidget {
               // is waiting* would imply somebody could be.
               // Only a task holding the right to push has a gate that takes anything; one whose machine did not say
               // its rights keeps the line, which is the machine's own count.
-              if (task.mayPush ?? blockTasks?.mayPush(blockTask) ?? true)
+              if (hasPart(fleet, MachinePart.gate) && (task.mayPush ?? blockTasks?.mayPush(blockTask) ?? true))
                 _Field(name: 'At the gate', value: task.atTheGate),
               ...blockTaskElements(blockTasks, blockTask, BlockSlot.detailFields),
               // What it was started with, as the machine recorded it: never derived here.
@@ -220,7 +224,7 @@ class WorkDetail extends StatelessWidget {
               if (held.words(task.name).isNotEmpty) _Field(name: 'Never pushed', value: held.words(task.name)),
               _Field(name: 'Doing', value: task.activity.label),
               // Absent from a machine without hand-in, rather than *nothing*: it cannot say.
-              if (task.files != null || _sending(task) != null)
+              if (hasPart(fleet, MachinePart.handedIn) && (task.files != null || _sending(task) != null))
                 _Field(
                   key: const Key('handed-in'),
                   name: 'Handed in',
@@ -259,7 +263,7 @@ class WorkDetail extends StatelessWidget {
               if (handIns?.lines(task.name) case final lines? when lines.isNotEmpty)
                 _Field(key: const Key('hand-in-record'), name: 'Hand-in record', value: lines.join('\n')),
               // Its own for each machine and task: a draft of one is never listed as another's.
-              if (backend case final backend?)
+              if (backend case final backend? when hasPart(fleet, MachinePart.drafts))
                 TaskDraftsView(
                   key: ValueKey<(String, String)>((machine, task.name)),
                   backend: backend,
@@ -277,16 +281,17 @@ class WorkDetail extends StatelessWidget {
                           '${_grantedBy(task.grants[given.key])}',
                   ].join('\n'),
                 ),
-              _Field(
-                name: 'Egress',
-                value: switch (task.clearance) {
-                  'off' => 'nothing is enforcing it',
-                  'prompt' => 'asks before letting anything new through',
-                  'allow' => 'lets anything new through',
-                  'deny' => 'refuses anything new without asking',
-                  _ => 'not recorded',
-                },
-              ),
+              if (hasPart(fleet, MachinePart.egress))
+                _Field(
+                  name: 'Egress',
+                  value: switch (task.clearance) {
+                    'off' => 'nothing is enforcing it',
+                    'prompt' => 'asks before letting anything new through',
+                    'allow' => 'lets anything new through',
+                    'deny' => 'refuses anything new without asking',
+                    _ => 'not recorded',
+                  },
+                ),
               if (task.activity == Activity.waiting && task.waitingFor.isNotEmpty)
                 _Field(name: 'Waiting on', value: task.waitingFor),
               _Field(name: 'For', value: howLong(task) ?? 'not recorded'),

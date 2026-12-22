@@ -154,7 +154,7 @@ class MachineActions {
   }) async {
     final connections = tools.connections;
     final backend = fleet.backend;
-    await tools.run(() => connections.lookAtAdapters(backend));
+    if (fleet.offers(PoreloFunction.gate)) await tools.run(() => connections.lookAtAdapters(backend));
     if (!stillWatching()) return;
     final asked = await ask((asked) => asked.declareOn(backend, dryRun: true));
     if (asked == null || !stillWatching()) return;

@@ -22,6 +22,7 @@ import './step/it_says.dart';
 import './step/i_start_it.dart';
 import './step/the_launch_named_the_project.dart';
 import './step/the_launch_had_no_gate.dart';
+import './step/the_work_also_has_the_log.dart';
 import './step/i_select_the_work.dart';
 import './step/i_open_the_selection.dart';
 import './step/i_read_the_log.dart';
@@ -66,10 +67,11 @@ void main() {
     });
     testWidgets('''a task is watched and stopped''', (tester) async {
       await bddSetUp(tester);
+      await theWorkAlsoHasTheLog(tester, 'task.log');
       await iSelectTheProject(tester, 'checkout');
       await iSelectTheWork(tester, 'porelo-checkout-shell');
       await iOpenTheSelection(tester);
-      await iReadTheLog(tester, 'agent.log');
+      await iReadTheLog(tester, 'task.log');
       await theLogPrints(tester, 'building the image');
       await theLogShows(tester, 'building the image');
       await iGoToTheWork(tester);

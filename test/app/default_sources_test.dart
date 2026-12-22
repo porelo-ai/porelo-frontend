@@ -40,11 +40,16 @@ typedef _Open = ({
   List<FirstStart> asked,
 });
 
-Future<_Open> _open({List<DefaultRepository> holds = const <DefaultRepository>[], String? origin}) async {
+Future<_Open> _open({
+  List<DefaultRepository> holds = const <DefaultRepository>[],
+  String? origin,
+  Set<String>? only,
+}) async {
   final its = Project.from(answers.said(contract.Project.fromJson, const <String, dynamic>{'name': defaultProject}));
   final machine = _Slow()
     ..inDefault = holds
     ..theProjectsItHas = <Project>[its];
+  if (only != null) machine.offersOnly(only);
   final starting = StartWork();
   await starting.open(machine, its, namesFirst: true);
   final said = <String>[];
@@ -90,6 +95,12 @@ void main() {
     expect(await o.sources.settle(), isTrue);
     expect(o.starting.repository, 'tools');
     expect(_names(o), <String>['tools']);
+  });
+
+  // Harm: the form opens on a choice of a folder the machine cannot list, and the person reads a failure.
+  test('a checkout on the machine is the first choice only where its folders can be read', () async {
+    expect((await _open()).sources.place, DefaultPlace.checkout);
+    expect((await _open(only: {'Gate', 'Projects'})).sources.place, DefaultPlace.before);
   });
 
   test('leaving takes out again what the form put in', () async {

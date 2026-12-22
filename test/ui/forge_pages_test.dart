@@ -317,6 +317,14 @@ void main() {
       expect(find.byType(TextField), findsNothing);
     });
 
+    // Harm: a person is offered a vault the machine does not have, and reads a failure.
+    testWidgets('is not offered where the machine has no vault', (tester) async {
+      named.offersOnly({PoreloFunction.gate});
+      await pump(tester, 'forge.example.org');
+      expect(find.byKey(const ValueKey<String>('forge.storeToken')), findsNothing);
+      expect(find.byKey(const ValueKey<String>('forge.remove')), findsOneWidget);
+    });
+
     // Harm: the page keeps saying the machine holds no token after one was typed, until a refresh by hand.
     testWidgets('is read again once the terminal is put away, and not before', (tester) async {
       await pump(tester, 'forge.example.org');

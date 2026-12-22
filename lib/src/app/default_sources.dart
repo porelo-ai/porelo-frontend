@@ -116,7 +116,7 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
   bool get picksAtAForge => _window.pickAtAForge != null;
 
   /// Where the repository is named.
-  DefaultPlace place = DefaultPlace.checkout;
+  late DefaultPlace place = _starting.readsFolders ? DefaultPlace.checkout : DefaultPlace.before;
 
   /// What Default holds; null while that was not read.
   List<DefaultRepository>? repositories;

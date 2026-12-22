@@ -10,6 +10,7 @@ import 'commands/projects.dart';
 import 'commands/work.dart';
 import 'fleet_model.dart';
 import 'host_runs.dart';
+import 'machine_functions.dart';
 import 'machines.dart';
 import 'notifications.dart';
 import 'operations.dart';
@@ -194,18 +195,20 @@ List<Command> commandsFor({
       run: stopEverywhere,
       unavailable: anyAnswering ? null : 'no machine is answering',
     ),
-    Command(
-      id: 'machine.panic',
-      label: 'Stop everything on this machine',
-      group: 'Machine',
-      home: Home.machineTitle,
-      danger: true,
-      // Shift as well as Control: nothing adjacent can be hit by mistake.
-      shortcut: const SingleActivator(LogicalKeyboardKey.period, control: true, shift: true),
-      run: stopEverything,
-      unavailable: notAnswering(fleet),
-    ),
-    letRunOnCommand(fleet: fleet, run: letItRunOn),
+    ...[
+      Command(
+        id: 'machine.panic',
+        label: 'Stop everything on this machine',
+        group: 'Machine',
+        home: Home.machineTitle,
+        danger: true,
+        // Shift as well as Control: nothing adjacent can be hit by mistake.
+        shortcut: const SingleActivator(LogicalKeyboardKey.period, control: true, shift: true),
+        run: stopEverything,
+        unavailable: notAnswering(fleet),
+      ),
+      letRunOnCommand(fleet: fleet, run: letItRunOn),
+    ].servedBy(fleet),
     ...machineCommands(
       fleet: fleet,
       machine: machine,

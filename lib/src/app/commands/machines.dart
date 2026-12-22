@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../fleet_model.dart';
 import '../host_runs.dart';
+import '../machine_functions.dart';
 import '../machines.dart';
 import '../vault.dart';
 import '../window_log.dart' show LogLevel;
@@ -58,7 +59,8 @@ Command connectionCommand({required Machine machine, required VoidCallback run})
 /// Whether [command] connects to a machine or disconnects from it, which any watched machine offers.
 bool _isConnection(Command command) => command.id == 'machine.connect' || command.id == 'machine.disconnect';
 
-/// The machine's daemon actions and any host lifecycle actions, sharing one home.
+/// The machine's daemon actions and any host lifecycle actions, sharing one home; those it offers no function for are
+/// left out.
 List<Command> machineCommands({
   required FleetModel? fleet,
   Machine? machine,
@@ -262,7 +264,7 @@ List<Command> machineCommands({
       unavailable: clearTheMachine == null ? 'not from here' : notConnected,
     ),
     forgetMachineCommand(canForget: canForget, forget: forget, machine: machine, hostRuns: hostRuns),
-  ];
+  ].servedBy(fleet);
 }
 
 /// Opens the selected project's existing work under Work.

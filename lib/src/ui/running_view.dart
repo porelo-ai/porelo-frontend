@@ -9,6 +9,7 @@ import '../app/block_tasks.dart';
 import '../app/container_names.dart';
 import '../app/fleet_model.dart';
 import '../app/logs.dart';
+import '../app/machine_functions.dart';
 import '../app/machines.dart';
 import '../app/session.dart';
 import 'attention_view.dart';
@@ -440,7 +441,7 @@ class _RunningViewState extends State<RunningView> {
                 child: Text(WorkRow.wayOf(task), key: const Key('running-way'), style: small),
               ),
             ),
-            if (widget.onImageSettings case final show?)
+            if (widget.onImageSettings case final show? when hasPart(tile.fleet, MachinePart.imageSettings))
               TextButton(
                 key: const Key('running-image-settings'),
                 onPressed: () => show(tile),
@@ -579,7 +580,7 @@ class _RunningViewState extends State<RunningView> {
     return SessionView(
       session: session!,
       // The leaf's own machine's daemon, which holds this task's earlier output.
-      backend: tile.fleet.backend,
+      backend: hasPart(tile.fleet, MachinePart.earlierOutput) ? tile.fleet.backend : null,
       focusNode: widget.focusNode,
       onKey: (_, event) => _nextAgent(event) ? KeyEventResult.handled : KeyEventResult.ignored,
       nextStep: OutlinedButton(
@@ -762,7 +763,16 @@ class _LogTabState extends State<_LogTab> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final task = widget.tile.task!.name;
-      setState(() => _tail = widget.logs.open(widget.tile.fleet.backend, task, taskLog, formatted: true));
+      final fleet = widget.tile.fleet;
+      setState(
+        () => _tail = widget.logs.open(
+          fleet.backend,
+          task,
+          taskLog,
+          formatted: true,
+          earlierLines: hasPart(fleet, MachinePart.earlierLines),
+        ),
+      );
     });
   }
 

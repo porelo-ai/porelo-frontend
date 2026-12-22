@@ -6,6 +6,7 @@ import 'package:porelo_frontend/client.dart';
 
 import '../fleet_model.dart';
 import '../hand_in.dart';
+import '../machine_functions.dart';
 import '../machines.dart';
 import '../narrowing.dart';
 import '../plan_chat.dart' show isPlansChat;
@@ -49,7 +50,8 @@ Command restartRunCommand({required Task? task, required VoidCallback again, Str
 /// One builder for the row's own menu and for the finder, so an action cannot be offered in one
 /// place and forgotten in the other. Actions that no backend method can perform stay in the list
 /// **named and unavailable, with the reason** — an action that simply is not there reads as one
-/// nobody thought of, rather than as one the daemon cannot do yet.
+/// nobody thought of, rather than as one the daemon cannot do yet. Left out are the actions of a function the
+/// machine says it does not offer.
 List<Command> workCommands({
   required Task? task,
   required FleetModel? fleet,
@@ -291,7 +293,7 @@ List<Command> workCommands({
       run: () => askToRemove(task!),
       unavailable: task == null ? nothingSelected : null,
     ),
-  ].map((command) => command.unless(offline)).toList();
+  ].servedBy(fleet).map((command) => command.unless(offline)).toList();
 }
 
 /// Unlocks the named machine using the same terminal path as a work tile.

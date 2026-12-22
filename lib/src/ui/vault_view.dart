@@ -18,6 +18,7 @@ class VaultView extends StatelessWidget {
     required this.onRevoke,
     required this.head,
     required this.atTheMachine,
+    this.showsDevices = true,
     this.actions = const [],
     this.notes = const [],
     this.onUnlockHere,
@@ -38,6 +39,9 @@ class VaultView extends StatelessWidget {
   /// Whether this window runs on the vault's machine, where its passphrase is typed: the last device is revoked only
   /// there.
   final bool atTheMachine;
+
+  /// Whether the machine can say which devices open its vault; without it nothing is said of them.
+  final bool showsDevices;
 
   /// The page's main action and the menu of the vault's other commands.
   final List<Widget> actions;
@@ -173,37 +177,38 @@ class VaultView extends StatelessWidget {
                   padding: const EdgeInsets.only(top: Space.small),
                   child: Text(devices.said!, key: const Key('devices-said')),
                 ),
-              LeafRowsCard(
-                title: 'Devices that open it',
-                count: devices.problem != null ? 'not read' : '${devices.slots.length}',
-                empty: Text(devices.problem != null ? 'not read' : 'None is listed.', style: small),
-                children: [
-                  for (final slot in devices.slots)
-                    if (passesFilter(head.filter, slot.name))
-                      ItemListRow(
-                        key: Key('keyslot-${slot.id}'),
-                        leading: Icon(slot.recovery ? Icons.password : Icons.devices_outlined, size: Sizes.mark),
-                        title: devices.mine?.slot == slot.id ? '${slot.name} — this device' : slot.name,
-                        subtitle: _about(slot),
-                        state: slot.recovery
-                            ? 'passphrase'
-                            : devices.mine?.slot == slot.id
-                            ? 'this device'
-                            : 'enrolled',
-                        onOpen: null,
-                        // The way in when every device is gone, changed at the machine; revoking it from a
-                        // window that may have lost its devices is not offered.
-                        menu: slot.recovery
-                            ? null
-                            : IconButton(
-                                key: Key('revoke-${slot.id}'),
-                                tooltip: 'Revoke',
-                                icon: const Icon(Icons.remove_circle_outline, size: Sizes.rowIcon),
-                                onPressed: devices.busy ? null : () => _revoke(context, slot),
-                              ),
-                      ),
-                ],
-              ),
+              if (showsDevices)
+                LeafRowsCard(
+                  title: 'Devices that open it',
+                  count: devices.problem != null ? 'not read' : '${devices.slots.length}',
+                  empty: Text(devices.problem != null ? 'not read' : 'None is listed.', style: small),
+                  children: [
+                    for (final slot in devices.slots)
+                      if (passesFilter(head.filter, slot.name))
+                        ItemListRow(
+                          key: Key('keyslot-${slot.id}'),
+                          leading: Icon(slot.recovery ? Icons.password : Icons.devices_outlined, size: Sizes.mark),
+                          title: devices.mine?.slot == slot.id ? '${slot.name} — this device' : slot.name,
+                          subtitle: _about(slot),
+                          state: slot.recovery
+                              ? 'passphrase'
+                              : devices.mine?.slot == slot.id
+                              ? 'this device'
+                              : 'enrolled',
+                          onOpen: null,
+                          // The way in when every device is gone, changed at the machine; revoking it from a
+                          // window that may have lost its devices is not offered.
+                          menu: slot.recovery
+                              ? null
+                              : IconButton(
+                                  key: Key('revoke-${slot.id}'),
+                                  tooltip: 'Revoke',
+                                  icon: const Icon(Icons.remove_circle_outline, size: Sizes.rowIcon),
+                                  onPressed: devices.busy ? null : () => _revoke(context, slot),
+                                ),
+                        ),
+                  ],
+                ),
               const SizedBox(height: Space.wide),
               // One line for everything that happens at the machine instead: a daemon has no
               // terminal to take a passphrase at.

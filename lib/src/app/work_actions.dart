@@ -6,6 +6,7 @@ import 'package:porelo_frontend/client.dart';
 import 'fleet_model.dart';
 import 'hand_in.dart';
 import 'machine_actions.dart';
+import 'machine_functions.dart';
 import 'machines.dart';
 import 'run_here.dart';
 import 'shell_model.dart';
@@ -57,8 +58,8 @@ class WorkActions {
     if (task == null) return;
     shell.openDetail();
     // Asked when the detail opens, for this one task: it runs git inside the container.
-    unawaited(held.look(fleet.backend, task.name));
-    unawaited(handIns.look(fleet.backend, task.name));
+    hasPart(fleet, MachinePart.heldWork) ? unawaited(held.look(fleet.backend, task.name)) : held.letItBe();
+    hasPart(fleet, MachinePart.handedIn) ? unawaited(handIns.look(fleet.backend, task.name)) : handIns.letItBe();
   }
 
   /// Starts work in [project] from the page of the machine [host] names: the machine read again first, the project

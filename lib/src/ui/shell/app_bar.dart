@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../app/commands.dart';
+import '../../app/machine_functions.dart';
 import '../../app/machines.dart';
 import '../../app/fleet_model.dart';
 import '../../app/organization_source.dart';
@@ -77,6 +78,11 @@ class ShellAppBar extends StatelessWidget implements PreferredSizeWidget {
   /// Shows what this build is.
   final VoidCallback onShowAbout;
 
+  /// Whether [on] has the page [section]; a place kept of one it does not have shows the machine itself.
+  bool _isThere(MachineSection section, Machine on) =>
+      (section != MachineSection.managing || hasMachineAdmins(on)) &&
+      hasSection(services.machines.all.contains(on) ? services.machines.watching(on) : null, section);
+
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
 
@@ -87,7 +93,7 @@ class ShellAppBar extends StatelessWidget implements PreferredSizeWidget {
     final title = switch (services.shell.section) {
       Section.machine => switch (services.shell.place.machineSection) {
         null => (services.shell.itemMachine ?? machine).name,
-        MachineSection.managing when !hasMachineAdmins(services.shell.place.machine ?? machine) =>
+        final section when !_isThere(section, services.shell.place.machine ?? machine) =>
           (services.shell.itemMachine ?? machine).name,
         final section => section.label,
       },

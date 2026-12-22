@@ -141,7 +141,10 @@ class ForgeRecords extends ChangeNotifier with QuietAfterDispose {
     final watched = {for (final machine in machines()) machine.name};
     return {
       for (final MapEntry(key: machine, value: keeps) in _kept.entries)
-        if (watched.contains(machine) && keeps.standing == KeptStanding.read)
+        // One without a gate serves none, and that is no fault of its adapters.
+        if (watched.contains(machine) &&
+            keeps.standing == KeptStanding.read &&
+            offeredBy(_read[machine], PoreloFunction.gate))
           for (final host in hosts)
             if (!keeps.forges.any((each) => each.host == host))
               (machine, host):

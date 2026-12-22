@@ -182,6 +182,7 @@ class ForgePageView extends StatelessWidget {
           // The fleet when it changed: a reconnect meanwhile replaces the one this page was built with.
           onDefaultChanged: () => unawaited(machines.watching(machines.current)?.refresh(quietly: true)),
           machine: fleet?.reachability == Reachability.connected ? fleet?.backend : null,
+          fleet: fleet,
           machineName: machines.current.name,
           tokenVault: tokenVault(),
           onOpenProject: openProject,

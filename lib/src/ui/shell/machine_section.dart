@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/commands/command.dart';
 import '../../app/fleet_model.dart';
+import '../../app/machine_functions.dart';
 import '../../app/machine_tools.dart';
 import '../../app/machines.dart';
 import '../../app/organization_source.dart';
@@ -148,6 +149,8 @@ class MachineSectionPage extends StatelessWidget {
         tools.installation,
       ]),
       builder: (context, _) {
+        // The page may go while it is open, as the machine says anew what it offers.
+        if (!hasSection(fleet, section)) return facts();
         final answering = fleet.reachability == Reachability.connected;
         final readAgo = howLongSince(
           readAt[ShellPlace(Section.machine, machine: machine, machineSection: section).key],

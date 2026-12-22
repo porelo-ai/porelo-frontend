@@ -8,6 +8,7 @@ import 'device_key.dart';
 import 'fleet_model.dart';
 import 'installation_commands.dart';
 import 'installation_run.dart';
+import 'machine_functions.dart';
 import 'machine_tools.dart';
 import 'machines.dart';
 import 'organization_source.dart';
@@ -260,6 +261,7 @@ class MachineWatch {
     final of = toolsFor(machine);
     await fleet.untilAsked();
     if (!stillWatching(machine, of) || fleet.reachability != Reachability.connected) return;
+    if (!hasSection(fleet, section)) return;
     await of.run(() async {
       switch (section) {
         case MachineSection.vault:
@@ -268,7 +270,9 @@ class MachineWatch {
           await of.connections.lookAt(fleet.backend, machine.name);
         case MachineSection.agents:
           await of.inventory.load(fleet.backend);
-          if (stillWatching(machine, of)) await of.authentication.look(fleet.backend);
+          if (stillWatching(machine, of) && hasPart(fleet, MachinePart.providers)) {
+            await of.authentication.look(fleet.backend);
+          }
         case MachineSection.health:
           await of.readiness.look(fleet.backend);
         case MachineSection.installation:
