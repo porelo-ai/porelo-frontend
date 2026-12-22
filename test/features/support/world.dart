@@ -3251,6 +3251,9 @@ diff --git a/lib/money.dart b/lib/money.dart
   /// What was rejected.
   final List<String> rejections = <String>[];
 
+  /// The commit each drop named as the one the person reviewed, in the order they came.
+  final List<String> rejectedCommits = <String>[];
+
   /// Set to refuse the next gate call the way the daemon refuses one.
   VarlinkException? refuseTheGate;
 
@@ -3660,11 +3663,13 @@ diff --git a/lib/money.dart b/lib/money.dart
   Future<({bool? told, String? endUnkept})> reject(
     String projectFile,
     String name, {
+    required String reviewed,
     String? repository,
     String? reason,
   }) async {
     mustBeAProject(projectFile);
     rejections.add(repository == null ? name : '$repository:$name');
+    rejectedCommits.add(reviewed);
     if (reason != null && reason.isNotEmpty) rejectionReasons.add(reason);
     theGate = GateState.from(const <String, dynamic>{
       'mirror': '/srv/checkout/.porelo/mirror',

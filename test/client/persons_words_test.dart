@@ -31,16 +31,22 @@ void main() {
   test('a drop names its reason, and says whether its task was told', () async {
     answering('Reject', <String, dynamic>{'rejected': 'migrate', 'told': true});
 
-    final done = await (await connect()).reject('checkout', 'migrate', reason: '  the rounding is wrong ');
+    final done = await (await connect()).reject(
+      'checkout',
+      'migrate',
+      reviewed: '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d',
+      reason: '  the rounding is wrong ',
+    );
 
     expect(asked['reason'], 'the rounding is wrong');
+    expect(asked['reviewed'], '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d', reason: 'the commit reviewed goes along');
     expect(done.told, isTrue);
   });
 
   test('a drop without words sends no reason, and a Porelo that does not say told is not read as no', () async {
     answering('Reject', <String, dynamic>{'rejected': 'migrate'});
 
-    final done = await (await connect()).reject('checkout', 'migrate', reason: '   ');
+    final done = await (await connect()).reject('checkout', 'migrate', reviewed: 'c0ffee', reason: '   ');
 
     expect(asked.containsKey('reason'), isFalse);
     expect(done.told, isNull);

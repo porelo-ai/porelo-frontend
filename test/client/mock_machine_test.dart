@@ -796,9 +796,30 @@ void main() {
     final client = await connect();
     const project = 'checkout';
 
-    await client.reject(project, 'drop-dead-code');
+    await client.reject(project, 'drop-dead-code', reviewed: '7f21b0e');
 
     expect((await client.gate(project)).pending, hasLength(1));
+  });
+
+  // Harm: a push replaced after its review is dropped, and the person never saw what they threw away.
+  test('a drop names the commit reviewed, and one that moved since is refused and drops nothing', () async {
+    await machineIn('work');
+    final client = await connect();
+    const project = 'checkout';
+
+    await expectLater(
+      client.reject(project, 'drop-dead-code', reviewed: '1111111'),
+      throwsA(
+        isA<VarlinkException>()
+            .having((refusal) => refusal.simpleName, 'error', 'NewerPushWaits')
+            .having((refusal) => refusal.parameters['now'], 'now', '7f21b0e'),
+      ),
+    );
+    await expectLater(
+      client.reject(project, 'drop-dead-code', reviewed: ''),
+      throwsA(isA<VarlinkException>().having((refusal) => refusal.simpleName, 'error', 'Failed')),
+    );
+    expect((await client.gate(project)).pending, hasLength(2));
   });
 
   test('the machine says what it can run, and names one action per failure', () async {

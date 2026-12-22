@@ -416,9 +416,13 @@ class GateApi {
   /// The task the work came from is told in its inbox, with [reason] when a person gave one. `told`
   /// is false when no task of that name has a mailbox any more, and null from a Porelo that does not
   /// say. `endUnkept` is the machine's sentence when the push's end could not be kept in its task's record.
+  ///
+  /// [reviewed] is the commit the person reviewed, as the review named it: the machine drops the push only while it
+  /// still holds that commit, and refuses with `NewerPushWaits` otherwise, dropping nothing.
   Future<({bool? told, String? endUnkept})> reject(
     String project,
     String name, {
+    required String reviewed,
     String? upstream,
     String? repository,
     String? reason,
@@ -426,6 +430,7 @@ class GateApi {
     final reply = await _session.call('Reject', {
       'project': project,
       'name': name,
+      'reviewed': reviewed,
       'upstream': ?upstream,
       'repository': ?repository,
       if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),

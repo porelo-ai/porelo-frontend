@@ -165,6 +165,30 @@ void main() {
     await reading;
   });
 
+  // Harm: dropping is offered for a review that names no commit, and the person writes a reason for a drop the
+  // machine refuses, since it drops a push only for the full commit reviewed.
+  testWidgets('dropping the request is offered only once the review names its full commit', (tester) async {
+    for (final commit in <String?>[null, '9a3c1f2']) {
+      final unnamed = await looking(PushReview(commit: commit, files: <ReviewFile>[_file('a.dart')], diff: patchA));
+      await show(tester, unnamed);
+      expect(
+        tester.widget<OutlinedButton>(find.byKey(const Key('review-drop'))).onPressed,
+        isNull,
+        reason: 'review of $commit',
+      );
+    }
+
+    final gate = await looking(
+      PushReview(
+        commit: '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d',
+        files: <ReviewFile>[_file('a.dart')],
+        diff: patchA,
+      ),
+    );
+    await show(tester, gate);
+    expect(tester.widget<OutlinedButton>(find.byKey(const Key('review-drop'))).onPressed, isNotNull);
+  });
+
   // Harm: the branch is chosen in a dialog that does not say the diff was read only in part.
   testWidgets('the branch dialog says how much of the diff was read', (tester) async {
     final gate = await looking(partly());

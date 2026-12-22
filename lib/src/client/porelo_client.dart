@@ -669,10 +669,11 @@ class PoreloClient {
   Future<({bool? told, String? endUnkept})> reject(
     String project,
     String name, {
+    required String reviewed,
     String? upstream,
     String? repository,
     String? reason,
-  }) => _gate.reject(project, name, upstream: upstream, repository: repository, reason: reason);
+  }) => _gate.reject(project, name, reviewed: reviewed, upstream: upstream, repository: repository, reason: reason);
 
   /// See [GateApi.reviewOpen].
   Future<PushEnd> reviewOpen(String project, RunPlace place) => _gate.reviewOpen(project, place);

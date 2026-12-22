@@ -615,10 +615,11 @@ abstract interface class JudgesPushes {
     required String id,
   });
 
-  /// Drops the request. The work stays in the mirror; only the asking is gone.
+  /// Drops the request for the commit [reviewed]. The work stays in the mirror; only the asking is gone.
   Future<({bool? told, String? endUnkept})> reject(
     String projectFile,
     String name, {
+    required String reviewed,
     String? repository,
     String? reason,
   });
@@ -1847,9 +1848,10 @@ class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHol
   Future<({bool? told, String? endUnkept})> reject(
     String projectFile,
     String name, {
+    required String reviewed,
     String? repository,
     String? reason,
-  }) => _opened().reject(projectFile, name, repository: repository, reason: reason);
+  }) => _opened().reject(projectFile, name, reviewed: reviewed, repository: repository, reason: reason);
 
   @override
   Future<PushEnd> pushEnd(String projectFile, String name, {String? repository}) =>

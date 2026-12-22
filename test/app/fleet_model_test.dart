@@ -181,6 +181,7 @@ class _Wedged implements FleetBackend {
   Future<({bool? told, String? endUnkept})> reject(
     String projectFile,
     String name, {
+    required String reviewed,
     String? repository,
     String? reason,
   }) async => (told: null, endUnkept: null);
@@ -730,6 +731,7 @@ class _Machine implements FleetBackend {
   Future<({bool? told, String? endUnkept})> reject(
     String projectFile,
     String name, {
+    required String reviewed,
     String? repository,
     String? reason,
   }) async => (told: null, endUnkept: null);

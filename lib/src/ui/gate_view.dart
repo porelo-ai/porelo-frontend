@@ -1142,7 +1142,12 @@ class _Decision extends StatelessWidget {
                       ? null
                       : onTry,
                 ),
-              OutlinedButton(onPressed: gate.looking == null ? null : onReject, child: const Text('Drop the request')),
+              // Only once the review names the full commit: the machine drops a push only for the commit reviewed.
+              OutlinedButton(
+                key: const Key('review-drop'),
+                onPressed: gate.looking == null || !isFullCommit(gate.reviewed) ? null : onReject,
+                child: const Text('Drop the request'),
+              ),
               FilledButton(
                 key: const Key('review-forward'),
                 onPressed: gate.looking == null || refused != null ? null : onApprove,

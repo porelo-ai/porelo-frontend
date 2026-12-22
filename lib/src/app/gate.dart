@@ -9,7 +9,7 @@ import 'credential_instances.dart';
 import 'diff.dart';
 import 'fleet_backend.dart';
 import 'hand_in.dart' show HandingIn;
-import 'push_trial.dart' show PushTrial;
+import 'push_trial.dart' show PushTrial, isFullCommit;
 import 'shown_address.dart' show saidShown;
 import 'shown_text.dart' show endUnkeptSaid;
 import 'sources_said.dart';
@@ -1027,15 +1027,32 @@ class Gate extends ChangeNotifier {
     }
   }
 
-  /// Drops the request. The work stays in the mirror; only the asking is gone. The task it came
-  /// from is told, with [reason] when a person gave one.
+  /// Drops the request for the commit the person reviewed. The work stays in the mirror; only the asking is gone.
+  /// The task it came from is told, with [reason] when a person gave one.
   Future<String> reject(FleetBackend backend, {String reason = ''}) async {
     final file = project?.name;
     final push = looking;
     if (file == null || push == null) return '';
+    // The machine drops a push only for the commit that was reviewed: without one named, nothing is asked.
+    final commit = reviewed;
+    if (commit == null || !isFullCommit(commit)) {
+      problem = 'The machine did not name the commit this review is of, so the push cannot be dropped.';
+      notifyListeners();
+      return problem!;
+    }
     var said = '';
     await _asking(() async {
-      final done = await backend.reject(file, push.name, repository: _where(push), reason: reason);
+      final ({bool? told, String? endUnkept}) done;
+      try {
+        done = await backend.reject(file, push.name, reviewed: commit, repository: _where(push), reason: reason);
+      } on VarlinkException catch (refusal) {
+        // Something newer waits under its name: nothing was dropped, and what it holds now is read again.
+        if (refusal.simpleName == 'NewerPushWaits') {
+          looking = null;
+          await _readAgain(backend, file);
+        }
+        rethrow;
+      }
       final words = reason.trim().isEmpty ? '' : ', with your words';
       final told = switch (done.told) {
         true => ' Its task was told$words.',
@@ -1276,6 +1293,16 @@ class Gate extends ChangeNotifier {
       '${refusal.parameters['name'] ?? 'It'} moved since you reviewed it: you read '
           '${_short(refusal.parameters['reviewed'])}, and it holds ${_short(refusal.parameters['now'])} now. '
           'Nothing was forwarded. Open it again and review what it holds now.',
+    // The push was replaced after it was read: nothing was dropped, and what waits now is read again.
+    'NewerPushWaits' => switch (refusal.parameters['now']) {
+      final String now when now.isNotEmpty =>
+        '${refusal.parameters['name'] ?? 'It'} changed since you reviewed it: you read '
+            '${_short(refusal.parameters['reviewed'])}, and it holds ${_short(now)} now. '
+            'Nothing was dropped. Open it again and review what it holds now.',
+      _ =>
+        '${refusal.parameters['name'] ?? 'It'} changed since you reviewed it, and nothing waits under its name any '
+            'more. Nothing was dropped.',
+    },
     // The branch holds a commit the reviewed work did not grow from: nothing was pushed, and the
     // machine never overwrites it. The next free name is the machine's own suggestion.
     'BranchExists' =>

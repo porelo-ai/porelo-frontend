@@ -23,6 +23,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Dropping a waiting push's request names the commit you reviewed, and *Drop the request* is offered once the review names its commit. When a newer push waits under its name, nothing is dropped and the window says what waits now.
 - On *Plans*, a plan is released in one sentence that shows its latest end, and the release asks once when it needs more. A plan's draft chooses each story's work mode before the release. On the board's analysis page, agents analyze and estimate the stories and a whole draft and set its order; their questions are answered a block at a time, and the plan's whole picture opens from the analysis.
 - Each key certified ahead, for a plan, a Start from the board or a start pressed for one offer, carries what was released, made on this computer from what the start showed: the work, its repositories, whether it reads the whole project, and its end. Nothing new is shown on a page. An end later than your certificate days is refused instead of cut short, a machine that asks for more keys than were released gets none signed, and a release too large to sign says: "This release is too large to be signed in one go. Release less of it at once."
 - A block's wizard, such as the planner's Start work, names its page in its title with the step's number beside it, says under it what the work is, and on its last page shows what is released above one box with a row for each step; its way out is *Cancel*. The window's own wizards look as before.

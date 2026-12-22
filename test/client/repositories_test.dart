@@ -225,7 +225,7 @@ void main() {
       await client.gate('project.yml', repository: repository);
       await client.review('project.yml', 'migrate', repository: repository);
       await client.approve('project.yml', 'migrate', 'fix', repository: repository);
-      await client.reject('project.yml', 'migrate', repository: repository);
+      await client.reject('project.yml', 'migrate', reviewed: 'c0ffee', repository: repository);
       return names;
     }
 

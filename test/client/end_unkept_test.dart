@@ -30,7 +30,7 @@ void main() {
     final client = await connect();
 
     expect((await client.approve('checkout', 'fix', 'main')).endUnkept, sentence);
-    expect((await client.reject('checkout', 'fix')).endUnkept, sentence);
+    expect((await client.reject('checkout', 'migrate', reviewed: '9a3c1f2')).endUnkept, sentence);
     expect((await client.landed('checkout', 'fix', branch: 'main')).endUnkept, sentence);
   });
 
@@ -41,7 +41,7 @@ void main() {
     final client = await connect();
 
     expect((await client.approve('checkout', 'fix', 'main')).endUnkept, isNull);
-    expect((await client.reject('checkout', 'fix')).endUnkept, isNull);
+    expect((await client.reject('checkout', 'migrate', reviewed: '9a3c1f2')).endUnkept, isNull);
     final landed = await client.landed('checkout', 'fix', branch: 'main');
     expect(landed.landed, isTrue);
     expect(landed.endUnkept, isNull);
@@ -66,7 +66,7 @@ void main() {
     final forwarded = await client.approve('checkout', 'fix', 'main');
     expect(forwarded.endUnkept, isNull);
     expect(forwarded.branch, 'main');
-    final rejected = await client.reject('checkout', 'fix');
+    final rejected = await client.reject('checkout', 'fix', reviewed: 'c0ffee9');
     expect(rejected.endUnkept, isNull);
     expect(rejected.told, isTrue);
     final landed = await client.landed('checkout', 'fix', branch: 'main');

@@ -81,6 +81,7 @@ class _RefusesTheDrop extends FakeBackend {
   Future<({bool? told, String? endUnkept})> reject(
     String projectFile,
     String name, {
+    required String reviewed,
     String? repository,
     String? reason,
   }) async => throw const VarlinkException('org.fuin.porelo.Tasks1.NoSuchPush', <String, dynamic>{});

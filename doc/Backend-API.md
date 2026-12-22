@@ -394,6 +394,11 @@ unchanged:
   namespace `git`: the window sends the base64 of the raw commit object and the allowed-signers lines before it pushes
   a commit it made, and compares the fingerprint with the chosen key's. `CommitSignatureRefused` (`reason`, `detail`),
   `CheckImpossible` and a missing method each refuse the push.
+- `Reject(project, upstream?, repository?, name, reviewed, reason?)`, without the `force` the window never sends, takes
+  `reviewed`, required: the full commit `Review` named, so the request is dropped only once a review names one.
+  `NewerPushWaits(name, reviewed, now?)` drops nothing: the window says the push changed since its review, what it
+  holds `now` or that nothing waits under its name any more, and reads the gate again. A `reviewed` that is not a full
+  commit id is refused as `Failed`.
 - `Approve`, `Reject` and `Landed` answer `endUnkept`, the machine's sentence when the push's end could not be kept in
   its task's record: said verbatim after the action's result, on one line, its unsafe characters written out and then
   cut at 300 shown characters; absent or blank says nothing more

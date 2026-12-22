@@ -953,6 +953,21 @@ method Start(
 
   Map<String, dynamic> _reject(Map<String, dynamic> parameters) {
     final name = '${parameters['name']}';
+    final reviewed = parameters['reviewed'];
+    // The real machine also refuses a commit that is not a full id; the mock's pushes hold short ones.
+    if (reviewed is! String || reviewed.isEmpty) {
+      throw const MockRefusal('org.fuin.porelo.Tasks1.Failed', <String, dynamic>{
+        'message': 'reviewed must name the commit the person reviewed',
+      });
+    }
+    final waiting = _waiting[name];
+    if (waiting == null || waiting['commit'] != reviewed) {
+      throw MockRefusal('org.fuin.porelo.Tasks1.NewerPushWaits', <String, dynamic>{
+        'name': name,
+        'reviewed': reviewed,
+        'now': ?waiting?['commit'],
+      });
+    }
     _waiting.remove(name);
     return <String, dynamic>{'rejected': name, 'told': true, 'endUnkept': ?endUnkept};
   }
