@@ -52,3 +52,11 @@ Feature: Discuss an idea with an agent from the planning board
         And I start the discussion with the agent {'other-agent'}
         Then the planning board says once {'Porelo holds the starts on this machine. Lift the hold in Porelo.'}
         And the session is not on screen
+
+    # Harm: a discussion that waits for a function the machine lacks is an error on the board, or waits without a word.
+    Scenario: A discussion that waits for a function this machine lacks is said on the board, and opens no session
+        Given the planner holds the discussion's Start because {'this machine offers no gate'}
+        When I offer the idea {'Let the board show who is at work'} for discussion
+        And I start the discussion with the agent {'other-agent'}
+        Then the planning board says once {"this machine's Porelo does not offer Gate."}
+        And the session is not on screen

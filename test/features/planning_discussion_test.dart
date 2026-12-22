@@ -89,5 +89,16 @@ void main() {
       await thePlanningBoardSaysOnce(tester, 'Porelo holds the starts on this machine. Lift the hold in Porelo.');
       await theSessionIsNotOnScreen(tester);
     });
+    testWidgets(
+      '''A discussion that waits for a function this machine lacks is said on the board, and opens no session''',
+      (tester) async {
+        await bddSetUp(tester);
+        await thePlannerHoldsTheDiscussionsStartBecause(tester, 'this machine offers no gate');
+        await iOfferTheIdeaForDiscussion(tester, 'Let the board show who is at work');
+        await iStartTheDiscussionWithTheAgent(tester, 'other-agent');
+        await thePlanningBoardSaysOnce(tester, "this machine's Porelo does not offer Gate.");
+        await theSessionIsNotOnScreen(tester);
+      },
+    );
   });
 }

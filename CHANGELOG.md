@@ -27,6 +27,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Pages, rows and actions of a function a machine's Porelo does not offer are no longer shown for that machine, in the menu, on the pages and in the finder; a place kept on such a page opens the machine's page. *Stop everything on every machine* names each machine it does not stop this way.
 - On a machine without a gate, work starts in an empty folder without a repository: the start form leaves out the steps that do not apply and says before the start that nothing is committed and that all is gone when the task is removed. Such a task is started again and recreated without a gate too, and a task such a machine could not make again is not removed by *Recreate*, which says why.
 - Work can be started in a project whose file the machine does not have, where the machine lists repositories for it.
+- On *Plans* and the board, a start that waits because this machine's Porelo lacks a function says which one it does not offer, where the page showed an error.
+- A running plan has a page of its variants, opened with *Variants*, and a line above its picture that says what happened since and unfolds to the report.
 - A machine's page names each protection for tasks that its Porelo lacks, and each of its tasks carries a mark that names them.
 - The window calls Porelo's daemon through the clients generated from the shared contracts, over HTTP on the daemon's own socket, and no longer speaks varlink: it needs a Porelo of the same state. An answer that breaks its contract is refused whole and said so.
 - The *Planning* pages read porelo-planner through the models generated from the shared contracts, and need a planner of the same state.

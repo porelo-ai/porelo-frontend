@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_contracts_planner/planner.dart'
-    show IdeaDiscussionStarted, Move, SaveQueued, StartedTask, StartedTaskState, TaskRefusal;
+    show IdeaDiscussionStarted, Move, SaveQueued, StartedTask, StartedTaskState, StartedTaskWaitsOn, TaskRefusal;
 import 'package:porelo_planning/planning_fake.dart';
 import 'package:porelo_planning/src/plans.dart';
 
@@ -179,7 +179,13 @@ class WindowPlanningSource extends MockPlanningSource {
         state: StartedTaskState.refused,
         refusal: TaskRefusal(name: refusal.$1, parameters: const {}, detail: refusal.$2),
       ),
-      (_, final waits?) => StartedTask(offer: offer, key: offer, state: StartedTaskState.waiting, waitsOn: waits),
+      (_, final waits?) => StartedTask(
+        offer: offer,
+        key: offer,
+        state: StartedTaskState.waiting,
+        waitsOn: waits,
+        functions: waits == StartedTaskWaitsOn.functionNotOffered ? const ['Gate'] : null,
+      ),
       _ => null,
     };
     return start == null ? discussion : IdeaDiscussionStarted(task: discussion.task, start: start);
