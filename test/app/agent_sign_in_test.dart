@@ -23,6 +23,7 @@ class _Older extends FakeBackend {
     Map<String, String>? credentials,
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
+    bool noGate = false,
   }) async => throw const FeatureNotSupported('CanStart');
 }
 

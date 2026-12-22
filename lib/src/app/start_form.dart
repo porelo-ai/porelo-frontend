@@ -254,6 +254,9 @@ class StartForm {
     if (why != null) return why;
     final project = _listed(name, on: fleet) ?? (name == defaultProject ? Project.named(name) : null);
     if (project == null) return '${machine.name} does not list $name, so work in it cannot start from here now.';
+    if (!fleet.offers(PoreloFunction.gate)) {
+      if (StartWork.whyNotWithoutAGate(project) case final cannot?) return '${machine.name}: $cannot.';
+    }
     machines.select(machine);
     if (name != defaultProject) fleet.selectProject(name);
     starting.publishedHostKeys = publishedHostKeys;
@@ -413,18 +416,26 @@ class StartForm {
   /// Reports what the project file opens, creating nothing.
   ///
   /// Without [repository] this is the plan every repository of the project gets; with one, that
-  /// plan and what the repository adds to it.
+  /// plan and what the repository adds to it. Where the machine offers no gate it is the start this window makes
+  /// there: without a gate, and so without a repository.
   void checkWorkCanStart({String? repository}) {
     final fleet = _fleet;
     if (fleet == null) return notWatchedYet();
     final project = fleet.selectedProject?.project;
     if (project == null) return;
+    // Without a gate a start names no repository, and one made only to be looked at neither.
+    final gate = fleet.offers(PoreloFunction.gate);
     final operation = operations.run(
-      title: repository == null
+      title: repository == null || !gate
           ? 'Show what ${project.name} would open'
           : 'Show what ${project.name} · $repository would open',
       machine: machines.current.name,
-      output: fleet.backend.startTask(project: project.name, dryRun: true, repository: repository),
+      output: fleet.backend.startTask(
+        project: project.name,
+        dryRun: true,
+        repository: gate ? repository : null,
+        noGate: !gate,
+      ),
     );
     shell.openOperation(operation.id);
   }

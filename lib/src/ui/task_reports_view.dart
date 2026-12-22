@@ -8,7 +8,7 @@ import '../app/attention.dart' show Tile;
 import '../app/settings.dart';
 import '../app/shown_text.dart';
 import '../app/window_log.dart';
-import '../client/models.dart' show Task, TaskReport, TaskReports, mostReportsOfATask;
+import '../client/models.dart' show PoreloFunction, Task, TaskReport, TaskReports, mostReportsOfATask;
 import '../client/porelo_client.dart' show FeatureNotSupported;
 import '../wire/daemon_exception.dart';
 import 'tokens.dart';
@@ -133,7 +133,7 @@ class _TaskReportsViewState extends State<TaskReportsView> {
 
   Future<void> _read({int? after}) async {
     final task = widget.tile.task;
-    if (task == null || _reading) return;
+    if (task == null || _reading || !widget.tile.fleet.offers(PoreloFunction.taskReports)) return;
     final run = _run;
     final machine = widget.tile.machine.name;
     final generation = _generation;

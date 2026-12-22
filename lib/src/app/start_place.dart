@@ -78,17 +78,28 @@ class StartPlace extends ChangeNotifier with QuietAfterDispose {
     ];
   }
 
-  /// The projects of the machine chosen that work can start in, Default aside: those taken or carried there, except one
+  /// The projects of the machine chosen that work can start in, Default aside: those it can start in or carries, except one
   /// its machine waits for the token for.
   List<ProjectOnScreen> get projects {
     final on = _machine;
     if (on == null) return const <ProjectOnScreen>[];
     return <ProjectOnScreen>[
       for (final each in _machines.watching(on)?.projects ?? const <ProjectOnScreen>[])
-        if (each.name != defaultProject && (each.canBeActedOn || each.project.carried) && !_takesNoWork(on, each.name))
+        if (each.name != defaultProject && (each.canStartWork || each.project.carried) && !_takesNoWork(on, each.name))
           each,
     ];
   }
+
+  /// Whether Default can be chosen: the form names a repository for it, which a machine takes only with a gate and with
+  /// projects of its own, so on any other only one that holds repositories already.
+  bool get offersDefault => switch (_machine) {
+    final on? => switch (_machines.watching(on)) {
+      final fleet? when !fleet.offers(PoreloFunction.gate) || !fleet.offers(PoreloFunction.projects) =>
+        fleet.projects.any((each) => each.name == defaultProject && each.canStartWork),
+      _ => true,
+    },
+    _ => true,
+  };
 
   /// Why the first step waits, or null once both are chosen.
   String? get whyNot => asking != null
@@ -150,7 +161,7 @@ class StartPlace extends ChangeNotifier with QuietAfterDispose {
       problem = '${on.name} does not answer now.';
       return notifyListeners();
     }
-    if (kept != null && (kept == defaultProject || projects.any((each) => each.name == kept))) {
+    if (kept != null && ((kept == defaultProject && offersDefault) || projects.any((each) => each.name == kept))) {
       problem = await _goTo(kept);
     }
     notifyListeners();

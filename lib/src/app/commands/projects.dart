@@ -48,7 +48,13 @@ List<Command> projectCommands({
       // Never called carried while its machine waits for the token for it.
       : project.project.carried
       ? waits ?? '${project.name} is carried by this machine and not taken here yet: starting work takes it'
+      : project.canStartWork
+      ? '${project.name} has no project file on this machine'
       : '${project.name} is not on this machine';
+  // Work starts in a project without its file too, where the machine lists repositories for it.
+  final noStart = (project?.canStartWork ?? false) ? null : noFile;
+  // default has no file of its own, and its repositories are asked about all the same.
+  final noFileOfItsOwn = isDefault && project?.project.carried != true ? null : noFile;
   return <Command>[
     // The long-running agents of the project's repositories, each with the agent its project.yml names.
     Command(
@@ -89,7 +95,7 @@ List<Command> projectCommands({
       home: Home.projectMenu,
       submenu: 'Upstream and forge',
       run: syncTheUpstream,
-      unavailable: project == null ? nothing : (project.project.carried ? noFile : null),
+      unavailable: noFileOfItsOwn,
     ),
     // The tools for after a project is set up, kept out of the way of setting it up: its keys at
     // the forge, the machines it trusts, changes waiting at this machine, and stopping work here.
@@ -158,7 +164,7 @@ List<Command> projectCommands({
       home: Home.projectMenu,
       submenu: 'Look',
       run: showTheBackups,
-      unavailable: project == null ? nothing : (project.project.carried ? noFile : null),
+      unavailable: noFileOfItsOwn,
     ),
     Command(
       id: 'work.check',
@@ -168,7 +174,7 @@ List<Command> projectCommands({
       home: Home.projectMenu,
       submenu: 'Look',
       run: checkWorkCanStart,
-      unavailable: notAnswering(fleet) ?? noFile,
+      unavailable: notAnswering(fleet) ?? noStart,
     ),
     // Everything Porelo put on the machine and at the forge for the project, in one step (walk 8).
     Command(

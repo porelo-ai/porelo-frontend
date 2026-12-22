@@ -85,12 +85,7 @@ List<Command> workCommands({
       // The machine says beforehand what Start would do, so a refusal is never found by pressing.
       unavailable: task == null
           ? nothingSelected
-          : whyNotStart(task) ??
-                (task.task.isEmpty
-                    ? 'the machine does not say its name within the project'
-                    : fleet?.projectNameOf(task) == null
-                    ? 'nothing here knows where its project file is'
-                    : null),
+          : whyNotStart(task) ?? (fleet == null ? notWatchedYet : fleet.whyNotNamed(task)),
     ),
     // Offered where the refusal is, rather than reported as a failure: unlocking is the one thing
     // that helps a task whose tokens are in a locked vault.
@@ -155,7 +150,7 @@ List<Command> workCommands({
       submenu: 'Run',
       run: () => recreate(task!),
       // A stopped task is recreated as readily as a running one, and that is often when it is.
-      unavailable: task == null ? nothingSelected : null,
+      unavailable: task == null ? nothingSelected : fleet?.whyNotRecreated(task),
     ),
     Command(
       id: 'work.certifyAgain',

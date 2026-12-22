@@ -294,7 +294,8 @@ abstract interface class StartsWork {
   /// The model a start on [project] (and [repository]) would run on for each provider, when it names none.
   Future<List<ProviderModel>> providerModels(String project, {String? repository});
 
-  /// Whether work can start, asked before anything is created.
+  /// Whether work can start, asked before anything is created; with [noGate] a task without a gate, a repository named
+  /// beside it being refused.
   Future<Readiness> canStart({
     String? project,
     String? agent,
@@ -303,6 +304,7 @@ abstract interface class StartsWork {
     Map<String, String>? credentials,
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
+    bool noGate = false,
   });
 
   /// What a start of several repositories is chosen from.
@@ -321,6 +323,8 @@ abstract interface class StartsWork {
   /// [from] is the branch a chosen checkout is on, for work started from that checkout. Where the
   /// machine says which branch the work started from, and why, that is a line of its own.
   /// [sources] are added to the checkout made as [newCheckout]: both or neither, and then no [repository].
+  /// With [noGate] the task gets an empty folder, no gate and no [repository]. [readOnly] and [allRepositories] name a
+  /// task that only reads, which has no gate either and takes no [noGate].
   Stream<StartEvent> startTask({
     String? task,
     String? project,
@@ -337,13 +341,24 @@ abstract interface class StartsWork {
     String? from,
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
+    bool noGate = false,
+    bool readOnly = false,
+    bool allRepositories = false,
   });
 
   /// Starts a listed task by its project file and its name within the project, and answers what
   /// Start did. Without waiting for a build, which `Tail` reads.
   ///
-  /// [repository] is the one the task works in; none is sent to a machine that names none.
-  Future<StartProgress> startAgain({required String project, required String task, String? repository});
+  /// [repository] is the one the task works in; none is sent to a machine that names none. One made without a gate is started again
+  /// with [noGate] and no repository.
+  Future<StartProgress> startAgain({
+    required String project,
+    required String task,
+    String? repository,
+    bool noGate = false,
+    bool readOnly = false,
+    bool allRepositories = false,
+  });
 
   /// Starts a task ordered elsewhere with exactly these arguments, and answers Start's final reply
   /// with what it printed: the [StartProgress.container] it made, or its refusal and why. **It answers once the task
@@ -946,8 +961,38 @@ abstract interface class CertifiesStock {
 /// whose vault keeps hosts' identities.
 abstract interface class CarryingBackend implements FleetBackend, CarriesCredentials, KeepsHostIdentities {}
 
+/// Says anew what the machine offers and protects.
+///
+/// A role of its own, so a stand-in whose answer never changes needs none.
+abstract interface class ReadsCapabilities {
+  /// See [PoreloClient.capabilities].
+  Future<ContractCapabilities> capabilities();
+}
+
+/// Says what the machine last said it offers, for what asks a backend and not a watched machine.
+///
+/// A role of its own, so a stand-in that offers everything needs none.
+abstract interface class SaysWhatItOffers {
+  /// What it last said it offers and protects; null while it never said.
+  ContractCapabilities? get offered;
+}
+
+/// Whether [backend]'s machine offers the function of the contract named [contract]; true while nothing is known, so
+/// nothing is taken for missing before the machine said so.
+bool offeredBy(Object? backend, String contract) => switch (backend) {
+  final SaysWhatItOffers says => says.offered?.offers(contract) ?? true,
+  _ => true,
+};
+
 /// A real Porelo daemon, local or forwarded.
-class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHolds, CertifiesStock {
+class PoreloBackend
+    implements
+        CarryingBackend,
+        ChecksCommitSignatures,
+        ReadsHolds,
+        CertifiesStock,
+        ReadsCapabilities,
+        SaysWhatItOffers {
   /// Constructor taking where the daemon is.
   PoreloBackend(this.backend, {this.certify = certifyHere, this.asksToCertify = true, this.machine});
 
@@ -975,6 +1020,12 @@ class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHol
     _client = client;
     return client.info;
   }
+
+  @override
+  Future<ContractCapabilities> capabilities() => _opened().capabilities();
+
+  @override
+  ContractCapabilities? get offered => _client?.offered;
 
   final _holds = StreamController<HostHolds>.broadcast(sync: true);
 
@@ -1042,6 +1093,9 @@ class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHol
     String? from,
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
+    bool noGate = false,
+    bool readOnly = false,
+    bool allRepositories = false,
   }) async* {
     // Keep final output too, so a refusal returned without intermediate replies retains its words.
     var exitCode = 0;
@@ -1067,6 +1121,9 @@ class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHol
           from: from,
           sources: sources,
           checkout: newCheckout,
+          noGate: noGate ? true : null,
+          readOnly: readOnly ? true : null,
+          allRepositories: allRepositories ? true : null,
           certify: asksToCertify && !dryRun,
         )
         .transform(startRefusalsSaid);
@@ -1157,12 +1214,26 @@ class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHol
       _opened().remove(task, rescue: rescue, force: force);
 
   @override
-  Future<StartProgress> startAgain({required String project, required String task, String? repository}) =>
-      _startAnswered(
-        _opened().start(project: project, task: task, repository: repository, certify: asksToCertify),
-        project: project,
-        task: task,
-      );
+  Future<StartProgress> startAgain({
+    required String project,
+    required String task,
+    String? repository,
+    bool noGate = false,
+    bool readOnly = false,
+    bool allRepositories = false,
+  }) => _startAnswered(
+    _opened().start(
+      project: project,
+      task: task,
+      repository: repository,
+      noGate: noGate ? true : null,
+      readOnly: readOnly ? true : null,
+      allRepositories: allRepositories ? true : null,
+      certify: asksToCertify,
+    ),
+    project: project,
+    task: task,
+  );
 
   @override
   Future<StartProgress> startOrdered({
@@ -1417,6 +1488,7 @@ class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHol
     Map<String, String>? credentials,
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
+    bool noGate = false,
   }) => _opened().canStart(
     project: project,
     agent: agent,
@@ -1425,6 +1497,7 @@ class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHol
     credentials: credentials,
     sources: sources,
     checkout: newCheckout,
+    noGate: noGate ? true : null,
   );
 
   @override

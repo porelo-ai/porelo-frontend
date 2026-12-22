@@ -63,7 +63,7 @@ class MachinePageStart {
       final others = model.projects.where(
         (each) =>
             each.name != defaultProject &&
-            (each.canBeActedOn || each.project.carried) &&
+            (each.canStartWork || each.project.carried) &&
             !takesNoWork(machine, each.name),
       );
       if (others.isNotEmpty) {

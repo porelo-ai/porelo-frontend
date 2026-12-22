@@ -241,8 +241,8 @@ class Project {
   /// [name]. This says where the verified file is, and never offer a file picker for it — over a
   /// forwarded socket there is no filesystem on that machine to pick from.
   ///
-  /// **Empty is a project known only from tasks left behind**: it is
-  /// listed and never acted on, which is what [canBeActedOn] says.
+  /// **Empty is a project without one**: what needs the file is not offered, which is what [canBeActedOn]
+  /// says, and work starts in it only where [canStartWork] says so.
   final String file;
 
   /// The gate's mirror for it. Empty when it has never used the gate.
@@ -461,11 +461,16 @@ class Project {
   /// good as when it was taken, and a reader who cannot see that has to assume it is current.
   String get behindWords => wireBehindWords(behindReason, behind, behindMeasured, behindDetail);
 
-  /// Whether anything can be done to it beyond looking at it.
+  /// Whether what needs its file can be done to it: its gate, its backups, what it may reach.
   ///
-  /// Every method that acts on a project takes its **name**, and a project with no file is one known
-  /// only from what was left behind: listed and not acted on, a state to render, never an error.
+  /// Every method that acts on a project takes its **name**, and one with no file is refused there: a state to render,
+  /// never an error. Whether work can start in it is [canStartWork].
   bool get canBeActedOn => file.isNotEmpty;
+
+  /// Whether work can start in it as it stands: with its file here, or without one where the machine lists
+  /// repositories for it. One the machine only carries is taken first, and one with neither is known only from what
+  /// was left behind.
+  bool get canStartWork => canBeActedOn || (!carried && repositories.isNotEmpty);
 }
 
 /// One thing a project deletion removes.

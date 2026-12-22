@@ -1178,7 +1178,7 @@ class Machines extends ChangeNotifier {
     // **Only a machine that answered.** Asking one that never opened raises a state error rather
     // than a disconnection — it is a question about a socket that was never there, not a socket
     // that went away.
-    if (_disposed || fleet.reachability != Reachability.connected) return;
+    if (_disposed || fleet.reachability != Reachability.connected || !fleet.offers(PoreloFunction.machine)) return;
     try {
       final id = await fleet.backend.node();
       if (_disposed) return;

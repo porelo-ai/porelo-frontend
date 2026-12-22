@@ -269,6 +269,10 @@ class SigningIn extends ChangeNotifier with QuietAfterDispose {
     _on = on;
     _agent = agent;
     _label = label;
+    if (!offeredBy(on, PoreloFunction.agents)) {
+      served = false;
+      return notifyListeners();
+    }
     asking = true;
     notifyListeners();
     final turn = _turn;

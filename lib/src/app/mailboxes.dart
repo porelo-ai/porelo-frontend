@@ -60,8 +60,18 @@ class Mailboxes extends ChangeNotifier {
       if (each.waits) each,
   ]..sort((a, b) => a.at.compareTo(b.at));
 
-  /// Starts watching. Safe to call again; it replaces what was watching before.
+  /// Starts watching. Safe to call again; it replaces what was watching before. A machine that offers no messages is
+  /// asked for none, and nothing is missing there.
   void watch(FleetBackend backend) {
+    if (!offeredBy(backend, PoreloFunction.messaging)) {
+      _backend = null;
+      _listening?.cancel();
+      _listening = null;
+      supported = false;
+      problem = null;
+      _held = const <HeldMessage>[];
+      return _notify();
+    }
     _backend = backend;
     unawaited(refresh());
     _listen(backend);
@@ -115,6 +125,12 @@ class Mailboxes extends ChangeNotifier {
       problem = ex is UnreadableAnswer ? lostContact(ex) : 'Lost contact while asking: ${ex.message}';
     } finally {
       _asking = false;
+    }
+    // The machine was exchanged meanwhile for one without messages: what it held says nothing of that one.
+    if (_backend == null) {
+      _held = const <HeldMessage>[];
+      supported = false;
+      problem = null;
     }
     _notify();
   }

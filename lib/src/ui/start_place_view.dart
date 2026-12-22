@@ -27,7 +27,8 @@ class StartPlaceView extends StatelessWidget {
     final project = place.project;
     final waits = held || place.asking != null;
     final projects = <_Offered>[
-      (id: defaultProject, name: 'Default', what: 'Any repository, with Porelo’s own settings', open: true),
+      if (place.offersDefault)
+        (id: defaultProject, name: 'Default', what: 'Any repository, with Porelo’s own settings', open: true),
       for (final each in place.projects)
         (id: each.name, name: saidShown(each.label), what: _howMany(each.project.workRepositories.length), open: true),
     ];

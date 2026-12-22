@@ -6,6 +6,7 @@ import '../wire/backend.dart';
 import '../wire/daemon_exception.dart';
 import '../wire/daemon_transport.dart';
 import '../wire/limit_factors.dart';
+import 'models/contract_capabilities.dart';
 import 'refusals.dart';
 
 /// The one session of a daemon, over which every area of the client makes the generated clients' calls.
@@ -25,6 +26,9 @@ class PoreloSession {
   /// The machine whose factors its calls' bounds follow; this computer's for null.
   final String? machine;
 
+  /// What the machine last said it offers; null until it said, while every call goes to it.
+  ContractCapabilities? offered;
+
   /// What [ask] answers over a transport of its own, within [within], or [answerWithin] where none is given. Once
   /// [abandoned] completes nobody waits for it any more, and its connection closes, which is what the machine is told
   /// by; [use] is the place it waits for where it is not a single call's.
@@ -41,6 +45,7 @@ class PoreloSession {
         abandoned: abandoned,
         use: use,
       ),
+      offered,
     );
     try {
       return await ask(transport);
@@ -52,22 +57,27 @@ class PoreloSession {
   /// What [follow] answers over a transport of its own, each as it comes and without a deadline; canceled while it
   /// still waits for a place, it starts nothing.
   Stream<A> stream<A>(Stream<A> Function(Transport transport) follow) {
-    final transport = _Named(DaemonTransport(backend, within: answerWithin));
+    final transport = _Named(DaemonTransport(backend, within: answerWithin), offered);
     return follow(transport)
         .handleError((Object error, StackTrace trace) => Error.throwWithStackTrace(transport.said(error), trace));
   }
 }
 
-/// Remembers which call went over it, for the words of a method the machine does not have.
+/// Remembers which call went over it, for the words of a method the machine does not have. A call of a function the
+/// machine said it does not offer is answered here as one it does not have, and never reaches it.
 class _Named implements Transport {
-  _Named(this._to);
+  _Named(this._to, this._offered);
 
   final Transport _to;
+  final ContractCapabilities? _offered;
   String _call = '';
 
   @override
   Future<WireResponse> send(WireRequest request) {
     _call = request.call;
+    if (_offered case final said? when !said.offers(request.contract)) {
+      return Future.error(FeatureNotSupported(_call), StackTrace.current);
+    }
     return _to.send(request);
   }
 

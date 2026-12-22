@@ -62,11 +62,18 @@ class Clearance extends ChangeNotifier {
     (each) => each.task == prompt.task && each.destination == prompt.destination && each.verdict == 'allow',
   );
 
-  /// Starts watching. Safe to call again; it replaces what was watching before.
+  /// Starts watching. Safe to call again; it replaces what was watching before. A machine that does not control what a
+  /// task reaches blocks no connection and is not asked for any.
   void watch(ControlsReach backend) {
     _listening?.cancel();
     problem = null;
     _notTaken.clear();
+    if (!offeredBy(backend, PoreloFunction.egress)) {
+      _listening = null;
+      _asking.clear();
+      _answering.clear();
+      return _notify();
+    }
     _listening = backend.prompts().listen(
       _arrived,
       onError: (Object error) {

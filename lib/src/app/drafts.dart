@@ -114,14 +114,15 @@ class TaskDrafts extends ChangeNotifier {
     stopped = null;
     unsupported = false;
     try {
-      _watching = backend
-          .shown(task)
-          .listen(
-            (change) => _take(change, generation),
-            onError: (Object error) => _end(error, generation),
-            onDone: () => _end(null, generation),
-            cancelOnError: true,
-          );
+      final shown = offeredBy(backend, PoreloFunction.taskReports)
+          ? backend.shown(task)
+          : Stream<ShownChange>.error(const FeatureNotSupported('Shown'));
+      _watching = shown.listen(
+        (change) => _take(change, generation),
+        onError: (Object error) => _end(error, generation),
+        onDone: () => _end(null, generation),
+        cancelOnError: true,
+      );
     } on Object catch (error) {
       _end(error, generation);
     }

@@ -83,8 +83,11 @@ class ProjectOnScreen {
   /// How many tasks it has, running or stopped.
   int get howMuchWork => project.tasks;
 
-  /// Whether anything can be done to it beyond looking at it.
+  /// Whether what needs its file can be done to it.
   bool get canBeActedOn => project.canBeActedOn;
+
+  /// Whether work can start in it as it stands.
+  bool get canStartWork => project.canStartWork;
 }
 
 /// A `Stop` that came back refusing, and what it said.
@@ -349,6 +352,40 @@ class FleetModel extends ChangeNotifier {
   /// What the backend said it is, once connected.
   ServiceInfo? get info => _info;
 
+  /// Whether the machine offers the function of the contract named [contract], as it last said; true while it never
+  /// said, so nothing is taken for missing before it is known.
+  bool offers(String contract) => _capabilities?.offers(contract) ?? true;
+
+  /// What the machine last said it offers and protects; null while it never said.
+  ContractCapabilities? get capabilities => _capabilities;
+  ContractCapabilities? _capabilities;
+  int _capabilitiesAsked = 0;
+
+  /// Asks the machine anew what it offers and protects: a protection it could not probe in time is missing from one
+  /// answer and there in the next. One that offers other functions than before was exchanged, and is connected to anew.
+  /// What it said before stays where it does not answer.
+  Future<void> readCapabilities() async {
+    final reads = backend;
+    if (reads is! ReadsCapabilities || _reachability != Reachability.connected) return;
+    final asked = ++_capabilitiesAsked;
+    final ContractCapabilities now;
+    try {
+      now = await (reads as ReadsCapabilities).capabilities();
+    } on FeatureNotSupported {
+      if (_disposed) return;
+      return connect(onItsOwn: true);
+    } on Exception catch (error) {
+      windowLog.warn('What ${backend.label} offers could not be read again: $error', machine: machine);
+      return;
+    }
+    // A later question, or a connection made meanwhile, answers later than this one.
+    if (_disposed || asked != _capabilitiesAsked || _reachability != Reachability.connected) return;
+    final was = _capabilities;
+    if (was != null && !setEquals(was.functions, now.functions)) return connect(onItsOwn: true);
+    _capabilities = now;
+    if (was == null || !setEquals(was.protections, now.protections)) _notify();
+  }
+
   /// Every task on the machine, as last answered.
   List<Task> get tasks => _tasks;
 
@@ -454,6 +491,8 @@ class FleetModel extends ChangeNotifier {
       }
       final info = await backend.open();
       _info = info;
+      _capabilities = info.capabilities;
+      _capabilitiesAsked++;
       _retry?.cancel();
       _reachability = Reachability.connected;
       _answered = true;
@@ -505,10 +544,15 @@ class FleetModel extends ChangeNotifier {
   String? _limitsProblem;
 
   /// Reads the machine's factors once per connection and keeps them for its name; a line Porelo itself would refuse,
-  /// or no answer, is said and leaves the factors it gave before (1.0 for one never read).
+  /// or no answer, is said and leaves the factors it gave before (1.0 for one never read). A machine that offers
+  /// neither them nor the account settings is asked for neither, and nothing waits for them.
   Future<void> _readLimits() async {
     final name = machine;
     _limitsProblem = null;
+    if (!offers(PoreloFunction.machine)) {
+      _settingsProblem = null;
+      return;
+    }
     try {
       final line = await backend.limitsLine();
       final factors = LimitFactors.parse(line);
@@ -653,15 +697,59 @@ class FleetModel extends ChangeNotifier {
     return cleared && _refusal == null;
   }
 
+  /// How [task] is started again, on every way there is: one made without a gate gets an empty folder again and names
+  /// no repository; one that only reads names its kind, as a machine brings a task back only as the one it was made; every
+  /// other one, and one whose kind the machine did not say, goes as it stands.
+  ({bool noGate, bool readOnly, bool allRepositories, String? repository}) againAs(Task task) {
+    if (task.madeWithoutAGate) return (noGate: true, readOnly: false, allRepositories: false, repository: null);
+    final every = task.readsEveryRepository;
+    return (
+      noGate: false,
+      readOnly: task.readsOneRepository,
+      allRepositories: every,
+      repository: every ? null : projectOf(task)?.repositoryOf(task),
+    );
+  }
+
+  /// Why [task] is not taken down to be made again, or null where it can be: a machine without a gate makes only a task
+  /// that has none, one without projects of its own none that only reads, and removing any other would lose it.
+  String? whyNotRecreated(Task task) {
+    if (task.madeWithoutAGate) return null;
+    final here = machine ?? 'the machine';
+    if (task.readsOneRepository || task.readsEveryRepository) {
+      return offers(PoreloFunction.projects) ? null : '$here could not start it there again as it was made';
+    }
+    if (offers(PoreloFunction.gate)) return null;
+    return task.workspace == null
+        ? '$here offers no gate and does not say how it was made, so it may not start there again'
+        : '$here offers no gate, so it could not start there again as it was made';
+  }
+
+  /// Why nothing here can name [task] to the machine for a start, or null where it can.
+  String? whyNotNamed(Task task) => task.task.isEmpty
+      ? 'the machine does not say its name within the project'
+      : projectNameOf(task) == null
+      ? 'the machine lists no project it could start in'
+      : null;
+
   /// Starts a listed task: Start decides by its state, and what it did is said.
   Future<void> startAgain(Task task) async {
     final file = projectNameOf(task);
-    if (file == null || task.task.isEmpty) return;
-    final repository = projectOf(task)?.repositoryOf(task);
+    if (file == null || task.task.isEmpty) {
+      return _say('${task.shown} was not started: ${whyNotNamed(task)}.', LogLevel.warn);
+    }
+    final again = againAs(task);
     await _acting(about: task.name, () async {
       final StartProgress started;
       try {
-        started = await backend.startAgain(project: file, task: task.task, repository: repository);
+        started = await backend.startAgain(
+          project: file,
+          task: task.task,
+          repository: again.repository,
+          noGate: again.noGate,
+          readOnly: again.readOnly,
+          allRepositories: again.allRepositories,
+        );
       } on Exception catch (refused) {
         // Only Start's refusals: a lost connection, an older machine, a timeout or a socket's fault goes on as before.
         if (!isStartRefusal(refused)) rethrow;
@@ -684,7 +772,7 @@ class FleetModel extends ChangeNotifier {
   /// The name every call takes for the project [task] belongs to, or null when the machine does
   /// not list that project — a task left over from one it no longer has.
   String? projectNameOf(Task task) => projects
-      .where((each) => each.name == task.project && each.project.file.isNotEmpty)
+      .where((each) => each.name == task.project && each.canStartWork)
       .map((each) => each.project.name)
       .firstOrNull;
 
@@ -793,7 +881,7 @@ class FleetModel extends ChangeNotifier {
     if (_disposed) return;
     final was = _lockedVault;
     final asked = ++_vaultAsked;
-    if (!_hasAConversation) {
+    if (!_hasAConversation || !offers(PoreloFunction.vault)) {
       _lockedVault = null;
     } else {
       try {
@@ -857,6 +945,8 @@ class FleetModel extends ChangeNotifier {
           _follow();
           // A daemon may send nothing on a watch until the work changes: what changed while none was open is read now.
           unawaited(_readProjectsAgain());
+          // What ended the watch may have been the machine's Porelo being exchanged.
+          unawaited(readCapabilities());
         });
       },
     );
@@ -884,8 +974,9 @@ class FleetModel extends ChangeNotifier {
   void _followPullRequests() {
     if (_disposed || _reachability != Reachability.connected) return;
     pullRequests.follow(backend, <Project>[
-      for (final project in _known)
-        if (project.repositoryStates.any((repository) => repository.carriedHere == true)) project,
+      if (offers(PoreloFunction.gate))
+        for (final project in _known)
+          if (project.repositoryStates.any((repository) => repository.carriedHere == true)) project,
     ]);
   }
 

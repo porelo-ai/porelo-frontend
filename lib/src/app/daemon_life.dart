@@ -199,6 +199,8 @@ class DaemonLife {
     final readiness = tools.readiness;
     final fleet = machines.watching(machine);
     if (fleet == null) return notWatchedYet(machine);
+    // A machine that offers no check of itself has no health to go to.
+    if (!fleet.offers(PoreloFunction.machine)) return;
     await tools.run(() => readiness.look(fleet.backend));
     if (stillWatching() && machines.current == machine && readiness.ready != true) goToHealth();
   }
@@ -310,7 +312,8 @@ class DaemonLife {
 
   /// Takes [task] on [machine], watched as [fleet], down and starts it again from scratch, once [confirm] says yes and
   /// the way is clear; [windowHere] says whether the window is still there, and [openOperation] shows the start.
-  /// **Nothing is started after a refused removal** — that would lose the reason.
+  /// **Nothing is started after a refused removal** — that would lose the reason — and nothing is removed, nor asked,
+  /// where the machine could not make it again: why is said instead.
   Future<void> recreate(
     Task task, {
     required Machine machine,
@@ -319,8 +322,16 @@ class DaemonLife {
     required bool Function() windowHere,
     required void Function(String operation) openOperation,
   }) async {
+    bool lost() {
+      final why = fleet.whyNotRecreated(task);
+      if (why != null) fleet.say('${task.shown} was not removed: $why.');
+      return why != null;
+    }
+
+    if (lost()) return;
     final agreed = await confirm();
-    if (!agreed || !windowHere() || !listed(machine)) return;
+    // Asked again: the machine may have been exchanged while the person read.
+    if (!agreed || !windowHere() || !listed(machine) || lost()) return;
     final clear = await fleet.clearTheWayToRecreate(task.name);
     if (!clear || !windowHere() || !listed(machine)) return;
 
@@ -328,6 +339,7 @@ class DaemonLife {
         .where((each) => each.name == task.project)
         .map((each) => each.project.name)
         .firstOrNull;
+    final again = fleet.againAs(task);
     final operation = operations.run(
       title: 'Recreate ${task.shown}',
       machine: machine.name,
@@ -339,7 +351,10 @@ class DaemonLife {
         mode: task.mode.recognized ? task.mode : null,
         prompt: task.prompt.isEmpty ? null : task.prompt,
         model: task.model?.isEmpty ?? true ? null : task.model,
-        repository: fleet.projectOf(task)?.repositoryOf(task),
+        repository: again.repository,
+        noGate: again.noGate,
+        readOnly: again.readOnly,
+        allRepositories: again.allRepositories,
       ),
     );
     openOperation(operation.id);

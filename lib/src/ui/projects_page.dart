@@ -116,7 +116,7 @@ Widget projectListRow({
         ? 'not read'
         : waits != null
         ? 'Waiting'
-        : isDefault || project.project.carried || project.canBeActedOn
+        : isDefault || project.project.carried || project.canStartWork
         ? 'on the machine'
         : 'Not on this machine',
     subtitle: [
@@ -130,7 +130,7 @@ Widget projectListRow({
       if (project.project.carried && waits == null) 'Carried by this machine; starting work takes it here',
       if (!isDefault && !project.project.carried && !project.project.prepared) 'Environment not prepared',
       if (project.project.environmentIsStale) 'Environment older than its project file',
-      if (!isDefault && !project.canBeActedOn && !project.project.carried && waits == null) 'Not on this machine',
+      if (!isDefault && !project.canStartWork && !project.project.carried && waits == null) 'Not on this machine',
       if (muted) 'Notifications off',
     ].join(' · '),
     leading: Icon(selected ? Icons.folder : Icons.folder_outlined),

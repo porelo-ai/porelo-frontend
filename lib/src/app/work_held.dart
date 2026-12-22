@@ -31,9 +31,10 @@ class WorkHeld extends ChangeNotifier {
     final mine = ++_asked;
     task = name;
     answer = null;
-    busy = true;
     problem = null;
+    busy = offeredBy(backend, PoreloFunction.taskCare);
     notifyListeners();
+    if (!busy) return;
     try {
       final said = await backend.workHeld(name);
       if (mine != _asked) return;

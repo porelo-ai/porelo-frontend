@@ -146,6 +146,11 @@ class WorkActions {
         withNotes('${machines.current.name} does not list $name, so work in it cannot start from here now.'),
       );
     }
+    if (!fleet.offers(PoreloFunction.gate)) {
+      if (StartWork.whyNotWithoutAGate(project) case final cannot?) {
+        return fleet.say(withNotes('${machines.current.name}: $cannot.'));
+      }
+    }
     // The project the work starts in is the one shown in the tree: a project made from a repository
     // appeared there unselected, and the person looked for it.
     if (name != defaultProject) {

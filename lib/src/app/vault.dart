@@ -134,12 +134,22 @@ class Vault extends ChangeNotifier {
       shut = null;
       devices.forget();
     }
-    await Future.wait(<Future<void>>[look(backend), devices.look(backend)]);
+    await Future.wait(<Future<void>>[
+      look(backend),
+      // A device's key is kept by the machine's node, so one that does not say it enrolls none.
+      if (offeredBy(backend, PoreloFunction.vault) && offeredBy(backend, PoreloFunction.machine)) devices.look(backend),
+    ]);
   }
 
-  /// Reads what the store says about itself.
+  /// Reads what the store says about itself; a machine that offers no vault is not asked, and none is said to be there.
   Future<void> look(FleetBackend backend) async {
     final mine = ++_asked;
+    if (!offeredBy(backend, PoreloFunction.vault)) {
+      state = null;
+      problem = null;
+      busy = false;
+      return notifyListeners();
+    }
     busy = true;
     problem = null;
     notifyListeners();

@@ -147,14 +147,20 @@ class StartRun {
     final fleet = machines.watching(machine);
     if (fleet == null) return notWatchedYet(machine);
     final project = fleet.projectNameOf(task);
-    if (project == null || task.task.isEmpty) return;
+    if (project == null || task.task.isEmpty) {
+      return fleet.say('${task.shown} was not started: ${fleet.whyNotNamed(task)}.');
+    }
+    final again = fleet.againAs(task);
     final operation = operations.run(
       title: 'Start ${task.shown} again',
       machine: machine.name,
       output: fleet.backend.startTask(
         project: project,
         task: task.task,
-        repository: fleet.projectOf(task)?.repositoryOf(task),
+        repository: again.repository,
+        noGate: again.noGate,
+        readOnly: again.readOnly,
+        allRepositories: again.allRepositories,
       ),
     );
     runs[operation.id] = UnattendedRun(

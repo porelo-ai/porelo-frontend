@@ -82,6 +82,7 @@ class MachineInstallation extends ChangeNotifier {
     String? why;
     var lost = false;
     try {
+      if (!offeredBy(backend, PoreloFunction.machine)) throw const FeatureNotSupported('Installation');
       answer = await backend.installation();
     } on DaemonRefusal catch (refusal) {
       // Porelo says why it could not read the installation's kind; the reason is shown as it came.

@@ -459,7 +459,7 @@ class ProjectHeader extends StatelessWidget {
       if (p.environmentIsStale) 'environment older than its project file',
       if (p.pending > 0) '${p.pending} waiting at the gate',
       if (muted) 'not notified',
-      if (!project.canBeActedOn && !isDefault && !p.carried && waits == null) 'not on this machine',
+      if (!project.canStartWork && !isDefault && !p.carried && waits == null) 'not on this machine',
       // Never carried while the machine says it waits: it takes nothing of the project before then.
       if (p.carried && waits == null) 'carried by this machine; starting work takes it here',
       ?waits,
@@ -574,16 +574,18 @@ class ProjectHeader extends StatelessWidget {
                 bringToCentral: bringToCentral,
                 // A project the machine carries and this person has not taken yet starts as the page says: the start
                 // takes it. What reads its file waits for that, and says so rather than calling it not here.
-                onStart: project.canBeActedOn || p.carried ? onStart : null,
+                onStart: project.canStartWork || p.carried ? onStart : null,
                 startUnavailable: startUnavailable,
                 notHere: project.canBeActedOn
                     ? null
                     : p.carried
                     ? '${project.name} is carried by this machine and not taken here yet: starting work takes it.'
+                    : project.canStartWork
+                    ? '${project.name} has no project file on this machine.'
                     : 'This repository is not on this machine.',
                 onSync: project.canBeActedOn ? onSync : null,
                 onBackups: project.canBeActedOn ? onBackups : null,
-                onOpens: project.canBeActedOn ? onOpens : null,
+                onOpens: project.canStartWork ? onOpens : null,
                 onReach: project.canBeActedOn ? onReach : null,
                 whereFrom: isDefault ? whereFrom : const {},
                 onTakeOut: isDefault ? onTakeOut : null,

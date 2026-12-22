@@ -92,6 +92,28 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// Which agent was chosen, by the name `Agents` reports.
   String? agent;
 
+  /// What the machine the form was opened on offers, as it said when it was opened; null while it did not say. Kept
+  /// while the form is open, so that its steps do not change under the person, and until another one is opened.
+  ContractCapabilities? _offered;
+
+  bool _offers(String function) => _offered?.offers(function) ?? true;
+
+  void _takeWhatItOffers(FleetBackend backend) =>
+      _offered = backend is SaysWhatItOffers ? (backend as SaysWhatItOffers).offered : null;
+
+  /// Whether the work starts without a gate, in an empty folder and without a repository, as the machine offers none.
+  bool get withoutAGate => !_offers(PoreloFunction.gate);
+
+  /// Whether several repositories, a new checkout and a repository of Default can be named, and the branches of one be
+  /// read.
+  bool get putsTogether => _offers(PoreloFunction.projects) && !withoutAGate;
+
+  /// Whether the machine's folders and checkouts can be looked through.
+  bool get readsFolders => _offers(PoreloFunction.machine);
+
+  /// Whether the work can be given credentials beyond what its project names.
+  bool get givesCredentials => _offers(PoreloFunction.vault);
+
   /// How somebody is meant to be involved. **Null until chosen.**
   Mode? mode;
 
@@ -174,6 +196,10 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   void chooseOfTheProject(String name, {required bool wanted}) {
     final chosen = chosenOfTheProject;
     if (wanted == chosen.contains(name)) return;
+    if (wanted && !putsTogether) {
+      _goAnotherWay(StartWay.oneRepository);
+      return _takeRepository(name);
+    }
     final together = way == StartWay.theProjects;
     final left = wanted ? chosen.length + 1 : chosen.length - 1;
     if (together && left > 1) return wanted ? putIn(ChosenSource(name)) : takeOut(name);
@@ -255,6 +281,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// Opens it again on [choices], which [refusal] refused once the form had closed, asking [backend] everything anew.
   Future<void> openAgain(FleetBackend backend, Project project, StartChoices choices, Object refusal) async {
+    _takeWhatItOffers(backend);
     this.project = project;
     namesFirst = false;
     openedForRepository = null;
@@ -494,8 +521,9 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   bool givenByThePerson = false;
 
   /// Whether a repository has to be chosen: whenever the machine named any. A machine older than
-  /// repositories per project names none and is sent none.
-  bool get needsARepository => !inANewCheckout && (project?.workRepositories ?? const <String>[]).isNotEmpty;
+  /// repositories per project names none and is sent none, and work without a gate has none.
+  bool get needsARepository =>
+      !withoutAGate && !inANewCheckout && (project?.workRepositories ?? const <String>[]).isNotEmpty;
 
   /// What an unattended run is asked to do.
   String prompt = '';
@@ -559,7 +587,12 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     final asked = ++_modelsAsked;
     _models = null;
     final where = project;
-    if (where == null || !where.canBeActedOn || (needsARepository && repository == null)) return;
+    if (where == null ||
+        !where.canStartWork ||
+        !_offers(PoreloFunction.projects) ||
+        (needsARepository && repository == null)) {
+      return;
+    }
     // Counted as a question out: nothing starts on a model said for another repository before this one's is said.
     _questionsOut++;
     try {
@@ -1004,13 +1037,14 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   ///
   /// So are settings of the repository's `porelo.yml` this machine has not allowed, or that nobody who may sign
   /// signed: the allowance or the signature is the decision, and a start around it would be one nobody made. And so is
-  /// a machine whose host settings cannot be read, where `Start` refuses whatever is asked, and a repository of the
-  /// checkout that cannot take part.
+  /// a machine whose host settings cannot be read, where `Start` refuses whatever is asked, a repository of the
+  /// checkout that cannot take part, and a project with services of the host where the work has no gate.
   bool get refusedForADestination => switch (readiness?.outcome) {
     StartOutcome.unknownDestination ||
     StartOutcome.settingsNotAllowed ||
     StartOutcome.settingsUnsigned ||
     StartOutcome.sourcesRefused ||
+    StartOutcome.hostServicesNeedAGate ||
     StartOutcome.hostUnread => true,
     _ => false,
   };
@@ -1044,11 +1078,17 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
         'authenticate, and a run that fails is kept rather than removed.';
   }
 
+  /// Why no work starts in [project] on a machine that offers no gate, or null where it can: there Default takes no
+  /// repository from the form.
+  static String? whyNotWithoutAGate(Project project) => project.name == defaultProject && !project.canStartWork
+      ? 'this machine offers no gate, and its Default project holds no repository, so no work can start in it'
+      : null;
+
   /// Why work cannot be started in this project, or null when it can.
   static String? whyNot(Project? project) {
     if (project == null) return 'no project is selected';
     if (project.carried) return null;
-    if (!project.canBeActedOn) {
+    if (!project.canStartWork) {
       return '${project.name} is not on this machine';
     }
     return null;
@@ -1058,11 +1098,12 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   ///
   /// With [namesFirst] the repository is named on the first step, and none is taken before.
   Future<void> open(FleetBackend backend, Project project, {String? repository, bool namesFirst = false}) async {
+    _takeWhatItOffers(backend);
     this.project = project;
-    this.namesFirst = namesFirst;
+    this.namesFirst = namesFirst && putsTogether;
     _forgetTheWay();
     _offerEvery();
-    openedForRepository = _carried(repository);
+    openedForRepository = withoutAGate ? null : _carried(repository);
     checkout = null;
     this.repository = openedForRepository;
     agent = null;
@@ -1106,7 +1147,13 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   }
 
   /// Whether the form is on screen, with nothing chosen yet too.
-  bool beingChosen = false;
+  bool get beingChosen => _beingChosen;
+  bool _beingChosen = false;
+  set beingChosen(bool chosen) {
+    _beingChosen = chosen;
+    // Shown before a machine was chosen, it says nothing of what one opened earlier offers.
+    if (chosen && _machine == null) _offered = null;
+  }
 
   /// Whether a machine was left, so what the person gave is theirs and goes to the next one.
   bool _leftAMachine = false;
@@ -1134,13 +1181,14 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   Future<void> openOrGoOn(FleetBackend backend, Project project) async {
     final inDefault = project.name == defaultProject;
     if (!_leftAMachine) return open(backend, project, namesFirst: inDefault);
+    _takeWhatItOffers(backend);
     final minutes = minutesText;
     moveTo(project);
     final reading = _reading(backend);
     minutesText = minutes;
     notifyListeners();
     await reading;
-    if (!inDefault && this.project == project && offeredRepositories.length == 1 && repository == null) {
+    if (!namesFirst && this.project == project && offeredRepositories.length == 1 && repository == null) {
       _takeRepository(offeredRepositories.single);
     }
   }
@@ -1149,7 +1197,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   void moveTo(Project project) {
     givenByThePerson = true;
     this.project = project;
-    namesFirst = project.name == defaultProject;
+    namesFirst = project.name == defaultProject && putsTogether;
     openedForRepository = null;
     repository = null;
     checkout = null;
@@ -1209,7 +1257,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   void _takeRepository(String name) {
     // What the machine said late of one repository never joins several chosen since.
-    if (_notCarried.contains(name) || inANewCheckout) return;
+    if (_notCarried.contains(name) || inANewCheckout || withoutAGate) return;
     repository = name;
     _suggestAName();
     readiness = null;
@@ -1311,6 +1359,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     final repository = this.repository;
     final credentials = this.credentials;
     final from = checkoutBranch;
+    final noGate = withoutAGate;
     // Only when there is one: absent, the machine takes the provider's default or the agent's own.
     final model = this.model.isEmpty ? null : this.model;
     return () => backend.startTask(
@@ -1326,6 +1375,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       model: model,
       sources: sources,
       newCheckout: newCheckout,
+      noGate: noGate,
     );
   }
 
@@ -1410,7 +1460,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
         'The machine chooses $who: it was found signed in'
             '${answer.provider.isEmpty ? '' : ' to ${answer.provider}'}'
             '${answer.agentFoundIn.isEmpty ? '' : ', in ${answer.agentFoundIn}'}.',
-      'PROJECT' => 'The machine chooses $who: the repository names it.',
+      'PROJECT' => 'The machine chooses $who: the ${withoutAGate ? 'project' : 'repository'} names it.',
       'ONLY_ONE' => 'The machine chooses $who: it is the only one installed.',
       final other => 'The machine chooses $who ($other).',
     };
@@ -1432,7 +1482,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// beside it.
   Future<_Asked> _askWhetherItCanStart(FleetBackend backend) async {
     final where = project;
-    if (where == null || (!where.canBeActedOn && way != StartWay.myForges)) return _Asked.failed;
+    if (where == null || (!where.canStartWork && way != StartWay.myForges)) return _Asked.failed;
     // Nothing is asked about a checkout still to be named: no answer could be about it.
     if (inANewCheckout && _sourcesProblem != null) return _Asked.failed;
     final asking = ++_asked;
@@ -1447,6 +1497,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
         credentials: credentials,
         sources: inANewCheckout ? sources : null,
         newCheckout: newCheckout,
+        noGate: withoutAGate,
       );
       // Typing moves faster than a machine answers.
       if (asking != _asked) return _Asked.superseded;
@@ -1544,8 +1595,10 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   Future<void> _readingWhatCanBeGiven(FleetBackend backend, int opening) async {
     var vault = const <Credential>[];
     try {
-      final read = await backend.credentials();
-      vault = read.readable ? read.credentials : const <Credential>[];
+      if (givesCredentials) {
+        final read = await backend.credentials();
+        vault = read.readable ? read.credentials : const <Credential>[];
+      }
     } on FeatureNotSupported {
       // Nothing more can be given here.
     } on DaemonRefusal {
@@ -1554,7 +1607,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     if (opening != _opening) return;
     vaultEntries = vault;
     try {
-      final declared = (await backend.providers()).providers;
+      final declared = _offers(PoreloFunction.agents) ? (await backend.providers()).providers : const <Provider>[];
       if (opening != _opening) return;
       providers = declared;
     } on FeatureNotSupported {
@@ -1564,7 +1617,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     }
     if (opening != _opening) return;
     try {
-      final declared = await backend.destinations();
+      final declared = givesCredentials ? await backend.destinations() : null;
       if (opening == _opening) destinations = declared;
     } on FeatureNotSupported {
       if (opening == _opening) destinations = null;

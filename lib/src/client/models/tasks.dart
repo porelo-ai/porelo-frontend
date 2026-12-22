@@ -490,6 +490,16 @@ class Task {
   /// **Null is not own work**: the machine did not say.
   final String? workspace;
 
+  /// Whether it was started without a gate and without a repository, in an empty folder; false where the machine did
+  /// not say, as that is not known.
+  bool get madeWithoutAGate => workspace == contract.TaskWorkspace.none;
+
+  /// Whether it only reads its one repository, which has no gate; false where the machine did not say.
+  bool get readsOneRepository => workspace == contract.TaskWorkspace.readOnly;
+
+  /// Whether it only reads every repository of its project, which has no gate; false where the machine did not say.
+  bool get readsEveryRepository => workspace == contract.TaskWorkspace.allRepositories;
+
   /// The rights it was started with, in the machine's words, one this build does not know kept as it came. **Null is
   /// neither none nor the default set**: the machine did not say, while an empty list is a task holding no right.
   final List<String>? rights;

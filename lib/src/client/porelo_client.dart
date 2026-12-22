@@ -73,34 +73,55 @@ class PoreloClient {
   /// Connects and asks who answers.
   ///
   /// Throws [Disconnected] when there is nothing there, and [StateError] when what answers does not serve TaskControl,
-  /// which every Porelo serves: that is worth saying plainly rather than failing on the first call.
+  /// which every Porelo serves, or does not say what it offers: that is worth saying plainly rather than failing on the
+  /// first call.
   static Future<PoreloClient> connect(
     Backend backend, {
     Duration answerWithin = const Duration(seconds: 30),
     String? machine,
   }) async {
     final session = PoreloSession(backend, answerWithin, machine);
-    final ServiceInfo info;
+    final contract.InfoAnswer said;
     try {
-      info = ServiceInfo.from(
-        await session.call(
-          (transport) => contract.TaskControlClient(transport).info(const contract.InfoRequest()),
-          // Shorter than the default: "is there a daemon on the other end of this socket" has to
-          // answer quickly, or the window sits on an empty frame saying it is connecting.
-          within: const Duration(seconds: 5),
-        ),
+      said = await session.call(
+        (transport) => contract.TaskControlClient(transport).info(const contract.InfoRequest()),
+        // Shorter than the default: "is there a daemon on the other end of this socket" has to
+        // answer quickly, or the window sits on an empty frame saying it is connecting.
+        within: const Duration(seconds: 5),
       );
     } on FeatureNotSupported {
       throw StateError('${backend.label} serves no ${contract.TaskControlContract.name}, which this build needs');
     }
-    if (!info.contracts.contains(contract.TaskControlContract.name)) {
+    final served = [for (final each in said.contracts) each.contract];
+    if (!served.contains(contract.TaskControlContract.name)) {
       throw StateError(
-        '${backend.label} serves ${info.contracts}, none of which this build understands '
+        '${backend.label} serves $served, none of which this build understands '
         '(it knows [${contract.TaskControlContract.name}])',
       );
     }
-    return PoreloClient._(session, info);
+    try {
+      // At the session's own deadline: the machine probes its protections for up to 10 seconds before it answers.
+      return PoreloClient._(session, ServiceInfo.from(said, await _describe(session)));
+    } on FeatureNotSupported {
+      throw StateError('${backend.label} does not say what it offers, which this build needs');
+    } on DaemonRefusal catch (refusal) {
+      // It may say it at the next try, as after a call it did not answer in time.
+      throw Disconnected('${backend.label} did not say what it offers: $refusal');
+    }
   }
+
+  static Future<ContractCapabilities> _describe(PoreloSession session) async =>
+      session.offered = ContractCapabilities.from(
+        await session.call(
+          (transport) => contract.TaskControlClient(transport).describe(const contract.DescribeRequest()),
+        ),
+      );
+
+  /// What the machine last said it offers and protects.
+  ContractCapabilities? get offered => _session.offered;
+
+  /// What the machine offers and protects now, asked anew.
+  Future<ContractCapabilities> capabilities() => _describe(_session);
 
   /// See [VaultApi.signInStartWithin].
   static Duration get signInStartWithin => VaultApi.signInStartWithin;
@@ -389,9 +410,11 @@ class PoreloClient {
     String? repository,
     Map<String, String>? credentials,
     bool? allRepositories,
+    bool? noGate,
     List<ChosenSource>? sources,
     NewCheckout? checkout,
   }) => _tasks.canStart(
+    noGate: noGate,
     sources: sources,
     checkout: checkout,
     project: project,

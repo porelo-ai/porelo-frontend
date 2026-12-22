@@ -68,7 +68,7 @@ class DefaultProject {
     final at = _at;
     try {
       final backend = machines.watching(machine)?.backend;
-      if (backend == null) return;
+      if (backend == null || !offeredBy(backend, PoreloFunction.projects)) return;
       final found = await backend.defaultRepositories();
       if (open() && identical(at, _at)) {
         _inDefault[machine.name] = found;

@@ -41,13 +41,12 @@ typedef _Open = ({
 });
 
 Future<_Open> _open({List<DefaultRepository> holds = const <DefaultRepository>[], String? origin}) async {
-  final machine = _Slow()..inDefault = holds;
+  final its = Project.from(answers.said(contract.Project.fromJson, const <String, dynamic>{'name': defaultProject}));
+  final machine = _Slow()
+    ..inDefault = holds
+    ..theProjectsItHas = <Project>[its];
   final starting = StartWork();
-  await starting.open(
-    machine,
-    Project.from(answers.said(contract.Project.fromJson, const <String, dynamic>{'name': defaultProject})),
-    namesFirst: true,
-  );
+  await starting.open(machine, its, namesFirst: true);
   final said = <String>[];
   final asked = <FirstStart>[];
   final sources = DefaultSources(

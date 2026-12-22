@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'carrying.dart';
+import '../../support/capabilities.dart';
 import '../../support/fake_sources.dart';
 import '../../support/session_recording.dart';
 import 'legacy_forge_key.dart';
@@ -126,7 +127,7 @@ typedef AskedDeclaration = ({
   String? fromFile,
 });
 
-class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
+class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds, SaysWhatItOffers {
   /// Constructor taking what the machine has on it.
   FakeBackend(this._tasks);
 
@@ -162,12 +163,38 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
   final _changes = StreamController<List<Task>>.broadcast();
 
   /// What `Info` answers.
-  ServiceInfo whatItIs = const ServiceInfo(
+  ServiceInfo whatItIs = ServiceInfo(
     product: 'Porelo',
     version: '0.1.0-mock',
     vendor: 'fuin.org',
-    contracts: <String>['TaskControl'],
+    contracts: const <String>['TaskControl'],
+    capabilities: offersEverything,
   );
+
+  @override
+  ContractCapabilities? get offered => whatItIs.capabilities;
+
+  /// Has it offer only [functions] beside the core.
+  void offersOnly(Set<String> functions) => whatItIs = ServiceInfo(
+    product: whatItIs.product,
+    version: whatItIs.version,
+    vendor: whatItIs.vendor,
+    contracts: whatItIs.contracts,
+    capabilities: ContractCapabilities(functions: functions, protections: whatItIs.capabilities.protections),
+  );
+
+  /// Every call of a function it does not offer that reached it, as a Porelo answers it for the window: that it has none.
+  final List<String> askedBeyond = <String>[];
+
+  bool _lacks(String function, String call) {
+    if (whatItIs.capabilities.offers(function)) return false;
+    askedBeyond.add(call);
+    return true;
+  }
+
+  void _mustOffer(String function, String call) {
+    if (_lacks(function, call)) throw FeatureNotSupported(call);
+  }
 
   /// Set to refuse [open], the way a machine with no daemon on it does.
   Disconnected? absent;
@@ -194,6 +221,20 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   /// The time limit each start was given, absent for a session.
   final List<int?> startedMinutes = <int?>[];
+
+  /// Whether each start asked for a task without a gate, a start of a listed task among them.
+  final List<bool> startedNoGate = <bool>[];
+
+  /// The kind of reading alone each start named.
+  final List<({bool readOnly, bool allRepositories})> startedReading = <({bool readOnly, bool allRepositories})>[];
+
+  /// Whether each `CanStart` asked about a task without a gate.
+  final List<bool> askedNoGate = <bool>[];
+
+  /// As a machine does: a start without a gate names no repository.
+  void _onlyOneOf(bool noGate, String? repository) {
+    if (noGate && repository != null) throw StateError('a repository beside noGate');
+  }
 
   /// The branch each start named as a checkout's, null where it named none.
   final List<String?> startedFrom = <String?>[];
@@ -270,6 +311,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Future<OfferedModels> modelsOn(String provider, {String? agent}) async {
+    _mustOffer(PoreloFunction.agents, 'Models');
     if (offeredModelsHeld case final held?) await held.future;
     if (offeredModelsFail case final failure?) throw failure;
     return switch (theModelsItOffers[provider]) {
@@ -542,6 +584,9 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     String? from,
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
+    bool noGate = false,
+    bool readOnly = false,
+    bool allRepositories = false,
   }) {
     if (project != null && !(sources != null && project == defaultProject)) mustBeAProject(project);
     startedSources.add(sources == null ? null : (sources: sources, checkout: newCheckout!));
@@ -549,6 +594,10 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     startedNow.add(now);
     startedMinutes.add(minutes);
     startedFrom.add(from);
+    _onlyOneOf(noGate || allRepositories, repository);
+    if (noGate && (readOnly || allRepositories)) throw StateError('noGate beside a task that only reads');
+    startedNoGate.add(noGate);
+    startedReading.add((readOnly: readOnly, allRepositories: allRepositories));
     startedModels.add(model);
     starts.add((task: task, project: project, agent: agent, mode: mode, prompt: prompt, repository: repository));
     startedWith.add(credentials ?? const <String, String>{});
@@ -627,6 +676,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Future<List<AgentSignIn>> agentSignIns() async {
+    _mustOffer(PoreloFunction.agents, 'AgentSignIns');
     if (!signsIn) throw const FeatureNotSupported('AgentSignIns');
     signInsAsked++;
     if (signInsFail case final failure?) throw failure;
@@ -685,6 +735,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Future<List<ProviderModel>> providerModels(String project, {String? repository}) async {
+    _mustOffer(PoreloFunction.projects, 'ProviderModels');
     final models = modelsOf;
     if (models == null) throw const FeatureNotSupported('ProviderModels');
     modelsAsked.add((project: project, repository: repository));
@@ -750,9 +801,20 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
   /// Acts like [removeTask]: a task started again goes on listed as running, or a screen that
   /// ignored the answer would pass.
   @override
-  Future<StartProgress> startAgain({required String project, required String task, String? repository}) async {
+  Future<StartProgress> startAgain({
+    required String project,
+    required String task,
+    String? repository,
+    bool noGate = false,
+    bool readOnly = false,
+    bool allRepositories = false,
+  }) async {
     mustBeAProject(project);
     startedAgain.add((project: project, task: task, repository: repository));
+    _onlyOneOf(noGate || allRepositories, repository);
+    if (noGate && (readOnly || allRepositories)) throw StateError('noGate beside a task that only reads');
+    startedNoGate.add(noGate);
+    startedReading.add((readOnly: readOnly, allRepositories: allRepositories));
     // A start that worked answers RESUME, or, as Porelo 199.1 does for a task a restart took down,
     // no action at all with exit 0.
     if (nextStart.action == StartAction.resume || (nextStart.action == null && (nextStart.exitCode ?? 0) == 0)) {
@@ -808,6 +870,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Future<TaskReports> taskReports(String task, {int? after}) async {
+    _mustOffer(PoreloFunction.taskReports, 'Reports');
     reportsAsked.add((task, after));
     if (reportsHeld case final held?) await held.future;
     if (reportsRefusal case final refusal?) throw refusal;
@@ -825,6 +888,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Stream<ShownChange> shown(String task) {
+    if (_lacks(PoreloFunction.taskReports, 'Shown')) return Stream.error(const FeatureNotSupported('Shown'));
     late final StreamController<ShownChange> watch;
     watch = StreamController<ShownChange>(
       onListen: () {
@@ -1131,6 +1195,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Future<List<HandInEvent>> handIns(String task) async {
+    _mustOffer(PoreloFunction.taskFiles, 'HandIns');
     return List<HandInEvent>.of(_handInRecord[task] ?? const <HandInEvent>[]);
   }
 
@@ -1236,6 +1301,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Future<VaultState> credentials() async {
+    _mustOffer(PoreloFunction.vault, 'Credentials');
     _mustHaveAnswered();
     storeAsked.add('credentials');
     if (credentialsTake > Duration.zero) await Future<void>.delayed(credentialsTake);
@@ -1288,6 +1354,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Future<List<AdapterInfo>> adapters() async {
+    _mustOffer(PoreloFunction.gate, 'Adapters');
     if (adaptersAreMissing) throw const FeatureNotSupported('Adapters');
     return theAdapters;
   }
@@ -1676,6 +1743,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Future<List<Keyslot>> keyslots() async {
+    _mustOffer(PoreloFunction.vault, 'Keyslots');
     _b60('Keyslots');
     return <Keyslot>[for (final held in keyslotsHeld) held.slot];
   }
@@ -1799,9 +1867,12 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     Map<String, String>? credentials,
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
+    bool noGate = false,
   }) async {
     if ((sources == null) != (newCheckout == null)) throw StateError('sources and their checkout go together');
     if (sources != null && repository != null) throw StateError('one repository beside several');
+    _onlyOneOf(noGate, repository);
+    askedNoGate.add(noGate);
     askedAboutSources.add(sources == null ? null : (sources: sources, checkout: newCheckout!));
     await heldReadiness?.future;
     if (readinessFails case final failure?) throw failure;
@@ -1812,6 +1883,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
       repository: repository,
       credentials: credentials,
       inANewCheckout: sources != null,
+      noGate: noGate,
     );
     if (!answer.ready) return answer;
     if (sources == null) return _withTheSubtreesOf(repository, answer);
@@ -1906,6 +1978,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     String? repository,
     Map<String, String>? credentials,
     bool inANewCheckout = false,
+    bool noGate = false,
   }) async {
     canStartAsked++;
     await whileAskedToStart?.call();
@@ -1928,7 +2001,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     }
     // As a Porelo with repositories per project answers: a project that names repositories needs one chosen.
     final named = theProjectsItHas.where((each) => each.name == project).firstOrNull?.repositories;
-    if (!inANewCheckout && repository == null && named != null && named.isNotEmpty) {
+    if (!inANewCheckout && !noGate && repository == null && named != null && named.isNotEmpty) {
       return Readiness(
         ready: false,
         outcome: StartOutcome.noRepositoryChosen,
@@ -2015,6 +2088,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Future<List<Backup>> backups(String project, {String? repository}) async {
+    _mustOffer(PoreloFunction.projects, 'Backups');
     await _answering();
     backupsAskedIn.add(repository);
     return theBackupsItHas;
@@ -2043,6 +2117,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Future<HeldWork> workHeld(String task) async {
+    _mustOffer(PoreloFunction.taskCare, 'WorkHeld');
     held.add(task);
     // A wrong name is a refusal, never an unreadable answer: collapsing them would make a
     // client's mistake arrive as a legitimate reading.
@@ -2233,6 +2308,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Future<Health> doctor() async {
+    _mustOffer(PoreloFunction.machine, 'Doctor');
     healthAsked++;
     if (doctorIsUnsupported) {
       throw const FeatureNotSupported('Doctor');
@@ -2260,6 +2336,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Future<Installation> installation() async {
+    _mustOffer(PoreloFunction.machine, 'Installation');
     installationAsked++;
     if (installationRefused case final refusal?) throw refusal;
     return theInstallationItReports;
@@ -2296,6 +2373,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Future<Providers> providers() async {
+    _mustOffer(PoreloFunction.agents, 'Providers');
     if (providersRefused) throw const DaemonRefusal('Failed');
     return theProvidersItHas;
   }
@@ -2338,13 +2416,17 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
   String nodeId = 'node-a';
 
   @override
-  Future<String> node() async => nodeId;
+  Future<String> node() async {
+    _mustOffer(PoreloFunction.machine, 'Node');
+    return nodeId;
+  }
 
   /// The limits line this machine gives; null for one that does not answer the call. All four at 1.0 by default.
   String? givenLimits = '';
 
   @override
   Future<String> limitsLine() async {
+    _mustOffer(PoreloFunction.machine, 'Limits');
     final line = givenLimits;
     if (line == null) throw const FeatureNotSupported('Limits');
     return line;
@@ -2360,8 +2442,10 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
   );
 
   @override
-  Future<AccountSettings> accountSettings() async =>
-      givenSettings ?? (throw const FeatureNotSupported('AccountSettings'));
+  Future<AccountSettings> accountSettings() async {
+    _mustOffer(PoreloFunction.machine, 'AccountSettings');
+    return givenSettings ?? (throw const FeatureNotSupported('AccountSettings'));
+  }
 
   /// What the next deletion answers. Set by the scenario.
   DeleteOutcome deletionAnswers = DeleteOutcome.deleted;
@@ -2517,7 +2601,10 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
   }
 
   @override
-  Stream<Prompt> prompts() => asking.stream;
+  Stream<Prompt> prompts() {
+    if (_lacks(PoreloFunction.egress, 'Prompts')) return Stream.error(const FeatureNotSupported('Prompts'));
+    return asking.stream;
+  }
 
   /// What waits for a person on this machine, as `Held` lists it. Set by the scenario.
   final List<HeldMessage> heldForAPerson = <HeldMessage>[];
@@ -2539,6 +2626,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Future<List<HeldMessage>> messagesHeld({String? task}) async {
+    _mustOffer(PoreloFunction.messaging, 'Held');
     if (withoutHeld) throw const FeatureNotSupported('Held');
     return <HeldMessage>[
       for (final each in heldForAPerson)
@@ -2599,7 +2687,10 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
   }
 
   @override
-  Stream<TalkEvent> talk() => talking.stream;
+  Stream<TalkEvent> talk() {
+    if (_lacks(PoreloFunction.messaging, 'Talk')) return Stream.error(const FeatureNotSupported('Talk'));
+    return talking.stream;
+  }
 
   /// The rooms of its conversations, by `project/conversation`; one not here has none. Set by the scenario.
   final Map<String, RoomMembers> roomsOf = <String, RoomMembers>{};
@@ -2735,6 +2826,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Future<List<DefaultRepository>> defaultRepositories() async {
+    _mustOffer(PoreloFunction.projects, 'DefaultRepositories');
     await _answering();
     if (defaultReadFails case final fault?) throw fault;
     return List<DefaultRepository>.of(inDefault);
@@ -2962,6 +3054,9 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Stream<PullRequestsSeen> watchPullRequests(String project) {
+    if (_lacks(PoreloFunction.gate, 'WatchPullRequests')) {
+      return Stream.error(const FeatureNotSupported('WatchPullRequests'));
+    }
     if (withoutPullRequests) return Stream<PullRequestsSeen>.error(const FeatureNotSupported('WatchPullRequests'));
     final watch = FakePullRequestWatch(project);
     pullRequestWatches.add(watch);
@@ -3049,6 +3144,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Stream<AuthorizationNeeded> authorizations() async* {
+    _mustOffer(PoreloFunction.vault, 'Authorizations');
     for (final each in openAuthorizations) {
       yield each;
     }
@@ -3080,6 +3176,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Future<List<Destination>> destinations() async {
+    _mustOffer(PoreloFunction.vault, 'Destinations');
     await _answering();
     return List<Destination>.of(destinationsHere);
   }
@@ -3327,6 +3424,7 @@ diff --git a/lib/money.dart b/lib/money.dart
     String projectFile, {
     String? repository,
   }) async {
+    _mustOffer(PoreloFunction.egress, 'Egress');
     await _answering();
     mustBeAProject(projectFile);
     egressAskedIn.add(repository);
@@ -3443,6 +3541,7 @@ diff --git a/lib/money.dart b/lib/money.dart
 
   @override
   Future<GateState> gateOf(String projectFile, {String? repository}) async {
+    _mustOffer(PoreloFunction.gate, 'Pending');
     await _answering();
     mustBeAProject(projectFile);
     gateAskedIn.add(repository);
@@ -3860,6 +3959,7 @@ diff --git a/lib/money.dart b/lib/money.dart
 
   @override
   Future<Usage> usage(String task) async {
+    _mustOffer(PoreloFunction.taskHistory, 'Usage');
     usageAsked[task] = (usageAsked[task] ?? 0) + 1;
     final used = usages[task];
     if (used == null) throw const FeatureNotSupported('Usage');
@@ -3964,6 +4064,7 @@ diff --git a/lib/money.dart b/lib/money.dart
     required int lines,
     bool formatted = false,
   }) async {
+    _mustOffer(PoreloFunction.taskHistory, 'LogBefore');
     logBeforeNames.add(of);
     logBeforeAsked.add((before: before, lines: lines));
     final hook = whileLogBefore;
@@ -5069,6 +5170,15 @@ class World {
   static Future<void> openMoreOptions(WidgetTester tester) => toStartStep(tester, StartPage.more);
 
   /// The title of the step the open start dialog shows.
+  static const startSteps = <String>[
+    'Machine & project',
+    'Repositories',
+    'The task',
+    'More options',
+    'Check and start',
+  ];
+
+  /// The step the start dialog stands on, as its mark names it.
   static String startStepShown(WidgetTester tester) {
     final marks = find.byWidgetPredicate(
       (each) => switch (each.key) {
@@ -5109,12 +5219,11 @@ class World {
   /// Goes to [step] of the open start dialog, by *Next* and *Back* as a person does; nothing where no start dialog is
   /// open. A step that holds what comes after it fails the test, unless it [mayBeHeld].
   static Future<void> toStartStep(WidgetTester tester, StartPage step, {bool mayBeHeld = false}) async {
+    // By its name: a machine that offers less has fewer steps.
     int? shown() {
-      for (var at = 0; at < StartPage.values.length; at++) {
-        final mark = find.byKey(ValueKey<String>('wizard-at ${at + 1}'));
-        if (find.descendant(of: find.byType(StartWorkDialog), matching: mark).evaluate().isNotEmpty) return at;
-      }
-      return null;
+      if (find.byType(StartWorkDialog).evaluate().isEmpty) return null;
+      final at = startSteps.indexOf(startStepShown(tester));
+      return at < 0 ? null : at;
     }
 
     for (var at = shown(); at != null && at != step.index;) {

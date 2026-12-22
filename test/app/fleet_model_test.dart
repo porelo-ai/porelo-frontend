@@ -15,6 +15,7 @@ import 'package:porelo_frontend/src/app/start_refusals.dart';
 import 'package:porelo_frontend/src/app/window_log.dart';
 import 'package:porelo_frontend/src/wire/limit_factors.dart';
 
+import '../support/capabilities.dart';
 import '../support/said.dart';
 
 /// A backend that is reachable and useless: the socket opens and nothing is ever answered.
@@ -57,6 +58,9 @@ class _Wedged implements FleetBackend {
     String? from,
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
+    bool noGate = false,
+    bool readOnly = false,
+    bool allRepositories = false,
   }) => const Stream<StartEvent>.empty();
 
   @override
@@ -107,8 +111,14 @@ class _Wedged implements FleetBackend {
   }) async => throw const Disconnected('nothing there');
 
   @override
-  Future<StartProgress> startAgain({required String project, required String task, String? repository}) async =>
-      throw const Disconnected('nothing there');
+  Future<StartProgress> startAgain({
+    required String project,
+    required String task,
+    String? repository,
+    bool noGate = false,
+    bool readOnly = false,
+    bool allRepositories = false,
+  }) async => throw const Disconnected('nothing there');
 
   @override
   Future<Enrolled> enrollDevice({required String name, required String share, required KeyslotStorage storage}) async =>
@@ -502,6 +512,7 @@ class _Wedged implements FleetBackend {
     Map<String, String>? credentials,
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
+    bool noGate = false,
   }) async =>
       const Readiness(ready: true, outcome: StartOutcome.ready, agent: '', provider: '', credential: '', detail: '');
 
@@ -560,8 +571,13 @@ class _Machine implements FleetBackend {
   String get label => 'the mock';
 
   @override
-  Future<ServiceInfo> open() async =>
-      const ServiceInfo(product: 'Porelo', version: '0', vendor: 'fuin.org', contracts: <String>[]);
+  Future<ServiceInfo> open() async => ServiceInfo(
+    product: 'Porelo',
+    version: '0',
+    vendor: 'fuin.org',
+    contracts: const <String>[],
+    capabilities: offersEverything,
+  );
 
   @override
   Future<List<Task>> tasks() async => <Task>[
@@ -602,6 +618,9 @@ class _Machine implements FleetBackend {
     String? from,
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
+    bool noGate = false,
+    bool readOnly = false,
+    bool allRepositories = false,
   }) => const Stream<StartEvent>.empty();
 
   @override
@@ -651,8 +670,14 @@ class _Machine implements FleetBackend {
   }) async => throw const Disconnected('nothing there');
 
   @override
-  Future<StartProgress> startAgain({required String project, required String task, String? repository}) async =>
-      throw UnimplementedError();
+  Future<StartProgress> startAgain({
+    required String project,
+    required String task,
+    String? repository,
+    bool noGate = false,
+    bool readOnly = false,
+    bool allRepositories = false,
+  }) async => throw UnimplementedError();
 
   @override
   Future<Enrolled> enrollDevice({required String name, required String share, required KeyslotStorage storage}) async =>
@@ -1056,6 +1081,7 @@ class _Machine implements FleetBackend {
     Map<String, String>? credentials,
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
+    bool noGate = false,
   }) async =>
       const Readiness(ready: true, outcome: StartOutcome.ready, agent: '', provider: '', credential: '', detail: '');
 
@@ -1668,7 +1694,14 @@ class _SignInNeeded extends _Machine {
   ];
 
   @override
-  Future<StartProgress> startAgain({required String project, required String task, String? repository}) async =>
+  Future<StartProgress> startAgain({
+    required String project,
+    required String task,
+    String? repository,
+    bool noGate = false,
+    bool readOnly = false,
+    bool allRepositories = false,
+  }) async =>
       throw fails ?? startRefusalSaid(const DaemonRefusal('SignInNeeded', <String, dynamic>{'agent': 'claude'}));
 }
 

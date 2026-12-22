@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:porelo_host/porelo_host.dart' show forgeAddress;
 
-import '../client/models.dart' show AdapterInfo, AdapterInstance;
+import '../client/models.dart' show AdapterInfo, AdapterInstance, PoreloFunction;
 import '../client/porelo_client.dart' show FeatureNotSupported;
 import '../wire/limit_factors.dart';
 import '../wire/daemon_exception.dart';
 import 'forge_connection.dart';
-import 'fleet_backend.dart' show FleetBackend;
+import 'fleet_backend.dart' show FleetBackend, offeredBy;
 import 'lost_contact.dart';
 import 'quiet_after_dispose.dart';
 import 'window_log.dart';
@@ -214,7 +214,8 @@ class ForgeRecords extends ChangeNotifier with QuietAfterDispose {
 
   Future<void> _readFrom(String machine, FleetBackend backend) async {
     try {
-      final adapters = await backend.adapters();
+      // A machine without a gate serves no forge.
+      final adapters = offeredBy(backend, PoreloFunction.gate) ? await backend.adapters() : const <AdapterInfo>[];
       if (_gone) return;
       _read[machine] = backend;
       _notDone.remove(machine);

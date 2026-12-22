@@ -6,7 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_host/porelo_host.dart';
 
 import '../client/host_identity.dart';
-import 'fleet_backend.dart' show KeepsHostIdentities;
+import '../client/models.dart' show PoreloFunction;
+import 'fleet_backend.dart' show KeepsHostIdentities, offeredBy;
 import 'host_identity_export.dart';
 import 'host_session.dart';
 import 'host_access.dart';
@@ -198,7 +199,9 @@ class HostRuns extends ChangeNotifier {
     final generation = ++_identitiesRead;
     bool stale() => generation != _identitiesRead;
     try {
-      final hosts = await (await source()).hostIdentities();
+      final from = await source();
+      // A Porelo without a vault keeps none, which is no fault.
+      final hosts = offeredBy(from, PoreloFunction.vault) ? await from.hostIdentities() : const <String>[];
       if (stale()) return;
       _identitiesHere = [...hosts]..sort();
       _identitiesHereProblem = null;

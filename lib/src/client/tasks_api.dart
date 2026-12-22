@@ -251,50 +251,75 @@ class TasksApi {
     _onlyWholeSources(sources, checkout, repository ?? from);
     // Only what the caller named is sent, so the backend's own defaults stay the only defaults.
     // Restating them here would be a second place for them to drift.
-    final request = contract.StartRequest(
-      task: task,
-      project: project,
-      agent: agent,
-      provider: provider,
-      credentialType: credentialType,
-      tokenHours: tokenHours,
-      upstream: upstream,
-      noGate: noGate,
-      dryRun: dryRun,
-      clearance: clearance,
-      rm: rm,
-      // Answers once the task exists, without waiting for its image to be built.
-      now: now,
-      mode: mode?.name,
-      prompt: prompt,
-      model: model,
-      maxTurns: maxTurns,
-      minutes: minutes,
-      // A vault entry's name to the destination or provider it is for, beyond the project's own.
-      credentials: credentials == null || credentials.isEmpty ? null : credentials,
-      repository: repository,
-      // The branch a checkout here is on, which the machine cannot see.
-      from: from,
-      steps: true,
-      certify: certify ? true : null,
-      allRepositories: allRepositories,
-      result: result,
-      readOnly: readOnly,
-      given: given,
-      // As its order names them: the window builds no place of its own.
-      place: place,
-      // An empty list is sent as one: left out, the machine would give the task its default set.
-      rights: rights,
-      readLanded: readLanded,
-      projectServices: projectServices,
-      sources: sources?.map((each) => each.toWire()).toList(),
-      checkout: checkout?.toWire(),
-      // Only a help to find the task again.
-      callerKey: callerKey,
+    final request = _asOffered(
+      contract.StartRequest.functions,
+      contract.StartRequest(
+        task: task,
+        project: project,
+        agent: agent,
+        provider: provider,
+        credentialType: credentialType,
+        tokenHours: tokenHours,
+        upstream: upstream,
+        noGate: noGate,
+        dryRun: dryRun,
+        clearance: clearance,
+        rm: rm,
+        // Answers once the task exists, without waiting for its image to be built.
+        now: now,
+        mode: mode?.name,
+        prompt: prompt,
+        model: model,
+        maxTurns: maxTurns,
+        minutes: minutes,
+        // A vault entry's name to the destination or provider it is for, beyond the project's own.
+        credentials: credentials == null || credentials.isEmpty ? null : credentials,
+        repository: repository,
+        // The branch a checkout here is on, which the machine cannot see.
+        from: from,
+        steps: true,
+        certify: certify ? true : null,
+        allRepositories: allRepositories,
+        result: result,
+        readOnly: readOnly,
+        given: given,
+        // As its order names them: the window builds no place of its own.
+        place: place,
+        // An empty list is sent as one: left out, the machine would give the task its default set.
+        rights: rights,
+        readLanded: readLanded,
+        projectServices: projectServices,
+        sources: sources?.map((each) => each.toWire()).toList(),
+        checkout: checkout?.toWire(),
+        // Only a help to find the task again.
+        callerKey: callerKey,
+      ).toJson(),
+      contract.StartRequest.fromJson,
     );
     yield* _session
         .stream((transport) => contract.TaskControlClient(transport).startStream(request))
         .map(StartProgress.from);
+  }
+
+  /// The inputs this window adds by itself, which nobody chose.
+  static const _addedHere = {'certify', 'from'};
+
+  /// [request] without what belongs, by [functions], to a function the machine does not offer and either asks for
+  /// nothing or was added by this window alone. What a person or an order chose stays, and the machine refuses it.
+  R _asOffered<R>(Map<String, String> functions, Map<String, Object?> request, R Function(Object? document) read) {
+    final offered = _session.offered;
+    bool leftOut(String input, Object? value) {
+      final function = functions[input];
+      if (offered == null || function == null || offered.offers(function)) return false;
+      final asksForNothing =
+          value == null || value == false || (value is List && value.isEmpty) || (value is Map && value.isEmpty);
+      return asksForNothing || _addedHere.contains(input);
+    }
+
+    return read({
+      for (final MapEntry(:key, :value) in request.entries)
+        if (!leftOut(key, value)) key: value,
+    });
   }
 
   /// Throws where a start of several repositories names none of them, no new checkout, or one [alone] beside them: that
@@ -481,26 +506,31 @@ class TasksApi {
     String? repository,
     Map<String, String>? credentials,
     bool? allRepositories,
+    bool? noGate,
     List<ChosenSource>? sources,
     NewCheckout? checkout,
   }) async {
     _onlyWholeSources(sources, checkout, repository);
+    final request = _asOffered(
+      contract.CanStartRequest.functions,
+      contract.CanStartRequest(
+        allRepositories: allRepositories,
+        noGate: noGate,
+        project: project,
+        agent: agent,
+        task: task,
+        provider: provider,
+        credentialType: credentialType,
+        repository: repository,
+        credentials: credentials == null || credentials.isEmpty ? null : credentials,
+        sources: sources?.map((each) => each.toWire()).toList(),
+        checkout: checkout?.toWire(),
+      ).toJson(),
+      contract.CanStartRequest.fromJson,
+    );
     return Readiness.from(
       await _session.call(
-        (transport) => contract.TaskControlClient(transport).canStart(
-          contract.CanStartRequest(
-            allRepositories: allRepositories,
-            project: project,
-            agent: agent,
-            task: task,
-            provider: provider,
-            credentialType: credentialType,
-            repository: repository,
-            credentials: credentials == null || credentials.isEmpty ? null : credentials,
-            sources: sources?.map((each) => each.toWire()).toList(),
-            checkout: checkout?.toWire(),
-          ),
-        ),
+        (transport) => contract.TaskControlClient(transport).canStart(request),
         // Each source is asked at its forge before the machine answers.
         within: sources == null ? null : SourcesApi.asksOutside,
       ),

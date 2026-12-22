@@ -37,9 +37,15 @@ class Authentication extends ChangeNotifier {
   /// The providers this machine has.
   List<Provider> get providers => answer?.providers ?? const <Provider>[];
 
-  /// Reads what the machine has.
+  /// Reads what the machine has; one that offers no sign-ins is not asked, and nothing is said of them.
   Future<void> look(FleetBackend backend) async {
     final mine = ++_asked;
+    if (!offeredBy(backend, PoreloFunction.agents)) {
+      answer = null;
+      problem = null;
+      busy = false;
+      return notifyListeners();
+    }
     busy = true;
     problem = null;
     // A fresh read is a fresh page: an earlier import's answer is not this one's.

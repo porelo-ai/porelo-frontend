@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:porelo_contracts_daemon/task_control.dart' show ContractVersion, InfoAnswer;
+import 'package:porelo_contracts_daemon/task_control.dart'
+    show CanStartRequest, ContractVersion, DescribeAnswer, InfoAnswer, Protection, StartRequest;
 
 import 'mock_contracts.dart';
 
@@ -49,6 +50,7 @@ class MockRoom {
 class MockDaemon {
   /// Registers a project's conversations, with the state a join leaves; tests may replace or remove them.
   MockDaemon() {
+    method('Describe', (_) => DescribeAnswer(functions: [...offered], protections: [...protections]).toJson());
     method('RoomMembers', (parameters) {
       final room = _roomOf(parameters);
       final members = room.members;
@@ -119,6 +121,16 @@ class MockDaemon {
 
   /// The contracts `Info` names, each with its version; a test takes one out to be a daemon that is no Porelo.
   Map<String, String> contracts = {...contractsServed};
+
+  /// The functions it offers, by their contracts' names, all of them unless a test takes some out: a call of any other
+  /// is answered `MethodNotFound`, whatever is registered for it.
+  Set<String> offered = {...contractsServed.keys};
+
+  /// The protections `Describe` names, all of them unless a test takes some out.
+  List<String> protections = [...Protection.values];
+
+  /// How often each call was asked, by its path as `TaskControl/List`, one answered `MethodNotFound` too.
+  final Map<String, int> asked = {};
 
   /// The version `Info` reports.
   String version = '0.1.0-mock';
@@ -235,6 +247,23 @@ class MockDaemon {
     _sockets.clear();
   }
 
+  /// The input of a start that asks for a function not in [offered], or `noGate` where a start without a gate has to say
+  /// so; null where nothing is in the way. Left out, null and false ask for nothing.
+  String? _notOffered(String call, Map<String, dynamic> sent) {
+    final functions = switch (call) {
+      'Start' => StartRequest.functions,
+      'CanStart' => CanStartRequest.functions,
+      _ => null,
+    };
+    if (functions == null) return null;
+    bool given(String input) => sent[input] != null && sent[input] != false;
+    for (final MapEntry(key: input, value: function) in functions.entries) {
+      if (given(input) && !offered.contains(function)) return input;
+    }
+    final needsNoGate = !offered.contains('Gate') && !given('readOnly') && !given('allRepositories');
+    return needsNoGate && !given('noGate') ? 'noGate' : null;
+  }
+
   Future<void> _serve(HttpRequest request) async {
     final answer = _Answer(this, request);
     try {
@@ -246,8 +275,9 @@ class MockDaemon {
       }
       if (sent is! Map<String, dynamic>) return await answer.refuse('InvalidParameter', const {'parameter': ''});
       final path = request.uri.pathSegments;
+      asked.update(path.join('/'), (times) => times + 1, ifAbsent: () => 1);
       final call = path.length == 2 ? callNamed(path.last) : null;
-      if (request.method != 'POST' || call == null || call.contract != path.first) {
+      if (request.method != 'POST' || call == null || call.contract != path.first || !offered.contains(call.contract)) {
         return await answer.refuse('MethodNotFound', {'method': path.join('/')});
       }
       final name = path.last;
@@ -265,7 +295,8 @@ class MockDaemon {
             url: 'https://porelo.ai',
             contracts: [
               for (final MapEntry(key: contract, value: served) in contracts.entries)
-                ContractVersion(contract: contract, version: served),
+                if (offered.contains(contract) || !contractsServed.containsKey(contract))
+                  ContractVersion(contract: contract, version: served),
             ],
           ).toJson(),
         );
@@ -274,6 +305,9 @@ class MockDaemon {
       if (handler == null) return await answer.refuse('MethodNotFound', {'method': path.join('/')});
       if (call.streamsOnly && !answer.streaming) {
         return await answer.refuse('StreamRequired', {'method': path.join('/')});
+      }
+      if (_notOffered(name, sent) case final input?) {
+        return await answer.refuse('InvalidParameter', {'parameter': input});
       }
       await handler.run(sent, answer);
     } on SocketException {

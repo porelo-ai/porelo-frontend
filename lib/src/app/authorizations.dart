@@ -21,11 +21,16 @@ class Authorizations extends ChangeNotifier {
   /// What is open now, oldest first.
   List<AuthorizationNeeded> get open => _open.values.toList()..sort((a, b) => a.at.compareTo(b.at));
 
-  /// Starts watching. Safe to call again; it replaces what was watching before.
+  /// Starts watching. Safe to call again; it replaces what was watching before. A machine without a vault asks for no
+  /// grant and is not asked.
   void watch(FleetBackend backend) {
     _listening?.cancel();
     _open.clear();
-    supported = true;
+    supported = offeredBy(backend, PoreloFunction.vault);
+    if (!supported) {
+      _listening = null;
+      return _notify();
+    }
     _listening = backend.authorizations().listen(
       (event) {
         if (event.state == 'granted') {

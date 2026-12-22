@@ -1,6 +1,8 @@
 import 'package:porelo_contracts_daemon/machine.dart' as contract;
 import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 
+import 'contract_capabilities.dart';
+
 /// One thing outside Porelo that a task depends on.
 ///
 /// **Each of these fails far from its cause.** Without `nft` a container comes up with no ruleset;
@@ -89,14 +91,24 @@ class ServiceInfo {
   /// The names of the contracts it serves, in the order it gives them.
   final List<String> contracts;
 
-  /// Constructor taking every field.
-  const ServiceInfo({required this.product, required this.version, required this.vendor, required this.contracts});
+  /// What it offers and what it protects a task with.
+  final ContractCapabilities capabilities;
 
-  /// Reads one from a reply.
-  factory ServiceInfo.from(contract.InfoAnswer said) => ServiceInfo(
+  /// Constructor taking every field.
+  const ServiceInfo({
+    required this.product,
+    required this.version,
+    required this.vendor,
+    required this.contracts,
+    required this.capabilities,
+  });
+
+  /// Reads one from what `Info` and `Describe` answered.
+  factory ServiceInfo.from(contract.InfoAnswer said, ContractCapabilities described) => ServiceInfo(
     product: said.product,
     version: said.version,
     vendor: said.vendor,
     contracts: [for (final each in said.contracts) each.contract],
+    capabilities: described,
   );
 }

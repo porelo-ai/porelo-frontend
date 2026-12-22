@@ -100,8 +100,15 @@ the types the window shows.
 
 - **Whether a daemon can be talked to is decided by `Info`**: it names the contracts it serves, and one with
   `TaskControl` among them is a Porelo. No version is compared.
-- **A call a daemon lacks costs one feature, not the connection**: it answers `MethodNotFound`, and the window turns
-  that feature off and keeps the rest.
+- **What it offers is said by `Describe`**, asked at each connection right after `Info`: the functions, each a contract
+  by its name, and the protections it keeps for a task. `TaskControl` is the core and always offered. A call of a
+  function `Describe` does not name is never sent, and its pages, rows and actions are not shown for that machine. A
+  daemon without `Describe` is one this window cannot use, and is shown so.
+- **A protection it does not name counts as missing** and is said on the machine's page and at each of its tasks; a
+  word this window does not know is shown as it is. The machine's page asks `Describe` anew when it is opened and at
+  *Check again*, since a protection the machine could not check in time is left out of that answer too.
+- **A call a daemon lacks although it offers its function costs one feature, not the connection**: it answers
+  `MethodNotFound`, and the window turns that feature off and keeps the rest.
 - **A value not known here is shown, never thrown on**: `Outcome` and the other closed lists arrive as plain text, and
   a member the window does not know is passed over.
 - **An answer that lacks a member its contract requires, or has one of another type, is refused whole**:
@@ -230,6 +237,13 @@ The OpenAPI documents carry the detail, a comment per call and per field. The sh
 ### Running tasks
 
 - `Start` creates or brings back and streams the build; `Stop` keeps it; `Remove`.
+- `Start` and `CanStart` leave out an input whose function the machine does not offer where it asks for nothing (`null`,
+  `false`, an empty list or map) or is the window's own addition (`certify`, `from`). What a person or an order chose is
+  sent, and its refusal shown. `rights` belongs to the core and is always sent as given.
+- Where `Gate` is not offered, the start form, its `CanStart` and the dry run send `noGate: true` and no repository: the
+  task works in an empty folder. A task whose `workspace` is `none` is started again with `noGate` on every machine. One
+  that is `readOnly` or `allRepositories` has no gate and never carries `noGate`; without `Gate` it is started again with
+  that input. Any other task is not recreated there, since the machine could not make it again.
 - `Tail` follows a log. Every reply's `offset` is the byte position of its first line in the log named by its opaque
   `of`.
 - The first reply fits one encoded message and may hold fewer lines than `last`, which does not mean no earlier lines

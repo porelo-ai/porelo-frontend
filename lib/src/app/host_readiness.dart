@@ -70,8 +70,10 @@ class HostReadiness extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Asks the machine whether it can run anything.
+  /// Asks the machine whether it can run anything; one that offers no such check is not asked, and nothing is said of
+  /// it.
   Future<void> look(FleetBackend backend) async {
+    if (!offeredBy(backend, PoreloFunction.machine)) return forget();
     final asked = _asked = Object();
     busy = true;
     // What another look found says nothing of this one, which may fail.

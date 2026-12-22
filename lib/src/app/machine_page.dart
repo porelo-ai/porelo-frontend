@@ -569,8 +569,12 @@ MachineSignal _signal({
       filled: true,
     );
   }
-  final health = readiness?.health;
-  final state = _stateNow(vault);
+  // A machine that offers no check of itself, or no vault, is not asked for one: nothing about it is open then, and
+  // nothing is said of it.
+  final checksItself = fleet.offers(PoreloFunction.machine);
+  final hasAVault = fleet.offers(PoreloFunction.vault);
+  final health = checksItself ? readiness?.health : null;
+  final state = hasAVault ? _stateNow(vault) : null;
   // What was not said is said as not known, and never taken as fine.
   String? unread(String? problem, String what) => problem == null ? null : '$what could not be read. $problem';
   if (health != null && !health.ready) {
@@ -606,10 +610,10 @@ MachineSignal _signal({
       filled: true,
     );
   }
-  if (health == null || state == null) {
+  if ((checksItself && health == null) || (hasAVault && state == null)) {
     final why = [
-      ?unread(health == null ? readiness?.problem : null, 'Whether it can run work'),
-      ?unread(state == null ? vault?.problem : null, 'Its vault'),
+      ?unread(checksItself && health == null ? readiness?.problem : null, 'Whether it can run work'),
+      ?unread(hasAVault && state == null ? vault?.problem : null, 'Its vault'),
     ];
     return why.isEmpty
         ? MachineSignal(
@@ -626,7 +630,7 @@ MachineSignal _signal({
             filled: true,
           );
   }
-  final notFine = [for (final probe in health.worthReading) probe.name];
+  final notFine = [for (final probe in health?.worthReading ?? const <Probe>[]) probe.name];
   final caveat = notFine.isEmpty ? null : 'Not fine: ${notFine.join(', ')}.';
   if (fleet.startsHeld?.isNotEmpty ?? false) {
     return MachineSignal(
@@ -642,9 +646,13 @@ MachineSignal _signal({
   return MachineSignal(
     caveat == null ? MachineStanding.ready : MachineStanding.readyWithCaveats,
     title: 'Ready to work',
-    words: caveat == null
-        ? 'Connected, the vault is open and nothing is missing.'
-        : 'Connected, and the vault is open. $caveat',
+    words: switch ((hasAVault, checksItself)) {
+      _ when caveat != null => hasAVault ? 'Connected, and the vault is open. $caveat' : 'Connected. $caveat',
+      (true, true) => 'Connected, the vault is open and nothing is missing.',
+      (true, false) => 'Connected and the vault is open.',
+      (false, true) => 'Connected, and nothing is missing.',
+      (false, false) => 'Connected.',
+    },
     action: again('Check again'),
   );
 }

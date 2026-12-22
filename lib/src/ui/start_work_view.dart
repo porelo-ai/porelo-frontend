@@ -282,12 +282,13 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       return Wizard(
         title: 'Start work',
         titleAt: (step) => switch (starting.startsIn) {
-          final project? when step == 1 =>
+          final project? when step == 1 && !starting.withoutAGate =>
             project == defaultProject ? 'Start work in the Default project' : 'Start work in $project',
           _ => 'Start work',
         },
         given: () => starting.givenByThePerson || (place?.chosenHere ?? false),
         marksSteps: true,
+        // Without a gate this is the task's step, the first after the place.
         firstStep: (place?.opensOnTheRepositories ?? false) && !place!.chosenHere ? 1 : null,
         leaveWords: 'Cancel',
         review: _review,
@@ -299,7 +300,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
           WizardStep(
             title: 'Machine & project',
             words: '',
-            next: 'Next: the repositories',
+            next: starting.withoutAGate ? 'Next: the task' : 'Next: the repositories',
             shown: () => place != null,
             saysWhyItself: true,
             check: () => place?.whyNot,
@@ -309,23 +310,24 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
               _ => const SizedBox.shrink(),
             },
           ),
-          WizardStep(
-            title: 'Repositories',
-            words: starting.startsIn == defaultProject && !_fromACheckoutInDefault
-                ? 'Repositories here are worked on without writing a project first, with Porelo’s own settings: '
-                      'guarded, the default image, no connection beyond what the agent needs. Approved work goes to '
-                      'each repository’s origin.'
-                : '',
-            next: 'Next: the task',
-            beforeNext: _settleTheRepository,
-            check: () => _repositoriesProblem,
-            summary: () => const <String>[],
-            panel: (context) => _onLightFields(context, _repositoryPanel),
-          ),
+          if (!starting.withoutAGate)
+            WizardStep(
+              title: 'Repositories',
+              words: starting.startsIn == defaultProject && !_fromACheckoutInDefault
+                  ? 'Repositories here are worked on without writing a project first, with Porelo’s own settings: '
+                        'guarded, the default image, no connection beyond what the agent needs. Approved work goes to '
+                        'each repository’s origin.'
+                  : '',
+              next: 'Next: the task',
+              beforeNext: _settleTheRepository,
+              check: () => _repositoriesProblem,
+              summary: () => const <String>[],
+              panel: (context) => _onLightFields(context, _repositoryPanel),
+            ),
           WizardStep(
             title: 'The task',
-            next: 'More options',
-            mayBeLast: true,
+            next: starting.givesCredentials ? 'More options' : 'Check and start',
+            mayBeLast: starting.givesCredentials,
             words: '',
             // With a credential given, what the machine holds may be that one: its step stays within reach to take it
             // back, and holds the start itself.
@@ -333,14 +335,15 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             summary: () => const <String>[],
             panel: (context) => _onLightFields(context, _taskPanel),
           ),
-          WizardStep(
-            title: 'More options',
-            next: 'Check and start',
-            words: 'Optional. Everything here has a default; you can go on without changing anything.',
-            check: () => starting.credentials.isEmpty ? null : starting.machineProblem,
-            summary: () => const <String>[],
-            panel: (context) => _onLightFields(context, _morePanel),
-          ),
+          if (starting.givesCredentials)
+            WizardStep(
+              title: 'More options',
+              next: 'Check and start',
+              words: 'Optional. Everything here has a default; you can go on without changing anything.',
+              check: () => starting.credentials.isEmpty ? null : starting.machineProblem,
+              summary: () => const <String>[],
+              panel: (context) => _onLightFields(context, _morePanel),
+            ),
         ],
       );
     },
@@ -363,19 +366,20 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
         children: <Widget>[
           ReviewedStep(answers: _whereAnswers(), notes: _whereNotes()),
           ReviewedStep(answers: _taskAnswers(), notes: <String>[?starting.whatItWouldCost]),
-          ReviewedStep(
-            answers: <Answer>[
-              (
-                asked: 'More credentials',
-                answer: starting.credentials.isEmpty
-                    ? 'None'
-                    : <String>[
-                        for (final given in starting.credentials.entries)
-                          '${saidShown(given.key)} for ${saidShown(given.value)}',
-                      ].join(', '),
-              ),
-            ],
-          ),
+          if (starting.givesCredentials)
+            ReviewedStep(
+              answers: <Answer>[
+                (
+                  asked: 'More credentials',
+                  answer: starting.credentials.isEmpty
+                      ? 'None'
+                      : <String>[
+                          for (final given in starting.credentials.entries)
+                            '${saidShown(given.key)} for ${saidShown(given.value)}',
+                        ].join(', '),
+                ),
+              ],
+            ),
         ],
       ),
     );
@@ -386,7 +390,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
   SearchedRows<BranchListing, BranchRow>? get _branchesOfTheOne {
     final starting = widget.starting;
     final sources = _sources;
-    if (sources == null) return null;
+    if (sources == null || !starting.putsTogether) return null;
     if (starting.inANewCheckout) {
       final one = starting.sources.length == 1 ? starting.sources.single : null;
       if (one == null || one.branch != null || sources.defaults.containsKey(one.address)) return null;
@@ -436,6 +440,8 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
   List<String> _whereNotes() {
     final starting = widget.starting;
     return <String>[
+      if (starting.withoutAGate)
+        'The agent works in an empty folder. Nothing it makes is committed, and it is gone when the task is removed.',
       if (starting.inANewCheckout)
         for (final (at, source) in starting.sources.indexed)
           if (starting.checkOf(at) case final check? when check.ready)
@@ -515,12 +521,14 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        _ChosenRepositories(
-          starting: starting,
-          sources: _sources,
-          machine: widget.machine.isEmpty ? 'the machine' : widget.machine,
-        ),
-        const SizedBox(height: Space.normal),
+        if (!starting.withoutAGate) ...<Widget>[
+          _ChosenRepositories(
+            starting: starting,
+            sources: _sources,
+            machine: widget.machine.isEmpty ? 'the machine' : widget.machine,
+          ),
+          const SizedBox(height: Space.normal),
+        ],
         if (starting.problem != null)
           Padding(
             padding: const EdgeInsets.only(bottom: Space.normal),
@@ -600,7 +608,11 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             decoration: InputDecoration(
               border: const OutlineInputBorder(),
               helperText:
-                  'Filled in from ${starting.sources.length > 1 ? 'the repositories' : 'the repository'}; change it '
+                  'Filled in from ${starting.withoutAGate
+                      ? 'the project'
+                      : starting.sources.length > 1
+                      ? 'the repositories'
+                      : 'the repository'}; change it '
                   'if you like. It names this piece of work and its container on the machine.',
               errorText: starting.nameProblem,
             ),

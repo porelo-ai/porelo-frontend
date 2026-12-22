@@ -511,7 +511,7 @@ class ShellCommands {
           ? null
           // The machine takes nothing of a project before it has its token: a start would be refused.
           : waits ??
-                (project.canBeActedOn || project.project.carried
+                (project.canStartWork || project.project.carried
                     ? StartWork.whyNot(project.project)
                     : 'This project is not on this machine.'),
       run: () {

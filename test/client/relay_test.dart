@@ -284,6 +284,9 @@ void main() {
       expect(live, 0, reason: what);
     }
 
+    /// The relays one connect starts, each for one call: what the daemon is, and what it offers.
+    const connecting = 2;
+
     Future<Process> relay(String executable, List<String> arguments) => relayWith(joins);
 
     Future<void> until(bool Function() holds, String what) async {
@@ -326,7 +329,7 @@ void main() {
       gate.complete();
       final answered = await Future.wait(stops).timeout(const Duration(seconds: 20));
       expect([for (final each in answered) each.outcome.name], everyElement('STOPPED'), reason: 'none is refused');
-      expect(started, 8, reason: 'one relay for the connect, one for the watch and one for each call');
+      expect(started, 9, reason: 'two relays for the connect, one for the watch and one for each call');
       expect(most, lessThanOrEqualTo(3), reason: 'never more relays at once than the watch and the two places');
 
       events.add(said(contract.WatchAnswer.fromJson).toJson());
@@ -480,47 +483,47 @@ void main() {
     test('a stream left at once starts no relay', () async {
       endless('Tail', <String>[]);
       final client = await PoreloClient.connect(windowsBackend(CarrierBudget(daemonCalls: 2)));
-      await allExited('the connect relay to exit');
+      await allExited('the connect relays to exit');
       await client.tailLog('t', 'task.log').listen((_) {}).cancel();
       await client.agentSignInWait('claude').listen((_) {}).cancel();
       await Future<void>.delayed(const Duration(milliseconds: 500));
-      expect(started, 1, reason: 'only the connect started a relay');
+      expect(started, connecting, reason: 'only the connect started a relay');
     });
 
     test('a stream left while it waits for a place starts no relay', () async {
       mock.pushes('Prepare', (_) => StreamController<Map<String, dynamic>>().stream);
       final client = await PoreloClient.connect(windowsBackend(CarrierBudget(daemonCalls: 2)));
-      await allExited('the connect relay to exit');
+      await allExited('the connect relays to exit');
       final first = client.prepare('p').listen((_) {});
-      await until(() => started == 2, 'the first stream to start its relay');
+      await until(() => started == connecting + 1, 'the first stream to start its relay');
       final second = client.prepare('p').listen((_) {});
       await Future<void>.delayed(const Duration(milliseconds: 300));
-      expect(started, 2, reason: 'a stream may not take the place kept for calls');
+      expect(started, connecting + 1, reason: 'a stream may not take the place kept for calls');
       await second.cancel();
       await first.cancel();
       await allExited('the first stream to exit');
       await Future<void>.delayed(const Duration(milliseconds: 300));
-      expect(started, 2, reason: 'the stream that was left never starts a relay');
+      expect(started, connecting + 1, reason: 'the stream that was left never starts a relay');
     });
 
     // Harm: a sign-in start left while it waits for a place still starts a relay and holds it up to 15 minutes later.
     test('a sign-in start left while it waits for a place starts no relay', () async {
       mock.pushes('Prepare', (_) => StreamController<Map<String, dynamic>>().stream);
       final client = await PoreloClient.connect(windowsBackend(CarrierBudget(daemonCalls: 2)));
-      await allExited('the connect relay to exit');
+      await allExited('the connect relays to exit');
       final first = client.prepare('p').listen((_) {});
-      await until(() => started == 2, 'the first stream to start its relay');
+      await until(() => started == connecting + 1, 'the first stream to start its relay');
       final left = Completer<void>();
       final start = client.agentSignInStart('claude', abandoned: left.future);
       final ended = expectLater(start, throwsA(isA<Disconnected>()));
       await Future<void>.delayed(const Duration(milliseconds: 300));
-      expect(started, 2, reason: 'the start waits for the place the stream holds');
+      expect(started, connecting + 1, reason: 'the start waits for the place the stream holds');
       left.complete();
       await ended.timeout(const Duration(seconds: 5));
       await first.cancel();
       await allExited('the first stream to exit');
       await Future<void>.delayed(const Duration(milliseconds: 300));
-      expect(started, 2, reason: 'the start that was left never starts a relay');
+      expect(started, connecting + 1, reason: 'the start that was left never starts a relay');
     });
 
     test('a place is free again once its relay could not start', () async {

@@ -33,7 +33,9 @@ void main() {
         ],
       }),
     );
-    final here = FakeBackend(const <Task>[])..nodeId = 'this-computer';
+    final here = FakeBackend(const <Task>[])
+      ..nodeId = 'this-computer'
+      ..theProjectsItHas = <Project>[project];
     final there = FakeBackend(const <Task>[]);
     final settings = Settings(MemorySettingsStore());
     final machines = Machines(

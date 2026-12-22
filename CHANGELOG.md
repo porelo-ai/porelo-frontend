@@ -23,6 +23,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The window works with a machine that offers only Porelo's core: it shows its tasks, starts, watches and stops them, and asks by itself only for what the machine offers. A Porelo that cannot say what it offers is shown as one this window cannot use.
+- On a machine without a gate, work starts in an empty folder without a repository: the start form leaves out the steps that do not apply and says before the start that nothing is committed and that all is gone when the task is removed. Such a task is started again and recreated without a gate too, and a task such a machine could not make again is not removed by *Recreate*, which says why.
+- Work can be started in a project whose file the machine does not have, where the machine lists repositories for it.
 - The window calls Porelo's daemon through the clients generated from the shared contracts, over HTTP on the daemon's own socket, and no longer speaks varlink: it needs a Porelo of the same state. An answer that breaks its contract is refused whole and said so.
 - The *Planning* pages read porelo-planner through the models generated from the shared contracts, and need a planner of the same state.
 - Dropping a waiting push's request names the commit you reviewed, and *Drop the request* is offered once the review names its commit, in a repository with SHA-256 commit ids too, where running a push's tests is now offered as well. When a newer push waits under its name, nothing is dropped and the window says what waits now.

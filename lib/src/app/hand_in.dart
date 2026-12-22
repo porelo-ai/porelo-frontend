@@ -275,6 +275,7 @@ class HandInRecord extends ChangeNotifier {
     record = null;
     problem = null;
     notifyListeners();
+    if (!offeredBy(backend, PoreloFunction.taskFiles)) return;
     try {
       final said = await backend.handIns(name);
       if (mine != _asked) return;

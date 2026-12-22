@@ -526,6 +526,9 @@ class StartOutcome {
   /// A repository of the start cannot take part; `sources` says which and why.
   static const sourcesRefused = StartOutcome('SOURCES_REFUSED');
 
+  /// The project has services of the host, which a task without a gate cannot reach.
+  static const hostServicesNeedAGate = StartOutcome('HOST_SERVICES_NEED_A_GATE');
+
   /// The new checkout cannot be made where it was asked for; `checkoutReason` says why.
   static const checkoutRefused = StartOutcome('CHECKOUT_REFUSED');
 

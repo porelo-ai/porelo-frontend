@@ -165,7 +165,6 @@ void main() {
             running: project.running,
             prepared: project.prepared,
             preparedState: project.preparedState,
-            repositories: project.repositories,
             repositoryStates: project.repositoryStates,
           )
         else

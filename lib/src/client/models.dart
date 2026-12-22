@@ -2,6 +2,7 @@ export 'models/agents.dart';
 export 'models/authorizations.dart';
 export 'models/backups.dart';
 export 'models/clearance.dart';
+export 'models/contract_capabilities.dart';
 export 'models/credentials.dart';
 export 'models/folders.dart';
 export 'models/gate.dart';

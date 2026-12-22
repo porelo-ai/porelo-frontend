@@ -43,6 +43,7 @@ void main() {
     final project = Project.from(
       answers.said(contract.Project.fromJson, const <String, dynamic>{'name': defaultProject}),
     );
+    backend.theProjectsItHas = <Project>[project];
     starting = StartWork();
     addTearDown(starting.dispose);
     await starting.open(backend, project, namesFirst: true);

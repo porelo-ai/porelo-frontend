@@ -49,6 +49,49 @@ void main() {
     }
   });
 
+  test('a function taken out is not there and not named, and what is asked is counted', () async {
+    daemon
+      ..offered = {'TaskControl'}
+      ..method('List', (_) => {'tasks': <Object?>[]})
+      ..method('Pending', (_) => {'pushes': <Object?>[]});
+    final client = TaskControlClient(transport);
+    expect((await client.describe(const DescribeRequest())).functions, ['TaskControl']);
+    expect((await client.info(const InfoRequest())).contracts.map((each) => each.contract), ['TaskControl']);
+    await once('TaskControl', 'List');
+    await expectLater(once('Gate', 'Pending'), throwsA(refused('MethodNotFound', 404)));
+    expect(daemon.asked, {'TaskControl/Describe': 1, 'TaskControl/Info': 1, 'TaskControl/List': 1, 'Gate/Pending': 1});
+  });
+
+  test('an input of a function taken out is refused by its name, and one that asks for nothing is not', () async {
+    daemon
+      ..offered = {'TaskControl', 'Projects'}
+      ..method('CanStart', (_) => <String, Object?>{});
+    Future<String?> refusedInput(Map<String, Object?> given) async {
+      try {
+        await Caller(transport).once<Object?>('TaskControl', 'CanStart', given, (document, _) => document);
+        return null;
+      } on ContractError catch (refusal) {
+        expect(refusal.name, 'InvalidParameter');
+        return refusal.parameters['parameter'] as String?;
+      }
+    }
+
+    expect(
+      await refusedInput({
+        'noGate': true,
+        'credentials': ['a'],
+      }),
+      'credentials',
+    );
+    expect(await refusedInput({'noGate': true, 'credentials': null}), isNull);
+    expect(await refusedInput({'noGate': true, 'credentials': <String>[]}), 'credentials');
+    expect(await refusedInput({}), 'noGate');
+    expect(await refusedInput({'readOnly': true}), isNull);
+    expect(await refusedInput({'readOnly': true, 'branch': 'main'}), 'branch');
+    daemon.offered.add('Gate');
+    expect(await refusedInput({}), isNull);
+  });
+
   test('a stream comes as it is pushed, and ends with its last answer', () async {
     final pushed = StreamController<Map<String, dynamic>>();
     daemon.pushes('Watch', (_) => pushed.stream);
