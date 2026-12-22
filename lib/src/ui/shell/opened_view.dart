@@ -154,6 +154,7 @@ Widget? openedView(ShellServices services, OpenedViewPorts ports, {Machine? on})
         machine: machine.name,
         backend: fleet.backend,
         blockTasks: ports.blockTasks,
+        fleet: fleet,
         onStoreTheBuildsCredential: reachesTheHostItself(machine)
             ? (missing) => ports.storeOnTheHost(machine, missing)
             : null,

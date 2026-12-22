@@ -11,6 +11,7 @@ import 'machine_details_dialog.dart';
 import 'machine_view.dart' show Highlight;
 import 'page_explanation.dart';
 import 'page_words.dart';
+import 'protection_mark.dart';
 import 'tokens.dart';
 import 'window_size.dart';
 
@@ -134,6 +135,7 @@ class MachinePage extends StatelessWidget {
           ],
           const SizedBox(height: Space.card),
           _SignalCard(page: page, onOpen: onOpen, busy: busy),
+          if (fleet != null) MachineProtections(fleet: fleet, machine: page.name, old: page.figuresAreOld),
           if (start != null) ...[
             const SizedBox(height: Space.card),
             Align(

@@ -417,6 +417,9 @@ abstract final class Sizes {
   /// The width of the side panel's edge that is dragged.
   static const double consolePanelEdge = 8;
 
+  /// The most height the words on a machine's missing protections take above a console; more of them scroll.
+  static const double protectionWordsHighest = 72;
+
   /// How tall an output that grows, such as a machine's Prepare protocol, stands in its dialog.
   static const followingOutput = 260.0;
 

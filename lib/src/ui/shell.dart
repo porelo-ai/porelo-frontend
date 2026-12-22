@@ -1347,6 +1347,7 @@ class _ShellState extends State<Shell> {
         projectOf: (name) =>
             widget.services.machines.watching(machine)?.tasks.where((task) => task.name == name).firstOrNull?.project,
         onStopEverything: () => stopping.stopEverything(backend),
+        fleet: widget.services.machines.watching(machine),
       ),
     );
   }
@@ -1366,6 +1367,9 @@ class _ShellState extends State<Shell> {
     machines: <String, FleetBackend>{
       for (final machine in widget.services.machines.all)
         if (widget.services.machines.watching(machine) case final fleet?) machine.name: fleet.backend,
+    },
+    fleets: {
+      for (final machine in widget.services.machines.all) machine.name: ?widget.services.machines.watching(machine),
     },
   );
 
@@ -2218,6 +2222,7 @@ class _ShellState extends State<Shell> {
     await fleet.refresh();
     if (!mounted) return;
     await Future.wait([
+      fleet.readCapabilities(),
       for (final section in const [MachineSection.vault, MachineSection.health])
         _wiring.watch.readMachineSection(machine, section),
     ]);

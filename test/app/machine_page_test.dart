@@ -220,6 +220,25 @@ void main() {
     });
   });
 
+  // Harm: the page says that nothing is missing right above the protections that are.
+  test('a ready machine says that nothing is missing only where it keeps every protection', () async {
+    final whole = _Bench();
+    await whole.read();
+    expect(whole.page().signal.words, 'Connected, the vault is open and nothing is missing.');
+
+    final lacking = _Bench();
+    final was = lacking.backend.whatItIs;
+    lacking.backend.whatItIs = ServiceInfo(
+      product: was.product,
+      version: was.version,
+      vendor: was.vendor,
+      contracts: was.contracts,
+      capabilities: ContractCapabilities(functions: was.capabilities.functions, protections: const {'gate'}),
+    );
+    await lacking.read();
+    expect(lacking.page().signal.words, 'Connected and the vault is open.');
+  });
+
   // Harm: something that is not fine is rounded up to fine, and a run that behaves oddly has no cause to be found.
   test('a ready machine with something not fine names it', () async {
     final bench = _Bench();

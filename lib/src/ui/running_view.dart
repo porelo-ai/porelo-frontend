@@ -15,6 +15,7 @@ import 'attention_view.dart';
 import 'block_task_elements.dart';
 import 'how_long.dart';
 import 'log_view.dart';
+import 'protection_mark.dart';
 import 'small_switch.dart';
 import 'session_view.dart';
 import 'terminal_look.dart';
@@ -328,6 +329,22 @@ class _RunningViewState extends State<RunningView> {
         children: <Widget>[
           _tabStrip(context, tabs, tile),
           _bar(context, tile),
+          ColoredBox(
+            key: const Key('running-protection'),
+            color: TerminalLook.consoleOf(context).background,
+            // However much a machine lacks, the console keeps its room: the words scroll.
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: Sizes.protectionWordsHighest),
+              child: SingleChildScrollView(
+                child: ProtectionMark(
+                  fleet: tile.fleet,
+                  machine: tile.machine.name,
+                  color: TerminalLook.consoleOf(context).muted,
+                  padding: const EdgeInsets.fromLTRB(Space.normal, 0, Space.normal, Space.small),
+                ),
+              ),
+            ),
+          ),
           ?_note(context, tile),
           Expanded(child: _console(context, tile)),
         ],
@@ -661,6 +678,7 @@ class _Tab extends StatelessWidget {
                     fontWeight: chosen ? FontWeight.w600 : null,
                   ),
                 ),
+                ProtectionMark.sign(fleet: tile.fleet, machine: tile.machine.name),
                 if (blockTasks case final tasks?)
                   ListenableBuilder(
                     listenable: tasks,

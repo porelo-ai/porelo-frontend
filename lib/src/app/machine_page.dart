@@ -9,6 +9,7 @@ import 'host_readiness.dart';
 import 'host_runs.dart';
 import 'host_session.dart';
 import 'machines.dart';
+import 'protections.dart';
 import 'shell_model.dart';
 import 'vault.dart';
 
@@ -646,7 +647,7 @@ MachineSignal _signal({
   return MachineSignal(
     caveat == null ? MachineStanding.ready : MachineStanding.readyWithCaveats,
     title: 'Ready to work',
-    words: switch ((hasAVault, checksItself)) {
+    words: switch ((hasAVault, checksItself && missingProtections(fleet.capabilities).isEmpty)) {
       _ when caveat != null => hasAVault ? 'Connected, and the vault is open. $caveat' : 'Connected. $caveat',
       (true, true) => 'Connected, the vault is open and nothing is missing.',
       (true, false) => 'Connected and the vault is open.',

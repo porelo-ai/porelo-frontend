@@ -5,6 +5,7 @@ import 'package:porelo_frontend/client.dart';
 import '../app/block_tasks.dart';
 import '../app/builds.dart';
 import '../app/fleet_backend.dart';
+import '../app/fleet_model.dart';
 import '../app/hand_in.dart';
 import '../app/task_parts.dart';
 import '../app/work_held.dart';
@@ -13,6 +14,7 @@ import 'block_task_elements.dart';
 import 'how_long.dart';
 import 'missing_credentials_view.dart';
 import 'page_explanation.dart';
+import 'protection_mark.dart';
 import 'task_drafts_view.dart';
 import 'task_sources_view.dart';
 import 'tokens.dart';
@@ -99,11 +101,15 @@ class WorkDetail extends StatelessWidget {
     this.onOpenTheReview,
     this.backend,
     this.blockTasks,
+    this.fleet,
     super.key,
   });
 
   /// What building blocks say of the task, or null in a window without blocks.
   final BlockTasks? blockTasks;
+
+  /// The model of [machine], which says what protection it lacks; null where this window does not watch it.
+  final FleetModel? fleet;
 
   /// The name of the machine it runs on, as the window shows it.
   final String machine;
@@ -160,6 +166,13 @@ class WorkDetail extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.all(Space.wide),
             children: <Widget>[
+              // It scrolls with the page: a machine that lacks everything has more words than a low window has room for.
+              ProtectionMark(
+                key: const Key('work-protection'),
+                fleet: fleet,
+                machine: machine,
+                padding: const EdgeInsets.only(bottom: Space.wide),
+              ),
               // The container's name, here and only here: the heading is what a person calls it, and
               // the identity has to be somewhere — it is what every other call takes.
               if (task.shown != task.name) _Field(name: 'Its name', value: task.name),

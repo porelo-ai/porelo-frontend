@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../app/emergency_stop.dart';
 import '../app/fleet_backend.dart';
+import '../app/fleet_model.dart';
 import '../app/machine_page.dart' show countInWords;
+import 'protection_mark.dart';
 import 'tokens.dart';
 import 'dialog_scroll.dart';
 
@@ -12,13 +14,15 @@ import 'dialog_scroll.dart';
 /// shown first, and agreeing to it is a second, separate act. And **the stop is never the default
 /// choice**: leaving is, so a stray Return or a mis-aimed click carries nothing.
 ///
-/// [machine] is the one it stops on, and [projectOf] says which project a stopped task is of, where that is known.
+/// [machine] is the one it stops on, and [projectOf] says which project a stopped task is of, where that is known;
+/// [fleet] is its model, which says what protection the tasks there lack.
 Future<void> openEmergencyStop(
   BuildContext context, {
   required EmergencyStop stopping,
   required String machine,
   required String? Function(String task) projectOf,
   required VoidCallback onStopEverything,
+  FleetModel? fleet,
 }) => showDialog<void>(
   context: context,
   builder: (context) => EmergencyStopDialog(
@@ -26,6 +30,7 @@ Future<void> openEmergencyStop(
     machine: machine,
     projectOf: projectOf,
     onStopEverything: onStopEverything,
+    fleet: fleet,
   ),
 );
 
@@ -37,6 +42,7 @@ class EmergencyStopDialog extends StatelessWidget {
     required this.machine,
     required this.projectOf,
     required this.onStopEverything,
+    this.fleet,
     super.key,
   });
 
@@ -51,6 +57,24 @@ class EmergencyStopDialog extends StatelessWidget {
 
   /// Stops everything.
   final VoidCallback onStopEverything;
+
+  /// The machine's model; null where it is not watched, and no task is marked then.
+  final FleetModel? fleet;
+
+  /// A task's line with the sign of what its machine lacks; the words stand once under all of them.
+  Widget _marked(Text line) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Flexible(child: line),
+      ProtectionMark.sign(fleet: fleet, machine: machine),
+    ],
+  );
+
+  Widget get _markWords => ProtectionMark(
+    fleet: fleet,
+    machine: machine,
+    padding: const EdgeInsets.only(top: Space.normal),
+  );
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -120,15 +144,18 @@ class EmergencyStopDialog extends StatelessWidget {
                   for (final task in done.tasks)
                     Padding(
                       padding: const EdgeInsets.only(top: Space.tight),
-                      child: Text(
-                        task.helpers == 0
-                            ? task.name
-                            : '${task.name}  ·  ${task.helpers} '
-                                  '${task.helpers == 1 ? 'helper' : 'helpers'}',
-                        key: const Key('stopped-task'),
-                        style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                      child: _marked(
+                        Text(
+                          task.helpers == 0
+                              ? task.name
+                              : '${task.name}  ·  ${task.helpers} '
+                                    '${task.helpers == 1 ? 'helper' : 'helpers'}',
+                          key: const Key('stopped-task'),
+                          style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                        ),
                       ),
                     ),
+                  if (done.tasks.isNotEmpty) _markWords,
                   if (done.allSurviving.isNotEmpty) ...<Widget>[
                     const SizedBox(height: Space.wide),
                     Text('Still running, and not stopped by this', style: Theme.of(context).textTheme.labelLarge),
@@ -169,11 +196,14 @@ class EmergencyStopDialog extends StatelessWidget {
                     for (final task in preview.tasks)
                       Padding(
                         padding: const EdgeInsets.only(left: Space.small, top: Space.tight),
-                        child: Text(switch (projectOf(task.name)) {
-                          final project? => '· ${task.name}, project $project',
-                          null => '· ${task.name}',
-                        }, key: ValueKey('would-stop ${task.name}')),
+                        child: _marked(
+                          Text(switch (projectOf(task.name)) {
+                            final project? => '· ${task.name}, project $project',
+                            null => '· ${task.name}',
+                          }, key: ValueKey('would-stop ${task.name}')),
+                        ),
                       ),
+                    if (preview.tasks.isNotEmpty) _markWords,
                   ],
                   const SizedBox(height: Space.normal),
                   // Said before the button, not after it. Somebody hesitating over this needs
@@ -221,17 +251,21 @@ class EmergencyStopDialog extends StatelessWidget {
 ///
 /// The same two refusals as one machine's: nothing stops on the first press, and leaving is the
 /// default. Each machine is asked on its own, so one that cannot be reached says so and the others
-/// still stop.
-Future<void> openEmergencyStopEverywhere(BuildContext context, {required Map<String, FleetBackend> machines}) =>
-    showDialog<void>(
-      context: context,
-      builder: (context) => _Everywhere(machines: machines),
-    );
+/// still stop. [fleets] are their models by the same names, which say what protection the tasks there lack.
+Future<void> openEmergencyStopEverywhere(
+  BuildContext context, {
+  required Map<String, FleetBackend> machines,
+  Map<String, FleetModel> fleets = const {},
+}) => showDialog<void>(
+  context: context,
+  builder: (context) => _Everywhere(machines: machines, fleets: fleets),
+);
 
 class _Everywhere extends StatefulWidget {
-  const _Everywhere({required this.machines});
+  const _Everywhere({required this.machines, required this.fleets});
 
   final Map<String, FleetBackend> machines;
+  final Map<String, FleetModel> fleets;
 
   @override
   State<_Everywhere> createState() => _EverywhereState();
@@ -295,17 +329,29 @@ class _EverywhereState extends State<_Everywhere> {
               for (final MapEntry(:key, :value) in _stops.entries)
                 Padding(
                   padding: const EdgeInsets.only(bottom: Space.small),
-                  child: Text.rich(
-                    key: ValueKey<String>('everywhere $key'),
-                    TextSpan(
-                      children: <InlineSpan>[
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text.rich(
+                        key: ValueKey<String>('everywhere $key'),
                         TextSpan(
-                          text: key,
-                          style: const TextStyle(fontWeight: FontWeight.bold),
+                          children: <InlineSpan>[
+                            TextSpan(
+                              text: key,
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            TextSpan(text: ': ${_about(value)}'),
+                          ],
                         ),
-                        TextSpan(text: ': ${_about(value)}'),
-                      ],
-                    ),
+                      ),
+                      // The tasks of a machine are named in one sentence here, so one mark stands for all of them.
+                      if ((value.done?.tasks ?? value.preview?.tasks ?? const []).isNotEmpty)
+                        ProtectionMark(
+                          fleet: widget.fleets[key],
+                          machine: key,
+                          padding: const EdgeInsets.only(top: Space.tight),
+                        ),
+                    ],
                   ),
                 ),
             ],

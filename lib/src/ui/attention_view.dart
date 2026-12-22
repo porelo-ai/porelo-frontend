@@ -37,6 +37,7 @@ import 'organization_token_words.dart';
 import 'filtered_list_section.dart';
 import 'gate_view.dart' show WhoMadeIt;
 import 'page_explanation.dart';
+import 'protection_mark.dart';
 import 'sign_in_panel.dart';
 import 'task_reports_view.dart';
 import 'tokens.dart';
@@ -746,6 +747,12 @@ extension on _AttentionViewState {
       steps: steps,
       lines: [
         ...blockTaskElements(attention.blockTasks, blockTask, BlockSlot.rowLine),
+        if (row.value case final Tile tile when !resolved)
+          ProtectionMark(
+            fleet: tile.fleet,
+            machine: tile.machine.name,
+            padding: const EdgeInsets.fromLTRB(Space.normal, 0, Space.normal, Space.small),
+          ),
         if (held != null)
           Padding(padding: const EdgeInsets.fromLTRB(Space.normal, 0, Space.normal, Space.small), child: held),
       ],
@@ -2039,6 +2046,11 @@ class WorkRow extends StatelessWidget {
             ),
             if (compact && trailing != null) Align(alignment: AlignmentDirectional.centerStart, child: trailing),
             ...blockTaskElements(blockTasks, blockTask, BlockSlot.rowLine),
+            ProtectionMark(
+              fleet: tile.fleet,
+              machine: tile.machine.name,
+              padding: const EdgeInsets.only(bottom: Space.small),
+            ),
             if (task != null)
               if (BuildsSaid.onTheTile(task, writesCode: tile.writesCode) case final said?)
                 _BuildLine(said, scheme, folded: folded),

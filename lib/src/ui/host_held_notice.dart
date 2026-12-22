@@ -7,6 +7,7 @@ import '../app/fleet_model.dart';
 import '../app/host_hold_words.dart';
 import '../app/machine_page.dart' show countInWords, sentence;
 import 'dialog_scroll.dart';
+import 'protection_mark.dart';
 import 'tokens.dart';
 
 /// The holds that stand on [fleet]'s host, in the order a person needs them.
@@ -122,11 +123,20 @@ class _HeldCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Flexible(
-                  child: TextButton(
-                    key: ValueKey('machine-held ${task.name}'),
-                    style: TextButton.styleFrom(padding: EdgeInsets.zero, alignment: Alignment.centerLeft),
-                    onPressed: onOpen == null ? null : () => onOpen!(task),
-                    child: Text(task.shown),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: TextButton(
+                          key: ValueKey('machine-held ${task.name}'),
+                          style: TextButton.styleFrom(padding: EdgeInsets.zero, alignment: Alignment.centerLeft),
+                          onPressed: onOpen == null ? null : () => onOpen!(task),
+                          child: Text(task.shown),
+                        ),
+                      ),
+                      // The page this card stands on lists the missing protections in words.
+                      ProtectionMark.sign(fleet: fleet, machine: host),
+                    ],
                   ),
                 ),
                 const SizedBox(width: Space.normal),
