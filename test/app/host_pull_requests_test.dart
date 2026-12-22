@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_host/porelo_host.dart' show HostCardSsh;
 import 'package:porelo_frontend/src/app/attention.dart';
@@ -13,6 +14,7 @@ import 'package:porelo_frontend/src/app/organization_source.dart' show HostConne
 
 import '../features/support/world.dart';
 import '../support/organization_fixtures.dart';
+import '../support/said.dart' as answers;
 
 /// Connections to `build` whose forge gives no answer through its forward, until it is raised anew.
 class _SilentForge extends FixtureConnections {
@@ -57,25 +59,29 @@ final _build = Machine.fromHostCard(
 
 /// `foo`, whose repository `foo-1` the host carries, and `bar`, of which it is no host.
 List<Project> _projects() => <Project>[
-  Project.from(const <String, dynamic>{
-    'name': 'foo',
-    'file': '/srv/foo/project.yml',
-    'repositories': <Map<String, dynamic>>[
-      <String, dynamic>{
-        'name': 'foo-1',
-        'own': true,
-        'upstream': 'http://127.0.0.1:3001/foo/foo-1.git',
-        'carriedHere': true,
-      },
-    ],
-  }),
-  Project.from(const <String, dynamic>{
-    'name': 'bar',
-    'file': '/srv/bar/project.yml',
-    'repositories': <Map<String, dynamic>>[
-      <String, dynamic>{'name': 'bar', 'own': true, 'upstream': 'git@example.org:acme/bar.git'},
-    ],
-  }),
+  Project.from(
+    answers.said(contract.Project.fromJson, const <String, dynamic>{
+      'name': 'foo',
+      'file': '/srv/foo/project.yml',
+      'repositories': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'name': 'foo-1',
+          'own': true,
+          'upstream': 'http://127.0.0.1:3001/foo/foo-1.git',
+          'carriedHere': true,
+        },
+      ],
+    }),
+  ),
+  Project.from(
+    answers.said(contract.Project.fromJson, const <String, dynamic>{
+      'name': 'bar',
+      'file': '/srv/bar/project.yml',
+      'repositories': <Map<String, dynamic>>[
+        <String, dynamic>{'name': 'bar', 'own': true, 'upstream': 'git@example.org:acme/bar.git'},
+      ],
+    }),
+  ),
 ];
 
 HostPullRequest _request(int number, {String state = 'open', String repository = 'foo-1'}) => HostPullRequest(
@@ -169,32 +175,38 @@ void main() {
       isNull,
       reason: 'a repository the project does not name has no path',
     );
-    final unsaid = Project.from(const <String, dynamic>{
-      'name': 'foo',
-      'repositories': <Map<String, dynamic>>[
-        <String, dynamic>{'name': 'foo-1', 'upstream': 'http://127.0.0.1:3001/foo/..'},
-      ],
-    });
-    expect(pullRequestAddress(forge: _build.hostCard!.forgeUrl, project: unsaid, request: _request(1)), isNull);
-    for (final upstream in <String>['http://127.0.0.1:3001', 'https://forge.example.org/', 'foo-1', ':foo-1']) {
-      final named = Project.from(<String, dynamic>{
+    final unsaid = Project.from(
+      answers.said(contract.Project.fromJson, const <String, dynamic>{
         'name': 'foo',
         'repositories': <Map<String, dynamic>>[
-          <String, dynamic>{'name': 'foo-1', 'upstream': upstream},
+          <String, dynamic>{'name': 'foo-1', 'upstream': 'http://127.0.0.1:3001/foo/..'},
         ],
-      });
+      }),
+    );
+    expect(pullRequestAddress(forge: _build.hostCard!.forgeUrl, project: unsaid, request: _request(1)), isNull);
+    for (final upstream in <String>['http://127.0.0.1:3001', 'https://forge.example.org/', 'foo-1', ':foo-1']) {
+      final named = Project.from(
+        answers.said(contract.Project.fromJson, <String, dynamic>{
+          'name': 'foo',
+          'repositories': <Map<String, dynamic>>[
+            <String, dynamic>{'name': 'foo-1', 'upstream': upstream},
+          ],
+        }),
+      );
       expect(
         pullRequestAddress(forge: _build.hostCard!.forgeUrl, project: named, request: _request(1)),
         isNull,
         reason: '$upstream names no repository',
       );
     }
-    final scp = Project.from(const <String, dynamic>{
-      'name': 'foo',
-      'repositories': <Map<String, dynamic>>[
-        <String, dynamic>{'name': 'foo-1', 'upstream': 'git@example.org:acme/foo-1.git'},
-      ],
-    });
+    final scp = Project.from(
+      answers.said(contract.Project.fromJson, const <String, dynamic>{
+        'name': 'foo',
+        'repositories': <Map<String, dynamic>>[
+          <String, dynamic>{'name': 'foo-1', 'upstream': 'git@example.org:acme/foo-1.git'},
+        ],
+      }),
+    );
     expect(
       pullRequestAddress(forge: _build.hostCard!.forgeUrl, project: scp, request: _request(1)),
       Uri.parse('http://build.localhost:3000/foo/foo-1/pulls/1'),
@@ -227,13 +239,15 @@ void main() {
     await _until(() => rows(AttentionKind.pullRequest).isNotEmpty);
 
     backend.theProjectsItHas = <Project>[
-      Project.from(const <String, dynamic>{
-        'name': 'foo',
-        'file': '/srv/foo/project.yml',
-        'repositories': <Map<String, dynamic>>[
-          <String, dynamic>{'name': 'foo-1', 'own': true, 'upstream': 'http://127.0.0.1:3001/foo/foo-1.git'},
-        ],
-      }),
+      Project.from(
+        answers.said(contract.Project.fromJson, const <String, dynamic>{
+          'name': 'foo',
+          'file': '/srv/foo/project.yml',
+          'repositories': <Map<String, dynamic>>[
+            <String, dynamic>{'name': 'foo-1', 'own': true, 'upstream': 'http://127.0.0.1:3001/foo/foo-1.git'},
+          ],
+        }),
+      ),
     ];
     await build().refresh(quietly: true);
     expect((rows(AttentionKind.pullRequest).single.value as PullRequestRow).stale, isTrue);
@@ -252,7 +266,7 @@ void main() {
     expect(backend.pullRequestWatches.length, 2);
     expect(rows(AttentionKind.pullRequestsRefused), hasLength(1), reason: 'an ended watch is said');
 
-    backend.pullRequestWatches.last.fail(const VarlinkDisconnected('its socket closed'));
+    backend.pullRequestWatches.last.fail(const Disconnected('its socket closed'));
     await _until(() => backend.pullRequestWatches.length == 3);
     expect(backend.pullRequestWatches.length, 3);
 
@@ -264,9 +278,7 @@ void main() {
   // Harm: a person who stored the missing token waits out the whole pause before refreshing shows anything.
   test('refreshing the machine asks a refused watch again at once', () async {
     HostPullRequests.askAgainAfter = const Duration(hours: 1);
-    backend.pullRequestWatches.single.fail(
-      MissingHostForgeToken(const VarlinkException('org.fuin.porelo.Tasks1.MissingHostForgeToken')),
-    );
+    backend.pullRequestWatches.single.fail(MissingHostForgeToken(const DaemonRefusal('MissingHostForgeToken')));
     await _until(() => rows(AttentionKind.pullRequestsRefused).isNotEmpty);
 
     await build().refresh(quietly: true);
@@ -281,10 +293,7 @@ void main() {
       machine: _build,
       project: 'foo',
       refusal: MissingHostForgeToken(
-        VarlinkException('org.fuin.porelo.Tasks1.MissingHostForgeToken', <String, dynamic>{
-          'credential': 'forge.person',
-          'storeCommand': words,
-        }),
+        DaemonRefusal('MissingHostForgeToken', <String, dynamic>{'credential': 'forge.person', 'storeCommand': words}),
       ),
     );
     final quoted = withCommand(<String>['porelo', 'host', 'forge-token', 'my forge']);
@@ -312,7 +321,7 @@ void main() {
     first.answer(<HostPullRequest>[_request(1)]);
     await _until(() => rows(AttentionKind.pullRequest).isNotEmpty);
 
-    first.fail(const VarlinkException('org.fuin.porelo.Tasks1.Unexpected'));
+    first.fail(const DaemonRefusal('Unexpected'));
     await _until(() => backend.pullRequestWatches.length == 2);
 
     final kept = rows(AttentionKind.pullRequest).single.value as PullRequestRow;
@@ -375,7 +384,7 @@ void main() {
     expect(row.action, contains('administrator of build'));
 
     // A watch asked again starts with a whole list, which still does not read the refused repository.
-    first.fail(const VarlinkException('org.fuin.porelo.Tasks1.Unexpected'));
+    first.fail(const DaemonRefusal('Unexpected'));
     await _until(() => backend.pullRequestWatches.length == 2);
     backend.pullRequestWatches.last.answer(
       <HostPullRequest>[_request(1)],
@@ -403,7 +412,7 @@ void main() {
       machine: _build,
       project: 'foo',
       refusal: HostPullRequestsRefused(
-        const VarlinkException('org.fuin.porelo.Tasks1.HostPullRequestsRefused', <String, dynamic>{
+        const DaemonRefusal('HostPullRequestsRefused', <String, dynamic>{
           'reason': 'forge-token',
           'message': 'the host forge answers 401 to /api/v1/repos/foo/foo-1/pulls: it refuses the person token',
         }),
@@ -422,7 +431,7 @@ void main() {
     PullRequestsRefusedRow ended(Object refusal) =>
         PullRequestsRefusedRow(machine: _build, project: 'porelo', refusal: refusal);
     final refused = ended(
-      const VarlinkException('org.fuin.porelo.Tasks1.Failed', <String, dynamic>{
+      const DaemonRefusal('Failed', <String, dynamic>{
         'message': "no project 'porelo' here. This machine has: default",
       }),
     );
@@ -430,14 +439,14 @@ void main() {
     expect(refused.words, isNot(contains('stopped answering')));
     expect(refused.answered, isTrue);
 
-    final unnamed = ended(const VarlinkException('org.fuin.porelo.Tasks1.Unexpected'));
+    final unnamed = ended(const DaemonRefusal('Unexpected'));
     expect(unnamed.words, contains('the machine refused'));
     expect(unnamed.words, isNot(contains('stopped answering')));
     expect(unnamed.answered, isTrue);
 
     for (final quiet in <Object>[
       StateError('the watch ended without a word'),
-      const VarlinkDisconnected('its socket closed'),
+      const Disconnected('its socket closed'),
     ]) {
       expect(ended(quiet).words, contains('stopped answering'), reason: '$quiet');
       expect(ended(quiet).answered, isFalse, reason: '$quiet');
@@ -449,7 +458,7 @@ void main() {
   test('a missing forge token and a refused read are one row each, in words', () async {
     backend.pullRequestWatches.single.fail(
       MissingHostForgeToken(
-        const VarlinkException('org.fuin.porelo.Tasks1.MissingHostForgeToken', <String, dynamic>{
+        const DaemonRefusal('MissingHostForgeToken', <String, dynamic>{
           'credential': 'forge.person',
           'storeCommand': <String>['porelo', 'host', 'forge-token'],
         }),
@@ -465,7 +474,7 @@ void main() {
     await _until(() => backend.pullRequestWatches.length == 2);
     backend.pullRequestWatches.last.fail(
       HostPullRequestsRefused(
-        const VarlinkException('org.fuin.porelo.Tasks1.HostPullRequestsRefused', <String, dynamic>{
+        const DaemonRefusal('HostPullRequestsRefused', <String, dynamic>{
           'reason': 'vault-unreadable',
           'message': 'the vault is locked or unreadable; unlock or repair it before reading reviews',
         }),

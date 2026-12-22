@@ -57,7 +57,7 @@ void main() {
 
       await expectLater(
         client.shownContent(task, missing),
-        throwsA(isA<VarlinkException>().having((error) => error.simpleName, 'error', 'NoSuchDraft')),
+        throwsA(isA<DaemonRefusal>().having((error) => error.name, 'error', 'NoSuchDraft')),
       );
     });
 

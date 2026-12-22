@@ -5,6 +5,7 @@ import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
 import 'login_forward.dart';
+import 'lost_contact.dart';
 import 'machines.dart';
 
 /// One authorization being granted, once, for the account's later tasks.
@@ -84,9 +85,9 @@ class Granting extends ChangeNotifier {
             problem = switch (error) {
               FeatureNotSupported() => 'This machine cannot grant an authorization.',
               // Not only a refusal: a service the machine cannot reach answers the same way.
-              VarlinkException(:final simpleName, :final parameters) =>
-                'It could not be asked for: ${parameters['message'] ?? parameters['detail'] ?? simpleName}',
-              VarlinkDisconnected(:final message) => 'Lost contact with the machine: $message',
+              DaemonRefusal(:final name, :final parameters) =>
+                'It could not be asked for: ${parameters['message'] ?? parameters['detail'] ?? name}',
+              final Disconnected lost => lostContact(lost),
               _ => '$error',
             };
             unawaited(_closeTheForward());

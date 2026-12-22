@@ -17,6 +17,13 @@ import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/egress.dart' as contract;
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
+import 'package:porelo_contracts_daemon/messaging.dart' as contract;
+import 'package:porelo_contracts_daemon/task_care.dart' as contract;
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
+import 'package:porelo_contracts_daemon/task_history.dart' as contract;
+import 'package:porelo_contracts_daemon/vault.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/homeserver_forwards.dart';
 import 'package:porelo_frontend/src/app/forge.dart';
@@ -66,8 +73,10 @@ import 'package:porelo_planning/planning_fake.dart' show MockPlanningClient;
 import 'package:porelo_planning/src/block/local_planner.dart' show LocalPlanner;
 import 'package:porelo_planning/porelo_planning.dart';
 import 'package:porelo_planning/src/plans.dart' show PlannerSource, PlanningProvider;
-import 'package:porelo_planning/src/shared/planning_machines.dart' show PlanningProjectEntry, PlanningProjectState;
+import 'package:porelo_contracts_planner/planner.dart' show ProjectRow, ProjectRowState;
 import 'package:porelo_frontend/src/wire/limit_factors.dart';
+
+import '../../support/said.dart';
 
 /// A backend that answers whatever a scenario needs it to.
 ///
@@ -131,16 +140,20 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     _tasks = [
       ..._tasks.where((task) => task.project != project || !names.contains(task.name)),
       for (final task in participants)
-        Task.from({
-          ...task,
-          'name': task['containerId'],
-          'project': project,
-          'running': task['atWork'],
-          'mode': task['mode'] == 'AGENT' ? 'SHELL' : task['mode'],
-        }),
+        Task.from(
+          said(contract.Task.fromJson, {
+            ...task,
+            'name': task['containerId'],
+            'project': project,
+            'running': task['atWork'],
+            'mode': task['mode'] == 'AGENT' ? 'SHELL' : task['mode'],
+          }),
+        ),
       if (coordinator is String)
         _tasks.where((task) => task.project == project && task.name == coordinator && task.running).firstOrNull ??
-            Task.from({'name': coordinator, 'project': project, 'running': true, 'mode': 'SHELL'}),
+            Task.from(
+              said(contract.Task.fromJson, {'name': coordinator, 'project': project, 'running': true, 'mode': 'SHELL'}),
+            ),
     ];
     _changes.add(_tasks);
   }
@@ -148,16 +161,16 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
   List<Task> _tasks;
   final _changes = StreamController<List<Task>>.broadcast();
 
-  /// What `GetInfo` answers.
+  /// What `Info` answers.
   ServiceInfo whatItIs = const ServiceInfo(
     product: 'Porelo',
     version: '0.1.0-mock',
     vendor: 'fuin.org',
-    interfaces: <String>['org.varlink.service', 'org.fuin.porelo.Tasks1'],
+    contracts: <String>['TaskControl'],
   );
 
   /// Set to refuse [open], the way a machine with no daemon on it does.
-  VarlinkDisconnected? absent;
+  Disconnected? absent;
 
   /// Set to refuse [watch], the way a backend older than `Watch` does.
   bool withoutWatch = false;
@@ -190,44 +203,48 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   /// What `Agents` answers, and what could not be read.
   List<Agent> theAgentsItHas = <Agent>[
-    Agent.from(const <String, dynamic>{
-      'name': 'an-agent',
-      'label': 'An Agent',
-      'binary': '/usr/bin/an-agent',
-      'version': '2.4.0',
-      'from': '/usr/share/porelo/agents/an-agent.yml',
-      'allowedDomains': <String>['api.anthropic.com'],
-      'refusedDomains': <String>['telemetry.example.test'],
-      // What its commits are attributed to. The second agent has none, which is what an agent
-      // installed by a Porelo older than the field answers — a state to render, not a blank.
-      'commitsAs': <String, dynamic>{'name': 'An Agent', 'email': 'an-agent@porelo.invalid'},
-      'artifacts': <Map<String, dynamic>>[
-        <String, dynamic>{
-          'url': 'https://example.test/an-agent-2.4.0.tar.gz',
-          'sha256': '3b1f8e2a9c4d5067a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718',
-          'target': '/opt/an-agent',
-          'unverified': false,
-          'reason': '',
-        },
-      ],
-    }),
-    Agent.from(const <String, dynamic>{
-      'name': 'other-agent',
-      'label': 'Another Agent',
-      'binary': '/usr/bin/other-agent',
-      'version': '',
-      'from': '/etc/porelo/agents/other-agent.yml',
-      'allowedDomains': <String>['api.example.test'],
-      'artifacts': <Map<String, dynamic>>[
-        <String, dynamic>{
-          'url': 'https://example.test/other-agent-latest.tar.gz',
-          'sha256': '',
-          'target': '/opt/other-agent',
-          'unverified': true,
-          'reason': 'upstream publishes no digest for the rolling build',
-        },
-      ],
-    }),
+    Agent.from(
+      said(contract.Agent.fromJson, const <String, dynamic>{
+        'name': 'an-agent',
+        'label': 'An Agent',
+        'binary': '/usr/bin/an-agent',
+        'version': '2.4.0',
+        'from': '/usr/share/porelo/agents/an-agent.yml',
+        'allowedDomains': <String>['api.anthropic.com'],
+        'refusedDomains': <String>['telemetry.example.test'],
+        // What its commits are attributed to. The second agent has none, which is what an agent
+        // installed by a Porelo older than the field answers — a state to render, not a blank.
+        'commitsAs': <String, dynamic>{'name': 'An Agent', 'email': 'an-agent@porelo.invalid'},
+        'artifacts': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'url': 'https://example.test/an-agent-2.4.0.tar.gz',
+            'sha256': '3b1f8e2a9c4d5067a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718',
+            'target': '/opt/an-agent',
+            'unverified': false,
+            'reason': '',
+          },
+        ],
+      }),
+    ),
+    Agent.from(
+      said(contract.Agent.fromJson, const <String, dynamic>{
+        'name': 'other-agent',
+        'label': 'Another Agent',
+        'binary': '/usr/bin/other-agent',
+        'version': '',
+        'from': '/etc/porelo/agents/other-agent.yml',
+        'allowedDomains': <String>['api.example.test'],
+        'artifacts': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'url': 'https://example.test/other-agent-latest.tar.gz',
+            'sha256': '',
+            'target': '/opt/other-agent',
+            'unverified': true,
+            'reason': 'upstream publishes no digest for the rolling build',
+          },
+        ],
+      }),
+    ),
   ];
 
   /// Binaries installed and never started, because another copy wins.
@@ -337,51 +354,57 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
   /// What `Projects` answers. Assembled by the daemon, so a scenario sets it rather than the
   /// interface deriving it.
   List<Project> theProjectsItHas = <Project>[
-    Project.from(<String, dynamic>{
-      'name': 'checkout',
-      'securityClass': 'guarded',
-      'file': '/srv/checkout/project.yml',
-      'mirror': '/srv/checkout/.porelo/mirror',
-      'lastUsed': DateTime.now().toUtc().subtract(const Duration(minutes: 4)).toIso8601String(),
-      'prepared': true,
-      'preparedState': 'READY',
-      'behind': 3,
-      'behindMeasured': DateTime.now().toUtc().subtract(const Duration(minutes: 20)).toIso8601String(),
-      'behindReason': 'MEASURED',
-      'pending': 2,
-      'tasks': 2,
-      'running': 1,
-    }),
+    Project.from(
+      said(contract.Project.fromJson, <String, dynamic>{
+        'name': 'checkout',
+        'securityClass': 'guarded',
+        'file': '/srv/checkout/project.yml',
+        'mirror': '/srv/checkout/.porelo/mirror',
+        'lastUsed': DateTime.now().toUtc().subtract(const Duration(minutes: 4)).toIso8601String(),
+        'prepared': true,
+        'preparedState': 'READY',
+        'behind': 3,
+        'behindMeasured': DateTime.now().toUtc().subtract(const Duration(minutes: 20)).toIso8601String(),
+        'behindReason': 'MEASURED',
+        'pending': 2,
+        'tasks': 2,
+        'running': 1,
+      }),
+    ),
     // Listed and not actionable: no task start has recorded a file, or the recorded one moved.
-    Project.from(const <String, dynamic>{
-      'name': 'unrecorded',
-      'securityClass': 'guarded',
-      'file': '',
-      'mirror': '/srv/unrecorded/.porelo/mirror',
-      'lastUsed': '',
-      // Nothing has run here, so no image was built and nothing was ever checked.
-      'prepared': false,
-      'preparedState': 'ABSENT',
-      'behindReason': 'NEVER_CHECKED',
-      'pending': 1,
-      'tasks': 0,
-      'running': 0,
-    }),
-    Project.from(const <String, dynamic>{
-      'name': 'billing',
-      'securityClass': 'offline',
-      'file': '/srv/billing/project.yml',
-      'mirror': '',
-      // **Prepared and up to date are different questions**, and this is the pair that shows it:
-      // an image is there, and it was built before the project file changed under it.
-      'prepared': true,
-      'preparedState': 'STALE',
-      // Reaches nothing, so nothing was tried. Distinct from zero, which would read as up to date.
-      'behindReason': 'OFFLINE',
-      'pending': 0,
-      'tasks': 2,
-      'running': 2,
-    }),
+    Project.from(
+      said(contract.Project.fromJson, const <String, dynamic>{
+        'name': 'unrecorded',
+        'securityClass': 'guarded',
+        'file': '',
+        'mirror': '/srv/unrecorded/.porelo/mirror',
+        'lastUsed': '',
+        // Nothing has run here, so no image was built and nothing was ever checked.
+        'prepared': false,
+        'preparedState': 'ABSENT',
+        'behindReason': 'NEVER_CHECKED',
+        'pending': 1,
+        'tasks': 0,
+        'running': 0,
+      }),
+    ),
+    Project.from(
+      said(contract.Project.fromJson, const <String, dynamic>{
+        'name': 'billing',
+        'securityClass': 'offline',
+        'file': '/srv/billing/project.yml',
+        'mirror': '',
+        // **Prepared and up to date are different questions**, and this is the pair that shows it:
+        // an image is there, and it was built before the project file changed under it.
+        'prepared': true,
+        'preparedState': 'STALE',
+        // Reaches nothing, so nothing was tried. Distinct from zero, which would read as up to date.
+        'behindReason': 'OFFLINE',
+        'pending': 0,
+        'tasks': 2,
+        'running': 2,
+      }),
+    ),
   ];
 
   /// Answers each repository of every project as [change] makes it, the way a Porelo that says more does.
@@ -446,15 +469,17 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     theProjectsItHas = <Project>[
       for (final each in theProjectsItHas)
         if (each.name == project)
-          Project.from(<String, dynamic>{
-            'name': project,
-            'file': file,
-            'securityClass': each.securityClass,
-            'prepared': true,
-            'repositories': <Map<String, dynamic>>[
-              for (final repository in each.repositoryStates) <String, dynamic>{'name': repository.name},
-            ],
-          })
+          Project.from(
+            said(contract.Project.fromJson, <String, dynamic>{
+              'name': project,
+              'file': file,
+              'securityClass': each.securityClass,
+              'prepared': true,
+              'repositories': <Map<String, dynamic>>[
+                for (final repository in each.repositoryStates) <String, dynamic>{'name': repository.name},
+              ],
+            }),
+          )
         else
           each,
     ];
@@ -465,15 +490,17 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     for (final each in theProjectsItHas)
       // As Porelo lists it (measured on 254): default names the repositories added to it.
       if (each.name == defaultProject && each.repositories.isEmpty && inDefault.isNotEmpty)
-        Project.from(<String, dynamic>{
-          'name': defaultProject,
-          'securityClass': each.securityClass,
-          'file': each.file,
-          'repositories': <Map<String, dynamic>>[
-            for (final repository in inDefault)
-              <String, dynamic>{'name': repository.name, 'own': false, 'upstream': repository.upstream},
-          ],
-        })
+        Project.from(
+          said(contract.Project.fromJson, <String, dynamic>{
+            'name': defaultProject,
+            'securityClass': each.securityClass,
+            'file': each.file,
+            'repositories': <Map<String, dynamic>>[
+              for (final repository in inDefault)
+                <String, dynamic>{'name': repository.name, 'own': false, 'upstream': repository.upstream},
+            ],
+          }),
+        )
       else
         each,
   ];
@@ -546,7 +573,13 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
       for (final each in _tasks) each.name == task ? _with(each, running: false, startAction: 'RESUME') : each,
     ];
     _changes.add(_tasks);
-    return Stopped.from(const <String, dynamic>{'outcome': 'STOPPED', 'helpers': 2, 'surviving': <String>[]});
+    return Stopped.from(
+      said(contract.StopAnswer.fromJson, const <String, dynamic>{
+        'outcome': 'STOPPED',
+        'helpers': 2,
+        'surviving': <String>[],
+      }),
+    );
   }
 
   /// Whether the machine has sign-ins of its own; false by default, as a machine older than them, where a start goes
@@ -616,7 +649,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     if (signInStartFails case final failure?) throw failure;
     if (signInRefusedAs case final reason? when force != true) {
       throw SignInRefused(
-        VarlinkException('org.fuin.porelo.Tasks1.SignInRefused', <String, dynamic>{
+        DaemonRefusal('SignInRefused', <String, dynamic>{
           'agent': agent,
           'reason': reason,
           'detail': 'The agent directory on the machine holds a sign-in of $agent.',
@@ -661,13 +694,15 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   /// What the next [removeTask] answers. Set by the scenario, so a refusal can be produced without
   /// contriving a task that genuinely holds commits.
-  Removed nextRemove = Removed.from(const <String, dynamic>{
-    'outcome': 'REMOVED',
-    'work': '',
-    'rescuedRef': '',
-    'removed': true,
-    'discarded': 3,
-  });
+  Removed nextRemove = Removed.from(
+    said(contract.RemoveAnswer.fromJson, const <String, dynamic>{
+      'outcome': 'REMOVED',
+      'work': '',
+      'rescuedRef': '',
+      'removed': true,
+      'discarded': 3,
+    }),
+  );
 
   /// Every removal asked for, and how it was asked.
   final List<({String task, bool? rescue, bool? force})> removals = <({String task, bool? rescue, bool? force})>[];
@@ -683,13 +718,15 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     // Held work is said first; a running task that holds nothing is refused as still running.
     final running = _tasks.any((each) => each.name == task && each.running);
     if (running && nextRemove.removed && rescue != true && force != true) {
-      return Removed.from(const <String, dynamic>{
-        'outcome': 'STILL_RUNNING',
-        'work': '',
-        'rescuedRef': '',
-        'removed': false,
-        'discarded': 0,
-      });
+      return Removed.from(
+        said(contract.RemoveAnswer.fromJson, const <String, dynamic>{
+          'outcome': 'STILL_RUNNING',
+          'work': '',
+          'rescuedRef': '',
+          'removed': false,
+          'discarded': 0,
+        }),
+      );
     }
     if (nextRemove.removed) {
       _tasks = _tasks.where((each) => each.name != task).toList();
@@ -740,7 +777,6 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     void Function(StartEvent event)? onEvent,
     String? result,
     Map<String, String> given = const {},
-    TrackedWork? work,
     String? task,
   }) async {
     startsOrdered.add(callerKey);
@@ -765,12 +801,6 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
   /// Each discussion of an idea this window asked the machine to start, as Start was asked: none, as the planner
   /// starts them.
   final discussed = <({String project, String agent, String model, Mode mode, String prompt})>[];
-
-  @override
-  Future<String?> whyNoDiscussion() async => discussionRefused;
-
-  /// Why this stand-in says it cannot start a discussion, or null where it can.
-  String? discussionRefused;
 
   @override
   Future<TaskResult> taskResult(String task) =>
@@ -864,10 +894,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     draftsRead.add('$task/${draft.number}');
     final bytes = draftBytes['$task/${draft.number}'];
     if (bytes == null) {
-      throw VarlinkException('org.fuin.porelo.Tasks1.NoSuchDraft', <String, dynamic>{
-        'task': task,
-        'number': draft.number,
-      });
+      throw DaemonRefusal('NoSuchDraft', <String, dynamic>{'task': task, 'number': draft.number});
     }
     return checkedDraftBytes(bytes, draft);
   }
@@ -913,14 +940,16 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
   }
 
   /// [task] with its running state, and what Start would do to it, changed.
-  static Task _with(Task task, {required bool running, required String startAction}) => Task.from(<String, dynamic>{
-    ...wire(task),
-    'state': running ? 'Up 1 second' : 'Exited (143) 0 seconds ago',
-    'running': running,
-    'helpers': running ? 2 : 0,
-    'activity': running ? 'WORKING' : 'DEAD',
-    'startAction': startAction,
-  });
+  static Task _with(Task task, {required bool running, required String startAction}) => Task.from(
+    said(contract.Task.fromJson, <String, dynamic>{
+      ...wire(task),
+      'state': running ? 'Up 1 second' : 'Exited (143) 0 seconds ago',
+      'running': running,
+      'helpers': running ? 2 : 0,
+      'activity': running ? 'WORKING' : 'DEAD',
+      'startAction': startAction,
+    }),
+  );
 
   /// What the next [tailLog] prints into, so the scenario decides when a line arrives.
   late StreamController<List<String>> tailing;
@@ -940,7 +969,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
   final List<({String key, bool allow})> decisions = <({String key, bool allow})>[];
 
   /// Set to refuse the next answer, the way a task that has stopped running does.
-  VarlinkException? refuseTheAnswer;
+  DaemonRefusal? refuseTheAnswer;
 
   /// Set to answer the next answers with `ok: false` and this reason, the way an answer overtaken by a withdrawn
   /// name is.
@@ -973,20 +1002,24 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     _tasks = <Task>[
       for (final each in _tasks)
         if (each.name == task)
-          Task.from(<String, dynamic>{
-            'name': each.name,
-            'task': each.task,
-            'label': caption,
-            'project': each.project,
-            'securityClass': each.securityClass,
-            'state': each.state,
-            'running': each.running,
-            'helpers': each.helpers,
-            'clearance': each.clearance,
-            'mode': each.mode.name,
-            'prompt': each.prompt,
-            'agent': each.agent,
-          })
+          Task.from(
+            said(contract.Task.fromJson, <String, dynamic>{
+              'name': each.name,
+              'task': each.task,
+              'label': caption,
+              'project': each.project,
+              'securityClass': each.securityClass,
+              'state': each.state,
+              'running': each.running,
+              'helpers': each.helpers,
+              'clearance': each.clearance,
+              'mode': each.mode.name,
+              'prompt': each.prompt,
+              'agent': each.agent,
+              'workspace': ?each.workspace,
+              'rights': ?each.rights,
+            }),
+          )
         else
           each,
     ];
@@ -1002,10 +1035,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
   bool loseTheNextReply = false;
 
   /// Set to refuse the next hand-in or take-back with this, before anything is kept.
-  VarlinkException? refuseTheHandIn;
-
-  /// Set for a machine older than hand-in, which answers `MethodNotFound`.
-  bool noHandIn = false;
+  DaemonRefusal? refuseTheHandIn;
 
   /// Set to keep every part but never place the file, as a machine that never completes it.
   bool neverPlaces = false;
@@ -1027,7 +1057,6 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     required int offset,
     required List<int> part,
   }) async {
-    if (noHandIn) throw const FeatureNotSupported('HandIn');
     parts.add((task: task, name: name, offset: offset, length: part.length));
     final refusal = refuseTheHandIn;
     if (refusal != null) {
@@ -1037,31 +1066,27 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     final to = _runningOrRefused(task);
     final limit = to.handInLimit ?? 0;
     if (bytes > limit) {
-      throw VarlinkException('org.fuin.porelo.Tasks1.FileTooLarge', {'bytes': bytes, 'limit': limit});
+      throw DaemonRefusal('FileTooLarge', {'bytes': bytes, 'limit': limit});
     }
     final key = '$task/$name';
     var coming = _incoming[key];
     if (coming != null && (coming.bytes != bytes || coming.sha256 != sha256)) {
-      throw VarlinkException('org.fuin.porelo.Tasks1.HandInInProgress', {
-        'name': name,
-        'received': coming.got.length,
-        'bytes': coming.bytes,
-      });
+      throw DaemonRefusal('HandInInProgress', {'name': name, 'received': coming.got.length, 'bytes': coming.bytes});
     }
     coming ??= _incoming[key] = (bytes: bytes, sha256: sha256, got: <int>[]);
     if (offset != coming.got.length) {
-      throw VarlinkException('org.fuin.porelo.Tasks1.PartOutOfOrder', {'name': name, 'received': coming.got.length});
+      throw DaemonRefusal('PartOutOfOrder', {'name': name, 'received': coming.got.length});
     }
     coming.got.addAll(part);
     if (loseTheNextReply) {
       loseTheNextReply = false;
-      throw const VarlinkDisconnected('the reply never arrived');
+      throw const Disconnected('the reply never arrived');
     }
     if (coming.got.length < bytes || neverPlaces) return HandInPart(received: coming.got.length);
     _incoming.remove(key);
     final actual = crypto.sha256.convert(coming.got).toString();
     if (coming.got.length != bytes || actual != sha256) {
-      throw VarlinkException('org.fuin.porelo.Tasks1.FileDiffers', {'expected': sha256, 'actual': actual});
+      throw DaemonRefusal('FileDiffers', {'expected': sha256, 'actual': actual});
     }
     final placed = HandedFile(
       name: name,
@@ -1085,7 +1110,6 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Future<HandedFile> takeBack(String task, String name) async {
-    if (noHandIn) throw const FeatureNotSupported('TakeBack');
     final refusal = refuseTheHandIn;
     if (refusal != null) {
       refuseTheHandIn = null;
@@ -1095,7 +1119,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     final files = from.files ?? const <HandedFile>[];
     final file = files.where((each) => each.name == name).firstOrNull;
     if (file == null) {
-      throw VarlinkException('org.fuin.porelo.Tasks1.NoSuchFile', {'task': task, 'name': name});
+      throw DaemonRefusal('NoSuchFile', {'task': task, 'name': name});
     }
     _withFiles(task, [
       for (final each in files)
@@ -1107,14 +1131,13 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Future<List<HandInEvent>> handIns(String task) async {
-    if (noHandIn) throw const FeatureNotSupported('HandIns');
     return List<HandInEvent>.of(_handInRecord[task] ?? const <HandInEvent>[]);
   }
 
   Task _runningOrRefused(String task) {
     final found = _tasks.where((each) => each.name == task).firstOrNull;
-    if (found == null) throw VarlinkException('org.fuin.porelo.Tasks1.NoSuchTask', {'task': task});
-    if (!found.running) throw VarlinkException('org.fuin.porelo.Tasks1.NotRunning', {'task': task});
+    if (found == null) throw DaemonRefusal('NoSuchTask', {'task': task});
+    if (!found.running) throw DaemonRefusal('NotRunning', {'task': task});
     return found;
   }
 
@@ -1188,14 +1211,16 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   /// What `Credentials` answers. A scenario sets it to produce a shut store, which is a state no
   /// contrived list of names can express.
-  VaultState theStoreIs = VaultState.from(const <String, dynamic>{
-    'vault': '/home/somebody/.local/share/porelo/vault.bin',
-    'exists': true,
-    'credentials': <Map<String, dynamic>>[
-      <String, dynamic>{'name': 'a-provider', 'type': 'api-key', 'characters': 108},
-    ],
-    'readable': true,
-  });
+  VaultState theStoreIs = VaultState.from(
+    said(contract.CredentialsAnswer.fromJson, const <String, dynamic>{
+      'vault': '/home/somebody/.local/share/porelo/vault.bin',
+      'exists': true,
+      'credentials': <Map<String, dynamic>>[
+        <String, dynamic>{'name': 'a-provider', 'type': 'api-key', 'characters': 108},
+      ],
+      'readable': true,
+    }),
+  );
 
   /// What the next [lock] answers.
   Locked nextLock = const Locked(keyring: true, wasCached: true, holding: 0);
@@ -1552,12 +1577,14 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     // Shutting really shuts it, so the button beside the stop turns into the one that opens it.
     if (theStoreIs.readable) {
       _whileOpen = theStoreIs;
-      theStoreIs = VaultState.from(<String, dynamic>{
-        'vault': theStoreIs.vault,
-        'exists': true,
-        'credentials': <Map<String, dynamic>>[],
-        'readable': false,
-      });
+      theStoreIs = VaultState.from(
+        said(contract.CredentialsAnswer.fromJson, <String, dynamic>{
+          'vault': theStoreIs.vault,
+          'exists': true,
+          'credentials': <Map<String, dynamic>>[],
+          'readable': false,
+        }),
+      );
     }
     return nextLock;
   }
@@ -1623,7 +1650,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
   Future<Enrolled> enrollDevice({required String name, required String share, required KeyslotStorage storage}) async {
     _b60('EnrollDevice');
     sharesSent.add(share);
-    if (enrollingLosesTheConnection) throw const VarlinkDisconnected('the forward went away');
+    if (enrollingLosesTheConnection) throw const Disconnected('the forward went away');
     if (enrollingAnswers case final outcome?) {
       return Enrolled(outcome: outcome, slot: null, detail: '');
     }
@@ -1730,12 +1757,6 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
   /// The forges, branches and subtrees this machine reaches.
   @override
   final FakeSources sources = FakeSources();
-
-  /// Why this machine cannot start work on several repositories; null where it can.
-  String? sourcesNotServed;
-
-  @override
-  Future<String?> whyNoSources(List<String> methods) async => sourcesNotServed;
 
   /// What `CanStart` was asked of several repositories, null for each question about one.
   final List<({List<ChosenSource> sources, NewCheckout checkout})?> askedAboutSources =
@@ -1890,7 +1911,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     await whileAskedToStart?.call();
     askedAboutCredentials.add(credentials ?? const <String, String>{});
     final failing = canStartFails;
-    if (failing != null) throw VarlinkException('org.fuin.porelo.Tasks1.Failed', <String, dynamic>{'message': failing});
+    if (failing != null) throw DaemonRefusal('Failed', <String, dynamic>{'message': failing});
     if (project != null && !(inANewCheckout && project == defaultProject)) mustBeAProject(project);
     askedAboutNames.add(task);
     askedAboutRepositories.add(repository);
@@ -2026,7 +2047,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     // A wrong name is a refusal, never an unreadable answer: collapsing them would make a
     // client's mistake arrive as a legitimate reading.
     if (workHeldIsNoSuchTask) {
-      throw const VarlinkException('org.fuin.porelo.Tasks1.NoSuchTask');
+      throw const DaemonRefusal('NoSuchTask');
     }
     return theWorkItHolds;
   }
@@ -2154,9 +2175,6 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
   /// of understanding why.
   String theCreationAnswers = 'CREATED';
 
-  /// What the machine says is wrong with the answers. Set by the scenario.
-  List<Problem> theCreationProblems = const <Problem>[];
-
   /// Set for a Porelo too old to choose where a project file goes, which a current daemon
   /// does.
   bool choosesNoPlace = false;
@@ -2278,7 +2296,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Future<Providers> providers() async {
-    if (providersRefused) throw const VarlinkException('org.fuin.porelo.Tasks1.Failed');
+    if (providersRefused) throw const DaemonRefusal('Failed');
     return theProvidersItHas;
   }
 
@@ -2304,7 +2322,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
   @override
   Future<Imported> importCredential({String? agent, String? configDirectory}) async {
     imports.add(agent);
-    if (importRefused) throw const VarlinkException('org.fuin.porelo.Tasks1.Failed');
+    if (importRefused) throw const DaemonRefusal('Failed');
     // Stored, the machine reads the agent signed in from then on.
     if (theImportAnswers.stored && agent != null && signInOf.containsKey(agent)) {
       signInOf[agent] = AgentSignIn(agent: agent, state: 'SIGNED_IN');
@@ -2354,7 +2372,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
   final List<({String project, bool preview, bool force})> deletions = <({String project, bool preview, bool force})>[];
 
   /// Set to refuse the next [removeProject] the way the daemon refuses one.
-  VarlinkException? refuseToRemove;
+  DaemonRefusal? refuseToRemove;
 
   /// What `Clear` was asked, in order.
   final List<({String? project, bool dryRun, bool force})> clears = <({String? project, bool dryRun, bool force})>[];
@@ -2466,7 +2484,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
   Future<Panicked> panic({bool? dryRun}) async {
     panics.add(dryRun == true);
     if (refusePanic && dryRun != true) {
-      throw const VarlinkDisconnected('the tunnel went away');
+      throw const Disconnected('the tunnel went away');
     }
     // As porelod: a stop writes its hold before it stops anything, keeping one that stands; a preview sets nothing.
     var hold = holdsNow?.holds?.where((each) => each.isEmergency).firstOrNull;
@@ -2479,21 +2497,23 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
       );
       sayHolds(HostHolds(holds: [...?holdsNow?.holds, hold], restartedAt: holdsNow?.restartedAt));
     }
-    return Panicked.from(<String, dynamic>{
-      if (hold != null)
-        'hold': <String, dynamic>{'kind': hold.kind, 'id': hold.id, 'since': hold.since, 'by': ?hold.by},
-      'tasks': <Map<String, dynamic>>[
-        for (final task in _tasks)
-          if (task.running)
-            <String, dynamic>{
-              'name': task.name,
-              'helpers': task.helpers,
-              'surviving': dryRun == true || nextPanic == null ? const <String>[] : nextPanic!.surviving,
-            },
-      ],
-      'surviving': dryRun == true ? const <String>[] : nextPanic?.surviving ?? const <String>[],
-      'previewed': dryRun == true,
-    });
+    return Panicked.from(
+      said(contract.PanicAnswer.fromJson, <String, dynamic>{
+        if (hold != null)
+          'hold': <String, dynamic>{'kind': hold.kind, 'id': hold.id, 'since': hold.since, 'by': ?hold.by},
+        'tasks': <Map<String, dynamic>>[
+          for (final task in _tasks)
+            if (task.running)
+              <String, dynamic>{
+                'name': task.name,
+                'helpers': task.helpers,
+                'surviving': dryRun == true || nextPanic == null ? const <String>[] : nextPanic!.surviving,
+              },
+        ],
+        'surviving': dryRun == true ? const <String>[] : nextPanic?.surviving ?? const <String>[],
+        'previewed': dryRun == true,
+      }),
+    );
   }
 
   @override
@@ -2528,7 +2548,10 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
 
   @override
   Future<HeldMessageRead> readHeld(String task, String id) async =>
-      readable[id] ?? HeldMessageRead.from(const <String, dynamic>{'outcome': 'NO_SUCH_MESSAGE'});
+      readable[id] ??
+      HeldMessageRead.from(
+        said(contract.ReadHeldAnswer.fromJson, const <String, dynamic>{'outcome': 'NO_SUCH_MESSAGE'}),
+      );
 
   @override
   Future<MessageRelease> release(String task, String id, {bool refuse = false, String? reason}) async {
@@ -2536,16 +2559,20 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     if (reason != null && reason.isNotEmpty) refusalReasons.add(reason);
     final index = heldForAPerson.indexWhere((each) => each.task == task && each.handle == id);
     if (index < 0) {
-      return MessageRelease.from(const <String, dynamic>{'outcome': 'NO_SUCH_MESSAGE'});
+      return MessageRelease.from(
+        said(contract.ReleaseAnswer.fromJson, const <String, dynamic>{'outcome': 'NO_SUCH_MESSAGE'}),
+      );
     }
     final message = heldForAPerson[index];
     if (notDeliverable case final detail?) {
-      return MessageRelease.from(<String, dynamic>{
-        'outcome': 'NOT_DELIVERABLE',
-        'message': message.message,
-        'id': message.id,
-        'detail': detail,
-      });
+      return MessageRelease.from(
+        said(contract.ReleaseAnswer.fromJson, <String, dynamic>{
+          'outcome': 'NOT_DELIVERABLE',
+          'message': message.message,
+          'id': message.id,
+          'detail': detail,
+        }),
+      );
     }
     final outcome = switch ((message.standing, refuse)) {
       ('held', false) => 'RELEASED',
@@ -2554,19 +2581,21 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
       _ => 'NOT_DELIVERABLE',
     };
     if (outcome != 'NOT_DELIVERABLE') heldForAPerson.removeAt(index);
-    return MessageRelease.from(<String, dynamic>{
-      'outcome': outcome,
-      'message': message.message,
-      'id': message.id,
-      // As Porelo 347f122 words it: an incoming one released is checked again, never trusted.
-      'detail': switch (outcome) {
-        'NOT_DELIVERABLE' => 'the filter could not check it at all',
-        'RELEASED' when message.direction == 'in' =>
-          'it goes to this task at the next pass, which checks it as it checks every arrival - one held '
-              "for its signature is held again unless its sender's key is trusted",
-        _ => '',
-      },
-    });
+    return MessageRelease.from(
+      said(contract.ReleaseAnswer.fromJson, <String, dynamic>{
+        'outcome': outcome,
+        'message': message.message,
+        'id': message.id,
+        // As Porelo 347f122 words it: an incoming one released is checked again, never trusted.
+        'detail': switch (outcome) {
+          'NOT_DELIVERABLE' => 'the filter could not check it at all',
+          'RELEASED' when message.direction == 'in' =>
+            'it goes to this task at the next pass, which checks it as it checks every arrival - one held '
+                "for its signature is held again unless its sender's key is trusted",
+          _ => '',
+        },
+      }),
+    );
   }
 
   @override
@@ -2599,8 +2628,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
   Future<RoomMembers> roomMembers(String project, String conversation) async {
     await roomsHeld?.future;
     if (roomRefusal case final refusal?) throw refusal;
-    return roomsOf['$project/$conversation'] ??
-        (throw VarlinkException('org.fuin.porelo.Tasks1.NoRoom', <String, dynamic>{'project': project}));
+    return roomsOf['$project/$conversation'] ?? (throw DaemonRefusal('NoRoom', <String, dynamic>{'project': project}));
   }
 
   @override
@@ -2692,7 +2720,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
   final List<(String, String)> addressesTakenFrom = <(String, String)>[];
 
   /// How a checkout named with a repository for `default` is refused, or null where it is taken.
-  VarlinkException? checkoutRefused;
+  DaemonRefusal? checkoutRefused;
 
   /// Set, [addToDefault] puts a repository in but cannot keep the addresses of its checkout, as on a full disk, and
   /// calls this as it fails.
@@ -2702,7 +2730,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     final failing = addressesNotKept;
     if (checkout == null || failing == null) return;
     failing();
-    throw const VarlinkException('org.fuin.porelo.Tasks1.Failed', <String, dynamic>{'message': 'the disk is full'});
+    throw const DaemonRefusal('Failed', <String, dynamic>{'message': 'the disk is full'});
   }
 
   @override
@@ -2745,10 +2773,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
         if (task.project == defaultProject && task.repository == name) task.name,
     ];
     if (holding.isNotEmpty) {
-      throw VarlinkException('org.fuin.porelo.Tasks1.DefaultRepositoryInUse', <String, dynamic>{
-        'name': name,
-        'tasks': holding,
-      });
+      throw DaemonRefusal('DefaultRepositoryInUse', <String, dynamic>{'name': name, 'tasks': holding});
     }
     return removeFromDefault(name);
   }
@@ -2768,14 +2793,6 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     return (removed: inDefault.length != before, keys: forgotten);
   }
 
-  @override
-  Future<String> contract() async =>
-      'method Approve(project: string, name: string, branch: string, repository: ?string, commit: ?string) -> ()\n'
-      '${servesWithoutLineEndings ? 'method Review(project: string, name: string, ignoreLineEndings: ?bool) -> ()\n' : ''}';
-
-  /// Whether `Review` takes `ignoreLineEndings`; a machine older than it refuses the parameter.
-  bool servesWithoutLineEndings = true;
-
   /// What `ignoreLineEndings` each review was asked with, null where it was not sent.
   final List<bool?> reviewedWithoutLineEndings = <bool?>[];
 
@@ -2791,7 +2808,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
       <({List<int> commit, List<String> allowedSigners})>[];
 
   /// Where set, the check refuses with it: the commit is not signed as asked.
-  VarlinkException? signatureRefused;
+  DaemonRefusal? signatureRefused;
 
   @override
   Future<({String fingerprint, String principal})> verifyCommitSignature(
@@ -2956,7 +2973,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
       <({String project, List<String>? repositories})>[];
 
   /// What central answers the next push with instead of taking it; null where it takes it. Set by the scenario.
-  VarlinkException? centralRefuses;
+  DaemonRefusal? centralRefuses;
 
   @override
   Stream<CentralPushProgress> pushToCentral(String project, {List<String>? repositories}) async* {
@@ -3080,7 +3097,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
     destinationWrites.add((name: name, upstream: upstream, authPrefix: authPrefix, dryRun: dryRun));
     // As the machine refuses it: a destination is reached over https only.
     if (!upstream.startsWith('https://')) {
-      throw VarlinkException('org.fuin.porelo.Tasks1.DestinationRefused', <String, dynamic>{
+      throw DaemonRefusal('DestinationRefused', <String, dynamic>{
         'message': "Destination '$name' must be reached over https, not '$upstream'",
       });
     }
@@ -3183,26 +3200,28 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds {
   }
 
   /// What is waiting at the gate. Set by the scenario.
-  GateState theGate = GateState.from(const <String, dynamic>{
-    'mirror': '/srv/checkout/.porelo/mirror',
-    'mode': 'gatekeeping',
-    'seededFrom': '',
-    'pending': <Map<String, dynamic>>[
-      <String, dynamic>{
-        // The ref *under* `refs/porelo/incoming/`, which is what the contract answers and what
-        // `Review`, `Approve` and `Reject` take. It was once the whole ref here —
-        // a fixture describing something the daemon cannot produce.
-        'name': 'migrate',
-        'commit': '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d',
-        'subject': 'Round to the nearest penny, not away from zero',
-        'waiting': '4 minutes',
-        'at': '2026-09-07T14:12:00Z',
-        'fetch':
-            'git fetch ssh://porelo@build-01/srv/checkout/.porelo/mirror '
-            'refs/porelo/incoming/migrate:refs/remotes/porelo/migrate',
-      },
-    ],
-  });
+  GateState theGate = GateState.from(
+    said(contract.PendingAnswer.fromJson, const <String, dynamic>{
+      'mirror': '/srv/checkout/.porelo/mirror',
+      'mode': 'gatekeeping',
+      'seededFrom': '',
+      'pending': <Map<String, dynamic>>[
+        <String, dynamic>{
+          // The ref *under* `refs/porelo/incoming/`, which is what the contract answers and what
+          // `Review`, `Approve` and `Reject` take. It was once the whole ref here —
+          // a fixture describing something the daemon cannot produce.
+          'name': 'migrate',
+          'commit': '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d',
+          'subject': 'Round to the nearest penny, not away from zero',
+          'waiting': '4 minutes',
+          'at': '2026-09-07T14:12:00Z',
+          'fetch':
+              'git fetch ssh://porelo@build-01/srv/checkout/.porelo/mirror '
+              'refs/porelo/incoming/migrate:refs/remotes/porelo/migrate',
+        },
+      ],
+    }),
+  );
 
   /// What `Review` answers.
   String theDiff = '''
@@ -3240,7 +3259,7 @@ diff --git a/lib/money.dart b/lib/money.dart
   final Map<String, GateState> theGatesIn = <String, GateState>{};
 
   /// Repositories whose gate refuses to be read.
-  final Map<String, VarlinkException> refuseTheGateIn = <String, VarlinkException>{};
+  final Map<String, DaemonRefusal> refuseTheGateIn = <String, DaemonRefusal>{};
 
   /// Every repository the gate was asked about, null where none was sent.
   final List<String?> gateAskedIn = <String?>[];
@@ -3255,13 +3274,22 @@ diff --git a/lib/money.dart b/lib/money.dart
   final List<String> rejectedCommits = <String>[];
 
   /// Set to refuse the next gate call the way the daemon refuses one.
-  VarlinkException? refuseTheGate;
+  DaemonRefusal? refuseTheGate;
 
   /// What `Egress` answers, in the order the sources granted them.
   List<EgressHost> theHostsItMayReach = <EgressHost>[
-    EgressHost.from(const <String, dynamic>{'host': 'api.anthropic.com', 'origin': 'agent an-agent'}),
-    EgressHost.from(const <String, dynamic>{'host': 'github.com', 'origin': 'upstream'}),
-    EgressHost.from(const <String, dynamic>{'host': 'pub.dev', 'origin': 'set dart-packages'}),
+    EgressHost.from(
+      said(contract.EgressHost.fromJson, const <String, dynamic>{
+        'host': 'api.anthropic.com',
+        'origin': 'agent an-agent',
+      }),
+    ),
+    EgressHost.from(
+      said(contract.EgressHost.fromJson, const <String, dynamic>{'host': 'github.com', 'origin': 'upstream'}),
+    ),
+    EgressHost.from(
+      said(contract.EgressHost.fromJson, const <String, dynamic>{'host': 'pub.dev', 'origin': 'set dart-packages'}),
+    ),
   ];
 
   /// What an agent asks for and is deliberately not given.
@@ -3269,16 +3297,20 @@ diff --git a/lib/money.dart b/lib/money.dart
 
   /// The sets installed on this machine.
   List<EgressSet> theSetsItHas = <EgressSet>[
-    EgressSet.from(const <String, dynamic>{
-      'name': 'dart-packages',
-      'label': 'Dart packages',
-      'domains': <String>['pub.dev', 'storage.googleapis.com'],
-    }),
-    EgressSet.from(const <String, dynamic>{
-      'name': 'containers',
-      'label': 'Container registries',
-      'domains': <String>['registry.fedoraproject.org', 'quay.io', 'docker.io'],
-    }),
+    EgressSet.from(
+      said(contract.EgressSet.fromJson, const <String, dynamic>{
+        'name': 'dart-packages',
+        'label': 'Dart packages',
+        'domains': <String>['pub.dev', 'storage.googleapis.com'],
+      }),
+    ),
+    EgressSet.from(
+      said(contract.EgressSet.fromJson, const <String, dynamic>{
+        'name': 'containers',
+        'label': 'Container registries',
+        'domains': <String>['registry.fedoraproject.org', 'quay.io', 'docker.io'],
+      }),
+    ),
   ];
 
   /// What the next change answers. The scenario sets it, including every refusal.
@@ -3323,17 +3355,19 @@ diff --git a/lib/money.dart b/lib/money.dart
     egressChangedIn.add(repository);
     changes.add((addSets: addSets ?? <String>[], preview: dryRun == true));
     return nextChange ??
-        EgressChange.from(<String, dynamic>{
-          'outcome': dryRun == true ? 'PREVIEWED' : 'CHANGED',
-          'opens': <Map<String, dynamic>>[
-            for (final name in addSets ?? <String>[])
-              for (final host in theSetsItHas.firstWhere((set) => set.name == name).domains)
-                <String, dynamic>{'host': host, 'origin': 'set $name'},
-          ],
-          'closes': <Map<String, dynamic>>[],
-          'cost': '',
-          'detail': '',
-        });
+        EgressChange.from(
+          said(contract.SetEgressAnswer.fromJson, <String, dynamic>{
+            'outcome': dryRun == true ? 'PREVIEWED' : 'CHANGED',
+            'opens': <Map<String, dynamic>>[
+              for (final name in addSets ?? <String>[])
+                for (final host in theSetsItHas.firstWhere((set) => set.name == name).domains)
+                  <String, dynamic>{'host': host, 'origin': 'set $name'},
+            ],
+            'closes': <Map<String, dynamic>>[],
+            'cost': '',
+            'detail': '',
+          }),
+        );
   }
 
   /// What the next [widenTask] answers, preview or not. A scenario sets it, including every
@@ -3349,12 +3383,14 @@ diff --git a/lib/money.dart b/lib/money.dart
   Future<Widened> widenTask(String task, List<String> domains, {required Scope scope, bool? dryRun}) async {
     widenings.add((task: task, domains: domains, scope: scope, preview: dryRun == true));
     return nextWidening ??
-        Widened.from(<String, dynamic>{
-          'outcome': dryRun == true ? 'PREVIEWED' : 'WIDENED',
-          'opens': domains,
-          'persisted': dryRun != true && scope == Scope.runAndProject,
-          'detail': '',
-        });
+        Widened.from(
+          said(contract.WidenTaskAnswer.fromJson, <String, dynamic>{
+            'outcome': dryRun == true ? 'PREVIEWED' : 'WIDENED',
+            'opens': domains,
+            'persisted': dryRun != true && scope == Scope.runAndProject,
+            'detail': '',
+          }),
+        );
   }
 
   /// What the next [setClearance] answers. Set by the scenario.
@@ -3392,15 +3428,17 @@ diff --git a/lib/money.dart b/lib/money.dart
   Future<Narrowed> narrowTask(String task, List<String> domains, {required Scope scope, bool? dryRun}) async {
     narrowings.add((task: task, domains: domains, scope: scope, preview: dryRun == true));
     return nextNarrowing ??
-        Narrowed.from(<String, dynamic>{
-          'outcome': dryRun == true ? 'PREVIEWED' : 'NARROWED',
-          'closes': domains,
-          // Two addresses per name, which is what a resolved host usually has. A scenario that
-          // wants the zero case says so.
-          'addresses': domains.length * 2,
-          'persisted': dryRun != true && scope == Scope.runAndProject,
-          'detail': '',
-        });
+        Narrowed.from(
+          said(contract.NarrowTaskAnswer.fromJson, <String, dynamic>{
+            'outcome': dryRun == true ? 'PREVIEWED' : 'NARROWED',
+            'closes': domains,
+            // Two addresses per name, which is what a resolved host usually has. A scenario that
+            // wants the zero case says so.
+            'addresses': domains.length * 2,
+            'persisted': dryRun != true && scope == Scope.runAndProject,
+            'detail': '',
+          }),
+        );
   }
 
   @override
@@ -3415,7 +3453,9 @@ diff --git a/lib/money.dart b/lib/money.dart
       return theGatesIn[repository] ?? theGate;
     }
     return theGatesIn[repository] ??
-        GateState.from(const <String, dynamic>{'mode': 'gatekeeping', 'pending': <Object>[]});
+        GateState.from(
+          said(contract.PendingAnswer.fromJson, const <String, dynamic>{'mode': 'gatekeeping', 'pending': <Object>[]}),
+        );
   }
 
   @override
@@ -3428,11 +3468,6 @@ diff --git a/lib/money.dart b/lib/money.dart
   }) async {
     await _answering();
     mustBeAProject(projectFile);
-    if (ignoreLineEndings != null && !servesWithoutLineEndings) {
-      throw const VarlinkException('org.varlink.service.InvalidParameter', <String, dynamic>{
-        'parameter': 'ignoreLineEndings',
-      });
-    }
     reviewedIn.add(repository);
     reviewedWithoutLineEndings.add(ignoreLineEndings);
     // The commit that waits under that name now, as the machine names what its review is of.
@@ -3459,7 +3494,7 @@ diff --git a/lib/money.dart b/lib/money.dart
   bool summaryIsMissing = false;
 
   /// What every summary is refused with, where set.
-  VarlinkException? refuseTheSummary;
+  DaemonRefusal? refuseTheSummary;
 
   /// Every summary asked, by push name and commit, in order.
   final List<({String name, String commit, String? repository})> summariesAsked =
@@ -3501,7 +3536,7 @@ diff --git a/lib/money.dart b/lib/money.dart
   }) async {
     await _answering();
     mustBeAProject(projectFile);
-    throw const VarlinkException('org.varlink.service.InvalidParameter', <String, dynamic>{'parameter': 'from'});
+    throw const DaemonRefusal('InvalidParameter', <String, dynamic>{'parameter': 'from'});
   }
 
   /// The address whose forward is refused for its key until a key is declared for it; null where none is.
@@ -3561,7 +3596,10 @@ diff --git a/lib/money.dart b/lib/money.dart
     final all = _more.putIfAbsent(work, () => <String, dynamic>{})..addAll(more);
     publish(<Task>[
       for (final task in _tasks)
-        if (task.name == work) Task.from(<String, dynamic>{...wire(task), ...all}) else task,
+        if (task.name == work)
+          Task.from(said(contract.Task.fromJson, <String, dynamic>{...wire(task), ...all}))
+        else
+          task,
     ]);
   }
 
@@ -3625,38 +3663,37 @@ diff --git a/lib/money.dart b/lib/money.dart
               each.instance.address == _instanceOf(address)?.address &&
               (each.source == 'AGENT' || each.source == 'FILE'),
         )) {
-      throw VarlinkException('org.fuin.porelo.Tasks1.PushRefused', theKeyRefusal);
+      throw DaemonRefusal('PushRefused', theKeyRefusal);
     }
     approvalsAsked.add((branch: branch, commit: commit));
     if (decidedElsewhere) {
-      throw VarlinkException('org.fuin.porelo.Tasks1.NoSuchPush', <String, dynamic>{'name': name});
+      throw DaemonRefusal('NoSuchPush', <String, dynamic>{'name': name});
     }
     final released = _release(name, branch);
     if (released != null && released.any((each) => each['state'] == 'refused' || each['state'] == 'uncertain')) {
-      throw SourcePushRefused(
-        VarlinkException('org.fuin.porelo.Tasks1.SourcePushRefused', <String, dynamic>{
-          'name': name,
-          'sources': released,
-        }),
-      );
+      throw SourcePushRefused(DaemonRefusal('SourcePushRefused', <String, dynamic>{'name': name, 'sources': released}));
     }
     approvals.add((name: name, branch: branch, repository: repository));
     approvedCommits.add(commit);
     projectsListedAtTheGate = projectsListed;
-    theGate = GateState.from(const <String, dynamic>{
-      'mirror': '/srv/checkout/.porelo/mirror',
-      'mode': 'gatekeeping',
-      'seededFrom': '',
-      'pending': <Map<String, dynamic>>[],
-    });
+    theGate = GateState.from(
+      said(contract.PendingAnswer.fromJson, const <String, dynamic>{
+        'mirror': '/srv/checkout/.porelo/mirror',
+        'mode': 'gatekeeping',
+        'seededFrom': '',
+        'pending': <Map<String, dynamic>>[],
+      }),
+    );
     final made = branch == null;
-    return ForwardedPush.from(<String, dynamic>{
-      'forwarded': made ? '' : name,
-      'branch': branch ?? '',
-      'endUnkept': ?endUnkept,
-      if (!saysNoSources) 'sources': ?released,
-      if (outsideSources.isNotEmpty) 'outsideSources': outsideSources,
-    });
+    return ForwardedPush.from(
+      said(contract.ApproveAnswer.fromJson, <String, dynamic>{
+        'forwarded': made ? '' : name,
+        'branch': branch ?? '',
+        'endUnkept': ?endUnkept,
+        if (!saysNoSources) 'sources': ?released,
+        if (outsideSources.isNotEmpty) 'outsideSources': outsideSources,
+      }),
+    );
   }
 
   @override
@@ -3671,12 +3708,14 @@ diff --git a/lib/money.dart b/lib/money.dart
     rejections.add(repository == null ? name : '$repository:$name');
     rejectedCommits.add(reviewed);
     if (reason != null && reason.isNotEmpty) rejectionReasons.add(reason);
-    theGate = GateState.from(const <String, dynamic>{
-      'mirror': '/srv/checkout/.porelo/mirror',
-      'mode': 'gatekeeping',
-      'seededFrom': '',
-      'pending': <Map<String, dynamic>>[],
-    });
+    theGate = GateState.from(
+      said(contract.PendingAnswer.fromJson, const <String, dynamic>{
+        'mirror': '/srv/checkout/.porelo/mirror',
+        'mode': 'gatekeeping',
+        'seededFrom': '',
+        'pending': <Map<String, dynamic>>[],
+      }),
+    );
     return (told: !pushersTaskGone, endUnkept: endUnkept);
   }
 
@@ -3696,7 +3735,7 @@ diff --git a/lib/money.dart b/lib/money.dart
     final refusal = refusePushEnd;
     if (refusal != null) throw refusal;
     final end = pushEnds[name];
-    if (end == null) throw const VarlinkException('org.fuin.porelo.Tasks1.PlaceUnreadable');
+    if (end == null) throw const DaemonRefusal('PlaceUnreadable');
     return end;
   }
 
@@ -3715,7 +3754,7 @@ diff --git a/lib/money.dart b/lib/money.dart
   @override
   Future<String> tell(String task, String text) async {
     if (!_tasks.any((each) => each.name == task)) {
-      throw VarlinkException('org.fuin.porelo.Tasks1.NoSuchTask', <String, dynamic>{'task': task});
+      throw DaemonRefusal('NoSuchTask', <String, dynamic>{'task': task});
     }
     toldByAPerson.add((task: task, text: text));
     return '/inbox/told-1.json';
@@ -3724,12 +3763,14 @@ diff --git a/lib/money.dart b/lib/money.dart
   @override
   Future<List<Log>> logsOf(String task) async => <Log>[
     for (final name in theLogsItHas)
-      Log.from(<String, dynamic>{
-        'name': name,
-        'bytes': 2048,
-        'at': '2026-09-07T14:12:00Z',
-        if (whatTheLogsHold[name] != null) 'what': whatTheLogsHold[name],
-      }),
+      Log.from(
+        said(contract.Log.fromJson, <String, dynamic>{
+          'name': name,
+          'bytes': 2048,
+          'at': '2026-09-07T14:12:00Z',
+          if (whatTheLogsHold[name] != null) 'what': whatTheLogsHold[name],
+        }),
+      ),
   ];
 
   /// What each task's terminal session shows, by task; none where the machine has no `Screen`.
@@ -3755,7 +3796,7 @@ diff --git a/lib/money.dart b/lib/money.dart
   final Set<String> screenBeforeEmptyNotAtStart = <String>{};
 
   /// A refusal each task's next ScreenBefore answers with, while one is set.
-  final Map<String, VarlinkException> screenBeforeRefusals = <String, VarlinkException>{};
+  final Map<String, DaemonRefusal> screenBeforeRefusals = <String, DaemonRefusal>{};
 
   /// Pages of earlier output held back until completed, by task.
   final Map<String, Completer<void>> screenBeforeHolds = <String, Completer<void>>{};
@@ -3798,7 +3839,7 @@ diff --git a/lib/money.dart b/lib/money.dart
     if (refusal != null) throw refusal;
     final recording = recordings[task];
     if (recording == null || of != recording.of) {
-      throw const VarlinkException('org.fuin.porelo.Tasks1.NoSuchLog', {});
+      throw const DaemonRefusal('NoSuchLog', {});
     }
     if (screenBeforeEmptyNotAtStart.contains(task)) {
       return ScreenPage(lines: const <String>[], offset: before, atStart: false);
@@ -3807,7 +3848,7 @@ diff --git a/lib/money.dart b/lib/money.dart
       final page = recording.before(before, lines);
       return ScreenPage(lines: page.lines, offset: page.offset, atStart: page.atStart);
     } on BadPosition {
-      throw VarlinkException('org.fuin.porelo.Tasks1.InvalidParameter', {'before': before});
+      throw DaemonRefusal('InvalidParameter', {'before': before});
     }
   }
 
@@ -3856,7 +3897,7 @@ diff --git a/lib/money.dart b/lib/money.dart
 
   /// What `LogBefore` answers once a new run replaced the log: the daemon's `NoSuchLog`, or, from one that
   /// does not tell, a refusal of the position as `InvalidParameter`.
-  Object replacedAnswer = const VarlinkException('org.fuin.porelo.Tasks1.NoSuchLog', <String, dynamic>{});
+  Object replacedAnswer = const DaemonRefusal('NoSuchLog', <String, dynamic>{});
 
   /// Indexes of lines of the log that a formatted read hides, so that a page of them comes back with no lines.
   Set<int> hiddenLines = <int>{};
@@ -3908,7 +3949,7 @@ diff --git a/lib/money.dart b/lib/money.dart
     }
     tailing = StreamController<List<String>>();
     if (!theLogsItHas.contains(log)) {
-      tailing.addError(const VarlinkException('org.fuin.porelo.Tasks1.NoSuchLog', <String, dynamic>{}));
+      tailing.addError(const DaemonRefusal('NoSuchLog', <String, dynamic>{}));
       tailing.close();
     }
     return tailing.stream.map(_chunkOf);
@@ -3930,7 +3971,7 @@ diff --git a/lib/money.dart b/lib/money.dart
     if (of != logOf) {
       throw replacedAnswer;
     }
-    const invalid = VarlinkException('org.fuin.porelo.Tasks1.InvalidParameter', <String, dynamic>{});
+    const invalid = DaemonRefusal('InvalidParameter', <String, dynamic>{});
     // As the daemon does: a position it never handed out, or a page size it does not give, is refused.
     if (!_handed.contains(before) || lines < 1 || lines > 1000) throw invalid;
     final all = _log;
@@ -3971,7 +4012,7 @@ diff --git a/lib/money.dart b/lib/money.dart
   }
 
   /// Stops answering, as a tunnel does.
-  void lose() => _changes.addError(const VarlinkDisconnected('the tunnel went away'));
+  void lose() => _changes.addError(const Disconnected('the tunnel went away'));
 
   /// Closes the change stream.
   Future<void> stop() async {
@@ -4080,11 +4121,11 @@ class World {
 
   /// The planner's list of [projects] as the machine of [backend] serves it, with the counts its stand-in was given,
   /// as the window's planner block reads them from the planner's list of projects.
-  static List<PlanningProjectEntry> planningEntriesOn(FleetBackend backend, Iterable<String> projects) => [
+  static List<ProjectRow> planningEntriesOn(FleetBackend backend, Iterable<String> projects) => [
     for (final project in projects)
-      PlanningProjectEntry(
+      ProjectRow(
         name: project,
-        state: PlanningProjectState.open,
+        state: ProjectRowState.open,
         needsYou: planningOn(backend).needsYouOf[project],
         atWork: planningOn(backend).atWorkOf[project],
       ),
@@ -4539,16 +4580,19 @@ class World {
   );
 
   /// Running work in a conversation of its project: a plan's chat where its name begins with `plan-`.
-  static Task aConversingTask(String name, String project, String conversation) =>
-      Task.from(<String, dynamic>{...wire(_task(name, project)), 'conversation': conversation});
+  static Task aConversingTask(String name, String project, String conversation) => Task.from(
+    said(contract.Task.fromJson, <String, dynamic>{...wire(_task(name, project)), 'conversation': conversation}),
+  );
 
   /// An attended task of [agent] in [repository], named [task], running or stopped as the machine lists it.
   static Task anAgentsTask(String agent, String repository, String project, String task, {required bool running}) =>
-      Task.from(<String, dynamic>{
-        ...wire(_task('porelo-$project-$task', project, running: running, mode: 'AGENT', agent: agent)),
-        'repository': repository,
-        'startAction': running ? 'RUNNING' : 'RESUME',
-      });
+      Task.from(
+        said(contract.Task.fromJson, <String, dynamic>{
+          ...wire(_task('porelo-$project-$task', project, running: running, mode: 'AGENT', agent: agent)),
+          'repository': repository,
+          'startAction': running ? 'RUNNING' : 'RESUME',
+        }),
+      );
 
   // Built from a wire-shaped map on purpose, so a fixture cannot describe a task the contract
   // could not actually deliver.
@@ -4563,21 +4607,25 @@ class World {
     String prompt = '',
     String agent = 'an-agent',
     int waiting = 0,
-  }) => Task.from(<String, dynamic>{
-    'name': name,
-    // The stand-in's own naming rule; the interface never derives this.
-    'task': name.replaceFirst('porelo-$project-', ''),
-    'project': project,
-    'securityClass': securityClass,
-    'state': running ? 'Up 4 minutes' : 'Exited (0) 12 minutes ago',
-    'running': running,
-    'helpers': helpers,
-    'clearance': clearance,
-    'mode': mode,
-    'prompt': prompt,
-    'waiting': waiting,
-    'agent': agent,
-  });
+  }) => Task.from(
+    said(contract.Task.fromJson, <String, dynamic>{
+      'name': name,
+      // The stand-in's own naming rule; the interface never derives this.
+      'task': name.replaceFirst('porelo-$project-', ''),
+      'project': project,
+      'securityClass': securityClass,
+      'state': running ? 'Up 4 minutes' : 'Exited (0) 12 minutes ago',
+      'running': running,
+      'helpers': helpers,
+      'clearance': clearance,
+      'mode': mode,
+      'prompt': prompt,
+      'waiting': waiting,
+      'agent': agent,
+      'workspace': 'own',
+      'rights': <String>['push', 'reply'],
+    }),
+  );
 
   /// One blocked connection, as the daemon raises it.
   ///
@@ -4585,31 +4633,35 @@ class World {
   /// deadline, and a flaky test of it is a flaky test of the thing that matters most.
   static Prompt blocked(String destination, {String task = 'porelo-checkout-shell', String? deadline}) {
     final parts = destination.split(':');
-    return Prompt.from(<String, dynamic>{
-      'task': task,
-      'key': 'tcp/$destination',
-      'destination': parts.first,
-      'protocol': 'tcp',
-      'port': int.tryParse(parts.length > 1 ? parts[1] : '') ?? 0,
-      'at': '2026-09-07T15:00:00Z',
-      'prefix': 'egress/deny',
-      'deadline': ?deadline,
-    });
+    return Prompt.from(
+      said(contract.PromptsAnswer.fromJson, <String, dynamic>{
+        'task': task,
+        'key': 'tcp/$destination',
+        'destination': parts.first,
+        'protocol': 'tcp',
+        'port': int.tryParse(parts.length > 1 ? parts[1] : '') ?? 0,
+        'at': '2026-09-07T15:00:00Z',
+        'prefix': 'egress/deny',
+        'deadline': ?deadline,
+      }),
+    );
   }
 
   /// The same question a second time, carrying its answer.
-  static Prompt settled(Prompt asked, String verdict) => Prompt.from(<String, dynamic>{
-    'task': asked.task,
-    'key': asked.key,
-    'destination': asked.destination,
-    'protocol': asked.protocol,
-    'port': asked.port,
-    // Two things this field means: the block time on the question, the decision time here.
-    'at': '2026-09-07T15:04:00Z',
-    // Empty on an answer: nothing decided it a second time.
-    'prefix': '',
-    'verdict': verdict,
-  });
+  static Prompt settled(Prompt asked, String verdict) => Prompt.from(
+    said(contract.PromptsAnswer.fromJson, <String, dynamic>{
+      'task': asked.task,
+      'key': asked.key,
+      'destination': asked.destination,
+      'protocol': asked.protocol,
+      'port': asked.port,
+      // Two things this field means: the block time on the question, the decision time here.
+      'at': '2026-09-07T15:04:00Z',
+      // Empty on an answer: nothing decided it a second time.
+      'prefix': '',
+      'verdict': verdict,
+    }),
+  );
 
   /// Replaces one task with the same task in a different activity.
   ///
@@ -4631,26 +4683,30 @@ class World {
         if (task.name != name)
           task
         else
-          Task.from(<String, dynamic>{
-            'name': was.name,
-            'task': was.task,
-            'project': was.project,
-            'securityClass': was.securityClass,
-            'state': running ? 'Up 4 minutes' : 'Exited (0) 12 minutes ago',
-            'running': running,
-            'startAction': running ? 'RUNNING' : 'RESUME',
-            'helpers': was.helpers,
-            'agent': 'an-agent',
-            'mode': mode,
-            'branch': 'refs/porelo/incoming/shell',
-            'since': since,
-            'activity': activity,
-            'waitingFor': waitingFor,
-            'repository': was.repository,
-            'agentEnded': ?agentEnded,
-            'ended': ?ended,
-            'waiting': waiting,
-          }),
+          Task.from(
+            said(contract.Task.fromJson, <String, dynamic>{
+              'name': was.name,
+              'task': was.task,
+              'project': was.project,
+              'securityClass': was.securityClass,
+              'state': running ? 'Up 4 minutes' : 'Exited (0) 12 minutes ago',
+              'running': running,
+              'startAction': running ? 'RUNNING' : 'RESUME',
+              'helpers': was.helpers,
+              'agent': 'an-agent',
+              'mode': mode,
+              'branch': 'refs/porelo/incoming/shell',
+              'since': since,
+              'activity': activity,
+              'waitingFor': waitingFor,
+              'repository': was.repository,
+              'agentEnded': ?agentEnded,
+              'ended': ?ended,
+              'waiting': waiting,
+              'workspace': ?was.workspace,
+              'rights': ?was.rights,
+            }),
+          ),
     ]);
   }
 
@@ -4661,7 +4717,13 @@ class World {
         if (task.name != name)
           task
         else
-          Task.from(<String, dynamic>{...wire(task), 'startAction': action, 'startDetail': detail}),
+          Task.from(
+            said(contract.Task.fromJson, <String, dynamic>{
+              ...wire(task),
+              'startAction': action,
+              'startDetail': detail,
+            }),
+          ),
     ]);
   }
 
@@ -5205,13 +5267,15 @@ class World {
       'reason': reason,
       'direction': direction,
     };
-    final message = HeldMessage.from(fields);
+    final message = HeldMessage.from(said(contract.HeldMessage.fromJson, fields));
     backend.heldForAPerson.add(message);
-    backend.readable[message.message] = HeldMessageRead.from(<String, dynamic>{
-      ...fields,
-      'outcome': 'FOUND',
-      'text': <String>[text],
-    });
+    backend.readable[message.message] = HeldMessageRead.from(
+      said(contract.ReadHeldAnswer.fromJson, <String, dynamic>{
+        ...fields,
+        'outcome': 'FOUND',
+        'text': <String>[text],
+      }),
+    );
     return message;
   }
 
@@ -5740,7 +5804,7 @@ class FakeTunnels extends Tunnels {
     if (failing != null) return Started(went: false, words: failing);
     // Nothing serves on the forward any more, so the try that follows finds nobody there.
     final backend = World.machines.of(machine).backend;
-    if (backend is FakeBackend) backend.absent = const VarlinkDisconnected('Connection refused');
+    if (backend is FakeBackend) backend.absent = const Disconnected('Connection refused');
     return const Started(went: true, words: 'stopped by systemd');
   }
 

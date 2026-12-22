@@ -85,7 +85,7 @@ void main() {
   // Harm: the button starts what the menu refuses, or is grey without a word on why.
   testWidgets('the button is held with the menu\'s reason where no work can start', (tester) async {
     await _project(tester);
-    World.backend.absent = const VarlinkDisconnected('gone');
+    World.backend.absent = const Disconnected('gone');
     World.backend.lose();
     await World.settle(tester);
     final button = find.byKey(const Key('project-start-work'));

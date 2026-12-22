@@ -116,7 +116,7 @@ void main() {
       /// its end and the release read from its certificate.
       Future<List<Map<String, dynamic>>> stockLeft(String of) async {
         final call = jsonEncode({
-          'method': 'org.fuin.porelo.Tasks1.StockLeft',
+          'method': 'StockLeft',
           'parameters': {'project': project, 'purpose': of},
         });
         final read = await onMachine(

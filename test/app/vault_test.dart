@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/vault.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/device_key.dart';
 import 'package:porelo_frontend/src/app/vault.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 /// A machine whose store answers only when told to, so a switch can happen in between.
 class _Slow extends FakeBackend {
@@ -25,7 +27,7 @@ class _Refusing extends FakeBackend {
   _Refusing() : super(const <Task>[]);
 
   @override
-  Future<Locked> lock() async => throw const VarlinkException('org.fuin.porelo.Tasks1.VaultBusy');
+  Future<Locked> lock() async => throw const DaemonRefusal('VaultBusy');
 }
 
 void main() {
@@ -72,12 +74,14 @@ void main() {
 
   test('enrolling is offered only into an open store, and never twice', () {
     final vault = Vault(keys: MemoryDeviceKeyStore())
-      ..state = VaultState.from(const <String, dynamic>{
-        'vault': '/v',
-        'exists': true,
-        'credentials': <Map<String, dynamic>>[],
-        'readable': false,
-      });
+      ..state = VaultState.from(
+        said(contract.CredentialsAnswer.fromJson, const <String, dynamic>{
+          'vault': '/v',
+          'exists': true,
+          'credentials': <Map<String, dynamic>>[],
+          'readable': false,
+        }),
+      );
     vault.devices.canEnroll = true;
 
     expect(vault.offersEnrolling, isTrue);

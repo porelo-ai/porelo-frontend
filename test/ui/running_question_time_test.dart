@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/attention.dart';
 import 'package:porelo_frontend/src/app/logs.dart';
@@ -10,6 +11,7 @@ import 'package:porelo_frontend/src/ui/running_view.dart';
 import 'package:porelo_frontend/src/ui/work_page.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 void main() {
   final began = DateTime.utc(2000);
@@ -17,14 +19,22 @@ void main() {
   Future<FakeBackend> prepare(
     WidgetTester tester, {
     required DateTime Function() clock,
-    required String? deadline,
+    required String deadline,
     VoidCallback? onAnswer,
   }) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final backend = FakeBackend([
-      Task.from({'name': 'work', 'project': 'demo', 'running': true, 'mode': 'UNATTENDED', 'activity': 'WORKING'}),
+      Task.from(
+        said(contract.Task.fromJson, {
+          'name': 'work',
+          'project': 'demo',
+          'running': true,
+          'mode': 'UNATTENDED',
+          'activity': 'WORKING',
+        }),
+      ),
     ]);
     final settings = Settings(MemorySettingsStore());
     final machines = Machines(settings, reach: (_) => backend, tunnels: FakeTunnels());
@@ -93,14 +103,12 @@ void main() {
   });
 
   // Harm: an unknown deadline can be mistaken for unlimited time, delaying an answer until it is lost.
-  for (final deadline in <String?>[null, 'not-an-instant']) {
-    testWidgets('the running note admits an unknown deadline: $deadline', (tester) async {
-      await prepare(tester, clock: () => began, deadline: deadline);
-      expect(noteSaying('does not say when'), findsOneWidget);
-      expect(noteSaying('left'), findsNothing);
-      expect(noteSaying('does not run out'), findsNothing);
-    });
-  }
+  testWidgets('the running note admits a deadline that is no time', (tester) async {
+    await prepare(tester, clock: () => began, deadline: 'not-an-instant');
+    expect(noteSaying('does not say when'), findsOneWidget);
+    expect(noteSaying('left'), findsNothing);
+    expect(noteSaying('does not run out'), findsNothing);
+  });
 
   // Harm: inventing a timeout for an unlimited question misstates the urgency of a decision.
   testWidgets('the running note preserves an explicitly unlimited question', (tester) async {

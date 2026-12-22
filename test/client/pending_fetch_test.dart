@@ -1,25 +1,41 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
 import 'package:porelo_frontend/client.dart';
+
+import '../support/said.dart';
 
 /// The fetch a waiting push carries, and the host this computer reaches the machine by put in it.
 void main() {
   const named = 'git fetch ssh://porelo@build-01/srv/repo.git refs/porelo/incoming/x:refs/remotes/porelo/x';
 
   test('the fetch is read from the reply, and empty from a machine that names none', () {
-    expect(PendingPush.from(<String, dynamic>{'name': 'x', 'fetch': named}).fetch, named);
-    expect(PendingPush.from(<String, dynamic>{'name': 'x'}).fetch, '');
+    expect(
+      PendingPush.from(said(contract.PendingPush.fromJson, <String, dynamic>{'name': 'x', 'fetch': named})).fetch,
+      named,
+    );
+    expect(PendingPush.from(said(contract.PendingPush.fromJson, <String, dynamic>{'name': 'x'})).fetch, '');
   });
 
   // The harm: a level the machine did not name, or named as something else, read as a trusted one.
-  test('the source level and risk class are read only where named, and kept when the repository is added', () {
-    final named = PendingPush.from(<String, dynamic>{'name': 'x', 'sourceLevel': 'E1', 'riskClass': 'C0'});
-    expect((named.sourceLevel, named.riskClass), ('E1', 'C0'));
-    expect((named.inRepository('repo').sourceLevel, named.inRepository('repo').riskClass), ('E1', 'C0'));
-    final none = PendingPush.from(<String, dynamic>{'name': 'x', 'sourceLevel': 1, 'riskClass': null});
-    expect((none.sourceLevel, none.riskClass), (null, null));
-  });
+  test(
+    'the source level and risk class are none where the machine names none, and kept when the repository is added',
+    () {
+      const named = PendingPush(
+        name: 'x',
+        commit: '',
+        subject: '',
+        waiting: '',
+        at: '',
+        sourceLevel: 'E1',
+        riskClass: 'C0',
+      );
+      expect((named.inRepository('repo').sourceLevel, named.inRepository('repo').riskClass), ('E1', 'C0'));
+      final none = PendingPush.from(said(contract.PendingPush.fromJson, <String, dynamic>{'name': 'x'}));
+      expect((none.sourceLevel, none.riskClass), (null, null));
+    },
+  );
 
   test('the host is the one this computer reaches the machine by', () {
     const push = PendingPush(name: 'x', commit: '', subject: '', waiting: '', at: '', fetch: named);

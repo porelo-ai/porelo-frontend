@@ -2339,8 +2339,7 @@ class _BuildLine extends StatelessWidget {
   /// two runs of one workflow are two lines.
   static String _workflowKey(List<WorkflowLine> workflows, int place) {
     final workflow = workflows[place];
-    if (!workflow.named) return 'tile-workflow-unnamed';
-    final before = workflows.take(place).where((each) => each.named && each.name == workflow.name).length;
+    final before = workflows.take(place).where((each) => each.name == workflow.name).length;
     return before == 0 ? 'tile-workflow ${workflow.name}' : 'tile-workflow ${workflow.name} #${before + 1}';
   }
 

@@ -43,17 +43,19 @@ void main() {
     expect(done.told, isTrue);
   });
 
-  test('a drop without words sends no reason, and a Porelo that does not say told is not read as no', () async {
+  test('a drop without words sends no reason, and an answer that does not say told is none', () async {
     answering('Reject', <String, dynamic>{'rejected': 'migrate'});
 
-    final done = await (await connect()).reject('checkout', 'migrate', reviewed: 'c0ffee', reason: '   ');
+    await expectLater(
+      (await connect()).reject('checkout', 'migrate', reviewed: 'c0ffee', reason: '   '),
+      throwsA(isA<UnreadableAnswer>()),
+    );
 
     expect(asked.containsKey('reason'), isFalse);
-    expect(done.told, isNull);
   });
 
   test('a refusal carries the reason, a release never does', () async {
-    answering('Release', <String, dynamic>{'outcome': 'REFUSED'});
+    answering('Release', <String, dynamic>{'outcome': 'REFUSED', 'message': 'msg-1.json', 'id': '', 'detail': ''});
     final client = await connect();
 
     await client.release('porelo-checkout-shell', 'msg-1.json', refuse: true, reason: 'not yet');

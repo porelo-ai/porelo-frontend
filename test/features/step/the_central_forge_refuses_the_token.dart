@@ -5,7 +5,7 @@ import '../support/world.dart';
 
 /// Usage: the central forge refuses the token
 Future<void> theCentralForgeRefusesTheToken(WidgetTester tester) async {
-  World.backend.centralRefuses = const VarlinkException('org.fuin.porelo.Tasks1.CentralTokenRefused', <String, dynamic>{
+  World.backend.centralRefuses = const DaemonRefusal('CentralTokenRefused', <String, dynamic>{
     'credential': 'acme.central',
     'storeCommand': <String>[],
     'repository': 'payments-api',

@@ -6,6 +6,7 @@ import 'package:porelo_frontend/client.dart';
 import 'agent_sign_in.dart';
 import 'commands.dart' show whyNotStart;
 import 'fleet_backend.dart';
+import 'lost_contact.dart';
 import 'missing_credentials.dart' show MissingCredentialWords;
 import 'quiet_after_dispose.dart';
 import 'start_refusals.dart' show SignInNeeded, startRefusalWords;
@@ -188,17 +189,17 @@ class StartAgents extends ChangeNotifier with QuietAfterDispose {
       signIns = <String, AgentSignIn>{for (final each in listed) each.agent: each};
     } on FeatureNotSupported {
       if (opening == _opened) signsIn = false;
-    } on VarlinkDisconnected catch (lost) {
+    } on Disconnected catch (lost) {
       if (opening != _opened) return;
       signsIn = true;
-      signInsProblem = 'Lost contact with the machine: ${lost.message}';
+      signInsProblem = lostContact(lost);
     } on Exception catch (failed) {
       if (opening != _opened) return;
       signsIn = true;
       signInsProblem = switch (failed) {
-        VarlinkException(:final parameters, :final simpleName) =>
+        DaemonRefusal(:final parameters, :final name) =>
           'The machine could not say which agents are signed in: '
-              '${parameters['message'] ?? parameters['detail'] ?? simpleName}',
+              '${parameters['message'] ?? parameters['detail'] ?? name}',
         _ => 'The machine could not say which agents are signed in: $failed',
       };
     }
@@ -389,11 +390,11 @@ class StartAgents extends ChangeNotifier with QuietAfterDispose {
       _match(project, tasks);
       await _askAll(backend, opening);
       if (opening == _opened) await _askSignIns(backend, opening);
-    } on VarlinkDisconnected catch (lost) {
-      if (opening == _opened) problem = 'Lost contact with the machine: ${lost.message}';
-    } on VarlinkException catch (refusal) {
+    } on Disconnected catch (lost) {
+      if (opening == _opened) problem = lostContact(lost);
+    } on DaemonRefusal catch (refusal) {
       if (opening == _opened) {
-        problem = 'The machine could not say which agents and tasks it has (${refusal.simpleName}).';
+        problem = 'The machine could not say which agents and tasks it has (${refusal.name}).';
       }
     } on Exception catch (failed) {
       // An older machine without `Agents`, among others: said, never let escape an opening nobody awaits.
@@ -530,9 +531,9 @@ class StartAgents extends ChangeNotifier with QuietAfterDispose {
       if (current()) row.readiness = answer.naming(row.agent);
     } on FeatureNotSupported {
       // A machine older than `CanStart`: nothing is claimed either way, and `Start` answers.
-    } on VarlinkDisconnected catch (lost) {
-      if (current()) row.askProblem = 'Lost contact with the machine: ${lost.message}';
-    } on VarlinkException catch (refusal) {
+    } on Disconnected catch (lost) {
+      if (current()) row.askProblem = lostContact(lost);
+    } on DaemonRefusal catch (refusal) {
       if (current()) row.askProblem = _couldNotSay(refusal);
     } on Exception catch (failed) {
       if (current()) row.askProblem = 'The machine could not say whether work can start: $failed';
@@ -590,16 +591,16 @@ class StartAgents extends ChangeNotifier with QuietAfterDispose {
     }
   }
 
-  static String _couldNotSay(VarlinkException refusal) {
+  static String _couldNotSay(DaemonRefusal refusal) {
     final said = refusal.parameters['message'] ?? refusal.parameters['detail'];
     return said is String && said.isNotEmpty
         ? 'The machine could not say whether work can start: $said'
-        : 'The machine could not say whether work can start (${refusal.simpleName}).';
+        : 'The machine could not say whether work can start (${refusal.name}).';
   }
 
   static String _words(Exception refused, String? lastLine, {required String machine, required List<Agent> agents}) {
     final said = switch (refused) {
-      VarlinkException(:final parameters) when parameters['message'] is String => parameters['message'] as String,
+      DaemonRefusal(:final parameters) when parameters['message'] is String => parameters['message'] as String,
       SignInNeeded(:final agent) => startRefusalWords(
         refused.labelled(agents.where((each) => each.name == agent).firstOrNull?.label ?? ''),
         machine: machine,

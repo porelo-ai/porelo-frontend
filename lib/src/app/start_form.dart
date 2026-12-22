@@ -252,8 +252,7 @@ class StartForm {
     // Closed while the machine answered: nothing is opened any more.
     if (!open() || place.closed) return null;
     if (why != null) return why;
-    final project =
-        _listed(name, on: fleet) ?? (name == defaultProject ? Project.from(<String, dynamic>{'name': name}) : null);
+    final project = _listed(name, on: fleet) ?? (name == defaultProject ? Project.named(name) : null);
     if (project == null) return '${machine.name} does not list $name, so work in it cannot start from here now.';
     machines.select(machine);
     if (name != defaultProject) fleet.selectProject(name);

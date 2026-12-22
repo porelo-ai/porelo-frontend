@@ -3,8 +3,13 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
+import 'package:porelo_contracts_wire/wire.dart' show BrokenAnswer;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_mock/mock_daemon.dart';
+
+import '../support/said.dart';
 
 /// A task on several repositories is read whole or not at all: a source or a state lost on the way would show work as
 /// released where it is not.
@@ -36,7 +41,8 @@ const _source = <String, dynamic>{
   },
 };
 
-Task _task(Map<String, dynamic> more) => Task.from(<String, dynamic>{'name': 'porelo-checkout-fix', ...more});
+Task _task(Map<String, dynamic> more) =>
+    Task.from(said(contract.Task.fromJson, <String, dynamic>{'name': 'porelo-checkout-fix', ...more}));
 
 void main() {
   test('every field of a source and of its last release is read', () {
@@ -72,49 +78,57 @@ void main() {
     expect(task.onSeveralRepositories, isTrue);
   });
 
-  test('what an older machine leaves out stays unknown', () {
+  test('what a machine leaves out stays unknown, and a row without its sources is none', () {
     final task = _task(const <String, dynamic>{});
-    expect((task.sources, task.sourcesUnread, task.built, task.checkoutMade), (null, false, null, null));
-    final source = TaskSource.from(const <String, dynamic>{'directory': 'a'});
-    expect([
-      source.pushChecked,
-      source.push,
-      source.builds,
-      source.buildReader,
-      source.buildProblem,
-    ], everyElement(isNull));
+    expect(task.sources, isEmpty);
+    expect((task.built, task.checkoutMade), (null, null));
+    final whole = said(contract.TaskSource.fromJson, const <String, dynamic>{'directory': 'a'});
+    expect((TaskSource.from(whole).push, TaskSource.from(whole).buildsCredential), (null, null));
+    for (final missing in <String>['pushChecked', 'builds', 'buildReader', 'buildProblem']) {
+      expect(
+        () => contract.TaskSource.fromJson(whole.toJson()..remove(missing)),
+        throwsA(isA<BrokenAnswer>()),
+        reason: missing,
+      );
+    }
+    expect(
+      () => contract.Task.fromJson(said(contract.Task.fromJson).toJson()..remove('sources')),
+      throwsA(isA<BrokenAnswer>()),
+    );
   });
 
-  test('a list with an entry that cannot be read is unread, never a shorter one', () {
-    final task = _task(const <String, dynamic>{
-      'sources': <dynamic>[_source, 'apps/web'],
-    });
-    expect((task.sources, task.sourcesUnread, task.onSeveralRepositories), (null, true, true));
-    expect(
-      TaskSource.from(<String, dynamic>{
+  test('a list with an entry that cannot be read refuses the answer, never a shorter one', () {
+    for (final read in <Object? Function()>[
+      () => _task(const <String, dynamic>{
+        'sources': <dynamic>[_source, 'apps/web'],
+      }),
+      () => said(contract.TaskSource.fromJson, <String, dynamic>{
         ..._source,
         'builds': <dynamic>['x'],
-      }).builds,
-      isNull,
-    );
-    expect(
-      ForwardedPush.from(const <String, dynamic>{
+      }),
+      () => said(contract.ApproveAnswer.fromJson, const <String, dynamic>{
         'sources': <dynamic>[_push, 7],
-      }).sourcesUnread,
-      isTrue,
-    );
+      }),
+    ]) {
+      expect(read, throwsA(isA<BrokenAnswer>()));
+    }
   });
 
   test('a state or a built word of a later Porelo is kept as it came, and is not a push', () {
     expect(_task(const <String, dynamic>{'built': 'partly'}).built, 'partly');
-    final later = SourcePush.from(<String, dynamic>{..._push, 'state': 'queued'});
+    final later = SourcePush.from(said(contract.SourcePush.fromJson, <String, dynamic>{..._push, 'state': 'queued'}));
     expect((later.state, later.settled), ('queued', false));
   });
 
   test('a push without its commit, or a release in another shape, is not taken as pushed', () {
-    expect(SourcePush.from(<String, dynamic>{..._push, 'commit': ''}).settled, isFalse);
-    final odd = TaskSource.from(<String, dynamic>{..._source, 'push': 'pushed'}).push;
-    expect(odd?.settled, isFalse);
+    expect(
+      SourcePush.from(said(contract.SourcePush.fromJson, <String, dynamic>{..._push, 'commit': ''})).settled,
+      isFalse,
+    );
+    expect(
+      () => said(contract.TaskSource.fromJson, <String, dynamic>{..._source, 'push': 'pushed'}),
+      throwsA(isA<BrokenAnswer>()),
+    );
   });
 
   group('over the wire', () {
@@ -137,23 +151,31 @@ void main() {
           'forwarded': '',
           'branch': '',
           'sources': <dynamic>[_push],
-          'outsideSources': <dynamic>['README.md', 7],
+          'outsideSources': <dynamic>['README.md'],
         };
       });
       final answer = await (await connect()).approve('default', 'fix', null, commit: 'c0');
       expect(asked!.containsKey('branch'), isFalse);
       expect(answer.sources!.single.pushed, isTrue);
-      expect(answer.outsideSources, <String>['README.md', '']);
+      expect(answer.outsideSources, <String>['README.md']);
     });
 
     test('a refusal for some repositories is read field by field', () async {
       daemon.method(
         'Approve',
-        (_) => throw const MockRefusal('org.fuin.porelo.Tasks1.SourcePushRefused', <String, dynamic>{
+        (_) => throw const MockRefusal('SourcePushRefused', <String, dynamic>{
           'name': 'fix',
           'sources': <dynamic>[
             _push,
-            <String, dynamic>{'directory': 'apps/web', 'state': 'refused', 'detail': 'no write access'},
+            <String, dynamic>{
+              'directory': 'apps/web',
+              'address': 'https://forge.example.org/acme/web.git',
+              'branch': 'porelo/fix',
+              'state': 'refused',
+              'commit': '',
+              'at': '',
+              'detail': 'no write access',
+            },
           ],
         }),
       );
@@ -171,11 +193,11 @@ void main() {
     test('a review names the files no repository gets', () async {
       daemon.method(
         'Review',
-        (_) => <String, dynamic>{
+        (_) => said(contract.ReviewAnswer.fromJson, <String, dynamic>{
           'diff': '',
           'log': '',
           'outsideSources': <dynamic>['README.md'],
-        },
+        }).toJson(),
       );
       expect((await (await connect()).review('default', 'fix')).outsideSources, <String>['README.md']);
     });

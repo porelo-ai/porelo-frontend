@@ -32,19 +32,12 @@ abstract final class BlockTaskReading {
     landed: switch (task.landed) {
       final landed? => List.unmodifiable([
         for (final each in landed)
-          BlockLanding(
-            branch: _text(each['branch']),
-            ref: _text(each['ref']),
-            remote: _text(each['remote']),
-            commit: _text(each['commit']),
-          ),
+          BlockLanding(branch: each.branch, ref: each.ref, remote: each.remote, commit: each.commit),
       ]),
       null => null,
     },
     mayPush: task.mayPush,
   );
-
-  static String _text(Object? value) => value is String ? value : '';
 
   /// [error] as a block's refusal, named as the machine named it.
   static BlockRefusal refusal(Object error, String machine, {String? words}) {
@@ -55,7 +48,7 @@ abstract final class BlockTaskReading {
         name,
         said,
         parameters: parameters,
-        notOffered: error is VarlinkException && error.isMethodNotFound,
+        notOffered: error is DaemonRefusal && error.isMethodNotFound,
         byMachine: true,
       );
     }
@@ -79,8 +72,4 @@ abstract final class BlockTaskReading {
     machine,
     () async => List.unmodifiable([for (final each in await fleet.backend.tasks()) row(machine.name, each)]),
   );
-
-  /// Why [machine] cannot start a discussion, or null where it can.
-  static Future<String?> whyNot(Machine machine, FleetModel fleet, {required bool discussion}) =>
-      _asked(machine, () async => discussion ? await fleet.backend.whyNoDiscussion() : null);
 }

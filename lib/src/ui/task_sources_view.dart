@@ -11,11 +11,10 @@ import 'tokens.dart';
 /// The repositories a task works on, one row each: where it is, the branch it goes to, how its push stands and what its
 /// own builds did. Nothing is approved from here: where one did not get the work, its review is offered.
 class TaskSourcesView extends StatelessWidget {
-  /// Constructor taking the task, its machine, what the machine says of its repository and what the rows reach.
+  /// Constructor taking the task, its machine and what the rows reach.
   const TaskSourcesView({
     required this.task,
     required this.machine,
-    this.subtrees,
     this.onStoreTheBuildsCredential,
     this.onOpenTheReview,
     super.key,
@@ -27,10 +26,6 @@ class TaskSourcesView extends StatelessWidget {
   /// The name of the machine it runs on, as the window shows it.
   final String machine;
 
-  /// The repositories the machine names on the task's repository, which a machine that says nothing of them on the task
-  /// may still do; null where it names none.
-  final List<Subtree>? subtrees;
-
   /// Runs on [machine] its command for a credential the builds of one repository wait for; null where this window does
   /// not reach it.
   final Future<bool> Function(MissingCredential missing)? onStoreTheBuildsCredential;
@@ -38,13 +33,12 @@ class TaskSourcesView extends StatelessWidget {
   /// Opens the review of the task's waiting push; null where this window has none.
   final VoidCallback? onOpenTheReview;
 
-  /// Whether there is anything to show of [task]: several repositories, or a machine that does not say how they stand.
-  static bool shows(Task task, List<Subtree>? subtrees) =>
-      task.onSeveralRepositories || (task.sources == null && (subtrees?.isNotEmpty ?? false));
+  /// Whether there is anything to show of [task]: several repositories.
+  static bool shows(Task task) => task.onSeveralRepositories;
 
   @override
   Widget build(BuildContext context) {
-    final sources = task.sources;
+    final sources = task.sources ?? const <TaskSource>[];
     return Padding(
       key: const Key('task-sources'),
       padding: const EdgeInsets.symmetric(vertical: Space.tight),
@@ -52,15 +46,7 @@ class TaskSourcesView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text('Repositories', style: Theme.of(context).textTheme.labelLarge),
-          if (sources == null)
-            Text(
-              task.sourcesUnread
-                  ? SourcesSaid.unread
-                  : 'It works on ${subtrees?.length ?? 0} repositories. ${SourcesSaid.needsNewer}',
-              key: const Key('task-sources-not-said'),
-            )
-          else
-            for (final (place, source) in sources.indexed) _row(context, source, place),
+          for (final (place, source) in sources.indexed) _row(context, source, place),
         ],
       ),
     );

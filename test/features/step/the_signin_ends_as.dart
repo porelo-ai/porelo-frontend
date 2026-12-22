@@ -15,7 +15,7 @@ Future<void> theSigninEndsAs(WidgetTester tester, String end) async {
   expect(waiting, isNotNull, reason: 'nothing waits on a sign-in');
   final agent = backend.signInWaits.last;
   if (end == 'cut') {
-    waiting!.addError(const VarlinkDisconnected('the connection closed before the call was answered'));
+    waiting!.addError(const Disconnected('the connection closed before the call was answered'));
   } else {
     final stored = end == 'SIGNED_IN';
     backend.signInOf[agent] = AgentSignIn(

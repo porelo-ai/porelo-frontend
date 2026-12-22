@@ -47,7 +47,7 @@ void main() {
   testWidgets('an installation porelo cannot read is refused with porelo\'s reason', (tester) async {
     await _openInstallation(
       tester,
-      (backend) => backend.installationRefused = const VarlinkException('org.porelo.machine.InstallationUnread', {
+      (backend) => backend.installationRefused = const DaemonRefusal('org.porelo.machine.InstallationUnread', {
         'reason': '/etc/porelo-host/host.yml is not root\'s alone',
       }),
     );

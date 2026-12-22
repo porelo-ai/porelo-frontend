@@ -69,9 +69,7 @@ void main() {
     const address = 'https://forge.example.org/me/web.git';
     await open(tester, thisComputer: false);
     final served = machine.sources;
-    served.failing['RepositoryBranches'] = const VarlinkException('org.fuin.porelo.Tasks1.Failed', {
-      'message': 'the forge did not answer.',
-    });
+    served.failing['RepositoryBranches'] = const DaemonRefusal('Failed', {'message': 'the forge did not answer.'});
     starting.putIn(const ChosenSource(address));
     await World.settle(tester);
     expect(find.text('Not read'), findsWidgets);

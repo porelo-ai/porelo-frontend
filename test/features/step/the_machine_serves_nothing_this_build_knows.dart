@@ -9,6 +9,6 @@ Future<void> theMachineServesNothingThisBuildKnows(WidgetTester tester) async {
     product: 'Porelo',
     version: '9.0.0',
     vendor: 'fuin.org',
-    interfaces: <String>['org.varlink.service', 'org.fuin.porelo.Tasks2'],
+    contracts: <String>['MessageSluice'],
   );
 }

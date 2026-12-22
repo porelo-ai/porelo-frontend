@@ -1,5 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
+import 'package:porelo_contracts_wire/wire.dart' show BrokenAnswer;
 import 'package:porelo_frontend/client.dart';
+
+import '../support/said.dart';
 
 /// What a task says about its own work at the gate, held to the contract rather than to a screen.
 ///
@@ -8,21 +12,23 @@ import 'package:porelo_frontend/client.dart';
 /// anything lined up from the two would be right for at most one of them. Porelo offered a field
 /// pointing the other way, went to build it, and withdrew it for exactly that reason.
 void main() {
-  Task taskWith(Map<String, dynamic> fields) => Task.from(<String, dynamic>{
-    'name': 'porelo-checkout-migrate',
-    'project': 'checkout',
-    'securityClass': 'guarded',
-    'state': 'Exited (0) 12 minutes ago',
-    'running': false,
-    'helpers': 0,
-    ...fields,
-  });
+  Task taskWith(Map<String, dynamic> fields) => Task.from(
+    said(contract.Task.fromJson, <String, dynamic>{
+      'name': 'porelo-checkout-migrate',
+      'project': 'checkout',
+      'securityClass': 'guarded',
+      'state': 'Exited (0) 12 minutes ago',
+      'running': false,
+      'helpers': 0,
+      ...fields,
+    }),
+  );
 
-  // Harm: an older or malformed reply crashes review, or supplies a branch nobody named.
-  test('the forge branch is checked and absent fields remain empty', () {
+  // Harm: a malformed reply supplies a branch nobody named.
+  test('the forge branch is checked, and one that is not named is empty', () {
     expect(taskWith({'forgeBranch': 'porelo/sluice'}).forgeBranch, 'porelo/sluice');
     for (final value in [null, 7, false, <String>[], <String, dynamic>{}]) {
-      expect(taskWith({'forgeBranch': value}).forgeBranch, isEmpty);
+      expect(() => taskWith({'forgeBranch': value}), throwsA(isA<BrokenAnswer>()), reason: '$value');
     }
     expect(taskWith({}).forgeBranch, isEmpty);
   });
@@ -89,6 +95,6 @@ void main() {
 
     expect(taskWith({}).ended, isNull);
     expect(taskWith({'ended': null}).ended, isNull);
-    expect(taskWith({'ended': 'DONE'}).ended, isNull);
+    expect(() => taskWith({'ended': 'DONE'}), throwsA(isA<BrokenAnswer>()));
   });
 }

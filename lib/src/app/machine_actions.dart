@@ -7,6 +7,7 @@ import 'package:porelo_host/porelo_host.dart' show HostFilesRefused;
 import 'connections.dart';
 import 'credential_instances.dart' show forgeSignInCommand, signedInWords;
 import 'fleet_model.dart';
+import 'lost_contact.dart';
 import 'machine_tools.dart';
 import 'machines.dart';
 import 'new_connection.dart';
@@ -457,9 +458,11 @@ class MachineActions {
       words = taken.words.isEmpty ? 'The machine did not say why.' : taken.words;
     } on FeatureNotSupported {
       return 'This machine carries $name, and starting there from here needs a newer Porelo on it.';
-    } on VarlinkException catch (refused) {
-      return '$name could not be taken on this machine: ${refused.simpleName}';
-    } on VarlinkDisconnected {
+    } on DaemonRefusal catch (refused) {
+      return '$name could not be taken on this machine: ${refused.name}';
+    } on UnreadableAnswer catch (unread) {
+      return '${lostContact(unread)}. Whether $name was taken is not known.';
+    } on Disconnected {
       return '$name could not be taken: the connection to this machine was lost.';
     }
     return '$name could not be taken on this machine: $words';

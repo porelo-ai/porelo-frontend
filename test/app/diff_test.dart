@@ -123,7 +123,7 @@ diff --git a/second.txt b/second.txt
   });
 
   test('an unfamiliar header does not stop the lines that follow being read', () {
-    // git's output, not a promise in the IDL. A review that refused to render because a header
+    // git's output, not a promise of the contract. A review that refused to render because a header
     // was new would be worse than one that shows what it understood.
     const diff = '''
 diff --git a/a.txt b/a.txt

@@ -1,3 +1,7 @@
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
+import 'package:porelo_contracts_daemon/task_files.dart' as contract;
+import 'package:porelo_contracts_daemon/task_history.dart' as contract;
+
 import 'wire.dart';
 
 /// One file handed to a running task, as the machine's record holds it.
@@ -34,14 +38,8 @@ class HandedFile {
   });
 
   /// Reads one from a reply.
-  factory HandedFile.from(Map<String, dynamic> map) => HandedFile(
-    name: wireString(map, 'name'),
-    bytes: wireInt(map, 'bytes'),
-    sha256: wireString(map, 'sha256'),
-    at: wireString(map, 'at'),
-    by: wireString(map, 'by'),
-    run: wireString(map, 'run'),
-  );
+  factory HandedFile.from(contract.HandedFile said) =>
+      HandedFile(name: said.name, bytes: said.bytes, sha256: said.sha256, at: said.at, by: said.by, run: said.run);
 
   /// Whether Porelo handed it in rather than a person; compared, never guessed from the name.
   bool get byPorelo => by == porelo;
@@ -62,10 +60,7 @@ class HandInEvent {
   const HandInEvent({required this.event, required this.file});
 
   /// Reads one from a reply.
-  factory HandInEvent.from(Map<String, dynamic> map) => HandInEvent(
-    event: wireString(map, 'event'),
-    file: HandedFile.from(map['file'] is Map<String, dynamic> ? map['file'] as Map<String, dynamic> : const {}),
-  );
+  factory HandInEvent.from(contract.HandIn said) => HandInEvent(event: said.event, file: HandedFile.from(said.file));
 }
 
 /// What one part of a hand-in did: how far the machine is, and the file once it is complete.
@@ -80,31 +75,18 @@ class HandInPart {
   const HandInPart({required this.received, this.file});
 
   /// Reads one from a reply.
-  factory HandInPart.from(Map<String, dynamic> map) => HandInPart(
-    received: wireInt(map, 'received'),
-    file: map['file'] is Map<String, dynamic> ? HandedFile.from(map['file'] as Map<String, dynamic>) : null,
-  );
+  factory HandInPart.from(contract.HandInAnswer said) =>
+      HandInPart(received: said.received, file: readOrNull(said.file, HandedFile.from));
 }
 
 /// What a task's terminal session shows: its last lines, and whether there is a session at all.
 class Screen {
   /// Constructor taking the lines and whether the session is live; [end] where a recording is kept.
-  const Screen({required this.of, required this.lines, required this.live, this.end, this.endMalformed = false});
+  const Screen({required this.of, required this.lines, required this.live, this.end});
 
   /// Reads one from a reply.
-  factory Screen.from(Map<String, dynamic> map) {
-    final end = map['end'];
-    final of = map['of'];
-    if (of is! String) throw const FormatException('Screen answered without its recording name');
-    // An end that is there but no whole number is kept apart from an absent one, and does not hide `live`.
-    return Screen(
-      of: of,
-      lines: wireStrings(map, 'lines'),
-      live: map['live'] == true,
-      end: end is int ? end : null,
-      endMalformed: end != null && end is! int,
-    );
-  }
+  factory Screen.from(contract.ScreenAnswer said) =>
+      Screen(of: said.of, lines: said.lines, live: said.live, end: said.end);
 
   /// The opaque name of the recording [end] belongs to; empty where none is kept.
   final String of;
@@ -119,10 +101,6 @@ class Screen {
   /// [ScreenPage] is asked before; null where the daemon keeps no recording of this session, and then no earlier
   /// output exists to ask for.
   final int? end;
-
-  /// Whether the reply had an `end` that is no whole number: a reply this window cannot read, which is not a
-  /// recording that is not kept.
-  final bool endMalformed;
 }
 
 /// A page of a terminal session's earlier output, from the daemon's recording of it.
@@ -131,14 +109,8 @@ class ScreenPage {
   const ScreenPage({required this.lines, required this.offset, required this.atStart});
 
   /// Reads one from a reply; a reply without its position or its end is refused rather than taken as the start.
-  factory ScreenPage.from(Map<String, dynamic> map) {
-    final offset = map['offset'];
-    final atStart = map['atStart'];
-    if (offset is! int || atStart is! bool || map['lines'] is! List) {
-      throw const FormatException('a page of earlier output without its lines, position or end');
-    }
-    return ScreenPage(lines: wireStrings(map, 'lines'), offset: offset, atStart: atStart);
-  }
+  factory ScreenPage.from(contract.ScreenBeforeAnswer said) =>
+      ScreenPage(lines: said.lines, offset: said.offset, atStart: said.atStart);
 
   /// The page's lines, oldest first.
   final List<String> lines;
@@ -204,12 +176,12 @@ class Log {
   const Log({required this.name, required this.bytes, required this.at, this.what});
 
   /// Reads one from a reply.
-  factory Log.from(Map<String, dynamic> map) => Log(
-    name: wireString(map, 'name'),
-    bytes: wireInt(map, 'bytes'),
-    at: wireString(map, 'at'),
+  factory Log.from(contract.Log said) => Log(
+    name: said.name,
+    bytes: said.bytes,
+    at: said.at,
     // Absent, empty and whitespace all mean the same thing: nothing to say. A blank line under
     // a name would read as a description that failed rather than as one that was never given.
-    what: wireOptional(map, 'what'),
+    what: wireOptional(said.what),
   );
 }

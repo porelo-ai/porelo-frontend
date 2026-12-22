@@ -2,10 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/gate.dart';
 
+import '../support/said.dart';
 import 'fleet_model_test.dart' show aBackendThatRefusesEverything;
 
 /// The gate refuses to be asked about a project it cannot name.
@@ -18,7 +21,7 @@ void main() {
 
     await gate.lookAt(
       aBackendThatRefusesEverything,
-      Project.from(const <String, dynamic>{'name': 'unrecorded', 'file': ''}),
+      Project.from(said(contract.Project.fromJson, const <String, dynamic>{'name': 'unrecorded', 'file': ''})),
     );
 
     expect(gate.reachable, isFalse);
@@ -32,11 +35,16 @@ void main() {
 
     await gate.lookAt(
       backend,
-      Project.from(const <String, dynamic>{
-        'name': 'checkout',
-        'file': '/srv/checkout/project.yml',
-        'repositories': <String>['checkout', 'payments-api'],
-      }),
+      Project.from(
+        said(contract.Project.fromJson, const <String, dynamic>{
+          'name': 'checkout',
+          'file': '/srv/checkout/project.yml',
+          'repositories': <Map<String, dynamic>>[
+            <String, dynamic>{'name': 'checkout'},
+            <String, dynamic>{'name': 'payments-api'},
+          ],
+        }),
+      ),
     );
     expect(gate.problem, contains('payments-api could not be read'));
     expect(gate.waiting.single.repository, 'checkout');
@@ -53,7 +61,10 @@ void main() {
   test('a forward names only the destination confirmed by the answer', () async {
     final backend = _OneOfTwoGatesReadable()..forwardedBranch = 'porelo/migrate';
     final gate = Gate();
-    await gate.lookAt(backend, Project.from(const <String, dynamic>{'name': 'checkout', 'file': '/srv/p.yml'}));
+    await gate.lookAt(
+      backend,
+      Project.from(said(contract.Project.fromJson, const <String, dynamic>{'name': 'checkout', 'file': '/srv/p.yml'})),
+    );
     await gate.look(backend, gate.waiting.single);
     final answer = await gate.approve(backend, '');
     expect(answer.forwarded, isTrue);
@@ -65,28 +76,19 @@ void main() {
     );
   });
 
-  // The harm: the window said the diff left line ends out while the machine had sent it whole.
-  test('the diff is said to leave line ends out only when it was asked without them', () async {
-    final backend = _ContractReadOnce();
-    final gate = Gate();
-    await gate.lookAt(backend, Project.from(const <String, dynamic>{'name': 'checkout', 'file': '/srv/p.yml'}));
-    await gate.look(backend, gate.waiting.single);
-    expect(gate.servesWithoutLineEndings, isTrue);
-
-    await gate.showWithoutLineEndings(backend, true);
-    expect(backend.asked.last, isNull, reason: 'the contract could not be read this time, so nothing was sent');
-    expect(gate.withoutLineEndings, isFalse, reason: 'the diff shown holds the line ends');
-  });
-
   // Harm: a summary read before the gate was read again answers last and shows counts of a read no longer shown.
   test("an older read of the waiting pushes' summaries never overwrites a newer one", () async {
     final backend = _HeldSummaries();
     final gate = Gate();
-    final project = Project.from(const <String, dynamic>{
-      'name': 'checkout',
-      'file': '/srv/p.yml',
-      'repositories': <String>['checkout'],
-    });
+    final project = Project.from(
+      said(contract.Project.fromJson, const <String, dynamic>{
+        'name': 'checkout',
+        'file': '/srv/p.yml',
+        'repositories': <Map<String, dynamic>>[
+          <String, dynamic>{'name': 'checkout'},
+        ],
+      }),
+    );
     await gate.lookAt(backend, project);
     final push = gate.waiting.single;
     expect(gate.checksOf(push)?.reading, isTrue, reason: 'read, and said to be read meanwhile');
@@ -104,11 +106,15 @@ void main() {
     final gate = Gate();
     await gate.lookAt(
       backend,
-      Project.from(const <String, dynamic>{
-        'name': 'checkout',
-        'file': '/srv/p.yml',
-        'repositories': <String>['checkout'],
-      }),
+      Project.from(
+        said(contract.Project.fromJson, const <String, dynamic>{
+          'name': 'checkout',
+          'file': '/srv/p.yml',
+          'repositories': <Map<String, dynamic>>[
+            <String, dynamic>{'name': 'checkout'},
+          ],
+        }),
+      ),
     );
     backend.held.single.completeError(const FeatureNotSupported('ReviewSummary'));
     await pumpEventQueue();
@@ -124,11 +130,16 @@ void main() {
     final gate = Gate();
     await gate.lookAt(
       backend,
-      Project.from(const <String, dynamic>{
-        'name': 'checkout',
-        'file': '/srv/p.yml',
-        'repositories': <String>['checkout', 'payments-api'],
-      }),
+      Project.from(
+        said(contract.Project.fromJson, const <String, dynamic>{
+          'name': 'checkout',
+          'file': '/srv/p.yml',
+          'repositories': <Map<String, dynamic>>[
+            <String, dynamic>{'name': 'checkout'},
+            <String, dynamic>{'name': 'payments-api'},
+          ],
+        }),
+      ),
     );
     await pumpEventQueue();
     expect(backend.askedIn, <String>['checkout', 'payments-api']);
@@ -139,7 +150,10 @@ void main() {
   test('a push without a repository is not asked about, and its checks are said as not reported', () async {
     final backend = _HeldSummaries();
     final gate = Gate();
-    await gate.lookAt(backend, Project.from(const <String, dynamic>{'name': 'checkout', 'file': '/srv/p.yml'}));
+    await gate.lookAt(
+      backend,
+      Project.from(said(contract.Project.fromJson, const <String, dynamic>{'name': 'checkout', 'file': '/srv/p.yml'})),
+    );
     await pumpEventQueue();
     expect(backend.held, isEmpty, reason: 'nothing may be asked without the repository the summary needs');
     final checks = gate.checksOf(gate.waiting.single)!;
@@ -153,11 +167,15 @@ void main() {
     final gate = Gate();
     await gate.lookAt(
       backend,
-      Project.from(const <String, dynamic>{
-        'name': 'checkout',
-        'file': '/srv/p.yml',
-        'repositories': <String>['checkout'],
-      }),
+      Project.from(
+        said(contract.Project.fromJson, const <String, dynamic>{
+          'name': 'checkout',
+          'file': '/srv/p.yml',
+          'repositories': <Map<String, dynamic>>[
+            <String, dynamic>{'name': 'checkout'},
+          ],
+        }),
+      ),
     );
     backend.held[0].completeError(StateError('the connection was closed'));
     backend.held[1].complete(_summary(threads: 1));
@@ -172,11 +190,15 @@ void main() {
   test('a row read before keeps its counts until its new answer, and a new commit starts as reading', () async {
     final backend = _HeldSummaries();
     final gate = Gate();
-    final project = Project.from(const <String, dynamic>{
-      'name': 'checkout',
-      'file': '/srv/p.yml',
-      'repositories': <String>['checkout'],
-    });
+    final project = Project.from(
+      said(contract.Project.fromJson, const <String, dynamic>{
+        'name': 'checkout',
+        'file': '/srv/p.yml',
+        'repositories': <Map<String, dynamic>>[
+          <String, dynamic>{'name': 'checkout'},
+        ],
+      }),
+    );
     await gate.lookAt(backend, project);
     backend.held.single.complete(_summary(threads: 2));
     await pumpEventQueue();
@@ -191,7 +213,9 @@ void main() {
   });
 
   group('a review read in pages', () {
-    final project = Project.from(const <String, dynamic>{'name': 'checkout', 'file': '/srv/p.yml'});
+    final project = Project.from(
+      said(contract.Project.fromJson, const <String, dynamic>{'name': 'checkout', 'file': '/srv/p.yml'}),
+    );
 
     Future<Gate> looking(_Pages backend) async {
       final gate = Gate();
@@ -321,7 +345,7 @@ void main() {
       backend.onPage = (part, from) async {
         if (backend.pages.length == 1) {
           backend.pending = _pushAt(_second);
-          throw const VarlinkException('org.fuin.porelo.Tasks1.MovedSinceReview', <String, dynamic>{
+          throw const DaemonRefusal('MovedSinceReview', <String, dynamic>{
             'name': 'migrate',
             'reviewed': _first,
             'now': _second,
@@ -351,7 +375,7 @@ void main() {
           files: <ReviewFile>[_file('a')],
           paged: const ReviewPaged(files: 2, commits: 0, logBytes: 0, diffBytes: 0, base: '', filesNext: 1),
         ),
-      ])..onPage = (part, from) async => throw const VarlinkException('org.fuin.porelo.Tasks1.MovedSinceReview');
+      ])..onPage = (part, from) async => throw const DaemonRefusal('MovedSinceReview');
 
       final gate = await looking(backend);
 
@@ -364,10 +388,8 @@ void main() {
     // Harm: a position the machine refused is asked again and again, or the refusal hides the forward.
     test('a refused page is said and not asked again, and the push can still be forwarded', () async {
       final backend = _Pages(<PushReview>[_withMore(_first)])
-        ..onPage = (part, from) async => throw const VarlinkException(
-          'org.varlink.service.InvalidParameter',
-          <String, dynamic>{'parameter': 'from'},
-        );
+        ..onPage = (part, from) async =>
+            throw const DaemonRefusal('InvalidParameter', <String, dynamic>{'parameter': 'from'});
       final gate = await looking(backend);
 
       await gate.readMoreDiff(backend);
@@ -381,11 +403,26 @@ void main() {
       expect(gate.forwardRefused, isNull);
     });
 
+    // Harm: a page the machine always answers wrongly is asked again and again as if the connection were gone.
+    test('a page that cannot be read is said and not asked again', () async {
+      final backend = _Pages(<PushReview>[_withMore(_first)])
+        ..onPage = (part, from) async => throw const UnreadableAnswer('no such shape');
+      final gate = await looking(backend);
+
+      await gate.readMoreDiff(backend);
+      await gate.readMoreDiff(backend);
+
+      expect(backend.pages, hasLength(1));
+      expect(gate.diffNext, isNull);
+      expect(gate.diffStopped, allOf(contains('no such shape'), isNot(contains('Lost contact'))));
+      expect(gate.diffWhole, isFalse);
+    });
+
     // Harm: a lost connection reads as the end of the diff, and its rest is never offered again.
     test('a page lost with the connection can be asked again', () async {
       final backend = _Pages(<PushReview>[_withMore(_first)]);
       backend.onPage = (part, from) async {
-        if (backend.pages.length == 1) throw const VarlinkDisconnected('gone for a moment');
+        if (backend.pages.length == 1) throw const Disconnected('gone for a moment');
         return (files: null, commits: null, text: _patchB, next: null);
       };
       final gate = await looking(backend);
@@ -461,7 +498,7 @@ void main() {
       backend.onPage = (part, from) async {
         backend.pending = _pushAt(_second);
         backend.holdTheGate = Completer<void>();
-        throw const VarlinkException('org.fuin.porelo.Tasks1.MovedSinceReview', <String, dynamic>{
+        throw const DaemonRefusal('MovedSinceReview', <String, dynamic>{
           'name': 'migrate',
           'reviewed': _first,
           'now': _second,
@@ -607,11 +644,10 @@ class _Pages implements FleetBackend {
       if (!gateAsked.isCompleted) gateAsked.complete();
       await hold.future;
     }
-    return GateState.from(<String, dynamic>{'mode': 'gatekeeping', 'pending': pending});
+    return GateState.from(
+      said(contract.PendingAnswer.fromJson, <String, dynamic>{'mode': 'gatekeeping', 'pending': pending}),
+    );
   }
-
-  @override
-  Future<String> contract() async => 'method Review(project: string, name: string, ignoreLineEndings: ?bool) -> ()';
 
   @override
   Future<PushReview> reviewOf(
@@ -646,7 +682,9 @@ class _Pages implements FleetBackend {
     String? commit,
   }) async {
     approved.add(commit);
-    return ForwardedPush.from(<String, dynamic>{'forwarded': name, 'branch': branch});
+    return ForwardedPush.from(
+      said(contract.ApproveAnswer.fromJson, <String, dynamic>{'forwarded': name, 'branch': branch}),
+    );
   }
 
   /// Older than the review summary, as this stand-in is: what it tests reads no checks.
@@ -662,30 +700,6 @@ class _Pages implements FleetBackend {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// Serves the line-end switch, and then cannot say what it serves.
-class _ContractReadOnce extends _OneOfTwoGatesReadable {
-  final asked = <bool?>[];
-  var reads = 0;
-
-  @override
-  Future<String> contract() async {
-    if (reads++ > 0) throw const VarlinkDisconnected('gone for a moment');
-    return 'method Review(project: string, name: string, ignoreLineEndings: ?bool) -> ()';
-  }
-
-  @override
-  Future<PushReview> reviewOf(
-    String projectFile,
-    String name, {
-    String? against,
-    String? repository,
-    bool? ignoreLineEndings,
-  }) async {
-    asked.add(ignoreLineEndings);
-    return const PushReview(commit: '9a3c1f2');
-  }
-}
-
 /// The project's own repository answers; the other's mirror is gone.
 class _OneOfTwoGatesReadable implements FleetBackend {
   final approvedIn = <String?>[];
@@ -694,16 +708,16 @@ class _OneOfTwoGatesReadable implements FleetBackend {
   @override
   Future<GateState> gateOf(String projectFile, {String? repository}) async {
     if (repository == 'payments-api') {
-      throw const VarlinkException('org.fuin.porelo.Tasks1.Failed', <String, dynamic>{
-        'message': 'the mirror is missing',
-      });
+      throw const DaemonRefusal('Failed', <String, dynamic>{'message': 'the mirror is missing'});
     }
-    return GateState.from(const <String, dynamic>{
-      'mode': 'gatekeeping',
-      'pending': <Map<String, dynamic>>[
-        <String, dynamic>{'name': 'migrate', 'commit': '9a3c1f2', 'subject': 'Round', 'waiting': '1 minute'},
-      ],
-    });
+    return GateState.from(
+      said(contract.PendingAnswer.fromJson, const <String, dynamic>{
+        'mode': 'gatekeeping',
+        'pending': <Map<String, dynamic>>[
+          <String, dynamic>{'name': 'migrate', 'commit': '9a3c1f2', 'subject': 'Round', 'waiting': '1 minute'},
+        ],
+      }),
+    );
   }
 
   @override
@@ -724,7 +738,9 @@ class _OneOfTwoGatesReadable implements FleetBackend {
     String? commit,
   }) async {
     approvedIn.add(repository);
-    return ForwardedPush.from(<String, dynamic>{'forwarded': name, 'branch': forwardedBranch ?? branch});
+    return ForwardedPush.from(
+      said(contract.ApproveAnswer.fromJson, <String, dynamic>{'forwarded': name, 'branch': forwardedBranch ?? branch}),
+    );
   }
 
   /// Older than the review summary, as this stand-in is: what it tests reads no checks.
@@ -760,18 +776,20 @@ class _HeldSummaries implements FleetBackend {
   String commit = '9a3c1f2';
 
   @override
-  Future<GateState> gateOf(String projectFile, {String? repository}) async => GateState.from(<String, dynamic>{
-    'mode': 'gatekeeping',
-    'pending': <Map<String, dynamic>>[
-      for (var each = 0; each < pending; each++)
-        <String, dynamic>{
-          'name': each == 0 ? 'migrate' : 'migrate-$each',
-          'commit': each == 0 ? commit : '1b2c3d$each',
-          'subject': 'Round',
-          'waiting': '1 minute',
-        },
-    ],
-  });
+  Future<GateState> gateOf(String projectFile, {String? repository}) async => GateState.from(
+    said(contract.PendingAnswer.fromJson, <String, dynamic>{
+      'mode': 'gatekeeping',
+      'pending': <Map<String, dynamic>>[
+        for (var each = 0; each < pending; each++)
+          <String, dynamic>{
+            'name': each == 0 ? 'migrate' : 'migrate-$each',
+            'commit': each == 0 ? commit : '1b2c3d$each',
+            'subject': 'Round',
+            'waiting': '1 minute',
+          },
+      ],
+    }),
+  );
 
   @override
   Future<ReviewSummary> reviewSummaryOf(

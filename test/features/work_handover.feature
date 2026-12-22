@@ -522,15 +522,6 @@ Feature: Reviewing what work pushed, and what it holds back
         Then the review was asked without line endings
         And it says {'The diff below leaves out what changed at line ends'}
 
-    # A machine older than the switch refuses a parameter it does not know, and the whole review with it.
-    Scenario: a machine that cannot leave line endings out is never asked to, and says the diff holds them
-        Given the machine counts a CRLF to LF file of three real lines {'lib/legacy.dart'}
-        And the machine cannot leave line endings out of a review
-        When I review what is waiting at the gate
-        And I open the waiting push
-        Then it says {'this machine cannot leave them out'}
-        And no review was asked without line endings
-
     # What the task was asked is kept apart from what it touched, and never compared with it.
     Scenario: what the task was asked is shown apart from what it touched
         Given the machine ranks the waiting push with a CI definition, the change and a generated file

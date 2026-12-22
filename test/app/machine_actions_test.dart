@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/fleet_model.dart';
@@ -17,6 +18,7 @@ import 'package:porelo_frontend/src/app/vault_unlock.dart';
 import 'package:porelo_frontend/src/app/device_key.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 /// A window that records what it was asked, and goes away when the test says so.
 class _Window implements MachineWindow {
@@ -718,8 +720,14 @@ void main() {
   });
 
   group('starting the agents', () {
-    Project carried(String name) =>
-        Project.from(<String, dynamic>{'name': name, 'securityClass': 'guarded', 'file': '', 'carried': true});
+    Project carried(String name) => Project.from(
+      said(contract.Project.fromJson, <String, dynamic>{
+        'name': name,
+        'securityClass': 'guarded',
+        'file': '',
+        'carried': true,
+      }),
+    );
 
     test('a carried project is taken first, then the wizard opens on it and what it left is said', () async {
       final o = await _open();

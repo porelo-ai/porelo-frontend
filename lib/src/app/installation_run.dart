@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_host/porelo_host.dart' show PlannedStep, readInstant;
 
-import '../client/models/wire.dart';
 import '../wire/limit_factors.dart';
 import 'connections.dart' show onTheMachine, quoteForAShell;
 import 'installation_commands.dart';
@@ -52,12 +51,12 @@ sealed class EntryLine {
       'output' => text('text').trim().isEmpty ? null : OutputLine(text('task'), text('text')),
       'held' => HeldLine(text('feature'), [
         for (final each in decoded['holders'] is List ? decoded['holders']! as List : const <Object?>[])
-          if (each is Map<String, dynamic>) FeatureHolder.from(each),
+          if (each is Map<String, dynamic>) _holder(each),
       ]),
       'unneeded' => UnneededLine(
-        packages: wireStrings(decoded, 'packages'),
-        groups: wireStrings(decoded, 'groups'),
-        people: wireStrings(decoded, 'people'),
+        packages: _strings(decoded, 'packages'),
+        groups: _strings(decoded, 'groups'),
+        people: _strings(decoded, 'people'),
         msg: text('msg'),
       ),
       'unchecked' => UncheckedLine(text('feature'), text('msg')),
@@ -68,6 +67,29 @@ sealed class EntryLine {
       _ => null,
     };
   }
+
+  static FeatureHolder _holder(Map<String, dynamic> line) {
+    String? text(String key) => switch (line[key]) {
+      final String said when said.trim().isNotEmpty => said.trim(),
+      _ => null,
+    };
+    return FeatureHolder(
+      holder: text('holder'),
+      user: text('user'),
+      pid: switch (line['pid']) {
+        final num pid => pid.toInt(),
+        _ => null,
+      },
+      since: text('since'),
+      why: text('why'),
+      comm: text('comm'),
+    );
+  }
+
+  static List<String> _strings(Map<String, Object?> line, String key) => switch (line[key]) {
+    final List<Object?> all => all.whereType<String>().toList(),
+    _ => const <String>[],
+  };
 
   static const _results = {'done': RunStepState.done, 'skipped': RunStepState.skipped, 'failed': RunStepState.failed};
 

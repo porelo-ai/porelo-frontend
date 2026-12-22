@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/egress.dart' as contract;
+import 'package:porelo_contracts_wire/wire.dart' show BrokenAnswer;
 import 'package:porelo_frontend/client.dart';
 
 /// When a question runs out, held to the contract: absent and empty are different answers.
 void main() {
-  Prompt promptWith(Map<String, dynamic> fields) => Prompt.from(<String, dynamic>{
+  const question = <String, dynamic>{
     'task': 'porelo-checkout-shell',
     'key': 'tcp/api.example.test:443',
     'destination': 'api.example.test',
@@ -11,13 +13,13 @@ void main() {
     'port': 443,
     'at': '2026-09-11T05:00:00Z',
     'prefix': 'egress/deny',
-    ...fields,
-  });
+  };
 
-  test('a daemon older than the field says nothing about when it runs out', () {
-    final prompt = promptWith(<String, dynamic>{});
-    expect(prompt.expiresAt, isNull);
-    expect(prompt.neverRunsOut, isFalse);
+  Prompt promptWith(Map<String, dynamic> fields) =>
+      Prompt.from(contract.PromptsAnswer.fromJson(<String, dynamic>{...question, ...fields}));
+
+  test('a question that does not say when it runs out is no question, never one that stays open', () {
+    expect(() => contract.PromptsAnswer.fromJson(question), throwsA(isA<BrokenAnswer>()));
   });
 
   test('an empty deadline is one that never runs out, not one nobody sent', () {

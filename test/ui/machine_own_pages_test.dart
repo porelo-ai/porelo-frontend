@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/src/ui/command_menu.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_host/porelo_host.dart' as host;
@@ -14,6 +15,7 @@ import 'package:porelo_frontend/src/ui/project_details_page.dart';
 
 import '../features/support/world.dart';
 import '../support/organization_fixtures.dart';
+import '../support/said.dart';
 
 Future<void> _tap(WidgetTester tester, String key) => World.tapInView(tester, key);
 
@@ -51,13 +53,15 @@ Future<Machine> _waitingDemo(WidgetTester tester, {FixtureConnections? connectio
   await World.startBackend(World.work);
   World.backend.theProjectsItHas = [
     ...World.backend.theProjectsItHas,
-    Project.from(const {
-      'name': 'demo',
-      'carried': true,
-      'repositories': [
-        {'name': 'demo'},
-      ],
-    }),
+    Project.from(
+      said(contract.Project.fromJson, const {
+        'name': 'demo',
+        'carried': true,
+        'repositories': [
+          {'name': 'demo'},
+        ],
+      }),
+    ),
   ];
   // What `org status` answers for a project put on the machine before its admin gave the token.
   return _withTheCard(
@@ -68,19 +72,21 @@ Future<Machine> _waitingDemo(WidgetTester tester, {FixtureConnections? connectio
 }
 
 /// Project `demo` with its file, as the machine's Porelo lists it with the host's word on it, [hostState].
-Project _demoListed(String hostState) => Project.from({
-  'name': 'demo',
-  'file': '/srv/demo/project.yml',
-  'hostState': hostState,
-  'repositories': [
-    {
-      'name': 'demo',
-      'carriedHere': true,
-      'hostState': hostState == 'carried' ? 'taken' : hostState,
-      if (hostState == 'carried') 'central': 'up-to-date',
-    },
-  ],
-});
+Project _demoListed(String hostState) => Project.from(
+  said(contract.Project.fromJson, {
+    'name': 'demo',
+    'file': '/srv/demo/project.yml',
+    'hostState': hostState,
+    'repositories': [
+      {
+        'name': 'demo',
+        'carriedHere': true,
+        'hostState': hostState == 'carried' ? 'taken' : hostState,
+        if (hostState == 'carried') 'central': 'up-to-date',
+      },
+    ],
+  }),
+);
 
 void main() {
   // Harm: a person root takes no key from is offered a root shell, or the switch to root opens the person's own line.
@@ -177,26 +183,30 @@ void main() {
   testWidgets('a project opened from its machine says of each repository whether it is at central', (tester) async {
     final tasks = [
       ...World.work,
-      Task.from(const {
-        'name': 'porelo-demo-docs',
-        'task': 'docs',
-        'project': 'demo',
-        'repository': 'demo-docs',
-        'running': true,
-        'state': 'Up 2 minutes',
-      }),
+      Task.from(
+        said(contract.Task.fromJson, const {
+          'name': 'porelo-demo-docs',
+          'task': 'docs',
+          'project': 'demo',
+          'repository': 'demo-docs',
+          'running': true,
+          'state': 'Up 2 minutes',
+        }),
+      ),
     ];
     await World.startBackend(tasks);
     World.backend.theProjectsItHas = [
       ...World.backend.theProjectsItHas,
-      Project.from(const {
-        'name': 'demo',
-        'carried': true,
-        'repositories': [
-          {'name': 'demo'},
-          {'name': 'demo-docs'},
-        ],
-      }),
+      Project.from(
+        said(contract.Project.fromJson, const {
+          'name': 'demo',
+          'carried': true,
+          'repositories': [
+            {'name': 'demo'},
+            {'name': 'demo-docs', 'tasks': 1, 'running': 1},
+          ],
+        }),
+      ),
     ];
     final connections = FixtureConnections(['build'])
       ..hostProgress = HostProgress.read('''
@@ -210,8 +220,8 @@ void main() {
     await World.settle(tester);
     await _tap(tester, 'project build/demo');
     for (final (repository, words) in [
-      ('demo', ['carried', '2 commits ahead of central', 'no task running']),
-      ('demo-docs', ['carried', 'at central', '1 task running: docs']),
+      ('demo', ['carried', '2 commits ahead of central', '0 of 0 tasks running']),
+      ('demo-docs', ['carried', 'at central', '1 of 1 task running: docs']),
     ]) {
       final row = find.byKey(Key('repository-$repository'));
       expect(row, findsOneWidget, reason: repository);
@@ -230,15 +240,17 @@ void main() {
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
       ...World.backend.theProjectsItHas,
-      Project.from(const {
-        'name': 'demo',
-        'carried': true,
-        'repositories': [
-          {'name': 'demo', 'own': true},
-          {'name': 'demo-api', 'carriedHere': true, 'central': 'up-to-date'},
-          {'name': 'demo-docs', 'carriedHere': false},
-        ],
-      }),
+      Project.from(
+        said(contract.Project.fromJson, const {
+          'name': 'demo',
+          'carried': true,
+          'repositories': [
+            {'name': 'demo', 'own': true},
+            {'name': 'demo-api', 'carriedHere': true, 'central': 'up-to-date'},
+            {'name': 'demo-docs', 'carriedHere': false},
+          ],
+        }),
+      ),
     ];
     final connections = FixtureConnections(['build'])
       ..hostProgress = HostProgress.read('''
@@ -263,14 +275,16 @@ void main() {
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
       ...World.backend.theProjectsItHas,
-      Project.from(const {
-        'name': 'demo',
-        'file': '/srv/demo/project.yml',
-        'repositories': [
-          {'name': 'demo', 'own': true},
-          {'name': 'demo-api', 'carriedHere': true, 'central': 'up-to-date'},
-        ],
-      }),
+      Project.from(
+        said(contract.Project.fromJson, const {
+          'name': 'demo',
+          'file': '/srv/demo/project.yml',
+          'repositories': [
+            {'name': 'demo', 'own': true},
+            {'name': 'demo-api', 'carriedHere': true, 'central': 'up-to-date'},
+          ],
+        }),
+      ),
     ];
     final connections = FixtureConnections(['build'])
       ..hostProgress = HostProgress.read('''
@@ -298,13 +312,15 @@ void main() {
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
       ...World.backend.theProjectsItHas,
-      Project.from(const {
-        'name': 'demo',
-        'carried': true,
-        'repositories': [
-          {'name': 'demo'},
-        ],
-      }),
+      Project.from(
+        said(contract.Project.fromJson, const {
+          'name': 'demo',
+          'carried': true,
+          'repositories': [
+            {'name': 'demo'},
+          ],
+        }),
+      ),
     ];
     final machine = await _withTheCard(tester, me: 'mia');
     World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.projects));
@@ -319,13 +335,15 @@ void main() {
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
       ...World.backend.theProjectsItHas,
-      Project.from(const {
-        'name': 'demo',
-        'carried': true,
-        'repositories': [
-          {'name': 'demo'},
-        ],
-      }),
+      Project.from(
+        said(contract.Project.fromJson, const {
+          'name': 'demo',
+          'carried': true,
+          'repositories': [
+            {'name': 'demo'},
+          ],
+        }),
+      ),
     ];
     final machine = await _withTheCard(tester);
     World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.projects));
@@ -337,7 +355,7 @@ void main() {
   // Harm: a machine that stopped answering shows its last list of work as what runs now.
   testWidgets('a project on a machine that does not answer says its tasks are not read, and the state', (tester) async {
     await demoFromTheMachine(tester);
-    World.backend.absent = const VarlinkDisconnected('gone');
+    World.backend.absent = const Disconnected('gone');
     World.backend.lose();
     await World.settle(tester);
     await World.showRepository(tester, 'demo');
@@ -374,15 +392,17 @@ void main() {
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
       ...World.backend.theProjectsItHas,
-      Project.from(const {
-        'name': 'demo',
-        'file': '/srv/demo/project.yml',
-        'carried': true,
-        'repositories': [
-          {'name': 'demo', 'own': true},
-          {'name': 'demo-api', 'carriedHere': true, 'central': 'up-to-date'},
-        ],
-      }),
+      Project.from(
+        said(contract.Project.fromJson, const {
+          'name': 'demo',
+          'file': '/srv/demo/project.yml',
+          'carried': true,
+          'repositories': [
+            {'name': 'demo', 'own': true},
+            {'name': 'demo-api', 'carriedHere': true, 'central': 'up-to-date'},
+          ],
+        }),
+      ),
     ];
     // What `org status` answers for a project put on the machine before its admin gave the token.
     final connections = FixtureConnections(['build'])
@@ -457,15 +477,17 @@ void main() {
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
       ...World.backend.theProjectsItHas,
-      Project.from(const {
-        'name': 'demo',
-        'file': '/srv/demo/project.yml',
-        'carried': true,
-        'repositories': [
-          {'name': 'demo', 'own': true},
-          {'name': 'demo-api', 'carriedHere': true, 'central': 'up-to-date'},
-        ],
-      }),
+      Project.from(
+        said(contract.Project.fromJson, const {
+          'name': 'demo',
+          'file': '/srv/demo/project.yml',
+          'carried': true,
+          'repositories': [
+            {'name': 'demo', 'own': true},
+            {'name': 'demo-api', 'carriedHere': true, 'central': 'up-to-date'},
+          ],
+        }),
+      ),
     ];
     final connections = FixtureConnections(['build'])
       ..hostProgress = HostProgress.read('{"projects":[{"project":"demo","state":"waiting-for-token"}]}');
@@ -494,16 +516,18 @@ void main() {
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
       ...World.backend.theProjectsItHas,
-      Project.from(const {
-        'name': 'demo',
-        'file': '/srv/demo/project.yml',
-        'carried': true,
-        'repositories': [
-          {'name': 'demo', 'own': true},
-          {'name': 'demo-api', 'carriedHere': true, 'central': 'up-to-date'},
-          {'name': 'demo-docs'},
-        ],
-      }),
+      Project.from(
+        said(contract.Project.fromJson, const {
+          'name': 'demo',
+          'file': '/srv/demo/project.yml',
+          'carried': true,
+          'repositories': [
+            {'name': 'demo', 'own': true},
+            {'name': 'demo-api', 'carriedHere': true, 'central': 'up-to-date'},
+            {'name': 'demo-docs'},
+          ],
+        }),
+      ),
     ];
     final connections = FixtureConnections(['build'])
       ..hostProgress = HostProgress.read(
@@ -545,13 +569,15 @@ void main() {
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
       ...World.backend.theProjectsItHas,
-      Project.from(const {
-        'name': 'demo',
-        'file': '/srv/demo/project.yml',
-        'repositories': [
-          {'name': 'demo'},
-        ],
-      }),
+      Project.from(
+        said(contract.Project.fromJson, const {
+          'name': 'demo',
+          'file': '/srv/demo/project.yml',
+          'repositories': [
+            {'name': 'demo'},
+          ],
+        }),
+      ),
     ];
     await World.startApp(
       tester,
@@ -596,13 +622,15 @@ void main() {
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
       ...World.backend.theProjectsItHas,
-      Project.from(const {
-        'name': 'demo',
-        'file': '/srv/demo/project.yml',
-        'repositories': [
-          {'name': 'demo'},
-        ],
-      }),
+      Project.from(
+        said(contract.Project.fromJson, const {
+          'name': 'demo',
+          'file': '/srv/demo/project.yml',
+          'repositories': [
+            {'name': 'demo'},
+          ],
+        }),
+      ),
     ];
     final connections = FixtureConnections(['build']);
     final machine = await _withTheCard(tester, me: 'mia', connections: connections);
@@ -824,13 +852,15 @@ void main() {
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
       ...World.backend.theProjectsItHas,
-      Project.from(const {
-        'name': 'demo',
-        'file': '/srv/demo/project.yml',
-        'repositories': [
-          {'name': 'demo'},
-        ],
-      }),
+      Project.from(
+        said(contract.Project.fromJson, const {
+          'name': 'demo',
+          'file': '/srv/demo/project.yml',
+          'repositories': [
+            {'name': 'demo'},
+          ],
+        }),
+      ),
     ];
     final connections = FixtureConnections(['build'])
       ..hostProgress = HostProgress.read(

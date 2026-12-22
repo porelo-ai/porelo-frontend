@@ -1,3 +1,5 @@
+import 'package:porelo_contracts_daemon/vault.dart' as contract;
+
 import 'credentials.dart';
 import 'wire.dart';
 
@@ -20,8 +22,8 @@ class Locked {
   const Locked({required this.keyring, required this.wasCached, required this.holding});
 
   /// Reads one from a reply.
-  factory Locked.from(Map<String, dynamic> map) =>
-      Locked(keyring: map['keyring'] == true, wasCached: map['wasCached'] == true, holding: wireInt(map, 'holding'));
+  factory Locked.from(contract.LockAnswer said) =>
+      Locked(keyring: said.keyring, wasCached: said.wasCached, holding: said.holding);
 
   /// What to say about it, in one sentence.
   String get words {
@@ -35,7 +37,7 @@ class Locked {
 
 /// How a device keeps the share that opens a vault, as the device declared it.
 ///
-/// **Proposed for Porelo's keyslots, not on `Tasks1` yet.** A closed set on the node, which refuses an
+/// A closed set on the node, which refuses an
 /// unknown value rather than recording it; a string here by the rule every other value follows, so
 /// one added later renders rather than throws.
 class KeyslotStorage {
@@ -74,7 +76,7 @@ class KeyslotStorage {
   String toString() => name;
 }
 
-/// What a keyslot call answered. **Proposed for Porelo's keyslots, not on `Tasks1` yet.**
+/// What a keyslot call answered.
 ///
 /// One set for the three calls, because they share most of it; each call answers only its own.
 class KeyslotOutcome {
@@ -151,7 +153,7 @@ class KeyslotOutcome {
 
 /// One credential allowed to open a vault: a device, or the recovery passphrase.
 ///
-/// **Proposed for Porelo's keyslots, not on `Tasks1` yet.** Holds no secret: the node discarded the share at
+/// Holds no secret: the node discarded the share at
 /// enrollment, and nothing about it comes back.
 class Keyslot {
   /// Assigned by the node, and kept by the device beside its share.
@@ -187,14 +189,14 @@ class Keyslot {
   });
 
   /// Reads one from a reply.
-  factory Keyslot.from(Map<String, dynamic> map) => Keyslot(
-    id: wireString(map, 'id'),
-    name: wireString(map, 'name'),
-    storage: KeyslotStorage(wireString(map, 'storage')),
-    enrolled: wireString(map, 'enrolled'),
-    lastUsed: wireString(map, 'lastUsed'),
-    self: map['self'] == true,
-    recovery: map['recovery'] == true,
+  factory Keyslot.from(contract.Keyslot said) => Keyslot(
+    id: said.id,
+    name: said.name,
+    storage: KeyslotStorage(said.storage),
+    enrolled: said.enrolled,
+    lastUsed: said.lastUsed,
+    self: said.self,
+    recovery: said.recovery,
   );
 }
 
@@ -213,11 +215,8 @@ class Enrolled {
   const Enrolled({required this.outcome, required this.slot, required this.detail});
 
   /// Reads one from a reply.
-  factory Enrolled.from(Map<String, dynamic> map) => Enrolled(
-    outcome: KeyslotOutcome(wireString(map, 'outcome')),
-    slot: map['slot'] is Map<String, dynamic> ? Keyslot.from(map['slot'] as Map<String, dynamic>) : null,
-    detail: wireString(map, 'detail'),
-  );
+  factory Enrolled.from(contract.EnrollDeviceAnswer said) =>
+      Enrolled(outcome: KeyslotOutcome(said.outcome), slot: readOrNull(said.slot, Keyslot.from), detail: said.detail);
 }
 
 /// What revoking a keyslot did. **Proposed for Porelo's keyslots.**
@@ -235,10 +234,10 @@ class Revoked {
   const Revoked({required this.outcome, required this.remaining, required this.detail});
 
   /// Reads one from a reply.
-  factory Revoked.from(Map<String, dynamic> map) => Revoked(
-    outcome: KeyslotOutcome(wireString(map, 'outcome')),
-    remaining: wireList(map, 'remaining').map(Keyslot.from).toList(),
-    detail: wireString(map, 'detail'),
+  factory Revoked.from(contract.RevokeKeyslotAnswer said) => Revoked(
+    outcome: KeyslotOutcome(said.outcome),
+    remaining: said.remaining.map(Keyslot.from).toList(),
+    detail: said.detail,
   );
 }
 
@@ -260,11 +259,11 @@ class UnlockedWithShare {
   const UnlockedWithShare({required this.outcome, required this.until, required this.slot, required this.detail});
 
   /// Reads one from a reply.
-  factory UnlockedWithShare.from(Map<String, dynamic> map) => UnlockedWithShare(
-    outcome: KeyslotOutcome(wireString(map, 'outcome')),
-    until: wireString(map, 'until'),
-    slot: map['slot'] is Map<String, dynamic> ? Keyslot.from(map['slot'] as Map<String, dynamic>) : null,
-    detail: wireString(map, 'detail'),
+  factory UnlockedWithShare.from(contract.UnlockWithShareAnswer said) => UnlockedWithShare(
+    outcome: KeyslotOutcome(said.outcome),
+    until: said.until,
+    slot: readOrNull(said.slot, Keyslot.from),
+    detail: said.detail,
   );
 }
 
@@ -299,11 +298,11 @@ class VaultState {
   });
 
   /// Reads one from a reply.
-  factory VaultState.from(Map<String, dynamic> map) => VaultState(
-    vault: wireString(map, 'vault'),
-    exists: map['exists'] == true,
-    credentials: wireList(map, 'credentials').map(Credential.from).toList(),
-    readable: map['readable'] == true,
-    records: wireList(map, 'records').map(CredentialRecord.from).toList(),
+  factory VaultState.from(contract.CredentialsAnswer said) => VaultState(
+    vault: said.vault,
+    exists: said.exists,
+    credentials: said.credentials.map(Credential.from).toList(),
+    readable: said.readable,
+    records: said.records.map(CredentialRecord.from).toList(),
   );
 }

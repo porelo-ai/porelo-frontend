@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_care.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/emergency_stop.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 /// A machine that answers what stopping would do only when told to.
 class _Slow extends FakeBackend {
@@ -39,8 +41,8 @@ class _Told extends FakeBackend {
 void main() {
   // Harm: a person who needs the stop cannot press it, because the machine could not say what it would stop.
   for (final (label, failure) in <(String, Object)>[
-    ('refused', const VarlinkException('org.fuin.porelo.Tasks1.Busy')),
-    ('lost contact', const VarlinkDisconnected('the tunnel went away')),
+    ('refused', const DaemonRefusal('Busy')),
+    ('lost contact', const Disconnected('the tunnel went away')),
   ]) {
     test('a preview that $label leaves the stop open, and says nothing was asked to stop', () async {
       final stop = EmergencyStop();
@@ -54,7 +56,7 @@ void main() {
 
   // Harm: a stop that failed once can never be tried again from the dialog.
   test('a stop that failed leaves it open again, and a later stop goes through', () async {
-    final machine = _Told(stopFailure: const VarlinkDisconnected('the tunnel went away'));
+    final machine = _Told(stopFailure: const Disconnected('the tunnel went away'));
     final stop = EmergencyStop();
     addTearDown(stop.dispose);
     await stop.consider(machine);
@@ -227,13 +229,9 @@ void main() {
   });
 
   // Harm: a machine that does not say whether helpers outlived the stop is read as one where none did.
-  test('a stop whose answer names no survivors at all is never said to have stopped all', () async {
-    final stop = EmergencyStop();
-    addTearDown(stop.dispose);
-    await stop.stopEverything(_Answers({'tasks': <Object>[], 'previewed': false}));
-    expect(stop.stoppedAll, isFalse);
-    expect(stop.words, contains('did not say whether any helper outlived the stop'));
-    expect(stop.words, isNot(contains('helpers outlived the stop and')));
+  test('a stop whose answer names no survivors at all is refused whole', () {
+    final answer = said(contract.PanicAnswer.fromJson).toJson()..remove('surviving');
+    expect(() => contract.PanicAnswer.fromJson(answer), throwsA(isA<contract.BrokenAnswer>()));
   });
 
   // Harm: a machine that answered the stop as a preview, having stopped nothing, is read as fully stopped.
@@ -265,7 +263,14 @@ void main() {
   // Harm: a stop whose hold failed is said to hold, and the person relies on it.
   test('a stop whose hold could not be written says work that starts by itself is not held back', () {
     final words = EmergencyStop.holdWords(
-      Panicked.from({'tasks': <Object>[], 'surviving': <Object>[], 'previewed': false, 'holdFailed': 'disk full'}),
+      Panicked.from(
+        said(contract.PanicAnswer.fromJson, {
+          'tasks': <Object>[],
+          'surviving': <Object>[],
+          'previewed': false,
+          'holdFailed': 'disk full',
+        }),
+      ),
     );
     expect(words, contains('could not write its hold'));
     expect(words, contains('disk full'));
@@ -276,7 +281,9 @@ void main() {
   // Harm: a stop's answer that names no hold is read as one that holds, or as one that holds nothing.
   test('a stop that names no hold says it is not known', () {
     final words = EmergencyStop.holdWords(
-      Panicked.from({'tasks': <Object>[], 'surviving': <Object>[], 'previewed': false}),
+      Panicked.from(
+        said(contract.PanicAnswer.fromJson, {'tasks': <Object>[], 'surviving': <Object>[], 'previewed': false}),
+      ),
     );
     expect(words, contains('did not say'));
   });
@@ -293,7 +300,7 @@ void main() {
   test('a stop that lost contact says it is not known what it did', () async {
     final stop = EmergencyStop();
     addTearDown(stop.dispose);
-    await stop.stopEverything(_Told(stopFailure: const VarlinkDisconnected('the tunnel went away')));
+    await stop.stopEverything(_Told(stopFailure: const Disconnected('the tunnel went away')));
     expect(stop.problem, contains('It is not known'));
     expect(stop.problem, isNot(contains('Nothing was stopped')));
     expect(stop.problem, isNot(contains('still running')));
@@ -347,7 +354,7 @@ void main() {
     final stop = EmergencyStop();
     addTearDown(stop.dispose);
     final first = stop.stopEverything(slow);
-    await stop.stopEverything(_Told(stopFailure: const VarlinkDisconnected('the tunnel went away')));
+    await stop.stopEverything(_Told(stopFailure: const Disconnected('the tunnel went away')));
     final lost = stop.problem;
     expect(lost, contains('Lost contact'));
     slow.answer.complete();
@@ -365,7 +372,7 @@ class _Answers extends FakeBackend {
   final Map<String, dynamic> answer;
 
   @override
-  Future<Panicked> panic({bool? dryRun}) async => Panicked.from(answer);
+  Future<Panicked> panic({bool? dryRun}) async => Panicked.from(said(contract.PanicAnswer.fromJson, answer));
 }
 
 /// A machine whose preview fails with lost contact only when told to.
@@ -377,6 +384,6 @@ class _SlowFailure extends FakeBackend {
   @override
   Future<Panicked> panic({bool? dryRun}) async {
     await answer.future;
-    throw const VarlinkDisconnected('the tunnel went away');
+    throw const Disconnected('the tunnel went away');
   }
 }

@@ -1,28 +1,35 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/gate.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 /// A push a task rejected is said to have been, and a push that left the list any other way is not.
 void main() {
-  final project = Project.from(const <String, dynamic>{'name': 'checkout', 'file': '/srv/checkout/project.yml'});
+  final project = Project.from(
+    said(contract.Project.fromJson, const <String, dynamic>{'name': 'checkout', 'file': '/srv/checkout/project.yml'}),
+  );
 
-  GateState waitingWith(List<String> names) => GateState.from(<String, dynamic>{
-    'mirror': '/srv/checkout/.porelo/mirror',
-    'mode': 'gatekeeping',
-    'seededFrom': '',
-    'pending': <Map<String, dynamic>>[
-      for (final name in names)
-        <String, dynamic>{
-          'name': name,
-          'commit': '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d',
-          'subject': 'Round to the nearest penny',
-          'waiting': '4 minutes',
-          'at': '2026-01-02T03:00:00Z',
-        },
-    ],
-  });
+  GateState waitingWith(List<String> names) => GateState.from(
+    said(contract.PendingAnswer.fromJson, <String, dynamic>{
+      'mirror': '/srv/checkout/.porelo/mirror',
+      'mode': 'gatekeeping',
+      'seededFrom': '',
+      'pending': <Map<String, dynamic>>[
+        for (final name in names)
+          <String, dynamic>{
+            'name': name,
+            'commit': '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d',
+            'subject': 'Round to the nearest penny',
+            'waiting': '4 minutes',
+            'at': '2026-01-02T03:00:00Z',
+          },
+      ],
+    }),
+  );
 
   /// A gate that holds [names], read once, and a backend that will hold none of them next.
   Future<(FakeBackend, Gate)> aGateReadOnceWith(List<String> names) async {
@@ -101,9 +108,9 @@ void main() {
   // Harm: an extra question that fails hides the list, or says a push was rejected where nothing said so.
   test('a refusal, a machine without the method, or a lost connection leaves no notice and no problem', () async {
     final faults = <Exception>[
-      const VarlinkException('org.varlink.service.MethodNotFound'),
-      const VarlinkException('org.fuin.porelo.Tasks1.PlaceUnreadable'),
-      const VarlinkDisconnected('gone'),
+      const DaemonRefusal('MethodNotFound'),
+      const DaemonRefusal('PlaceUnreadable'),
+      const Disconnected('gone'),
     ];
     for (final fault in faults) {
       final (backend, gate) = await aGateReadOnceWith(<String>['fix', 'other']);

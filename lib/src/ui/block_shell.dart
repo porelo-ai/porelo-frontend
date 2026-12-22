@@ -355,8 +355,8 @@ Future<BlockAgents> blockAgentsOn(
   final AgentsOnTheMachine listed;
   try {
     listed = await backend.agentsOn();
-  } on VarlinkException catch (error) {
-    throw BlockRefusal(error.simpleName, '$error', parameters: error.parameters, notOffered: error.isMethodNotFound);
+  } on DaemonRefusal catch (error) {
+    throw BlockRefusal(error.name, '$error', parameters: error.parameters, notOffered: error.isMethodNotFound);
   } on FeatureNotSupported catch (error) {
     throw BlockRefusal('FeatureNotSupported', '$error', notOffered: true);
   }
@@ -380,7 +380,7 @@ Future<BlockAgent> _blockAgent(FleetBackend backend, Agent agent, String machine
     } on Object catch (error) {
       final reason = switch (error) {
         TimeoutException() => 'it did not answer within ${wait.inSeconds} s',
-        VarlinkException(:final parameters) when parameters['reason'] is String && parameters['reason'] != '' =>
+        DaemonRefusal(:final parameters) when parameters['reason'] is String && parameters['reason'] != '' =>
           parameters['reason'] as String,
         _ => '$error',
       };

@@ -5,6 +5,7 @@ import 'package:porelo_frontend/client.dart';
 
 import 'checkout_subtrees.dart' show whyNotAnAddress;
 import 'fleet_backend.dart';
+import 'lost_contact.dart';
 import 'quiet_after_dispose.dart';
 import 'shown_address.dart';
 import 'start_work.dart';
@@ -70,18 +71,18 @@ Future<({String words, bool refused, bool keys})> takeOutOfDefault(
         for (final key in done.keys) key.title,
       ].join(' '),
     );
-  } on VarlinkException catch (refusal) {
+  } on DaemonRefusal catch (refusal) {
     return (
       // Gone already is no refusal: what was asked for is so.
-      refused: refusal.simpleName != 'NoSuchDefaultRepository',
+      refused: refusal.name != 'NoSuchDefaultRepository',
       keys: false,
-      words: switch (refusal.simpleName) {
+      words: switch (refusal.name) {
         'DefaultRepositoryInUse' =>
           'Tasks of default still work on $name: '
               '${(refusal.parameters['tasks'] as List<dynamic>? ?? const []).join(', ')}. It stays in default until '
               'they are removed.',
         'NoSuchDefaultRepository' => '$name was not in default any more.',
-        _ => '$machineName refused it: ${refusal.parameters['message'] ?? refusal.simpleName}.',
+        _ => '$machineName refused it: ${refusal.parameters['message'] ?? refusal.name}.',
       },
     );
   }
@@ -265,18 +266,17 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
   }
 
   String _whyNot(Object error) => switch (error) {
-    VarlinkException(simpleName: 'NoSuchCheckout') =>
+    DaemonRefusal(name: 'NoSuchCheckout') =>
       '$machineName finds no checkout in ${saidShown(folder ?? '')} any more. Choose it again.',
-    VarlinkException(simpleName: 'NotThatCheckout', :final parameters) => switch (parameters['origin']) {
+    DaemonRefusal(name: 'NotThatCheckout', :final parameters) => switch (parameters['origin']) {
       final String origin when origin.isNotEmpty =>
         'The checkout in ${saidShown(folder ?? '')} is now one of another repository, ${addressInShort(origin)}. '
             'Choose it again.',
       _ => 'The checkout in ${saidShown(folder ?? '')} no longer names the repository it is of. Choose it again.',
     },
-    VarlinkException(:final parameters, :final simpleName) =>
-      '$machineName refused it: ${parameters['message'] ?? simpleName}.',
+    DaemonRefusal(:final parameters, :final name) => '$machineName refused it: ${parameters['message'] ?? name}.',
     FeatureNotSupported() => '$machineName runs a Porelo with no default project yet. Update Porelo there.',
-    VarlinkDisconnected(:final message) => 'Lost contact with $machineName: $message',
+    final Disconnected lost => lostContact(lost, machineName),
     _ => '$machineName could not answer: ${saidShown('$error')}',
   };
 
@@ -319,9 +319,9 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
       _follow();
       try {
         await _askAboutItsSettings(picked.path);
-      } on VarlinkException catch (refusal) {
-        if (refusal.simpleName != 'FirstStartRefused') rethrow;
-        final detail = refusal.parameters['detail'] as String? ?? refusal.simpleName;
+      } on DaemonRefusal catch (refusal) {
+        if (refusal.name != 'FirstStartRefused') rethrow;
+        final detail = refusal.parameters['detail'] as String? ?? refusal.name;
         problem = _ofTheFile.contains(refusal.parameters['reason']) ? _notTaken(detail) : detail;
       } on FeatureNotSupported {
         said =
@@ -405,12 +405,12 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
       if (taken == null) {
         try {
           taken = await _machine.addToDefault(choice.address, name: choice.name, checkout: from);
-        } on VarlinkDisconnected catch (lost) {
+        } on Disconnected catch (lost) {
           problem =
-              'Lost contact with $machineName: ${lost.message} Whether it put the repository into Default is not '
+              '${lostContact(lost, machineName)} Whether it put the repository into Default is not '
               'known.';
           return;
-        } on VarlinkException catch (refused) {
+        } on DaemonRefusal catch (refused) {
           // It may have put the repository in and only then failed to keep the addresses: then this form did that.
           try {
             final now = await _machine.defaultRepositories();

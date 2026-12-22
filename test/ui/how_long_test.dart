@@ -1,8 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/ui/how_long.dart';
 
-Task at(String since) => Task.from(<String, dynamic>{'name': 'a-task', 'since': since});
+import '../support/said.dart';
+
+Task at(String since) => Task.from(said(contract.Task.fromJson, <String, dynamic>{'name': 'a-task', 'since': since}));
 
 void main() {
   final now = DateTime.parse('2026-09-07T15:00:00Z');

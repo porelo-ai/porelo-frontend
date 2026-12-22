@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/gate.dart';
 import 'package:porelo_frontend/src/app/hand_in.dart';
@@ -10,6 +11,7 @@ import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/widening.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 /// A machine whose gate can stop answering.
 class _Machine extends FakeBackend {
@@ -19,7 +21,7 @@ class _Machine extends FakeBackend {
 
   @override
   Future<GateState> gateOf(String projectFile, {String? repository}) async =>
-      gateFails ? throw const VarlinkException('org.fuin.porelo.Tasks1.Failed') : super.gateOf(projectFile);
+      gateFails ? throw const DaemonRefusal('Failed') : super.gateOf(projectFile);
 }
 
 /// No test here opens a terminal.
@@ -43,7 +45,10 @@ void main() {
   ) async {
     final backend = _Machine(<Task>[
       for (final task in World.work)
-        if (task.task == 'migrate') Task.from(<String, dynamic>{...wire(task), 'repository': repository}) else task,
+        if (task.task == 'migrate')
+          Task.from(said(contract.Task.fromJson, <String, dynamic>{...wire(task), 'repository': repository}))
+        else
+          task,
     ])..nodeId = 'here';
     final settings = Settings(MemorySettingsStore());
     await settings.load();

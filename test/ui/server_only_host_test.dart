@@ -23,7 +23,7 @@ class _Silent extends FakeBackend {
   @override
   Future<ServiceInfo> open() {
     opens.add(name);
-    throw const VarlinkDisconnected('nothing there');
+    throw const Disconnected('nothing there');
   }
 }
 

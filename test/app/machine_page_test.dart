@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/commands.dart';
 import 'package:porelo_frontend/src/app/device_key.dart';
@@ -16,6 +17,7 @@ import 'package:porelo_host/porelo_host.dart' as host;
 
 import '../features/support/world.dart';
 import '../support/host_process.dart';
+import '../support/said.dart';
 
 const _machine = Machine(name: 'bench', socketPath: '/unused/bench.sock');
 
@@ -92,7 +94,7 @@ void main() {
         'not reachable at the first try',
         MachineStanding.notAnswering,
         () async {
-          final bench = _Bench()..backend.absent = const VarlinkDisconnected('refused');
+          final bench = _Bench()..backend.absent = const Disconnected('refused');
           await bench.fleet.connect();
           return bench.page();
         },
@@ -103,7 +105,7 @@ void main() {
         () async {
           final bench = _Bench();
           await bench.read();
-          bench.backend.absent = const VarlinkDisconnected('gone');
+          bench.backend.absent = const Disconnected('gone');
           await bench.fleet.connect();
           return bench.page();
         },
@@ -283,7 +285,7 @@ void main() {
     expect(bench.page().figures, isEmpty);
     await bench.read();
     expect(bench.page().figuresAreOld, isFalse);
-    bench.backend.absent = const VarlinkDisconnected('gone');
+    bench.backend.absent = const Disconnected('gone');
     await bench.fleet.connect();
     expect(bench.page().figures.first.value, '1 running');
     expect(bench.page().figuresAreOld, isTrue);
@@ -302,11 +304,13 @@ void main() {
 
   // Harm: held work is hidden by the machine being fine, or a task no restart stopped is named as one it did.
   test('held work is said, with the tasks the restart stopped and no other', () async {
-    final held = Task.from({
-      ...wire(World.aTask('porelo-demo-held', 'demo')),
-      'running': false,
-      'afterRestart': 'HELD',
-    });
+    final held = Task.from(
+      said(contract.Task.fromJson, {
+        ...wire(World.aTask('porelo-demo-held', 'demo')),
+        'running': false,
+        'afterRestart': 'HELD',
+      }),
+    );
     final bench = _Bench(tasks: [World.aTask('porelo-demo-shell', 'demo'), held]);
     bench.backend.sayHolds(_restarted);
     await bench.read();
@@ -443,8 +447,7 @@ class _Failing extends FakeBackend {
   Completer<void>? limitsHeld;
 
   @override
-  Future<VaultState> credentials() =>
-      vaultFails ? Future.error(const VarlinkDisconnected('gone')) : super.credentials();
+  Future<VaultState> credentials() => vaultFails ? Future.error(const Disconnected('gone')) : super.credentials();
 
   @override
   Future<String> limitsLine() async {

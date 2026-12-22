@@ -6,12 +6,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_block/porelo_block.dart';
 import 'package:porelo_block/testing.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/settings.dart' show Appearance;
 import 'package:porelo_frontend/src/app/shell_model.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 class _Tasks extends ValueNotifier<int> {
   _Tasks() : super(0);
@@ -287,20 +289,26 @@ void main() {
   });
 
   // Harm: work that only reads is said to wait at a gate, or work that pushes loses its gate's line.
-  testWidgets('what a block knows of the right to push holds only where the machine says none', (tester) async {
-    await start(tester);
-    block.facts[task(name)] = const BlockTaskFacts(mayPush: false);
-    block.say();
-    await toWork(tester);
-    await tester.tap(find.byKey(const ValueKey('tile-fold $name')));
-    await World.settle(tester);
-    final gate = find.descendant(of: tile(name), matching: find.byKey(const ValueKey('tile-fact gate')));
-    expect(gate, findsNothing);
-    block.facts[task(name)] = const BlockTaskFacts();
-    block.say();
-    await World.settle(tester);
-    expect(gate, findsOneWidget, reason: 'unknown is the window\'s rule of today');
-  });
+  for (final (rights, line) in [
+    (['push'], findsOneWidget),
+    (<String>[], findsNothing),
+  ]) {
+    testWidgets('the machine\'s rights $rights hold over what a block knows of the right to push', (tester) async {
+      final some = World.work.firstWhere((each) => each.name == name);
+      await start(
+        tester,
+        tasks: [
+          Task.from(said(contract.Task.fromJson, <String, dynamic>{...wire(some), 'rights': rights})),
+        ],
+      );
+      block.facts[task(name)] = BlockTaskFacts(mayPush: rights.isEmpty);
+      block.say();
+      await toWork(tester);
+      await tester.tap(find.byKey(const ValueKey('tile-fold $name')));
+      await World.settle(tester);
+      expect(find.descendant(of: tile(name), matching: find.byKey(const ValueKey('tile-fact gate'))), line);
+    });
+  }
 
   for (final dark in [false, true]) {
     testWidgets('decorated and undecorated at 390 wide, nothing clipped, Tab walks every button, '
@@ -381,7 +389,13 @@ void main() {
       tester,
       tasks: [
         for (var n = 0; n < 100; n++)
-          Task.from(<String, dynamic>{...wire(some), 'name': 'porelo-checkout-t$n', 'task': 't$n'}),
+          Task.from(
+            said(contract.Task.fromJson, <String, dynamic>{
+              ...wire(some),
+              'name': 'porelo-checkout-t$n',
+              'task': 't$n',
+            }),
+          ),
       ],
     );
     block.asked.clear();

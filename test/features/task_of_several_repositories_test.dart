@@ -35,7 +35,6 @@ import './step/the_checkout_of_was_made_by_porelo.dart';
 import './step/i_forward_it_without_naming_a_branch.dart';
 import './step/the_forward_named_no_branch.dart';
 import './step/the_file_of_the_waiting_push_lies_outside_every_repository.dart';
-import './step/the_machine_says_nothing_of_the_repositories_of_but_that_its_repository_holds.dart';
 
 void main() {
   group('''Work on several repositories, each with its own push and build''', () {
@@ -180,18 +179,6 @@ void main() {
       await itSays(tester, 'README.md');
       await iForwardItWithoutNamingABranch(tester);
       await theStatusLineMentions(tester, 'No repository got README.md');
-    });
-    testWidgets('''a machine that names the repositories but not how they stand needs a newer Porelo''', (
-      tester,
-    ) async {
-      await bddSetUp(tester);
-      await theMachineSaysNothingOfTheRepositoriesOfButThatItsRepositoryHolds(tester, 'porelo-checkout-migrate', 3);
-      await iOpenTheSelection(tester);
-      await itSays(
-        tester,
-        'It works on 3 repositories. It does not say what each repository got: its Porelo needs to be newer.',
-      );
-      await itDoesNotSay(tester, 'Nothing released yet');
     });
   });
 }

@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:porelo_contracts_daemon/egress.dart' as contract;
+import 'package:porelo_contracts_daemon/messaging.dart' as contract;
+
 import 'models.dart';
-import 'models/wire.dart';
 import 'porelo_session.dart';
 
 /// What a task may reach and say: its network clearance, and the prompts, held messages and talk that wait for a person.
@@ -19,13 +21,10 @@ class ClearanceApi {
   /// up without anything being rebuilt, and theirs wins over a packaged one of the same name —
   /// which is why the locations come back in search order.
   Future<(List<EgressSet>, List<String>)> sets() async {
-    final reply = await _session.call('Sets');
-    final sets = reply['sets'];
-    final locations = reply['locations'];
-    return (
-      sets is List ? sets.whereType<Map<String, dynamic>>().map(EgressSet.from).toList() : <EgressSet>[],
-      locations is List ? locations.whereType<String>().toList() : <String>[],
+    final said = await _session.call(
+      (transport) => contract.EgressClient(transport).sets(const contract.SetsRequest()),
     );
+    return (said.sets.map(EgressSet.from).toList(), said.locations);
   }
 
   /// What a project's work may reach, and what it asks for and is deliberately not given.
@@ -41,14 +40,12 @@ class ClearanceApi {
     String? agent,
     String? repository,
   }) async {
-    final reply = await _session.call('Egress', {'project': project, 'agent': ?agent, 'repository': ?repository});
-    final hosts = reply['hosts'];
-    final refused = reply['refused'];
-    return (
-      hosts is List ? hosts.whereType<Map<String, dynamic>>().map(EgressHost.from).toList() : <EgressHost>[],
-      refused is List ? refused.whereType<String>().toList() : <String>[],
-      RemovedSetting.list(reply['removed']),
+    final said = await _session.call(
+      (transport) =>
+          contract.EgressClient(transport)
+              .egress(contract.EgressRequest(project: project, agent: agent, repository: repository)),
     );
+    return (said.hosts.map(EgressHost.from).toList(), said.refused, said.removed.map(RemovedSetting.from).toList());
   }
 
   /// Changes what a project's work may reach, or says what the change would do.
@@ -65,15 +62,19 @@ class ClearanceApi {
     bool? dryRun,
     String? repository,
   }) async => EgressChange.from(
-    await _session.call('SetEgress', {
-      'project': project,
-      'repository': ?repository,
-      'addSets': ?addSets,
-      'removeSets': ?removeSets,
-      'addDomains': ?addDomains,
-      'removeDomains': ?removeDomains,
-      'dryRun': ?dryRun,
-    }),
+    await _session.call(
+      (transport) => contract.EgressClient(transport).setEgress(
+        contract.SetEgressRequest(
+          project: project,
+          repository: repository,
+          addSets: addSets,
+          removeSets: removeSets,
+          addDomains: addDomains,
+          removeDomains: removeDomains,
+          dryRun: dryRun,
+        ),
+      ),
+    ),
   );
 
   /// Lets a **running** task reach names it could not reach before.
@@ -92,7 +93,10 @@ class ClearanceApi {
   /// changed nothing. Worth doing every time: this edit lands on work that is running.
   Future<Widened> widenTask(String task, List<String> domains, {required Scope scope, bool? dryRun}) async =>
       Widened.from(
-        await _session.call('WidenTask', {'task': task, 'domains': domains, 'scope': scope.wire, 'dryRun': ?dryRun}),
+        await _session.call(
+          (transport) => contract.EgressClient(transport)
+              .widenTask(contract.WidenTaskRequest(task: task, domains: domains, scope: scope.wire, dryRun: dryRun)),
+        ),
       );
 
   /// Turns enforcement on or off on a task that is already running.
@@ -101,8 +105,13 @@ class ClearanceApi {
   /// the firewall stays loaded is what they mean; folding *"stop asking about anything"* into them
   /// would make one method mean two unrelated things, and the quiet one would be the dangerous
   /// one.
-  Future<ClearanceSet> setClearance(String task, String mode, {bool? dryRun}) async =>
-      ClearanceSet.from(await _session.call('SetClearance', {'task': task, 'mode': mode, 'dryRun': ?dryRun}));
+  Future<ClearanceSet> setClearance(String task, String mode, {bool? dryRun}) async => ClearanceSet.from(
+    await _session.call(
+      (transport) =>
+          contract.EgressClient(transport)
+              .setClearance(contract.SetClearanceRequest(task: task, mode: mode, dryRun: dryRun)),
+    ),
+  );
 
   /// Takes names back from a running task, and optionally from its project file.
   ///
@@ -113,142 +122,139 @@ class ClearanceApi {
   /// somebody meant the project too leaves the next task starting with the host still open.
   Future<Narrowed> narrowTask(String task, List<String> domains, {required Scope scope, bool? dryRun}) async =>
       Narrowed.from(
-        await _session.call('NarrowTask', {'task': task, 'domains': domains, 'scope': scope.wire, 'dryRun': ?dryRun}),
+        await _session.call(
+          (transport) => contract.EgressClient(transport)
+              .narrowTask(contract.NarrowTaskRequest(task: task, domains: domains, scope: scope.wire, dryRun: dryRun)),
+        ),
       );
 
   /// Blocked connections from every running task, as they happen.
   ///
   /// One subscription covers tasks started after the call, so an interface never has to discover
   /// and connect to each task's own socket.
-  Stream<Prompt> prompts() => _session.callMore('Prompts').map(Prompt.from);
+  Stream<Prompt> prompts() => _session
+      .stream((transport) => contract.EgressClient(transport).promptsStream(const contract.PromptsRequest()))
+      .map(Prompt.from);
 
   /// Every message waiting for a person on this machine, or in one task's mailbox: never its text.
   Future<List<HeldMessage>> held({String? task}) async {
-    final reply = await _session.call('Held', <String, dynamic>{'task': ?task});
-    final messages = reply['messages'];
-    return messages is List
-        ? messages.whereType<Map<String, dynamic>>().map(HeldMessage.from).toList()
-        : const <HeldMessage>[];
+    final said = await _session.call(
+      (transport) => contract.MessagingClient(transport).held(contract.HeldRequest(task: task)),
+    );
+    return said.messages.map(HeldMessage.from).toList();
   }
 
   /// One message a person is asked to decide about, in full.
-  Future<HeldMessageRead> readHeld(String task, String id) async =>
-      HeldMessageRead.from(await _session.call('ReadHeld', <String, dynamic>{'task': task, 'id': id}));
+  Future<HeldMessageRead> readHeld(String task, String id) async => HeldMessageRead.from(
+    await _session.call(
+      (transport) => contract.MessagingClient(transport).readHeld(contract.ReadHeldRequest(task: task, id: id)),
+    ),
+  );
 
   /// Releases one message, or refuses it for good; for one the filter refused, delivers it after
   /// all or keeps it refused.
   /// A refusal's [reason], the person's words, reaches the sender with it.
   Future<MessageRelease> release(String task, String id, {bool refuse = false, String? reason}) async =>
       MessageRelease.from(
-        await _session.call('Release', <String, dynamic>{
-          'task': task,
-          'id': id,
-          if (refuse) 'refuse': true,
-          if (refuse && reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
-        }),
+        await _session.call(
+          (transport) => contract.MessagingClient(transport).release(
+            contract.ReleaseRequest(
+              task: task,
+              id: id,
+              refuse: refuse ? true : null,
+              reason: refuse && reason != null && reason.trim().isNotEmpty ? reason.trim() : null,
+            ),
+          ),
+        ),
       );
 
   /// The peers [task] may address, and what a person decided about each.
   Future<List<TalkPeer>> peers(String task, String project) async {
-    final reply = await _session.call('Peers', <String, dynamic>{'task': task, 'project': project});
-    final peers = reply['peers'];
-    return peers is List ? peers.whereType<Map<String, dynamic>>().map(TalkPeer.from).toList() : const <TalkPeer>[];
+    final said = await _session.call(
+      (transport) => contract.MessagingClient(transport).peers(contract.PeersRequest(task: task, project: project)),
+    );
+    return said.peers.map(TalkPeer.from).toList();
   }
 
   /// At most this many members are taken from one reading, and at most this many pages.
   static const _roomMembersAtMost = 100000;
   static const _roomPagesAtMost = 1000;
 
-  /// The members in [reply]. Throws a [FormatException] for a list that is none or holds something else, which would
-  /// read as fewer people than there are.
-  static Iterable<Map<String, dynamic>> _membersIn(Map<String, dynamic> reply) {
-    final members = reply['members'];
-    if (members is! List || members.any((each) => each is! Map<String, dynamic>)) {
-      throw const FormatException('the members were not answered as a list of them');
-    }
-    return members.cast<Map<String, dynamic>>();
-  }
-
   /// The room of [conversation] in [project] and everybody in it, every page of it read. Throws a [FormatException]
   /// where the pages do not fit together, since the first of them alone would read as all.
   Future<RoomMembers> roomMembers(String project, String conversation) async {
-    final reply = await _session.call('RoomMembers', <String, dynamic>{
-      'project': project,
-      'conversation': conversation,
-    });
-    final members = <RoomMember>[..._membersIn(reply).map(RoomMember.from)];
-    final RoomMembers whole = RoomMembers(room: wireString(reply, 'room'), members: members);
-    final paged = reply['paged'];
+    final said = await _session.call(
+      (transport) =>
+          contract.MessagingClient(transport)
+              .roomMembers(contract.RoomMembersRequest(project: project, conversation: conversation)),
+    );
+    final members = said.members.map(RoomMember.from).toList();
+    final whole = RoomMembers(room: said.room, members: members);
+    final paged = said.paged;
     if (paged == null) return whole;
-    if (paged case {'reading': final String reading, 'members': final int counted, 'next': final int first}
-        when counted <= _roomMembersAtMost) {
-      int? next = first;
+    if (paged.members <= _roomMembersAtMost) {
+      int? next = paged.next;
       for (var pages = 0; next != null; pages++) {
-        if (pages >= _roomPagesAtMost || next != members.length || next >= counted) {
+        if (pages >= _roomPagesAtMost || next != members.length || next >= paged.members) {
           throw const FormatException("the pages of the room's members do not fit together");
         }
-        final page = await _session.call('RoomMembersPage', <String, dynamic>{
-          'project': project,
-          'reading': reading,
-          'from': next,
-        });
-        members.addAll(_membersIn(page).map(RoomMember.from));
-        next = switch (page['next']) {
-          null => null,
-          final int after when after > next => after,
-          _ => throw const FormatException("a page of the room's members names no next one"),
-        };
+        final from = next;
+        final page = await _session.call(
+          (transport) => contract.MessagingClient(transport)
+              .roomMembersPage(contract.RoomMembersPageRequest(project: project, reading: paged.reading, from: from)),
+        );
+        members.addAll(page.members.map(RoomMember.from));
+        next = page.next;
+        if (next != null && next <= from) throw const FormatException("a page of the room's members names no next one");
       }
-      if (members.length == counted) return whole;
+      if (members.length == paged.members) return whole;
     }
     throw const FormatException("the room's members were cut without saying how to read on");
   }
 
   /// Has [person] invited into [conversation] of [project], with the login they have on this machine.
   Future<MessagesJoined> joinMessages(String project, String conversation, String person) async => MessagesJoined.from(
-    await _session.call('JoinMessages', <String, dynamic>{
-      'project': project,
-      'conversation': conversation,
-      'person': person,
-    }),
+    await _session.call(
+      (transport) =>
+          contract.MessagingClient(transport)
+              .joinMessages(contract.JoinMessagesRequest(project: project, conversation: conversation, person: person)),
+    ),
   );
 
   /// Who has joined [conversation] of [project]. It does not name somebody whom only a task's start invited.
-  Future<List<MessageMember>> messageMembers(String project, String conversation) async => <MessageMember>[
-    ..._membersIn(
-      await _session.call('MessageMembers', <String, dynamic>{'project': project, 'conversation': conversation}),
-    ).map(MessageMember.from),
-  ];
+  Future<List<MessageMember>> messageMembers(String project, String conversation) async {
+    final said = await _session.call(
+      (transport) =>
+          contract.MessagingClient(transport)
+              .messageMembers(contract.MessageMembersRequest(project: project, conversation: conversation)),
+    );
+    return said.members.map(MessageMember.from).toList();
+  }
 
   /// Holds a peer, releases it, or changes its mode; what is left out stays as it is.
   Future<TalkPeer> moderate(String task, String project, String name, {bool? held, String? mode}) async {
-    final reply = await _session.call('Moderate', <String, dynamic>{
-      'task': task,
-      'project': project,
-      'name': name,
-      'held': ?held,
-      'mode': ?mode,
-    });
-    return TalkPeer(
-      name: reply['name'] is String ? reply['name'] as String : name,
-      address: '',
-      trust: '',
-      perDay: 0,
-      mode: reply['mode'] is String ? reply['mode'] as String : '',
-      held: reply['held'] == true,
+    final said = await _session.call(
+      (transport) =>
+          contract.MessagingClient(transport)
+              .moderate(contract.ModerateRequest(task: task, project: project, name: name, held: held, mode: mode)),
     );
+    return TalkPeer(name: said.name, address: '', trust: '', perDay: 0, mode: said.mode, held: said.held);
   }
 
   /// Puts a person's own words straight into [task]'s inbox, where its agent reads them. Never
   /// leaves the machine, so neither signed nor filtered. Answers the file written.
   Future<String> tell(String task, String text) async {
-    final reply = await _session.call('Tell', <String, dynamic>{'task': task, 'text': text});
-    return reply['message'] is String ? reply['message'] as String : '';
+    final said = await _session.call(
+      (transport) => contract.MessagingClient(transport).tell(contract.TellRequest(task: task, text: text)),
+    );
+    return said.message;
   }
 
   /// What happens to messages in every mailbox, from now on. Replays nothing: [held] says what
   /// already waits.
-  Stream<TalkEvent> talk() => _session.callMore('Talk').map(TalkEvent.from);
+  Stream<TalkEvent> talk() => _session
+      .stream((transport) => contract.MessagingClient(transport).talkStream(const contract.TalkRequest()))
+      .map(TalkEvent.from);
 
   /// Answers one prompt.
   ///
@@ -256,15 +262,14 @@ class ClearanceApi {
   /// that is refused rather than accepted and dropped. Answers null when the machine took it, else why it did not:
   /// the machine's own line, display text and never a code.
   Future<String?> decide(Prompt prompt, {required bool allow}) async {
-    final reply = await _session.call('Decide', {
-      'task': prompt.task,
-      'key': prompt.key,
-      'address': prompt.destination,
-      'allow': allow,
-    });
-    if (reply['ok'] == true) return null;
-    return switch (reply['reason']) {
-      final String reason when reason.trim().isNotEmpty => reason.trim(),
+    final said = await _session.call(
+      (transport) => contract.EgressClient(
+        transport,
+      ).decide(contract.DecideRequest(task: prompt.task, key: prompt.key, address: prompt.destination, allow: allow)),
+    );
+    if (said.ok) return null;
+    return switch (said.reason?.trim()) {
+      final reason? when reason.isNotEmpty => reason,
       _ => 'the machine did not say why',
     };
   }

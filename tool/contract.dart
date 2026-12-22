@@ -1,4 +1,4 @@
-// Prints what a running Porelo daemon says it is, and the contract it serves.
+// Prints what a running Porelo daemon says it is, and the contract it serves, as its OpenAPI document.
 // ignore_for_file: avoid_print - this is a command-line tool; printing is its output.
 //
 // Usage: dart tool/contract.dart [socket] [seconds to wait for the answers, 30 by default]
@@ -12,12 +12,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
-const String interfaceName = 'org.fuin.porelo.Tasks1';
-
-/// GetInfo and GetInterfaceDescription, one reply each.
-const int _calls = 2;
+/// What it asks: what the daemon is, and what it serves.
+const _calls = [('POST', '/TaskControl/Info'), ('GET', '/openapi')];
 
 Future<void> main(List<String> args) async {
   final path = args.isNotEmpty
@@ -32,67 +29,48 @@ Future<void> main(List<String> args) async {
     return;
   }
 
-  final socket = await Socket.connect(InternetAddress(path, type: InternetAddressType.unix), 0);
-  final replies = <Map<String, dynamic>>[];
-  final buffer = BytesBuilder();
-  final answered = Completer<void>();
-  socket.listen(
-    (chunk) {
-      for (final byte in chunk) {
-        if (byte == 0) {
-          replies.add(jsonDecode(utf8.decode(buffer.takeBytes())) as Map<String, dynamic>);
-          if (replies.length == _calls && !answered.isCompleted) answered.complete();
-        } else {
-          buffer.addByte(byte);
-        }
+  final client = HttpClient()
+    ..findProxy = ((_) => 'DIRECT')
+    ..connectionFactory = (_, _, _) => Socket.startConnect(InternetAddress(path, type: InternetAddressType.unix), 0);
+  var answered = 0;
+  Future<void> ask() async {
+    for (final (method, target) in _calls) {
+      final request = await client.openUrl(method, Uri.parse('http://localhost$target'));
+      if (method == 'POST') {
+        request.headers.contentType = ContentType.json;
+        request.write('{}');
       }
-    },
-    onDone: () {
-      if (!answered.isCompleted) answered.complete();
-    },
-    onError: (Object _) {
-      if (!answered.isCompleted) answered.complete();
-    },
-  );
-
-  void call(String method, [Map<String, dynamic> parameters = const {}]) {
-    socket.add(utf8.encode(jsonEncode({'method': method, 'parameters': parameters})));
-    socket.add([0]);
+      final response = await request.close();
+      final answer = jsonDecode(await utf8.decodeStream(response)) as Map<String, dynamic>;
+      answered++;
+      if (response.statusCode != 200) {
+        stderr.writeln('$target: ${response.statusCode} ${answer['error']}  ${jsonEncode(answer['parameters'])}');
+        exitCode = 1;
+      } else if (target == '/openapi') {
+        print(const JsonEncoder.withIndent('  ').convert(answer));
+      } else {
+        print('${answer['product']} ${answer['version']} (${answer['vendor']})');
+        final contracts = [for (final each in answer['contracts'] as List) '${each['contract']} ${each['version']}'];
+        print('contracts: ${contracts.join(', ')}');
+        print('');
+      }
+    }
   }
 
-  call('org.varlink.service.GetInfo');
-  call('org.varlink.service.GetInterfaceDescription', {'interface': interfaceName});
-  await socket.flush();
   // Until both answers are in, never a fixed time: over an ssh forward they can take seconds.
-  await answered.future.timeout(within, onTimeout: () {});
-  socket.destroy();
-  if (replies.length < _calls) {
-    stderr.writeln(
-      '$path answered ${replies.length} of $_calls calls within '
-      '${within.inSeconds} seconds',
-    );
+  try {
+    await ask().timeout(within);
+  } on TimeoutException {
+    stderr.writeln('$path answered $answered of ${_calls.length} calls within ${within.inSeconds} seconds');
+    exitCode = 1;
+  } on IOException catch (failed) {
+    stderr.writeln('$path answered $answered of ${_calls.length} calls, then: $failed');
+    exitCode = 1;
+  } on FormatException {
+    stderr.writeln('$path answered with something that is no JSON');
     exitCode = 1;
   }
-
-  for (final reply in replies) {
-    if (reply['error'] != null) {
-      stderr.writeln('${reply['error']}  ${jsonEncode(reply['parameters'])}');
-      exitCode = 1;
-      continue;
-    }
-    final parameters = reply['parameters'] as Map<String, dynamic>? ?? const {};
-    if (parameters['product'] != null) {
-      print(
-        '${parameters['product']} ${parameters['version']} '
-        '(${parameters['vendor']})',
-      );
-      print('interfaces: ${(parameters['interfaces'] as List<dynamic>).join(', ')}');
-      print('');
-    }
-    if (parameters['description'] != null) {
-      print(parameters['description']);
-    }
-  }
+  client.close(force: true);
 }
 
 int _uid() => int.tryParse(Process.runSync('id', ['-u']).stdout.toString().trim()) ?? 1000;

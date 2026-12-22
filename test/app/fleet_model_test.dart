@@ -3,6 +3,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/egress.dart' as contract;
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
+import 'package:porelo_contracts_daemon/messaging.dart' as contract;
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
+import 'package:porelo_contracts_daemon/vault.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/fleet_model.dart';
@@ -10,13 +15,12 @@ import 'package:porelo_frontend/src/app/start_refusals.dart';
 import 'package:porelo_frontend/src/app/window_log.dart';
 import 'package:porelo_frontend/src/wire/limit_factors.dart';
 
+import '../support/said.dart';
+
 /// A backend that is reachable and useless: the socket opens and nothing is ever answered.
 class _Wedged implements FleetBackend {
   @override
   SourcesApi get sources => throw UnimplementedError();
-
-  @override
-  Future<String?> whyNoSources(List<String> methods) => throw UnimplementedError();
 
   @override
   Future<TakenProject> takeProject(String project) async => const TakenProject();
@@ -25,7 +29,7 @@ class _Wedged implements FleetBackend {
   String get label => 'the mock';
 
   @override
-  Future<ServiceInfo> open() async => throw const VarlinkDisconnected('the fake said nothing');
+  Future<ServiceInfo> open() async => throw const Disconnected('the fake said nothing');
 
   @override
   Future<List<Task>> tasks() async => const <Task>[];
@@ -56,11 +60,11 @@ class _Wedged implements FleetBackend {
   }) => const Stream<StartEvent>.empty();
 
   @override
-  Future<Stopped> stopTask(String task) async => throw const VarlinkDisconnected('nothing there');
+  Future<Stopped> stopTask(String task) async => throw const Disconnected('nothing there');
 
   @override
   Future<Removed> removeTask(String task, {bool? rescue, bool? force}) async =>
-      throw const VarlinkDisconnected('nothing there');
+      throw const Disconnected('nothing there');
 
   @override
   Future<StartProgress> startDiscussion({
@@ -87,9 +91,6 @@ class _Wedged implements FleetBackend {
   Future<Uint8List> shownContent(String task, ShownDraft draft) => throw UnimplementedError();
 
   @override
-  Future<String?> whyNoDiscussion() => throw UnimplementedError();
-
-  @override
   Future<StartProgress> startOrdered({
     required String project,
     required String repository,
@@ -102,33 +103,33 @@ class _Wedged implements FleetBackend {
     void Function(StartEvent event)? onEvent,
     String? result,
     Map<String, String> given = const {},
-    TrackedWork? work,
     String? task,
-  }) async => throw const VarlinkDisconnected('nothing there');
+  }) async => throw const Disconnected('nothing there');
 
   @override
   Future<StartProgress> startAgain({required String project, required String task, String? repository}) async =>
-      throw const VarlinkDisconnected('nothing there');
+      throw const Disconnected('nothing there');
 
   @override
   Future<Enrolled> enrollDevice({required String name, required String share, required KeyslotStorage storage}) async =>
-      throw const VarlinkDisconnected('nothing there');
+      throw const Disconnected('nothing there');
 
   @override
-  Future<List<Keyslot>> keyslots() async => throw const VarlinkDisconnected('nothing there');
+  Future<List<Keyslot>> keyslots() async => throw const Disconnected('nothing there');
 
   @override
-  Future<Revoked> revokeKeyslot(String id) async => throw const VarlinkDisconnected('nothing there');
+  Future<Revoked> revokeKeyslot(String id) async => throw const Disconnected('nothing there');
 
   @override
   Future<UnlockedWithShare> unlockWithShare({required String share, int? minutes}) async =>
-      throw const VarlinkDisconnected('nothing there');
+      throw const Disconnected('nothing there');
 
   @override
   Future<List<Log>> logsOf(String task) async => const <Log>[];
 
   @override
-  Future<GateState> gateOf(String projectFile, {String? repository}) async => GateState.from(const <String, dynamic>{});
+  Future<GateState> gateOf(String projectFile, {String? repository}) async =>
+      GateState.from(said(contract.PendingAnswer.fromJson, const <String, dynamic>{}));
 
   @override
   Future<PushReview> reviewOf(
@@ -210,7 +211,7 @@ class _Wedged implements FleetBackend {
     List<String>? removeDomains,
     bool? dryRun,
     String? repository,
-  }) async => EgressChange.from(const <String, dynamic>{});
+  }) async => EgressChange.from(said(contract.SetEgressAnswer.fromJson, const <String, dynamic>{}));
 
   @override
   Stream<Prompt> prompts() => const Stream<Prompt>.empty();
@@ -219,12 +220,13 @@ class _Wedged implements FleetBackend {
   Future<List<HeldMessage>> messagesHeld({String? task}) async => const <HeldMessage>[];
 
   @override
-  Future<HeldMessageRead> readHeld(String task, String id) async =>
-      HeldMessageRead.from(const <String, dynamic>{'outcome': 'NO_SUCH_MESSAGE'});
+  Future<HeldMessageRead> readHeld(String task, String id) async => HeldMessageRead.from(
+    said(contract.ReadHeldAnswer.fromJson, const <String, dynamic>{'outcome': 'NO_SUCH_MESSAGE'}),
+  );
 
   @override
   Future<MessageRelease> release(String task, String id, {bool refuse = false, String? reason}) async =>
-      MessageRelease.from(const <String, dynamic>{'outcome': 'NO_SUCH_MESSAGE'});
+      MessageRelease.from(said(contract.ReleaseAnswer.fromJson, const <String, dynamic>{'outcome': 'NO_SUCH_MESSAGE'}));
 
   @override
   Stream<TalkEvent> talk() => const Stream<TalkEvent>.empty();
@@ -262,9 +264,6 @@ class _Wedged implements FleetBackend {
     bool? readOnly,
     bool renew = false,
   }) async => throw UnimplementedError();
-
-  @override
-  Future<String> contract() async => '';
 
   @override
   Future<List<DefaultRepository>> defaultRepositories() async => const <DefaultRepository>[];
@@ -522,7 +521,8 @@ class _Wedged implements FleetBackend {
       throw const FeatureNotSupported('ProviderModels');
 
   @override
-  Future<VaultState> credentials() async => VaultState.from(const <String, dynamic>{});
+  Future<VaultState> credentials() async =>
+      VaultState.from(said(contract.CredentialsAnswer.fromJson, const <String, dynamic>{}));
 
   @override
   Future<Locked> lock() async => const Locked(keyring: true, wasCached: false, holding: 0);
@@ -554,9 +554,6 @@ class _Machine implements FleetBackend {
   SourcesApi get sources => throw UnimplementedError();
 
   @override
-  Future<String?> whyNoSources(List<String> methods) => throw UnimplementedError();
-
-  @override
   Future<TakenProject> takeProject(String project) async => const TakenProject();
 
   @override
@@ -564,19 +561,19 @@ class _Machine implements FleetBackend {
 
   @override
   Future<ServiceInfo> open() async =>
-      const ServiceInfo(product: 'Porelo', version: '0', vendor: 'fuin.org', interfaces: <String>[]);
+      const ServiceInfo(product: 'Porelo', version: '0', vendor: 'fuin.org', contracts: <String>[]);
 
   @override
   Future<List<Task>> tasks() async => <Task>[
-    Task.from(const <String, dynamic>{'name': 'porelo-orphan', 'project': 'vanished'}),
+    Task.from(said(contract.Task.fromJson, const <String, dynamic>{'name': 'porelo-orphan', 'project': 'vanished'})),
   ];
 
   @override
   Future<List<Project>> projects() async => <Project>[
-    Project.from(const <String, dynamic>{'name': 'never-run', 'tasks': 0}),
+    Project.from(said(contract.Project.fromJson, const <String, dynamic>{'name': 'never-run', 'tasks': 0})),
     // Counts that do not match what List returned, on purpose: the daemon assembles them from
     // the mirrors and the tasks that exist, and knows about work this end has not matched.
-    Project.from(const <String, dynamic>{'name': 'busy', 'tasks': 7, 'running': 3}),
+    Project.from(said(contract.Project.fromJson, const <String, dynamic>{'name': 'busy', 'tasks': 7, 'running': 3})),
   ];
 
   /// How often [watch] was asked for.
@@ -638,9 +635,6 @@ class _Machine implements FleetBackend {
   Future<Uint8List> shownContent(String task, ShownDraft draft) => throw UnimplementedError();
 
   @override
-  Future<String?> whyNoDiscussion() => throw UnimplementedError();
-
-  @override
   Future<StartProgress> startOrdered({
     required String project,
     required String repository,
@@ -653,9 +647,8 @@ class _Machine implements FleetBackend {
     void Function(StartEvent event)? onEvent,
     String? result,
     Map<String, String> given = const {},
-    TrackedWork? work,
     String? task,
-  }) async => throw const VarlinkDisconnected('nothing there');
+  }) async => throw const Disconnected('nothing there');
 
   @override
   Future<StartProgress> startAgain({required String project, required String task, String? repository}) async =>
@@ -678,7 +671,8 @@ class _Machine implements FleetBackend {
   Future<List<Log>> logsOf(String task) async => const <Log>[];
 
   @override
-  Future<GateState> gateOf(String projectFile, {String? repository}) async => GateState.from(const <String, dynamic>{});
+  Future<GateState> gateOf(String projectFile, {String? repository}) async =>
+      GateState.from(said(contract.PendingAnswer.fromJson, const <String, dynamic>{}));
 
   @override
   Future<PushReview> reviewOf(
@@ -749,12 +743,13 @@ class _Machine implements FleetBackend {
   Future<List<HeldMessage>> messagesHeld({String? task}) async => const <HeldMessage>[];
 
   @override
-  Future<HeldMessageRead> readHeld(String task, String id) async =>
-      HeldMessageRead.from(const <String, dynamic>{'outcome': 'NO_SUCH_MESSAGE'});
+  Future<HeldMessageRead> readHeld(String task, String id) async => HeldMessageRead.from(
+    said(contract.ReadHeldAnswer.fromJson, const <String, dynamic>{'outcome': 'NO_SUCH_MESSAGE'}),
+  );
 
   @override
   Future<MessageRelease> release(String task, String id, {bool refuse = false, String? reason}) async =>
-      MessageRelease.from(const <String, dynamic>{'outcome': 'NO_SUCH_MESSAGE'});
+      MessageRelease.from(said(contract.ReleaseAnswer.fromJson, const <String, dynamic>{'outcome': 'NO_SUCH_MESSAGE'}));
 
   @override
   Stream<TalkEvent> talk() => const Stream<TalkEvent>.empty();
@@ -792,9 +787,6 @@ class _Machine implements FleetBackend {
     bool? readOnly,
     bool renew = false,
   }) async => throw UnimplementedError();
-
-  @override
-  Future<String> contract() async => '';
 
   @override
   Future<List<DefaultRepository>> defaultRepositories() async => const <DefaultRepository>[];
@@ -877,7 +869,7 @@ class _Machine implements FleetBackend {
     List<String>? removeDomains,
     bool? dryRun,
     String? repository,
-  }) async => EgressChange.from(const <String, dynamic>{});
+  }) async => EgressChange.from(said(contract.SetEgressAnswer.fromJson, const <String, dynamic>{}));
 
   @override
   Future<Screen> screen(String task, {required int last, bool escapes = false}) async =>
@@ -1083,7 +1075,8 @@ class _Machine implements FleetBackend {
       throw const FeatureNotSupported('ProviderModels');
 
   @override
-  Future<VaultState> credentials() async => VaultState.from(const <String, dynamic>{});
+  Future<VaultState> credentials() async =>
+      VaultState.from(said(contract.CredentialsAnswer.fromJson, const <String, dynamic>{}));
 
   @override
   Future<Locked> lock() async => const Locked(keyring: true, wasCached: false, holding: 0);
@@ -1128,13 +1121,13 @@ class _StopReply extends _Wedged {
   final Map<String, dynamic> reply;
 
   @override
-  Future<Stopped> stopTask(String task) async => Stopped.from(reply);
+  Future<Stopped> stopTask(String task) async => Stopped.from(said(contract.StopAnswer.fromJson, reply));
 }
 
 class _CannotReach extends _Machine {
   _CannotReach(this.failure);
 
-  final VarlinkDisconnected failure;
+  final Disconnected failure;
 
   @override
   String get label => 'orchard';
@@ -1146,7 +1139,7 @@ class _CannotReach extends _Machine {
 class _LiftLosesContact extends _Machine implements ReadsHolds {
   _LiftLosesContact(this.failure);
 
-  final VarlinkDisconnected failure;
+  final Disconnected failure;
 
   @override
   String get label => 'orchard';
@@ -1159,6 +1152,26 @@ class _LiftLosesContact extends _Machine implements ReadsHolds {
 }
 
 void main() {
+  // Harm: a machine that answers reads as gone, and is connected anew without end, for one answer nobody can read.
+  test('a watch or a list that cannot be read is said, and the machine stays connected', () async {
+    final backend = _Unread();
+    final fleet = FleetModel(backend, machine: 'orchard', retryAfter: const Duration(milliseconds: 1));
+    addTearDown(fleet.dispose);
+    await fleet.connect();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+
+    expect(fleet.reachability, Reachability.connected);
+    expect(fleet.status, contains('cut short'));
+    expect(backend.opened, 1);
+    expect(backend.watches, 1);
+
+    backend.listFails = true;
+    await fleet.refresh();
+    expect(fleet.reachability, Reachability.connected);
+    expect(fleet.status, allOf(contains('cannot read'), contains('no such list')));
+    expect(fleet.tasks, isNotEmpty, reason: 'what was read before stays');
+  });
+
   // Harm: Go on returns raw transport details after the status line already gave a plain reason.
   test('Go on losing contact returns the plain refusal and keeps the diagnostic only in the log', () async {
     final scratch = Directory.systemTemp.createTempSync('fleet-go-on-');
@@ -1168,7 +1181,7 @@ void main() {
       windowLog = before;
       scratch.deleteSync(recursive: true);
     });
-    const failure = VarlinkDisconnected(
+    const failure = Disconnected(
       'SocketException: cannot reach /run/user/1000/porelod.sock: Connection refused',
       reason: DisconnectionReason.socketUnavailable,
     );
@@ -1199,7 +1212,7 @@ void main() {
     test('a daemon connection failure keeps the host state $words and uses a plain reason', () async {
       final fleet = FleetModel(
         _CannotReach(
-          const VarlinkDisconnected(
+          const Disconnected(
             'cannot reach /run/user/1000/porelod.sock: Connection refused',
             reason: DisconnectionReason.socketUnavailable,
           ),
@@ -1220,24 +1233,24 @@ void main() {
   // diagnosis.
   for (final (failure, words) in [
     (
-      const VarlinkDisconnected(
+      const Disconnected(
         'cannot reach /run/user/1000/porelod.sock: Connection refused',
         reason: DisconnectionReason.socketUnavailable,
       ),
       'no service answers at its socket',
     ),
     (
-      const VarlinkDisconnected('GetInfo was not answered within 30 seconds', reason: DisconnectionReason.timedOut),
+      const Disconnected('GetInfo was not answered within 30 seconds', reason: DisconnectionReason.timedOut),
       'the call was not answered in time',
     ),
     (
-      const VarlinkDisconnected(
+      const Disconnected(
         '`ssh` could not be started: ProcessException: No such file or directory',
         reason: DisconnectionReason.relayNotStarted,
       ),
       'the relay program could not be started',
     ),
-    (const VarlinkDisconnected('SocketException: Connection reset by peer'), 'the connection closed'),
+    (const Disconnected('SocketException: Connection reset by peer'), 'the connection closed'),
     (const RelayDisconnected('ssh: Connection refused at /run/user/1000/porelod.sock', 255), 'the connection closed'),
   ]) {
     for (final lost in [false, true]) {
@@ -1283,7 +1296,7 @@ void main() {
           windowLog = before;
           scratch.deleteSync(recursive: true);
         });
-        final failure = VarlinkDisconnected(words, reason: DisconnectionReason.setupRefused);
+        final failure = Disconnected(words, reason: DisconnectionReason.setupRefused);
         final fleet = FleetModel(lost ? _WatchFails(failure) : _CannotReach(failure), retryAfter: Duration.zero);
         addTearDown(fleet.dispose);
         await fleet.connect();
@@ -1346,15 +1359,12 @@ void main() {
     'a map': {'surviving': <String, dynamic>{}},
     'an absent field': {},
   }.entries) {
-    // Harm: the frame must not present an unreported helper count as a confirmed clean stop.
-    test('the frame warns that survivors are not reported for ${sample.key}', () async {
-      final fleet = FleetModel(_StopReply({'outcome': 'STOPPED', ...sample.value}));
-      addTearDown(fleet.dispose);
-
-      await fleet.stopWork('porelo-demo-shell-1');
-
-      expect(fleet.saidAbout('porelo-demo-shell-1'), contains('not reported'));
-      expect(fleet.saidAbout('porelo-demo-shell-1'), isNot(contains('clean')));
+    // Harm: an unreported helper count is presented as a confirmed clean stop.
+    test('a stop whose survivors come as ${sample.key} is refused whole, never read as clean', () {
+      final reply = said(contract.StopAnswer.fromJson, {'outcome': 'STOPPED'}).toJson()
+        ..remove('surviving')
+        ..addAll(sample.value);
+      expect(() => contract.StopAnswer.fromJson(reply), throwsA(isA<contract.BrokenAnswer>()));
     });
   }
 
@@ -1392,7 +1402,7 @@ void main() {
     expect(fleet.limitsProblem, contains('cannot read'));
     expect(fleet.reachability, Reachability.connected);
     expect(serviceWait(const Duration(seconds: 30), machine: 'slow-box'), const Duration(seconds: 60));
-    backend.limitsFail = const VarlinkDisconnected('Limits was not answered within 30 seconds');
+    backend.limitsFail = const Disconnected('Limits was not answered within 30 seconds');
     await fleet.connect();
     expect(fleet.limitsProblem, contains('did not give them'));
     expect(fleet.reachability, Reachability.connected);
@@ -1410,7 +1420,7 @@ void main() {
   // connection that could not read them, or waits for ever after the machine is let go.
   test('the first factors are waited for until a connection read them, or the machine is let go', () async {
     addTearDown(() => machineLimits.forget('late-box'));
-    final backend = _Machine()..limitsFail = const VarlinkDisconnected('Limits was not answered');
+    final backend = _Machine()..limitsFail = const Disconnected('Limits was not answered');
     final fleet = FleetModel(backend, machine: 'late-box');
     var given = false;
     unawaited(fleet.untilLimitsAsked().then((_) => given = true));
@@ -1424,7 +1434,7 @@ void main() {
     expect(given, isTrue);
     fleet.dispose();
 
-    final never = FleetModel(_Machine()..limitsFail = const VarlinkDisconnected('no'), machine: 'late-box');
+    final never = FleetModel(_Machine()..limitsFail = const Disconnected('no'), machine: 'late-box');
     var released = false;
     unawaited(never.untilLimitsAsked().then((_) => released = true));
     never.dispose();
@@ -1533,7 +1543,9 @@ void main() {
     var heard = 0;
     fleet.addListener(() => heard++);
 
-    fleet.clearance.forget(Prompt.from(const <String, dynamic>{'task': 't', 'key': 'k'}));
+    fleet.clearance.forget(
+      Prompt.from(said(contract.PromptsAnswer.fromJson, const <String, dynamic>{'task': 't', 'key': 'k'})),
+    );
 
     expect(heard, 1);
     fleet.dispose();
@@ -1593,7 +1605,7 @@ void main() {
   });
   // Harm: a watch the machine refused with an error is asked for again every few seconds, the refusal said each time.
   test('a watch that failed with an error and then ended is not asked for again', () async {
-    final backend = _WatchFails(const VarlinkException('org.fuin.porelo.Tasks1.Refused'));
+    final backend = _WatchFails(const DaemonRefusal('Refused'));
     final fleet = FleetModel(backend, retryAfter: const Duration(milliseconds: 5));
     await fleet.connect();
     await Future<void>.delayed(const Duration(milliseconds: 60));
@@ -1635,20 +1647,29 @@ class _SignInNeeded extends _Machine {
 
   @override
   Future<List<Project>> projects() async => <Project>[
-    Project.from(const <String, dynamic>{'name': 'demo', 'file': '/srv/demo/project.yml', 'tasks': 1}),
+    Project.from(
+      said(contract.Project.fromJson, const <String, dynamic>{
+        'name': 'demo',
+        'file': '/srv/demo/project.yml',
+        'tasks': 1,
+      }),
+    ),
   ];
 
   @override
   Future<List<Task>> tasks() async => <Task>[
-    Task.from(const <String, dynamic>{'name': 'porelo-demo-fix', 'task': 'fix', 'project': 'demo'}),
+    Task.from(
+      said(contract.Task.fromJson, const <String, dynamic>{
+        'name': 'porelo-demo-fix',
+        'task': 'fix',
+        'project': 'demo',
+      }),
+    ),
   ];
 
   @override
   Future<StartProgress> startAgain({required String project, required String task, String? repository}) async =>
-      throw fails ??
-          startRefusalSaid(
-            const VarlinkException('org.fuin.porelo.Tasks1.SignInNeeded', <String, dynamic>{'agent': 'claude'}),
-          );
+      throw fails ?? startRefusalSaid(const DaemonRefusal('SignInNeeded', <String, dynamic>{'agent': 'claude'}));
 }
 
 /// A machine whose watch fails with [error] and then ends.
@@ -1691,8 +1712,12 @@ class _Removing extends _Machine {
   final bool removes;
 
   @override
-  Future<Removed> removeTask(String task, {bool? rescue, bool? force}) async =>
-      Removed.from(<String, dynamic>{'outcome': removes ? 'REMOVED' : 'HOLDS_WORK', 'removed': removes});
+  Future<Removed> removeTask(String task, {bool? rescue, bool? force}) async => Removed.from(
+    said(contract.RemoveAnswer.fromJson, <String, dynamic>{
+      'outcome': removes ? 'REMOVED' : 'HOLDS_WORK',
+      'removed': removes,
+    }),
+  );
 }
 
 /// Account settings a stand-in machine gives.
@@ -1703,3 +1728,25 @@ const _someSettings = AccountSettings(
   askedAboutDays: 7,
   keptDays: 30,
 );
+
+/// Answers its watch, and its projects where told, with what cannot be read.
+class _Unread extends _Machine {
+  int opened = 0;
+  bool listFails = false;
+
+  @override
+  Future<ServiceInfo> open() {
+    opened++;
+    return super.open();
+  }
+
+  @override
+  Future<List<Project>> projects() async =>
+      listFails ? throw const UnreadableAnswer('no such list') : await super.projects();
+
+  @override
+  Stream<List<Task>> watch() {
+    watches++;
+    return Stream<List<Task>>.error(const UnreadableAnswer('cut short'));
+  }
+}

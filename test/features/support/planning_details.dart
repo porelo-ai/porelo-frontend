@@ -8,8 +8,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/links.dart';
 import 'package:porelo_frontend/src/ui/panes.dart';
+import 'package:porelo_contracts_planner/planner.dart' show StoryReply;
 import 'package:porelo_planning/planning_fake.dart';
 import 'package:porelo_planning/src/board.dart' show BoardPages;
+import 'package:porelo_planning/src/fake/whole_answers.dart' show wholeStoryReply;
 import 'package:porelo_planning/src/plans.dart';
 
 import '../step/a_backend_with_planning.dart';
@@ -18,7 +20,7 @@ import 'world.dart';
 import '../../support/menu_entries.dart';
 import '../../support/planning_embedding.dart';
 
-Completer<StoryDetail>? _heldStory;
+Completer<StoryReply>? _heldStory;
 List<double>? _boardOffsets;
 Set<String>? _folded;
 OverlayEntry? _browser;
@@ -48,12 +50,7 @@ Future<void> startPlanningDetails(WidgetTester tester) async {
     {'number': 7, 'severity': 'NOTE', 'text': 'Keep the explanation', 'file': 'lib/note.dart'},
     {'number': 9, 'severity': 'BLOCKING', 'text': 'Check the boundary', 'file': 'lib/boundary.dart', 'line': 42},
   ]);
-  _issue().addAll({
-    'whatMustBeTrue': 'Only confirmed work is published',
-    'subAgents': [
-      {'name': 'Reader', 'role': 'review', 'agent': 'Agent', 'model': 'Model', 'brief': 'Read the final changes'},
-    ],
-  });
+  _issue().addAll({'whatMustBeTrue': 'Only confirmed work is published'});
 }
 
 /// The scrolling column of each phase on the board, left to right.
@@ -306,14 +303,21 @@ Future<void> updatePlanningDetails(WidgetTester tester) async {
 
 /// Supplies an independently delayed answer for the lifecycle scenario.
 void delayPlanningStory() {
-  _heldStory = Completer<StoryDetail>();
+  _heldStory = Completer<StoryReply>();
   World.planning.readStory = (_, _) => _heldStory!.future;
 }
 
 /// Completes the old request only after its screen has been left.
 Future<void> releasePlanningStory(WidgetTester tester) async {
   expect(_heldStory, isNotNull);
-  _heldStory!.complete(StoryDetail.from({'story': _story(), 'text': 'Late story source'}));
+  _heldStory!.complete(
+    StoryReply.fromJson(
+      wholeStoryReply({
+        'story': {..._story(), 'description': 'Late story source', 'descriptionFormat': 'MARKDOWN'},
+        'revision': 'late',
+      }),
+    ),
+  );
   await World.settle(tester);
 }
 
@@ -327,23 +331,14 @@ Future<void> planningBack(WidgetTester tester) async {
 void setPlanningIssueLink(String link) => _issue()['link'] = link;
 
 /// Refuses detail reads independently of a successful watch.
-void refusePlanningDetails() => World.planning.detailFailure = mockRefusal('org.fuin.porelo.Tasks1.WorkNotAllowed', {
-  'detail': 'The story store is locked for repair',
-});
+void refusePlanningDetails() =>
+    World.planning.detailFailure = mockRefusal('WorkNotAllowed', {'detail': 'The story store is locked for repair'});
 
-/// Omits the list instead of confirming that it is empty.
-void omitPlanningIssues() => _story().remove('issues');
-
-/// Reports malformed numbers without discarding the reader's text.
-void incompletePlanningFindingNumbers() => _giveFindings([
-  {'text': 'First unnumbered finding', 'severity': 'NOTE'},
-  {'number': false, 'text': 'Second unnumbered finding', 'severity': 'BLOCKING'},
+/// Reports two findings of one number, as a reader may number them.
+void repeatedPlanningFindingNumbers() => _giveFindings([
   {'number': 3, 'text': 'Repeated number first', 'severity': 'NOTE'},
   {'number': 3, 'text': 'Repeated number second', 'severity': 'NOTE'},
 ]);
-
-/// A list with malformed entries cannot certify that the reading is clean.
-void malformedPlanningFindings() => _giveFindings([false]);
 
 /// Scrolls a populated board while keeping the intended card reachable.
 Future<void> scrollPlanningBoard(WidgetTester tester) async {
@@ -431,10 +426,8 @@ Future<void> narrowPlanningPane(WidgetTester tester) async {
 }
 
 /// Refuses one RPC while leaving independently read content available.
-void refusePlanningPart(String part) => World.planning.partFailures[part] = mockRefusal(
-  'org.fuin.porelo.Tasks1.WorkNotAllowed',
-  {'detail': 'This part is locked for repair'},
-);
+void refusePlanningPart(String part) =>
+    World.planning.partFailures[part] = mockRefusal('WorkNotAllowed', {'detail': 'This part is locked for repair'});
 
 /// Lists an issue under another story on the machine's board, as a move between stories would.
 Future<void> listPlanningIssueUnder(WidgetTester tester, String issue, String story) async {
@@ -445,13 +438,6 @@ Future<void> listPlanningIssueUnder(WidgetTester tester, String issue, String st
   (owner['issues'] as List<dynamic>).remove(moved);
   (mockStory(story)['issues'] as List<dynamic>).add(moved);
   World.planning.push('checkout', {...board, 'revision': 'issue-moved'});
-  await World.settle(tester);
-}
-
-/// Supplies malformed blockers without turning them into an unblocked answer.
-Future<void> reportMalformedPlanningBlockers(WidgetTester tester) async {
-  _issue()['blockedBy'] = [false, ''];
-  World.planning.push('checkout', {...World.planning.boards['checkout']!});
   await World.settle(tester);
 }
 
@@ -544,15 +530,6 @@ Future<void> removePlanningProvider(WidgetTester tester) async {
   await World.settle(tester);
 }
 
-/// Supplies mixed valid and malformed optional reports for the incomplete-section display.
-void partialPlanningSections() => _issue().addAll({
-  'whatMustBeTrue': ['Keep this criterion', false],
-  'subAgents': [
-    {'name': 'Visible reader', 'role': 'review'},
-    false,
-  ],
-});
-
 /// Counts only rendered detail text, so duplicate error/loading sentences cannot pass.
 void expectPlanningMessageOnce(String words) {
   expect(planningElement('detail'), findsOneWidget);
@@ -619,7 +596,7 @@ void stalePlanningMoves() {
 
 /// Produces the exact refusal contract for the move of B541.
 void refusePlanningMove(String name) {
-  World.planning.moveFailure = mockRefusal('org.fuin.porelo.Tasks1.$name', {
+  World.planning.moveFailure = mockRefusal(name, {
     'item': 'B541',
     'from': 'Implementing',
     'to': 'Review',

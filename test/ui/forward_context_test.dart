@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 
 import '../features/support/world.dart';
 import '../features/step/the_forge_refuses_the_push_for_its_deploy_key.dart';
 import '../features/step/i_keep_the_key.dart';
+import '../support/said.dart';
 
 // Harm: a forward goes to a different branch than the task's, or a refused choice replaces the last confirmed one.
 void main() {
@@ -24,28 +26,34 @@ void main() {
 
   Future<void> start(WidgetTester tester, {String forgeBranch = '', String projectName = 'checkout'}) async {
     await World.startBackend([
-      Task.from({
-        'name': 'container-with-a-different-name',
-        'task': 'migrate',
-        'project': projectName,
-        'repository': '',
-        'forgeBranch': forgeBranch,
-      }),
-      Task.from({
-        'name': 'unrelated-container',
-        'task': 'migrate',
-        'project': 'billing',
-        'repository': 'checkout',
-        'forgeBranch': 'wrong-project',
-      }),
+      Task.from(
+        said(contract.Task.fromJson, {
+          'name': 'container-with-a-different-name',
+          'task': 'migrate',
+          'project': projectName,
+          'repository': '',
+          'forgeBranch': forgeBranch,
+        }),
+      ),
+      Task.from(
+        said(contract.Task.fromJson, {
+          'name': 'unrelated-container',
+          'task': 'migrate',
+          'project': 'billing',
+          'repository': 'checkout',
+          'forgeBranch': 'wrong-project',
+        }),
+      ),
     ]);
-    project = Project.from({
-      'name': projectName,
-      'file': '/srv/checkout/project.yml',
-      'repositories': [
-        {'name': 'checkout', 'own': true, 'upstream': 'git@forge.example.org:acme/money.git'},
-      ],
-    });
+    project = Project.from(
+      said(contract.Project.fromJson, {
+        'name': projectName,
+        'file': '/srv/checkout/project.yml',
+        'repositories': [
+          {'name': 'checkout', 'own': true, 'upstream': 'git@forge.example.org:acme/money.git'},
+        ],
+      }),
+    );
     World.backend.theProjectsItHas = [project];
     pending = World.backend.theGate;
     await World.startApp(tester);
@@ -93,10 +101,7 @@ void main() {
     await World.settle(tester);
     await openPush(tester);
     expect(tester.widget<TextField>(field).controller!.text, 'fix-2');
-    World.backend.refuseTheGate = const VarlinkException('org.fuin.porelo.Tasks1.BranchExists', {
-      'branch': 'refused',
-      'at': 'abcdef0',
-    });
+    World.backend.refuseTheGate = const DaemonRefusal('BranchExists', {'branch': 'refused', 'at': 'abcdef0'});
     await tester.enterText(field, 'refused');
     await tester.tap(find.widgetWithText(FilledButton, 'Forward it'));
     await World.settle(tester);

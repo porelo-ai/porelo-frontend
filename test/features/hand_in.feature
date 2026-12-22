@@ -72,13 +72,3 @@ Feature: Handing a file to running work, taking it back, and its record
         Given the work {'porelo-checkout-shell'} was handed {'verdict.json'} by Porelo
         When I open the selection
         Then it says {'verdict.json, 120 bytes, by Porelo'}
-
-    Scenario: a machine without hand-in offers it as unavailable, with why
-        Given this machine cannot hand files to work
-        When I open the actions for {'porelo-checkout-shell'}
-        Then the action {'Hand it a file from this computer'} is offered as unavailable
-
-    Scenario: a machine without hand-in shows no files, rather than none
-        Given this machine cannot hand files to work
-        When I open the selection
-        Then it does not say {'Handed in'}

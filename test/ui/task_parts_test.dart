@@ -1,12 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/task_parts.dart';
 import 'package:porelo_frontend/src/app/work_held.dart';
 import 'package:porelo_frontend/src/ui/panes.dart';
 
-Task _task([Map<String, dynamic> parts = const <String, dynamic>{}]) =>
-    Task.from(<String, dynamic>{'name': 'porelo-checkout-screener-1', 'project': 'checkout', ...parts});
+import '../support/said.dart';
+
+Task _task([Map<String, dynamic> parts = const <String, dynamic>{}]) => Task.from(
+  said(contract.Task.fromJson, <String, dynamic>{
+    'name': 'porelo-checkout-screener-1',
+    'project': 'checkout',
+    ...parts,
+  }),
+);
 
 /// A task started to read the waiting push `fix`, holding the rights to reply and to open threads.
 const _reading = <String, dynamic>{
@@ -52,13 +60,7 @@ void main() {
       expect(find.text('At the gate'), findsNothing, reason: 'it holds no right to push');
     });
 
-    testWidgets('a row without rights says not said, and one with none says none', (tester) async {
-      await _detail(tester, _task());
-      expect(_field(tester, 'task-rights'), 'not said');
-      expect(_field(tester, 'task-workspace'), 'not said\nlanded work it reads: not said');
-      expect(_field(tester, 'task-equipment'), "the project's services: not said");
-      expect(find.text('At the gate'), findsOneWidget, reason: "the machine's own count stays where rights are unsaid");
-
+    testWidgets('a row with no rights says none', (tester) async {
       await _detail(tester, _task({..._reading, 'rights': <String>[]}));
       expect(_field(tester, 'task-rights'), 'none');
       expect(find.text('At the gate'), findsNothing);
@@ -123,14 +125,15 @@ void main() {
   });
 
   // Harm: a list read short shows a task holding fewer rights than it does.
-  test('rights that are no list of names are not said, never read short', () {
-    expect(
-      _task({
-        'rights': <Object>['push', 7],
-      }).rights,
-      isNull,
-    );
-    expect(_task({'rights': 'push'}).rights, isNull);
+  test('rights that are no list of names, or that are left out, are refused with their whole row', () {
+    for (final rights in <Object>[
+      <Object>['push', 7],
+      'push',
+    ]) {
+      expect(() => _task({'rights': rights}), throwsA(isA<contract.BrokenAnswer>()), reason: '$rights');
+    }
+    final row = said(contract.Task.fromJson).toJson()..remove('rights');
+    expect(() => contract.Task.fromJson(row), throwsA(isA<contract.BrokenAnswer>()));
     expect(_task({'rights': <String>[]}).rights, isEmpty);
     expect(
       _task({
@@ -144,7 +147,6 @@ void main() {
       }).mayPush,
       isFalse,
     );
-    expect(_task().mayPush, isNull);
     expect(
       workspaceWords(_task({'workspace': 'foreign', 'place': <String, dynamic>{}, 'readLanded': <String>[]})),
       "another task's work, frozen and read only",

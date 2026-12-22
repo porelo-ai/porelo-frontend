@@ -35,19 +35,16 @@ import './step/the_planning_issue_reports.dart';
 import './step/planning_detail_reads_are_refused.dart';
 import './step/the_planning_detail_error_is.dart';
 import './step/the_planning_message_appears_once.dart';
-import './step/the_planning_story_issue_list_is_unreported.dart';
 import './step/the_planning_watch_fails.dart';
 import './step/the_planning_story_read_is_delayed.dart';
 import './step/the_delayed_planning_story_arrives.dart';
 import './step/planning_has_no_asynchronous_error.dart';
 import './step/i_use_a_narrow_planning_pane.dart';
-import './step/the_machine_reports_incomplete_planning_finding_numbers.dart';
-import './step/the_machine_reports_malformed_planning_findings.dart';
+import './step/the_machine_reports_repeated_planning_finding_numbers.dart';
 import './step/another_machine_offers_the_same_project_planning.dart';
 import './step/the_planning_board_contains.dart';
-import './step/the_machine_reports_malformed_planning_blockers.dart';
-import './step/the_planning_section_contains.dart';
 import './step/the_machine_lists_planning_issue_under_story.dart';
+import './step/the_planning_section_contains.dart';
 import './step/i_open_the_planning_owner_story.dart';
 import './step/the_planning_part_is_refused.dart';
 import './step/the_planning_story_has_known_work.dart';
@@ -59,12 +56,9 @@ import './step/the_planning_task_is_disabled_with.dart';
 import './step/i_remove_the_planning_provider.dart';
 import './step/the_unavailable_planning_source_is_shown.dart';
 import './step/the_planning_page_has_its_i.dart';
-import './step/the_planning_issue_has_partial_sections.dart';
 import './step/the_planning_replacement_part_is_refused.dart';
 import './step/i_reload_planning.dart';
 import './step/the_machine_reports_an_empty_planning_finding_file.dart';
-import './step/the_planning_issue_row_says.dart';
-import './step/the_planning_issue_row_does_not_say.dart';
 import './step/the_planning_story_reports_mode.dart';
 import './step/the_planning_move_reply_is_held.dart';
 import './step/i_move_planning_issue_to.dart';
@@ -93,14 +87,13 @@ void main() {
       await thePlanningBreadcrumbIs(tester, 'Board,ST291');
       await planningIsSelectedInTheRail(tester);
     });
-    testWidgets('''An issue shows its last reading and sub-agents''', (tester) async {
+    testWidgets('''An issue shows its last reading''', (tester) async {
       await bddSetUp(tester);
       await iOpenPlanningStory(tester, 'ST291');
       await iOpenPlanningIssue(tester, 'B541');
       await thePlanningBreadcrumbIs(tester, 'Board,ST291,B541');
       await planningIsSelectedInTheRail(tester);
       await planningDetailsContain(tester, 'Only confirmed work is published');
-      await planningDetailsContain(tester, 'Read the final changes');
       await theLastPlanningFindingsPutBlockingFirst(tester);
     });
     testWidgets('''An unfolded card opens an issue directly''', (tester) async {
@@ -195,13 +188,6 @@ void main() {
       await thePlanningDetailErrorIs(tester, 'Issue: The story store is locked for repair');
       await thePlanningMessageAppearsOnce(tester, 'Issue: The story store is locked for repair');
     });
-    testWidgets('''An unreported issue list stays unknown''', (tester) async {
-      await bddSetUp(tester);
-      await thePlanningStoryIssueListIsUnreported(tester);
-      await iOpenPlanningStory(tester, 'ST291');
-      await planningDetailsContain(tester, 'Issues not reported');
-      await planningDetailsDoNotContain(tester, 'No issues yet.');
-    });
     testWidgets('''An empty story shows its empty list''', (tester) async {
       await bddSetUp(tester);
       await iOpenPlanningStory(tester, 'ST294');
@@ -234,24 +220,14 @@ void main() {
       await iPressPlanningBreadcrumb(tester, 1);
       await thePlanningBreadcrumbIs(tester, 'Board,ST291');
     });
-    testWidgets('''Incomplete finding numbers remain readable''', (tester) async {
+    testWidgets('''Repeated finding numbers remain readable''', (tester) async {
       await bddSetUp(tester);
-      await theMachineReportsIncompletePlanningFindingNumbers(tester);
+      await theMachineReportsRepeatedPlanningFindingNumbers(tester);
       await iUnfoldPlanningStory(tester, 'ST291');
       await iOpenPlanningIssue(tester, 'B541');
-      await planningDetailsContain(tester, 'First unnumbered finding');
-      await planningDetailsContain(tester, 'Second unnumbered finding');
       await planningDetailsContain(tester, 'Repeated number first');
       await planningDetailsContain(tester, 'Repeated number second');
       await planningHasNoAsynchronousError(tester);
-    });
-    testWidgets('''A malformed findings report stays unknown''', (tester) async {
-      await bddSetUp(tester);
-      await theMachineReportsMalformedPlanningFindings(tester);
-      await iUnfoldPlanningStory(tester, 'ST291');
-      await iOpenPlanningIssue(tester, 'B541');
-      await planningDetailsContain(tester, 'Findings not reported completely');
-      await planningDetailsDoNotContain(tester, 'No findings in the last reading.');
     });
     testWidgets('''Provider fallback retains the board and detail owner''', (tester) async {
       await bddSetUp(tester);
@@ -268,13 +244,6 @@ void main() {
       await iPressPlanningBreadcrumb(tester, 0);
       await thePlanningBoardPositionIsRetained(tester);
       await thePlanningBoardContains(tester, 'Story supplied by another machine');
-    });
-    testWidgets('''Malformed blockers remain unknown''', (tester) async {
-      await bddSetUp(tester);
-      await theMachineReportsMalformedPlanningBlockers(tester);
-      await iUnfoldPlanningStory(tester, 'ST291');
-      await iOpenPlanningIssue(tester, 'B541');
-      await thePlanningSectionContains(tester, 'Blocked by', 'Not reported');
     });
     testWidgets('''The reported issue owner opens its own story''', (tester) async {
       await bddSetUp(tester);
@@ -344,15 +313,6 @@ void main() {
       await thePlanningPageHasItsI(tester);
       await planningHasNoAsynchronousError(tester);
     });
-    testWidgets('''Partial acceptance and sub-agent reports are labeled incomplete''', (tester) async {
-      await bddSetUp(tester);
-      await thePlanningIssueHasPartialSections(tester);
-      await iUnfoldPlanningStory(tester, 'ST291');
-      await iOpenPlanningIssue(tester, 'B541');
-      await planningDetailsContain(tester, 'Acceptance criteria not reported completely');
-      await planningDetailsContain(tester, 'Sub-agents not reported completely');
-      await planningDetailsContain(tester, 'Visible reader');
-    });
     testWidgets('''A failed story leaves its issue table readable''', (tester) async {
       await bddSetUp(tester);
       await thePlanningPartIsRefused(tester, 'Story');
@@ -402,13 +362,6 @@ void main() {
       await iOpenPlanningIssue(tester, 'B541');
       await planningDetailsContain(tester, 'line 42');
       await planningDetailsDoNotContain(tester, ' · line 42');
-    });
-    testWidgets('''The board marks malformed blockers unknown''', (tester) async {
-      await bddSetUp(tester);
-      await theMachineReportsMalformedPlanningBlockers(tester);
-      await iUnfoldPlanningStory(tester, 'ST291');
-      await thePlanningIssueRowSays(tester, 'B541', 'Blockers not reported');
-      await thePlanningIssueRowDoesNotSay(tester, 'B541', 'Blocked by ');
     });
     testWidgets('''Outline: Work modes use their display names (UNATTENDED, unattended)''', (tester) async {
       await bddSetUp(tester);

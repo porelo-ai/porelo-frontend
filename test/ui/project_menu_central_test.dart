@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
@@ -8,6 +9,7 @@ import 'package:porelo_host/porelo_host.dart';
 
 import '../features/support/world.dart';
 import '../support/organization_fixtures.dart';
+import '../support/said.dart';
 
 const _key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 
@@ -17,7 +19,7 @@ void main() {
   testWidgets('the project menu on a host offers no push or pull of its own, only Bring it to central', (tester) async {
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
-      Project.from({'name': 'demo', 'file': '/srv/demo/project.yml'}),
+      Project.from(said(contract.Project.fromJson, {'name': 'demo', 'file': '/srv/demo/project.yml'})),
     ];
     await World.startApp(
       tester,

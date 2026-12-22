@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/gate.dart';
 import 'package:porelo_frontend/src/ui/gate_view.dart';
+
+import '../support/said.dart';
 
 /// What waits at the gate stays reachable however much could not be read.
 ///
@@ -11,11 +15,16 @@ import 'package:porelo_frontend/src/ui/gate_view.dart';
 /// repositories cover it.
 void main() {
   const refused = 16;
-  final project = Project.from(<String, dynamic>{
-    'name': 'sluice',
-    'file': '/srv/sluice/project.yml',
-    'repositories': <String>['sluice', for (var i = 0; i < refused; i++) 'library-$i'],
-  });
+  final project = Project.from(
+    said(contract.Project.fromJson, <String, dynamic>{
+      'name': 'sluice',
+      'file': '/srv/sluice/project.yml',
+      'repositories': <Map<String, dynamic>>[
+        <String, dynamic>{'name': 'sluice'},
+        for (var i = 0; i < refused; i++) <String, dynamic>{'name': 'library-$i'},
+      ],
+    }),
+  );
 
   Future<void> show(WidgetTester tester, Widget view) async {
     tester.view.physicalSize = const Size(1280, 800);
@@ -64,25 +73,22 @@ class _SixteenRefuse implements FleetBackend {
   @override
   Future<GateState> gateOf(String projectFile, {String? repository}) async {
     if (repository != 'sluice') {
-      throw VarlinkException('org.fuin.porelo.Tasks1.Failed', <String, dynamic>{
-        'message': _cloneFailed(repository ?? ''),
-      });
+      throw DaemonRefusal('Failed', <String, dynamic>{'message': _cloneFailed(repository ?? '')});
     }
-    return GateState.from(const <String, dynamic>{
-      'mode': 'gatekeeping',
-      'pending': <Map<String, dynamic>>[
-        <String, dynamic>{
-          'name': 'round',
-          'commit': '9a3c1f2',
-          'subject': 'Round to the nearest penny',
-          'waiting': '1 minute',
-        },
-      ],
-    });
+    return GateState.from(
+      said(contract.PendingAnswer.fromJson, const <String, dynamic>{
+        'mode': 'gatekeeping',
+        'pending': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'name': 'round',
+            'commit': '9a3c1f2',
+            'subject': 'Round to the nearest penny',
+            'waiting': '1 minute',
+          },
+        ],
+      }),
+    );
   }
-
-  @override
-  Future<String> contract() async => '';
 
   @override
   Future<PushReview> reviewOf(

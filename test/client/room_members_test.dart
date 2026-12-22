@@ -33,14 +33,14 @@ void main() {
   // Harm: a machine that never ends its pages holds the window for good, or a cut answer passes for a whole one.
   test('pages that do not fit together are refused, and end', () async {
     daemon.membersInOneReply = 2;
-    for (final page in <Map<String, dynamic>>[
-      {'members': people(2), 'next': 2},
-      {'members': <Object>[], 'next': 3},
-      {'members': people(1)},
-      {'members': people(2), 'next': 'x'},
+    for (final (page, refused) in <(Map<String, dynamic>, Matcher)>[
+      ({'members': people(2), 'next': 2}, throwsFormatException),
+      ({'members': <Object>[], 'next': 3}, throwsFormatException),
+      ({'members': people(1)}, throwsFormatException),
+      ({'members': people(2), 'next': 'x'}, throwsA(isA<UnreadableAnswer>())),
     ]) {
       daemon.method('RoomMembersPage', (_) => page);
-      await expectLater(client.roomMembers('demo', 'plan-1'), throwsFormatException, reason: '$page');
+      await expectLater(client.roomMembers('demo', 'plan-1'), refused, reason: '$page');
     }
     for (final reply in <Map<String, dynamic>>[
       {'room': '#a:b', 'members': people(1), 'paged': 'yes'},
@@ -51,10 +51,10 @@ void main() {
       },
     ]) {
       daemon.method('RoomMembers', (_) => reply);
-      await expectLater(client.roomMembers('demo', 'plan-1'), throwsFormatException, reason: '$reply');
+      await expectLater(client.roomMembers('demo', 'plan-1'), throwsA(isA<UnreadableAnswer>()), reason: '$reply');
     }
     daemon.method('MessageMembers', (_) => {'members': 'nobody'});
-    await expectLater(client.messageMembers('demo', 'plan-1'), throwsFormatException);
+    await expectLater(client.messageMembers('demo', 'plan-1'), throwsA(isA<UnreadableAnswer>()));
   });
 
   // Harm: a machine that names more people than any room has fills the window's memory.
@@ -81,10 +81,10 @@ void main() {
   // Harm: a reading that ended between two pages leaves half a room taken for all of it.
   test('a reading that went between two pages is an error', () async {
     daemon.membersInOneReply = 2;
-    daemon.method('RoomMembersPage', (_) => throw const MockRefusal('org.fuin.porelo.Tasks1.RoomMembersReadingGone'));
+    daemon.method('RoomMembersPage', (_) => throw const MockRefusal('RoomMembersReadingGone'));
     await expectLater(
       client.roomMembers('demo', 'plan-1'),
-      throwsA(isA<VarlinkException>().having((each) => each.simpleName, 'name', 'RoomMembersReadingGone')),
+      throwsA(isA<DaemonRefusal>().having((each) => each.name, 'name', 'RoomMembersReadingGone')),
     );
   });
 
@@ -110,7 +110,7 @@ void main() {
       },
     ]) {
       daemon.method('Node', (_) => {'id': 'n', ...wrong});
-      await expectLater(client.matrixPort(), throwsFormatException, reason: '$wrong');
+      await expectLater(client.matrixPort(), throwsA(isA<UnreadableAnswer>()), reason: '$wrong');
     }
   });
 }

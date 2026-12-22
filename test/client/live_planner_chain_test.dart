@@ -9,7 +9,7 @@ import 'package:porelo_planning/planning_fake.dart' show MockPlanningClient;
 import 'package:porelo_planning/src/block/planner_project_list.dart';
 import 'package:porelo_planning/src/board.dart';
 import 'package:porelo_planning/src/plans.dart';
-import 'package:porelo_planning/src/shared/planning_machines.dart' show PlanningProjectEntry;
+import 'package:porelo_contracts_planner/planner.dart' show ProjectRow;
 
 import 'planner_proxy.dart';
 
@@ -232,7 +232,7 @@ class _Window {
         PlanningProvider(
           name: 'chain',
           connected: true,
-          projects: [for (final entry in list.value ?? const <PlanningProjectEntry>[]) entry.name],
+          projects: [for (final entry in list.value ?? const <ProjectRow>[]) entry.name],
           projectEntries: list.value ?? const [],
           tracker: tracker,
           planner: planner,

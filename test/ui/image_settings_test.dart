@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_care.dart' as contract;
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/ui/image_settings_view.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart' as answers;
 
 void main() {
   const ofAProject = ImageSettings(
@@ -21,7 +24,9 @@ void main() {
 
   Future<void> onWork(WidgetTester tester, String project) async {
     await World.startBackend(World.work);
-    World.backend.publish(<Task>[Task.from(wire(World.aTask('$project-work', project)))]);
+    World.backend.publish(<Task>[
+      Task.from(answers.said(contract.Task.fromJson, wire(World.aTask('$project-work', project)))),
+    ]);
     await World.startApp(tester);
     await World.fleet.refresh(quietly: true);
     World.shell.goTo(Section.work);
@@ -92,14 +97,14 @@ void main() {
     expect(find.textContaining('needs a newer Porelo'), findsOneWidget);
     await tester.tap(find.text('Close'));
     await World.settle(tester);
-    World.backend.imageSettingsFails = const VarlinkException('org.fuin.porelo.Tasks1.NoSuchTask');
+    World.backend.imageSettingsFails = const DaemonRefusal('NoSuchTask');
     await open(tester);
     expect(find.textContaining('does not know a task called p-work'), findsOneWidget);
   });
 
   testWidgets('Running opens the same dialog from its bar', (tester) async {
     await World.startBackend(World.work);
-    World.backend.publish(<Task>[Task.from(wire(World.aTask('p-work', 'p')))]);
+    World.backend.publish(<Task>[Task.from(answers.said(contract.Task.fromJson, wire(World.aTask('p-work', 'p'))))]);
     await World.startApp(tester);
     await World.fleet.refresh(quietly: true);
     World.shell.goTo(Section.work);
@@ -124,17 +129,22 @@ void main() {
   });
 
   test('a reply reads, and a reply saying nothing is not known', () {
-    final said = ImageSettings.from(<String, dynamic>{
-      'known': true,
-      'baseImage': <String, dynamic>{'value': 'b', 'source': 's'},
-      'lines': <Map<String, dynamic>>[
-        <String, dynamic>{'value': 'l', 'source': 'x'},
-      ],
-      'agentVersion': '',
-    });
+    final said = ImageSettings.from(
+      answers.said(contract.ImageSettingsAnswer.fromJson, <String, dynamic>{
+        'known': true,
+        'baseImage': <String, dynamic>{'value': 'b', 'source': 's'},
+        'lines': <Map<String, dynamic>>[
+          <String, dynamic>{'value': 'l', 'source': 'x'},
+        ],
+        'agentVersion': '',
+      }),
+    );
     expect(said.known, isTrue);
     expect(said.baseImage.source, 's');
     expect(said.lines.single.value, 'l');
-    expect(ImageSettings.from(const <String, dynamic>{}).known, isFalse);
+    expect(
+      ImageSettings.from(answers.said(contract.ImageSettingsAnswer.fromJson, const <String, dynamic>{})).known,
+      isFalse,
+    );
   });
 }

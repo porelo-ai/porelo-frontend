@@ -36,19 +36,19 @@ class SignInNeeded implements Exception {
 /// One of `Start`'s named refusals as the exception that says it in words, or [error] as it came: the typed form is
 /// what every start path receives from the machine, so each says it alike.
 Object startRefusalSaid(Object error) => switch (error) {
-  VarlinkException(simpleName: 'NoSuchDestination') => NoSuchDestination('${error.parameters['name'] ?? ''}'),
-  VarlinkException(simpleName: 'EarlierWorkWaits') => EarlierWorkWaits(
+  DaemonRefusal(name: 'NoSuchDestination') => NoSuchDestination('${error.parameters['name'] ?? ''}'),
+  DaemonRefusal(name: 'EarlierWorkWaits') => EarlierWorkWaits(
     '${error.parameters['task'] ?? ''}',
     commit: '${error.parameters['commit'] ?? ''}',
     subject: '${error.parameters['subject'] ?? ''}',
   ),
-  VarlinkException(simpleName: 'UpstreamUnreadable') => UpstreamUnreadable(
+  DaemonRefusal(name: 'UpstreamUnreadable') => UpstreamUnreadable(
     '${error.parameters['cause'] ?? ''}',
     detail: '${error.parameters['detail'] ?? ''}',
     fix: '${error.parameters['fix'] ?? ''}',
   ),
-  VarlinkException(simpleName: 'SourcesRefused' || 'CheckoutRefused') => sourceRefusal(error),
-  VarlinkException(simpleName: 'SignInNeeded') => SignInNeeded(
+  DaemonRefusal(name: 'SourcesRefused' || 'CheckoutRefused') => sourceRefusal(error),
+  DaemonRefusal(name: 'SignInNeeded') => SignInNeeded(
     '${error.parameters['agent'] ?? ''}',
     running: switch (error.parameters['running']) {
       final String running => running,
@@ -64,7 +64,7 @@ Object startRefusalSaid(Object error) => switch (error) {
 String startRefusalWords(Object error, {required String machine}) {
   final said = startRefusalSaid(error);
   String text(String key) => switch (said) {
-    VarlinkException(:final parameters) when parameters[key] is String => (parameters[key] as String).trim(),
+    DaemonRefusal(:final parameters) when parameters[key] is String => (parameters[key] as String).trim(),
     _ => '',
   };
   String sentence(String words) => words.isEmpty || '.!?'.contains(words[words.length - 1]) ? words : '$words.';
@@ -74,31 +74,31 @@ String startRefusalWords(Object error, {required String machine}) {
     SignInNeeded(:final who) =>
       '$who is not signed in on $machine, so nothing was started. A sign-in to it already runs there: finish it, '
           'then start again.',
-    VarlinkException(simpleName: 'StartsHeld', :final parameters) => _heldWords(parameters['holds'], machine),
-    VarlinkException(simpleName: 'VaultLocked') =>
+    DaemonRefusal(name: 'StartsHeld', :final parameters) => _heldWords(parameters['holds'], machine),
+    DaemonRefusal(name: 'VaultLocked') =>
       'The vault on $machine is locked, so nothing was done. Unlock it, then try again.',
-    VarlinkException(simpleName: 'FirstStartRefused') => switch ((text('detail'), text('reason'))) {
+    DaemonRefusal(name: 'FirstStartRefused') => switch ((text('detail'), text('reason'))) {
       (final detail, _) when detail.isNotEmpty =>
         '$machine did not take the yes to the first start: ${sentence(detail)}',
       (_, final reason) => '$machine did not take the yes to the first start${reason.isEmpty ? '' : ' ($reason)'}.',
     },
-    VarlinkException(simpleName: 'UnknownHostKey') =>
+    DaemonRefusal(name: 'UnknownHostKey') =>
       '$machine has never met ${text('host').isEmpty ? 'the repository\'s host' : text('host')}, so nothing was '
           'started.${text('detail').isEmpty ? '' : ' ${sentence(text('detail'))}'}',
-    VarlinkException(simpleName: 'BranchTaken') =>
+    DaemonRefusal(name: 'BranchTaken') =>
       '${_task(text('task'))} was not started: its branch${text('branch').isEmpty ? '' : ' ${text('branch')}'} is '
           'taken.${text('detail').isEmpty ? '' : ' ${sentence(text('detail'))}'} Name another branch.',
-    VarlinkException(simpleName: 'ContainerNameTaken') when text('blocking').isNotEmpty =>
+    DaemonRefusal(name: 'ContainerNameTaken') when text('blocking').isNotEmpty =>
       '${_task(text('task'))} was not started: its container ${text('container')} is held by '
           '${lineShownWithin(text('blocking'), 64)} on $machine. '
           "'porelo doctor' there says more.",
-    VarlinkException(simpleName: 'ContainerNameTaken') =>
+    DaemonRefusal(name: 'ContainerNameTaken') =>
       '${_task(text('task'))} was not started: its container ${text('container')} is held by '
           '${text('ownerTask').isEmpty ? 'something $machine cannot name' : 'the task ${text('ownerTask')}${text('ownerProject').isEmpty ? '' : ' of ${text('ownerProject')}'}'}. '
           'Choose another task name.',
-    VarlinkException(simpleName: 'AlreadyStarting') =>
+    DaemonRefusal(name: 'AlreadyStarting') =>
       '${_task(text('task'))} is being started on $machine already; nothing more was started.',
-    VarlinkException(simpleName: 'MadeWithAnother') =>
+    DaemonRefusal(name: 'MadeWithAnother') =>
       '${_task(text('task'))} was made with ${text('agent').isEmpty ? 'another agent' : text('agent')}'
           '${text('model').isEmpty ? '' : ' (${text('model')})'} and starts again only with it; nothing was started.',
     SourcesRefused(:final checks) => switch ([
@@ -110,26 +110,25 @@ String startRefusalWords(Object error, {required String machine}) {
     },
     CheckoutRefused(:final reason, :final detail) =>
       'Nothing was started on $machine: ${checkoutRefusedWords(reason, saidShown(detail))}',
-    VarlinkException(simpleName: 'NoSuchTask') =>
-      '$machine has no task${text('task').isEmpty ? '' : ' ${text('task')}'}.',
-    VarlinkException(simpleName: 'RightsChanged') =>
+    DaemonRefusal(name: 'NoSuchTask') => '$machine has no task${text('task').isEmpty ? '' : ' ${text('task')}'}.',
+    DaemonRefusal(name: 'RightsChanged') =>
       '$machine refused: a task keeps the workspace, equipment and rights it was started with. Start a new task '
           'for others.',
-    VarlinkException(simpleName: 'StartRuleBroken') =>
+    DaemonRefusal(name: 'StartRuleBroken') =>
       '$machine refused the start: ${startRuleWords(text('rule'))}.'
           '${switch (shownName(text('detail'), most: 200)) {
             '' => '',
             final part => ' What breaks it: $part.',
           }}',
-    VarlinkException(isMethodNotFound: true) => '$machine does not offer this; it needs a newer Porelo.',
-    VarlinkException(:final simpleName, :final parameters) => switch ([
+    DaemonRefusal(isMethodNotFound: true) => '$machine does not offer this; it needs a newer Porelo.',
+    DaemonRefusal(:final name, :final parameters) => switch ([
       text('detail'),
       text('message'),
       text('reason'),
     ].where((each) => each.isNotEmpty).firstOrNull) {
       final words? => '$machine refused: ${sentence(words)}',
       null =>
-        '$machine refused ($simpleName'
+        '$machine refused ($name'
             // The keys alone: a value the machine sent may be anything, a secret among them, and is never shown.
             '${parameters.isEmpty ? '' : ': ${parameters.keys.join(', ')}'}).',
     },
@@ -150,7 +149,7 @@ String checkoutRefusedWords(String reason, String detail) => switch (reason) {
 
 /// Whether [error] is a refusal Start answered, named or typed, rather than a fault on the way to the machine.
 bool isStartRefusal(Object error) =>
-    error is VarlinkException ||
+    error is DaemonRefusal ||
     error is SignInNeeded ||
     error is NoSuchDestination ||
     error is EarlierWorkWaits ||
@@ -160,7 +159,7 @@ bool isStartRefusal(Object error) =>
 /// Porelo's name and parameters of a refusal Start answered, as the machine gave them; null for anything else, such as
 /// a connection lost on the way, after which nobody knows whether Start made the task.
 (String, Map<String, Object?>)? poreloStartRefusal(Object error) => switch (error) {
-  VarlinkException(:final simpleName, :final parameters) => (simpleName, parameters),
+  DaemonRefusal(:final name, :final parameters) => (name, parameters),
   SignInNeeded(:final agent, :final running) => ('SignInNeeded', {'agent': agent, 'running': ?running}),
   NoSuchDestination(:final credential) => ('NoSuchDestination', {'name': credential}),
   EarlierWorkWaits(:final task, :final commit, :final subject) => (
@@ -184,7 +183,7 @@ String _heldWords(Object? holds, String machine) {
   final kinds = [
     if (holds case final List<Object?> listed)
       for (final each in listed)
-        if (StartsHold.from(each) case final hold?) hold.kind,
+        if (StartsHold.ofRefusal(each) case final hold?) hold.kind,
   ];
   final page = "Open $machine's page";
   final ways = [

@@ -33,7 +33,7 @@ void main() {
 
   group('a start refused once its repositories were fetched', () {
     final submodule = SourcesRefused(
-      const VarlinkException('org.fuin.porelo.Tasks1.SourcesRefused', <String, dynamic>{
+      const DaemonRefusal('SourcesRefused', <String, dynamic>{
         'sources': <dynamic>[
           <String, dynamic>{'directory': 'api', 'outcome': 'READY', 'detail': ''},
           <String, dynamic>{'directory': 'site', 'outcome': 'SUBMODULE', 'detail': 'lib/x'},
@@ -73,9 +73,7 @@ void main() {
     test('for its place says nothing of a start in one repository chosen instead', () async {
       await chooseBoth();
       await openedAgainOn(
-        CheckoutRefused(
-          const VarlinkException('org.fuin.porelo.Tasks1.CheckoutRefused', <String, dynamic>{'reason': 'EXISTS'}),
-        ),
+        CheckoutRefused(const DaemonRefusal('CheckoutRefused', <String, dynamic>{'reason': 'EXISTS'})),
       );
       expect(starting.refusedOnStarting, isNotNull);
       await starting.chooseWay(StartWay.oneRepository);
@@ -122,10 +120,7 @@ void main() {
       await chooseBoth();
       await openedAgainOn(
         CheckoutRefused(
-          const VarlinkException('org.fuin.porelo.Tasks1.CheckoutRefused', <String, dynamic>{
-            'reason': 'EXISTS',
-            'detail': '/srv/made/api-site',
-          }),
+          const DaemonRefusal('CheckoutRefused', <String, dynamic>{'reason': 'EXISTS', 'detail': '/srv/made/api-site'}),
         ),
       );
       expect(starting.repositoryProblem, contains('could not be made'));
@@ -136,9 +131,7 @@ void main() {
 
     test('that names no repository chosen still says so and holds', () async {
       await chooseBoth();
-      await openedAgainOn(
-        SourcesRefused(const VarlinkException('org.fuin.porelo.Tasks1.SourcesRefused', <String, dynamic>{})),
-      );
+      await openedAgainOn(SourcesRefused(const DaemonRefusal('SourcesRefused', <String, dynamic>{})));
       expect(starting.ready, isFalse);
       expect(starting.repositoryProblem, isNotNull);
       expect(starting.repositoryProblem, starting.refusedOnStarting);

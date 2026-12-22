@@ -56,7 +56,6 @@ void main() {
       form.chooseMode(Mode.shell);
       if (agent.isNotEmpty) form.chooseAgent(agent);
       await form.chooseWay(way);
-      expect(form.wayProblem, isNull, reason: 'this daemon starts work this way');
       from.forEach(form.putIn);
       form.callTheCheckout('live-${way.name.toLowerCase()}-$pid');
       // As the window's own press, which waits for the answer about what was typed last.

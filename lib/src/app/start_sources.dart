@@ -153,7 +153,7 @@ class SearchedRows<A, T> extends ChangeNotifier with QuietAfterDispose {
 /// Why a list was refused: the machine's own words, never the name of its error or of a field. A start's sentence for
 /// the same refusal says that nothing was started, which is not what was asked for here.
 String _refusedWords(Object error) {
-  String given(VarlinkException refused, String key) => switch (refused.parameters[key]) {
+  String given(DaemonRefusal refused, String key) => switch (refused.parameters[key]) {
     final String words => words.trim(),
     _ => '',
   };
@@ -161,7 +161,7 @@ String _refusedWords(Object error) {
     // The cause of an unreadable one says no more than that it could not be read.
     UpstreamUnreadable(cause: 'UNREADABLE', :final detail) when detail.trim().isNotEmpty => detail.trim(),
     UpstreamUnreadable(:final why, :final detail) => '$why ${detail.trim()}'.trim(),
-    final VarlinkException refused =>
+    final DaemonRefusal refused =>
       [
             for (final key in const ['message', 'detail', 'reason']) given(refused, key),
           ].where((words) => words.isNotEmpty).firstOrNull ??

@@ -4,6 +4,7 @@ library;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 
 import 'package:porelo_frontend/src/app/machines.dart' show Machine;
@@ -11,6 +12,7 @@ import 'package:porelo_frontend/src/app/shell_model.dart' show Section, ShellPla
 
 import '../features/step/i_open_the_planning_board.dart';
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 /// The planning board's held line in the window: why the plan starts nothing, and the way to the machine's page, where
 /// the person lifts the hold.
@@ -27,7 +29,7 @@ void main() {
   Future<void> onTheBoard(WidgetTester tester, Map<String, dynamic> work) async {
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
-      Project.from({'name': 'checkout'}),
+      Project.from(said(contract.Project.fromJson, {'name': 'checkout'})),
     ];
     World.planning.projectWork['checkout'] = work;
     await World.startApp(tester);
@@ -97,7 +99,7 @@ void main() {
     await World.startApp(tester);
     final first = World.machines.current;
     World.elsewhere.theProjectsItHas = [
-      Project.from({'name': 'checkout'}),
+      Project.from(said(contract.Project.fromJson, {'name': 'checkout'})),
     ];
     // Held whichever of elsewhere's projects its board shows: checkout, or shared, the project of its running task.
     for (final project in ['checkout', 'shared']) {

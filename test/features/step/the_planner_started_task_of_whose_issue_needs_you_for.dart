@@ -1,8 +1,10 @@
 import '../../support/planned_orders.dart';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 
+import '../../support/said.dart';
 import '../support/planning.dart';
 import '../support/world.dart';
 
@@ -44,6 +46,8 @@ Future<void> thePlannerStartedTaskOfWhoseIssueNeedsYouFor(
       {'issue': issue['id'], 'reason': reason, 'needsYou': true, 'rounds': 0, 'roundsMost': 2},
     ],
   });
-  World.backend.bringsUp(Task.from({'name': container, 'task': name, 'project': 'checkout', 'running': true}));
+  World.backend.bringsUp(
+    Task.from(said(contract.Task.fromJson, {'name': container, 'task': name, 'project': 'checkout', 'running': true})),
+  );
   await pushPlanning(tester, board);
 }

@@ -1,3 +1,7 @@
+import 'package:porelo_contracts_daemon/common.dart' as contract;
+
+import 'wire.dart';
+
 /// A subtree of a checkout, as its history and the machine say: one repository a task can work on as a directory.
 ///
 /// Read strictly: a subtree with a required field missing, or a field of another type, is not read at all, since a
@@ -53,38 +57,19 @@ class Subtree {
     this.build,
   });
 
-  /// Reads one from a reply; null where [value] is no subtree this can read.
-  static Subtree? read(Object? value) {
-    if (value is! Map<String, dynamic>) return null;
-    final directory = value['directory'];
-    final split = value['split'];
-    final squashed = value['squashed'];
-    final moved = value['moved'];
-    final build = SourceBuild.read(value['build']);
-    if (directory is! String || split is! String || squashed is! bool) return null;
-    if (moved is! bool? || (build == null && value['build'] != null)) return null;
-    if (!_textsOrAbsent(value, const ['address', 'addressFrom', 'remote', 'branch', 'movedWhy'])) return null;
-    return Subtree(
-      directory: directory,
-      address: _said(value, 'address'),
-      addressFrom: _said(value, 'addressFrom'),
-      remote: _said(value, 'remote'),
-      branch: _said(value, 'branch'),
-      split: split,
-      squashed: squashed,
-      moved: moved,
-      movedWhy: _said(value, 'movedWhy'),
-      build: build,
-    );
-  }
-
-  /// Reads a list of them; null where [value] is no list, or holds an entry that cannot be read: a shorter list would
-  /// hide a repository the checkout holds.
-  static List<Subtree>? listOf(Object? value) {
-    if (value is! List) return null;
-    final all = value.map(read).toList();
-    return all.contains(null) ? null : List<Subtree>.unmodifiable(all.nonNulls);
-  }
+  /// Reads one from a reply.
+  factory Subtree.from(contract.Subtree said) => Subtree(
+    directory: said.directory,
+    address: _said(said.address),
+    addressFrom: _said(said.addressFrom),
+    remote: _said(said.remote),
+    branch: _said(said.branch),
+    split: said.split,
+    squashed: said.squashed,
+    moved: said.moved,
+    movedWhy: _said(said.movedWhy),
+    build: readOrNull(said.build, SourceBuild.from),
+  );
 }
 
 /// Where one source's builds are read, as `project.yml`'s builds keys spell them; kept on the machine alone.
@@ -107,30 +92,18 @@ class SourceBuild {
   /// Constructor taking every field.
   const SourceBuild({required this.adapter, required this.address, this.api, this.credential, this.logs});
 
-  /// Reads one from a reply; null where [value] is no build source this can read.
-  static SourceBuild? read(Object? value) {
-    if (value is! Map<String, dynamic>) return null;
-    final adapter = value['adapter'];
-    final address = value['address'];
-    if (adapter is! String || address is! String) return null;
-    if (!_textsOrAbsent(value, const ['api', 'credential', 'logs'])) return null;
-    return SourceBuild(
-      adapter: adapter,
-      address: address,
-      api: _said(value, 'api'),
-      credential: _said(value, 'credential'),
-      logs: _said(value, 'logs'),
-    );
-  }
+  /// Reads one from a reply.
+  factory SourceBuild.from(contract.SourceBuild said) => SourceBuild(
+    adapter: said.adapter,
+    address: said.address,
+    api: _said(said.api),
+    credential: _said(said.credential),
+    logs: _said(said.logs),
+  );
 
   /// As a call takes it, without what is not kept.
-  Map<String, dynamic> toWire() => <String, dynamic>{
-    'adapter': adapter,
-    'address': address,
-    'api': ?api,
-    'credential': ?credential,
-    'logs': ?logs,
-  };
+  contract.SourceBuild toWire() =>
+      contract.SourceBuild(adapter: adapter, address: address, api: api, credential: credential, logs: logs);
 }
 
 /// A checkout Porelo made for a task: where it lies, and what a start names to run there again.
@@ -147,22 +120,10 @@ class MadeCheckout {
   /// Constructor taking every field.
   const MadeCheckout({required this.path, required this.project, required this.repository});
 
-  /// Reads one from a reply; null where [value] is no made checkout this can read.
-  static MadeCheckout? read(Object? value) => switch (value) {
-    {'path': final String path, 'project': final String project, 'repository': final String repository} => MadeCheckout(
-      path: path,
-      project: project,
-      repository: repository,
-    ),
-    _ => null,
-  };
+  /// Reads one from a reply.
+  factory MadeCheckout.from(contract.MadeCheckout said) =>
+      MadeCheckout(path: said.path, project: said.project, repository: said.repository);
 }
 
-/// Whether each of [keys] in [map] is absent or a string.
-bool _textsOrAbsent(Map<String, dynamic> map, List<String> keys) => keys.every((key) => map[key] is String?);
-
-/// [key]'s string in [map]; null where it is absent or blank, which both say nothing.
-String? _said(Map<String, dynamic> map, String key) => switch (map[key]) {
-  final String value when value.trim().isNotEmpty => value,
-  _ => null,
-};
+/// [value]; null where it is absent or blank, which both say nothing.
+String? _said(String? value) => value == null || value.trim().isEmpty ? null : value;

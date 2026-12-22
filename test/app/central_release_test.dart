@@ -89,7 +89,7 @@ void main() {
   test('a refused token is said as refused, with what reached central before it', () {
     final words = centralRefusalWords(
       CentralPushRefusal(
-        const VarlinkException('org.fuin.porelo.Tasks1.CentralTokenRefused', <String, dynamic>{
+        const DaemonRefusal('CentralTokenRefused', <String, dynamic>{
           'credential': 'acme.central',
           'storeCommand': <String>[],
           'repository': 'billing',
@@ -218,7 +218,7 @@ void main() {
   test('a placeholder nothing fills is not shown, and an empty name or reason leaves no hole', () {
     final shut = centralRefusalWords(
       CentralPushRefusal(
-        const VarlinkException('org.fuin.porelo.Tasks1.CentralVaultShut', <String, dynamic>{
+        const DaemonRefusal('CentralVaultShut', <String, dynamic>{
           'unlock': 'host',
           'unlockCommand': <String>['porelo', 'host', 'unlock', '<host>'],
         }),
@@ -226,9 +226,7 @@ void main() {
     );
     expect(shut, isNot(contains('<host>')));
     final issuer = centralRefusalWords(
-      CentralPushRefusal(
-        const VarlinkException('org.fuin.porelo.Tasks1.HostPushTokenUnavailable', <String, dynamic>{'reason': ''}),
-      ),
+      CentralPushRefusal(const DaemonRefusal('HostPushTokenUnavailable', <String, dynamic>{'reason': ''})),
     );
     expect(issuer, isNot(contains('()')));
     expect(storeCentralTokenCommand(credential: '', run: () {}).label, isNot(contains('  ')));

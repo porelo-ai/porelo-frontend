@@ -275,7 +275,7 @@ void main() {
   // Harm: the button of a machine that does not answer looks alive and does nothing.
   testWidgets('a machine that does not answer still has a project put on it, as from the project', (tester) async {
     await _open(tester);
-    World.backend.absent = const VarlinkDisconnected('gone');
+    World.backend.absent = const Disconnected('gone');
     World.backend.lose();
     await World.settle(tester);
     expect(find.text('build does not answer.'), findsOneWidget);

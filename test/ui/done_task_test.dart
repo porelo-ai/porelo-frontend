@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/attention.dart';
 import 'package:porelo_frontend/src/app/fleet_model.dart';
@@ -10,22 +11,25 @@ import 'package:porelo_frontend/src/ui/machine_tree.dart';
 
 import '../features/support/tiles.dart';
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 /// A task as the machine lists it: its container up, and its activity as given.
-Task _task(String name, String activity, {int waiting = 0}) => Task.from(<String, dynamic>{
-  'name': name,
-  'task': name.replaceFirst('porelo-checkout-', ''),
-  'project': 'checkout',
-  'securityClass': 'guarded',
-  'state': activity == 'DONE' ? 'done' : 'Up 4 minutes',
-  'running': true,
-  'activity': activity,
-  'helpers': 0,
-  'mode': 'SHELL',
-  'waiting': waiting,
-  'agent': 'an-agent',
-  'repository': 'checkout',
-});
+Task _task(String name, String activity, {int waiting = 0}) => Task.from(
+  said(contract.Task.fromJson, <String, dynamic>{
+    'name': name,
+    'task': name.replaceFirst('porelo-checkout-', ''),
+    'project': 'checkout',
+    'securityClass': 'guarded',
+    'state': activity == 'DONE' ? 'done' : 'Up 4 minutes',
+    'running': true,
+    'activity': activity,
+    'helpers': 0,
+    'mode': 'SHELL',
+    'waiting': waiting,
+    'agent': 'an-agent',
+    'repository': 'checkout',
+  }),
+);
 
 Map<String, dynamic> _wire(String name, String activity) => <String, dynamic>{
   'name': name,
@@ -48,7 +52,13 @@ void main() {
     expect(Attention.demandOf(_task('porelo-checkout-done', 'DONE'), const <Prompt>[]), Demand.done);
     expect(
       Attention.demandOf(
-        Task.from(const <String, dynamic>{'name': 'porelo-checkout-done', 'running': false, 'activity': 'DONE'}),
+        Task.from(
+          said(contract.Task.fromJson, const <String, dynamic>{
+            'name': 'porelo-checkout-done',
+            'running': false,
+            'activity': 'DONE',
+          }),
+        ),
         const <Prompt>[],
       ),
       Demand.done,
@@ -63,13 +73,15 @@ void main() {
 
   // Harm: a person believes ended work is still running and waits for it.
   test('a task whose run ended reads as done, and one started again reads by its new run', () {
-    Task listed(String activity, {bool running = true}) => Task.from(<String, dynamic>{
-      'name': 'porelo-checkout-ended',
-      'task': 'ended',
-      'running': running,
-      'activity': activity,
-      'agentEnded': <String, dynamic>{'at': '2026-11-26T10:30:00Z', 'finished': true},
-    });
+    Task listed(String activity, {bool running = true}) => Task.from(
+      said(contract.Task.fromJson, <String, dynamic>{
+        'name': 'porelo-checkout-ended',
+        'task': 'ended',
+        'running': running,
+        'activity': activity,
+        'agentEnded': <String, dynamic>{'at': '2026-11-26T10:30:00Z', 'finished': true},
+      }),
+    );
     expect(Attention.demandOf(listed('ENDED'), const <Prompt>[], endSeen: true), Demand.done);
     expect(Attention.demandOf(listed('ENDED', running: false), const <Prompt>[], endSeen: true), Demand.done);
     expect(Attention.demandOf(listed('WORKING'), const <Prompt>[], endSeen: true), Demand.working);
@@ -81,13 +93,15 @@ void main() {
 
   // Harm: a task started again over an earlier end nobody looked at still says "its agent ended" and asks a person.
   test('a task started again over an unseen unfinished end reads by its new run', () {
-    final again = Task.from(const <String, dynamic>{
-      'name': 'porelo-checkout-again',
-      'task': 'again',
-      'running': true,
-      'activity': 'WORKING',
-      'agentEnded': <String, dynamic>{'at': '2026-11-26T10:30:00Z', 'finished': false, 'unpushed': 2},
-    });
+    final again = Task.from(
+      said(contract.Task.fromJson, const <String, dynamic>{
+        'name': 'porelo-checkout-again',
+        'task': 'again',
+        'running': true,
+        'activity': 'WORKING',
+        'agentEnded': <String, dynamic>{'at': '2026-11-26T10:30:00Z', 'finished': false, 'unpushed': 2},
+      }),
+    );
     expect(Attention.demandOf(again, const <Prompt>[]), Demand.working);
   });
 
@@ -97,7 +111,9 @@ void main() {
     final busy = _task('porelo-checkout-busy', 'WORKING');
     expect(ended.runningWork, isFalse);
     final project = ProjectOnScreen(
-      project: Project.from(const <String, dynamic>{'name': 'checkout', 'tasks': 2, 'running': 2}),
+      project: Project.from(
+        said(contract.Project.fromJson, const <String, dynamic>{'name': 'checkout', 'tasks': 2, 'running': 2}),
+      ),
       tasks: <Task>[ended, busy],
     );
     expect(project.running, 1);
@@ -106,16 +122,18 @@ void main() {
   // Harm: a task started again still says its previous run "Finished", so the person takes live work for ended work.
   testWidgets('a task started again does not show the end of its previous run', (tester) async {
     List<Task> work(String activity) => <Task>[
-      Task.from(<String, dynamic>{
-        ..._wire('porelo-checkout-again', activity),
-        'mode': 'UNATTENDED',
-        'agentEnded': <String, dynamic>{
-          'at': '2026-11-10T09:00:00Z',
-          'finished': true,
-          'answer': 'All done.',
-          'unpushed': 0,
-        },
-      }),
+      Task.from(
+        said(contract.Task.fromJson, <String, dynamic>{
+          ..._wire('porelo-checkout-again', activity),
+          'mode': 'UNATTENDED',
+          'agentEnded': <String, dynamic>{
+            'at': '2026-11-10T09:00:00Z',
+            'finished': true,
+            'answer': 'All done.',
+            'unpushed': 0,
+          },
+        }),
+      ),
     ];
     await World.startBackend(work('ENDED'));
     await World.startApp(tester);
@@ -171,14 +189,18 @@ void main() {
     final done = _task('porelo-checkout-done', 'DONE');
     final busy = _task('porelo-checkout-busy', 'WORKING');
     final project = ProjectOnScreen(
-      project: Project.from(const <String, dynamic>{'name': 'checkout', 'tasks': 2, 'running': 2}),
+      project: Project.from(
+        said(contract.Project.fromJson, const <String, dynamic>{'name': 'checkout', 'tasks': 2, 'running': 2}),
+      ),
       tasks: <Task>[done, busy],
     );
     expect(project.running, 1);
     expect(
       countedIn(
         project: 'checkout',
-        repository: Repository.from(const <String, dynamic>{'name': 'checkout', 'tasks': 2, 'running': 2}),
+        repository: Repository.from(
+          said(contract.Repository.fromJson, const <String, dynamic>{'name': 'checkout', 'tasks': 2, 'running': 2}),
+        ),
         tasks: <Task>[done, busy],
       ),
       '1 of 2 tasks running: busy',

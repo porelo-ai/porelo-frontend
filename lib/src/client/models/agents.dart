@@ -1,3 +1,6 @@
+import 'package:porelo_contracts_daemon/agents.dart' as contract;
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
+
 import 'wire.dart';
 
 /// One installed agent's sign-in on a machine, as `AgentSignIns` answers it.
@@ -22,17 +25,8 @@ class AgentSignIn {
   bool get signedIn => state == 'SIGNED_IN';
 
   /// Reads one from a reply, field by field.
-  factory AgentSignIn.from(Map<String, dynamic> map) => AgentSignIn(
-    agent: wireString(map, 'agent'),
-    state: wireString(map, 'state'),
-    running: map['running'] is String ? map['running'] as String : null,
-  );
-
-  /// Every one a reply lists.
-  static List<AgentSignIn> allIn(Map<String, dynamic> reply) {
-    final listed = reply['signIns'];
-    return listed is List ? listed.whereType<Map<String, dynamic>>().map(AgentSignIn.from).toList() : const [];
-  }
+  factory AgentSignIn.from(contract.AgentSignIn said) =>
+      AgentSignIn(agent: said.agent, state: said.state, running: said.running);
 }
 
 /// What `AgentSignInStart` answered: the login's container, whether this call started it rather than finding one
@@ -51,11 +45,8 @@ class SignInStarted {
   final List<String> attach;
 
   /// Reads one from a reply, field by field.
-  factory SignInStarted.from(Map<String, dynamic> map) => SignInStarted(
-    container: wireString(map, 'container'),
-    started: map['started'] == true,
-    attach: map['attach'] is List ? (map['attach'] as List).whereType<String>().toList() : const <String>[],
-  );
+  factory SignInStarted.from(contract.AgentSignInStartAnswer said) =>
+      SignInStarted(container: said.container, started: said.started, attach: said.attach);
 }
 
 /// What `AgentSignInWait` answered once the sign-in ended: whether the vault holds the agent's credential, and why
@@ -72,8 +63,8 @@ class SignInWaited {
   final String reason;
 
   /// Reads one from a reply.
-  factory SignInWaited.from(Map<String, dynamic> map) =>
-      SignInWaited(stored: map['stored'] == true, reason: wireString(map, 'reason'));
+  factory SignInWaited.from(contract.AgentSignInWaitAnswer said) =>
+      SignInWaited(stored: said.stored, reason: said.reason);
 }
 
 /// An agent binary installed on the machine.
@@ -184,28 +175,26 @@ class Agent {
   });
 
   /// Reads one from a reply.
-  factory Agent.from(Map<String, dynamic> map) => Agent(
-    name: wireString(map, 'name'),
-    label: wireString(map, 'label'),
-    binary: wireString(map, 'binary'),
-    version: wireString(map, 'version'),
-    from: wireString(map, 'from'),
-    allowedDomains: wireStrings(map, 'allowedDomains'),
-    refusedDomains: wireStrings(map, 'refusedDomains'),
-    artifacts: wireList(map, 'artifacts').map(InstallArtifact.from).toList(),
-    commitsAs: map['commitsAs'] is Map<String, dynamic>
-        ? GitIdentity.from(map['commitsAs']! as Map<String, dynamic>)
-        : const GitIdentity(name: '', email: ''),
-    canLogIn: map['canLogIn'] == true,
-    loginArguments: wireStrings(map, 'loginArguments'),
-    loginDocumentation: wireString(map, 'loginDocumentation'),
-    loginCommand: wireStrings(map, 'loginCommand'),
-    loginFlow: LoginFlow.named(map['loginFlow']),
-    found: wireString(map, 'found'),
-    foundProvider: wireString(map, 'foundProvider'),
-    foundVia: wireOptional(map, 'foundVia'),
-    foundPaths: wireStrings(map, 'foundPaths'),
-    efforts: map['efforts'] is List ? wireStrings(map, 'efforts') : null,
+  factory Agent.from(contract.Agent said) => Agent(
+    name: said.name,
+    label: said.label,
+    binary: said.binary,
+    version: said.version,
+    from: said.from,
+    allowedDomains: said.allowedDomains,
+    refusedDomains: said.refusedDomains,
+    artifacts: said.artifacts.map(InstallArtifact.from).toList(),
+    commitsAs: GitIdentity.from(said.commitsAs),
+    canLogIn: said.canLogIn,
+    loginArguments: said.loginArguments,
+    loginDocumentation: said.loginDocumentation,
+    loginCommand: said.loginCommand,
+    loginFlow: LoginFlow.named(said.loginFlow),
+    found: said.found,
+    foundProvider: said.foundProvider,
+    foundVia: wireOptional(said.foundVia),
+    foundPaths: said.foundPaths,
+    efforts: said.efforts,
   );
 }
 
@@ -215,14 +204,10 @@ class OfferedModel {
   const OfferedModel({required this.id, required this.label, this.efforts});
 
   /// Reads one from a reply.
-  factory OfferedModel.from(Map<String, dynamic> map) {
-    final id = wireString(map, 'id');
-    final label = wireString(map, 'label');
-    return OfferedModel(
-      id: id,
-      label: label.isEmpty ? id : label,
-      efforts: map['efforts'] is List ? wireStrings(map, 'efforts') : null,
-    );
+  factory OfferedModel.from(contract.Model said) {
+    final id = said.id;
+    final label = said.label;
+    return OfferedModel(id: id, label: label.isEmpty ? id : label, efforts: said.efforts);
   }
 
   /// The id a start's model takes.
@@ -256,7 +241,7 @@ enum LoginFlow {
   final String wire;
 
   /// The flow [value] names, or null for a missing value or one this build does not know.
-  static LoginFlow? named(Object? value) => values.where((each) => each.wire == value).firstOrNull;
+  static LoginFlow? named(String? value) => values.where((each) => each.wire == value).firstOrNull;
 }
 
 /// Who an agent's commits are attributed to.
@@ -271,8 +256,7 @@ class GitIdentity {
   const GitIdentity({required this.name, required this.email});
 
   /// Reads one from a reply.
-  factory GitIdentity.from(Map<String, dynamic> map) =>
-      GitIdentity(name: wireString(map, 'name'), email: wireString(map, 'email'));
+  factory GitIdentity.from(contract.GitIdentity said) => GitIdentity(name: said.name, email: said.email);
 
   /// Whether anything was recorded. False for an agent installed by a Porelo older than the field.
   bool get recorded => name.isNotEmpty || email.isNotEmpty;
@@ -312,12 +296,12 @@ class InstallArtifact {
   });
 
   /// Reads one from a reply.
-  factory InstallArtifact.from(Map<String, dynamic> map) => InstallArtifact(
-    url: wireString(map, 'url'),
-    sha256: wireString(map, 'sha256'),
-    target: wireString(map, 'target'),
-    unverified: map['unverified'] == true,
-    reason: wireString(map, 'reason'),
+  factory InstallArtifact.from(contract.InstallArtifact said) => InstallArtifact(
+    url: said.url,
+    sha256: said.sha256,
+    target: said.target,
+    unverified: said.unverified,
+    reason: said.reason,
   );
 }
 
@@ -338,8 +322,8 @@ class ShadowedAgent {
   const ShadowedAgent({required this.path, required this.usedInstead});
 
   /// Reads one from a reply.
-  factory ShadowedAgent.from(Map<String, dynamic> map) =>
-      ShadowedAgent(path: wireString(map, 'path'), usedInstead: wireString(map, 'usedInstead'));
+  factory ShadowedAgent.from(contract.ShadowedAgent said) =>
+      ShadowedAgent(path: said.path, usedInstead: said.usedInstead);
 }
 
 /// One provider an agent can authenticate against.
@@ -389,15 +373,15 @@ class Provider {
   });
 
   /// Reads one from a reply.
-  factory Provider.from(Map<String, dynamic> map) => Provider(
-    name: wireString(map, 'name'),
-    label: wireString(map, 'label'),
-    upstream: wireString(map, 'upstream'),
-    dialects: wireStrings(map, 'dialects'),
-    authenticated: map['authenticated'] == true,
-    credentialType: wireString(map, 'credentialType'),
-    credentialName: wireString(map, 'credentialName'),
-    storeCommand: wireString(map, 'storeCommand'),
+  factory Provider.from(contract.Provider said) => Provider(
+    name: said.name,
+    label: said.label,
+    upstream: said.upstream,
+    dialects: said.dialects,
+    authenticated: said.authenticated,
+    credentialType: said.credentialType,
+    credentialName: said.credentialName,
+    storeCommand: said.storeCommand,
   );
 }
 
@@ -416,6 +400,6 @@ class Providers {
   const Providers({required this.providers, required this.readable});
 
   /// Reads one from a reply.
-  factory Providers.from(Map<String, dynamic> map) =>
-      Providers(providers: wireList(map, 'providers').map(Provider.from).toList(), readable: map['readable'] == true);
+  factory Providers.from(contract.ProvidersAnswer said) =>
+      Providers(providers: said.providers.map(Provider.from).toList(), readable: said.readable);
 }

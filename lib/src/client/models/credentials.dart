@@ -1,3 +1,8 @@
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
+import 'package:porelo_contracts_daemon/gate.dart' as gate show AdapterService;
+import 'package:porelo_contracts_daemon/projects.dart' as contract;
+import 'package:porelo_contracts_daemon/vault.dart' as contract;
+
 import 'authorizations.dart';
 import 'start.dart';
 import 'wire.dart';
@@ -37,12 +42,12 @@ class Credential {
   bool get isGranted => type == 'oauth-device' || type == 'oauth-code';
 
   /// Reads one from a reply.
-  factory Credential.from(Map<String, dynamic> map) => Credential(
-    name: wireString(map, 'name'),
-    type: wireString(map, 'type'),
-    characters: wireInt(map, 'characters'),
-    settings: wireStringMap(map, 'settings'),
-    grant: Authorization.of(map['grant']),
+  factory Credential.from(contract.Credential said) => Credential(
+    name: said.name,
+    type: said.type,
+    characters: said.characters,
+    settings: said.settings,
+    grant: readOrNull(said.grant, Authorization.from),
   );
 }
 
@@ -61,11 +66,8 @@ class ImportableCredential {
   const ImportableCredential({required this.agent, required this.provider, required this.kind});
 
   /// Reads one from a reply.
-  factory ImportableCredential.from(Map<String, dynamic> map) => ImportableCredential(
-    agent: wireString(map, 'agent'),
-    provider: wireString(map, 'provider'),
-    kind: wireString(map, 'kind'),
-  );
+  factory ImportableCredential.from(contract.ImportableCredential said) =>
+      ImportableCredential(agent: said.agent, provider: said.provider, kind: said.kind);
 }
 
 /// A host's one-use key to seal a credential to, held for a few minutes.
@@ -86,11 +88,8 @@ class CredentialReceiver {
   bool get isReady => outcome == 'READY';
 
   /// Reads one from a reply.
-  factory CredentialReceiver.from(Map<String, dynamic> map) => CredentialReceiver(
-    outcome: wireString(map, 'outcome'),
-    key: wireString(map, 'key'),
-    until: wireString(map, 'until'),
-  );
+  factory CredentialReceiver.from(contract.CredentialReceiverAnswer said) =>
+      CredentialReceiver(outcome: said.outcome, key: said.key, until: said.until);
 }
 
 /// One credential sealed here to a host's key.
@@ -124,12 +123,12 @@ class SealedCredential {
   bool get isSealed => outcome == 'SEALED';
 
   /// Reads one from a reply.
-  factory SealedCredential.from(Map<String, dynamic> map) => SealedCredential(
-    outcome: wireString(map, 'outcome'),
-    sealed: wireString(map, 'sealed'),
-    name: wireString(map, 'name'),
-    kind: wireString(map, 'kind'),
-    detail: wireString(map, 'detail'),
+  factory SealedCredential.from(contract.SealCredentialAnswer said) => SealedCredential(
+    outcome: said.outcome,
+    sealed: said.sealed,
+    name: said.name,
+    kind: said.kind,
+    detail: said.detail,
   );
 
   // Never the ciphertext, wherever this ends up printed.
@@ -149,8 +148,8 @@ class ReceivedCredential {
   const ReceivedCredential({required this.outcome, required this.detail});
 
   /// Reads one from a reply.
-  factory ReceivedCredential.from(Map<String, dynamic> map) =>
-      ReceivedCredential(outcome: wireString(map, 'outcome'), detail: wireString(map, 'detail'));
+  factory ReceivedCredential.from(contract.ReceiveCredentialAnswer said) =>
+      ReceivedCredential(outcome: said.outcome, detail: said.detail);
 }
 
 /// What importing an agent's own credential did.
@@ -186,13 +185,13 @@ class Imported {
   });
 
   /// Reads one from a reply.
-  factory Imported.from(Map<String, dynamic> map) => Imported(
-    outcome: wireString(map, 'outcome'),
-    name: wireString(map, 'name'),
-    type: wireString(map, 'type'),
-    length: wireInt(map, 'length'),
-    source: wireString(map, 'source'),
-    detail: wireString(map, 'detail'),
+  factory Imported.from(contract.ImportCredentialAnswer said) => Imported(
+    outcome: said.outcome,
+    name: said.name,
+    type: said.type,
+    length: said.length,
+    source: said.source,
+    detail: said.detail,
   );
 
   /// Whether a credential is now in the vault.
@@ -223,18 +222,12 @@ class CredentialInstance {
   const CredentialInstance({this.adapter = '', this.address = '', this.path = ''});
 
   /// Reads one from a reply.
-  factory CredentialInstance.from(Map<String, dynamic> map) => CredentialInstance(
-    adapter: wireString(map, 'adapter'),
-    address: wireString(map, 'address'),
-    path: wireString(map, 'path'),
-  );
+  factory CredentialInstance.from(contract.CredentialInstance said) =>
+      CredentialInstance(adapter: said.adapter, address: said.address, path: said.path ?? '');
 
   /// As the wire takes it.
-  Map<String, dynamic> toWire() => <String, dynamic>{
-    'adapter': adapter,
-    'address': address,
-    if (path.isNotEmpty) 'path': path,
-  };
+  contract.CredentialInstance toWire() =>
+      contract.CredentialInstance(adapter: adapter, address: address, path: path.isEmpty ? null : path);
 
   /// The address with its path, for a person.
   String get where => path.isEmpty ? address : '$address$path';
@@ -262,11 +255,11 @@ class CredentialException {
   const CredentialException({required this.service, this.functions = const <String>[]});
 
   /// Reads one from a reply.
-  factory CredentialException.from(Map<String, dynamic> map) =>
-      CredentialException(service: wireString(map, 'service'), functions: wireStrings(map, 'functions'));
+  factory CredentialException.from(contract.CredentialException said) =>
+      CredentialException(service: said.service, functions: said.functions);
 
   /// As the wire takes it.
-  Map<String, dynamic> toWire() => <String, dynamic>{'service': service, 'functions': functions};
+  contract.CredentialException toWire() => contract.CredentialException(service: service, functions: functions);
 
   /// For a person: `review: comment, open`.
   String get words => functions.isEmpty ? service : '$service: ${functions.join(', ')}';
@@ -288,11 +281,12 @@ class CredentialHolder {
   static const CredentialHolder person = CredentialHolder(kind: 'PERSON');
 
   /// Reads one from a reply.
-  factory CredentialHolder.from(Map<String, dynamic> map) =>
-      CredentialHolder(kind: wireString(map, 'kind'), identity: wireString(map, 'identity'));
+  factory CredentialHolder.from(contract.CredentialHolder said) =>
+      CredentialHolder(kind: said.kind, identity: said.identity ?? '');
 
   /// As the wire takes it.
-  Map<String, dynamic> toWire() => <String, dynamic>{'kind': kind, if (identity.isNotEmpty) 'identity': identity};
+  contract.CredentialHolder toWire() =>
+      contract.CredentialHolder(kind: kind, identity: identity.isEmpty ? null : identity);
 
   /// For a person.
   String get words {
@@ -320,8 +314,8 @@ class CredentialAccount {
   const CredentialAccount({this.id = '', required this.login});
 
   /// Reads one from a reply.
-  factory CredentialAccount.from(Map<String, dynamic> map) =>
-      CredentialAccount(id: wireString(map, 'id'), login: wireString(map, 'login'));
+  factory CredentialAccount.from(contract.CredentialAccount said) =>
+      CredentialAccount(id: said.id ?? '', login: said.login);
 }
 
 /// One credential a machine may use, described without its secret: its instance, the services it serves, whose it
@@ -391,21 +385,21 @@ class CredentialRecord {
   });
 
   /// Reads one from a reply.
-  factory CredentialRecord.from(Map<String, dynamic> map) => CredentialRecord(
-    id: wireString(map, 'id'),
-    instance: CredentialInstance.from(wireObject(map, 'instance')),
-    exception: map['exception'] is Map ? CredentialException.from(wireObject(map, 'exception')) : null,
-    holder: CredentialHolder.from(wireObject(map, 'holder')),
-    account: map['account'] is Map ? CredentialAccount.from(wireObject(map, 'account')) : null,
-    kind: wireString(map, 'kind'),
-    parameters: wireStringMap(map, 'parameters'),
-    carried: wireStrings(map, 'carried'),
-    source: wireString(map, 'source'),
-    location: wireString(map, 'location'),
-    protected: map['protected'] == true,
-    present: map['present'] == true,
-    expires: wireString(map, 'expires'),
-    confirmed: map['confirmed'] == true,
+  factory CredentialRecord.from(contract.CredentialRecord said) => CredentialRecord(
+    id: said.id,
+    instance: CredentialInstance.from(said.instance),
+    exception: readOrNull(said.exception, CredentialException.from),
+    holder: CredentialHolder.from(said.holder),
+    account: readOrNull(said.account, CredentialAccount.from),
+    kind: said.kind,
+    parameters: said.parameters,
+    carried: said.carried,
+    source: said.source,
+    location: said.location ?? '',
+    protected: said.protected,
+    present: said.present,
+    expires: said.expires ?? '',
+    confirmed: said.confirmed,
   );
 
   /// Whether it serves [service], all of the instance's or as its exception.
@@ -479,57 +473,48 @@ class CredentialNeed {
 
   /// One from a reply, or null where it is no map, names no service, names neither an instance nor an address, or
   /// holds a word that is no plain text: a need is shown in words, and such a word is never shown.
-  static CredentialNeed? fromWire(Object? wire) {
-    if (wire is! Map<String, dynamic>) return null;
-    String? plain(Object? word) => switch (word) {
-      null => '',
-      final String text when text == MissingCredential.plainWord(text) => text,
-      _ => null,
-    };
-    final instance = wire['instance'];
-    final holder = wire['holder'];
-    final words = <String?>[
-      plain(wire['address']),
-      plain(wire['service']),
-      plain(wire['function']),
-      plain(wire['account']),
-      plain(wire['kind']),
-      if (instance is Map<String, dynamic>) ...[
-        plain(instance['adapter']),
-        plain(instance['address']),
-        plain(instance['path']),
-      ],
-      if (holder is Map<String, dynamic>) ...[plain(holder['kind']), plain(holder['identity'])],
+  static CredentialNeed? from(contract.Need said) {
+    final contract.Need(:instance, :holder) = said;
+    final words = [
+      said.address,
+      said.service,
+      said.function,
+      said.account,
+      said.kind,
+      instance?.adapter,
+      instance?.address,
+      instance?.path,
+      holder.kind,
+      holder.identity,
     ];
-    if (words.contains(null)) return null;
-    final at = instance is Map<String, dynamic> ? CredentialInstance.from(instance) : const CredentialInstance();
-    final address = words[0]!;
-    final service = words[1]!;
+    if (words.nonNulls.any((word) => word != MissingCredential.plainWord(word))) return null;
+    final at = instance == null ? const CredentialInstance() : CredentialInstance.from(instance);
+    final address = said.address ?? '';
     // Exactly one of an instance, with its adapter and address both, and a repository's address; and a holder named.
     final named = at.adapter.isNotEmpty && at.address.isNotEmpty;
-    if (service.isEmpty || holder is! Map<String, dynamic> || wireString(holder, 'kind').isEmpty) return null;
+    if (said.service.isEmpty || holder.kind.isEmpty) return null;
     if (named == address.isNotEmpty || (!named && at != const CredentialInstance())) return null;
     return CredentialNeed(
       instance: at,
       address: address,
-      service: service,
-      function: words[2]!,
+      service: said.service,
+      function: said.function ?? '',
       holder: CredentialHolder.from(holder),
-      account: words[3]!,
-      kind: words[4]!,
+      account: said.account ?? '',
+      kind: said.kind ?? '',
     );
   }
 
   /// As the wire takes it.
-  Map<String, dynamic> toWire() => <String, dynamic>{
-    if (!instance.isEmpty) 'instance': instance.toWire(),
-    if (address.isNotEmpty) 'address': address,
-    'service': service,
-    if (function.isNotEmpty) 'function': function,
-    'holder': holder.toWire(),
-    if (account.isNotEmpty) 'account': account,
-    if (kind.isNotEmpty) 'kind': kind,
-  };
+  contract.Need toWire() => contract.Need(
+    instance: instance.isEmpty ? null : instance.toWire(),
+    address: address.isEmpty ? null : address,
+    service: service,
+    function: function.isEmpty ? null : function,
+    holder: holder.toWire(),
+    account: account.isEmpty ? null : account,
+    kind: kind.isEmpty ? null : kind,
+  );
 }
 
 /// One service an adapter offers, as its describe names it.
@@ -559,12 +544,12 @@ class AdapterService {
   });
 
   /// Reads one from a reply.
-  factory AdapterService.from(Map<String, dynamic> map) => AdapterService(
-    name: wireString(map, 'name'),
-    contract: wireString(map, 'contract'),
-    version: wireInt(map, 'version'),
-    functions: wireStrings(map, 'functions'),
-    credentialKinds: wireStrings(map, 'credentialKinds'),
+  factory AdapterService.from(gate.AdapterService said) => AdapterService(
+    name: said.name,
+    contract: said.contract,
+    version: said.version,
+    functions: said.functions,
+    credentialKinds: said.credentialKinds,
   );
 }
 
@@ -597,12 +582,12 @@ class AdapterInstance {
   });
 
   /// Reads one from a reply.
-  factory AdapterInstance.from(Map<String, dynamic> map) => AdapterInstance(
-    service: wireString(map, 'service'),
-    address: wireString(map, 'address'),
-    projects: wireStrings(map, 'projects'),
-    signIn: wireString(map, 'signIn'),
-    comments: wireString(map, 'comments'),
+  factory AdapterInstance.from(contract.AdapterInstance said) => AdapterInstance(
+    service: said.service,
+    address: said.address,
+    projects: said.projects,
+    signIn: said.signIn ?? '',
+    comments: said.comments ?? '',
   );
 }
 
@@ -637,18 +622,14 @@ class AdapterInfo {
   });
 
   /// Reads one from a reply.
-  factory AdapterInfo.from(Map<String, dynamic> map) => AdapterInfo(
-    adapter: wireString(map, 'adapter'),
-    builtIn: map['builtIn'] == true,
-    services: wireList(map, 'services').map(AdapterService.from).toList(),
-    gitAddresses: wireStrings(map, 'gitAddresses'),
-    instances: wireList(map, 'instances').map(AdapterInstance.from).toList(),
-    refused: wireString(map, 'refused'),
+  factory AdapterInfo.from(contract.AdapterInfo said) => AdapterInfo(
+    adapter: said.adapter,
+    builtIn: said.builtIn,
+    services: said.services.map(AdapterService.from).toList(),
+    gitAddresses: said.gitAddresses,
+    instances: said.instances.map(AdapterInstance.from).toList(),
+    refused: said.refused ?? '',
   );
-
-  /// Every adapter an `Adapters` reply lists.
-  static List<AdapterInfo> allIn(Map<String, dynamic> reply) =>
-      wireList(reply, 'adapters').map(AdapterInfo.from).toList();
 
   /// The service of that name, or null.
   AdapterService? service(String name) => services.where((each) => each.name == name).firstOrNull;
@@ -708,16 +689,16 @@ class CredentialDeclared {
   bool get canBeAdded => outcome == 'READY' || (outcome == 'MISSING_VALUE' && storeCommand.isNotEmpty);
 
   /// Reads one from a reply.
-  factory CredentialDeclared.from(Map<String, dynamic> map) => CredentialDeclared(
-    record: CredentialRecord.from(wireObject(map, 'record')),
-    storeCommand: wireStrings(map, 'storeCommand'),
-    storeStdin: wireString(map, 'storeStdin'),
-    replaced: map['replaced'] == true,
-    recorded: map['recorded'] == true,
-    outcome: wireString(map, 'outcome'),
-    collidesWith: wireString(map, 'collidesWith'),
-    identity: wireString(map, 'identity'),
-    detail: wireString(map, 'detail'),
+  factory CredentialDeclared.from(contract.CredentialDeclareAnswer said) => CredentialDeclared(
+    record: CredentialRecord.from(said.record),
+    storeCommand: said.storeCommand,
+    storeStdin: said.storeStdin,
+    replaced: said.replaced,
+    recorded: said.recorded,
+    outcome: said.outcome,
+    collidesWith: said.collidesWith ?? '',
+    identity: said.identity,
+    detail: said.detail,
   );
 }
 
@@ -733,8 +714,8 @@ class CredentialForgotten {
   const CredentialForgotten({required this.forgotten, this.leftBehind = ''});
 
   /// Reads one from a reply.
-  factory CredentialForgotten.from(Map<String, dynamic> map) =>
-      CredentialForgotten(forgotten: map['forgotten'] == true, leftBehind: wireString(map, 'leftBehind'));
+  factory CredentialForgotten.from(contract.CredentialForgetAnswer said) =>
+      CredentialForgotten(forgotten: said.forgotten, leftBehind: said.leftBehind);
 }
 
 /// One key a host offers: what a person compares with what they were told, out of band.
@@ -749,8 +730,7 @@ class HostKey {
   const HostKey({this.type = '', this.fingerprint = ''});
 
   /// Reads one from a reply.
-  factory HostKey.from(Map<String, dynamic> map) =>
-      HostKey(type: wireString(map, 'type'), fingerprint: wireString(map, 'fingerprint'));
+  factory HostKey.from(contract.HostKey said) => HostKey(type: said.type, fingerprint: said.fingerprint);
 }
 
 /// What trusting a host key did: recorded only if the host still offered the key a person confirmed.
@@ -771,12 +751,8 @@ class HostKeyTrusted {
   const HostKeyTrusted({this.recorded = false, this.type = '', this.fingerprint = '', this.detail = ''});
 
   /// Reads one from a reply.
-  factory HostKeyTrusted.from(Map<String, dynamic> map) => HostKeyTrusted(
-    recorded: map['recorded'] == true,
-    type: wireString(map, 'type'),
-    fingerprint: wireString(map, 'fingerprint'),
-    detail: wireString(map, 'detail'),
-  );
+  factory HostKeyTrusted.from(contract.TrustHostKeyAnswer said) =>
+      HostKeyTrusted(recorded: said.recorded, type: said.type, fingerprint: said.fingerprint, detail: said.detail);
 }
 
 /// An ssh key the machine's account already has, described without its value.
@@ -830,17 +806,17 @@ class SshKey {
   });
 
   /// Reads one from a reply.
-  factory SshKey.from(Map<String, dynamic> map) => SshKey(
-    path: wireString(map, 'path'),
-    type: wireString(map, 'type'),
-    fingerprint: wireString(map, 'fingerprint'),
-    comment: wireString(map, 'comment'),
-    encrypted: map['encrypted'] == true,
-    privateHalf: map['privateHalf'] == true,
-    usable: map['usable'] == true,
-    found: wireString(map, 'found'),
-    obstacle: wireString(map, 'obstacle'),
-    publicKey: wireString(map, 'publicKey'),
+  factory SshKey.from(contract.SshKey said) => SshKey(
+    path: said.path,
+    type: said.type,
+    fingerprint: said.fingerprint,
+    comment: said.comment,
+    encrypted: said.encrypted,
+    privateHalf: said.privateHalf,
+    usable: said.usable,
+    found: said.found,
+    obstacle: said.obstacle,
+    publicKey: said.publicKey ?? '',
   );
 
   /// Whether the account's ssh-agent holds it, so it is named by its fingerprint rather than a path.
@@ -888,14 +864,14 @@ class CredentialChecked {
   });
 
   /// Reads one from a reply.
-  factory CredentialChecked.from(Map<String, dynamic> map) => CredentialChecked(
-    outcome: wireString(map, 'outcome'),
-    record: map['record'] is Map ? CredentialRecord.from(wireObject(map, 'record')) : null,
-    instance: map['instance'] is Map ? CredentialInstance.from(wireObject(map, 'instance')) : null,
-    collidesWith: wireStrings(map, 'collidesWith'),
-    storeCommand: wireStrings(map, 'storeCommand'),
-    storeStdin: wireString(map, 'storeStdin'),
-    detail: wireString(map, 'detail'),
+  factory CredentialChecked.from(contract.CredentialCheckAnswer said) => CredentialChecked(
+    outcome: said.outcome,
+    record: readOrNull(said.record, CredentialRecord.from),
+    instance: readOrNull(said.instance, CredentialInstance.from),
+    collidesWith: said.collidesWith,
+    storeCommand: said.storeCommand,
+    storeStdin: said.storeStdin,
+    detail: said.detail,
   );
 
   /// Whether nothing stands in the way — including a local path, which needs nothing.

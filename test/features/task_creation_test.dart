@@ -961,13 +961,6 @@ void main() {
       await iDoNotGiveItTheEntry(tester, 'a-provider');
       await startingIsOffered(tester);
     });
-    testWidgets('''a machine that does not say what a project names says it is not said''', (tester) async {
-      await bddSetUp(tester);
-      await iStartWorkInThisProject(tester);
-      await iLookForACredentialToAdd(tester);
-      await itSays(tester, 'this machine does not say what that is');
-      await itDoesNotSay(tester, 'Its project gives it no credential of its own.');
-    });
     testWidgets('''an entry nobody has granted is granted from the start, and starting is asked about again''', (
       tester,
     ) async {

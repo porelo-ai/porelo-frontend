@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 
+import '../../support/said.dart';
 import '../support/world.dart';
 
 /// Usage: the agent {'an-agent'} signs in by the flow {'loopback'}
@@ -24,7 +26,7 @@ Future<void> theAgentSignsInByTheFlow(WidgetTester tester, String name, String f
               loginCommand: agent.loginCommand,
               loginDocumentation: agent.loginDocumentation,
               // Read the way the machine's reply is, so the scenario sees what the interface decodes.
-              loginFlow: Agent.from(<String, dynamic>{'loginFlow': flow}).loginFlow,
+              loginFlow: Agent.from(said(contract.Agent.fromJson, <String, dynamic>{'loginFlow': flow})).loginFlow,
             ),
   ];
 }

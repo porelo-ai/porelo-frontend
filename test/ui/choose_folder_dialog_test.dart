@@ -97,7 +97,7 @@ void main() {
   testWidgets('a machine that does not answer is said by its name, holds the button and is asked again', (
     tester,
   ) async {
-    machine.failing['Folder'] = const VarlinkDisconnected('gone');
+    machine.failing['Folder'] = const Disconnected('gone');
     await open(tester, ofACheckout: false);
     expect(tester.widget<Text>(find.byKey(const Key('folder-problem'))).data, contains('saturn'));
     expect(find.text('No folder here.'), findsNothing);

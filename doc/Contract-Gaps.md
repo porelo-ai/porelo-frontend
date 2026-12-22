@@ -1,6 +1,6 @@
 # What the contract does not yet cover
 
-What the interface needs that `org.fuin.porelo.Tasks1` has no method or field for yet. Once nothing is left, the page
+What the interface needs that the daemon's contracts have no call or field for yet. Once nothing is left, the page
 goes.
 
 A convincing screen with no method behind it is the most expensive kind of wasted work, because it looks finished.
@@ -24,8 +24,7 @@ to be added, not a workaround waiting to be found.
 
 `Projects` names no `services` yet: they come with the porelo change after its current line, in the form agreed for
 it (`services: []ProjectService`, each a `service` and its `instance`). Until then the project's page says the machine
-names no git, review or build service, and until the daemon sends a missing credential's `need`, the window names
-what is missing by no name.
+names no git, review or build service.
 
 ### Where a host's forge keeps a repository
 
@@ -43,30 +42,26 @@ from `List` by the container, and refuses to answer a start whose container the 
 
 No field on `PendingPush` or `ReviewFile` yet. A push waiting at the gate is decided better when its page shows how
 far its source is trusted (`E0`, `E1`, `I1`, `A`), its highest risk class (`C0`-`C3`) and each file's class; the daemon
-derives neither yet, so the review keeps git's diff and the machine's rank of each file. The window already reads
-`PendingPush.sourceLevel` and `riskClass` as optional, and the trial container's dialog shows each absent or unknown
-word as `unknown`, under its warning, since what is not said is never taken as trusted or harmless.
-
-The window reads `PendingPush.sourceLevel: ?string` (`E0`, `E1`, `I1`, `A` or `unknown`) and `PendingPush.riskClass:
-?string` (`C0`-`C3`) already, the names to come in `35-gate.varlink`. Until the daemon sends them, every push shows
-both as `unknown`, which warns as `E0`, `C2` and `C3` do: a level not named is never read as a trusted one.
+derives neither yet, so the review keeps git's diff and the machine's rank of each file. The names to come in the
+`Gate` contract are `PendingPush.sourceLevel` (`E0`, `E1`, `I1`, `A` or `unknown`) and `PendingPush.riskClass`
+(`C0`-`C3`), both optional texts. Until they are there every push shows both as `unknown`, which warns as `E0`, `C2` and
+`C3` do: a level not named is never read as a trusted or harmless one.
 
 ### A waiting review's age and file count on its task's row
 
 No field yet. *Needs you* would say how long a review has waited and how many files it holds. `Task.waiting` says only
 whether work is at the gate; `PendingPush` has the wait and `Review` the ranked files, but a pending push names a task
-and several containers over time share its ref, so the two cannot be joined, and an empty ranked list may be an older
-daemon's.
+and several containers over time share its ref, so the two cannot be joined.
 
 ### A pushed commit's whole message
 
-A `message` on `PendingPush` and `ReviewCommit`, agreed for `Tasks1`, not served yet. The window reads it already:
-until it is served the trailer check cannot be made, since a `Co-Authored-By` outside git's trailer block is in no
-trailer line; the review shows no message body.
+Every `ReviewCommit` carries its `message`, and `PendingPush` may; `HostPullRequest` has no field for it. Where it is
+absent or empty the trailer check cannot be made, since a `Co-Authored-By` outside git's trailer block is in no trailer
+line.
 
 ### A task's names and model, and the model a start runs on per provider
 
-Built in `Tasks1`, not served by a released Porelo yet.
+Built, not served by a released Porelo yet.
 
 `Task` gains these fields:
 
@@ -80,15 +75,14 @@ Built in `Tasks1`, not served by a released Porelo yet.
 | `display` | What a client shows: named, else short, else the container name |
 
 - `ProviderModels(project, repository?)` answers `ProviderModel(provider, model, label, from)` per provider.
-- The interface reads them already: absent, a task's model and names read as not reported (never as the agent's own
-  default), its name is shown as before, and the start form fills no model and says the machine takes the provider's
-  default.
+- The interface reads them already, and every task carries them. Where a machine does not serve `ProviderModels`, the
+  start form fills no model and the machine takes the provider's default.
 - Absent `model` on `Start` means the provider's default, so a task that ran its agent's own default (`""`) cannot be
   recreated on that same own default while its provider has one: the wire has no way to ask for it.
 
 ### An agent's sign-in as the machine's own login
 
-Built in `Tasks1`, not served by a released Porelo yet.
+Built, not served by a released Porelo yet.
 
 - `AgentSignIns()` answers `AgentSignIn(agent, state, running?)` for every installed agent, state `SIGNED_IN`,
   `NOT_SIGNED_IN`, `VAULT_LOCKED` or `CANNOT_SAY`.
@@ -107,8 +101,8 @@ Built in Porelo, not served yet.
 - `Repository` gains `carriedHere`, `tasks`, `running`, `ahead` with `aheadMeasured`, and `central` with `centralWhy`.
 - The interface reads them already: a project's page opened from a machine says each repository's carry, central state
   and work from them, for a person who is no Machine Admin too; a repository not carried is not offered a start.
-- Until served, those rows say what they said before, the carry and central state from the host's `org status` where a
-  Machine Admin reads it.
+- `tasks` and `running` come with every repository. Where the carry or the central state is absent, those rows say it
+  from the host's `org status` where a Machine Admin reads it.
 - Giving a machine back still asks the host's `org status` alone.
 
 ### Where a forwarded gate commit is retained
@@ -123,8 +117,9 @@ confirmed branch and cannot name that ref. For a task on several repositories ea
 Decided in Porelo, being built. `CanStart` answers `SETTINGS_NOT_ALLOWED` with `settingsToAllow` and `settingsHash`,
 or `SETTINGS_UNSIGNED` with `file` and `commit`; `AllowSettings(repository, hash)` answers `ALLOWED` or `CHANGED`;
 `FirstStart` names the file it writes in `fileName`. A repository added by its address has no first start: `FirstStart`
-reads a checkout here. The interface reads them already, and against a machine without them starts as before;
-`ImageSettings` and `Egress` list what a repository removed in `removed` (`key`, `by`), read already too.
+reads a checkout here. The interface reads them already, and against a machine without `FirstStart` starts with
+Porelo's own settings; `ImageSettings` and `Egress` list what a repository removed in `removed` (`key`, `by`), read
+already too.
 
 ### Whether an agent is waiting on a person for its own question
 

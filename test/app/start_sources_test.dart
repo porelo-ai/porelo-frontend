@@ -63,9 +63,7 @@ void main() {
   test('a page that fails keeps the rows, says how many there are, and is read again', () async {
     forges.rows = 2;
     await sources.reached.read();
-    forges.failing['ForgeRepositoriesPage'] = const VarlinkException('org.fuin.porelo.Tasks1.Failed', {
-      'message': 'no answer',
-    });
+    forges.failing['ForgeRepositoriesPage'] = const DaemonRefusal('Failed', {'message': 'no answer'});
     await sources.reached.readOn();
     expect(shown(), ['me/api', 'me/web']);
     expect(sources.reached.problem, contains('no answer'));
@@ -104,7 +102,7 @@ void main() {
   for (final (what, error, says) in const [
     (
       'a file address',
-      VarlinkException('org.fuin.porelo.Tasks1.UpstreamUnreadable', {
+      DaemonRefusal('UpstreamUnreadable', {
         'cause': 'UNREADABLE',
         'detail': 'the project gives this repository no https or ssh address its branches can be read from',
         'fix': '',
@@ -113,16 +111,12 @@ void main() {
     ),
     (
       'an https address whose forge does not answer',
-      VarlinkException('org.fuin.porelo.Tasks1.UpstreamUnreadable', {
-        'cause': 'UNREACHABLE',
-        'detail': 'asked forge.example.org',
-        'fix': '',
-      }),
+      DaemonRefusal('UpstreamUnreadable', {'cause': 'UNREACHABLE', 'detail': 'asked forge.example.org', 'fix': ''}),
       'Nothing answered from the repository’s server within ten seconds. asked forge.example.org',
     ),
     (
       'a host never met',
-      VarlinkException('org.fuin.porelo.Tasks1.UnknownHostKey', {
+      DaemonRefusal('UnknownHostKey', {
         'host': 'forge.example.org',
         'hostKeys': <Object?>[],
         'detail': 'this machine has never met forge.example.org',
@@ -131,7 +125,7 @@ void main() {
     ),
     (
       'a refusal that gives no words',
-      VarlinkException('org.varlink.service.InvalidParameter', {'parameter': 'address'}),
+      DaemonRefusal('InvalidParameter', {'parameter': 'address'}),
       'the machine did not say why',
     ),
   ]) {

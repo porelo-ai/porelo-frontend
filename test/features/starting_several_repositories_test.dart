@@ -35,7 +35,6 @@ import './step/the_machine_finds_the_repository_as.dart';
 import './step/i_cannot_go_on.dart';
 import './step/nobody_can_check_the_push_to_the_repository.dart';
 import './step/i_call_the_new_checkout.dart';
-import './step/the_machine_cannot_start_several_repositories.dart';
 import './step/the_start_is_refused_as_the_repository_holds_a_submodule.dart';
 import './step/i_leave_without_starting.dart';
 
@@ -144,14 +143,6 @@ void main() {
       await iPutIntoTheNewCheckout(tester, 'fuinorg/utils4j');
       await iCallTheNewCheckout(tester, 'My Checkout');
       await itSays(tester, 'holds only lowercase letters, digits');
-      await iCannotGoOn(tester);
-    });
-    testWidgets('''a machine that cannot start several repositories says so and is asked for none''', (tester) async {
-      await bddSetUp(tester);
-      await theMachineCannotStartSeveralRepositories(tester);
-      await iStartWorkInThisProject(tester);
-      await iLetTheRepositoriesComeFrom(tester, 'From my forges');
-      await itSays(tester, 'This machine needs a newer Porelo.');
       await iCannotGoOn(tester);
     });
     testWidgets(

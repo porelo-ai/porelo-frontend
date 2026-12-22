@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/vault.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/attention.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart' show KeepsHostIdentities;
@@ -9,12 +10,15 @@ import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/ui/attention_view.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
-final _identity = HostIdentity.read(<String, dynamic>{
-  'host': 'orchard',
-  'ssh_host_keys': <Object>[],
-  'repositories': <Object>[],
-});
+final _identity = HostIdentity.from(
+  said(contract.HostIdentity.fromJson, <String, dynamic>{
+    'host': 'orchard',
+    'ssh_host_keys': <Object>[],
+    'repositories': <Object>[],
+  }),
+);
 
 /// This computer's vault: it keeps what it is handed, or answers [failure].
 class _Vault implements KeepsHostIdentities {

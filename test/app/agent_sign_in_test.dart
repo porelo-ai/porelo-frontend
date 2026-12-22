@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/agent_sign_in.dart';
 import 'package:porelo_frontend/src/app/start_agents.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 /// A machine older than `CanStart` and older than sign-ins of its own.
 class _Older extends FakeBackend {
@@ -29,7 +31,7 @@ class _Unreadable extends FakeBackend {
   _Unreadable() : super(const <Task>[]);
 
   @override
-  Future<AgentsOnTheMachine> agentsOn() async => throw const VarlinkDisconnected('gone');
+  Future<AgentsOnTheMachine> agentsOn() async => throw const Disconnected('gone');
 }
 
 const _credentialMissing = Readiness(
@@ -43,16 +45,18 @@ const _credentialMissing = Readiness(
 );
 
 /// `checkout`, whose `payments-api` the machine says it does not carry, and whose `ledger` it does.
-Project _withOneNotCarried() => Project.from(const <String, dynamic>{
-  'name': 'checkout',
-  'securityClass': 'guarded',
-  'file': '/srv/checkout/project.yml',
-  'repositories': <Map<String, dynamic>>[
-    <String, dynamic>{'name': 'checkout', 'own': true},
-    <String, dynamic>{'name': 'payments-api', 'agent': 'an-agent', 'carriedHere': false},
-    <String, dynamic>{'name': 'ledger', 'agent': 'other-agent', 'carriedHere': true},
-  ],
-});
+Project _withOneNotCarried() => Project.from(
+  said(contract.Project.fromJson, const <String, dynamic>{
+    'name': 'checkout',
+    'securityClass': 'guarded',
+    'file': '/srv/checkout/project.yml',
+    'repositories': <Map<String, dynamic>>[
+      <String, dynamic>{'name': 'checkout', 'own': true},
+      <String, dynamic>{'name': 'payments-api', 'agent': 'an-agent', 'carriedHere': false},
+      <String, dynamic>{'name': 'ledger', 'agent': 'other-agent', 'carriedHere': true},
+    ],
+  }),
+);
 
 /// A machine whose sign-in start, once held, answers when the test says.
 FakeBackend _holdingTheStart() => FakeBackend(const <Task>[])
@@ -309,16 +313,18 @@ void main() {
     });
 
     test('leaves nothing to start at one click where it is the only one naming an agent', () {
-      final project = Project.from(const <String, dynamic>{
-        'name': 'checkout',
-        'securityClass': 'guarded',
-        'file': '/srv/checkout/project.yml',
-        'repositories': <Map<String, dynamic>>[
-          <String, dynamic>{'name': 'checkout', 'own': true},
-          <String, dynamic>{'name': 'payments-api', 'agent': 'an-agent', 'carriedHere': false},
-          <String, dynamic>{'name': 'ledger', 'agent': '', 'carriedHere': true},
-        ],
-      });
+      final project = Project.from(
+        said(contract.Project.fromJson, const <String, dynamic>{
+          'name': 'checkout',
+          'securityClass': 'guarded',
+          'file': '/srv/checkout/project.yml',
+          'repositories': <Map<String, dynamic>>[
+            <String, dynamic>{'name': 'checkout', 'own': true},
+            <String, dynamic>{'name': 'payments-api', 'agent': 'an-agent', 'carriedHere': false},
+            <String, dynamic>{'name': 'ledger', 'agent': '', 'carriedHere': true},
+          ],
+        }),
+      );
 
       expect(StartAgents.whyNot(project), isNotNull);
     });

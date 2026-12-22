@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
+import 'lost_contact.dart';
 
 /// Cutting every form of access at once, for the moment somebody knows something is wrong and
 /// does not yet know what.
@@ -163,14 +164,14 @@ class EmergencyStop extends ChangeNotifier {
     var lacks = false;
     try {
       await ask();
-    } on VarlinkException catch (refusal) {
-      failed = 'Refused: ${refusal.simpleName}.';
-    } on VarlinkDisconnected catch (ex) {
+    } on DaemonRefusal catch (refusal) {
+      failed = 'Refused: ${refusal.name}.';
+    } on Disconnected catch (ex) {
       failed = preview
-          ? 'Lost contact with the machine: ${ex.message}. Nothing was asked to stop.'
+          ? '${lostContact(ex)}. Nothing was asked to stop.'
           // The machine writes its hold before it stops anything, so a stop cut off may have held and stopped some.
-          : 'Lost contact with the machine: ${ex.message}. It is not known what was stopped or whether work that '
-                "starts by itself is held back; the machine's page says once it answers again.";
+          : '${lostContact(ex)}. It is not known what was stopped or whether work that '
+                "starts by itself is held back; the machine's page says${ex is UnreadableAnswer ? '' : ' once it answers again'}.";
     } on FeatureNotSupported catch (ex) {
       // A backend older than `Panic`. Saying so beats a button that quietly does nothing at the
       // one moment somebody needs it to do everything.

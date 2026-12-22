@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/central_release.dart';
 import 'package:porelo_frontend/src/app/commands.dart';
 import 'package:porelo_frontend/src/app/fleet_model.dart';
 import 'package:porelo_frontend/src/ui/machine_tree.dart';
 import 'package:porelo_frontend/src/ui/tokens.dart';
+
+import '../support/said.dart';
 
 /// Each repository's state against central, as the machine says it, by the row's name.
 const _states = <String, CentralStanding>{
@@ -27,13 +30,15 @@ Future<void> _show(WidgetTester tester, {required Command bring, Size size = con
         body: SingleChildScrollView(
           child: ProjectHeader(
             project: ProjectOnScreen(
-              project: Project.from(<String, dynamic>{
-                'name': 'checkout',
-                'carried': true,
-                'repositories': <Map<String, dynamic>>[
-                  for (final name in _states.keys) <String, dynamic>{'name': name, 'own': false, 'carriedHere': true},
-                ],
-              }),
+              project: Project.from(
+                said(contract.Project.fromJson, <String, dynamic>{
+                  'name': 'checkout',
+                  'carried': true,
+                  'repositories': <Map<String, dynamic>>[
+                    for (final name in _states.keys) <String, dynamic>{'name': name, 'own': false, 'carriedHere': true},
+                  ],
+                }),
+              ),
               tasks: const <Task>[],
             ),
             muted: false,

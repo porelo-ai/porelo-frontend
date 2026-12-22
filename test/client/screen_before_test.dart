@@ -33,14 +33,14 @@ void main() {
     daemon.method('ScreenBefore', (parameters) {
       asked?.add(parameters);
       if (parameters['of'] is! String) {
-        throw const MockRefusal('org.fuin.porelo.Tasks1.InvalidParameter', {'parameter': 'of'});
+        throw const MockRefusal('InvalidParameter', {'parameter': 'of'});
       }
-      if (parameters['of'] != recording.of) throw const MockRefusal('org.fuin.porelo.Tasks1.NoSuchLog');
+      if (parameters['of'] != recording.of) throw const MockRefusal('NoSuchLog');
       try {
         final page = recording.before(parameters['before'] as int, parameters['lines'] as int);
         return <String, dynamic>{'lines': page.lines, 'offset': page.offset, 'atStart': page.atStart};
       } on BadPosition {
-        throw MockRefusal('org.fuin.porelo.Tasks1.InvalidParameter', <String, dynamic>{'parameter': 'before'});
+        throw MockRefusal('InvalidParameter', <String, dynamic>{'parameter': 'before'});
       }
     });
     return recording;
@@ -79,7 +79,7 @@ void main() {
           'Screen',
           (_) => <String, dynamic>{'lines': <String>[], 'live': true, 'end': ?end, 'of': ?invalid},
         );
-        await expectLater((await connect()).screen('t', last: 5), throwsA(isA<FormatException>()));
+        await expectLater((await connect()).screen('t', last: 5), throwsA(isA<UnreadableAnswer>()));
       }
     }
   });
@@ -115,17 +115,17 @@ void main() {
     final client = await connect();
     await expectLater(
       client.screenBefore('t', of: recording.of, before: 3, lines: 10),
-      throwsA(isA<VarlinkException>().having((error) => error.simpleName, 'refusal', 'InvalidParameter')),
+      throwsA(isA<DaemonRefusal>().having((error) => error.name, 'refusal', 'InvalidParameter')),
     );
   });
 
   // Harm: a call the daemon declares and does not serve is turned into a quiet "feature missing", and shown as the start
   // of the session or as nothing said.
   test('a call answered with MethodNotImplemented is the daemon’s own refusal', () async {
-    daemon.fails('ScreenBefore', 'org.varlink.service.MethodNotImplemented');
+    daemon.fails('ScreenBefore', 'MethodNotImplemented');
     await expectLater(
       (await connect()).screenBefore('t', of: 'recording', before: 3, lines: 10),
-      throwsA(isA<VarlinkException>().having((error) => error.simpleName, 'refusal', 'MethodNotImplemented')),
+      throwsA(isA<DaemonRefusal>().having((error) => error.name, 'refusal', 'MethodNotImplemented')),
     );
   });
 
@@ -140,32 +140,29 @@ void main() {
     daemon.method('ScreenBefore', (_) => <String, dynamic>{...whole, 'offset': 7.5});
     await expectLater(
       (await connect()).screenBefore('t', of: 'recording', before: 3, lines: 10),
-      throwsA(isA<FormatException>()),
+      throwsA(isA<UnreadableAnswer>()),
       reason: 'an offset that is no whole number',
     );
     for (final missing in whole.keys) {
       daemon.method('ScreenBefore', (_) => <String, dynamic>{...whole}..remove(missing));
       await expectLater(
         (await connect()).screenBefore('t', of: 'recording', before: 3, lines: 10),
-        throwsA(isA<FormatException>()),
+        throwsA(isA<UnreadableAnswer>()),
         reason: 'a reply without $missing',
       );
     }
   });
 
-  // Harm: an end that is no whole number reads as a recording that is not kept, or hides that the terminal ended.
-  test('an end that is no whole number is kept apart from an absent one and does not hide live', () async {
+  // Harm: an end that is no whole number reads as a recording that is not kept.
+  test('an end that is no whole number is no answer, never an absent one', () async {
     daemon.method(
       'Screen',
       (_) => <String, dynamic>{'lines': <String>[], 'live': false, 'of': 'recording', 'end': 'soon'},
     );
-    final screen = await (await connect()).screen('t', last: 20);
-    expect(screen.endMalformed, isTrue);
-    expect(screen.end, isNull);
-    expect(screen.live, isFalse);
+    await expectLater((await connect()).screen('t', last: 20), throwsA(isA<UnreadableAnswer>()));
 
     daemon.method('Screen', (_) => <String, dynamic>{'lines': <String>[], 'live': true, 'of': ''});
-    expect((await (await connect()).screen('t', last: 20)).endMalformed, isFalse);
+    expect((await (await connect()).screen('t', last: 20)).end, isNull);
   });
 
   // Harm: a connection left open after each call, so a terminal scrolled for an hour holds hundreds of sockets.

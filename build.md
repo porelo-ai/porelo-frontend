@@ -43,7 +43,7 @@ To see what a running backend offers: `dart tool/contract.dart`.
 
 ## Seeing it run, with no backend at all
 
-The mock daemon is a real unix socket speaking real varlink. In two terminals:
+The mock daemon is a real unix socket serving the daemon's contracts over HTTP. In two terminals:
 
 ```bash
 dart tool/mock_daemon.dart       # leave it running
@@ -63,7 +63,7 @@ Situations no real daemon can be asked for on demand:
 | `dart tool/mock_daemon.dart holds-work` | work that refuses to be removed because it holds unpushed commits |
 | `dart tool/mock_daemon.dart nothing-knows` | work nothing can say anything about |
 | `dart tool/mock_daemon.dart newer-outcome` | an `Outcome` added after this build shipped |
-| `dart tool/mock_daemon.dart newer-interface` | a backend serving `Tasks2` beside `Tasks1` |
+| `dart tool/mock_daemon.dart newer-interface` | a backend naming a contract this build does not know beside the others |
 | `dart tool/mock_daemon.dart failing-start` | a launch that prints for a while and then fails |
 | `dart tool/mock_daemon.dart out-of-time` | an unattended run killed by its own time limit |
 | `dart tool/mock_daemon.dart no-agent` | a run asked for when nothing is installed to run it |

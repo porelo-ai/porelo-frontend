@@ -70,9 +70,8 @@ class FakeSources implements SourcesApi {
       ..sort((one, other) => one.name.toLowerCase().compareTo(other.name.toLowerCase()));
   }
 
-  VarlinkException _refusedFolder(String path, String reason) => FolderRefused(
-    VarlinkException('org.fuin.porelo.Tasks1.FolderRefused', <String, dynamic>{'path': path, 'reason': reason}),
-  );
+  DaemonRefusal _refusedFolder(String path, String reason) =>
+      FolderRefused(DaemonRefusal('FolderRefused', <String, dynamic>{'path': path, 'reason': reason}));
 
   @override
   Future<FolderListing> folder({String? path, bool hidden = false, int? from, Future<void>? left}) async {
@@ -129,7 +128,7 @@ class FakeSources implements SourcesApi {
 
   List<T> _kept<T>(String reading) =>
       _readings[reading]?.cast<T>() ??
-      (throw ForgeReadingGone(VarlinkException('org.fuin.porelo.Tasks1.ForgeReadingGone', {'reading': reading})));
+      (throw ForgeReadingGone(DaemonRefusal('ForgeReadingGone', {'reading': reading})));
 
   PageOfRows<T> _page<T>(String reading, int from) {
     final all = _kept<T>(reading);
@@ -174,8 +173,7 @@ class FakeSources implements SourcesApi {
   Future<SubtreeListing> subtrees(CheckoutAt at) async {
     final key = _checkout(at);
     await _answering('Subtrees', key);
-    return checkouts[key] ??
-        (throw VarlinkException('org.fuin.porelo.Tasks1.NoSuchCheckout', <String, dynamic>{'checkout': key}));
+    return checkouts[key] ?? (throw DaemonRefusal('NoSuchCheckout', <String, dynamic>{'checkout': key}));
   }
 
   SubtreeListing _held(String checkout) =>

@@ -7,7 +7,7 @@ import '../support/world.dart';
 Future<void> theBuildOfIsUnknownBecause(WidgetTester tester, String commit, String detail) async {
   World.backend.followBuilds(
     'porelo-checkout-shell',
-    builds: <Build>[Build(commit: commit, verdict: 'unknown', detail: detail)],
+    builds: <Build>[Build(commit: commit, verdict: 'unknown', detail: detail, runs: const <BuildRun>[])],
   );
   await World.settle(tester);
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../app/fleet_backend.dart';
+import '../app/lost_contact.dart';
 import 'dialog_scroll.dart';
 import 'expandable_list_row.dart';
 import 'filtered_list_section.dart';
@@ -99,18 +100,18 @@ class _DestinationsDialogState extends State<DestinationsDialog> {
       await action();
     } on FeatureNotSupported {
       if (mounted) setState(() => _problem = 'This machine cannot list its destinations.');
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       if (mounted) {
         setState(
-          () => _problem = switch (refusal.simpleName) {
+          () => _problem = switch (refusal.name) {
             'DestinationRefused' => '${refusal.parameters['message'] ?? 'The machine refused it.'}',
             'NoSuchDestination' => 'There is no destination ${refusal.parameters['name'] ?? ''} on this machine.',
-            _ => 'The machine refused it: ${refusal.simpleName}.',
+            _ => 'The machine refused it: ${refusal.name}.',
           },
         );
       }
-    } on VarlinkDisconnected catch (ex) {
-      if (mounted) setState(() => _problem = 'Lost contact with the machine: ${ex.message}');
+    } on Disconnected catch (ex) {
+      if (mounted) setState(() => _problem = lostContact(ex));
     } on Object catch (fault) {
       // Whatever went wrong ends the asking and is said, never a reading that does not stop.
       if (mounted) setState(() => _problem = 'It could not be asked: $fault');
@@ -449,17 +450,17 @@ class _DraftFormState extends State<_DraftForm> {
       } else {
         await widget.onWritten(done.destination);
       }
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       if (mounted) {
         setState(() {
           _previewed = null;
-          _refused = refusal.simpleName == 'DestinationRefused'
+          _refused = refusal.name == 'DestinationRefused'
               ? '${refusal.parameters['message'] ?? 'The machine refused it.'}'
-              : 'The machine refused it: ${refusal.simpleName}.';
+              : 'The machine refused it: ${refusal.name}.';
         });
       }
-    } on VarlinkDisconnected catch (ex) {
-      if (mounted) setState(() => _refused = 'Lost contact with the machine: ${ex.message}');
+    } on Disconnected catch (ex) {
+      if (mounted) setState(() => _refused = lostContact(ex));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

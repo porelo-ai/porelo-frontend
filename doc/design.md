@@ -12,13 +12,12 @@ without one gets re-argued every time somebody new reads it.
   to it (Windows reaches it through WSL and ssh, below), and a phone cannot without a tunnel it has
   no way to raise. Phone is not designed out; it is simply not reachable until there is a way for a
   device without a shell to get a socket, and the layouts do not assume it never will.
-- **Contract:** the Porelo backend and its API contract — the varlink interface
-  `org.fuin.porelo.Tasks1`, over one unix socket. **No REST, no HTTP, no shared code with the
-  backend at all**: the only thing crossing the boundary is the IDL, which the daemon serves
-  from itself. See [Backend API](Backend-API.md) before writing a call.
-- **Client:** hand-written, in one package, against the contract. There is no varlink code
-  generator for Dart and the protocol is small enough — a socket, JSON objects, a NUL between
-  them — that generating it would be more machinery than it saves.
+- **Contract:** the daemon's OpenAPI documents in `porelo-contracts`, spoken as HTTP/1.1 over one
+  unix socket. **No open port, and no code of the backend**: only the contracts cross the
+  boundary. See [Backend API](Backend-API.md) before writing a call.
+- **Client:** generated from the contracts, in `porelo_contracts_daemon`. Written here are the
+  connection the clients send through, a socket or a relay's byte stream, and the types the
+  window shows.
 - **Auth:** **none, and that is the design.** The socket is owner-only, so the filesystem decides
   who may connect and there is nothing to log in to. A remote backend is an SSH forward, so its
   authentication is SSH's. A design that needs a token, a session or a login screen means
@@ -47,9 +46,8 @@ A session inside running work needs two things this codebase did not have: somet
 understands escape sequences, and a pseudoterminal. They were decided separately and the answers
 are different.
 
-- **`xterm` from pub.dev draws it, and it was the first runtime dependency here.** The protocol code
-  is hand-written against a contract — the varlink client included, because that protocol is a
-  socket, JSON and a NUL. A VT emulator is where that argument stops holding: cursor motion, an
+- **`xterm` from pub.dev draws it, and it was the first runtime dependency here.** What is
+  small enough to be written here is. A VT emulator is not: cursor motion, an
   alternate screen, scroll regions, color, wide characters and reflow are not a small protocol,
   and getting one subtly wrong is the failure the requirement was about — colors work, and then
   `Ctrl-C` ends the wrong thing. It is pure Dart, so it changes nothing about the package.
@@ -190,7 +188,7 @@ window approves that work, and the host reboots under a task that is running.
 
 ## The mock backend
 
-A mock daemon — a small Dart program binding a real unix socket and speaking real varlink. The
+A mock daemon — a small Dart program binding a real unix socket and serving the contracts over HTTP. The
 app's own client runs against it unchanged, because the socket path is the only thing that
 differs. That is the same property that makes a remote backend work, so the mock costs nothing
 extra to reach.
@@ -205,7 +203,7 @@ daemon cannot be made to produce on demand, and those are the hard requirements:
   always has all its methods, so this rule is otherwise unenforceable.
 - An unrecognized `Outcome` value, to prove the tolerance rule. A real daemon only ever sends
   values it knows — and a generated Dart enum with no fallback case is exactly how this breaks.
-- `GetInfo` advertising `Tasks2`, to prove the client picks the highest name it understands.
+- `Info` naming no `TaskControl`, to prove the client says so instead of calling into it.
 - A stream cut mid-flight, for the requirement that tunnel loss reads as disconnection and never
   as an empty fleet.
 - `HOLDS_WORK` on demand, without contriving a task that genuinely holds unpushed commits.
@@ -888,7 +886,7 @@ interfaces, plain types and stand-ins;
 On Windows the interface reaches a Porelo in a WSL2 distribution of the same Windows user. A unix
 socket does not cross the boundary of WSL2's virtual machine, so the way in is a relay:
 `wsl.exe -d <distribution> --exec porelo daemon connect`, which joins its standard input and output to
-the daemon's socket. `VarlinkConnection` speaks over that byte stream as over a socket file. No ssh,
+the daemon's socket. `DaemonConnection` speaks HTTP over that byte stream as over a socket file. No ssh,
 no open port, no key: `wsl.exe` runs as the Windows user, so only that user reaches the
 distribution.
 
@@ -896,7 +894,7 @@ distribution.
   splits them again; `--exec` runs the program with exactly the arguments given.
 - **A process, never a shell pipe:** `wsl.exe` is started with byte streams of its own
   (`Process.start`). Windows PowerShell 5.1 has no `<` and re-encodes text in its pipes; measured,
-  `wsl.exe` itself carries Varlink's framing both ways, the closing `\0` included.
+  `wsl.exe` itself carries every byte both ways unchanged, a zero byte included.
 - **The distributions** come from `wsl.exe -l -q`, those running from `-l --running -q`, the WSL
   version from the last column of `-l -v`, whose state column is in Windows' language. Each call into
   a distribution is preceded by that reading.

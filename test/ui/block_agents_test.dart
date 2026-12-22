@@ -3,29 +3,33 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/window_log.dart';
 import 'package:porelo_frontend/src/ui/block_shell.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart' as answers;
 
 const _machine = Machine(name: 'there', socketPath: '/unused');
 
 void main() {
   // Harm: Start work preselects an agent that cannot work on the machine, or offers models and efforts it refuses.
   test('each agent says whether it is ready there, and the models and efforts the machine lists', () async {
-    Agent agent(String name, String found, {String provider = '', List<String>? efforts}) => Agent.from({
-      'name': name,
-      'label': name,
-      'binary': '/usr/bin/$name',
-      'version': '1',
-      'from': '',
-      'allowedDomains': const <String>[],
-      'found': found,
-      'foundProvider': provider,
-      'efforts': ?efforts,
-    });
+    Agent agent(String name, String found, {String provider = '', List<String>? efforts}) => Agent.from(
+      answers.said(contract.Agent.fromJson, {
+        'name': name,
+        'label': name,
+        'binary': '/usr/bin/$name',
+        'version': '1',
+        'from': '',
+        'allowedDomains': const <String>[],
+        'found': found,
+        'foundProvider': provider,
+        'efforts': ?efforts,
+      }),
+    );
     final backend = FakeBackend(const [])
       ..theAgentsItHas = [
         agent('signed', 'SIGNED_IN', provider: 'anthropic', efforts: const ['low', 'high']),
@@ -55,16 +59,18 @@ void main() {
     () async {
       final backend = FakeBackend(const [])
         ..theAgentsItHas = [
-          Agent.from({
-            'name': 'signed',
-            'label': 'signed',
-            'binary': '/usr/bin/signed',
-            'version': '1',
-            'from': '',
-            'allowedDomains': const <String>[],
-            'found': 'SIGNED_IN',
-            'foundProvider': 'anthropic',
-          }),
+          Agent.from(
+            answers.said(contract.Agent.fromJson, {
+              'name': 'signed',
+              'label': 'signed',
+              'binary': '/usr/bin/signed',
+              'version': '1',
+              'from': '',
+              'allowedDomains': const <String>[],
+              'found': 'SIGNED_IN',
+              'foundProvider': 'anthropic',
+            }),
+          ),
         ];
       final logs = Directory('${Directory.systemTemp.path}/porelo-agents-logs-${DateTime.now().microsecondsSinceEpoch}')
         ..createSync();
@@ -79,10 +85,7 @@ void main() {
         return log.existsSync() ? log.readAsLinesSync() : const [];
       }
 
-      backend.offeredModelsFail = VarlinkException(
-        'org.fuin.porelo.Tasks1.CredentialRefused',
-        const <String, dynamic>{},
-      );
+      backend.offeredModelsFail = DaemonRefusal('CredentialRefused', const <String, dynamic>{});
       final refused = await blockAgentsOn(backend, _machine);
       expect(refused.agents.single.models, isEmpty);
       expect(refused.agents.single.unready, isNull, reason: 'the agent is still offered');

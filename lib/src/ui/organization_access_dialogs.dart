@@ -8,6 +8,7 @@ import '../app/desk.dart';
 import '../app/device_key.dart';
 import '../app/fleet_backend.dart';
 import '../app/forge_connection.dart';
+import '../app/lost_contact.dart';
 import '../app/run_here.dart';
 import '../app/machines.dart';
 import '../app/session.dart';
@@ -273,10 +274,12 @@ Future<T> _askThisComputer<T>(Future<T> Function(FleetBackend backend) ask, {Fle
   try {
     await backend.open();
     return await ask(backend);
-  } on VarlinkDisconnected catch (lost) {
+  } on UnreadableAnswer catch (unread) {
+    throw DeclarationsUnread(lostContact(unread, "This computer's Porelo"));
+  } on Disconnected catch (lost) {
     throw DeclarationsUnread("This computer's Porelo (porelod) did not answer: ${lost.message}");
-  } on VarlinkException catch (refused) {
-    throw DeclarationsUnread("This computer's Porelo refused to say what its vault declares: ${refused.simpleName}.");
+  } on DaemonRefusal catch (refused) {
+    throw DeclarationsUnread("This computer's Porelo refused to say what its vault declares: ${refused.name}.");
   } on FeatureNotSupported catch (older) {
     throw DeclarationsUnread("This computer's Porelo cannot say what its vault declares: $older");
   } on Exception catch (error) {

@@ -68,7 +68,7 @@ void main() {
       // Captured once the window says so, never before: a screen taken earlier shows the machine still answering.
       noticed.start();
       await shots.until(
-        () => find.textContaining('Cannot reach').evaluate().isNotEmpty,
+        () => find.textContaining('cannot be reached').evaluate().isNotEmpty,
         'the window to say the machine is lost',
         patience: const Duration(minutes: 3),
       );

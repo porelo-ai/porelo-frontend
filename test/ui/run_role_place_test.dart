@@ -1,21 +1,25 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 
 import '../features/support/tiles.dart';
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 /// What a run's row says of its place, and of whose work it is, read from the machine's task record.
 void main() {
-  Task task(String name, {Object? workspace, Object? place}) => Task.from(<String, dynamic>{
-    'name': 'porelo-walk_$name',
-    'task': name,
-    'project': 'walk',
-    'running': true,
-    'mode': 'UNATTENDED',
-    'workspace': ?workspace,
-    'place': ?place,
-  });
+  Task task(String name, {Object? workspace, Object? place}) => Task.from(
+    said(contract.Task.fromJson, <String, dynamic>{
+      'name': 'porelo-walk_$name',
+      'task': name,
+      'project': 'walk',
+      'running': true,
+      'mode': 'UNATTENDED',
+      'workspace': ?workspace,
+      'place': ?place,
+    }),
+  );
 
   Future<void> onTheWork(WidgetTester tester, List<Task> tasks) async {
     await World.startBackend(tasks);
@@ -56,18 +60,26 @@ void main() {
   group('the place as the machine says it', () {
     // Harm: a place in a shape not understood is shown as some other place.
     test('a place with none or several parts set is not read', () {
-      expect(RunPlace.from(<String, dynamic>{}), isNull);
+      expect(RunPlace.from(said(contract.Place.fromJson, <String, dynamic>{})), isNull);
       expect(
-        RunPlace.from(<String, dynamic>{'pullRequest': 'https://github.com/owner/repo/pull/3', 'ownPullRequest': true}),
+        RunPlace.from(
+          said(contract.Place.fromJson, <String, dynamic>{
+            'pullRequest': 'https://github.com/owner/repo/pull/3',
+            'ownPullRequest': true,
+          }),
+        ),
         isNull,
       );
-      expect(task('odd', workspace: 'foreign', place: {'gatePush': 'not a record'}).place, isNull);
+      expect(
+        () => task('odd', workspace: 'foreign', place: {'gatePush': 'not a record'}),
+        throwsA(isA<contract.BrokenAnswer>()),
+      );
     });
 
     // Harm: a kind of workspace a newer machine adds is dropped or crashes the row instead of being kept.
     test('an unknown kind of workspace is kept as the machine says it', () {
       expect(task('x', workspace: 'shared').workspace, 'shared');
-      expect(task('x', workspace: 7).workspace, isNull);
+      expect(() => task('x', workspace: 7), throwsA(isA<contract.BrokenAnswer>()));
     });
   });
 }

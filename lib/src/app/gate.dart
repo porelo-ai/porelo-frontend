@@ -9,6 +9,7 @@ import 'credential_instances.dart';
 import 'diff.dart';
 import 'fleet_backend.dart';
 import 'hand_in.dart' show HandingIn;
+import 'lost_contact.dart';
 import 'push_trial.dart' show PushTrial, isFullCommit;
 import 'shown_address.dart' show saidShown;
 import 'shown_text.dart' show endUnkeptSaid;
@@ -85,6 +86,7 @@ class SourcesHeld {
     required this.branch,
     required this.directories,
     required this.sources,
+    this.unread = false,
   });
 
   /// The machine it was approved on.
@@ -107,6 +109,9 @@ class SourcesHeld {
 
   /// What each repository got; null where the machine did not say.
   final List<SourcePush>? sources;
+
+  /// Whether the machine's answer could not be read, so what the approval sent is not known.
+  final bool unread;
 }
 
 /// What is waiting at one project's gate, and what is being made of it.
@@ -360,9 +365,6 @@ class Gate extends ChangeNotifier {
   /// Whether the diff shown leaves out changes at line ends, as the person asked.
   bool withoutLineEndings = false;
 
-  /// Whether this machine's `Review` can leave out line ends; false until asked, and on an older one.
-  bool servesWithoutLineEndings = false;
-
   /// Whether this project can be asked about at all.
   ///
   /// Every gate method takes the project's file, so a project without one is listed and cannot be
@@ -444,11 +446,6 @@ class Gate extends ChangeNotifier {
     problem = null;
     notifyListeners();
     try {
-      servesWithoutLineEndings = await _reviewTakes(backend, 'ignoreLineEndings');
-      if (!current()) return;
-      // Never sent to a machine that does not take it, which would refuse the whole review; what the
-      // window says follows what was asked.
-      withoutLineEndings = withoutLineEndings && servesWithoutLineEndings;
       final review = await backend.reviewOf(
         file,
         push.name,
@@ -521,15 +518,17 @@ class Gate extends ChangeNotifier {
       this.commits = review.commits == null && paged == null ? null : commits;
       listsWhole = true;
       if (afterAMove) problem = _movedWords(push);
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       // A move answered to Review itself is said, never read again from here: that would be a loop.
       if (current()) problem = _wordsFor(refusal);
-    } on VarlinkDisconnected catch (ex) {
-      if (current()) problem = 'Lost contact with the machine: ${ex.message}';
+    } on UnreadableAnswer catch (ex) {
+      if (current()) problem = _machinesFault(ex.message);
+    } on Disconnected catch (ex) {
+      if (current()) problem = lostContact(ex);
     } on FeatureNotSupported catch (ex) {
       if (current()) problem = '$ex';
     } on FormatException catch (ex) {
-      if (current()) problem = _machinesFault(ex);
+      if (current()) problem = _machinesFault(ex.message);
     } finally {
       if (current()) {
         busy = false;
@@ -576,22 +575,25 @@ class Gate extends ChangeNotifier {
           part: part,
           from: from,
         );
-      } on VarlinkException catch (refusal) {
+      } on DaemonRefusal catch (refusal) {
         if (!current()) return null;
-        if (refusal.simpleName == 'MovedSinceReview' && !read.afterAMove && looking != null) {
+        if (refusal.name == 'MovedSinceReview' && !read.afterAMove && looking != null) {
           await _readAgainAfterAMove(backend, read, current);
           return null;
         }
         problem = '$notWholeWords: ${_wordsFor(refusal)}';
         return null;
-      } on VarlinkDisconnected catch (ex) {
+      } on UnreadableAnswer catch (ex) {
+        if (current()) problem = '$notWholeWords. ${_machinesFault(ex.message)}';
+        return null;
+      } on Disconnected catch (ex) {
         if (current()) problem = '$notWholeWords: lost contact with the machine: ${ex.message}';
         return null;
       } on FeatureNotSupported catch (ex) {
         if (current()) problem = '$notWholeWords: $ex';
         return null;
       } on FormatException catch (ex) {
-        if (current()) problem = '$notWholeWords. ${_machinesFault(ex)}';
+        if (current()) problem = '$notWholeWords. ${_machinesFault(ex.message)}';
         return null;
       }
       if (!current()) return null;
@@ -616,7 +618,7 @@ class Gate extends ChangeNotifier {
       breach = 'it gave ${joined.length} $part of the $size it counted';
     }
     if (breach != null) {
-      problem = '$notWholeWords. ${_machinesFault(FormatException(breach))}';
+      problem = '$notWholeWords. ${_machinesFault(breach)}';
       return null;
     }
     return joined;
@@ -670,15 +672,15 @@ class Gate extends ChangeNotifier {
         breach = null;
       }
       if (breach != null) {
-        _stopTheDiff(_machinesFault(FormatException(breach)));
+        _stopTheDiff(_machinesFault(breach));
         return;
       }
       diff = '$diff$text';
       diffRead += bytes;
       diffNext = after;
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       if (!current()) return;
-      if (refusal.simpleName == 'MovedSinceReview' && !read.afterAMove && looking != null) {
+      if (refusal.name == 'MovedSinceReview' && !read.afterAMove && looking != null) {
         // The old review is no longer shown or asked from while the push is read again: no page of its
         // commit can be asked meanwhile, and nothing of it is forwarded.
         _forgetTheReview();
@@ -687,10 +689,10 @@ class Gate extends ChangeNotifier {
         bool still() => read.looks == _looks;
         try {
           await _readAgainAfterAMove(backend, read, still);
-        } on VarlinkException catch (again) {
+        } on DaemonRefusal catch (again) {
           if (still()) problem = _wordsFor(again);
-        } on VarlinkDisconnected catch (ex) {
-          if (still()) problem = 'Lost contact with the machine: ${ex.message}';
+        } on Disconnected catch (ex) {
+          if (still()) problem = lostContact(ex);
         } on FeatureNotSupported catch (ex) {
           if (still()) problem = '$ex';
         } finally {
@@ -706,10 +708,12 @@ class Gate extends ChangeNotifier {
     } on FeatureNotSupported catch (ex) {
       if (current()) _stopTheDiff('$ex');
     } on FormatException catch (ex) {
-      if (current()) _stopTheDiff(_machinesFault(ex));
-    } on VarlinkDisconnected catch (ex) {
+      if (current()) _stopTheDiff(_machinesFault(ex.message));
+    } on UnreadableAnswer catch (ex) {
+      if (current()) _stopTheDiff(_machinesFault(ex.message));
+    } on Disconnected catch (ex) {
       // The same page may be asked again once the machine answers.
-      if (current()) problem = 'Lost contact with the machine: ${ex.message}';
+      if (current()) problem = lostContact(ex);
     } finally {
       if (current()) {
         readingDiff = false;
@@ -766,8 +770,8 @@ class Gate extends ChangeNotifier {
   static String _movedWords(PendingPush push) =>
       '${push.subject} moved since it was read: what it holds now is read again from the top.';
 
-  static String _machinesFault(FormatException ex) =>
-      'The machine answered this review in a way it never should (${ex.message}); nothing more is asked of it '
+  static String _machinesFault(String why) =>
+      'The machine answered this review in a way it never should ($why); nothing more is asked of it '
       'for this review.';
 
   /// Forwards the push being looked at onto [branch].
@@ -790,7 +794,7 @@ class Gate extends ChangeNotifier {
     final commit = reviewed;
     if (refused != null || commit == null) return (forwarded: false, said: refused ?? '');
     final offline = project?.securityClass == 'offline';
-    SourcesHeld held(List<SourcePush>? sources) => SourcesHeld(
+    SourcesHeld held(List<SourcePush>? sources, {bool unread = false}) => SourcesHeld(
       machine: backend,
       project: file,
       push: push.id,
@@ -798,6 +802,7 @@ class Gate extends ChangeNotifier {
       branch: branch,
       directories: directories,
       sources: sources,
+      unread: unread,
     );
     var forwarded = false;
     var said = '';
@@ -816,13 +821,18 @@ class Gate extends ChangeNotifier {
           // Opened again meanwhile, the review still says it is on its way: it is drawn anew.
           if (round != _round && hasListeners) notifyListeners();
         }
+      } on UnreadableAnswer {
+        // It answered, so the push may have gone out: held, never said as lost, refused or forwarded.
+        _sourcesHeld = held(null, unread: true);
+        said = '${saidShown(push.subject)} is not taken as forwarded. ${SourcesSaid.answerUnread}';
+        return;
       } on SourcePushRefused catch (refusal) {
         _sourcesHeld = held(refusal.sources);
         said = _notEverywhere(push, refusal.sources, directories);
         return;
-      } on VarlinkException catch (refusal) {
+      } on DaemonRefusal catch (refusal) {
         // A key is tried and kept for one named branch; without one the machine's words are said.
-        if (refusal.simpleName == 'PushRefused' && branch != null) {
+        if (refusal.name == 'PushRefused' && branch != null) {
           _sourcesHeld = null;
           // Nothing went upstream; what to do about the key is shown beside the review, not as a line.
           keyRefused = (refused: PushRefused.from(refusal.parameters), branch: branch);
@@ -832,7 +842,7 @@ class Gate extends ChangeNotifier {
           return;
         }
         // What it holds now is read again, so the review shows it rather than what was read before.
-        if (refusal.simpleName == 'MovedSinceReview') {
+        if (refusal.name == 'MovedSinceReview') {
           looking = null;
           await _readAgain(backend, file);
         } else if (_sourcesHeld != null) {
@@ -847,9 +857,9 @@ class Gate extends ChangeNotifier {
       }
       final sources = answer.sources;
       final outside = SourcesSaid.outsideSaid(answer.outsideSources);
-      final several = directories != null || answer.sourcesUnread || (sources?.isNotEmpty ?? false);
+      final several = directories != null || (sources?.isNotEmpty ?? false);
       // In an offline project no repository gets anything, so the machine names none.
-      final noneToName = offline && sources == null && !answer.sourcesUnread;
+      final noneToName = offline && sources == null;
       if (several && !noneToName && !SourcesSaid.allSettled(sources, directories ?? const <String>[])) {
         _sourcesHeld = held(sources);
         said = '${_notEverywhere(push, sources, directories)}$outside';
@@ -884,7 +894,7 @@ class Gate extends ChangeNotifier {
   /// What is said of an approval of [push] after which not every repository is known to hold the work.
   static String _notEverywhere(PendingPush push, List<SourcePush>? sources, List<String>? directories) {
     final subject = saidShown(push.subject);
-    if (sources == null) return '$subject is not taken as forwarded. ${SourcesSaid.needsNewer}';
+    if (sources == null) return '$subject is not taken as forwarded. ${SourcesSaid.notNamed}';
     final all = <String>[
       SourcesSaid.lines(sources),
       SourcesSaid.unanswered(sources, directories ?? const <String>[]),
@@ -918,12 +928,12 @@ class Gate extends ChangeNotifier {
     try {
       keys = await backend.sshKeys();
       keysProblem = null;
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       keys = const <SshKey>[];
       keysProblem = 'The machine did not list its keys: ${_wordsFor(refusal)}';
-    } on VarlinkDisconnected catch (ex) {
+    } on Disconnected catch (ex) {
       keys = const <SshKey>[];
-      keysProblem = 'Lost contact with the machine: ${ex.message}';
+      keysProblem = lostContact(ex);
     } on FeatureNotSupported {
       keys = const <SshKey>[];
       keysProblem = 'This machine’s Porelo cannot list its ssh keys.';
@@ -950,10 +960,10 @@ class Gate extends ChangeNotifier {
       );
       tried = <String, TriedPush>{...tried, id: answer};
       notTried = <String, String>{...notTried}..remove(id);
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       why = _wordsFor(refusal);
-    } on VarlinkDisconnected catch (ex) {
-      why = 'Lost contact with the machine: ${ex.message}';
+    } on Disconnected catch (ex) {
+      why = lostContact(ex);
     } on FeatureNotSupported {
       why = 'This machine’s Porelo cannot try a key on its own.';
     } finally {
@@ -1017,16 +1027,6 @@ class Gate extends ChangeNotifier {
 
   String? _against;
 
-  Future<bool> _reviewTakes(FleetBackend backend, String parameter) async {
-    try {
-      final contract = await backend.contract();
-      return RegExp(r'method Review\((.*?)\)\s*->', dotAll: true).firstMatch(contract)?.group(1)?.contains(parameter) ??
-          false;
-    } on Object {
-      return false;
-    }
-  }
-
   /// Drops the request for the commit the person reviewed. The work stays in the mirror; only the asking is gone.
   /// The task it came from is told, with [reason] when a person gave one.
   Future<String> reject(FleetBackend backend, {String reason = ''}) async {
@@ -1045,9 +1045,9 @@ class Gate extends ChangeNotifier {
       final ({bool? told, String? endUnkept}) done;
       try {
         done = await backend.reject(file, push.name, reviewed: commit, repository: _where(push), reason: reason);
-      } on VarlinkException catch (refusal) {
+      } on DaemonRefusal catch (refusal) {
         // Something newer waits under its name: nothing was dropped, and what it holds now is read again.
-        if (refusal.simpleName == 'NewerPushWaits') {
+        if (refusal.name == 'NewerPushWaits') {
           looking = null;
           await _readAgain(backend, file);
         }
@@ -1192,12 +1192,14 @@ class Gate extends ChangeNotifier {
       return ChecksRead.read(await backend.reviewSummaryOf(file, name, repository: repository, commit: commit));
     } on FeatureNotSupported {
       return const ChecksRead.unread(ChecksRead.notReported);
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       return ChecksRead.unread('Checks could not be read: ${_wordsFor(refusal)}');
-    } on VarlinkDisconnected catch (ex) {
+    } on UnreadableAnswer catch (ex) {
+      return ChecksRead.unread('Checks could not be read. ${_machinesFault(ex.message)}');
+    } on Disconnected catch (ex) {
       return ChecksRead.unread('Checks could not be read: lost contact with the machine: ${ex.message}');
     } on FormatException catch (ex) {
-      return ChecksRead.unread('Checks could not be read. ${_machinesFault(ex)}');
+      return ChecksRead.unread('Checks could not be read. ${_machinesFault(ex.message)}');
     } on Object catch (failure) {
       // Whatever else went wrong ends the read with its words: no row, and no row read beside it, stays reading.
       return ChecksRead.unread('Checks could not be read: $failure');
@@ -1243,9 +1245,11 @@ class Gate extends ChangeNotifier {
   Future<(String, GateState?, String?)> _gateIn(FleetBackend backend, String file, String repository) async {
     try {
       return (repository, await backend.gateOf(file, repository: repository), null);
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       return (repository, null, _wordsFor(refusal));
-    } on VarlinkDisconnected catch (ex) {
+    } on UnreadableAnswer catch (ex) {
+      return (repository, null, 'the machine answered what this window cannot read: ${ex.message}');
+    } on Disconnected catch (ex) {
       return (repository, null, 'lost contact with the machine: ${ex.message}');
     } on FeatureNotSupported catch (ex) {
       return (repository, null, '$ex');
@@ -1264,12 +1268,12 @@ class Gate extends ChangeNotifier {
     notifyListeners();
     try {
       await ask();
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       // A named refusal is an answer: BranchRequired and ProjectRequired both land here, and both
       // are things somebody did rather than things that broke.
       if (mine == _round) problem = _wordsFor(refusal);
-    } on VarlinkDisconnected catch (ex) {
-      if (mine == _round) problem = 'Lost contact with the machine: ${ex.message}';
+    } on Disconnected catch (ex) {
+      if (mine == _round) problem = lostContact(ex);
     } on FeatureNotSupported catch (ex) {
       if (mine == _round) problem = '$ex';
     } finally {
@@ -1285,7 +1289,7 @@ class Gate extends ChangeNotifier {
     return said.isEmpty ? 'another commit' : (said.length > 7 ? said.substring(0, 7) : said);
   }
 
-  static String _wordsFor(VarlinkException refusal) => switch (refusal.simpleName) {
+  static String _wordsFor(DaemonRefusal refusal) => switch (refusal.name) {
     'BranchRequired' => 'A branch has to be named. Nothing is forwarded onto a guess.',
     'ProjectRequired' => 'No project file was given, and every gate call takes one.',
     // The push moved after it was read: nothing went upstream, and what it holds now is unread.
@@ -1324,7 +1328,7 @@ class Gate extends ChangeNotifier {
       'The machine refused what it was asked'
           '${refusal.parameters['parameter'] is String ? ', naming ${refusal.parameters['parameter']}' : ''}. '
           'It is not asked again for this review.',
-    _ => 'Refused: ${refusal.simpleName}.',
+    _ => 'Refused: ${refusal.name}.',
   };
 
   static String _bytes(Object? bytes) => bytes is int ? HandingIn.inWords(bytes) : 'a size it did not say';

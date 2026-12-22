@@ -1,36 +1,7 @@
-import 'dart:convert';
 import 'dart:io' show File, FileSystemException;
-
-import 'package:porelo_frontend/client.dart' show PoreloClient;
 
 import '../host_keys.dart' show hostKeyPinRefusal;
 import '../ssh_words.dart';
-
-/// The first NUL-ended frame on [stdout], decoded; a frame past 64 KiB, or output that ends first, throws.
-Future<Object?> firstFrame(Stream<List<int>> stdout) async {
-  final bytes = <int>[];
-  await for (final chunk in stdout) {
-    final end = chunk.indexOf(0);
-    bytes.addAll(end < 0 ? chunk : chunk.take(end));
-    if (bytes.length > 64 * 1024) throw const FormatException('The answer passed 64 KiB without ending.');
-    if (end >= 0) return jsonDecode(utf8.decode(bytes));
-  }
-  throw const FormatException('The relay ended before an answer.');
-}
-
-/// Whether [frame] is a complete, final GetInfo answer of a daemon serving an interface this window speaks: no
-/// error, not one of several, and every field GetInfo promises.
-bool isPoreloInfo(Object? frame) {
-  if (frame is! Map<String, dynamic> || frame.containsKey('error')) return false;
-  if (frame['continues'] != null && frame['continues'] != false) return false;
-  final info = frame['parameters'];
-  if (info is! Map<String, dynamic>) return false;
-  if (info['product'] is! String || info['version'] is! String || info['vendor'] is! String) return false;
-  final interfaces = info['interfaces'];
-  return interfaces is List &&
-      interfaces.every((each) => each is String) &&
-      interfaces.any(PoreloClient.supported.contains);
-}
 
 /// Why a card's ssh stopped, from its own words, for the person.
 String cardStopped(List<String> said, int code) {

@@ -51,7 +51,7 @@ void main() {
     final held = output.lines;
     final newest = SessionRecording(<String>[for (var i = 0; i < 6000; i++) 'new output $i']);
     backend.recordings[task] = newest;
-    backend.screenRefusals[task] = const VarlinkDisconnected('the recording could not be read');
+    backend.screenRefusals[task] = const Disconnected('the recording could not be read');
     await output.more();
     expect(output.end, EarlierEnd.failed);
     expect(output.lines, held, reason: 'what was read stays until a new Screen answers');
@@ -68,7 +68,7 @@ void main() {
   // Harm: a repeatedly replaced recording loops on Screen forever instead of saying why it could not be read.
   test('a recording that changes again during recovery stops with the daemon refusal', () async {
     backend.recordings[task] = SessionRecording(<String>['a', 'b']);
-    backend.screenBeforeRefusals[task] = const VarlinkException('org.fuin.porelo.Tasks1.NoSuchLog');
+    backend.screenBeforeRefusals[task] = const DaemonRefusal('NoSuchLog');
     final output = earlier(1);
 
     await output.more();

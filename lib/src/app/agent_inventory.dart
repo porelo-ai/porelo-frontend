@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
+import 'lost_contact.dart';
 
 /// What agents are installed on one machine.
 ///
@@ -51,10 +52,10 @@ class AgentInventory extends ChangeNotifier {
       failures = answered.failures;
       shadowed = answered.shadowed;
       asked = true;
-    } on VarlinkException catch (refusal) {
-      problem = 'Refused: ${refusal.simpleName}.';
-    } on VarlinkDisconnected catch (ex) {
-      problem = 'Lost contact with the machine: ${ex.message}';
+    } on DaemonRefusal catch (refusal) {
+      problem = 'Refused: ${refusal.name}.';
+    } on Disconnected catch (ex) {
+      problem = lostContact(ex);
     } on FeatureNotSupported catch (ex) {
       problem = '$ex';
     } finally {

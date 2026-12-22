@@ -5,6 +5,7 @@ import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/central_release.dart';
 import 'package:porelo_frontend/src/app/device_key.dart';
 import 'package:porelo_frontend/src/app/fleet_model.dart';
+import 'package:porelo_frontend/src/app/installation.dart';
 import 'package:porelo_frontend/src/app/installation_commands.dart';
 import 'package:porelo_frontend/src/app/installation_run.dart';
 import 'package:porelo_frontend/src/app/machine_watch.dart';
@@ -76,7 +77,7 @@ void main() {
   bool connected() => machines.fleet.reachability == Reachability.connected;
 
   Future<void> drops() async {
-    backend.absent = const VarlinkDisconnected('Connection refused');
+    backend.absent = const Disconnected('Connection refused');
     backend.lose();
     await until(() => !connected(), 'the loss');
   }
@@ -202,7 +203,7 @@ void main() {
   // Harm: the one read after a run meets the daemon as it goes down, and is never made again.
   test('a read after a run that lost the connection stays awaited until it is made', () async {
     final (:gone) = await removing();
-    backend.installationRefused = const VarlinkDisconnected('the daemon went away');
+    backend.installationRefused = const Disconnected('the daemon went away');
     ends(follows().single);
     await gone;
     final installation = watch.toolsFor(machines.current).installation;
@@ -215,6 +216,21 @@ void main() {
     await comesBack();
     await until(() => installation.said == _after, 'the new state');
     expect(installation.awaited, isFalse);
+  });
+
+  // Harm: the page goes on waiting for a read whose answer came and could not be read.
+  test('a read after a run whose answer cannot be read is said, and nothing more is waited for', () async {
+    final installation = MachineInstallation()..changedByARun();
+    addTearDown(installation.dispose);
+
+    await installation.look(FakeBackend(const <Task>[])..installationRefused = const UnreadableAnswer('cut short'));
+
+    expect(installation.awaited, isFalse);
+    expect(installation.said, isNull);
+    expect(
+      installation.problem,
+      allOf(contains('cannot read'), contains('cut short'), isNot(contains('Lost contact'))),
+    );
   });
 
   // Harm: an answer asked for before the run ended, or before the connection was lost, stands as the present state.
@@ -241,7 +257,7 @@ void main() {
       ..theInstallationItReports = _after;
     await comesBack();
     await until(() => installation.said == _after, 'the new state');
-    late.completeError(const VarlinkDisconnected('the daemon went away'));
+    late.completeError(const Disconnected('the daemon went away'));
     await aWhile();
     expect(installation.said, _after);
     expect(installation.problem, isNull);
@@ -250,7 +266,7 @@ void main() {
   // Harm: a read porelo refused shows the features of before as if they still stood.
   test('a read after a run that is refused shows nothing of before', () async {
     final (:gone) = await removing();
-    backend.installationRefused = const VarlinkException('org.porelo.machine.InstallationUnread', {'reason': 'x'});
+    backend.installationRefused = const DaemonRefusal('org.porelo.machine.InstallationUnread', {'reason': 'x'});
     ends(follows().single);
     await gone;
     final installation = watch.toolsFor(machines.current).installation;
@@ -303,7 +319,7 @@ void main() {
   test('a read still owed on a connected machine is tried a few times, then says its problem', () async {
     final (:gone) = await removing();
     final asked = backend.installationAsked;
-    backend.installationRefused = const VarlinkDisconnected('the daemon went away');
+    backend.installationRefused = const Disconnected('the daemon went away');
     ends(follows().single);
     await gone;
     final installation = watch.toolsFor(machines.current).installation;
@@ -325,7 +341,7 @@ void main() {
   test('a read still owed that a new try makes is tried no more', () async {
     final (:gone) = await removing();
     final asked = backend.installationAsked;
-    backend.installationRefused = const VarlinkDisconnected('the daemon went away');
+    backend.installationRefused = const Disconnected('the daemon went away');
     ends(follows().single);
     await gone;
     backend
@@ -350,7 +366,7 @@ void main() {
           await watched(const [_marked]);
           if (machine != null) await addsUbuntu();
           final (:gone) = await removing(on: machine);
-          backend.installationRefused = const VarlinkDisconnected('the daemon went away');
+          backend.installationRefused = const Disconnected('the daemon went away');
           ends(follows().single);
           await gone;
           expect(waits.single.isActive, isTrue);

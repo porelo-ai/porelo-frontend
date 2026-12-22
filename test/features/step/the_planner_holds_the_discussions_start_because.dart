@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:porelo_planning/src/plans.dart';
+import 'package:porelo_contracts_planner/planner.dart' show StartedTaskWaitsOn;
 
 import '../support/world.dart';
 
@@ -9,8 +9,8 @@ import '../support/world.dart';
 /// `the Porelo-Vault is locked` or `Porelo holds the starts`.
 Future<void> thePlannerHoldsTheDiscussionsStartBecause(WidgetTester tester, String cause) async {
   World.planning.discussionWaits = switch (cause) {
-    'the Porelo-Vault is locked' => PlanningStartWait.vaultLocked,
-    'Porelo holds the starts' => PlanningStartWait.startsHeld,
+    'the Porelo-Vault is locked' => StartedTaskWaitsOn.vaultLocked,
+    'Porelo holds the starts' => StartedTaskWaitsOn.startsHeld,
     _ => fail('no such hold: $cause'),
   };
 }

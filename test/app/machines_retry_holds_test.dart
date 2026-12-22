@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/client/models.dart' show ServiceInfo;
-import 'package:porelo_frontend/src/wire/varlink_exception.dart' show VarlinkDisconnected;
+import 'package:porelo_frontend/src/wire/daemon_exception.dart' show Disconnected;
 
 import '../features/support/world.dart' show FakeBackend, FakeTunnels;
 
@@ -15,7 +15,7 @@ class _Silent extends FakeBackend {
   @override
   Future<ServiceInfo> open() async {
     opens++;
-    throw const VarlinkDisconnected('no answer');
+    throw const Disconnected('no answer');
   }
 }
 

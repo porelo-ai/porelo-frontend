@@ -154,7 +154,7 @@ void main() {
       feed(newest);
       await World.settle(tester);
       if (refused) {
-        backend.logBeforeRefusal = const VarlinkException('org.fuin.porelo.Tasks1.NoSuchLog');
+        backend.logBeforeRefusal = const DaemonRefusal('NoSuchLog');
       }
       backend.logBeforeHeld!.complete();
       await pending;
@@ -200,7 +200,7 @@ void main() {
     tester,
   ) async {
     await open(tester, earlier: 2500, printed: lines(200));
-    backend.logBeforeRefusal = const VarlinkException('org.varlink.service.MethodNotImplemented');
+    backend.logBeforeRefusal = const DaemonRefusal('MethodNotImplemented');
 
     await toTheTop(tester);
 
@@ -219,7 +219,7 @@ void main() {
   // Harm: a refusal is shown as the log's start, or leaves no way to ask again.
   testWidgets('a refusal is said, is not the start of the log, and can be asked again', (tester) async {
     await open(tester, earlier: 2500, printed: lines(200));
-    backend.logBeforeRefusal = const VarlinkException('org.fuin.porelo.Tasks1.Refused');
+    backend.logBeforeRefusal = const DaemonRefusal('Refused');
 
     await toTheTop(tester);
 
@@ -238,7 +238,7 @@ void main() {
   // Harm: at 390 wide the words or the retry of a refusal are cut off or overflow the line.
   testWidgets('a refusal and its retry are whole at 390 wide', (tester) async {
     await open(tester, earlier: 2500, printed: lines(200), width: 390);
-    backend.logBeforeRefusal = const VarlinkException('org.fuin.porelo.Tasks1.Refused');
+    backend.logBeforeRefusal = const DaemonRefusal('Refused');
 
     await toTheTop(tester);
 
@@ -452,7 +452,7 @@ void main() {
   testWidgets('a malformed tail is said as a failure of the machine\'s answer', (tester) async {
     await open(tester, earlier: 10, printed: lines(5));
 
-    backend.tailing.addError(const FormatException('Tail answered without the offset of its first line'));
+    backend.tailing.addError(const UnreadableAnswer('Tail answered without the offset of its first line'));
     await World.settle(tester);
 
     expect(find.textContaining('The machine answered something this window cannot read'), findsOneWidget);
@@ -467,8 +467,7 @@ void main() {
         tester,
         earlier: 2500,
         printed: lines(200),
-        configure: (backend) =>
-            backend.replacedAnswer = const VarlinkException('org.fuin.porelo.Tasks1.InvalidParameter'),
+        configure: (backend) => backend.replacedAnswer = const DaemonRefusal('InvalidParameter'),
       );
       backend.replaceTheLog(<String>['new earlier 1']);
 

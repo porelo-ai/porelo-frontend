@@ -14,6 +14,7 @@ Future<void> theBuildOfPassedInAlone(WidgetTester tester, String commit, String 
         verdict: 'success',
         since: '2026-10-06T13:05:00Z',
         jobs: <BuildJob>[BuildJob(name: job, result: 'success')],
+        runs: <BuildRun>[BuildRun(name: job.split(' / ').first, result: 'success')],
       ),
     ],
   );

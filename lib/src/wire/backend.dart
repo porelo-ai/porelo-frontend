@@ -4,11 +4,11 @@ import 'dart:io';
 
 import '../client/environment.dart';
 import 'limit_factors.dart';
-import 'varlink_connection.dart';
-import 'varlink_exception.dart';
+import 'daemon_connection.dart';
+import 'daemon_exception.dart';
 
 /// A relay ended before the daemon answered, retaining the transport's own verdict.
-class RelayDisconnected extends VarlinkDisconnected {
+class RelayDisconnected extends Disconnected {
   /// Constructor taking the bounded diagnostic and exit status, if it arrived in time.
   const RelayDisconnected(super.message, this.exitCode);
 
@@ -17,7 +17,7 @@ class RelayDisconnected extends VarlinkDisconnected {
 }
 
 /// The relay was not started, because what it reaches is not to be called into now.
-class NotNow extends VarlinkDisconnected {
+class NotNow extends Disconnected {
   /// Constructor taking why not, in words, and whether it is because what it reaches is [stopped].
   const NotNow(super.message, {this.stopped = false}) : super(reason: DisconnectionReason.setupRefused);
 
@@ -69,7 +69,7 @@ typedef StartRelay = Future<Process> Function(String executable, List<String> ar
 ///
 /// Local and remote differ by one string - the socket path - because a remote daemon is reached
 /// by forwarding its socket over SSH. **There is no second protocol, and there must never be
-/// one**: where no socket can be opened, as from Windows into a WSL distribution, the same Varlink
+/// one**: where no socket can be opened, as from Windows into a WSL distribution, the same HTTP
 /// runs over the standard input and output of [relay], `porelo daemon connect` on the far side,
 /// which joins them to the daemon's socket.
 class Backend {
@@ -113,11 +113,11 @@ class Backend {
   ///
   /// Through a relay with an [admission], it first waits for a place, which is given back once the relay's process
   /// exited; once [abandoned] completes, a wait still under way ends, and nothing is started.
-  Future<VarlinkConnection> open({RelayUse use = const RelayUse.call(), Future<void>? abandoned}) async {
+  Future<DaemonConnection> open({RelayUse use = const RelayUse.call(), Future<void>? abandoned}) async {
     final why = notReachable;
-    if (why != null) throw VarlinkDisconnected(why, reason: DisconnectionReason.setupRefused);
+    if (why != null) throw Disconnected(why, reason: DisconnectionReason.setupRefused);
     final through = relay;
-    if (through == null) return VarlinkConnection.open(socketPath);
+    if (through == null) return DaemonConnection.open(socketPath);
     final notNow = await whyNotNow?.call();
     if (notNow != null) throw notNow;
     final RelayPlace? place;
@@ -126,7 +126,7 @@ class Backend {
       unawaited(abandoned?.then<void>((_) => gone = true, onError: (Object _) => gone = true));
       place = await admission.enter(use, abandoned: abandoned);
       if (place == null) {
-        throw VarlinkDisconnected(
+        throw Disconnected(
           'The connection to $label was no longer wanted.',
           reason: DisconnectionReason.noLongerWanted,
         );
@@ -134,7 +134,7 @@ class Backend {
       // Left before its place came: nothing is started for it.
       if (gone) {
         place.leave();
-        throw VarlinkDisconnected(
+        throw Disconnected(
           'The connection to $label was no longer wanted.',
           reason: DisconnectionReason.noLongerWanted,
         );
@@ -147,7 +147,7 @@ class Backend {
       process = await startRelay(through.first, through.sublist(1));
     } on ProcessException catch (failed) {
       place?.leave();
-      throw VarlinkDisconnected(
+      throw Disconnected(
         '`${through.first}` could not be started: ${failed.message}',
         reason: DisconnectionReason.relayNotStarted,
       );
@@ -196,7 +196,7 @@ class Backend {
       throw await ended();
     }
 
-    return VarlinkConnection.over(incoming: incoming(), outgoing: process.stdin, destroy: end, writeFailure: ended);
+    return DaemonConnection.over(incoming: incoming(), outgoing: process.stdin, destroy: end, whyEnded: ended);
   }
 
   /// The daemon on this machine.

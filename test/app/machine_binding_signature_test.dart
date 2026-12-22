@@ -36,9 +36,7 @@ void main() {
   // Harm: a commit the machine says is not signed as asked is pushed all the same, or the person is not told.
   test('a signature the machine refuses pushes nothing and says so', () async {
     final (binding, machine, workspace) = await reviewed();
-    machine.signatureRefused = const VarlinkException('org.fuin.porelo.Gate1.CommitSignatureRefused', {
-      'reason': 'NOT_SIGNED',
-    });
+    machine.signatureRefused = const DaemonRefusal('CommitSignatureRefused', {'reason': 'NOT_SIGNED'});
 
     await binding.merge(change, person);
 

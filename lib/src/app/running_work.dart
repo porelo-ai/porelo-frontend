@@ -7,6 +7,7 @@ import 'fleet_backend.dart';
 import 'fleet_model.dart';
 import 'gate.dart';
 import 'hand_in.dart';
+import 'lost_contact.dart';
 import 'machines.dart';
 import 'mailboxes.dart';
 import 'narrowing.dart';
@@ -180,10 +181,10 @@ class RunningWork {
     String said;
     try {
       said = (await fleet.backend.refreshTask(task.name)).wordsFor(task.name);
-    } on VarlinkException catch (refusal) {
-      said = '${task.shown} was not brought up to its source: ${refusal.simpleName}.';
-    } on VarlinkDisconnected catch (lost) {
-      said = 'Lost contact with the machine: ${lost.message}';
+    } on DaemonRefusal catch (refusal) {
+      said = '${task.shown} was not brought up to its source: ${refusal.name}.';
+    } on Disconnected catch (lost) {
+      said = lostContact(lost);
     } on FeatureNotSupported catch (older) {
       said = '$older';
     }
@@ -212,10 +213,14 @@ class RunningWork {
     try {
       await fleet.backend.tell(task.name, words);
       fleet.say('Written into the inbox of ${task.shown}. Its agent reads it there.');
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       fleet.say(tellRefusalWords(task.shown, refusal));
-    } on VarlinkDisconnected catch (ex) {
-      fleet.say('Lost contact before it was written: ${ex.message}');
+    } on Disconnected catch (ex) {
+      fleet.say(
+        ex is UnreadableAnswer
+            ? '${lostContact(ex)}. Whether it was written is not known.'
+            : 'Lost contact before it was written: ${ex.message}',
+      );
     }
   }
 

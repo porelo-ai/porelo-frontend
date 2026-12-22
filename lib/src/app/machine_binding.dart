@@ -4,6 +4,7 @@ import 'package:yaml/yaml.dart';
 
 import 'fleet_backend.dart';
 import 'forge.dart';
+import 'lost_contact.dart';
 import 'project_workspace.dart';
 import 'quiet_after_dispose.dart';
 import 'shown_text.dart' show endUnkeptSaid;
@@ -172,13 +173,13 @@ class MachineBinding extends ChangeNotifier with QuietAfterDispose {
       problem = refused.words;
     } on FeatureNotSupported {
       problem = '$machineName cannot do this from here: its Porelo is older than that.';
-    } on VarlinkException catch (refusal) {
-      problem = refusal.simpleName == 'BundleTooLarge'
+    } on DaemonRefusal catch (refusal) {
+      problem = refusal.name == 'BundleTooLarge'
           ? 'It is too large to review here (${refusal.parameters['bytes']} bytes, at most '
                 '${refusal.parameters['limit']}); take it at $machineName’s own terminal.'
-          : '$machineName refused it: ${refusal.parameters['message'] ?? refusal.simpleName}.';
-    } on VarlinkDisconnected catch (ex) {
-      problem = 'Lost contact with $machineName: ${ex.message}';
+          : '$machineName refused it: ${refusal.parameters['message'] ?? refusal.name}.';
+    } on Disconnected catch (ex) {
+      problem = lostContact(ex, machineName);
     } finally {
       busy = false;
       notifyListeners();

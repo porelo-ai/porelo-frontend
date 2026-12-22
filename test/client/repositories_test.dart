@@ -4,8 +4,14 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
+import 'package:porelo_contracts_wire/wire.dart' show BrokenAnswer;
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
+import 'package:porelo_contracts_daemon/egress.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_mock/mock_daemon.dart';
+
+import '../support/said.dart';
 
 /// A project names its repositories, and a start names the one it is in — sent only
 /// when named, so a daemon older than repositories per project never meets a parameter it does not know.
@@ -44,27 +50,30 @@ void main() {
   test("a project's repositories are read in the order given, its own first", () async {
     daemon.method(
       'Projects',
-      (_) => <String, dynamic>{
+      (_) => said(contract.ProjectsAnswer.fromJson, <String, dynamic>{
         'projects': <Map<String, dynamic>>[
           <String, dynamic>{
             'name': 'checkout',
-            'repositories': <String>['checkout', 'payments-api'],
+            'repositories': <Map<String, dynamic>>[
+              <String, dynamic>{'name': 'checkout', 'own': true},
+              <String, dynamic>{'name': 'payments-api'},
+            ],
           },
-          <String, dynamic>{'name': 'older'},
+          <String, dynamic>{'name': 'bare'},
         ],
-      },
+      }).toJson(),
     );
 
     final projects = await (await connect()).projects();
 
     expect(projects.first.repositories, <String>['checkout', 'payments-api']);
-    expect(projects.last.repositories, isEmpty, reason: 'a daemon older than repositories per project says none');
+    expect(projects.last.repositories, isEmpty, reason: 'a project with no repository says none');
   });
 
   test('repositories answered as objects are read, the own one first', () async {
     daemon.method(
       'Projects',
-      (_) => <String, dynamic>{
+      (_) => said(contract.ProjectsAnswer.fromJson, <String, dynamic>{
         'projects': <Map<String, dynamic>>[
           <String, dynamic>{
             'name': 'checkout',
@@ -84,7 +93,7 @@ void main() {
             ],
           },
         ],
-      },
+      }).toJson(),
     );
 
     final project = (await (await connect()).projects()).single;
@@ -102,7 +111,7 @@ void main() {
   test("a repository's agent is read as named, as none, and as not said by an older daemon", () async {
     daemon.method(
       'Projects',
-      (_) => <String, dynamic>{
+      (_) => said(contract.ProjectsAnswer.fromJson, <String, dynamic>{
         'projects': <Map<String, dynamic>>[
           <String, dynamic>{
             'name': 'checkout',
@@ -125,7 +134,7 @@ void main() {
             ],
           },
         ],
-      },
+      }).toJson(),
     );
 
     final projects = await (await connect()).projects();
@@ -135,18 +144,13 @@ void main() {
     expect(named.nickname, 'Payments');
     expect(named.goesBy, 'Agent Payments', reason: 'the name the machine composes, shown verbatim');
     expect(projects.first.repositoryStates.firstWhere((each) => each.name == 'docs').agent, '', reason: 'none named');
-    expect(
-      projects.last.repositoryStates.map((each) => each.agent),
-      everyElement(isNull),
-      reason: 'a daemon older than the field says nothing, which is not "none named"',
-    );
   });
 
   // An older daemon, or one that has no answer yet, read as nothing ahead, nothing running, or carried.
   test("a repository's carry, central state and work are read as said, and as not said by an older daemon", () async {
     daemon.method(
       'Projects',
-      (_) => <String, dynamic>{
+      (_) => said(contract.ProjectsAnswer.fromJson, <String, dynamic>{
         'projects': <Map<String, dynamic>>[
           <String, dynamic>{
             'name': 'checkout',
@@ -169,7 +173,7 @@ void main() {
                 'central': 'cannot-say',
                 'centralWhy': 'no-read-key',
               },
-              <String, dynamic>{'name': 'odd', 'tasks': '2', 'running': -1, 'ahead': 'many', 'carriedHere': 'yes'},
+              <String, dynamic>{'name': 'odd', 'tasks': -1, 'running': -1, 'ahead': -1},
             ],
           },
           <String, dynamic>{
@@ -180,32 +184,39 @@ void main() {
             ],
           },
         ],
-      },
+      }).toJson(),
     );
 
     final projects = await (await connect()).projects();
     Repository of(String name) => projects.first.repositoryStates.firstWhere((each) => each.name == name);
 
-    final said = of('payments-api');
-    expect(said.carriedHere, isTrue);
-    expect((said.tasks, said.running), (2, 1));
-    expect((said.ahead, said.aheadMeasured, said.central), (3, '2026-11-09T08:00:00Z', 'ahead'));
+    final payments = of('payments-api');
+    expect(payments.carriedHere, isTrue);
+    expect((payments.tasks, payments.running), (2, 1));
+    expect((payments.ahead, payments.aheadMeasured, payments.central), (3, '2026-11-09T08:00:00Z', 'ahead'));
     final docs = of('docs');
     expect(docs.carriedHere, isFalse, reason: 'not carried, which is not "not said"');
     expect((docs.tasks, docs.running), (0, 0), reason: 'none, as said');
     expect((docs.central, docs.centralWhy, docs.ahead), ('cannot-say', 'no-read-key', null));
     final odd = of('odd');
     expect(
-      [odd.carriedHere, odd.tasks, odd.running, odd.ahead],
+      [odd.tasks, odd.running, odd.ahead],
       everyElement(isNull),
-      reason: 'a value of the wrong kind is not said, never 0 or carried',
+      reason: 'a count below none is not said, never 0',
     );
     for (final older in projects.last.repositoryStates) {
       expect(
-        [older.carriedHere, older.tasks, older.running, older.ahead, older.aheadMeasured, older.central],
+        [older.carriedHere, older.ahead, older.aheadMeasured, older.central],
         everyElement(isNull),
         reason: 'a daemon older than the fields says nothing, which is not none, 0 or up to date',
       );
+    }
+    for (final wrong in <Map<String, dynamic>>[
+      {'tasks': '2'},
+      {'ahead': 'many'},
+      {'carriedHere': 'yes'},
+    ]) {
+      expect(() => said(contract.Repository.fromJson, wrong), throwsA(isA<BrokenAnswer>()), reason: '$wrong');
     }
   });
 
@@ -215,7 +226,12 @@ void main() {
       Map<String, dynamic> answer(String method, Map<String, dynamic> parameters) {
         names[method] = parameters['repository'] as String?;
         if (!parameters.containsKey('repository')) names[method] = 'none sent';
-        return <String, dynamic>{};
+        return switch (method) {
+          'Pending' => said(contract.PendingAnswer.fromJson).toJson(),
+          'Review' => said(contract.ReviewAnswer.fromJson).toJson(),
+          'Approve' => said(contract.ApproveAnswer.fromJson).toJson(),
+          _ => said(contract.RejectAnswer.fromJson).toJson(),
+        };
       }
 
       for (final method in <String>['Pending', 'Review', 'Approve', 'Reject']) {
@@ -244,7 +260,9 @@ void main() {
       for (final method in <String>['Egress', 'SetEgress']) {
         daemon.method(method, (parameters) {
           names[method] = parameters.containsKey('repository') ? parameters['repository'] as String? : 'none sent';
-          return <String, dynamic>{};
+          return method == 'Egress'
+              ? said(contract.EgressAnswer.fromJson).toJson()
+              : said(contract.SetEgressAnswer.fromJson).toJson();
         });
       }
       final client = await connect();
@@ -265,7 +283,7 @@ void main() {
   test("a repository's limits are read with where each key came from", () async {
     daemon.method(
       'Projects',
-      (_) => <String, dynamic>{
+      (_) => said(contract.ProjectsAnswer.fromJson, <String, dynamic>{
         'projects': <Map<String, dynamic>>[
           <String, dynamic>{
             'name': 'checkout',
@@ -281,29 +299,27 @@ void main() {
                   'pidsFrom': 'project',
                 },
               },
-              <String, dynamic>{'name': 'older'},
             ],
           },
         ],
-      },
+      }).toJson(),
     );
 
     final repositories = (await (await connect()).projects()).single.repositoryStates;
 
     final limits = repositories.first.limits!;
     expect(limits.words, 'memory 4g (its own) · cpus no limit · processes 512');
-    expect(repositories.last.limits, isNull, reason: 'a Porelo that does not say says nothing');
   });
 
   test('only a project with a file here is acted on', () async {
     daemon.method(
       'Projects',
-      (_) => <String, dynamic>{
+      (_) => said(contract.ProjectsAnswer.fromJson, <String, dynamic>{
         'projects': <Map<String, dynamic>>[
           <String, dynamic>{'name': 'left-behind', 'file': ''},
           <String, dynamic>{'name': 'here', 'file': '/srv/here/project.yml'},
         ],
-      },
+      }).toJson(),
     );
 
     final projects = await (await connect()).projects();

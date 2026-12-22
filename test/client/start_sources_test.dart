@@ -2,17 +2,14 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/machine.dart' show AccountSettingsAnswer;
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
+import 'package:porelo_contracts_wire/wire.dart' show BrokenAnswer;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/wire/limit_factors.dart';
 import 'package:porelo_mock/mock_daemon.dart';
 
-/// Every input and method a start of several repositories needs, as the machine declares them.
-const _declared = '''
-method Start(task: ?string, sources: ?[]ChosenSource, checkout: ?NewCheckout) -> (exitCode: ?int)
-method CanStart(task: ?string, sources: ?[]ChosenSource, checkout: ?NewCheckout) -> (ready: bool)
-method ForgeRepositories(search: ?string, reading: ?string) -> (reading: string)
-method RepositoryBranches(address: ?string) -> (reading: string)
-''';
+import '../support/said.dart';
 
 const _sources = <ChosenSource>[
   ChosenSource('https://forge.example.org/me/utils.git', branch: 'next', directory: 'tools'),
@@ -34,7 +31,6 @@ void main() {
   setUp(() async {
     daemon = MockDaemon();
     await daemon.start();
-    daemon.description = _declared;
     asked.clear();
   });
   tearDown(() => daemon.stop());
@@ -69,30 +65,11 @@ void main() {
         <String, dynamic>{'address': 'https://forge.example.org/me/shop.git'},
       ],
       'checkout': <String, dynamic>{'folder': '/home/me/work', 'name': 'tools-shop'},
+      'steps': true,
     });
     expect(last.checkoutMade?.path, '/home/me/work/tools-shop');
     expect(last.checkoutMade?.repository, 'tools-shop');
   });
-
-  // Harm: a machine that does not know the input starts work without the repositories the person chose.
-  for (final missing in const <String>['sources', 'checkout']) {
-    test('a machine whose Start or CanStart has no $missing is never sent a start without it', () async {
-      startAnswers();
-      answers('CanStart', <String, dynamic>{'ready': true, 'outcome': 'READY'});
-      daemon.description = _declared.replaceAll(RegExp(', $missing: [^,)]+'), '');
-      final client = await connect();
-      await expectLater(
-        client.start(project: 'default', sources: _sources, checkout: _checkout).toList(),
-        throwsA(isA<FeatureNotSupported>()),
-      );
-      await expectLater(
-        client.canStart(project: 'default', sources: _sources, checkout: _checkout),
-        throwsA(isA<FeatureNotSupported>()),
-      );
-      expect(asked, isEmpty);
-      expect(await client.whyNoSources(const <String>[]), contains('needs a newer Porelo'));
-    });
-  }
 
   // Harm: an empty list is a start in no repository, which nobody chose.
   test('a start of several repositories without any, or without its checkout, is not sent', () async {
@@ -106,16 +83,17 @@ void main() {
     expect(asked, isEmpty);
   });
 
-  test('a way is offered only where the machine has its inputs and the methods that list its rows', () async {
-    final client = await connect();
-    expect(await client.whyNoSources(const <String>['ForgeRepositories', 'RepositoryBranches']), isNull);
-    expect(await client.whyNoSources(const <String>['ForgeRepositories', 'Subtrees']), isNotNull);
-  });
-
   // Harm: work starts on an answer that checked fewer repositories than were chosen, or others.
   test('an answer counts for the repositories asked about only with a passed check for each of them', () async {
     Future<bool> readyWith(List<Map<String, dynamic>> checks) async {
-      answers('CanStart', <String, dynamic>{'ready': true, 'outcome': 'READY', 'sources': checks});
+      answers(
+        'CanStart',
+        said(contract.CanStartAnswer.fromJson, <String, dynamic>{
+          'ready': true,
+          'outcome': 'READY',
+          'sources': checks,
+        }).toJson(),
+      );
       final answer = await (await connect()).canStart(sources: _sources, checkout: _checkout);
       return answer.readyFor(_sources);
     }
@@ -130,12 +108,14 @@ void main() {
   });
 
   test('a check says whether the push was asked, and what is not said is not asked', () {
-    SourceCheck read(Object? pushChecked) =>
-        SourceCheck.from(<String, dynamic>{..._check('shop', 'READY'), 'pushChecked': pushChecked});
+    SourceCheck read(Object? pushChecked) => SourceCheck.from(
+      said(contract.SourceCheck.fromJson, <String, dynamic>{..._check('shop', 'READY'), 'pushChecked': pushChecked}),
+    );
     expect(read(true).pushUnchecked, isFalse);
     expect(read(false).pushUnchecked, isTrue);
     expect(read(null).pushUnchecked, isTrue);
-    expect(SourceCheck.from('no map').ready, isFalse);
+    expect(() => contract.SourceCheck.fromJson('no map'), throwsA(isA<BrokenAnswer>()));
+    expect(SourceCheck.allOf(<Object?>['no map']).single.ready, isFalse);
   });
 
   test('the repositories the forges list come with the forge that refused and where the rest is', () async {
@@ -184,7 +164,7 @@ void main() {
       },
     ]) {
       answers('ForgeRepositories', broken);
-      await expectLater(client.sources.forgeRepositories(), throwsA(isA<FormatException>()), reason: '$broken');
+      await expectLater(client.sources.forgeRepositories(), throwsA(isA<UnreadableAnswer>()), reason: '$broken');
     }
   });
 
@@ -221,11 +201,11 @@ void main() {
   test('a reading no longer kept, a wrong address and a checkout with open work are refusals of their own', () async {
     final client = await connect();
     const at = CheckoutAt.path('/home/me/shop');
-    daemon.fails('ForgeRepositories', 'org.fuin.porelo.Tasks1.ForgeReadingGone', {'reading': 'r1'});
+    daemon.fails('ForgeRepositories', 'ForgeReadingGone', {'reading': 'r1'});
     await expectLater(client.sources.forgeRepositories(reading: 'r1'), throwsA(isA<ForgeReadingGone>()));
     daemon.method('KeepSubtreeSource', (parameters) {
       asked['KeepSubtreeSource'] = parameters;
-      throw const MockRefusal('org.fuin.porelo.Tasks1.NotThatSource', {'address': 'a', 'detail': 'does not hold it'});
+      throw const MockRefusal('NotThatSource', {'address': 'a', 'detail': 'does not hold it'});
     });
     await expectLater(
       client.sources.keepSubtreeSource(at, directory: 'vendor/lib', address: 'a'),
@@ -236,7 +216,7 @@ void main() {
       'directory': 'vendor/lib',
       'address': 'a',
     });
-    daemon.fails('PullSubtrees', 'org.fuin.porelo.Tasks1.CheckoutNotClean', {
+    daemon.fails('PullSubtrees', 'CheckoutNotClean', {
       'files': ['a.txt'],
     });
     await expectLater(
@@ -280,27 +260,38 @@ void main() {
     expect(listing.subtrees.single.directory, 'vendor/lib');
     expect((listing.submodules.single, listing.branch), ('docs/theme', 'main'));
     answers('Subtrees', <String, dynamic>{'subtrees': <Object>[]});
-    await expectLater(client.sources.subtrees(at), throwsA(isA<FormatException>()));
+    await expectLater(client.sources.subtrees(at), throwsA(isA<UnreadableAnswer>()));
   });
 
   test('the step that adds a repository names its directory', () {
-    final step = StartStep.from(const <String, dynamic>{'step': 'CHECKOUT', 'state': 'STARTED', 'directory': 'shop'});
+    final step = StartStep.from(
+      said(contract.StartStep.fromJson, const <String, dynamic>{
+        'step': 'CHECKOUT',
+        'state': 'STARTED',
+        'directory': 'shop',
+      }),
+    );
     expect(step.directory, 'shop');
-    expect(StartStep.from(step.toStored().cast<String, dynamic>()).directory, 'shop');
+    expect(
+      StartStep.from(said(contract.StartStep.fromJson, step.toStored().cast<String, dynamic>())).directory,
+      'shop',
+    );
   });
 
   // Harm: the window names a folder the machine never said it makes checkouts in.
   test('the place for checkouts is the machine\'s, or not known', () {
-    AccountSettings read(Object? checkouts) => AccountSettings.from(<String, dynamic>{
-      'certificateDays': 7,
-      'cardDays': 30,
-      'renewNoticeDays': 7,
-      'askedAboutDays': 7,
-      'keptDays': 30,
-      'checkouts': ?checkouts,
-    });
+    AccountSettings read(String checkouts) => AccountSettings.from(
+      AccountSettingsAnswer(
+        certificateDays: 7,
+        cardDays: 30,
+        renewNoticeDays: 7,
+        askedAboutDays: 7,
+        keptDays: 30,
+        checkouts: checkouts,
+      ),
+    );
     expect(read('/home/me/porelo-checkouts').checkouts, '/home/me/porelo-checkouts');
-    expect(read(null).checkouts, isNull);
+    expect(read('porelo-checkouts').checkouts, isNull);
     expect(read('').checkouts, isNull);
   });
 }

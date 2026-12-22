@@ -45,7 +45,7 @@ void main() {
     final here = World.machines.current.name;
     expect(_mark(here), findsOneWidget);
     World.fleet.pauseAutomaticRetry();
-    World.backend.absent = const VarlinkDisconnected('gone');
+    World.backend.absent = const Disconnected('gone');
     await World.fleet.connect();
     await World.settle(tester);
     expect(_mark(here), findsNothing);

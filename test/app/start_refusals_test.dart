@@ -7,10 +7,8 @@ import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/operations.dart';
 import 'package:porelo_frontend/src/app/start_refusals.dart';
 
-const _tasks1 = 'org.fuin.porelo.Tasks1';
-
 String _words(String name, [Map<String, dynamic> parameters = const <String, dynamic>{}]) =>
-    startRefusalWords(VarlinkException('$_tasks1.$name', parameters), machine: 'build-host');
+    startRefusalWords(DaemonRefusal(name, parameters), machine: 'build-host');
 
 void main() {
   // Harm: a person reads a type name and does not know that a sign-in is missing, or where; every other refusal of
@@ -35,7 +33,7 @@ void main() {
 
     test("a missing sign-in passed through Start's stream is the typed refusal, said alike", () async {
       final refused = Stream<StartProgress>.error(
-        const VarlinkException('$_tasks1.SignInNeeded', <String, dynamic>{'agent': 'claude'}),
+        const DaemonRefusal('SignInNeeded', <String, dynamic>{'agent': 'claude'}),
       ).transform(startRefusalsSaid);
       await expectLater(refused, emitsError(isA<SignInNeeded>().having((it) => it.agent, 'agent', 'claude')));
     });
@@ -204,7 +202,7 @@ void main() {
     test('a refused parameter keeps the generic words, since it is no refusal of a start', () {
       expect(
         startRefusalWords(
-          const VarlinkException('org.varlink.service.InvalidParameter', <String, dynamic>{'parameter': 'task'}),
+          const DaemonRefusal('InvalidParameter', <String, dynamic>{'parameter': 'task'}),
           machine: 'build-host',
         ),
         'build-host refused (InvalidParameter: parameter).',
@@ -221,7 +219,6 @@ void main() {
       expect(bare, 'build-host refused (SomethingNew: which, token).');
       expect(bare, isNot(contains('moon')), reason: 'no value is ever shown');
       expect(bare, isNot(contains('hunter2-secret')), reason: 'no value is ever shown');
-      expect(bare, isNot(contains(_tasks1)), reason: 'not the wire name');
     });
   });
 
@@ -231,9 +228,7 @@ void main() {
     final operations = Operations(saveDelay: Duration.zero);
     final output = StreamController<Object>();
     final operation = operations.run(title: 'Start work in demo', machine: 'build-host', output: output.stream);
-    output.addError(
-      startRefusalSaid(const VarlinkException('$_tasks1.SignInNeeded', <String, dynamic>{'agent': 'claude'})),
-    );
+    output.addError(startRefusalSaid(const DaemonRefusal('SignInNeeded', <String, dynamic>{'agent': 'claude'})));
     await output.close();
     await pumpEventQueue();
 
@@ -248,9 +243,9 @@ void main() {
   test('a stop or a removal that fails is said in words that fit it, never as a start', () async {
     final operations = Operations(saveDelay: Duration.zero);
     final failures = <String, Object>{
-      'Stop fix': const VarlinkException('$_tasks1.NoSuchTask', <String, dynamic>{'task': 'fix'}),
-      'Remove fix': const VarlinkException('$_tasks1.VaultLocked'),
-      'Remove mend': const VarlinkException('$_tasks1.HoldsWork', <String, dynamic>{'files': 3}),
+      'Stop fix': const DaemonRefusal('NoSuchTask', <String, dynamic>{'task': 'fix'}),
+      'Remove fix': const DaemonRefusal('VaultLocked'),
+      'Remove mend': const DaemonRefusal('HoldsWork', <String, dynamic>{'files': 3}),
     };
     final ended = <Operation>[];
     for (final MapEntry(key: title, value: failure) in failures.entries) {
@@ -265,7 +260,6 @@ void main() {
       expect(operation.failed, isTrue);
       expect(operation.summary, contains('build-host'), reason: operation.title);
       expect(operation.summary.toLowerCase(), isNot(contains('start')), reason: operation.title);
-      expect(operation.summary, isNot(contains(_tasks1)), reason: operation.title);
     }
     operations.dispose();
   });

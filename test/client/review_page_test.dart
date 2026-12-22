@@ -90,14 +90,20 @@ void main() {
       'a next past its size': <String, dynamic>{'diffNext': 40},
       'no next for a part not whole': <String, dynamic>{'diffNext': null},
       'a next for a part held whole': <String, dynamic>{'filesNext': 0},
-      'a size that is no whole number': <String, dynamic>{'files': '1'},
       'a negative next': <String, dynamic>{'diffNext': -1},
-      'no base': <String, dynamic>{'base': null},
       'more held than counted': <String, dynamic>{'files': 0},
     };
     for (final MapEntry(key: what, value: paged) in wrong.entries) {
       daemon.method('Review', (_) => pagedReview(paged: paged));
       await expectLater(client.review('checkout', 'migrate'), throwsA(isA<FormatException>()), reason: what);
+    }
+    final unread = <String, Map<String, dynamic>>{
+      'a size that is no whole number': <String, dynamic>{'files': '1'},
+      'no base': <String, dynamic>{'base': null},
+    };
+    for (final MapEntry(key: what, value: paged) in unread.entries) {
+      daemon.method('Review', (_) => pagedReview(paged: paged));
+      await expectLater(client.review('checkout', 'migrate'), throwsA(isA<UnreadableAnswer>()), reason: what);
     }
   });
 
@@ -120,7 +126,7 @@ void main() {
     daemon.method('ReviewPage', (_) => <String, dynamic>{'files': <Object>[]});
     await expectLater(ask('diff'), throwsA(isA<FormatException>()));
     daemon.method('ReviewPage', (_) => <String, dynamic>{'text': 'x\n', 'next': '5'});
-    await expectLater(ask('diff'), throwsA(isA<FormatException>()));
+    await expectLater(ask('diff'), throwsA(isA<UnreadableAnswer>()));
   });
 
   // Harm: a machine without ReviewPage would be read as one whose review has no more to it.
@@ -196,7 +202,7 @@ void main() {
         part: 'diff',
         from: paged.diffNext!,
       ),
-      throwsA(isA<VarlinkException>().having((refusal) => refusal.simpleName, 'simpleName', 'MovedSinceReview')),
+      throwsA(isA<DaemonRefusal>().having((refusal) => refusal.name, 'name', 'MovedSinceReview')),
     );
     await expectLater(
       client.reviewPage(
@@ -208,7 +214,7 @@ void main() {
         part: 'diff',
         from: paged.diffNext! + 1,
       ),
-      throwsA(isA<VarlinkException>().having((refusal) => refusal.simpleName, 'simpleName', 'InvalidParameter')),
+      throwsA(isA<DaemonRefusal>().having((refusal) => refusal.name, 'name', 'InvalidParameter')),
     );
   });
 }

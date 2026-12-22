@@ -439,7 +439,7 @@ class _UnansweringBackend extends FakeBackend {
   _UnansweringBackend() : super([]);
 
   @override
-  Future<VaultState> credentials() async => throw const VarlinkDisconnected('the socket was closed');
+  Future<VaultState> credentials() async => throw const Disconnected('the socket was closed');
 }
 
 class _Ada extends FakeForge {

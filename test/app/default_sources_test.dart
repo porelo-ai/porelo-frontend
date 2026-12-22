@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/default_sources.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart' as answers;
 
 DefaultRepository _held(String name, {String? upstream}) =>
     DefaultRepository(name: name, upstream: upstream ?? 'git@example.org:acme/$name.git', checkout: '');
@@ -41,17 +43,25 @@ typedef _Open = ({
 Future<_Open> _open({List<DefaultRepository> holds = const <DefaultRepository>[], String? origin}) async {
   final machine = _Slow()..inDefault = holds;
   final starting = StartWork();
-  await starting.open(machine, Project.from(const <String, dynamic>{'name': defaultProject}), namesFirst: true);
+  await starting.open(
+    machine,
+    Project.from(answers.said(contract.Project.fromJson, const <String, dynamic>{'name': defaultProject})),
+    namesFirst: true,
+  );
   final said = <String>[];
   final asked = <FirstStart>[];
   final sources = DefaultSources(
     starting,
     DefaultStart(
       machineName: 'saturn',
-      readAgain: () async => Project.from(<String, dynamic>{
-        'name': defaultProject,
-        'repositories': <String>[for (final each in machine.inDefault) each.name],
-      }),
+      readAgain: () async => Project.from(
+        answers.said(contract.Project.fromJson, <String, dynamic>{
+          'name': defaultProject,
+          'repositories': <Map<String, dynamic>>[
+            for (final each in machine.inDefault) <String, dynamic>{'name': each.name},
+          ],
+        }),
+      ),
       say: said.add,
     ),
     ask: (first) async {
@@ -169,7 +179,7 @@ void main() {
       final o = await _open(holds: holds, origin: address);
       o.sources.choosePlace(DefaultPlace.checkout);
       await o.sources.pickACheckout();
-      o.machine.checkoutRefused = const VarlinkException('org.fuin.porelo.Tasks1.NotThatCheckout', <String, dynamic>{
+      o.machine.checkoutRefused = const DaemonRefusal('NotThatCheckout', <String, dynamic>{
         'checkout': '/home/me/x',
         'origin': 'git@example.org:other/tools.git',
       });
@@ -199,7 +209,7 @@ void main() {
     final o = await _open(origin: address);
     o.sources.choosePlace(DefaultPlace.checkout);
     await o.sources.pickACheckout();
-    o.machine.addressesNotKept = () => o.machine.defaultReadFails = const VarlinkDisconnected('gone');
+    o.machine.addressesNotKept = () => o.machine.defaultReadFails = const Disconnected('gone');
     expect(await o.sources.settle(), isFalse);
     expect(o.sources.problem, allOf(contains('the disk is full'), contains('is not known')));
   });
@@ -266,7 +276,7 @@ void main() {
       ..choosePlace(DefaultPlace.address)
       ..typeAddress(address);
     await o.sources.settle();
-    o.machine.defaultReadFails = const VarlinkDisconnected('gone');
+    o.machine.defaultReadFails = const Disconnected('gone');
     await o.sources.leave();
     expect(o.said.single, contains('tools could not be taken out of Default again on saturn'));
   });

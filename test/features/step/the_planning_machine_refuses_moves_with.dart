@@ -5,5 +5,5 @@ import '../support/world.dart';
 
 /// Usage: the planning machine refuses moves with {words}
 Future<void> thePlanningMachineRefusesMovesWith(WidgetTester tester, String words) async {
-  World.planning.moveFailure = mockRefusal('org.fuin.porelo.Tasks1.WorkNotAllowed', {'detail': words});
+  World.planning.moveFailure = mockRefusal('WorkNotAllowed', {'detail': words});
 }

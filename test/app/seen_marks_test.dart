@@ -1,10 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/egress.dart' as contract;
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/attention.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 /// A machine with the usual work on it, watched by an [Attention] keeping its marks in [store].
 class _Window {
@@ -40,16 +43,18 @@ class _Window {
 }
 
 /// The same question a second time, carrying that it ran out at [at].
-Prompt _ranOut(Prompt asked, String at) => Prompt.from(<String, dynamic>{
-  'task': asked.task,
-  'key': asked.key,
-  'destination': asked.destination,
-  'protocol': asked.protocol,
-  'port': asked.port,
-  'at': at,
-  'prefix': '',
-  'verdict': 'timeout',
-});
+Prompt _ranOut(Prompt asked, String at) => Prompt.from(
+  said(contract.PromptsAnswer.fromJson, <String, dynamic>{
+    'task': asked.task,
+    'key': asked.key,
+    'destination': asked.destination,
+    'protocol': asked.protocol,
+    'port': asked.port,
+    'at': at,
+    'prefix': '',
+    'verdict': 'timeout',
+  }),
+);
 
 /// [name] from [tasks], its agent ended as given.
 List<Task> _ended(String name, {int unpushed = 0, List<Task>? tasks}) => <Task>[
@@ -57,18 +62,20 @@ List<Task> _ended(String name, {int unpushed = 0, List<Task>? tasks}) => <Task>[
     if (task.name != name)
       task
     else
-      Task.from(<String, dynamic>{
-        ...wire(task),
-        'activity': 'ENDED',
-        'agentEnded': <String, dynamic>{
-          'at': '2026-11-10T09:00:00Z',
-          // Finished with nothing left outside the gate needs nobody; stopped before its end does.
-          'finished': unpushed > 0,
-          'error': unpushed > 0 ? '' : 'it stopped',
-          'source': '',
-          'unpushed': unpushed,
-        },
-      }),
+      Task.from(
+        said(contract.Task.fromJson, <String, dynamic>{
+          ...wire(task),
+          'activity': 'ENDED',
+          'agentEnded': <String, dynamic>{
+            'at': '2026-11-10T09:00:00Z',
+            // Finished with nothing left outside the gate needs nobody; stopped before its end does.
+            'finished': unpushed > 0,
+            'error': unpushed > 0 ? '' : 'it stopped',
+            'source': '',
+            'unpushed': unpushed,
+          },
+        }),
+      ),
 ];
 
 /// [name] from [tasks], its agent stopped before its end at no time a machine said, nor when its state began.
@@ -77,18 +84,20 @@ List<Task> _endedAtNoTime(String name, {List<Task>? tasks}) => <Task>[
     if (task.name != name)
       task
     else
-      Task.from(<String, dynamic>{
-        ...wire(task),
-        'activity': 'ENDED',
-        'since': '',
-        'agentEnded': <String, dynamic>{
-          'at': '',
-          'finished': false,
-          'error': 'it stopped',
-          'source': '',
-          'unpushed': 0,
-        },
-      }),
+      Task.from(
+        said(contract.Task.fromJson, <String, dynamic>{
+          ...wire(task),
+          'activity': 'ENDED',
+          'since': '',
+          'agentEnded': <String, dynamic>{
+            'at': '',
+            'finished': false,
+            'error': 'it stopped',
+            'source': '',
+            'unpushed': 0,
+          },
+        }),
+      ),
 ];
 
 void main() {

@@ -1,10 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/projects.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/backups.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/host_forge_refresh.dart';
+
+import '../support/said.dart';
 
 class _Backend extends Fake implements FleetBackend {
   @override
@@ -14,7 +17,9 @@ class _Backend extends Fake implements FleetBackend {
   @override
   Future<Synced> syncUpstream(String project, {String? repository}) async {
     calls.add('sync $project $repository');
-    return Synced.from({'outcome': 'MEASURED', 'measured': true, 'behind': 0});
+    return Synced.from(
+      said(contract.SyncUpstreamAnswer.fromJson, {'outcome': 'MEASURED', 'measured': true, 'behind': 0}),
+    );
   }
 }
 
@@ -23,7 +28,9 @@ class _HostForge implements HostForgeRefresh {
   @override
   Future<Synced> sync(String project, {String? repository}) async {
     calls.add('sync $project $repository');
-    return Synced.from({'outcome': 'MEASURED', 'measured': true, 'behind': 0});
+    return Synced.from(
+      said(contract.SyncUpstreamAnswer.fromJson, {'outcome': 'MEASURED', 'measured': true, 'behind': 0}),
+    );
   }
 }
 
@@ -75,7 +82,9 @@ void main() {
     final refusal = await backups.syncFor(backend, 'second', joinedHost: true);
     expect(refusal, contains('Machine forge refresh'));
     expect(backups.problem, 'listing refusal');
-    slow.answer.complete(Synced.from({'outcome': 'MEASURED', 'measured': true, 'behind': 2}));
+    slow.answer.complete(
+      Synced.from(said(contract.SyncUpstreamAnswer.fromJson, {'outcome': 'MEASURED', 'measured': true, 'behind': 2})),
+    );
     expect(await pending, contains('2 commits'));
     expect(backups.problem, 'listing refusal');
     expect(backups.busy, isFalse);

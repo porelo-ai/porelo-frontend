@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/machine.dart' show AccountSettingsAnswer;
 import 'package:porelo_frontend/src/wire/limit_factors.dart';
 
 void main() {
@@ -39,21 +40,24 @@ void main() {
   });
 
   // Harm: a setting the machine gave wrong is taken, or replaced by its default unsaid.
-  test('account settings out of whole days from 1 to 3650, or missing, are refused', () {
-    final good = <String, dynamic>{
-      'certificateDays': 7,
-      'cardDays': 30,
-      'renewNoticeDays': 7,
-      'askedAboutDays': 7,
-      'keptDays': 30,
-    };
+  test('account settings out of whole days from 1 to 3650 are refused', () {
+    AccountSettings read({int keptDays = 30}) => AccountSettings.from(
+      AccountSettingsAnswer(
+        certificateDays: 7,
+        cardDays: 30,
+        renewNoticeDays: 7,
+        askedAboutDays: 7,
+        keptDays: keptDays,
+        checkouts: '',
+      ),
+    );
     expect(
-      AccountSettings.from(good),
+      read(),
       const AccountSettings(certificateDays: 7, cardDays: 30, renewNoticeDays: 7, askedAboutDays: 7, keptDays: 30),
     );
-    for (final wrong in <Object?>[0, 3651, 7.5, '7', null]) {
+    for (final wrong in [0, 3651]) {
       expect(
-        () => AccountSettings.from(<String, dynamic>{...good, 'keptDays': wrong}),
+        () => read(keptDays: wrong),
         throwsA(isA<FormatException>().having((e) => e.message, 'message', contains('keptDays'))),
         reason: '$wrong',
       );

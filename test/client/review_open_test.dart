@@ -4,9 +4,12 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_mock/machine.dart';
 import 'package:porelo_mock/mock_daemon.dart';
+
+import '../support/said.dart';
 
 /// How the gate's record of a push ends, asked with `ReviewOpen`, over a real socket.
 void main() {
@@ -27,11 +30,11 @@ void main() {
     final asked = <Map<String, dynamic>>[];
     daemon.method('ReviewOpen', (parameters) {
       asked.add(parameters);
-      return <String, dynamic>{
+      return said(contract.ReviewOpenAnswer.fromJson, <String, dynamic>{
         'decision': 'REJECTED',
         'rejectedBy': 'screener-1',
         'decisionSince': '2026-01-02T03:04:05Z',
-      };
+      }).toJson();
     });
     final client = await connect();
 
@@ -52,27 +55,34 @@ void main() {
     expect(end.decisionSince, '2026-01-02T03:04:05Z');
   });
 
-  // Harm: a field of the wrong type is cast, throws, and the answer is lost, or is taken for a task's name.
-  test('a field of the wrong type reads as absent, and an absent one stays absent', () async {
-    daemon.method(
-      'ReviewOpen',
-      (_) => <String, dynamic>{
-        'decision': 7,
-        'rejectedBy': <String>['a'],
-        'decisionSince': 5,
-      },
-    );
+  // Harm: a field of the wrong type is taken for a task's name, or for a push nobody decided on.
+  test('a field of the wrong type is no answer, and an absent one stays absent', () async {
     final client = await connect();
+    const place = RunPlace(gatePush: (repository: null, name: 'fix'));
+    final whole = said(contract.ReviewOpenAnswer.fromJson, <String, dynamic>{'decision': 'WAITING'}).toJson();
+    for (final wrong in <Map<String, dynamic>>[
+      {'decision': 7},
+      {
+        'rejectedBy': <String>['a'],
+      },
+      {'decisionSince': 5},
+    ]) {
+      daemon.method('ReviewOpen', (_) => <String, dynamic>{...whole, ...wrong});
+      await expectLater(client.reviewOpen('checkout', place), throwsA(isA<UnreadableAnswer>()), reason: '$wrong');
+    }
 
-    final end = await client.reviewOpen('checkout', const RunPlace(gatePush: (repository: null, name: 'fix')));
-
-    expect(end.decision, isNull);
+    daemon.method('ReviewOpen', (_) => whole);
+    final end = await client.reviewOpen('checkout', place);
+    expect(end.decision, 'WAITING');
     expect(end.rejectedBy, isNull);
     expect(end.decisionSince, isNull);
   });
 
   test('an answer of the owner account carries no task', () async {
-    daemon.method('ReviewOpen', (_) => <String, dynamic>{'decision': 'REJECTED'});
+    daemon.method(
+      'ReviewOpen',
+      (_) => said(contract.ReviewOpenAnswer.fromJson, <String, dynamic>{'decision': 'REJECTED'}).toJson(),
+    );
     final client = await connect();
 
     final end = await client.reviewOpen('checkout', const RunPlace(gatePush: (repository: null, name: 'fix')));
@@ -84,7 +94,10 @@ void main() {
   test('the mock machine answers a push from the state a test sets, and refuses one it does not know', () async {
     final machine = MockMachine(daemon, pace: Duration.zero);
     addTearDown(machine.close);
-    machine.pushEnds['fix'] = <String, dynamic>{'decision': 'REJECTED', 'rejectedBy': 'screener-1'};
+    machine.pushEnds['fix'] = said(contract.ReviewOpenAnswer.fromJson, <String, dynamic>{
+      'decision': 'REJECTED',
+      'rejectedBy': 'screener-1',
+    });
     final client = await connect();
 
     expect(
@@ -94,7 +107,7 @@ void main() {
     expect(machine.reviewOpenAsked, hasLength(1));
     await expectLater(
       client.reviewOpen('checkout', const RunPlace(gatePush: (repository: null, name: 'nothing-of-the-sort'))),
-      throwsA(isA<VarlinkException>()),
+      throwsA(isA<DaemonRefusal>()),
     );
   });
 }

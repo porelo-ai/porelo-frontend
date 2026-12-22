@@ -2,14 +2,20 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/gate.dart';
 import 'package:porelo_frontend/src/ui/gate_view.dart';
 
+import '../support/said.dart';
+
 /// A review whose diff, or whose file list, is not read whole, as the person meets it.
 void main() {
-  final project = Project.from(const <String, dynamic>{'name': 'checkout', 'file': '/srv/p.yml'});
+  final project = Project.from(
+    said(contract.Project.fromJson, const <String, dynamic>{'name': 'checkout', 'file': '/srv/p.yml'}),
+  );
   const longPath = 'services/payments/src/main/java/org/example/payments/rounding/HalfEvenRoundingPolicy.java';
   const patchA = 'diff --git a/a.dart b/a.dart\n--- a/a.dart\n+++ b/a.dart\n@@ -1 +1 @@\n-x\n+y\n';
   const headOfB = 'diff --git a/$longPath b/$longPath\n--- a/$longPath\n+++ b/$longPath\n@@ -1,2 +1,2 @@\n-p\n';
@@ -236,15 +242,14 @@ class _OneReview implements FleetBackend {
   Completer<ReviewPage>? held;
 
   @override
-  Future<GateState> gateOf(String projectFile, {String? repository}) async => GateState.from(const <String, dynamic>{
-    'mode': 'gatekeeping',
-    'pending': <Map<String, dynamic>>[
-      <String, dynamic>{'name': 'migrate', 'commit': '9a3c1f2', 'subject': 'Round', 'waiting': '1 minute'},
-    ],
-  });
-
-  @override
-  Future<String> contract() async => '';
+  Future<GateState> gateOf(String projectFile, {String? repository}) async => GateState.from(
+    said(contract.PendingAnswer.fromJson, const <String, dynamic>{
+      'mode': 'gatekeeping',
+      'pending': <Map<String, dynamic>>[
+        <String, dynamic>{'name': 'migrate', 'commit': '9a3c1f2', 'subject': 'Round', 'waiting': '1 minute'},
+      ],
+    }),
+  );
 
   @override
   Future<PushReview> reviewOf(

@@ -26,7 +26,7 @@ final _orchard = Machine.fromHostCard(
 
 /// What the machine refuses the pull requests with, naming its own command.
 final _missing = MissingHostForgeToken(
-  const VarlinkException('org.fuin.porelo.Tasks1.MissingHostForgeToken', <String, dynamic>{
+  const DaemonRefusal('MissingHostForgeToken', <String, dynamic>{
     'credential': 'orchard.localhost.person',
     'storeCommand': ['porelo', 'host', 'forge-token'],
   }),

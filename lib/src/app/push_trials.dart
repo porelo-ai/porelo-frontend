@@ -289,11 +289,12 @@ class PushTrials {
 
   /// What went wrong with a call about a trial, in words.
   static String _trialFault(Object fault) => switch (fault) {
-    VarlinkException(:final parameters, :final simpleName) => switch (parameters['message']) {
+    DaemonRefusal(:final parameters, :final name) => switch (parameters['message']) {
       final String message when message.isNotEmpty => '$message.',
-      _ => '$simpleName.',
+      _ => '$name.',
     },
-    VarlinkDisconnected(:final message) => 'lost contact with the machine: $message',
+    UnreadableAnswer(:final message) => 'the machine answered what this window cannot read: $message',
+    Disconnected(:final message) => 'lost contact with the machine: $message',
     _ => '$fault',
   };
 }

@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
 
-import '../wire/varlink_exception.dart';
+import '../wire/daemon_exception.dart';
 import 'models.dart';
 
 /// A feature this build has that the backend it is talking to does not.
@@ -25,9 +25,9 @@ class FeatureNotSupported implements Exception {
 /// The machine could not start a sign-in of [agent], and says why: [reason] (`NO_SUCH_AGENT`, `UNSUPPORTED`,
 /// `LOOPBACK_OVER_SSH`, `NO_CONFIG_DIRECTORY`, `ALREADY_SIGNED_IN`, `VAULT_LOCKED`, `FAILED`, or one this build does
 /// not know), and [detail] in words, shown as it comes.
-class SignInRefused extends VarlinkException {
+class SignInRefused extends DaemonRefusal {
   /// Constructor taking the refusal as it came.
-  SignInRefused(VarlinkException refusal)
+  SignInRefused(DaemonRefusal refusal)
     : agent = '${refusal.parameters['agent'] ?? ''}',
       reason = '${refusal.parameters['reason'] ?? ''}',
       detail = '${refusal.parameters['detail'] ?? ''}',
@@ -45,9 +45,9 @@ class SignInRefused extends VarlinkException {
 
 /// The machine holds no forge token of the person's for its host's forge, under the entry its own command writes:
 /// [storeCommand] is that command, run on the machine by the person, never from here.
-class MissingHostForgeToken extends VarlinkException {
+class MissingHostForgeToken extends DaemonRefusal {
   /// Constructor taking the refusal as it came.
-  MissingHostForgeToken(VarlinkException refusal)
+  MissingHostForgeToken(DaemonRefusal refusal)
     : credential = '${refusal.parameters['credential'] ?? ''}',
       storeCommand = MissingCredential.plainWords(refusal.parameters['storeCommand']),
       super(refusal.name, refusal.parameters);
@@ -63,17 +63,17 @@ class MissingHostForgeToken extends VarlinkException {
 /// The machine would not read its host forge's pull requests, and says why: [reason] (`settings`,
 /// `vault-unreadable`, `not-carried`, `forge-token`, `forge`, `forge-answer`, `makers`, `bounds`, or one this build
 /// does not know), and [message] in words, shown as it comes.
-class HostPullRequestsRefused extends VarlinkException {
+class HostPullRequestsRefused extends DaemonRefusal {
   /// Constructor taking the refusal as it came.
-  HostPullRequestsRefused(VarlinkException refusal)
+  HostPullRequestsRefused(DaemonRefusal refusal)
     : reason = '${refusal.parameters['reason'] ?? ''}',
       message = '${refusal.parameters['message'] ?? ''}',
       super(refusal.name, refusal.parameters);
 
   /// [refusal] as what it says, where it is one of the two a host forge's pull requests are refused with.
   static Object typed(Object refusal) => switch (refusal) {
-    VarlinkException(simpleName: 'MissingHostForgeToken') => MissingHostForgeToken(refusal),
-    VarlinkException(simpleName: 'HostPullRequestsRefused') => HostPullRequestsRefused(refusal),
+    DaemonRefusal(name: 'MissingHostForgeToken') => MissingHostForgeToken(refusal),
+    DaemonRefusal(name: 'HostPullRequestsRefused') => HostPullRequestsRefused(refusal),
     _ => refusal,
   };
 
@@ -86,9 +86,9 @@ class HostPullRequestsRefused extends VarlinkException {
 
 /// The machine says a commit's signature does not hold, as `VerifyCommitSignature` names it: [reason] (`unsigned`,
 /// `notASignature`, `badSignature`, `signerNotAllowed`, or one this build does not know) and [detail] in words.
-class CommitSignatureRefused extends VarlinkException {
+class CommitSignatureRefused extends DaemonRefusal {
   /// Constructor taking the refusal as it came.
-  CommitSignatureRefused(VarlinkException refusal)
+  CommitSignatureRefused(DaemonRefusal refusal)
     : reason = '${refusal.parameters['reason'] ?? ''}',
       detail = '${refusal.parameters['detail'] ?? ''}',
       super(refusal.name, refusal.parameters);
@@ -102,16 +102,16 @@ class CommitSignatureRefused extends VarlinkException {
 
 /// Some repositories of a task on several did not get the approved work: [sources] says what each got, null where the
 /// machine's list could not be read whole. Those that got it keep it, and the approval stays pending.
-class SourcePushRefused extends VarlinkException {
+class SourcePushRefused extends DaemonRefusal {
   /// Constructor taking the refusal as it came.
-  SourcePushRefused(VarlinkException refusal)
+  SourcePushRefused(DaemonRefusal refusal)
     : push = '${refusal.parameters['name'] ?? ''}',
       sources = SourcePush.listOf(refusal.parameters['sources']),
       super(refusal.name, refusal.parameters);
 
   /// [refusal] as what it says, where it is this one.
   static Object typed(Object refusal) =>
-      refusal is VarlinkException && refusal.simpleName == 'SourcePushRefused' ? SourcePushRefused(refusal) : refusal;
+      refusal is DaemonRefusal && refusal.name == 'SourcePushRefused' ? SourcePushRefused(refusal) : refusal;
 
   /// The push it was for, by name.
   final String push;
@@ -164,10 +164,10 @@ Uint8List checkedDraftBytes(Uint8List read, ShownDraft draft) {
 /// [kind] is the answer's name (`CentralVaultShut`, `MissingCentralToken`, `CentralTokenRefused`, `NothingToPush`,
 /// `HostPushTokenUnavailable`, `CentralPushRefused`, `CentralPushUncertain`, `HostPushRefused`), and each field is
 /// what it carried, read leniently: a field of another type is left empty, never guessed.
-class CentralPushRefusal extends VarlinkException {
+class CentralPushRefusal extends DaemonRefusal {
   /// Constructor taking the refusal as it came.
-  CentralPushRefusal(VarlinkException refusal)
-    : kind = refusal.simpleName,
+  CentralPushRefusal(DaemonRefusal refusal)
+    : kind = refusal.name,
       unlock = _text(refusal.parameters['unlock']),
       unlockCommand = _command(refusal.parameters['unlockCommand']),
       credential = _text(refusal.parameters['credential']),
@@ -202,7 +202,7 @@ class CentralPushRefusal extends VarlinkException {
 
   /// [refusal] as what it says, where it is one of [kinds].
   static Object typed(Object refusal) =>
-      refusal is VarlinkException && kinds.contains(refusal.simpleName) ? CentralPushRefusal(refusal) : refusal;
+      refusal is DaemonRefusal && kinds.contains(refusal.name) ? CentralPushRefusal(refusal) : refusal;
 
   /// The answer's name.
   final String kind;
@@ -261,9 +261,9 @@ class CentralPushRefusal extends VarlinkException {
 }
 
 /// Repositories of a start cannot take part: nothing was made. [checks] says which and why, as `CanStart` would.
-class SourcesRefused extends VarlinkException {
+class SourcesRefused extends DaemonRefusal {
   /// Constructor taking the refusal as it came.
-  SourcesRefused(VarlinkException refusal)
+  SourcesRefused(DaemonRefusal refusal)
     : checks = SourceCheck.allOf(refusal.parameters['sources']),
       super(refusal.name, refusal.parameters);
 
@@ -272,9 +272,9 @@ class SourcesRefused extends VarlinkException {
 }
 
 /// The new checkout cannot be made where it was asked for: nothing was made.
-class CheckoutRefused extends VarlinkException {
+class CheckoutRefused extends DaemonRefusal {
   /// Constructor taking the refusal as it came.
-  CheckoutRefused(VarlinkException refusal)
+  CheckoutRefused(DaemonRefusal refusal)
     : reason = '${refusal.parameters['reason'] ?? ''}',
       detail = '${refusal.parameters['detail'] ?? ''}',
       super(refusal.name, refusal.parameters);
@@ -287,9 +287,9 @@ class CheckoutRefused extends VarlinkException {
 }
 
 /// The machine cannot show a folder, or finds no checkout in it.
-class FolderRefused extends VarlinkException {
+class FolderRefused extends DaemonRefusal {
   /// Constructor taking the refusal as it came.
-  FolderRefused(VarlinkException refusal)
+  FolderRefused(DaemonRefusal refusal)
     : path = '${refusal.parameters['path'] ?? ''}',
       reason = '${refusal.parameters['reason'] ?? ''}',
       super(refusal.name, refusal.parameters);
@@ -302,9 +302,9 @@ class FolderRefused extends VarlinkException {
 }
 
 /// The address does not hold the subtree, or could not be asked; nothing was kept.
-class NotThatSource extends VarlinkException {
+class NotThatSource extends DaemonRefusal {
   /// Constructor taking the refusal as it came.
-  NotThatSource(VarlinkException refusal)
+  NotThatSource(DaemonRefusal refusal)
     : address = '${refusal.parameters['address'] ?? ''}',
       detail = '${refusal.parameters['detail'] ?? ''}',
       super(refusal.name, refusal.parameters);
@@ -317,15 +317,15 @@ class NotThatSource extends VarlinkException {
 }
 
 /// The reading of a list is no longer kept on the machine: it is asked anew without it.
-class ForgeReadingGone extends VarlinkException {
+class ForgeReadingGone extends DaemonRefusal {
   /// Constructor taking the refusal as it came.
-  ForgeReadingGone(VarlinkException refusal) : super(refusal.name, refusal.parameters);
+  ForgeReadingGone(DaemonRefusal refusal) : super(refusal.name, refusal.parameters);
 }
 
 /// The checkout holds work that is not committed, so nothing in it was changed.
-class CheckoutNotClean extends VarlinkException {
+class CheckoutNotClean extends DaemonRefusal {
   /// Constructor taking the refusal as it came.
-  CheckoutNotClean(VarlinkException refusal)
+  CheckoutNotClean(DaemonRefusal refusal)
     : files = switch (refusal.parameters['files']) {
         final List<dynamic> files => files.whereType<String>().toList(growable: false),
         _ => const <String>[],
@@ -338,11 +338,11 @@ class CheckoutNotClean extends VarlinkException {
 
 /// [error] as what it says, where it is a refusal about the repositories of a start or of a checkout.
 Object sourceRefusal(Object error) => switch (error) {
-  VarlinkException(simpleName: 'SourcesRefused') => SourcesRefused(error),
-  VarlinkException(simpleName: 'CheckoutRefused') => CheckoutRefused(error),
-  VarlinkException(simpleName: 'FolderRefused') => FolderRefused(error),
-  VarlinkException(simpleName: 'NotThatSource') => NotThatSource(error),
-  VarlinkException(simpleName: 'ForgeReadingGone') => ForgeReadingGone(error),
-  VarlinkException(simpleName: 'CheckoutNotClean') => CheckoutNotClean(error),
+  DaemonRefusal(name: 'SourcesRefused') => SourcesRefused(error),
+  DaemonRefusal(name: 'CheckoutRefused') => CheckoutRefused(error),
+  DaemonRefusal(name: 'FolderRefused') => FolderRefused(error),
+  DaemonRefusal(name: 'NotThatSource') => NotThatSource(error),
+  DaemonRefusal(name: 'ForgeReadingGone') => ForgeReadingGone(error),
+  DaemonRefusal(name: 'CheckoutNotClean') => CheckoutNotClean(error),
   _ => error,
 };

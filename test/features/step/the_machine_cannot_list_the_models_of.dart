@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 
+import '../../support/said.dart';
 import '../support/world.dart';
 
 /// Usage: the machine cannot list the models of {'an-agent'}
@@ -12,19 +14,21 @@ Future<void> theMachineCannotListTheModelsOf(WidgetTester tester, String agent) 
     ..theAgentsItHas = [
       for (final each in backend.theAgentsItHas)
         each.name == agent
-            ? Agent.from({
-                'name': each.name,
-                'label': each.label,
-                'binary': each.binary,
-                'version': each.version,
-                'from': each.from,
-                'allowedDomains': each.allowedDomains,
-                'found': 'SIGNED_IN',
-                'foundProvider': 'anthropic',
-              })
+            ? Agent.from(
+                said(contract.Agent.fromJson, {
+                  'name': each.name,
+                  'label': each.label,
+                  'binary': each.binary,
+                  'version': each.version,
+                  'from': each.from,
+                  'allowedDomains': each.allowedDomains,
+                  'found': 'SIGNED_IN',
+                  'foundProvider': 'anthropic',
+                }),
+              )
             : each,
     ]
-    ..offeredModelsFail = VarlinkException('org.fuin.porelo.Tasks1.ModelsFailed', const <String, dynamic>{
+    ..offeredModelsFail = DaemonRefusal('ModelsFailed', const <String, dynamic>{
       'provider': 'anthropic',
       'reason': 'the provider refuses to list models for this sign-in',
     });

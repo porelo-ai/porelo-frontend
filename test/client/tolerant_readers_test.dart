@@ -1,21 +1,28 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:porelo_frontend/client.dart';
+import 'package:porelo_contracts_daemon/projects.dart' as contract;
+import 'package:porelo_contracts_daemon/task_care.dart' as contract;
+import 'package:porelo_contracts_wire/wire.dart' show BrokenAnswer;
 
-/// Readers of a daemon's answer that keep reading past a field of another type.
-///
-/// The harm: one field of an unexpected type threw out of the whole call, so `default`'s
-/// repositories, or what a refresh did, could not be shown at all.
+import '../support/said.dart';
+
+/// A field of another type refuses the answer it stands in, by its place, and is never read as one that was not said.
 void main() {
-  test("a repository of default whose source or remote is not a string is read without them", () {
-    final read = DefaultRepository.from(<String, dynamic>{'name': 'app', 'upstream': 'u', 'source': 1, 'remote': true});
-    expect(read.name, 'app');
-    expect(read.source, isNull);
-    expect(read.remote, isNull);
+  test('a repository of default whose source or remote is not a string is not read', () {
+    for (final wrong in <Map<String, Object?>>[
+      {'source': 1},
+      {'remote': true},
+    ]) {
+      expect(
+        () => said(contract.DefaultRepository.fromJson, {'name': 'app', 'upstream': 'u', ...wrong}),
+        throwsA(isA<BrokenAnswer>().having((broken) => broken.place, 'place', wrong.keys.single)),
+      );
+    }
   });
 
-  test('a refresh whose moved branches are not a map is read as having moved none', () {
-    final read = TaskRefreshed.from(<String, dynamic>{'outcome': 'MOVED', 'moved': <Object>[]});
-    expect(read.outcome, 'MOVED');
-    expect(read.moved, isEmpty);
+  test('a refresh whose moved branches are not a map is never read as having moved none', () {
+    expect(
+      () => said(contract.RefreshTaskAnswer.fromJson, <String, dynamic>{'outcome': 'MOVED', 'moved': <Object>[]}),
+      throwsA(isA<BrokenAnswer>().having((broken) => broken.place, 'place', 'moved')),
+    );
   });
 }

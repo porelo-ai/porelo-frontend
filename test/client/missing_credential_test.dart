@@ -1,5 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
+import 'package:porelo_contracts_wire/wire.dart' show BrokenAnswer;
 import 'package:porelo_frontend/client.dart';
+
+import '../support/said.dart';
 
 /// A credential a host's vault lacks beside the agent, as `CanStart` and a task carry it.
 void main() {
@@ -22,20 +26,25 @@ void main() {
     ...more,
   };
 
-  Task task(Map<String, dynamic> more) => Task.from(<String, dynamic>{
-    'name': 'porelo-checkout-fix',
-    'project': 'checkout',
-    'buildReader': 'host-forge',
-    'buildProblem': 'your vault does not hold forge.person; run porelo host forge-token on this host',
-    ...more,
-  });
+  Task task(Map<String, dynamic> more) => Task.from(
+    said(contract.Task.fromJson, <String, dynamic>{
+      'name': 'porelo-checkout-fix',
+      'project': 'checkout',
+      'buildReader': 'host-forge',
+      'buildProblem': 'your vault does not hold forge.person; run porelo host forge-token on this host',
+      ...more,
+    }),
+  );
 
   // Harm: a host's ask lost on the way leaves a task blind to its builds, and nobody is told.
   test('a start names each credential the host lacks, with its command and what follows it', () {
     final answer = Readiness.from(
-      ready(<String, dynamic>{
-        'missing': <Object?>[entry()],
-      }),
+      said(
+        contract.CanStartAnswer.fromJson,
+        ready(<String, dynamic>{
+          'missing': <Object?>[entry()],
+        }),
+      ),
     );
     expect(answer.ready, isTrue, reason: 'what is missing beside the agent holds nothing back');
     final only = answer.missing.single;
@@ -43,14 +52,18 @@ void main() {
     expect(only.storeCommand, <String>['porelo', 'host', 'forge-token']);
   });
 
-  // Harm: a button that runs a command on a host where an older daemon named none.
-  test('an older daemon says nothing missing, and a task from it carries no credential', () {
-    expect(Readiness.from(ready(const <String, dynamic>{})).missing, isEmpty);
+  // Harm: a button that runs a command on a host where the daemon named none.
+  test('a daemon that names nothing missing says none, and a task from it carries no credential', () {
+    expect(Readiness.from(said(contract.CanStartAnswer.fromJson, ready(const <String, dynamic>{}))).missing, isEmpty);
     expect(task(const <String, dynamic>{}).buildsCredential, isNull);
-    for (final odd in <Object?>[null, 'builds', 7, <Object?>[]]) {
-      expect(task(<String, dynamic>{'buildsCredential': odd}).buildsCredential, isNull, reason: '$odd');
+    expect(task(<String, dynamic>{'buildsCredential': null}).buildsCredential, isNull);
+    for (final odd in <Object?>['builds', 7, <Object?>[]]) {
+      expect(() => task(<String, dynamic>{'buildsCredential': odd}), throwsA(isA<BrokenAnswer>()), reason: '$odd');
     }
-    expect(Readiness.from(ready(<String, dynamic>{'missing': 'builds'})).missing, isEmpty);
+    expect(
+      () => said(contract.CanStartAnswer.fromJson, ready(<String, dynamic>{'missing': 'builds'})),
+      throwsA(isA<BrokenAnswer>()),
+    );
   });
 
   // Harm: a word the window cannot show as it is, or that ends the line, runs something else in the host's shell.
@@ -58,18 +71,34 @@ void main() {
     for (final words in <Object?>[
       <Object?>['porelo', 'host', 'forge-token\necho marker'],
       <Object?>['porelo', '', 'forge-token'],
-      <Object?>['porelo', 7, 'forge-token'],
       <Object?>['porelo', 'host\u2028forge-token'],
-      'porelo host forge-token',
-      null,
     ]) {
       final missing = Readiness.from(
-        ready(<String, dynamic>{
-          'missing': <Object?>[entry(storeCommand: words)],
-        }),
+        said(
+          contract.CanStartAnswer.fromJson,
+          ready(<String, dynamic>{
+            'missing': <Object?>[entry(storeCommand: words)],
+          }),
+        ),
       ).missing;
       expect(missing.single.storeCommand, isEmpty, reason: '$words');
       expect(missing.single.need?.service, 'build', reason: 'what is missing is still said');
+    }
+    for (final words in <Object?>[
+      <Object?>['porelo', 7, 'forge-token'],
+      'porelo host forge-token',
+      null,
+    ]) {
+      expect(
+        () => said(
+          contract.CanStartAnswer.fromJson,
+          ready(<String, dynamic>{
+            'missing': <Object?>[entry(storeCommand: words)],
+          }),
+        ),
+        throwsA(isA<BrokenAnswer>()),
+        reason: '$words',
+      );
     }
   });
 
@@ -85,9 +114,12 @@ void main() {
   // Harm: a start that names no need, or the wrong one, sends the person to make a credential for another service.
   test('an entry names its need: service, instance and holder', () {
     final read = Readiness.from(
-      ready(<String, dynamic>{
-        'missing': <Object?>[entry()],
-      }),
+      said(
+        contract.CanStartAnswer.fromJson,
+        ready(<String, dynamic>{
+          'missing': <Object?>[entry()],
+        }),
+      ),
     ).missing.single.need!;
     expect(
       (read.service, read.function, read.instance.adapter, read.instance.address, read.holder.kind),
@@ -98,16 +130,19 @@ void main() {
   // Harm: a reply of before the need shows a forge or a vault entry's name as what is needed.
   test('a reply with only a forge and a vault entry names no need', () {
     final older = Readiness.from(
-      ready(<String, dynamic>{
-        'missing': <Object?>[
-          <String, dynamic>{
-            'for': 'builds',
-            'credential': 'forge.person',
-            'forge': 'github',
-            'afterStore': 'ask-again',
-          },
-        ],
-      }),
+      said(
+        contract.CanStartAnswer.fromJson,
+        ready(<String, dynamic>{
+          'missing': <Object?>[
+            <String, dynamic>{
+              'for': 'builds',
+              'credential': 'forge.person',
+              'forge': 'github',
+              'afterStore': 'ask-again',
+            },
+          ],
+        }),
+      ),
     ).missing.single;
     expect(older.need, isNull);
   });
@@ -129,7 +164,6 @@ void main() {
         ...need,
         'holder': {'kind': 'PERSON\x00'},
       },
-      {...need, 'service': 7},
       {'service': 'build', 'holder': need['holder']},
       {...need, 'address': 'https://github.com/acme/x.git'},
       {
@@ -141,7 +175,6 @@ void main() {
         ...need,
         'instance': {'adapter': 'github'},
       },
-      {...need, 'holder': null},
       {...need, 'holder': <String, dynamic>{}},
     ]) {
       final read = task(<String, dynamic>{
@@ -149,12 +182,19 @@ void main() {
       }).buildsCredential!;
       expect(read.need, isNull, reason: '$odd');
     }
-    for (final odd in <Object?>[null, 'build', 7]) {
+    for (final odd in <Object?>[
+      null,
+      'build',
+      7,
+      {...need, 'service': 7},
+      {...need, 'holder': null},
+    ]) {
       expect(
-        task(<String, dynamic>{
+        () => task(<String, dynamic>{
           'buildsCredential': <String, dynamic>{...entry(), 'need': odd},
-        }).buildsCredential!.need,
-        isNull,
+        }),
+        throwsA(isA<BrokenAnswer>()),
+        reason: '$odd',
       );
     }
   });

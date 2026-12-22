@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/ui/task_sources_view.dart';
+
+import '../support/said.dart';
 
 /// Every repository of a task keeps its own row and its own credential prompt, whole on a phone-wide window.
 void main() {
@@ -28,11 +31,13 @@ void main() {
       ..physicalSize = const Size(390, 800)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final task = Task.from(<String, dynamic>{
-      'name': 'porelo-checkout-fix',
-      'securityClass': securityClass,
-      'sources': sources,
-    });
+    final task = Task.from(
+      said(contract.Task.fromJson, <String, dynamic>{
+        'name': 'porelo-checkout-fix',
+        'securityClass': securityClass,
+        'sources': sources,
+      }),
+    );
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(

@@ -4,8 +4,11 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/vault.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_mock/mock_daemon.dart';
+
+import '../support/said.dart';
 
 /// The keyslot methods proposed for Porelo, spoken over a real socket to a stand-in daemon.
 ///
@@ -55,12 +58,12 @@ void main() {
   test('the list reads every slot, the recovery passphrase marked as one', () async {
     daemon.method(
       'Keyslots',
-      (_) => <String, dynamic>{
+      (_) => said(contract.KeyslotsAnswer.fromJson, <String, dynamic>{
         'slots': <Map<String, dynamic>>[
           <String, dynamic>{...slot('slot-0'), 'name': 'recovery passphrase', 'recovery': true},
           slot('slot-1', self: true),
         ],
-      },
+      }).toJson(),
     );
 
     final slots = await (await connect()).keyslots();

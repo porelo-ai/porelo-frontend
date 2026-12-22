@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import '../wire/varlink_exception.dart';
+import '../wire/daemon_exception.dart';
 import 'fleet_backend.dart';
 import 'quiet_after_dispose.dart';
 
@@ -113,11 +113,6 @@ class EarlierOutput extends ChangeNotifier with QuietAfterDispose {
         // The terminal's lines end where the recording ends: they are matched against its newest lines, backward.
         final screen = await backend.screen(task, last: heldLines);
         if (_disposed) return;
-        if (screen.endMalformed) {
-          _end = EarlierEnd.failed;
-          _problem = 'The machine sent a position for the recording that is no whole number.';
-          return;
-        }
         if (_of != null) {
           _lines = const <String>[];
           _matched = 0;
@@ -159,15 +154,14 @@ class EarlierOutput extends ChangeNotifier with QuietAfterDispose {
           _problem = 'The machine sent an empty page of earlier output that is not the start.';
         }
       }
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       if (_disposed) return;
-      if (refusal.simpleName == 'NoSuchLog') {
+      if (refusal.name == 'NoSuchLog') {
         _before = null;
         if (!restarted) return _fetch(restarted: true);
       }
       _end = EarlierEnd.failed;
-      _problem =
-          'The machine refused: ${refusal.simpleName}${refusal.parameters.isEmpty ? '' : ' ${refusal.parameters}'}.';
+      _problem = 'The machine refused: ${refusal.name}${refusal.parameters.isEmpty ? '' : ' ${refusal.parameters}'}.';
     } on Object catch (error) {
       if (_disposed) return;
       _end = EarlierEnd.failed;

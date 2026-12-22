@@ -4,11 +4,13 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/ui/shell_services.dart' show pickABlocksDirectory;
 
 import '../features/support/planning.dart';
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 void main() {
   // Harm: the folder a person picks on the desktop for a local project's planning is not the one the planner keeps it
@@ -23,7 +25,7 @@ void main() {
     addTearDown(() => pickABlocksDirectory = picked);
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
-      Project.from({'name': 'checkout'}),
+      Project.from(said(contract.Project.fromJson, {'name': 'checkout'})),
     ];
     World.planning.boards['checkout'] = planningFixture()
       ..['tracker'] = {

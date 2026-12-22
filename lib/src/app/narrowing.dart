@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
+import 'lost_contact.dart';
 
 /// Taking a name back from a task that is **already running**.
 ///
@@ -140,10 +141,10 @@ class Narrowing extends ChangeNotifier {
     notifyListeners();
     try {
       await ask();
-    } on VarlinkException catch (refusal) {
-      problem = 'Refused: ${refusal.simpleName}.';
-    } on VarlinkDisconnected catch (ex) {
-      problem = 'Lost contact with the machine: ${ex.message}.';
+    } on DaemonRefusal catch (refusal) {
+      problem = 'Refused: ${refusal.name}.';
+    } on Disconnected catch (ex) {
+      problem = '${lostContact(ex)}.';
     } on FeatureNotSupported catch (ex) {
       problem = '$ex';
     } finally {

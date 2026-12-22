@@ -1,3 +1,9 @@
+import 'package:porelo_contracts_daemon/projects.dart' as contract;
+import 'package:porelo_contracts_daemon/task_care.dart' as contract;
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
+import 'package:porelo_contracts_daemon/task_history.dart' as contract;
+import 'package:porelo_contracts_daemon/task_reports.dart' as contract;
+
 import 'authorizations.dart';
 import 'clearance.dart';
 import 'holds.dart';
@@ -434,7 +440,6 @@ class Task {
     this.buildProblem,
     this.buildsCredential,
     this.sources,
-    this.sourcesUnread = false,
     this.built,
     this.checkoutMade,
     this.noAgent = false,
@@ -474,7 +479,7 @@ class Task {
 
   /// Each branch its work was forwarded to, as Porelo gives it (`branch`, `ref`, `remote`, `commit`), to be passed on
   /// unchanged: empty while the work waits at the gate, and null from a machine that does not say.
-  final List<Map<String, dynamic>>? landed;
+  final List<contract.Landed>? landed;
 
   /// The sequence number of the last report it made, which `Reports` reads; 0 where it made none. **Null is not 0**: a
   /// machine that does not say cannot say whether it made any.
@@ -524,11 +529,8 @@ class Task {
   final MissingCredential? buildsCredential;
 
   /// The repositories its checkout holds as directories, each with its last release and its builds; empty for a task on
-  /// one repository. Null from a machine that does not say, and where [sourcesUnread].
+  /// one repository. Null where nothing says.
   final List<TaskSource>? sources;
-
-  /// Whether the machine sent its repositories in a shape that cannot be read whole: not one repository, and not none.
-  final bool sourcesUnread;
 
   /// Whether the work of a task with [sources] counts as built, in the machine's word: `pending`, `success`, `failure`,
   /// or one this build does not know. **Null is not passed**: the machine did not say.
@@ -538,94 +540,74 @@ class Task {
   final MadeCheckout? checkoutMade;
 
   /// Whether it works on repositories that each get their own push and build.
-  bool get onSeveralRepositories => sourcesUnread || (sources?.isNotEmpty ?? false);
+  bool get onSeveralRepositories => sources?.isNotEmpty ?? false;
 
   /// Reads one from a reply.
-  factory Task.from(Map<String, dynamic> map) => Task(
-    name: wireString(map, 'name'),
-    label: wireString(map, 'label'),
-    display: map['display'] is String ? map['display'] as String : null,
-    short: map['short'] is String ? map['short'] as String : null,
-    named: map['named'] is String ? map['named'] as String : null,
-    model: map['model'] is String ? map['model'] as String : null,
-    modelLabel: map['modelLabel'] is String ? map['modelLabel'] as String : null,
-    modelFrom: map['modelFrom'] is String ? map['modelFrom'] as String : null,
-    certified: map['certified'] == true,
-    certifiedUntil: DateTime.tryParse(wireString(map, 'certifiedUntil'))?.toUtc(),
-    project: wireString(map, 'project'),
-    securityClass: wireString(map, 'securityClass'),
-    state: wireString(map, 'state'),
-    running: map['running'] == true,
-    helpers: wireInt(map, 'helpers'),
+  factory Task.from(contract.Task said) => Task(
+    name: said.name,
+    label: said.label,
+    display: said.display,
+    short: said.short,
+    named: said.named,
+    model: said.model,
+    modelLabel: said.modelLabel,
+    modelFrom: said.modelFrom,
+    certified: said.certified,
+    certifiedUntil: DateTime.tryParse(said.certifiedUntil)?.toUtc(),
+    project: said.project,
+    securityClass: said.securityClass,
+    state: said.state,
+    running: said.running,
+    helpers: said.helpers,
     // A task started before these fields existed answers empty for all of them. That is an
     // absence to render, not an error.
-    agent: wireString(map, 'agent'),
-    provider: wireString(map, 'provider'),
-    mode: Mode(wireString(map, 'mode')),
-    prompt: wireString(map, 'prompt'),
-    branch: wireString(map, 'branch'),
-    forgeBranch: wireString(map, 'forgeBranch'),
-    since: wireString(map, 'since'),
-    activity: Activity(wireString(map, 'activity')),
-    lastWrote: map['lastWrote'] is String ? map['lastWrote'] as String : null,
-    inboxWaiting: map['inboxWaiting'] is int && (map['inboxWaiting'] as int) >= 0 ? map['inboxWaiting'] as int : null,
-    conversation: wireOptional(map, 'conversation'),
-    waitingFor: wireString(map, 'waitingFor'),
-    clearance: wireString(map, 'clearance'),
-    waiting: wireInt(map, 'waiting'),
-    task: wireString(map, 'task'),
-    startAction: StartAction(wireString(map, 'startAction')),
-    startDetail: wireString(map, 'startDetail'),
-    phase: wireString(map, 'phase'),
-    repository: wireString(map, 'repository'),
-    credentials: wireStringMap(map, 'credentials'),
-    grants: Authorization.allIn(map, 'grants'),
-    result: map['result'] is Map<String, dynamic> ? TaskResult.from(map['result'] as Map<String, dynamic>) : null,
-    agentEnded: map['agentEnded'] is Map<String, dynamic>
-        ? AgentEnded.from(map['agentEnded'] as Map<String, dynamic>)
-        : null,
-    ended: map['ended'] is Map<String, dynamic> ? TaskEnd.from(map['ended'] as Map<String, dynamic>) : null,
-    run: map['run'] is String ? map['run'] as String : null,
-    place: map['place'] is Map<String, dynamic> ? RunPlace.from(map['place'] as Map<String, dynamic>) : null,
-    callerKey: wireString(map, 'callerKey'),
-    afterRestart: map['afterRestart'] is String && (map['afterRestart'] as String).isNotEmpty
-        ? AfterRestart(map['afterRestart'] as String)
-        : null,
-    afterRestartWhy: wireString(map, 'afterRestartWhy'),
-    landed: map['landed'] is List
-        ? List.unmodifiable(
-            (map['landed'] as List).whereType<Map<String, dynamic>>().map(Map<String, dynamic>.unmodifiable),
-          )
-        : null,
-    reports: map['reports'] is int && (map['reports'] as int) >= 0 ? map['reports'] as int : null,
-    workspace: map['workspace'] is String ? map['workspace'] as String : null,
-    rights: _namesOrNull(map['rights']),
-    readLanded: _namesOrNull(map['readLanded']),
-    projectServices: map['projectServices'] is bool ? map['projectServices'] as bool : null,
-    handInLimit: map['handInLimit'] is num ? (map['handInLimit'] as num).toInt() : null,
-    files: map['files'] is List
-        ? (map['files'] as List).whereType<Map<String, dynamic>>().map(HandedFile.from).toList()
-        : null,
-    builds: map['builds'] is List
-        ? (map['builds'] as List).whereType<Map<String, dynamic>>().map(Build.from).toList()
-        : null,
-    buildReader: map['buildReader'] is String ? map['buildReader'] as String : null,
-    buildProblem: map['buildProblem'] is String ? map['buildProblem'] as String : null,
-    buildsCredential: map['buildsCredential'] is Map<String, dynamic>
-        ? MissingCredential.from(map['buildsCredential'] as Map<String, dynamic>)
-        : null,
-    sources: TaskSource.listOf(map['sources']),
-    sourcesUnread: map['sources'] != null && TaskSource.listOf(map['sources']) == null,
-    built: map['built'] is String ? map['built'] as String : null,
-    checkoutMade: MadeCheckout.read(map['checkoutMade']),
-    noAgent: map['noAgent'] == true,
+    agent: said.agent,
+    provider: said.provider,
+    mode: Mode(said.mode),
+    prompt: said.prompt,
+    branch: said.branch,
+    forgeBranch: said.forgeBranch,
+    since: said.since,
+    activity: Activity(said.activity),
+    lastWrote: said.lastWrote,
+    inboxWaiting: said.inboxWaiting < 0 ? null : said.inboxWaiting,
+    conversation: wireOptional(said.conversation),
+    waitingFor: said.waitingFor,
+    clearance: said.clearance,
+    waiting: said.waiting,
+    task: said.task,
+    startAction: StartAction(said.startAction),
+    startDetail: said.startDetail,
+    phase: said.phase,
+    repository: said.repository,
+    credentials: said.credentials,
+    grants: said.grants.map((name, grant) => MapEntry(name, Authorization.from(grant))),
+    result: readOrNull(said.result, TaskResult.from),
+    agentEnded: readOrNull(said.agentEnded, AgentEnded.from),
+    ended: readOrNull(said.ended, TaskEnd.from),
+    run: said.run,
+    place: readOrNull(said.place, RunPlace.from),
+    callerKey: said.callerKey,
+    afterRestart: said.afterRestart == '' ? null : readOrNull(said.afterRestart, AfterRestart.new),
+    afterRestartWhy: said.afterRestartWhy ?? '',
+    landed: said.landed,
+    reports: said.reports < 0 ? null : said.reports,
+    workspace: said.workspace,
+    rights: said.rights,
+    readLanded: said.readLanded,
+    projectServices: said.projectServices,
+    handInLimit: said.handInLimit,
+    files: said.files.map(HandedFile.from).toList(),
+    builds: said.builds.map(Build.from).toList(),
+    buildReader: said.buildReader,
+    buildProblem: said.buildProblem,
+    buildsCredential: readOrNull(said.buildsCredential, MissingCredential.from),
+    sources: List.unmodifiable(said.sources.map(TaskSource.from)),
+    built: said.built,
+    checkoutMade: readOrNull(said.checkoutMade, MadeCheckout.from),
+    noAgent: said.noAgent,
   );
 }
-
-/// A list of names as the machine sent it, or null where it sent no list: an entry that is no string makes the whole
-/// list unsaid, since a list read short would show a task holding fewer rights than it does.
-List<String>? _namesOrNull(Object? value) =>
-    value is List && value.every((each) => each is String) ? List<String>.unmodifiable(value.cast<String>()) : null;
 
 /// The build of one commit a task pushed, as the machine follows it at the forge.
 class Build {
@@ -645,10 +627,8 @@ class Build {
   /// Why it is `unknown`, or what more the forge said; empty otherwise.
   final String detail;
 
-  /// Each run of a workflow for the commit, with its own state, also while queued or running; null
-  /// from a machine older than the field, or where its answer could not be read as runs, which is
-  /// not *no run*.
-  final List<BuildRun>? runs;
+  /// Each run of a workflow for the commit, with its own state, also while queued or running.
+  final List<BuildRun> runs;
 
   /// Constructor taking every field.
   const Build({
@@ -657,25 +637,18 @@ class Build {
     this.jobs = const <BuildJob>[],
     this.since = '',
     this.detail = '',
-    this.runs,
+    required this.runs,
   });
 
   /// Reads one from a reply.
-  factory Build.from(Map<String, dynamic> map) => Build(
-    commit: wireString(map, 'commit'),
-    verdict: wireString(map, 'verdict'),
-    jobs: wireList(map, 'jobs').map(BuildJob.from).toList(),
-    since: wireString(map, 'since'),
-    detail: wireString(map, 'detail'),
-    runs: _runs(map['runs']),
+  factory Build.from(contract.Build said) => Build(
+    commit: said.commit,
+    verdict: said.verdict,
+    jobs: said.jobs.map(BuildJob.from).toList(),
+    since: said.since,
+    detail: said.detail,
+    runs: said.runs.map(BuildRun.from).toList(),
   );
-
-  /// The runs as the machine listed them, or null where it listed none this can read: one entry that
-  /// is no run makes the whole list unread, never a shorter list that could read as all passed.
-  static List<BuildRun>? _runs(Object? value) {
-    if (value is! List || value.any((each) => each is! Map<String, dynamic>)) return null;
-    return value.cast<Map<String, dynamic>>().map(BuildRun.from).toList();
-  }
 
   /// The commit as people read it: its first twelve characters.
   String get short => commit.length > 12 ? commit.substring(0, 12) : commit;
@@ -697,8 +670,7 @@ class BuildRun {
   const BuildRun({required this.name, required this.result});
 
   /// Reads one from a reply.
-  factory BuildRun.from(Map<String, dynamic> map) =>
-      BuildRun(name: wireString(map, 'name'), result: wireString(map, 'result'));
+  factory BuildRun.from(contract.BuildRun said) => BuildRun(name: said.name, result: said.result);
 }
 
 /// One job of a build, as the forge names it.
@@ -716,8 +688,7 @@ class BuildJob {
   const BuildJob({required this.name, required this.result, this.log = ''});
 
   /// Reads one from a reply.
-  factory BuildJob.from(Map<String, dynamic> map) =>
-      BuildJob(name: wireString(map, 'name'), result: wireString(map, 'result'), log: wireString(map, 'log'));
+  factory BuildJob.from(contract.BuildJob said) => BuildJob(name: said.name, result: said.result, log: said.log);
 }
 
 /// What a task used, as far as its agent's requests reported it.
@@ -726,8 +697,7 @@ class Usage {
   const Usage({required this.state, required this.totals});
 
   /// Reads one from a reply, its groups left out: only the totals are shown here.
-  factory Usage.from(Map<String, dynamic> map) =>
-      Usage(state: wireString(map, 'state'), totals: UsageTotals.from(wireObject(map, 'totals')));
+  factory Usage.from(contract.Usage said) => Usage(state: said.state, totals: UsageTotals.from(said.totals));
 
   /// `available`, `absent` or `unreadable`.
   final String state;
@@ -754,12 +724,12 @@ class UsageTotals {
   });
 
   /// Reads one from a reply.
-  factory UsageTotals.from(Map<String, dynamic> map) => UsageTotals(
-    input: UsageCount.from(wireObject(map, 'input')),
-    cacheRead: UsageCount.from(wireObject(map, 'cacheRead')),
-    cacheWrite: UsageCount.from(wireObject(map, 'cacheWrite')),
-    output: UsageCount.from(wireObject(map, 'output')),
-    reasoning: UsageCount.from(wireObject(map, 'reasoning')),
+  factory UsageTotals.from(contract.UsageTotals said) => UsageTotals(
+    input: UsageCount.from(said.input),
+    cacheRead: UsageCount.from(said.cacheRead),
+    cacheWrite: UsageCount.from(said.cacheWrite),
+    output: UsageCount.from(said.output),
+    reasoning: UsageCount.from(said.reasoning),
   );
 
   /// The input not read from the cache.
@@ -793,8 +763,7 @@ class UsageCount {
   const UsageCount({required this.tokens, required this.missing});
 
   /// Reads one from a reply.
-  factory UsageCount.from(Map<String, dynamic> map) =>
-      UsageCount(tokens: map['tokens'] is int ? map['tokens'] as int : null, missing: wireInt(map, 'missing'));
+  factory UsageCount.from(contract.UsageCount said) => UsageCount(tokens: said.tokens, missing: said.missing);
 
   /// The tokens reported, or null where none was.
   final int? tokens;
@@ -836,12 +805,12 @@ class TaskResult {
   const TaskResult({required this.name, required this.state, this.bytes = 0, this.content});
 
   /// Reads one from a reply.
-  factory TaskResult.from(Map<String, dynamic> map) => TaskResult(
-    name: wireString(map, 'name'),
-    state: ResultState.of(wireString(map, 'state')),
-    bytes: wireInt(map, 'bytes'),
-    content: map['content'] is String ? map['content'] as String : null,
-  );
+  factory TaskResult.from(contract.TaskResult said) =>
+      TaskResult(name: said.name, state: ResultState.of(said.state), bytes: said.bytes);
+
+  /// Reads one from the answer that carries its text.
+  factory TaskResult.answered(contract.ResultAnswer said) =>
+      TaskResult(name: said.name, state: ResultState.of(said.state), bytes: said.bytes, content: said.content);
 
   /// The file's name, with no directory.
   final String name;
@@ -864,13 +833,9 @@ class TaskReport {
 
   /// Reads one from a `Reports` answer; one without a positive sequence number or without its kind and text is no
   /// report Porelo sends.
-  factory TaskReport.from(Object? entry) {
-    if (entry case {'seq': final int seq, 'kind': final String kind, 'text': final String text} when seq > 0) {
-      final at = entry['at'];
-      return TaskReport(seq: seq, kind: kind, text: text, at: at is String ? at : '');
-    }
-    throw const FormatException('Reports answered a report without its number, kind and text');
-  }
+  factory TaskReport.from(contract.TaskReport said) => said.seq > 0
+      ? TaskReport(seq: said.seq, kind: said.kind, text: said.text, at: said.at)
+      : throw const FormatException('Reports answered a report without its number, kind and text');
 
   /// The task's own sequence, 1, 2, ...; never reused.
   final int seq;
@@ -894,18 +859,18 @@ class TaskReports {
   const TaskReports({required this.reports, required this.last, required this.more});
 
   /// Reads a `Reports` answer, refusing one that does not hold its shape rather than reading it as no reports.
-  factory TaskReports.from(Map<String, dynamic> map) {
-    if (map case {'reports': final List<dynamic> reports, 'last': final int last, 'more': final bool more}
-        when last >= 0 && !(more && reports.isEmpty) && reports.length <= mostReportsOfATask) {
-      final read = List<TaskReport>.unmodifiable(reports.map(TaskReport.from));
-      for (final (index, report) in read.indexed) {
-        if (report.seq > last || index > 0 && report.seq <= read[index - 1].seq) {
-          throw const FormatException('Reports answered reports out of order or past its last number');
-        }
-      }
-      return TaskReports(reports: read, last: last, more: more);
+  factory TaskReports.from(contract.ReportsAnswer said) {
+    final contract.ReportsAnswer(:reports, :last, :more) = said;
+    if (last < 0 || (more && reports.isEmpty) || reports.length > mostReportsOfATask) {
+      throw const FormatException('Reports answered without its reports, last number and more');
     }
-    throw const FormatException('Reports answered without its reports, last number and more');
+    final read = List<TaskReport>.unmodifiable(reports.map(TaskReport.from));
+    for (final (index, report) in read.indexed) {
+      if (report.seq > last || index > 0 && report.seq <= read[index - 1].seq) {
+        throw const FormatException('Reports answered reports out of order or past its last number');
+      }
+    }
+    return TaskReports(reports: read, last: last, more: more);
   }
 
   /// The reports on this page.
@@ -942,32 +907,22 @@ class ShownDraft {
 
   /// Reads one `Shown` answer, refusing one without its number, kind, size and digest rather than listing a draft
   /// nobody could check.
-  factory ShownDraft.from(Map<String, dynamic> map) {
-    if (map
-        case {
-          'number': final int number,
-          'kind': final String kind,
-          'size': final int size,
-          'sha256': final String sha256,
-        }
-        when number > 0 && size >= 0 && _sha256.hasMatch(sha256)) {
-      int? positive(String field) => switch (map[field]) {
-        final int value when value > 0 => value,
-        _ => null,
-      };
-      return ShownDraft(
-        number: number,
-        kind: kind,
-        size: size,
-        sha256: sha256.toLowerCase(),
-        at: map['at'] is String ? map['at'] as String : '',
-        width: positive('width'),
-        height: positive('height'),
-        name: map['name'] is String ? map['name'] as String : '',
-        dropped: map['dropped'] == true,
-      );
+  factory ShownDraft.from(contract.ShownDraft said) {
+    if (said.number <= 0 || said.size < 0 || !_sha256.hasMatch(said.sha256)) {
+      throw const FormatException('Shown answered a draft without its number, kind, size and sha256');
     }
-    throw const FormatException('Shown answered a draft without its number, kind, size and sha256');
+    int? positive(int? value) => value != null && value > 0 ? value : null;
+    return ShownDraft(
+      number: said.number,
+      kind: said.kind,
+      size: said.size,
+      sha256: said.sha256.toLowerCase(),
+      at: said.at,
+      width: positive(said.width),
+      height: positive(said.height),
+      name: said.name,
+      dropped: said.dropped == true,
+    );
   }
 
   static final _sha256 = RegExp(r'^[0-9a-fA-F]{64}$');
@@ -1009,21 +964,8 @@ class ShownChange {
   const ShownChange({required this.drafts, required this.whole});
 
   /// Reads one `Shown` answer; [whole] says whether it is the first, which holds every kept draft.
-  factory ShownChange.from(Map<String, dynamic> map, {required bool whole}) {
-    if (map case {'drafts': final List<dynamic> drafts}) {
-      return ShownChange(
-        drafts: List<ShownDraft>.unmodifiable(
-          drafts.map(
-            (draft) => draft is Map<String, dynamic>
-                ? ShownDraft.from(draft)
-                : throw const FormatException('Shown answered a draft that is no record'),
-          ),
-        ),
-        whole: whole,
-      );
-    }
-    throw const FormatException('Shown answered without its drafts');
-  }
+  factory ShownChange.from(contract.ShownAnswer said, {required bool whole}) =>
+      ShownChange(drafts: List<ShownDraft>.unmodifiable(said.drafts.map(ShownDraft.from)), whole: whole);
 
   /// The drafts this answer names, oldest first.
   final List<ShownDraft> drafts;
@@ -1041,8 +983,7 @@ class TaskEnd {
   const TaskEnd({required this.outcome, this.why = '', this.at = ''});
 
   /// Reads one from a reply, field by field.
-  factory TaskEnd.from(Map<String, dynamic> map) =>
-      TaskEnd(outcome: wireString(map, 'outcome'), why: wireString(map, 'why'), at: wireString(map, 'at'));
+  factory TaskEnd.from(contract.TaskEnded said) => TaskEnd(outcome: said.outcome, why: said.why, at: said.at);
 
   /// `DONE`, `BLOCKED`, `FAILED`, or a word this build does not know; empty where the machine named none.
   final String outcome;
@@ -1069,15 +1010,15 @@ class AgentEnded {
   });
 
   /// Reads one from a reply.
-  factory AgentEnded.from(Map<String, dynamic> map) => AgentEnded(
-    at: wireString(map, 'at'),
-    finished: map['finished'] == true,
-    error: wireString(map, 'error'),
-    source: wireString(map, 'source'),
-    status: map['status'] is int ? map['status'] as int : null,
-    unpushed: wireInt(map, 'unpushed'),
-    lastAnswer: wireString(map, 'answer'),
-    result: map['result'] is Map<String, dynamic> ? TaskResult.from(map['result'] as Map<String, dynamic>) : null,
+  factory AgentEnded.from(contract.AgentEnded said) => AgentEnded(
+    at: said.at,
+    finished: said.finished,
+    error: said.error,
+    source: said.source,
+    status: said.status,
+    unpushed: said.unpushed,
+    lastAnswer: said.answer,
+    result: readOrNull(said.result, TaskResult.from),
   );
 
   /// When the log's last line was written.
@@ -1098,7 +1039,7 @@ class AgentEnded {
   /// How many changed files never reached the gate.
   final int unpushed;
 
-  /// The agent's last answer at the end of the run, as Tasks1's `answer` gives it; empty where none was written.
+  /// The agent's last answer at the end of the run, as `Result`'s `answer` gives it; empty where none was written.
   final String lastAnswer;
 
   /// The result file the task was asked to hand back and how it stood at the end; null where none was asked.
@@ -1156,15 +1097,8 @@ class TaskRefreshed {
   });
 
   /// Reads one from a reply.
-  factory TaskRefreshed.from(Map<String, dynamic> map) => TaskRefreshed(
-    outcome: wireString(map, 'outcome'),
-    moved: <String, String>{
-      for (final each in (map['moved'] is Map ? map['moved'] as Map : const <String, dynamic>{}).entries)
-        '${each.key}': '${each.value}',
-    },
-    detail: wireString(map, 'detail'),
-    told: map['told'] == true,
-  );
+  factory TaskRefreshed.from(contract.RefreshTaskAnswer said) =>
+      TaskRefreshed(outcome: said.outcome, moved: said.moved, detail: said.detail, told: said.told);
 
   /// What it did, for [task], in one line.
   String wordsFor(String task) {
@@ -1215,15 +1149,12 @@ class HeldWork {
   const HeldWork({required this.readable, required this.changedFiles, required this.unpushedCommits, this.asOf});
 
   /// Reads one from a reply.
-  factory HeldWork.from(Map<String, dynamic> map) {
-    final at = map['asOf'];
-    return HeldWork(
-      readable: map['readable'] == true,
-      changedFiles: wireInt(map, 'changedFiles'),
-      unpushedCommits: wireInt(map, 'unpushedCommits'),
-      asOf: at is String && at.isNotEmpty ? DateTime.tryParse(at) : null,
-    );
-  }
+  factory HeldWork.from(contract.WorkHeldAnswer said) => HeldWork(
+    readable: said.readable,
+    changedFiles: said.changedFiles,
+    unpushedCommits: said.unpushedCommits,
+    asOf: DateTime.tryParse(said.asOf ?? ''),
+  );
 
   /// Whether it holds anything at all. **Meaningless unless [readable].**
   bool get holdsSomething => readable && (changedFiles > 0 || unpushedCommits > 0);
@@ -1250,12 +1181,8 @@ class Finding {
   const Finding({this.what = '', this.value = '', this.source = '', this.note = ''});
 
   /// Reads one from a reply.
-  factory Finding.from(Map<String, dynamic> map) => Finding(
-    what: map['what'] as String? ?? '',
-    value: map['value'] as String? ?? '',
-    source: map['source'] as String? ?? '',
-    note: map['note'] as String? ?? '',
-  );
+  factory Finding.from(contract.Finding said) =>
+      Finding(what: said.what, value: said.value, source: said.source, note: said.note);
 }
 
 /// One thing a task's image was built with, and where that came from.
@@ -1271,12 +1198,7 @@ class ImageSetting {
   const ImageSetting({this.value = '', this.source = ''});
 
   /// Reads one from a reply; nothing there is an empty one.
-  factory ImageSetting.from(Object? map) => map is Map
-      ? ImageSetting(value: map['value'] as String? ?? '', source: map['source'] as String? ?? '')
-      : const ImageSetting();
-
-  static List<ImageSetting> _list(Object? list) =>
-      list is List ? <ImageSetting>[for (final each in list) ImageSetting.from(each)] : const <ImageSetting>[];
+  factory ImageSetting.from(contract.ImageSetting said) => ImageSetting(value: said.value, source: said.source);
 }
 
 /// What a task's image was built with, as the image itself recorded it.
@@ -1330,17 +1252,17 @@ class ImageSettings {
   });
 
   /// Reads one from a reply.
-  factory ImageSettings.from(Map<String, dynamic> map) => ImageSettings(
-    known: map['known'] == true,
-    baseImage: ImageSetting.from(map['baseImage']),
-    packages: ImageSetting._list(map['packages']),
-    tools: ImageSetting._list(map['tools']),
-    lines: ImageSetting._list(map['lines']),
-    agent: ImageSetting.from(map['agent']),
-    agentVersion: map['agentVersion'] as String? ?? '',
-    securityClass: ImageSetting.from(map['securityClass']),
-    recorded: map['recorded'] as String? ?? '',
-    removed: RemovedSetting.list(map['removed']),
+  factory ImageSettings.from(contract.ImageSettingsAnswer said) => ImageSettings(
+    known: said.known,
+    baseImage: ImageSetting.from(said.baseImage),
+    packages: said.packages.map(ImageSetting.from).toList(),
+    tools: said.tools.map(ImageSetting.from).toList(),
+    lines: said.lines.map(ImageSetting.from).toList(),
+    agent: ImageSetting.from(said.agent),
+    agentVersion: said.agentVersion,
+    securityClass: ImageSetting.from(said.securityClass),
+    recorded: said.recorded,
+    removed: said.removed.map(RemovedSetting.from).toList(),
   );
 }
 
@@ -1359,8 +1281,7 @@ class Labelled {
   const Labelled({required this.outcome, required this.label});
 
   /// Reads one from a reply.
-  factory Labelled.from(Map<String, dynamic> map) =>
-      Labelled(outcome: wireString(map, 'outcome'), label: wireString(map, 'label'));
+  factory Labelled.from(contract.LabelAnswer said) => Labelled(outcome: said.outcome, label: said.label);
 
   /// Whether anything changed.
   bool get worked => outcome == 'LABELLED' || outcome == 'CLEARED';
@@ -1396,11 +1317,8 @@ class PanickedTask {
   const PanickedTask({required this.name, required this.helpers, required this.surviving});
 
   /// Reads one from a reply.
-  factory PanickedTask.from(Map<String, dynamic> map) => PanickedTask(
-    name: wireString(map, 'name'),
-    helpers: wireInt(map, 'helpers'),
-    surviving: wireStrings(map, 'surviving'),
-  );
+  factory PanickedTask.from(contract.PanickedTask said) =>
+      PanickedTask(name: said.name, helpers: said.helpers, surviving: said.surviving);
 }
 
 /// What an emergency stop did.
@@ -1461,17 +1379,15 @@ class Panicked {
   });
 
   /// Reads one from a reply.
-  factory Panicked.from(Map<String, dynamic> map) {
-    final hold = map['hold'] == null ? null : StartsHold.from(map['hold']);
-    final failed = map['holdFailed'];
+  factory Panicked.from(contract.PanicAnswer said) {
+    final hold = readOrNull(said.hold, StartsHold.from);
     return Panicked(
-      tasks: wireList(map, 'tasks').map(PanickedTask.from).toList(),
-      surviving: wireStrings(map, 'surviving'),
-      survivingSaid: map['surviving'] is List,
-      previewed: map['previewed'] == true,
+      tasks: said.tasks.map(PanickedTask.from).toList(),
+      surviving: said.surviving,
+      previewed: said.previewed,
       // Only an emergency stop's hold is this stop's: another kind here is the machine's mistake, never shown as it.
       hold: hold != null && hold.isEmergency ? hold : null,
-      holdFailed: failed is String && failed.trim().isNotEmpty ? failed.trim() : null,
+      holdFailed: wireOptional(said.holdFailed),
     );
   }
 }
@@ -1487,7 +1403,7 @@ class Stopped {
   /// How many helpers outlived the stop and have to be killed by hand, or null if not reported.
   final int? surviving;
 
-  /// The surviving helpers' names, when the daemon supplies a list rather than a count.
+  /// The surviving helpers' names.
   final List<String> survivors;
 
   /// What the machine adds in its own words, or empty.
@@ -1503,17 +1419,13 @@ class Stopped {
   });
 
   /// Reads one from a reply.
-  factory Stopped.from(Map<String, dynamic> map) {
-    final value = map['surviving'];
-    final names = value is List && value.every((name) => name is String) ? value.cast<String>() : null;
-    return Stopped(
-      outcome: Outcome(wireString(map, 'outcome')),
-      helpers: wireInt(map, 'helpers'),
-      surviving: value is num ? value.toInt() : names?.length,
-      survivors: names ?? const <String>[],
-      detail: wireString(map, 'detail'),
-    );
-  }
+  factory Stopped.from(contract.StopAnswer said) => Stopped(
+    outcome: Outcome(said.outcome),
+    helpers: said.helpers,
+    surviving: said.surviving.length,
+    survivors: said.surviving,
+    detail: said.detail,
+  );
 }
 
 /// What a removal did, or refused to do.
@@ -1548,15 +1460,12 @@ class Removed {
   });
 
   /// Reads one from a reply.
-  factory Removed.from(Map<String, dynamic> map) => Removed(
-    outcome: Outcome(wireString(map, 'outcome')),
-    work: wireString(map, 'work'),
-    rescuedRef: wireString(map, 'rescuedRef'),
-    removed: map['removed'] == true,
-    discarded: switch (map['discarded']) {
-      final num count => count.toInt(),
-      _ => null,
-    },
-    detail: wireString(map, 'detail'),
+  factory Removed.from(contract.RemoveAnswer said) => Removed(
+    outcome: Outcome(said.outcome),
+    work: said.work,
+    rescuedRef: said.rescuedRef,
+    removed: said.removed,
+    discarded: said.discarded,
+    detail: said.detail,
   );
 }

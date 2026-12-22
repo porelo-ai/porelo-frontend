@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/commands.dart';
 import 'package:porelo_frontend/src/app/host_access.dart' show HostAccess;
@@ -20,6 +21,7 @@ import '../features/support/world.dart' show FakeBackend, World;
 import '../support/host_process.dart';
 import '../support/host_organization.dart';
 import '../support/host_rental.dart';
+import '../support/said.dart' as answers;
 import '../support/signed_host.dart';
 
 void main() {
@@ -160,19 +162,21 @@ void main() {
       tester,
       readHostProgress: (_) async => _centralProgress({'state': 'up-to-date'}),
       itsDaemonLists: [
-        Project.from(const {
-          'name': 'demo',
-          'repositories': [
-            {'name': 'demo', 'own': true, 'carriedHere': true, 'central': 'up-to-date'},
-            {
-              'name': 'core',
-              'carriedHere': true,
-              'central': 'ahead',
-              'ahead': 2,
-              'aheadMeasured': '2026-11-09T08:00:00Z',
-            },
-          ],
-        }),
+        Project.from(
+          answers.said(contract.Project.fromJson, const {
+            'name': 'demo',
+            'repositories': [
+              {'name': 'demo', 'own': true, 'carriedHere': true, 'central': 'up-to-date'},
+              {
+                'name': 'core',
+                'carriedHere': true,
+                'central': 'ahead',
+                'ahead': 2,
+                'aheadMeasured': '2026-11-09T08:00:00Z',
+              },
+            ],
+          }),
+        ),
       ],
     );
     answerHolders(state.processes.single, []);

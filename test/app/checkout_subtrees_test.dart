@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/checkout_subtrees.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
 
 import '../features/support/world.dart';
 import '../support/fake_sources.dart';
+import '../support/said.dart' as answers;
 
 Subtree _subtree(
   String directory, {
@@ -25,21 +27,23 @@ Subtree _subtree(
   moved: moved,
 );
 
-Project _project({bool known = false}) => Project.from(<String, dynamic>{
-  'name': 'checkout',
-  'file': '/home/me/checkout/project.yml',
-  'repositories': <Map<String, dynamic>>[
-    <String, dynamic>{
-      'name': 'shop',
-      'own': true,
-      if (known)
-        'subtrees': <Map<String, dynamic>>[
-          <String, dynamic>{'directory': 'lib', 'split': 'c1', 'squashed': true},
-        ],
-    },
-    <String, dynamic>{'name': 'web', 'own': false},
-  ],
-});
+Project _project({bool known = false}) => Project.from(
+  answers.said(contract.Project.fromJson, <String, dynamic>{
+    'name': 'checkout',
+    'file': '/home/me/checkout/project.yml',
+    'repositories': <Map<String, dynamic>>[
+      <String, dynamic>{
+        'name': 'shop',
+        'own': true,
+        if (known)
+          'subtrees': <Map<String, dynamic>>[
+            <String, dynamic>{'directory': 'lib', 'split': 'c1', 'squashed': true},
+          ],
+      },
+      <String, dynamic>{'name': 'web', 'own': false},
+    ],
+  }),
+);
 
 void main() {
   late FakeBackend machine;
@@ -163,7 +167,7 @@ void main() {
   test('a keep whose answer never came says so, and what the machine keeps is read again', () async {
     sources.hold('shop', _subtree('lib', from: 'remote'));
     await open();
-    sources.failing['KeepSubtreeSource'] = const VarlinkException('org.fuin.porelo.Tasks1.Broken', <String, dynamic>{});
+    sources.failing['KeepSubtreeSource'] = const DaemonRefusal('Broken', <String, dynamic>{});
     final before = sources.asked.where((each) => each.startsWith('Subtrees')).length;
     await subtrees.keep(subtree('lib'));
     await pumpEventQueue();
@@ -294,7 +298,7 @@ void main() {
     subtrees.bringCurrent(subtree('lib'));
     pull
       ..add(const SubtreePull(directory: 'lib', state: 'pulled'))
-      ..addError(const VarlinkDisconnected('gone'));
+      ..addError(const Disconnected('gone'));
     await pumpEventQueue();
     expect(subtrees.saidOf('lib')!.words, contains('broke off, so whether it is up to date is not known'));
     unawaited(pull.close());

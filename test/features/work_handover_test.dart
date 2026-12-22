@@ -106,8 +106,6 @@ import './step/the_file_is_under_what_is_almost_never_a_finding.dart';
 import './step/the_machine_counts_a_crlf_to_lf_file_of_three_real_lines.dart';
 import './step/i_show_the_diff_without_line_endings.dart';
 import './step/the_review_was_asked_without_line_endings.dart';
-import './step/the_machine_cannot_leave_line_endings_out_of_a_review.dart';
-import './step/no_review_was_asked_without_line_endings.dart';
 import './step/the_task_that_pushed_was_asked.dart';
 import './step/the_review_says_it_was_asked.dart';
 import './step/the_task_that_pushed_was_asked_nothing.dart';
@@ -730,17 +728,6 @@ void main() {
       await iShowTheDiffWithoutLineEndings(tester);
       await theReviewWasAskedWithoutLineEndings(tester);
       await itSays(tester, 'The diff below leaves out what changed at line ends');
-    });
-    testWidgets('''a machine that cannot leave line endings out is never asked to, and says the diff holds them''', (
-      tester,
-    ) async {
-      await bddSetUp(tester);
-      await theMachineCountsACrlfToLfFileOfThreeRealLines(tester, 'lib/legacy.dart');
-      await theMachineCannotLeaveLineEndingsOutOfAReview(tester);
-      await iReviewWhatIsWaitingAtTheGate(tester);
-      await iOpenTheWaitingPush(tester);
-      await itSays(tester, 'this machine cannot leave them out');
-      await noReviewWasAskedWithoutLineEndings(tester);
     });
     testWidgets('''what the task was asked is shown apart from what it touched''', (tester) async {
       await bddSetUp(tester);

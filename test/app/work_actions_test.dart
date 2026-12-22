@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/fleet_model.dart';
@@ -14,6 +15,7 @@ import 'package:porelo_frontend/src/app/task_certifying.dart';
 import 'package:porelo_frontend/src/app/work_actions.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 /// Machines that can say, while a test wants it, that none is watched, as while one is being opened.
 class _Machines extends Machines {
@@ -132,17 +134,25 @@ const _tunnelled = Machine(
   remoteSocket: '/run/user/1000/porelo/porelod.sock',
 );
 
-Project _carried(String name) =>
-    Project.from(<String, dynamic>{'name': name, 'securityClass': 'guarded', 'file': '', 'carried': true});
+Project _carried(String name) => Project.from(
+  said(contract.Project.fromJson, <String, dynamic>{
+    'name': name,
+    'securityClass': 'guarded',
+    'file': '',
+    'carried': true,
+  }),
+);
 
-Project _taken(String name, {List<String> repositories = const <String>[]}) => Project.from(<String, dynamic>{
-  'name': name,
-  'securityClass': 'guarded',
-  'file': '/srv/$name/project.yml',
-  'repositories': <Map<String, dynamic>>[
-    for (final each in repositories) <String, dynamic>{'name': each},
-  ],
-});
+Project _taken(String name, {List<String> repositories = const <String>[]}) => Project.from(
+  said(contract.Project.fromJson, <String, dynamic>{
+    'name': name,
+    'securityClass': 'guarded',
+    'file': '/srv/$name/project.yml',
+    'repositories': <Map<String, dynamic>>[
+      for (final each in repositories) <String, dynamic>{'name': each},
+    ],
+  }),
+);
 
 FleetModel _fleet(_Open o) => o.machines.watching(o.machines.current)!;
 
@@ -182,7 +192,7 @@ void main() {
 
     test('a machine that stops answering when read again is said', () async {
       final o = await _open();
-      o.backend.listingProjectsFails = const VarlinkDisconnected('no daemon is listening');
+      o.backend.listingProjectsFails = const Disconnected('no daemon is listening');
 
       final why = await start(o, 'checkout');
 
@@ -494,7 +504,9 @@ void main() {
       final asked = answering(() async => (code: 0, out: '', err: ''));
 
       await certify(o, task);
-      final named = Task.from(<String, dynamic>{'name': 'porelo-loose', 'task': 'loose', 'running': true});
+      final named = Task.from(
+        said(contract.Task.fromJson, <String, dynamic>{'name': 'porelo-loose', 'task': 'loose', 'running': true}),
+      );
       await certify(o, named);
 
       expect(asked, <List<String>>[
@@ -542,7 +554,7 @@ void main() {
     test('a machine that refuses to be read again still has the answer said', () async {
       final o = await _open();
       answering(() async => (code: 0, out: '', err: ''));
-      o.backend.listingProjectsFails = const VarlinkException('org.fuin.porelo.Tasks1.Refused');
+      o.backend.listingProjectsFails = const DaemonRefusal('Refused');
 
       await certify(o, task);
 

@@ -3,6 +3,7 @@ import 'package:porelo_frontend/client.dart';
 
 import 'device_key.dart';
 import 'fleet_backend.dart';
+import 'lost_contact.dart';
 import 'vault_devices.dart';
 
 /// What the vault's button in the machine's title does right now.
@@ -146,12 +147,12 @@ class Vault extends ChangeNotifier {
       final answer = await backend.credentials();
       if (mine != _asked) return;
       state = answer;
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       if (mine != _asked) return;
-      problem = 'Refused: ${refusal.simpleName}.';
-    } on VarlinkDisconnected catch (ex) {
+      problem = 'Refused: ${refusal.name}.';
+    } on Disconnected catch (ex) {
       if (mine != _asked) return;
-      problem = 'Lost contact with the machine: ${ex.message}';
+      problem = lostContact(ex);
     } on FeatureNotSupported catch (ex) {
       if (mine != _asked) return;
       problem = '$ex';
@@ -174,12 +175,12 @@ class Vault extends ChangeNotifier {
       if (mine != _asked) return;
       shut = answer;
       state = await backend.credentials();
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       if (mine != _asked) return;
-      problem = 'Refused: ${refusal.simpleName}.';
-    } on VarlinkDisconnected catch (ex) {
+      problem = 'Refused: ${refusal.name}.';
+    } on Disconnected catch (ex) {
       if (mine != _asked) return;
-      problem = 'Lost contact with the machine: ${ex.message}. The vault may or may not be shut.';
+      problem = '${lostContact(ex)}. The vault may or may not be shut.';
     } on FeatureNotSupported catch (ex) {
       if (mine != _asked) return;
       problem = '$ex';

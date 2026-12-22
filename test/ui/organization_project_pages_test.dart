@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart' show Project;
 import 'package:porelo_frontend/src/app/commands.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
@@ -17,6 +18,8 @@ import 'organization_actions.dart';
 
 import 'package:porelo_frontend/src/ui/expandable_list_row.dart' show StateChip;
 import 'package:porelo_frontend/src/ui/page_explanation.dart';
+
+import '../support/said.dart' as answers;
 
 Finder _action(String id) => organizationAction(id);
 
@@ -245,7 +248,9 @@ void main() {
       ),
     ]) {
       test('$rows says $words', () {
-        final listed = Project.from(<String, dynamic>{'name': 'demo', 'repositories': rows}).repositoryStates;
+        final listed = Project.from(
+          answers.said(contract.Project.fromJson, <String, dynamic>{'name': 'demo', 'repositories': rows}),
+        ).repositoryStates;
         expect(CentralState.fromRepositories(listed).words('GitHub'), contains(words));
       });
     }

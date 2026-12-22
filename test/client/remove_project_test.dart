@@ -4,10 +4,13 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/projects.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/project_deletion.dart';
 import 'package:porelo_mock/mock_daemon.dart';
+
+import '../support/said.dart';
 
 /// `RemoveProject` on the wire: the parameters and the answer `Deletion` reads.
 void main() {
@@ -27,7 +30,7 @@ void main() {
     late Map<String, dynamic> asked;
     daemon.method('RemoveProject', (parameters) {
       asked = parameters;
-      return <String, dynamic>{
+      return said(contract.RemoveProjectAnswer.fromJson, <String, dynamic>{
         'outcome': 'PREVIEWED',
         'removes': <Map<String, dynamic>>[
           <String, dynamic>{'kind': 'MIRROR', 'what': '/srv/local/.porelo/mirror'},
@@ -35,7 +38,7 @@ void main() {
         'keeps': <String>['/srv/local/project.yml'],
         'unreviewed': <String>[],
         'running': <String>[],
-      };
+      }).toJson();
     });
 
     final answer = await (await connect()).removeProject('local', dryRun: true);
@@ -73,9 +76,7 @@ void main() {
   test('a refusal is said by its words', () async {
     daemon.method(
       'RemoveProject',
-      (_) => throw const MockRefusal('org.fuin.porelo.Tasks1.NotAllowed', <String, dynamic>{
-        'message': 'demo is the organization’s',
-      }),
+      (_) => throw const MockRefusal('NotAllowed', <String, dynamic>{'message': 'demo is the organization’s'}),
     );
     final backend = PoreloBackend(Backend(socketPath: daemon.socketPath, label: 'mock'));
     await backend.open();

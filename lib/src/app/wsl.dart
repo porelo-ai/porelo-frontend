@@ -125,8 +125,8 @@ class Wsl {
 
   /// What reaches the daemon of the distribution [name]: `porelo daemon connect` in it, its standard
   /// input and output joined to the daemon's socket. **Started as a process of its own, never
-  /// through a shell**: Windows PowerShell re-encodes text in its pipes, and Varlink's framing ends
-  /// each message with a zero byte that must arrive as it was sent.
+  /// through a shell**: Windows PowerShell re-encodes text in its pipes, and every byte
+  /// of a call must arrive as it was sent.
   ///
   /// With [socket] it is joined to that socket of another service in the distribution.
   static List<String> relayTo(String name, {String? socket}) => runIn(name, <String>[

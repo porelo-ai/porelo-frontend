@@ -14,7 +14,7 @@ Finder get _tryAgain => find.byKey(const Key('first-try-again'));
 
 /// The first step on *Work* while no machine is connected.
 void main() {
-  Future<void> away(WidgetTester tester, VarlinkDisconnected why, {bool installed = true}) async {
+  Future<void> away(WidgetTester tester, Disconnected why, {bool installed = true}) async {
     World.poreloIsInstalledHere = installed;
     World.backend.absent = why;
     await World.fleet.connect(onItsOwn: true);
@@ -62,9 +62,9 @@ void main() {
   // Harm: on Linux a daemon that is stopped reads as a computer without Porelo.
   testWidgets('a machine away for another reason is said not to answer, and no setup is offered', (tester) async {
     await World.startBackend(const <Task>[]);
-    World.backend.absent = const VarlinkDisconnected('Connection refused');
+    World.backend.absent = const Disconnected('Connection refused');
     await World.startApp(tester);
-    await away(tester, const VarlinkDisconnected('Connection refused'));
+    await away(tester, const Disconnected('Connection refused'));
     expect(World.fleet.answered, isFalse);
     expect(_says('${World.machines.current.name} does not answer.'), findsOneWidget);
     expect(_tryAgain, findsOneWidget);
@@ -74,9 +74,9 @@ void main() {
   // Harm: a computer without Porelo is told that a machine does not answer, and has no way to set one up.
   testWidgets('a computer without Porelo is offered to set up a machine', (tester) async {
     await World.startBackend(const <Task>[]);
-    World.backend.absent = const VarlinkDisconnected('No such file or directory');
+    World.backend.absent = const Disconnected('No such file or directory');
     await World.startApp(tester);
-    await away(tester, const VarlinkDisconnected('No such file or directory'), installed: false);
+    await away(tester, const Disconnected('No such file or directory'), installed: false);
     expect(_says('Where work runs: this computer, or one you reach over ssh.'), findsOneWidget);
     expect(_setUp, findsOneWidget);
     expect(_tryAgain, findsNothing);

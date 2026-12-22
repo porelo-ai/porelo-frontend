@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../app/fleet_backend.dart';
+import '../app/lost_contact.dart';
 import 'dialog_scroll.dart';
 import 'tokens.dart';
 
@@ -73,12 +74,12 @@ class _ImageSettingsDialogState extends State<ImageSettingsDialog> {
       said = await widget.backend.imageSettings(widget.task);
     } on FeatureNotSupported {
       problem = 'Reading what an image was built with needs a newer Porelo on this machine.';
-    } on VarlinkException catch (refusal) {
-      problem = refusal.simpleName == 'NoSuchTask'
+    } on DaemonRefusal catch (refusal) {
+      problem = refusal.name == 'NoSuchTask'
           ? 'This machine does not know a task called ${widget.task} any more.'
-          : 'The machine refused: ${refusal.simpleName}.';
-    } on VarlinkDisconnected catch (lost) {
-      problem = 'Lost contact with the machine: ${lost.message}';
+          : 'The machine refused: ${refusal.name}.';
+    } on Disconnected catch (lost) {
+      problem = lostContact(lost);
     }
     if (!mounted) return;
     setState(() {

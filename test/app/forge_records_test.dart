@@ -103,7 +103,7 @@ void main() {
   // Harm: an older Porelo, one not reached or one that refused is said to serve no forge, as if that were its answer.
   test('only a machine that was read can serve no forge; a tunnel forge is never compared', () async {
     watched = {'older': _Machine()..older = true, 'gone': _Machine()..unreached = true, 'refused': _Machine()};
-    watched['refused']!.refusal = const VarlinkException('org.fuin.porelo.Tasks1.SomethingNew', {'detail': 'no'});
+    watched['refused']!.refusal = const DaemonRefusal('SomethingNew', {'detail': 'no'});
     watched['read'] = _Machine();
     forges.entries = [
       ForgeEntry(id: 'tunnel', kind: 'github', name: 'Host', address: 'forge.host', hostMachine: 'host'),
@@ -157,7 +157,7 @@ void main() {
 
     for (final (failure, fail) in <(String, void Function(_Machine))>[
       ('not reached', (machine) => machine.unreached = true),
-      ('refused', (machine) => machine.refusal = const VarlinkException('io.porelo.VaultShut', {})),
+      ('refused', (machine) => machine.refusal = const DaemonRefusal('io.porelo.VaultShut', {})),
     ]) {
       test('$failure is read again by itself a minute later, once', () {
         onFakeTime((time, timed) {
@@ -314,7 +314,7 @@ void main() {
 class _Machine extends Fake implements FleetBackend {
   List<AdapterInfo> serves = const [];
   bool older = false, unreached = false;
-  VarlinkException? refusal;
+  DaemonRefusal? refusal;
   int asked = 0;
 
   /// Held until completed: the answer `Adapters` waits for meanwhile.
@@ -324,7 +324,7 @@ class _Machine extends Fake implements FleetBackend {
   Future<List<AdapterInfo>> adapters() async {
     asked++;
     if (older) throw const FeatureNotSupported('Adapters');
-    if (unreached) throw const VarlinkDisconnected('the tunnel is down');
+    if (unreached) throw const Disconnected('the tunnel is down');
     if (refusal case final refused?) throw refused;
     await hold?.future;
     return serves;

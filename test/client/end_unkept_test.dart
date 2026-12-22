@@ -47,19 +47,14 @@ void main() {
     expect(landed.endUnkept, isNull);
   });
 
-  // Harm: a blank sentence or one of the wrong type is shown as a warning, or throws and loses the answer.
-  test('a blank sentence or one that is no string reads as none, and the rest of the reply is kept', () async {
+  // Harm: a blank sentence or one of the wrong type is shown as a warning.
+  test('a blank sentence reads as none, and the rest of the reply is kept', () async {
     daemon
       ..method('Approve', (_) => <String, dynamic>{'forwarded': 'fix', 'branch': 'main', 'endUnkept': '  '})
-      ..method('Reject', (_) => <String, dynamic>{'rejected': 'fix', 'told': true, 'endUnkept': 7})
+      ..method('Reject', (_) => <String, dynamic>{'rejected': 'fix', 'told': true, 'endUnkept': '  '})
       ..method(
         'Landed',
-        (_) => <String, dynamic>{
-          'landed': true,
-          'commit': 'c0ffee9',
-          'detail': '',
-          'endUnkept': <String>['a'],
-        },
+        (_) => <String, dynamic>{'landed': true, 'commit': 'c0ffee9', 'detail': '', 'endUnkept': '  '},
       );
     final client = await connect();
 
@@ -72,6 +67,26 @@ void main() {
     final landed = await client.landed('checkout', 'fix', branch: 'main');
     expect(landed.endUnkept, isNull);
     expect(landed.commit, 'c0ffee9');
+  });
+
+  // Harm: a sentence of the wrong type passes for an end that was kept.
+  test('a sentence that is no string is no answer', () async {
+    daemon
+      ..method('Approve', (_) => <String, dynamic>{'forwarded': 'fix', 'branch': 'main', 'endUnkept': 7})
+      ..method('Reject', (_) => <String, dynamic>{'rejected': 'fix', 'told': true, 'endUnkept': 7})
+      ..method(
+        'Landed',
+        (_) => <String, dynamic>{
+          'landed': true,
+          'commit': 'c0ffee9',
+          'detail': '',
+          'endUnkept': <String>['a'],
+        },
+      );
+    final client = await connect();
+    await expectLater(client.approve('checkout', 'fix', 'main'), throwsA(isA<UnreadableAnswer>()));
+    await expectLater(client.reject('checkout', 'fix', reviewed: 'c0ffee9'), throwsA(isA<UnreadableAnswer>()));
+    await expectLater(client.landed('checkout', 'fix', branch: 'main'), throwsA(isA<UnreadableAnswer>()));
   });
 
   // Harm: a field a newer machine adds beside the sentence makes the reply unreadable, and the action looks failed.

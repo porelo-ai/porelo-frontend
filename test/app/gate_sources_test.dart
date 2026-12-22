@@ -1,10 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/gate.dart';
+import 'package:porelo_frontend/src/wire/daemon_transport.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 const _commit = '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d';
 const _both = <String>['libs/core', 'apps/web'];
@@ -15,15 +19,18 @@ Map<String, dynamic> _got(String directory, String state, {String detail = ''}) 
   'branch': 'porelo/fix',
   'state': state,
   'commit': state == 'pushed' ? _commit : '',
+  'at': state == 'pushed' ? '2026-11-12T14:10:05Z' : '',
   'detail': detail,
 };
 
-GateState _waiting(String commit) => GateState.from(<String, dynamic>{
-  'mode': 'gatekeeping',
-  'pending': <Map<String, dynamic>>[
-    <String, dynamic>{'name': 'fix', 'commit': commit, 'subject': 'Round up', 'waiting': '1 minute'},
-  ],
-});
+GateState _waiting(String commit) => GateState.from(
+  said(contract.PendingAnswer.fromJson, <String, dynamic>{
+    'mode': 'gatekeeping',
+    'pending': <Map<String, dynamic>>[
+      <String, dynamic>{'name': 'fix', 'commit': commit, 'subject': 'Round up', 'waiting': '1 minute'},
+    ],
+  }),
+);
 
 /// Answers each approval as a test says, and keeps what each was asked with.
 class _Machine extends FakeBackend {
@@ -47,17 +54,25 @@ class _Machine extends FakeBackend {
   }) async {
     asked.add((branch, commit));
     await holding?.future;
-    if (answer case final VarlinkException refusal) throw refusal;
-    return ForwardedPush.from(answer as Map<String, dynamic>);
+    if (answer case final DaemonRefusal refusal) throw refusal;
+    try {
+      return ForwardedPush.from(said(contract.ApproveAnswer.fromJson, answer as Map<String, dynamic>));
+    } on contract.BrokenAnswer catch (broken) {
+      throw asTheWindowSaysIt(broken);
+    }
   }
 }
 
-SourcePushRefused _refusal(List<dynamic> sources) => SourcePushRefused(
-  VarlinkException('org.fuin.porelo.Tasks1.SourcePushRefused', <String, dynamic>{'name': 'fix', 'sources': sources}),
-);
+SourcePushRefused _refusal(List<dynamic> sources) =>
+    SourcePushRefused(DaemonRefusal('SourcePushRefused', <String, dynamic>{'name': 'fix', 'sources': sources}));
 
-Project _project(String name, {String securityClass = 'guarded'}) =>
-    Project.from(<String, dynamic>{'name': name, 'file': '/srv/$name/project.yml', 'securityClass': securityClass});
+Project _project(String name, {String securityClass = 'guarded'}) => Project.from(
+  said(contract.Project.fromJson, <String, dynamic>{
+    'name': name,
+    'file': '/srv/$name/project.yml',
+    'securityClass': securityClass,
+  }),
+);
 
 void main() {
   late _Machine machine;
@@ -82,7 +97,6 @@ void main() {
   for (final (what, sources) in <(String, Object?)>[
     ('no repository named', null),
     ('an empty list', <dynamic>[]),
-    ('a list that cannot be read', <dynamic>[_got('libs/core', 'pushed'), 'apps/web']),
     ('one of them missing', <dynamic>[_got('libs/core', 'pushed')]),
     for (final state in <String>['refused', 'uncertain', 'queued', ''])
       ('one "$state"', <dynamic>[_got('libs/core', 'pushed'), _got('apps/web', state)]),
@@ -101,6 +115,27 @@ void main() {
       expect(answer.said, isNot(contains('was forwarded')));
       expect(gate.looking, isNotNull);
       expect(gate.sourcesHeld, isNotNull);
+    });
+  }
+
+  // Harm: work that may have gone out is said as lost or refused, or is open to approve as if nothing had been sent.
+  for (final directories in <List<String>?>[_both, null]) {
+    test('an answer that cannot be read is no forward, and is held as not known, on $directories', () async {
+      await open();
+      machine.answer = <String, dynamic>{
+        'forwarded': 'fix',
+        'branch': 'porelo/fix',
+        'sources': <dynamic>[_got('libs/core', 'pushed'), 'apps/web'],
+      };
+
+      final answer = await gate.approve(machine, 'porelo/fix', directories: directories);
+
+      expect(answer.forwarded, isFalse);
+      expect(answer.said, allOf(contains('cannot read'), contains('is not known'), isNot(contains('Lost contact'))));
+      expect(answer.said, isNot(contains('does not say what each repository got')));
+      expect(gate.looking, isNotNull);
+      expect(gate.sourcesHeld?.commit, _commit);
+      expect(gate.sourcesHeld?.branch, 'porelo/fix');
     });
   }
 
@@ -221,8 +256,10 @@ void main() {
     test('goes once another window decided the push', () async {
       await refused();
       machine
-        ..theGate = GateState.from(const <String, dynamic>{'mode': 'gatekeeping', 'pending': <dynamic>[]})
-        ..answer = const VarlinkException('org.fuin.porelo.Tasks1.NoSuchPush', <String, dynamic>{'name': 'fix'});
+        ..theGate = GateState.from(
+          said(contract.PendingAnswer.fromJson, const <String, dynamic>{'mode': 'gatekeeping', 'pending': <dynamic>[]}),
+        )
+        ..answer = const DaemonRefusal('NoSuchPush', <String, dynamic>{'name': 'fix'});
       final answer = await gate.approveAgain(machine);
       expect(answer.forwarded, isFalse);
       expect(gate.sourcesHeld, isNull);
@@ -275,10 +312,7 @@ void main() {
   // Harm: the person is told only a refusal's name, and cannot tell which branch would be taken.
   test('a branch the project does not accept is refused with the pattern it must match', () async {
     await open();
-    machine.answer = const VarlinkException('org.fuin.porelo.Tasks1.BranchRefused', <String, dynamic>{
-      'branch': 'mine',
-      'pattern': 'porelo/*',
-    });
+    machine.answer = const DaemonRefusal('BranchRefused', <String, dynamic>{'branch': 'mine', 'pattern': 'porelo/*'});
     final answer = await gate.approve(machine, 'mine', directories: _both);
     expect(answer.forwarded, isFalse);
     expect(answer.said, allOf(contains('mine'), contains('porelo/*'), contains('Nothing was forwarded')));

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/vault.dart' as contract;
 import 'package:porelo_frontend/client.dart'
     show
         HostIdentity,
@@ -28,6 +29,7 @@ import '../support/host_process.dart';
 import '../support/host_rental.dart';
 import '../support/host_organization.dart';
 import '../support/signed_host.dart';
+import '../support/said.dart' as wire;
 
 /// A setup whose `up` is handed the organization's machine file.
 const _withMachineFile = HostUpRecord(
@@ -513,12 +515,14 @@ void main() {
     // with, and every later login to it is refused, or goes to a machine that took its old key.
     test("a server set up with its identity is set up again and given back by the identity's key", () async {
       const identityKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';
-      keeper.kept['orchard'] = HostIdentity.read(<String, dynamic>{
-        ..._identity.wire,
-        'ssh_host_keys': [
-          <String, dynamic>{'type': 'ed25519', 'public': '$identityKey root@orchard', 'private': 'SECRET-HOST'},
-        ],
-      });
+      keeper.kept['orchard'] = HostIdentity.from(
+        wire.said(contract.HostIdentity.fromJson, <String, dynamic>{
+          ..._identity.wire.toJson(),
+          'ssh_host_keys': [
+            <String, dynamic>{'type': 'ed25519', 'public': '$identityKey root@orchard', 'private': 'SECRET-HOST'},
+          ],
+        }),
+      );
       final run = owner.start(
         project: 'orchard',
         record: given,
@@ -896,14 +900,16 @@ void main() {
 }
 
 /// A host's identity as the vault hands it on; its private halves are stand-ins a test looks for.
-final _identity = HostIdentity.read(<String, dynamic>{
-  'host': 'orchard',
-  'organization': <String, dynamic>{'public': 'ssh-ed25519 AAAAorganization', 'private': 'SECRET-ORGANIZATION'},
-  'repositories': const <Object>[],
-  'ssh_host_keys': <Map<String, dynamic>>[
-    <String, dynamic>{'type': 'ed25519', 'public': 'ssh-ed25519 AAAAhost', 'private': 'SECRET-HOST'},
-  ],
-});
+final _identity = HostIdentity.from(
+  wire.said(contract.HostIdentity.fromJson, <String, dynamic>{
+    'host': 'orchard',
+    'organization': <String, dynamic>{'public': 'ssh-ed25519 AAAAorganization', 'private': 'SECRET-ORGANIZATION'},
+    'repositories': const <Object>[],
+    'ssh_host_keys': <Map<String, dynamic>>[
+      <String, dynamic>{'type': 'ed25519', 'public': 'ssh-ed25519 AAAAhost', 'private': 'SECRET-HOST'},
+    ],
+  }),
+);
 
 /// This computer's vault, keeping what the test puts in it, or failing as it says.
 class _Identities implements KeepsHostIdentities {
@@ -928,7 +934,7 @@ class _Identities implements KeepsHostIdentities {
   Future<HostIdentity> hostIdentityRead(String host) async => _of(host);
 
   @override
-  Future<HostIdentityPublic> hostIdentityPublic(String host) async => HostIdentityPublic.read(_of(host).wire);
+  Future<HostIdentityPublic> hostIdentityPublic(String host) async => HostIdentityPublic.from(_of(host).wire);
 
   @override
   Future<void> hostIdentityKeep(String host, HostIdentity identity, {bool replace = false}) async {

@@ -750,13 +750,6 @@ Feature: Starting work with an agent, a mode and a credential
         When I do not give it the entry {'a-provider'}
         Then starting is offered
 
-    # From a machine older than that, empty means not said: never shown as "none".
-    Scenario: a machine that does not say what a project names says it is not said
-        When I start work in this project
-        And I look for a credential to add
-        Then it says {'this machine does not say what that is'}
-        And it does not say {'Its project gives it no credential of its own.'}
-
     # Granting, once, in a browser: offered where it is asked for, and asked about again afterwards.
     Scenario: an entry nobody has granted is granted from the start, and starting is asked about again
         Given nobody has granted {'jira'} yet

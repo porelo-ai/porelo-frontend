@@ -105,43 +105,19 @@ class StartSourcesPanel extends StatelessWidget {
           const SizedBox(height: Space.small),
         ],
         if (starting.way == StartWay.myForges) ...<Widget>[
-          if (_howTheWayStands(context) case final held?)
-            held
-          else ...<Widget>[
-            _FromMyForges(starting: starting, sources: sources, machine: machine, onStoreTheMissing: onStoreTheMissing),
-            ..._made(),
-          ],
+          _FromMyForges(starting: starting, sources: sources, machine: machine, onStoreTheMissing: onStoreTheMissing),
+          ..._made(),
         ] else if (inDefault case final named? when !starting.inANewCheckout)
           DefaultStartPanel(sources: named, subtrees: subtrees)
         else if (starting.offeredRepositories.isEmpty && starting.sources.isEmpty) ...<Widget>[
           Text(starting.notOfferedWords ?? 'This machine names no repository of the project to choose.'),
         ] else ...<Widget>[
           _TheProjects(starting: starting, sources: sources, machine: machine, onStoreTheMissing: onStoreTheMissing),
-          if (!starting.inANewCheckout)
-            ?subtrees
-          else if (_howTheWayStands(context) case final held?)
-            Padding(
-              padding: const EdgeInsets.only(top: Space.normal),
-              child: held,
-            )
-          else
-            ..._made(),
+          if (!starting.inANewCheckout) ?subtrees else ..._made(),
         ],
       ],
     );
   }
-
-  /// What is said while several cannot be put together here, or not yet; null where they can.
-  Widget? _howTheWayStands(BuildContext context) => starting.askingAboutTheWay
-      ? Reading(words: 'Asking $machine whether it starts work this way…')
-      : switch (starting.wayProblem) {
-          final problem? => Text(
-            problem,
-            key: const Key('start-way-problem'),
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-          _ => null,
-        };
 
   List<Widget> _made() => <Widget>[
     if (starting.sources.isNotEmpty) ...<Widget>[

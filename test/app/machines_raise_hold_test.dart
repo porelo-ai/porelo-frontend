@@ -5,7 +5,7 @@ import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/tunnel.dart';
 import 'package:porelo_frontend/src/client/models.dart' show ServiceInfo;
-import 'package:porelo_frontend/src/wire/varlink_exception.dart' show VarlinkDisconnected;
+import 'package:porelo_frontend/src/wire/daemon_exception.dart' show Disconnected;
 import 'package:porelo_host/porelo_host.dart' show HostCardSsh;
 
 import '../features/support/world.dart' show FakeBackend;
@@ -51,7 +51,7 @@ class _Refusing extends FakeBackend {
   @override
   Future<ServiceInfo> open() async {
     opens++;
-    throw const VarlinkDisconnected('Connection closed by 203.0.113.9 port 22');
+    throw const Disconnected('Connection closed by 203.0.113.9 port 22');
   }
 }
 

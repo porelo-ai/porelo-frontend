@@ -1,5 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_history.dart' as contract;
+import 'package:porelo_contracts_wire/wire.dart' show BrokenAnswer;
 import 'package:porelo_frontend/client.dart';
+
+import '../support/said.dart';
 
 /// What a log says about itself, held to the contract rather than to a screen.
 ///
@@ -7,8 +11,14 @@ import 'package:porelo_frontend/client.dart';
 /// knows which files a task has and what each one is for; a table here would say nothing about a
 /// file added tomorrow while looking exactly as authoritative about it.
 void main() {
-  Log logWith(Map<String, dynamic> fields) =>
-      Log.from(<String, dynamic>{'name': 'events.jsonl', 'bytes': 9212, 'at': '2026-09-07T14:12:00Z', ...fields});
+  Log logWith(Map<String, dynamic> fields) => Log.from(
+    said(contract.Log.fromJson, <String, dynamic>{
+      'name': 'events.jsonl',
+      'bytes': 9212,
+      'at': '2026-09-07T14:12:00Z',
+      ...fields,
+    }),
+  );
 
   test('a name that speaks for itself carries no description, and none is not blank', () {
     expect(logWith(<String, dynamic>{'name': 'agent.log'}).what, isNull);
@@ -26,10 +36,8 @@ void main() {
     expect(logWith(<String, dynamic>{'what': '   '}).what, isNull);
   });
 
-  test('a description of the wrong type is absent rather than rendered', () {
-    // Unknown shapes render as nothing and never throw: a reply may grow a field this end has to
-    // survive without recognizing.
-    expect(logWith(<String, dynamic>{'what': 42}).what, isNull);
+  test('a description of the wrong type is refused rather than rendered', () {
+    expect(() => logWith(<String, dynamic>{'what': 42}), throwsA(isA<BrokenAnswer>()));
   });
 
   test('a size of zero is a log, not a missing one', () {

@@ -57,7 +57,7 @@ void main() {
 
   test('a task started again whose upstream cannot be read is refused in words, not by the error name', () async {
     daemon.stream('Start', (_) async* {
-      throw const MockRefusal('org.fuin.porelo.Tasks1.UpstreamUnreadable', <String, dynamic>{
+      throw const MockRefusal('UpstreamUnreadable', <String, dynamic>{
         'cause': 'NOT_FOUND',
         'detail': 'github.com has no repository acme/checkout this deploy key may read',
         'fix': 'porelo project key checkout',

@@ -9,6 +9,16 @@ environment:
 # No Flutter and nothing of the interface: the interface's tests and `tool/mock_daemon.dart` take it, the app never.
 dependencies:
     crypto: ^3.0.7
+    porelo_contracts_daemon:
+        git:
+            url: https://github.com/porelo-ai/porelo-contracts.git
+            ref: 3f9bc2326f84652404ce0ef4f66fd5328d217e5c
+            path: generated/dart/porelo_contracts_daemon
+    porelo_contracts_wire:
+        git:
+            url: https://github.com/porelo-ai/porelo-contracts.git
+            ref: 3f9bc2326f84652404ce0ef4f66fd5328d217e5c
+            path: generated/dart/porelo_contracts_wire
 
 dev_dependencies:
     lints: ^6.0.0

@@ -14,7 +14,7 @@ import 'package:porelo_host/porelo_host.dart';
 const publicKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 
 /// What the daemon's relay stand-in does when it is asked.
-enum _Says { answer, foreign, bannerOnly, malformed, denied, forged, going, bare, later }
+enum _Says { answer, foreign, bannerOnly, malformed, denied, page, broken, bare, refused, later }
 
 /// A host's card connected from a Windows desktop, with the ssh stand-in: Windows' OpenSSH holds no master and its
 /// `-L` port can never be proven its own, so the window holds each card port itself and carries every connection over
@@ -263,9 +263,10 @@ void main() {
     ('malformed output', _Says.malformed),
     ('failed authentication', _Says.denied),
     ('an answer of no Porelo daemon', _Says.foreign),
-    ('a frame that only names the interface and goes on', _Says.forged),
-    ('a complete answer that goes on', _Says.going),
-    ('a final frame that only names the interface', _Says.bare),
+    ('a page of another program', _Says.page),
+    ('an answer that stops before its end', _Says.broken),
+    ('an answer that only names the contract', _Says.bare),
+    ('a refusal', _Says.refused),
   ]) {
     test('$name leaves the card down, its ports held and carrying nothing', () async {
       says = saying;
@@ -492,7 +493,7 @@ class _Files extends HostFileWriter {
   Future<void> write(File file, List<int> bytes) async => written[file.path] = utf8.decode(bytes);
 }
 
-/// The ssh stand-in: as the daemon's relay it answers GetInfo as it is told; as a carried connection's ssh, or told
+/// The ssh stand-in: as the daemon's relay it answers Info as it is told; as a carried connection's ssh, or told
 /// to wait, it says nothing until it is killed.
 class _Relay extends Fake implements Process {
   _Relay(this.says) {
@@ -515,29 +516,44 @@ class _Relay extends Fake implements Process {
       case _Says.answer:
         answer();
       case _Says.foreign:
-        _reply(['org.varlink.service', 'org.example.Other1']);
+        _reply(_info(['Other']));
       case _Says.malformed:
-        _out.add(utf8.encode('Last login: yesterday\x00'));
-      case _Says.forged:
-        _out.add(utf8.encode('{"parameters":{"interfaces":["org.fuin.porelo.Tasks1"]},"continues":true}\x00'));
-      case _Says.going:
-        _reply(['org.fuin.porelo.Tasks1'], continues: true);
+        _out.add(utf8.encode('Last login: yesterday\r\n\r\n'));
+      case _Says.page:
+        _reply(const {}, type: 'text/html');
+      case _Says.broken:
+        _reply(_info(['TaskControl']), short: 1);
       case _Says.bare:
-        _out.add(utf8.encode('{"parameters":{"interfaces":["org.fuin.porelo.Tasks1"]}}\x00'));
+        _reply({
+          'contracts': [
+            {'contract': 'TaskControl', 'version': '1.0'},
+          ],
+        });
+      case _Says.refused:
+        _reply({'error': 'MethodNotFound', 'parameters': <String, Object?>{}}, status: 404);
       case _Says.bannerOnly || _Says.denied || _Says.later:
         break;
     }
   }
 
-  void answer() => _reply(['org.varlink.service', 'org.fuin.porelo.Tasks1']);
+  void answer() => _reply(_info(['TaskControl', 'Vault']));
 
-  void _reply(List<String> interfaces, {bool continues = false}) {
+  static Map<String, Object?> _info(List<String> contracts) => {
+    'product': 'Porelo',
+    'version': '1',
+    'vendor': 'fuin.org',
+    'url': 'https://porelo.ai',
+    'contracts': [
+      for (final each in contracts) {'contract': each, 'version': '1.0'},
+    ],
+  };
+
+  /// Answers [body], [short] bytes less of it than its head says.
+  void _reply(Map<String, Object?> body, {int status = 200, String type = 'application/json', int short = 0}) {
     if (_out.isClosed) return;
-    final reply = {
-      'parameters': {'product': 'porelo', 'version': '1', 'vendor': 'fuin', 'interfaces': interfaces},
-      if (continues) 'continues': true,
-    };
-    _out.add(utf8.encode('${jsonEncode(reply)}\x00'));
+    final bytes = utf8.encode(jsonEncode(body));
+    _out.add(utf8.encode('HTTP/1.1 $status Said\r\nContent-Type: $type\r\nContent-Length: ${bytes.length}\r\n\r\n'));
+    _out.add(bytes.sublist(short));
   }
 
   void _finish(int code) {
@@ -562,16 +578,24 @@ class _Relay extends Fake implements Process {
   }
 }
 
-/// The relay's standard input: a call ends at its NUL.
+/// The relay's standard input: a call is whole once the end of its body is there.
 class _In extends Fake implements IOSink {
   _In(this.relay);
   final _Relay relay;
+  final _said = StringBuffer();
+  bool _asked = false;
   final _done = Completer<void>();
 
   @override
   void add(List<int> data) {
-    if (data.contains(0)) relay._asked();
+    _said.write(latin1.decode(data));
+    if (_asked || !_said.toString().endsWith('\r\n\r\n{}')) return;
+    _asked = true;
+    relay._asked();
   }
+
+  @override
+  Future<void> addStream(Stream<List<int>> stream) => stream.forEach(add);
 
   @override
   Future<void> flush() async {}

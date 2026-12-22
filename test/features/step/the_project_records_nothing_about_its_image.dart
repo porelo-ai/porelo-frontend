@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 
+import '../../support/said.dart';
 import '../support/world.dart';
 
 /// Usage: the project {'checkout'} records nothing about its image
@@ -13,17 +15,19 @@ Future<void> theProjectRecordsNothingAboutItsImage(WidgetTester tester, String n
       if (project.name != name)
         project
       else
-        Project.from(<String, dynamic>{
-          'name': project.name,
-          'securityClass': project.securityClass,
-          'file': project.file,
-          'mirror': project.mirror,
-          'prepared': true,
-          'preparedState': 'UNKNOWN',
-          'behindReason': project.behindReason,
-          'pending': project.pending,
-          'tasks': project.tasks,
-          'running': project.running,
-        }),
+        Project.from(
+          said(contract.Project.fromJson, <String, dynamic>{
+            'name': project.name,
+            'securityClass': project.securityClass,
+            'file': project.file,
+            'mirror': project.mirror,
+            'prepared': true,
+            'preparedState': 'UNKNOWN',
+            'behindReason': project.behindReason,
+            'pending': project.pending,
+            'tasks': project.tasks,
+            'running': project.running,
+          }),
+        ),
   ];
 }

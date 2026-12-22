@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
+import 'package:porelo_contracts_daemon/vault.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/device_key.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
@@ -26,6 +28,7 @@ import '../features/support/tiles.dart';
 import '../features/support/world.dart';
 import '../features/step/i_choose_the_command.dart';
 import '../support/organization_fixtures.dart';
+import '../support/said.dart';
 
 const _second = Machine(
   name: 'elsewhere',
@@ -42,14 +45,16 @@ Future<Machine> _start(WidgetTester tester, {FakeBackend? secondBackend, Organiz
     World.elsewhere = secondBackend;
     addTearDown(secondBackend.stop);
   }
-  World.elsewhere.theStoreIs = VaultState.from(const {
-    'vault': '/unused',
-    'exists': true,
-    'readable': true,
-    'credentials': [
-      {'name': 'second-entry', 'type': 'api-key', 'characters': 24, 'value': 'never-render-this-value'},
-    ],
-  });
+  World.elsewhere.theStoreIs = VaultState.from(
+    said(contract.CredentialsAnswer.fromJson, const {
+      'vault': '/unused',
+      'exists': true,
+      'readable': true,
+      'credentials': [
+        {'name': 'second-entry', 'type': 'api-key', 'characters': 24, 'value': 'never-render-this-value'},
+      ],
+    }),
+  );
   World.elsewhere.theRecords = [
     const CredentialRecord(
       id: 'second-credential',
@@ -58,7 +63,7 @@ Future<Machine> _start(WidgetTester tester, {FakeBackend? secondBackend, Organiz
     ),
   ];
   World.elsewhere.theAgentsItHas = [
-    Agent.from(const {'name': 'second-agent', 'label': 'Second agent'}),
+    Agent.from(said(contract.Agent.fromJson, const {'name': 'second-agent', 'label': 'Second agent'})),
   ];
   World.elsewhere.theProvidersItHas = const Providers(
     readable: true,
@@ -344,7 +349,7 @@ void main() {
           output: Stream<String>.fromIterable(['Current output']),
         );
         if (offline) {
-          World.elsewhere.absent = const VarlinkDisconnected('gone');
+          World.elsewhere.absent = const Disconnected('gone');
           World.elsewhere.lose();
         }
         if (differentCurrent) World.machines.select(first);
@@ -421,7 +426,7 @@ void main() {
   // Harm: an unopened socket is used by a leaf and escapes as an unhandled StateError.
   for (final section in _sections) {
     testWidgets('a never-connected machine can open ${section.name} without asking an unopened socket', (tester) async {
-      final backend = _GuardedBackend()..absent = const VarlinkDisconnected('No daemon');
+      final backend = _GuardedBackend()..absent = const Disconnected('No daemon');
       await _start(tester, secondBackend: backend);
       await _open(tester, section);
       expect(find.textContaining('does not answer'), findsWidgets);
@@ -432,7 +437,7 @@ void main() {
 
   // Harm: a console on a machine that does not answer starts an ssh that hangs, with nothing said of why.
   testWidgets('the SSH Console of a machine that does not answer says so and starts nothing', (tester) async {
-    final backend = _GuardedBackend()..absent = const VarlinkDisconnected('No daemon');
+    final backend = _GuardedBackend()..absent = const Disconnected('No daemon');
     await _start(tester, secondBackend: backend);
     final before = World.terminals.length;
     await _open(tester, MachineSection.console);
@@ -468,13 +473,15 @@ void main() {
 
   // Harm: retrying a lost machine leaves its destination list unread and its commands stranded.
   testWidgets('Credentials retries its destinations once the machine answers', (tester) async {
-    final backend = _GuardedBackend()..absent = const VarlinkDisconnected('No daemon');
+    final backend = _GuardedBackend()..absent = const Disconnected('No daemon');
     backend.destinationsHere.add(
-      Destination.from(const {
-        'name': 'second-destination',
-        'label': 'Second destination',
-        'upstream': 'https://second.example.org',
-      }),
+      Destination.from(
+        said(contract.Destination.fromJson, const {
+          'name': 'second-destination',
+          'label': 'Second destination',
+          'upstream': 'https://second.example.org',
+        }),
+      ),
     );
     await _start(tester, secondBackend: backend);
     await _open(tester, MachineSection.credentials);
@@ -500,7 +507,7 @@ void main() {
   testWidgets('Health retains its last checks under an offline warning', (tester) async {
     await _start(tester);
     await _open(tester, MachineSection.health);
-    World.elsewhere.absent = const VarlinkDisconnected('No daemon');
+    World.elsewhere.absent = const Disconnected('No daemon');
     World.elsewhere.lose();
     await World.settle(tester);
     await _open(tester, MachineSection.health);

@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_planning/planning_fake.dart' show MockPlanningClient;
 import 'package:porelo_planning/src/block/planner_project_list.dart';
-import 'package:porelo_planning/src/shared/planning_machines.dart' show PlanningProjectEntry, PlanningProjectState;
+import 'package:porelo_contracts_planner/planner.dart' show ProjectRow, ProjectRowState;
 import 'package:porelo_planning/src/board.dart';
 import 'package:porelo_planning/src/plans.dart';
 
@@ -45,8 +45,8 @@ void main() {
       await _until(() => list.value != null, 'the planner listed no projects');
       // The projects planned here and read, and any the environment adds for a planner that lists fewer than two.
       List<String> open() => [
-        for (final entry in list.value ?? const <PlanningProjectEntry>[])
-          if (entry.state == PlanningProjectState.open) entry.name,
+        for (final entry in list.value ?? const <ProjectRow>[])
+          if (entry.state == ProjectRowState.open) entry.name,
         ...more,
       ];
       final names = open().toSet().toList();

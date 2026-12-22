@@ -159,7 +159,7 @@ In detail: [Design](design.md).
 ## How it works
 
 A Flutter desktop app that runs no task and decides nothing itself. Everything it shows and does goes
-through the Porelo daemon's varlink socket on each machine: directly on this computer, through a
+through the Porelo daemon's socket on each machine: directly on this computer, through a
 forwarded socket for a machine reached over ssh, and through `wsl.exe` on Windows. Planning comes from
 porelo-planner, whose board the interface shows. Preparing a server is `porelo-host`'s, which comes with
 the interface.

@@ -5,8 +5,11 @@ library;
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/vault.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_mock/mock_daemon.dart';
+
+import '../support/said.dart';
 
 /// A host's identity as the daemon's interface shapes it; the private halves are stand-ins, never real keys.
 Map<String, dynamic> _identity({bool private = true}) => <String, dynamic>{
@@ -112,11 +115,11 @@ void main() {
 
   // Harm: a refusal is taken for "no identity", and a host is set up anew under keys the forge does not know.
   for (final (error, failure) in <(String, TypeMatcher<HostIdentityFailure>)>[
-    ('org.fuin.porelo.Tasks1.HostIdentityUnknown', isA<HostIdentityUnknown>()),
-    ('org.fuin.porelo.Tasks1.HostIdentityExists', isA<HostIdentityExists>()),
-    ('org.fuin.porelo.Tasks1.VaultLocked', isA<HostIdentityVaultShut>()),
-    ('org.fuin.porelo.Tasks1.HostIdentityNotReadOnAHost', isA<HostIdentityRefused>()),
-    ('org.varlink.service.InvalidParameter', isA<HostIdentityRefused>()),
+    ('HostIdentityUnknown', isA<HostIdentityUnknown>()),
+    ('HostIdentityExists', isA<HostIdentityExists>()),
+    ('VaultLocked', isA<HostIdentityVaultShut>()),
+    ('HostIdentityNotReadOnAHost', isA<HostIdentityRefused>()),
+    ('InvalidParameter', isA<HostIdentityRefused>()),
   ]) {
     test('$error is its own failure', () async {
       final client = await connect();
@@ -130,7 +133,7 @@ void main() {
   // Harm: a refusal on a host's own Porelo reads as a fault nobody can act on, or as no identity.
   test("a host's Porelo refusing a keep says so in words of its own", () async {
     final client = await connect();
-    daemon.fails('HostIdentityKeep', 'org.fuin.porelo.Tasks1.HostIdentityNotReadOnAHost', <String, dynamic>{});
+    daemon.fails('HostIdentityKeep', 'HostIdentityNotReadOnAHost', <String, dynamic>{});
     await expectLater(
       client.hostIdentityKeep('orchard', await client.hostIdentityRead('orchard')),
       throwsA(isA<HostIdentityRefused>().having((refused) => refused.words, 'words', contains("a host's own Porelo"))),
@@ -145,6 +148,8 @@ void main() {
       ..method('HostIdentityPublic', (_) => <String, dynamic>{'identity': 'orchard'});
     await expectLater(client.hostIdentityRead('orchard'), throwsA(isA<HostIdentityRefused>()));
     await expectLater(client.hostIdentityPublic('orchard'), throwsA(isA<HostIdentityRefused>()));
+    daemon.method('HostIdentityRead', (_) => said(contract.HostIdentityReadAnswer.fromJson).toJson());
+    await expectLater(client.hostIdentityRead('orchard'), throwsA(isA<HostIdentityRefused>()), reason: 'no host named');
   });
 
   // Harm: an older Porelo, or one that went away, is taken for a vault with no identity for the host.

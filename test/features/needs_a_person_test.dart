@@ -16,6 +16,7 @@ import './step/the_view_shown_is_what_needs_a_person.dart';
 import './step/the_first_tile_is.dart';
 import './step/no_tile_is_shown_for.dart';
 import './step/other_work_is_blocked_reaching.dart';
+import './step/work_is_blocked_reaching_with_a_deadline_nobody_can_read.dart';
 import './step/the_tile_says.dart';
 import './step/the_answer_sent_was.dart';
 import './step/the_rail_says_is_waiting.dart';
@@ -105,9 +106,9 @@ void main() {
       await otherWorkIsBlockedReaching(tester, 'files.example.test:22');
       await theFirstTileIs(tester, 'porelo-billing-shell');
     });
-    testWidgets('''a question says how long it has been blocked, not a deadline nobody sent''', (tester) async {
+    testWidgets('''a question says how long it has been blocked, not a deadline nobody can read''', (tester) async {
       await bddSetUp(tester);
-      await workIsBlockedReaching(tester, 'api.example.test:443');
+      await workIsBlockedReachingWithADeadlineNobodyCanRead(tester, 'api.example.test:443');
       await theTileSays(tester, 'porelo-checkout-shell', 'blocked for');
       await theTileSays(tester, 'porelo-checkout-shell', 'does not say when');
     });

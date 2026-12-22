@@ -13,7 +13,7 @@ class _Silent extends FakeBackend {
   _Silent() : super(const []);
 
   @override
-  Future<ServiceInfo> open() => throw const VarlinkDisconnected('nothing there');
+  Future<ServiceInfo> open() => throw const Disconnected('nothing there');
 }
 
 void main() {

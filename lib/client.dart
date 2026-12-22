@@ -7,5 +7,4 @@ library;
 export 'src/client/host_identity.dart';
 export 'src/client/models.dart';
 export 'src/client/porelo_client.dart';
-export 'src/wire/varlink_connection.dart';
-export 'src/wire/varlink_exception.dart';
+export 'src/wire/daemon_exception.dart';

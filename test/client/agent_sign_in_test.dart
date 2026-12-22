@@ -6,8 +6,12 @@ library;
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/agents.dart' as contract;
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_mock/mock_daemon.dart';
+
+import '../support/said.dart';
 
 /// Whether each agent is signed in on a machine, its own login started there and waited on, as a machine answers
 /// them and as one older than them answers.
@@ -21,7 +25,7 @@ void main() {
 
   tearDown(() => daemon.stop());
 
-  Future<PoreloClient> connect({Duration answerWithin = VarlinkConnection.answerWithin}) => PoreloClient.connect(
+  Future<PoreloClient> connect({Duration answerWithin = const Duration(seconds: 30)}) => PoreloClient.connect(
     Backend(socketPath: daemon.socketPath, label: 'mock'),
     answerWithin: answerWithin,
   );
@@ -42,7 +46,7 @@ void main() {
     final asked = <Map<String, dynamic>>[];
     daemon.method('AgentSignIns', (parameters) {
       asked.add(parameters);
-      return <String, dynamic>{
+      return said(contract.AgentSignInsAnswer.fromJson, <String, dynamic>{
         'signIns': <Map<String, dynamic>>[
           <String, dynamic>{'agent': 'claude', 'state': 'SIGNED_IN'},
           <String, dynamic>{'agent': 'codex', 'state': 'VAULT_LOCKED'},
@@ -50,7 +54,7 @@ void main() {
           <String, dynamic>{'agent': 'omp', 'state': 'HALF_SIGNED_IN', 'running': 'porelo-login-omp'},
           <String, dynamic>{'agent': 'goose', 'running': ''},
         ],
-      };
+      }).toJson();
     });
 
     final all = await (await connect()).agentSignIns();
@@ -92,7 +96,7 @@ void main() {
 
   // Harm: a refusal reads as a generic failure, so the person is never told why, or offered the import first.
   test('a refused sign-in is its own error with its reason and words, and an older machine has none', () async {
-    daemon.fails('AgentSignInStart', 'org.fuin.porelo.Tasks1.SignInRefused', <String, dynamic>{
+    daemon.fails('AgentSignInStart', 'SignInRefused', <String, dynamic>{
       'agent': 'claude',
       'reason': 'ALREADY_SIGNED_IN',
       'detail': 'the agent directory holds a sign-in',
@@ -132,7 +136,7 @@ void main() {
     expect(waited.single.reason, 'NOTHING_TO_COLLECT');
 
     daemon.hangUpOn.add('AgentSignInWait');
-    await expectLater(client.agentSignInWait('claude').toList(), throwsA(isA<VarlinkDisconnected>()));
+    await expectLater(client.agentSignInWait('claude').toList(), throwsA(isA<Disconnected>()));
   });
 
   // Harm: the single call's deadline cuts a wait the machine answers only once the sign-in ended, minutes later.
@@ -171,13 +175,19 @@ void main() {
     }
 
     test('once answered', () async {
-      daemon.method('AgentSignInStart', (_) => <String, dynamic>{'container': 'porelo-login-claude', 'started': true});
+      daemon.method(
+        'AgentSignInStart',
+        (_) => said(contract.AgentSignInStartAnswer.fromJson, <String, dynamic>{
+          'container': 'porelo-login-claude',
+          'started': true,
+        }).toJson(),
+      );
       await client.agentSignInStart('claude');
       await closed('once answered');
     });
 
     test('once refused', () async {
-      daemon.fails('AgentSignInStart', 'org.fuin.porelo.Tasks1.SignInRefused', <String, dynamic>{
+      daemon.fails('AgentSignInStart', 'SignInRefused', <String, dynamic>{
         'agent': 'claude',
         'reason': 'LOOPBACK_OVER_SSH',
         'detail': '',
@@ -196,7 +206,7 @@ void main() {
       final left = Completer<void>();
 
       final started = client.agentSignInStart('claude', abandoned: left.future);
-      final ended = expectLater(started, throwsA(isA<VarlinkDisconnected>()));
+      final ended = expectLater(started, throwsA(isA<Disconnected>()));
       await asked.future;
       expect(daemon.openConnections, before + 1, reason: 'the start holds one connection');
       left.complete();
@@ -237,7 +247,10 @@ void main() {
         asked.complete();
         return answer.future;
       })
-      ..method('List', (_) => <String, dynamic>{'tasks': <Map<String, dynamic>>[]});
+      ..method(
+        'List',
+        (_) => said(contract.ListAnswer.fromJson, <String, dynamic>{'tasks': <Map<String, dynamic>>[]}).toJson(),
+      );
     final client = await connect();
     final before = await settled();
 

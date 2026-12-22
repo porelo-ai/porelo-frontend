@@ -16,6 +16,10 @@ Future<void> theBuildOfPassedInAnd(WidgetTester tester, String commit, String fi
           BuildJob(name: first, result: 'success'),
           BuildJob(name: second, result: 'success'),
         ],
+        runs: <BuildRun>[
+          BuildRun(name: first.split(' / ').first, result: 'success'),
+          BuildRun(name: second.split(' / ').first, result: 'success'),
+        ],
       ),
     ],
   );

@@ -3,6 +3,7 @@ import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
 import 'installation_run.dart';
+import 'lost_contact.dart';
 
 /// What one machine carries of Porelo: its installation and each feature, as its porelo last said.
 ///
@@ -82,14 +83,16 @@ class MachineInstallation extends ChangeNotifier {
     var lost = false;
     try {
       answer = await backend.installation();
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       // Porelo says why it could not read the installation's kind; the reason is shown as it came.
       final reason = refusal.parameters['reason'];
       why = reason is String && reason.trim().isNotEmpty
-          ? 'Refused: ${refusal.simpleName}: ${reason.trim()}'
-          : 'Refused: ${refusal.simpleName}.';
-    } on VarlinkDisconnected catch (ex) {
-      why = 'Lost contact with the machine: ${ex.message}.';
+          ? 'Refused: ${refusal.name}: ${reason.trim()}'
+          : 'Refused: ${refusal.name}.';
+    } on UnreadableAnswer catch (ex) {
+      why = lostContact(ex);
+    } on Disconnected catch (ex) {
+      why = '${lostContact(ex)}.';
       lost = true;
     } on FeatureNotSupported {
       why = 'The Porelo on this machine cannot say what is installed: it is older than this window.';

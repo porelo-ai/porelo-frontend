@@ -73,7 +73,7 @@ Feature: What the build of the work's push did, as the machine reads it
     Scenario: every workflow that has run passed, each on its own line, and never the whole build
         Given the builds of {'porelo-checkout-shell'} are read from {'github'}
         And the build of {'0123456789abcdef0123'} passed in {'Build / unit tests'} and {'Shared rules check / check'}
-        Then a tile says {'Passed: every workflow that has run'}
+        Then a tile says {'Every workflow passed'}
         And no tile says {'Build passed'}
         And a tile names the workflow {'Build'} as {'passed'}
         And a tile names the workflow {'Shared rules check'} as {'passed'}
@@ -84,13 +84,6 @@ Feature: What the build of the work's push did, as the machine reads it
         Then a tile says {'Build failed'}
         And a tile names the workflow {'Build'} as {'failed'}
         And a tile names the workflow {'Shared rules check'} as {'passed'}
-
-    Scenario: a verdict the machine gives without its workflows says which workflow is not known
-        Given the builds of {'porelo-checkout-shell'} are read from {'github'}
-        And the build of {'0123456789abcdef0123'} is {'success'}
-        Then a tile says {'The machine says passed; its workflows are not reported'}
-        And a tile says {'workflow not reported by the machine'}
-        And no tile says {'Build passed'}
 
     # The machine lists each run of a workflow with its own state, also while it is queued or running,
     # so a workflow the jobs do not name yet still holds the tile back from a pass.

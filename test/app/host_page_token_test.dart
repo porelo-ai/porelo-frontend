@@ -1,10 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart' show Project;
 import 'package:porelo_frontend/src/app/host_page_token.dart';
 import 'package:porelo_frontend/src/app/host_progress.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 
 import '../support/organization_fixtures.dart';
+import '../support/said.dart' as answers;
 
 void main() {
   late _Press press;
@@ -100,7 +102,7 @@ void main() {
     final listedAt = press.connection.heardAsSaid('build')!.heardAt!.add(const Duration(minutes: 1));
     press.connection.listedOn = (_) => (
       projects: [
-        Project.from(const {'name': 'demo', 'hostState': 'carried'}),
+        Project.from(answers.said(contract.Project.fromJson, const {'name': 'demo', 'hostState': 'carried'})),
       ],
       at: listedAt,
     );

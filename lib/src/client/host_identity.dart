@@ -1,5 +1,8 @@
 import 'dart:convert';
 
+import 'package:porelo_contracts_daemon/vault.dart' as contract;
+import 'package:porelo_contracts_wire/wire.dart' show BrokenAnswer;
+
 /// A host's identity as the person's Porelo-Vault keeps it: its SSH host keys, the organization's read key and each
 /// project's repository key, private halves included.
 ///
@@ -7,26 +10,28 @@ import 'dart:convert';
 /// host it is for: the daemon checks the whole of it on every write and read, and the host's setup checks it again.
 /// It never says its keys when printed, so no log or error can carry them.
 final class HostIdentity {
-  HostIdentity._(this._value);
-
-  /// The identity as the daemon answered it; refused unless it is an object naming its host.
-  factory HostIdentity.read(Object? value) {
-    if (value is! Map<String, dynamic> || value['host'] is! String || (value['host'] as String).isEmpty) {
-      throw const FormatException('The vault answered no host identity');
-    }
-    return HostIdentity._(Map<String, dynamic>.unmodifiable(value));
+  /// Takes the identity as the vault answered it.
+  HostIdentity.from(this.wire) {
+    if (wire.host.isEmpty) throw const FormatException('The vault answered no host identity');
   }
 
-  final Map<String, dynamic> _value;
+  /// Reads the identity a host's own program printed; refused unless it is a whole one naming its host.
+  factory HostIdentity.read(Object? value) {
+    try {
+      return HostIdentity.from(contract.HostIdentity.fromJson(value));
+    } on BrokenAnswer {
+      throw const FormatException('The vault answered no host identity');
+    }
+  }
+
+  /// The identity as the vault's calls carry it.
+  final contract.HostIdentity wire;
 
   /// The host it is for, as its card names it.
-  String get host => _value['host'] as String;
+  String get host => wire.host;
 
   /// The identity as one JSON text, for the host's setup to read on its standard input.
-  String get json => jsonEncode(_value);
-
-  /// The identity as the interface sends it.
-  Map<String, dynamic> get wire => _value;
+  String get json => jsonEncode(wire.toJson());
 
   @override
   String toString() => 'HostIdentity($host)';
@@ -38,26 +43,11 @@ final class HostIdentityPublic {
   const HostIdentityPublic({required this.host, required this.sshHostKeys, required this.repositories});
 
   /// Reads the answer of `HostIdentityPublic`, keeping only what the window shows or pins.
-  factory HostIdentityPublic.read(Object? value) {
-    if (value is! Map<String, dynamic> || value['host'] is! String) {
-      throw const FormatException('The vault answered no host identity');
-    }
-    List<Map<String, dynamic>> rows(String name) =>
-        (value[name] is List ? value[name] as List : const <Object?>[]).whereType<Map<String, dynamic>>().toList();
-    return HostIdentityPublic(
-      host: value['host'] as String,
-      sshHostKeys: [
-        for (final key in rows('ssh_host_keys'))
-          if (key['type'] case final String type)
-            if (key['public'] case final String public) (type: type, public: public),
-      ],
-      repositories: [
-        for (final repository in rows('repositories'))
-          if (repository['project'] case final String project)
-            if (repository['repository'] case final String name) (project: project, repository: name),
-      ],
-    );
-  }
+  factory HostIdentityPublic.from(contract.HostIdentity said) => HostIdentityPublic(
+    host: said.host,
+    sshHostKeys: [for (final key in said.ssh_host_keys) (type: key.type, public: key.public)],
+    repositories: [for (final each in said.repositories) (project: each.project, repository: each.repository)],
+  );
 
   /// The host, as its card names it.
   final String host;

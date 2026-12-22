@@ -67,19 +67,20 @@ abstract final class Rehearsal {
 
 /// Asks the host's own daemon, as the person, over the same contract the window reads: the host's word, not the
 /// window's, is what a step compares the screen with.
-Future<Map<String, dynamic>> askTheHostsDaemon(String method, [Map<String, Object?> parameters = const {}]) async {
+Future<Map<String, dynamic>> askTheHostsDaemon(String call, [Map<String, Object?> parameters = const {}]) async {
   final said = await onTheTestMachine('''
 socket="\${XDG_RUNTIME_DIR:-/run/user/\$(id -u)}/porelo/porelod.sock"
-varlinkctl call --json=short "\$socket" org.fuin.porelo.Tasks1.$method '${jsonEncode(parameters)}'
+curl -sS --fail-with-body --max-time 60 --unix-socket "\$socket" -H 'Content-Type: application/json' \\
+  -d '${jsonEncode(parameters)}' http://localhost/$call
 ''');
   final line = said.split('\n').lastWhere((each) => each.trim().startsWith('{'), orElse: () => '');
-  if (line.isEmpty) throw StateError('the host did not answer $method: $said');
+  if (line.isEmpty) throw StateError('the host did not answer $call: $said');
   return jsonDecode(line) as Map<String, dynamic>;
 }
 
 /// The project as the host's daemon has it, or null where it does not list it.
 Future<Map<String, dynamic>?> theProjectOnTheHost() async {
-  final projects = (await askTheHostsDaemon('Projects'))['projects'] as List<dynamic>? ?? const [];
+  final projects = (await askTheHostsDaemon('TaskControl/Projects'))['projects'] as List<dynamic>? ?? const [];
   for (final each in projects.cast<Map<String, dynamic>>()) {
     if (each['name'] == Rehearsal.project) return each;
   }
@@ -111,7 +112,7 @@ Future<List<String>> theCarriedRepositories() async {
 
 /// The host's tasks of the project, as its daemon lists them.
 Future<List<Map<String, dynamic>>> theProjectsTasksOnTheHost() async {
-  final tasks = (await askTheHostsDaemon('List'))['tasks'] as List<dynamic>? ?? const [];
+  final tasks = (await askTheHostsDaemon('TaskControl/List'))['tasks'] as List<dynamic>? ?? const [];
   return [
     for (final each in tasks.cast<Map<String, dynamic>>())
       if (each['project'] == Rehearsal.project) each,
@@ -126,7 +127,7 @@ Future<void> stopTheAttendedAgentsOn(WidgetTester tester, Iterable<String> repos
       task['running'] == true && task['mode'] == 'AGENT' && repositories.contains(task['repository']);
   for (final task in (await theProjectsTasksOnTheHost()).where(attended)) {
     debugPrint('stopping ${task['name']}, left running by an earlier scenario');
-    await askTheHostsDaemon('Stop', {'task': task['name']});
+    await askTheHostsDaemon('TaskControl/Stop', {'task': task['name']});
   }
   await pumpUntil(
     tester,
@@ -395,7 +396,7 @@ Future<Set<String>> theAgentsNotSignedInOnTheHost() async => {
 };
 
 Future<List<Map<String, dynamic>>> _theSignIns() async =>
-    ((await askTheHostsDaemon('AgentSignIns'))['signIns'] as List<dynamic>? ?? const [])
+    ((await askTheHostsDaemon('Agents/AgentSignIns'))['signIns'] as List<dynamic>? ?? const [])
         .whereType<Map<String, dynamic>>()
         .toList();
 

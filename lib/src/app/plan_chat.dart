@@ -7,6 +7,7 @@ import 'fleet_backend.dart';
 import 'homeserver_forwards.dart';
 import 'homeserver_ports.dart';
 import 'login_forward.dart' show ForwardRefused;
+import 'lost_contact.dart';
 import 'machines.dart';
 import 'settings.dart';
 import 'settings/machines.dart' show isMatrixPort;
@@ -178,11 +179,11 @@ class PlanChats {
       user = await _asked(machine, backend, () async {
         try {
           return (await backend.joinMessages(project, conversation, person)).user;
-        } on VarlinkException catch (refusal) {
+        } on DaemonRefusal catch (refusal) {
           // In this very chat already, which is what was wanted.
-          if (refusal.simpleName == 'MemberExists') return '${refusal.parameters['user'] ?? ''}';
+          if (refusal.name == 'MemberExists') return '${refusal.parameters['user'] ?? ''}';
           // A name the machine takes no more is asked for again at the next opening.
-          if (refusal.simpleName == 'ConversationRefused') await _settings.rememberChatName(machine.name, null);
+          if (refusal.name == 'ConversationRefused') await _settings.rememberChatName(machine.name, null);
           rethrow;
         }
       });
@@ -233,16 +234,18 @@ class PlanChats {
       return await ask();
     } on FeatureNotSupported {
       throw ChatRefused("${machine.name}'s Porelo cannot open a plan's chat.");
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       final said = refusal.parameters['message'];
-      throw ChatRefused(switch (refusal.simpleName) {
+      throw ChatRefused(switch (refusal.name) {
         'NoRoom' => "${machine.name} does not find this plan's chat.",
         'NoTransport' => '${machine.name} has no transport that carries a chat.',
         'HomeserverUnreachable' => "${machine.name}'s homeserver is not reachable: ${said ?? 'it did not say why'}",
         final name => '${machine.name} refused it: ${said ?? name}',
       });
-    } on VarlinkDisconnected catch (lost) {
-      throw ChatRefused('Lost contact with ${machine.name}: ${lost.message}');
+    } on UnreadableAnswer catch (unread) {
+      throw ChatRefused('${machine.name} answered in a form this window cannot read: ${unread.message}');
+    } on Disconnected catch (lost) {
+      throw ChatRefused(lostContact(lost, machine.name));
     } on FormatException catch (unread) {
       throw ChatRefused('${machine.name} answered in a form this window cannot read: ${unread.message}');
     } on Object catch (fault) {

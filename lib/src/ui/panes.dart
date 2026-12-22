@@ -96,7 +96,6 @@ class WorkDetail extends StatelessWidget {
     this.handIns,
     this.machine = '',
     this.onStoreTheBuildsCredential,
-    this.subtrees,
     this.onOpenTheReview,
     this.backend,
     this.blockTasks,
@@ -108,9 +107,6 @@ class WorkDetail extends StatelessWidget {
 
   /// The name of the machine it runs on, as the window shows it.
   final String machine;
-
-  /// The repositories the machine names on the one the task works in; null where it names none.
-  final List<Subtree>? subtrees;
 
   /// Opens the review of the push the task has waiting; null where this window has none.
   final VoidCallback? onOpenTheReview;
@@ -224,11 +220,10 @@ class WorkDetail extends StatelessWidget {
                         for (final file in files) '${file.name}, ${HandingIn.inWords(file.bytes)}, by ${file.from}',
                   ].join('\n'),
                 ),
-              if (TaskSourcesView.shows(task, subtrees))
+              if (TaskSourcesView.shows(task))
                 TaskSourcesView(
                   task: task,
                   machine: machine,
-                  subtrees: subtrees,
                   onStoreTheBuildsCredential: onStoreTheBuildsCredential,
                   onOpenTheReview: onOpenTheReview,
                 ),

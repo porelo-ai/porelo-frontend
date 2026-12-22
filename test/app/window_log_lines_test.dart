@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/fleet_model.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
@@ -10,12 +11,13 @@ import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/window_log.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 class _Silent extends FakeBackend {
   _Silent() : super(const []);
 
   @override
-  Future<ServiceInfo> open() => throw const VarlinkDisconnected('nothing there');
+  Future<ServiceInfo> open() => throw const Disconnected('nothing there');
 }
 
 void main() {
@@ -82,13 +84,15 @@ void main() {
   test('a removal refused is written at WARN', () async {
     final (backend, fleet) = await reached();
     final task = fleet.tasks.firstWhere((each) => !each.running);
-    backend.nextRemove = Removed.from(const <String, dynamic>{
-      'outcome': 'HOLDS_WORK',
-      'work': 'two commits',
-      'rescuedRef': '',
-      'removed': false,
-      'discarded': 0,
-    });
+    backend.nextRemove = Removed.from(
+      said(contract.RemoveAnswer.fromJson, const <String, dynamic>{
+        'outcome': 'HOLDS_WORK',
+        'work': 'two commits',
+        'rescuedRef': '',
+        'removed': false,
+        'discarded': 0,
+      }),
+    );
     await fleet.removeWork(task.name);
     expect(logged().where((line) => line.contains(' WARN  [orchard] ${task.name} holds work')), hasLength(1));
   });

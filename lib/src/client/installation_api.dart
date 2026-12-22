@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:porelo_contracts_daemon/machine.dart' as contract;
+
 import 'models.dart';
 import 'porelo_session.dart';
 
@@ -14,6 +16,9 @@ class InstallationApi {
 
   /// The installation and each of its features. A Porelo without the call throws `FeatureNotSupported`; a reply with
   /// a kind or state this build does not know throws a [FormatException], never read as absent.
-  Future<Installation> installation() async =>
-      Installation.from(await _session.call('Installation', const <String, dynamic>{}));
+  Future<Installation> installation() async => Installation.from(
+    await _session.call(
+      (transport) => contract.MachineClient(transport).installation(const contract.InstallationRequest()),
+    ),
+  );
 }

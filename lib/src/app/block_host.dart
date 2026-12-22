@@ -9,7 +9,7 @@ import 'package:porelo_frontend/client.dart'
     show KeyStockAnswer, StockCertificateRefused, StockKey, StockRelease, StockVaultLocked, defaultProject;
 
 import '../wire/limit_factors.dart';
-import '../wire/varlink_exception.dart';
+import '../wire/daemon_exception.dart';
 import '../client/porelo_client.dart' show Backend;
 import 'block_socket.dart';
 import 'block_task_reading.dart';
@@ -279,8 +279,9 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
 
   @override
   Future<String?> whyNotStart(String machine, {bool discussion = false}) async {
-    final named = _machine(machine);
-    return BlockTaskReading.whyNot(named, _watched(named), discussion: discussion);
+    // Refused where the machine is not known or not watched; every Porelo this window speaks to takes both.
+    _watched(_machine(machine));
+    return null;
   }
 
   Future<BlockRun> _runHereOf(List<String> argv) async {
@@ -708,9 +709,9 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
       } on StockVaultLocked {
         // The person opens it where they choose; this order goes on then, for this purpose alone.
         await _vaultOpens(order, machine, stock);
-      } on VarlinkException catch (refused) {
+      } on DaemonRefusal catch (refused) {
         throw _refusedBy(machine, refused, purpose, 'did not make the keys');
-      } on FormatException {
+      } on UnreadableAnswer {
         throw BlockCertifyRefused(
           BlockCertifyFailure.declined,
           'declined',
@@ -754,7 +755,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
         'declined',
         'The vault was locked before the certificates were handed back; certify again once it is open.',
       );
-    } on VarlinkException catch (refused) {
+    } on DaemonRefusal catch (refused) {
       throw _refusedBy(machine, refused, purpose, 'did not take the certificates');
     } on Object {
       // The certificates went out and no answer came: whether the stock took them, nobody knows.
@@ -768,7 +769,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
 
   /// What [machine]'s refusal [refused] of [purpose]'s stock is: not offered where its daemon has no such call, else
   /// the refusal by its name, in words saying what [did].
-  Exception _refusedBy(Machine machine, VarlinkException refused, String purpose, String did) {
+  Exception _refusedBy(Machine machine, DaemonRefusal refused, String purpose, String did) {
     if (refused.isMethodNotFound) {
       return BlockRefusal(
         'NotOffered',
@@ -778,8 +779,8 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     }
     final said = refused.parameters['message'];
     return BlockCertifyRefused.fromMachine(
-      refused.simpleName,
-      '${machine.name} $did: ${said is String && said.isNotEmpty ? said : refused.simpleName}.',
+      refused.name,
+      '${machine.name} $did: ${said is String && said.isNotEmpty ? said : refused.name}.',
     );
   }
 

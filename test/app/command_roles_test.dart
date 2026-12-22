@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/messaging.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/agent_sign_in.dart';
 import 'package:porelo_frontend/src/app/commands.dart';
@@ -15,6 +16,7 @@ import 'package:porelo_frontend/src/app/vault.dart';
 import 'package:porelo_frontend/src/ui/command_menu.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 void main() {
   // Harm: a row's command made up where it is used, its home and wording kept nowhere a test reads.
@@ -229,7 +231,7 @@ void main() {
       listDisclosureCommand(expanded: false, toggle: () {}),
       ...forgeRowCommands(name: 'forge', change: () {}, remove: () {}, busy: false),
       retryAttentionForwardCommand(run: () {}),
-      readAttentionMessageCommand(message: HeldMessage.from(const {}), run: () {}),
+      readAttentionMessageCommand(message: HeldMessage.from(said(contract.HeldMessage.fromJson, const {})), run: () {}),
       grantAttentionCommand(run: () {}),
       openAttentionOperationCommand(run: () {}),
       operationSeenCommand(run: () {}),

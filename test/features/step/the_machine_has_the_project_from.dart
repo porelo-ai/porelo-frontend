@@ -1,11 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 
+import '../../support/said.dart';
 import '../support/world.dart';
 
 /// Usage: the machine has the project {'api'} from {'git@github.com:acme/api.git'}
 Future<void> theMachineHasTheProjectFrom(WidgetTester tester, String name, String url) async {
-  final repository = Repository.from(<String, dynamic>{'name': name, 'own': true, 'upstream': url});
+  final repository = Repository.from(
+    said(contract.Repository.fromJson, <String, dynamic>{'name': name, 'own': true, 'upstream': url}),
+  );
   final known = World.backend.theProjectsItHas.where((project) => project.name == name).firstOrNull;
   World.backend.theProjectsItHas = <Project>[
     for (final project in World.backend.theProjectsItHas)

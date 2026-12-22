@@ -170,7 +170,7 @@ void main() {
     World.backend.sayHolds(_restart('r-1'));
     await World.startApp(tester);
     World.fleet.pauseAutomaticRetry();
-    World.backend.absent = const VarlinkDisconnected('gone');
+    World.backend.absent = const Disconnected('gone');
     await World.fleet.connect();
     await World.settle(tester);
     await _page(tester);

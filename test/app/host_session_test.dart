@@ -7,11 +7,13 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/vault.dart' as contract;
 import 'package:porelo_frontend/client.dart' show HostIdentity;
 import 'package:porelo_frontend/src/app/host_session.dart';
 import 'package:porelo_host/porelo_host.dart';
 
 import '../support/host_admin.dart' show hostValues;
+import '../support/said.dart';
 
 void main() {
   // Harm: a shipped build runs an environment-selected executable or work goes to the wrong host.
@@ -319,7 +321,12 @@ void main() {
   test("an input the command did not take leaves its own refusal, and the run ended", () async {
     final process = _BrokenPipeProcess();
     final session = HostSession(executable: 'fake', arguments: const [], start: (_, _) async => process);
-    final identity = HostIdentity.read(<String, dynamic>{'host': 'orchard', 'secret': 'x' * 100000});
+    final identity = HostIdentity.from(
+      said(contract.HostIdentity.fromJson, <String, dynamic>{
+        'host': 'orchard',
+        'organization': <String, dynamic>{'public': 'p', 'private': 'x' * 100000},
+      }),
+    );
     final up = session.up(identity: identity);
     process.refuse('porelo-host: the identity is larger than 256 KiB');
     await up;

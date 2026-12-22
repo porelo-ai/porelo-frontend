@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/connections.dart' show inTheLoginShell;
 import 'package:porelo_frontend/src/app/machines.dart';
@@ -6,6 +7,7 @@ import 'package:porelo_frontend/src/app/missing_credentials.dart';
 import 'package:porelo_frontend/src/app/start_agents.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 /// Where a host's command for a credential it lacks is run: on that host, and nowhere else.
 void main() {
@@ -110,15 +112,17 @@ void main() {
       ),
       afterStore: 'ask-again',
     );
-    final project = Project.from(const <String, dynamic>{
-      'name': 'checkout',
-      'securityClass': 'guarded',
-      'file': '/srv/checkout/project.yml',
-      'repositories': <Map<String, dynamic>>[
-        <String, dynamic>{'name': 'checkout', 'own': true},
-        <String, dynamic>{'name': 'ledger', 'agent': 'an-agent', 'carriedHere': true},
-      ],
-    });
+    final project = Project.from(
+      said(contract.Project.fromJson, const <String, dynamic>{
+        'name': 'checkout',
+        'securityClass': 'guarded',
+        'file': '/srv/checkout/project.yml',
+        'repositories': <Map<String, dynamic>>[
+          <String, dynamic>{'name': 'checkout', 'own': true},
+          <String, dynamic>{'name': 'ledger', 'agent': 'an-agent', 'carriedHere': true},
+        ],
+      }),
+    );
     final machine = FakeBackend(const <Task>[])
       ..theProjectsItHas = <Project>[project]
       ..nextReadiness = Readiness(

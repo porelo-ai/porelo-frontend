@@ -1,6 +1,7 @@
 import 'package:porelo_block/porelo_block.dart';
 import 'package:porelo_block/testing.dart';
 import 'package:porelo_frontend/src/ui/start_work_view.dart' show StartAgentChoice;
+import 'package:porelo_contracts_planner/planner.dart' show Story;
 import 'package:porelo_planning/src/block.dart';
 import 'package:porelo_planning/src/board.dart';
 import 'package:porelo_planning/src/plans.dart';
@@ -36,7 +37,7 @@ class _PlacedHost extends FakeBlockHost {
 
 /// A start form alone, outside the window, whose planner starts the tasks and which offers the board's machine's
 /// agents.
-StoryWork planningStoryWork(ProjectBoard board, BoardStory story, String to) =>
+StoryWork planningStoryWork(ProjectBoard board, Story story, String to) =>
     StoryWork(board, story, to, agentChoices: const _MachinesAgents());
 
 class _MachinesAgents implements PlanningAgents {

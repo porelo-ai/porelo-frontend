@@ -1,8 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart' show Project;
 import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/host_progress.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
+
+import '../support/said.dart' as answers;
 
 void main() {
   // Harm: an incomplete repository list hides the work that would be destroyed by an ordinary give-back.
@@ -325,15 +328,16 @@ void main() {
   {"project":"other","state":"waiting-for-token"},
   {"project":"quiet","state":"waiting-for-token"}]}
 ''');
-    Project listed(String name, String state, [List<Map<String, dynamic>> repositories = const []]) =>
-        Project.from({'name': name, 'hostState': state, 'repositories': repositories});
+    Project listed(String name, String state, [List<Map<String, dynamic>> repositories = const []]) => Project.from(
+      answers.said(contract.Project.fromJson, {'name': name, 'hostState': state, 'repositories': repositories}),
+    );
     final now = kept.asListedBy(listedAt: DateTime.utc(2026), [
       listed('demo', 'carried', [
         {'name': 'demo-api', 'hostState': 'taken'},
         {'name': 'demo-docs', 'hostState': 'taken'},
       ]),
       listed('other', 'cannot-say'),
-      Project.from(const {'name': 'quiet'}),
+      Project.from(answers.said(contract.Project.fromJson, const {'name': 'quiet'})),
     ]);
     expect(now.of('demo')?.state, 'carried');
     expect(now.of('demo')?.waitsForToken, isFalse);
@@ -354,7 +358,7 @@ void main() {
     final heard = DateTime.utc(2026, 11, 14, 12);
     final kept = HostProgress.read('{"projects":[{"project":"demo","state":"waiting-for-token"}]}').heard(heard);
     final carried = [
-      Project.from(const {'name': 'demo', 'hostState': 'carried'}),
+      Project.from(answers.said(contract.Project.fromJson, const {'name': 'demo', 'hostState': 'carried'})),
     ];
     final older = kept.asListedBy(carried, listedAt: heard.subtract(const Duration(seconds: 30)));
     expect(older.of('demo')?.waitsForToken, isTrue, reason: 'the list was read before the wait was heard anew');
@@ -369,7 +373,7 @@ void main() {
     final heard = DateTime.utc(2026, 11, 14, 12);
     final kept = HostProgress.read('{"projects":[]}').heard(heard);
     final waiting = [
-      Project.from(const {'name': 'fresh', 'hostState': 'waiting-for-token'}),
+      Project.from(answers.said(contract.Project.fromJson, const {'name': 'fresh', 'hostState': 'waiting-for-token'})),
     ];
     expect(kept.asListedBy(waiting, listedAt: heard.add(const Duration(seconds: 1))).wantsToken, isTrue);
     expect(kept.asListedBy(waiting, listedAt: heard.subtract(const Duration(seconds: 1))).wantsToken, isFalse);

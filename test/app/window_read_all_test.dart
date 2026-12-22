@@ -42,7 +42,7 @@ Future<_Open> _open() async {
   final there = _Logged('other', log)..nodeId = 'there';
   final down = _Logged('down', log)
     ..nodeId = 'down'
-    ..absent = const VarlinkDisconnected('nothing listens there');
+    ..absent = const Disconnected('nothing listens there');
   final settings = Settings(MemorySettingsStore());
   await settings.load();
   final machines = Machines(

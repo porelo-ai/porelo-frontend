@@ -1,4 +1,8 @@
+import 'package:porelo_contracts_daemon/task_care.dart' as contract;
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
+
 import 'models.dart';
+import 'models/wire.dart';
 
 /// One reply from a task launch: a line, a step, or the result.
 class StartProgress {
@@ -99,43 +103,27 @@ class StartProgress {
   );
 
   /// Reads one from a reply.
-  factory StartProgress.from(Map<String, dynamic> map) {
-    final line = map['line'];
-    final step = map['step'];
-    final certify = map['certify'];
-    final steps = map['steps'];
-    final container = map['container'];
-    final exitCode = map['exitCode'];
-    final action = map['action'];
-    final started = map['helpersStarted'];
-    final recorded = map['helpersRecorded'];
-    final problems = map['problems'];
-    final drift = map['imageDrift'];
-    final output = map['output'];
-    final baseBranch = map['baseBranch'];
-    final baseSource = map['baseSource'];
-    final nameNote = map['nameNote'];
-    final reason = map['reason'];
-    return StartProgress(
-      line: line is String ? line : null,
-      step: step is Map<String, dynamic> ? StartStep.from(step) : null,
-      certify: certify is Map<String, dynamic> ? StartCertify.from(certify) : null,
-      steps: steps is List ? steps.whereType<Map<String, dynamic>>().map(StartStep.from).toList() : const <StartStep>[],
-      container: container is String ? container : null,
-      exitCode: exitCode is num ? exitCode.toInt() : null,
-      action: action is String ? StartAction(action) : null,
-      helpersStarted: started is num ? started.toInt() : null,
-      helpersRecorded: recorded is num ? recorded.toInt() : null,
-      problems: problems is List ? problems.whereType<String>().toList() : const <String>[],
-      imageDrift: drift is String ? drift : '',
-      output: output is List ? output.whereType<String>().toList() : const <String>[],
-      baseBranch: baseBranch is String && baseBranch.isNotEmpty ? baseBranch : null,
-      baseSource: baseSource is String && baseSource.isNotEmpty ? baseSource : null,
-      nameNote: nameNote is String && nameNote.isNotEmpty ? nameNote : null,
-      reason: reason is String && reason.isNotEmpty ? reason : null,
-      checkoutMade: MadeCheckout.read(map['checkoutMade']),
-    );
-  }
+  factory StartProgress.from(contract.StartAnswer said) => StartProgress(
+    line: said.line,
+    step: readOrNull(said.step, StartStep.from),
+    certify: readOrNull(said.certify, StartCertify.from),
+    steps: [...?said.steps?.map(StartStep.from)],
+    container: said.container,
+    exitCode: said.exitCode,
+    action: readOrNull(said.action, StartAction.new),
+    helpersStarted: said.helpersStarted,
+    helpersRecorded: said.helpersRecorded,
+    problems: said.problems ?? const <String>[],
+    imageDrift: said.imageDrift ?? '',
+    output: said.output ?? const <String>[],
+    baseBranch: _notEmpty(said.baseBranch),
+    baseSource: _notEmpty(said.baseSource),
+    nameNote: _notEmpty(said.nameNote),
+    reason: _notEmpty(said.reason),
+    checkoutMade: readOrNull(said.checkoutMade, MadeCheckout.from),
+  );
+
+  static String? _notEmpty(String? value) => value == null || value.isEmpty ? null : value;
 
   /// Whether this is the last reply, carrying the result rather than output.
   bool get isResult => container != null || exitCode != null || action != null;
@@ -165,17 +153,13 @@ class PrepareProgress {
   const PrepareProgress({this.line, this.outcome, this.image = '', this.rebuild = '', this.detail = ''});
 
   /// Reads one from a reply.
-  factory PrepareProgress.from(Map<String, dynamic> map) {
-    final line = map['line'];
-    final outcome = map['outcome'];
-    return PrepareProgress(
-      line: line is String ? line : null,
-      outcome: outcome is String ? outcome : null,
-      image: map['image'] is String ? map['image']! as String : '',
-      rebuild: map['rebuild'] is String ? map['rebuild']! as String : '',
-      detail: map['detail'] is String ? map['detail']! as String : '',
-    );
-  }
+  factory PrepareProgress.from(contract.PrepareAnswer said) => PrepareProgress(
+    line: said.line,
+    outcome: said.outcome,
+    image: said.image ?? '',
+    rebuild: said.rebuild ?? '',
+    detail: said.detail ?? '',
+  );
 
   /// Whether this is the last reply, carrying the result rather than output.
   bool get isResult => outcome != null;

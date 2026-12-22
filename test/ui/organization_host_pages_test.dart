@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_host/porelo_host.dart' show HostCardSsh;
 import 'package:porelo_frontend/client.dart' show Project, defaultProject;
 import 'package:porelo_frontend/src/app/commands.dart';
@@ -18,6 +19,7 @@ import 'package:porelo_frontend/src/ui/filtered_list_section.dart';
 
 import '../support/organization_fixtures.dart';
 import '../features/support/world.dart' show World;
+import '../support/said.dart' as answers;
 import 'organization_actions.dart';
 
 Finder _action(String id) => organizationAction(id);
@@ -526,7 +528,7 @@ void main() {
         .isNotEmpty;
 
     final carried = [
-      Project.from(const {'name': 'demo', 'hostState': 'carried'}),
+      Project.from(answers.said(contract.Project.fromJson, const {'name': 'demo', 'hostState': 'carried'})),
     ];
 
     // Harm: the machine's Porelo read the project carried, and the organization's row of the machine goes on saying it
@@ -1495,7 +1497,7 @@ void main() {
       final at = DateTime.now().add(const Duration(minutes: 1));
       connections.listedOn = (_) => (
         projects: [
-          Project.from(const {'name': 'demo', 'hostState': 'carried'}),
+          Project.from(answers.said(contract.Project.fromJson, const {'name': 'demo', 'hostState': 'carried'})),
         ],
         at: at,
       );

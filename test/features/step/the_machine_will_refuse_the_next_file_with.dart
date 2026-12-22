@@ -13,5 +13,5 @@ Future<void> theMachineWillRefuseTheNextFileWith(WidgetTester tester, String ref
     'FileDiffers' => <String, dynamic>{'expected': 'aa', 'actual': 'bb'},
     _ => <String, dynamic>{},
   };
-  World.backend.refuseTheHandIn = VarlinkException('org.fuin.porelo.Tasks1.$refusal', parameters);
+  World.backend.refuseTheHandIn = DaemonRefusal(refusal, parameters);
 }

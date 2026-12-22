@@ -2419,7 +2419,7 @@ class _StoppedBackend extends Fake implements FleetBackend {
   @override
   Future<ServiceInfo> open() async {
     opened++;
-    throw const VarlinkDisconnected('The daemon is stopped.');
+    throw const Disconnected('The daemon is stopped.');
   }
 }
 

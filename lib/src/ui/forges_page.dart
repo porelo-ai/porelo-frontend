@@ -853,8 +853,8 @@ class _ForgePageState extends State<ForgePage> {
           if (mounted && start != null) await start(defaultProject);
         } on ForgeRefused catch (refused) {
           if (mounted) setState(() => _said = refused.words);
-        } on VarlinkException catch (refused) {
-          if (mounted) setState(() => _said = 'The machine refused it: ${refused.simpleName}.');
+        } on DaemonRefusal catch (refused) {
+          if (mounted) setState(() => _said = 'The machine refused it: ${refused.name}.');
         }
       case 'default-add' || 'default-remove':
         final machine = widget.machine;
@@ -866,10 +866,10 @@ class _ForgePageState extends State<ForgePage> {
           if (mounted) setState(() => _said = said);
         } on ForgeRefused catch (refused) {
           if (mounted) setState(() => forges.problem = refused.words);
-        } on VarlinkException catch (refusal) {
+        } on DaemonRefusal catch (refusal) {
           if (mounted) {
             setState(
-              () => _said = '${widget.machineName} refused it: ${refusal.parameters['message'] ?? refusal.simpleName}.',
+              () => _said = '${widget.machineName} refused it: ${refusal.parameters['message'] ?? refusal.name}.',
             );
           }
         }

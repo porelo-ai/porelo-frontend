@@ -3,15 +3,19 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:porelo_contracts_daemon/task_control.dart' show ContractVersion, InfoAnswer;
+
+import 'mock_contracts.dart';
+
 /// Thrown from a handler to refuse the call, the way the daemon refuses one.
 ///
 /// A method that refuses depending on *what it was asked* is a real thing — `NoSuchLog` is
 /// exactly that — and a stand-in that could only refuse a whole method could not produce it.
 class MockRefusal implements Exception {
-  /// Constructor taking the fully-qualified error name and whatever goes with it.
+  /// Constructor taking the error's name and whatever goes with it.
   const MockRefusal(this.error, [this.parameters = const <String, dynamic>{}]);
 
-  /// Fully-qualified error name.
+  /// The error's name.
   final String error;
 
   /// Whatever the error carries.
@@ -33,7 +37,7 @@ class MockRoom {
   final Map<String, String> joined = <String, String>{};
 }
 
-/// A stand-in for `porelod`, speaking real varlink over a real unix socket.
+/// A stand-in for `porelod`, speaking its contracts' real HTTP over a real unix socket.
 ///
 /// **Not scaffolding until the backend is ready.** It is permanent, because it produces states a
 /// real daemon cannot be made to produce on demand, and those are the hard ones: a method missing
@@ -59,8 +63,7 @@ class MockDaemon {
       };
     });
     method('RoomMembersPage', (parameters) {
-      final members =
-          _readings[parameters['reading']]?.members ?? (throw MockRefusal('$interfaceName.RoomMembersReadingGone'));
+      final members = _readings[parameters['reading']]?.members ?? (throw MockRefusal('RoomMembersReadingGone'));
       final from = parameters['from'] as int;
       final after = from + membersInOneReply;
       return <String, dynamic>{
@@ -82,7 +85,7 @@ class MockDaemon {
       final person = '${parameters['person']}';
       final user = '@$person:localhost';
       if (room.joined.containsKey(person)) {
-        throw MockRefusal('$interfaceName.MemberExists', <String, dynamic>{'person': person, 'user': user});
+        throw MockRefusal('MemberExists', <String, dynamic>{'person': person, 'user': user});
       }
       room.joined[person] = user;
       if (!room.members.any((member) => member['id'] == user)) {
@@ -112,25 +115,13 @@ class MockDaemon {
 
   MockRoom _roomOf(Map<String, dynamic> parameters) =>
       rooms['${parameters['project']}/${parameters['conversation']}'] ??
-      (throw MockRefusal('$interfaceName.NoRoom', <String, dynamic>{'project': parameters['project']}));
+      (throw MockRefusal('NoRoom', <String, dynamic>{'project': parameters['project']}));
 
-  /// Interfaces this pretends to serve, in the order `GetInfo` reports them.
-  ///
-  /// Set it to something newer to check that a client picks the highest name it understands, or
-  /// to something older to check it refuses politely.
-  List<String> interfaces = const ['org.varlink.service', 'org.fuin.porelo.Tasks1'];
+  /// The contracts `Info` names, each with its version; a test takes one out to be a daemon that is no Porelo.
+  Map<String, String> contracts = {...contractsServed};
 
-  /// Interface the methods below are registered under.
-  String interfaceName = 'org.fuin.porelo.Tasks1';
-
-  /// Version reported by `GetInfo`.
+  /// The version `Info` reports.
   String version = '0.1.0-mock';
-
-  /// What this returns from `GetInterfaceDescription`, when anything.
-  String? description;
-
-  /// The error `GetInterfaceDescription` answers instead, while one is set.
-  String? describeRefusal;
 
   /// Cuts every open connection the moment the next reply would be sent.
   ///
@@ -139,12 +130,13 @@ class MockDaemon {
   bool severed = false;
 
   final Map<String, _Handler> _methods = {};
-  final List<Socket> _clients = [];
-  ServerSocket? _server;
+  final Set<Socket> _sockets = {};
+  HttpServer? _server;
+  ServerSocket? _listening;
   Directory? _directory;
 
   /// How many connections are open now: what a test reads to see that a call it left closed its own.
-  int get openConnections => _clients.length;
+  int get openConnections => _sockets.length;
 
   /// Where this is listening. Valid once [start] has completed.
   String get socketPath => _path;
@@ -152,10 +144,9 @@ class MockDaemon {
 
   /// Registers a method that answers once.
   ///
-  /// The name is bare - `List`, not the full interface - and is qualified with [interfaceName],
-  /// so pointing the mock at a different interface moves every method with it.
+  /// The name is the call's alone - `List` - and is served under the contract that has it, never under another.
   void method(String name, FutureOr<Map<String, dynamic>> Function(Map<String, dynamic>) answer) {
-    _methods['$interfaceName.$name'] = _Handler.single(answer);
+    _methods[name] = _Handler.single(answer);
   }
 
   /// Registers a method that streams.
@@ -169,12 +160,12 @@ class MockDaemon {
     Stream<Map<String, dynamic>> Function(Map<String, dynamic>) events, {
     bool Function(Map<String, dynamic>)? isFinal,
   }) {
-    _methods['$interfaceName.$name'] = _Handler.streaming(events, isFinal);
+    _methods[name] = _Handler.streaming(events, isFinal);
   }
 
   /// Registers a method that refuses.
   void fails(String name, String error, [Map<String, dynamic> parameters = const {}]) {
-    _methods['$interfaceName.$name'] = _Handler.failing(error, parameters);
+    _methods[name] = _Handler.failing(error, parameters);
   }
 
   /// Registers a method that streams endlessly, sending each event as it happens.
@@ -185,7 +176,7 @@ class MockDaemon {
   /// - and against a held-back stream every change reaches the interface one change late, which
   /// looks exactly like an interface that ignores its own events.
   void pushes(String name, Stream<Map<String, dynamic>> Function(Map<String, dynamic>) events) {
-    _methods['$interfaceName.$name'] = _Handler.pushing(events);
+    _methods[name] = _Handler.pushing(events);
   }
 
   /// Registers a method that accepts the call and never answers it.
@@ -194,14 +185,14 @@ class MockDaemon {
   /// loop is blocked accepts connections and then says nothing, so the socket looks healthy and
   /// every call hangs. Met for real while building the frame.
   void neverAnswers(String name) {
-    _methods['$interfaceName.$name'] = _Handler.streaming((_) => StreamController<Map<String, dynamic>>().stream, null);
+    _methods[name] = _Handler.streaming((_) => StreamController<Map<String, dynamic>>().stream, null);
   }
 
   /// Removes a method, so calling it answers `MethodNotFound`.
   ///
   /// This is how a backend older than the interface is simulated, and it is the only way to prove
   /// that a feature degrades instead of the whole client failing.
-  void remove(String name) => _methods.remove('$interfaceName.$name');
+  void remove(String name) => _methods.remove(name);
 
   /// Binds the socket and starts answering.
   ///
@@ -210,17 +201,16 @@ class MockDaemon {
   Future<void> start() async {
     _directory = await Directory.systemTemp.createTemp('skm');
     _path = '${_directory!.path}/d.sock';
-    _server = await ServerSocket.bind(InternetAddress(_path, type: InternetAddressType.unix), 0);
-    _server!.listen(_serve);
+    final listening = _listening = await ServerSocket.bind(InternetAddress(_path, type: InternetAddressType.unix), 0);
+    _server = HttpServer.listenOn(_Tracked(listening, _sockets))..listen((request) => unawaited(_serve(request)));
   }
 
   /// Stops answering and removes the socket.
   Future<void> stop() async {
-    for (final client in List<Socket>.from(_clients)) {
-      client.destroy();
-    }
-    _clients.clear();
-    await _server?.close();
+    await _server?.close(force: true);
+    // The server only lets go of a socket it was given; left open, that one keeps the process alive.
+    await _listening?.close();
+    _destroyAll();
     await _directory?.delete(recursive: true);
   }
 
@@ -235,86 +225,203 @@ class MockDaemon {
   /// Drops every open connection now, as a tunnel does.
   void severConnections() {
     severed = true;
-    for (final client in List<Socket>.from(_clients)) {
-      client.destroy();
-    }
-    _clients.clear();
+    _destroyAll();
   }
 
-  void _serve(Socket client) {
-    _clients.add(client);
-    // A client that goes away mid-write reports it here rather than from add(), and an
-    // unhandled asynchronous error fails whatever test is running. Leaving is normal: it is
-    // what canceling a stream looks like from this end.
-    unawaited(client.done.catchError((Object _) => client));
-    final buffer = BytesBuilder();
-    client.listen(
-      (chunk) {
-        for (final byte in chunk) {
-          if (byte != 0) {
-            buffer.addByte(byte);
-            continue;
-          }
-          final call = jsonDecode(utf8.decode(buffer.takeBytes())) as Map<String, dynamic>;
-          unawaited(_handle(client, call));
-        }
-      },
+  void _destroyAll() {
+    for (final socket in List<Socket>.of(_sockets)) {
+      socket.destroy();
+    }
+    _sockets.clear();
+  }
+
+  Future<void> _serve(HttpRequest request) async {
+    final answer = _Answer(this, request);
+    try {
+      final Object? sent;
+      try {
+        sent = jsonDecode(await utf8.decodeStream(request));
+      } on FormatException {
+        return await answer.refuse('InvalidParameter', const {'parameter': ''});
+      }
+      if (sent is! Map<String, dynamic>) return await answer.refuse('InvalidParameter', const {'parameter': ''});
+      final path = request.uri.pathSegments;
+      final call = path.length == 2 ? callNamed(path.last) : null;
+      if (request.method != 'POST' || call == null || call.contract != path.first) {
+        return await answer.refuse('MethodNotFound', {'method': path.join('/')});
+      }
+      final name = path.last;
+      if (hangUpOn.contains(name)) {
+        final socket = await request.response.detachSocket(writeHeaders: false);
+        await socket.close();
+        return;
+      }
+      if (name == 'Info' && !_methods.containsKey(name)) {
+        return await answer.once(
+          InfoAnswer(
+            vendor: 'fuin.org',
+            product: 'Porelo',
+            version: version,
+            url: 'https://porelo.ai',
+            contracts: [
+              for (final MapEntry(key: contract, value: served) in contracts.entries)
+                ContractVersion(contract: contract, version: served),
+            ],
+          ).toJson(),
+        );
+      }
+      final handler = _methods[name];
+      if (handler == null) return await answer.refuse('MethodNotFound', {'method': path.join('/')});
+      if (call.streamsOnly && !answer.streaming) {
+        return await answer.refuse('StreamRequired', {'method': path.join('/')});
+      }
+      await handler.run(sent, answer);
+    } on SocketException {
+      // The client left, which is how a stream that is no longer read looks from here.
+    } on HttpException {
+      // The same thing, seen by the HTTP server.
+    } on StateError {
+      // The same thing, seen after its connection was closed.
+    }
+  }
+}
+
+/// The listening socket, which remembers each connection until either end closed it.
+class _Tracked extends StreamView<Socket> implements ServerSocket {
+  _Tracked(this._to, Set<Socket> open) : super(_to.map((socket) => _Watched(socket, open)));
+
+  final ServerSocket _to;
+
+  @override
+  InternetAddress get address => _to.address;
+  @override
+  int get port => _to.port;
+  @override
+  Future<ServerSocket> close() => _to.close();
+}
+
+/// A connection read all the time: the HTTP server stops reading while it answers, and would not see a client leave.
+class _Watched extends StreamView<Uint8List> implements Socket {
+  _Watched(Socket to, Set<Socket> open) : this._(to, open, StreamController<Uint8List>());
+
+  _Watched._(this._to, this._open, StreamController<Uint8List> read) : super(read.stream) {
+    _open.add(this);
+    _to.done.ignore();
+    _to.listen(
+      read.add,
       onError: (Object _) {},
-      onDone: () => _clients.remove(client),
-      cancelOnError: true,
+      onDone: () {
+        destroy();
+        unawaited(read.close());
+      },
     );
   }
 
-  Future<void> _handle(Socket client, Map<String, dynamic> call) async {
-    final method = call['method'];
-    final raw = call['parameters'];
-    final parameters = raw is Map<String, dynamic> ? raw : <String, dynamic>{};
+  final Socket _to;
+  final Set<Socket> _open;
 
-    if (method == 'org.varlink.service.GetInfo') {
-      return _send(client, {
-        'parameters': {'vendor': 'fuin.org', 'product': 'Porelo', 'version': version, 'interfaces': interfaces},
-      });
-    }
-    if (method == 'org.varlink.service.GetInterfaceDescription') {
-      if (describeRefusal case final error?) return _send(client, {'error': error, 'parameters': <String, dynamic>{}});
-      if (description == null) {
-        return _send(client, {
-          'error': 'org.varlink.service.InterfaceNotFound',
-          'parameters': {'interface': '${parameters['interface']}'},
-        });
-      }
-      return _send(client, {
-        'parameters': {'description': description},
-      });
-    }
-
-    if (hangUpOn.contains('$method'.split('.').last)) {
-      _clients.remove(client);
-      await client.close();
-      return;
-    }
-
-    final handler = _methods[method];
-    if (handler == null) {
-      return _send(client, {
-        'error': 'org.varlink.service.MethodNotFound',
-        'parameters': {'method': '$method'},
-      });
-    }
-    await handler.run(parameters, call['more'] == true, (reply) => _send(client, reply));
+  @override
+  void destroy() {
+    _open.remove(this);
+    _to.destroy();
   }
 
-  void _send(Socket client, Map<String, dynamic> message) {
-    if (severed) return;
-    try {
-      client.add(utf8.encode(jsonEncode(message)));
-      client.add(const [0]);
-    } on StateError {
-      // The client left. That is how a canceled stream looks from here, and it is normal.
-    } on SocketException {
-      // The same thing, seen a moment later: the socket is already gone rather than merely
-      // closed. Canceling a stream is an ordinary act and must not fail the daemon.
+  @override
+  Future<void> close() {
+    _open.remove(this);
+    return _to.close();
+  }
+
+  @override
+  Encoding get encoding => _to.encoding;
+  @override
+  set encoding(Encoding value) => _to.encoding = value;
+  @override
+  void add(List<int> data) => _to.add(data);
+  @override
+  void addError(Object error, [StackTrace? stackTrace]) => _to.addError(error, stackTrace);
+  @override
+  Future<void> addStream(Stream<List<int>> stream) => _to.addStream(stream);
+  @override
+  void write(Object? object) => _to.write(object);
+  @override
+  void writeAll(Iterable<dynamic> objects, [String separator = '']) => _to.writeAll(objects, separator);
+  @override
+  void writeCharCode(int charCode) => _to.writeCharCode(charCode);
+  @override
+  void writeln([Object? object = '']) => _to.writeln(object);
+  @override
+  Future<void> flush() => _to.flush();
+  @override
+  Future<void> get done => _to.done;
+  @override
+  bool setOption(SocketOption option, bool enabled) => _to.setOption(option, enabled);
+  @override
+  Uint8List getRawOption(RawSocketOption option) => _to.getRawOption(option);
+  @override
+  void setRawOption(RawSocketOption option) => _to.setRawOption(option);
+  @override
+  InternetAddress get address => _to.address;
+  @override
+  InternetAddress get remoteAddress => _to.remoteAddress;
+  @override
+  int get port => _to.port;
+  @override
+  int get remotePort => _to.remotePort;
+}
+
+/// One call's answer: a document, or the events of a stream.
+class _Answer {
+  _Answer(this._daemon, HttpRequest request)
+    : _response = request.response,
+      streaming = '${request.headers.value(HttpHeaders.acceptHeader)}'.contains('text/event-stream') {
+    // Each event leaves at once, never with the next one.
+    _response.bufferOutput = false;
+    _response.done.ignore();
+  }
+
+  final MockDaemon _daemon;
+  final HttpResponse _response;
+
+  /// Whether the caller asked for a stream.
+  final bool streaming;
+
+  bool _begun = false;
+
+  /// Answers [document] and ends.
+  Future<void> once(Map<String, dynamic> document) =>
+      streaming ? _event('last', document, end: true) : _document(200, document);
+
+  /// Sends one event of a stream that goes on. A caller that asked for one answer gets the last one alone.
+  Future<void> more(Map<String, dynamic> document) async {
+    if (streaming) await _event('more', document);
+  }
+
+  /// Refuses: as an answer of its own before the first event, as the stream's end after it.
+  Future<void> refuse(String error, [Map<String, dynamic> parameters = const {}]) {
+    final document = {'error': error, 'parameters': parameters};
+    return _begun ? _event('error', document, end: true) : _document(statusOf(error), document);
+  }
+
+  Future<void> _document(int status, Map<String, dynamic> document) async {
+    if (_daemon.severed) return;
+    final bytes = utf8.encode(jsonEncode(document));
+    _response
+      ..statusCode = status
+      ..headers.contentType = ContentType.json
+      ..contentLength = bytes.length
+      ..add(bytes);
+    await _response.close();
+  }
+
+  Future<void> _event(String name, Map<String, dynamic> document, {bool end = false}) async {
+    if (_daemon.severed) return;
+    if (!_begun) {
+      _begun = true;
+      _response.headers.set(HttpHeaders.contentTypeHeader, 'text/event-stream');
     }
+    _response.add(utf8.encode('event: $name\ndata: ${jsonEncode(document)}\n\n'));
+    await (end ? _response.close() : _response.flush());
   }
 }
 
@@ -352,52 +459,39 @@ class _Handler {
       _immediate = false,
       _isFinal = null;
 
-  Future<void> run(Map<String, dynamic> parameters, bool more, void Function(Map<String, dynamic>) send) async {
+  Future<void> run(Map<String, dynamic> parameters, _Answer answer) async {
     try {
-      await _answer(parameters, more, send);
+      await _answer(parameters, answer);
     } on MockRefusal catch (refusal) {
-      send({'error': refusal.error, 'parameters': refusal.parameters});
+      await answer.refuse(refusal.error, refusal.parameters);
     } on TypeError {
-      // A parameter of the wrong type, as varlink refuses it: unanswered, it read as a wedged daemon.
-      send({'error': 'org.varlink.service.InvalidParameter', 'parameters': const <String, dynamic>{}});
+      // A parameter of the wrong type, as the daemon refuses it: unanswered, it read as a wedged daemon.
+      await answer.refuse('InvalidParameter', const {'parameter': ''});
     }
   }
 
-  Future<void> _answer(Map<String, dynamic> parameters, bool more, void Function(Map<String, dynamic>) send) async {
-    if (_error != null) {
-      return send({'error': _error, 'parameters': _errorParameters});
-    }
-    if (_single != null) {
-      return send({'parameters': await _single(parameters)});
-    }
-    final isFinal = _isFinal;
-    if (isFinal != null) {
+  Future<void> _answer(Map<String, dynamic> parameters, _Answer answer) async {
+    if (_error case final error?) return answer.refuse(error, _errorParameters);
+    if (_single case final single?) return answer.once(await single(parameters));
+    if (_isFinal case final isFinal?) {
       await for (final event in _events!(parameters)) {
-        final finished = isFinal(event);
-        send({'parameters': event, if (!finished) 'continues': true});
-        if (finished) return;
+        if (isFinal(event)) return answer.once(event);
+        await answer.more(event);
       }
       throw StateError('The mock stream ended without its final reply');
     }
     Map<String, dynamic>? previous;
-    if (_immediate) {
-      await for (final event in _events!(parameters)) {
-        previous = event;
-        send({'parameters': event, 'continues': true});
-      }
-      // Repeating the last state rather than sending an empty reply: an empty one would reach a
-      // client as a machine with nothing on it, which is the reading a stream must never produce.
-      if (previous != null) send({'parameters': previous});
-      return;
-    }
     await for (final event in _events!(parameters)) {
-      if (previous != null) {
-        send({'parameters': previous, 'continues': true});
+      if (_immediate) {
+        await answer.more(event);
+      } else if (previous != null) {
+        await answer.more(previous);
       }
       previous = event;
     }
-    // The last event carries no 'continues', which is what ends the stream. Holding one back is
-    // the only way to know which one that is.
-    send({'parameters': previous ?? const <String, dynamic>{}});
+    // The last event is what ends the stream. Holding one back is the only way to know which one that is; a stream
+    // that held none back repeats its last state, since an empty one would reach a client as a machine with nothing
+    // on it, which is the reading a stream must never produce.
+    await answer.once(previous ?? const <String, dynamic>{});
   }
 }

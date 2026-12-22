@@ -1,3 +1,5 @@
+import 'package:porelo_contracts_daemon/machine.dart' as contract;
+
 import 'wire.dart';
 
 /// Which installation a machine has.
@@ -41,13 +43,13 @@ class FeatureHolder {
   const FeatureHolder({this.holder, this.user, this.pid, this.since, this.why, this.comm});
 
   /// Reads one from a reply.
-  factory FeatureHolder.from(Map<String, dynamic> map) => FeatureHolder(
-    holder: wireOptional(map, 'holder'),
-    user: wireOptional(map, 'user'),
-    pid: map['pid'] is num ? (map['pid'] as num).toInt() : null,
-    since: wireOptional(map, 'since'),
-    why: wireOptional(map, 'why'),
-    comm: wireOptional(map, 'comm'),
+  factory FeatureHolder.from(contract.FeatureHolder said) => FeatureHolder(
+    holder: wireOptional(said.holder),
+    user: wireOptional(said.user),
+    pid: said.pid,
+    since: wireOptional(said.since),
+    why: wireOptional(said.why),
+    comm: wireOptional(said.comm?.value),
   );
 
   /// Which program holds it, as its record names it; null for a process that holds the lock with no record.
@@ -92,17 +94,13 @@ class Feature {
   });
 
   /// Reads one from a reply, refusing a state this build does not know and one that does not say whose it is.
-  factory Feature.from(Map<String, dynamic> map) {
-    final name = wireString(map, 'name');
-    final said = wireString(map, 'state');
-    final state = FeatureState.values.where((each) => each.name == said).firstOrNull;
-    if (state == null) throw FormatException('The feature $name came in a state this window does not know: "$said".');
-    final stopped = wireOptional(map, 'stopped');
-    final before = map['before'];
-    final missing = map['missing'];
-    if (before is! bool || missing is! List || missing.any((part) => part is! String)) {
-      throw FormatException('The feature $name came without whether it stood there before Porelo, or what it lacks.');
+  factory Feature.from(contract.InstalledFeature said) {
+    final name = said.name;
+    final state = FeatureState.values.where((each) => each.name == said.state).firstOrNull;
+    if (state == null) {
+      throw FormatException('The feature $name came in a state this window does not know: "${said.state}".');
     }
+    final stopped = wireOptional(said.stopped);
     // A partial feature with no stopped run is one Porelo set nothing up in yet.
     if (state == FeatureState.partial && stopped != null && stopped != 'installing' && stopped != 'removing') {
       throw FormatException(
@@ -113,10 +111,10 @@ class Feature {
       name: name,
       state: state,
       stopped: state == FeatureState.partial ? stopped : null,
-      reason: wireOptional(map, 'reason'),
-      before: before,
-      missing: missing.cast<String>(),
-      holders: wireList(map, 'holders').map(FeatureHolder.from).toList(),
+      reason: wireOptional(said.reason),
+      before: said.before,
+      missing: said.missing,
+      holders: said.holders.map(FeatureHolder.from).toList(),
     );
   }
 
@@ -149,11 +147,12 @@ class Installation {
   const Installation({required this.kind, required this.features});
 
   /// Reads one from a reply, refusing a kind this build does not know.
-  factory Installation.from(Map<String, dynamic> map) {
-    final said = wireString(map, 'kind');
-    final kind = InstallationKind.values.where((each) => each.name == said).firstOrNull;
-    if (kind == null) throw FormatException('The installation came as a kind this window does not know: "$said".');
-    return Installation(kind: kind, features: wireList(map, 'features').map(Feature.from).toList());
+  factory Installation.from(contract.InstallationAnswer said) {
+    final kind = InstallationKind.values.where((each) => each.name == said.kind).firstOrNull;
+    if (kind == null) {
+      throw FormatException('The installation came as a kind this window does not know: "${said.kind}".');
+    }
+    return Installation(kind: kind, features: said.features.map(Feature.from).toList());
   }
 
   /// Which installation it is.

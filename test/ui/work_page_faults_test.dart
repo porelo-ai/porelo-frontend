@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
+import 'package:porelo_contracts_daemon/task_history.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/attention.dart';
 import 'package:porelo_frontend/src/app/fleet_model.dart';
@@ -27,6 +29,7 @@ import '../features/step/there_is_no_tab_for.dart';
 import '../features/support/tiles.dart';
 import '../features/support/world.dart';
 import '../support/expand_list_rows.dart';
+import '../support/said.dart' as answers;
 
 /// Faults a reading of the work page found: each test says what a person would meet.
 void main() {
@@ -77,7 +80,14 @@ void main() {
         if (task.name != name)
           task
         else
-          Task.from(<String, dynamic>{...wire(task), 'mode': 'SHELL', 'activity': 'ENDED', 'agentEnded': ended}),
+          Task.from(
+            answers.said(contract.Task.fromJson, <String, dynamic>{
+              ...wire(task),
+              'mode': 'SHELL',
+              'activity': 'ENDED',
+              'agentEnded': ended,
+            }),
+          ),
     ]);
   }
 
@@ -159,14 +169,16 @@ void main() {
 
     // Harm: an end somebody already dealt with comes back each time the window opens on a slow machine.
     test('an end put away on a machine still reading its list is kept', () async {
-      Task ended(String name) => Task.from(<String, dynamic>{
-        'name': name,
-        'task': 'shell',
-        'project': 'checkout',
-        'running': false,
-        'state': 'Exited (0) 1 minute ago',
-        'agentEnded': anEnd(),
-      });
+      Task ended(String name) => Task.from(
+        answers.said(contract.Task.fromJson, <String, dynamic>{
+          'name': name,
+          'task': 'shell',
+          'project': 'checkout',
+          'running': false,
+          'state': 'Exited (0) 1 minute ago',
+          'agentEnded': anEnd(),
+        }),
+      );
       const far = Machine(name: 'elsewhere', socketPath: '/tmp/elsewhere.sock');
       final settings = Settings(MemorySettingsStore());
       // As the application does: a mark is kept in the settings only once they were read.
@@ -256,13 +268,15 @@ void main() {
       await onRunning(tester);
       await iChooseTheTabOf(tester, other);
       expect(World.sessions.any, isTrue);
-      World.backend.nextRemove = Removed.from(const <String, dynamic>{
-        'outcome': 'STILL_RUNNING',
-        'work': '',
-        'rescuedRef': '',
-        'removed': false,
-        'discarded': 0,
-      });
+      World.backend.nextRemove = Removed.from(
+        answers.said(contract.RemoveAnswer.fromJson, const <String, dynamic>{
+          'outcome': 'STILL_RUNNING',
+          'work': '',
+          'rescuedRef': '',
+          'removed': false,
+          'discarded': 0,
+        }),
+      );
       await World.fleet.removeWork(other);
       await World.settle(tester);
       expect(World.fleet.refusal, isNotNull);
@@ -287,7 +301,7 @@ void main() {
     // Harm: a cheerful attempt at a terminal over ssh to a machine that is down.
     testWidgets('a tab of a machine not answering says so and opens nothing', (tester) async {
       await onRunning(tester);
-      World.backend.absent = const VarlinkDisconnected('nothing there');
+      World.backend.absent = const Disconnected('nothing there');
       World.backend.lose();
       await World.settle(tester);
       await World.sessions.leave();
@@ -409,7 +423,7 @@ void main() {
       await theApp(tester);
       await toSection(tester, Section.work);
       expect(find.text('New work: no machine answers.'), findsNothing);
-      World.backend.absent = const VarlinkDisconnected('nothing there');
+      World.backend.absent = const Disconnected('nothing there');
       World.backend.lose();
       await World.settle(tester);
       expect(tester.widget<FilledButton>(find.byKey(const Key('new-work'))).onPressed, isNull);
@@ -446,7 +460,12 @@ void main() {
       await onRunning(tester);
       World.backend.publish(<Task>[
         for (final task in World.backend.tasksNow)
-          if (task.name != other) task else Task.from(<String, dynamic>{...wire(task), 'label': 'the billing work'}),
+          if (task.name != other)
+            task
+          else
+            Task.from(
+              answers.said(contract.Task.fromJson, <String, dynamic>{...wire(task), 'label': 'the billing work'}),
+            ),
       ]);
       await World.settle(tester);
       await expectLater(thereIsNoTabFor(tester, other), throwsA(isA<TestFailure>()));
@@ -619,7 +638,7 @@ void main() {
       await theApp(tester);
       await toSection(tester, Section.work);
       await tester.pump(const Duration(seconds: 1));
-      World.backend.absent = const VarlinkDisconnected('nothing there');
+      World.backend.absent = const Disconnected('nothing there');
       World.backend.lose();
       await World.settle(tester);
       World.backend.screensAsked.clear();
@@ -788,17 +807,19 @@ Usage _usage({
   required (int?, int) reasoning,
 }) {
   Map<String, dynamic> count((int?, int) kind) => <String, dynamic>{'tokens': ?kind.$1, 'missing': kind.$2};
-  return Usage.from(<String, dynamic>{
-    'state': 'available',
-    'totals': <String, dynamic>{
-      'requests': 20,
-      'input': count(input),
-      'cacheRead': count(cacheRead),
-      'cacheWrite': count(cacheWrite),
-      'output': count(output),
-      'reasoning': count(reasoning),
-    },
-  });
+  return Usage.from(
+    answers.said(contract.Usage.fromJson, <String, dynamic>{
+      'state': 'available',
+      'totals': <String, dynamic>{
+        'requests': 20,
+        'input': count(input),
+        'cacheRead': count(cacheRead),
+        'cacheWrite': count(cacheWrite),
+        'output': count(output),
+        'reasoning': count(reasoning),
+      },
+    }),
+  );
 }
 
 /// A machine that answers and has not listed its work yet.

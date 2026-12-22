@@ -18,13 +18,12 @@ Feature: Open stories and issues from planning
         And Planning is selected in the rail
 
     # Harm: an issue loses its criteria or hides blocking findings behind notes.
-    Scenario: An issue shows its last reading and sub-agents
+    Scenario: An issue shows its last reading
         When I open planning story {'ST291'}
         And I open planning issue {'B541'}
         Then the planning breadcrumb is {'Board,ST291,B541'}
         And Planning is selected in the rail
         And planning details contain {'Only confirmed work is published'}
-        And planning details contain {'Read the final changes'}
         And the last planning findings put blocking first
 
     # Harm: an unfolded card sends an issue request for the wrong story or project.
@@ -110,13 +109,6 @@ Feature: Open stories and issues from planning
         Then the planning detail error is {'Issue: The story store is locked for repair'}
         And the planning message {'Issue: The story store is locked for repair'} appears once
 
-    # Harm: an omitted issue list looks like confirmation that there is no work.
-    Scenario: An unreported issue list stays unknown
-        Given the planning story issue list is unreported
-        When I open planning story {'ST291'}
-        Then planning details contain {'Issues not reported'}
-        And planning details do not contain {'No issues yet.'}
-
     # Harm: a confirmed empty list is confused with an unread list.
     Scenario: An empty story shows its empty list
         When I open planning story {'ST294'}
@@ -150,23 +142,13 @@ Feature: Open stories and issues from planning
         Then the planning breadcrumb is {'Board,ST291'}
 
     # Harm: missing or repeated numbers produce duplicate keys and crash the issue page.
-    Scenario: Incomplete finding numbers remain readable
-        Given the machine reports incomplete planning finding numbers
+    Scenario: Repeated finding numbers remain readable
+        Given the machine reports repeated planning finding numbers
         When I unfold planning story {'ST291'}
         And I open planning issue {'B541'}
-        Then planning details contain {'First unnumbered finding'}
-        And planning details contain {'Second unnumbered finding'}
-        And planning details contain {'Repeated number first'}
+        Then planning details contain {'Repeated number first'}
         And planning details contain {'Repeated number second'}
         And planning has no asynchronous error
-
-    # Harm: malformed report entries appear as confirmation of a clean reading.
-    Scenario: A malformed findings report stays unknown
-        Given the machine reports malformed planning findings
-        When I unfold planning story {'ST291'}
-        And I open planning issue {'B541'}
-        Then planning details contain {'Findings not reported completely'}
-        And planning details do not contain {'No findings in the last reading.'}
 
     # Harm: provider fallback discards the board position or changes the detail source.
     Scenario: Provider fallback retains the board and detail owner
@@ -183,13 +165,6 @@ Feature: Open stories and issues from planning
         When I press planning breadcrumb {0}
         Then the planning board position is retained
         And the planning board contains {'Story supplied by another machine'}
-
-    # Harm: malformed blockers are filtered into a confirmed unblocked issue.
-    Scenario: Malformed blockers remain unknown
-        Given the machine reports malformed planning blockers
-        When I unfold planning story {'ST291'}
-        And I open planning issue {'B541'}
-        Then the planning section {'Blocked by'} contains {'Not reported'}
 
     # Harm: an issue moved to another story keeps its old local owner link.
     Scenario: The reported issue owner opens its own story
@@ -259,15 +234,6 @@ Feature: Open stories and issues from planning
         And the planning page has its i
         And planning has no asynchronous error
 
-    # Harm: partial sections claim that no report exists while showing entries from it.
-    Scenario: Partial acceptance and sub-agent reports are labeled incomplete
-        Given the planning issue has partial sections
-        When I unfold planning story {'ST291'}
-        And I open planning issue {'B541'}
-        Then planning details contain {'Acceptance criteria not reported completely'}
-        And planning details contain {'Sub-agents not reported completely'}
-        And planning details contain {'Visible reader'}
-
     # Harm: a failed story read hides its successfully read issue list.
     Scenario: A failed story leaves its issue table readable
         Given the planning part {'Story'} is refused
@@ -317,13 +283,6 @@ Feature: Open stories and issues from planning
         And I open planning issue {'B541'}
         Then planning details contain {'line 42'}
         And planning details do not contain {' · line 42'}
-
-    # Harm: empty blockers read as an incomplete sentence on an unfolded card.
-    Scenario: The board marks malformed blockers unknown
-        Given the machine reports malformed planning blockers
-        When I unfold planning story {'ST291'}
-        Then the planning issue row {'B541'} says {'Blockers not reported'}
-        And the planning issue row {'B541'} does not say {'Blocked by '}
 
     # Harm: wire mode names and empty coordinators make work information misleading.
     Scenario Outline: Work modes use their display names

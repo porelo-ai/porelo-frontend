@@ -1,6 +1,6 @@
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
 import 'package:porelo_host/porelo_host.dart' show quoteForAShell;
 
-import 'projects.dart';
 import 'task_sources.dart';
 import 'wire.dart';
 
@@ -19,11 +19,8 @@ class ForwardedPush {
   /// end was kept or there was nothing to keep.
   final String? endUnkept;
 
-  /// What each repository of a task on several got; null where the answer names none, and where [sourcesUnread].
+  /// What each repository of a task on several got; null where the answer names none.
   final List<SourcePush>? sources;
-
-  /// Whether the answer names repositories in a shape that cannot be read whole.
-  final bool sourcesUnread;
 
   /// The changed files that lie in no repository's directory, which no repository got.
   final List<String> outsideSources;
@@ -35,32 +32,30 @@ class ForwardedPush {
     this.pullRequest,
     this.endUnkept,
     this.sources,
-    this.sourcesUnread = false,
     this.outsideSources = const <String>[],
   });
 
   /// Reads Approve's answer without deriving a ref from its incoming name.
-  factory ForwardedPush.from(Map<String, dynamic> map) => ForwardedPush(
-    forwarded: wireString(map, 'forwarded'),
-    branch: wireString(map, 'branch'),
-    pullRequest: map['pullRequest'] is String ? map['pullRequest'] as String : null,
-    endUnkept: endUnkeptOf(map),
-    sources: SourcePush.listOf(map['sources']),
-    sourcesUnread: map['sources'] != null && SourcePush.listOf(map['sources']) == null,
-    outsideSources: outsideSourcesOf(map),
+  factory ForwardedPush.from(contract.ApproveAnswer said) => ForwardedPush(
+    forwarded: said.forwarded,
+    branch: said.branch,
+    pullRequest: said.pullRequest,
+    endUnkept: endUnkeptOf(said.endUnkept),
+    sources: switch (said.sources) {
+      final sources? => List.unmodifiable(sources.map(SourcePush.from)),
+      null => null,
+    },
+    outsideSources: said.outsideSources ?? const <String>[],
   );
 }
 
-/// The `endUnkept` sentence of an Approve, Reject or Landed reply; null where it is absent, blank or no string.
-String? endUnkeptOf(Map<String, dynamic> reply) => switch (reply['endUnkept']) {
-  final String said when said.trim().isNotEmpty => said,
-  _ => null,
-};
+/// The `endUnkept` sentence of an Approve, Reject or Landed reply; null where it is absent or blank.
+String? endUnkeptOf(String? said) => said == null || said.trim().isEmpty ? null : said;
 
 /// A pull request open on the forge of the host that carries a project, as the machine reads it with the person's
 /// forge token: the one thing it asks of a person is their approval and merge, on that forge.
 class HostPullRequest {
-  /// The repository's name in the project's file, as [Repository.name]; never the forge's own name for it.
+  /// The repository's name in the project's file, as `Repository.name`; never the forge's own name for it.
   final String repository;
 
   /// Its number on the forge; only a positive one names a pull request.
@@ -98,15 +93,15 @@ class HostPullRequest {
   });
 
   /// Reads one from a reply.
-  factory HostPullRequest.from(Map<String, dynamic> map) => HostPullRequest(
-    repository: wireString(map, 'repository'),
-    number: wireInt(map, 'number'),
-    title: wireString(map, 'title'),
-    head: wireString(map, 'head'),
-    author: wireOptional(map, 'author'),
-    committer: wireOptional(map, 'committer'),
-    trailers: _lines(map['trailers']),
-    state: wireString(map, 'state'),
+  factory HostPullRequest.from(contract.HostPullRequest said) => HostPullRequest(
+    repository: said.repository,
+    number: said.number,
+    title: said.title,
+    head: said.head,
+    author: wireOptional(said.author),
+    committer: wireOptional(said.committer),
+    trailers: said.trailers,
+    state: said.state,
   );
 
   /// What tells it apart within its project: its repository and its number.
@@ -142,16 +137,15 @@ class HostPullRequestRefusal {
   });
 
   /// Reads one from a reply; null where it names no repository, which says nothing about any.
-  static HostPullRequestRefusal? from(Map<String, dynamic> map) {
-    final repository = wireOptional(map, 'repository');
+  static HostPullRequestRefusal? from(contract.HostPullRequestRefusal said) {
+    final repository = wireOptional(said.repository);
     if (repository == null) return null;
-    final status = map['status'];
     return HostPullRequestRefusal(
       repository: repository,
-      reason: wireString(map, 'reason'),
-      status: status is int ? status : null,
-      path: wireOptional(map, 'path'),
-      message: wireString(map, 'message'),
+      reason: said.reason,
+      status: said.status,
+      path: wireOptional(said.path),
+      message: said.message,
     );
   }
 }
@@ -173,10 +167,16 @@ class PullRequestsSeen {
   const PullRequestsSeen({required this.open, required this.ended, this.refused = const <HostPullRequestRefusal>[]});
 
   /// Reads one from a reply.
-  factory PullRequestsSeen.from(Map<String, dynamic> map) => PullRequestsSeen(
-    open: wireList(map, 'pullRequests').map(HostPullRequest.from).toList(),
-    ended: wireList(map, 'ended').map(HostPullRequest.from).toList(),
-    refused: <HostPullRequestRefusal>[for (final each in wireList(map, 'refused')) ?HostPullRequestRefusal.from(each)],
+  factory PullRequestsSeen.from(
+    List<contract.HostPullRequest> open,
+    List<contract.HostPullRequest> ended, [
+    List<contract.HostPullRequestRefusal>? refused,
+  ]) => PullRequestsSeen(
+    open: open.map(HostPullRequest.from).toList(),
+    ended: ended.map(HostPullRequest.from).toList(),
+    refused: <HostPullRequestRefusal>[
+      for (final each in refused ?? const <contract.HostPullRequestRefusal>[]) ?HostPullRequestRefusal.from(each),
+    ],
   );
 }
 
@@ -286,19 +286,17 @@ class PendingPush {
   String get id => repository.isEmpty ? name : '$repository:$name';
 
   /// Reads one from a reply.
-  factory PendingPush.from(Map<String, dynamic> map) => PendingPush(
-    name: wireString(map, 'name'),
-    commit: wireString(map, 'commit'),
-    subject: wireString(map, 'subject'),
-    waiting: wireString(map, 'waiting'),
-    at: wireString(map, 'at'),
-    fetch: map['fetch'] is String ? map['fetch'] as String : '',
-    author: map['author'] is String ? map['author'] as String : null,
-    committer: map['committer'] is String ? map['committer'] as String : null,
-    trailers: _lines(map['trailers']),
-    message: _message(map['message']),
-    sourceLevel: map['sourceLevel'] is String ? map['sourceLevel'] as String : null,
-    riskClass: map['riskClass'] is String ? map['riskClass'] as String : null,
+  factory PendingPush.from(contract.PendingPush said) => PendingPush(
+    name: said.name,
+    commit: said.commit,
+    subject: said.subject,
+    waiting: said.waiting,
+    at: said.at,
+    fetch: said.fetch,
+    author: said.author,
+    committer: said.committer,
+    trailers: said.trailers,
+    message: _message(said.message),
   );
 }
 
@@ -317,22 +315,14 @@ class PushEnd {
   /// When the decision began, UTC, RFC 3339, as the machine wrote it; null where it does not say.
   final String? decisionSince;
 
-  /// Reads one from a reply, field by field; a field of another type reads as absent.
-  factory PushEnd.from(Map<String, dynamic> map) {
-    final decision = map['decision'];
-    final by = map['rejectedBy'];
-    final since = map['decisionSince'];
-    return PushEnd(
-      decision: decision is String ? decision : null,
-      rejectedBy: by is String ? by : null,
-      decisionSince: since is String ? since : null,
-    );
-  }
+  /// Reads one from a reply.
+  factory PushEnd.from(contract.ReviewOpenAnswer said) =>
+      PushEnd(decision: said.decision, rejectedBy: said.rejectedBy, decisionSince: said.decisionSince);
 }
 
 /// A commit's whole message, or null where the machine gives none this can read: an empty one is
 /// git's answer the machine could not match to the commit, never a message without a co-author.
-String? _message(Object? value) => value is String && value.isNotEmpty ? value : null;
+String? _message(String? value) => value == null || value.isEmpty ? null : value;
 
 /// One commit of a pending push, with who made it, as `Review` lists them, newest first.
 class ReviewCommit {
@@ -366,21 +356,14 @@ class ReviewCommit {
   });
 
   /// Reads one from a reply.
-  factory ReviewCommit.from(Map<String, dynamic> map) => ReviewCommit(
-    commit: wireString(map, 'commit'),
-    subject: wireString(map, 'subject'),
-    author: map['author'] is String ? map['author'] as String : null,
-    committer: map['committer'] is String ? map['committer'] as String : null,
-    trailers: _lines(map['trailers']),
-    message: _message(map['message']),
+  factory ReviewCommit.from(contract.ReviewCommit said) => ReviewCommit(
+    commit: said.commit,
+    subject: said.subject,
+    author: said.author,
+    committer: said.committer,
+    trailers: said.trailers,
+    message: _message(said.message),
   );
-
-  /// The commits `Review` lists, or null where it lists none this can read: from a machine older
-  /// than the field, or one entry that is no commit, which never leaves a shorter list behind.
-  static List<ReviewCommit>? allIn(Object? value) {
-    if (value is! List || value.any((each) => each is! Map<String, dynamic>)) return null;
-    return value.cast<Map<String, dynamic>>().map(ReviewCommit.from).toList();
-  }
 }
 
 /// What `ReviewSummary` answers about one waiting push at one commit: how many findings and review threads are open,
@@ -390,20 +373,14 @@ class ReviewSummary {
   const ReviewSummary({required this.openFindings, required this.openThreads, required this.runs});
 
   /// Reads the answer; one without both counts, or with a run that is no object, is refused, never read as zero.
-  factory ReviewSummary.from(Map<String, dynamic> map) {
-    final findings = map['openFindings'];
-    final threads = map['openThreads'];
-    final runs = map['runs'];
-    if (findings is! int || threads is! int || findings < 0 || threads < 0) {
+  factory ReviewSummary.from(contract.ReviewSummaryAnswer said) {
+    if (said.openFindings < 0 || said.openThreads < 0) {
       throw const FormatException('ReviewSummary names no counts of open findings and threads');
     }
-    if (runs is! List || runs.any((run) => run is! Map<String, dynamic>)) {
-      throw const FormatException('ReviewSummary names its runs in a form this window cannot read');
-    }
     return ReviewSummary(
-      openFindings: findings,
-      openThreads: threads,
-      runs: [for (final run in runs.cast<Map<String, dynamic>>()) ReviewRun.from(run)],
+      openFindings: said.openFindings,
+      openThreads: said.openThreads,
+      runs: said.runs.map(ReviewRun.from).toList(),
     );
   }
 
@@ -426,15 +403,9 @@ class ReviewRun {
   const ReviewRun({required this.name, required this.completeness, required this.findings});
 
   /// Reads one run; one without a name, completeness or count of findings is refused.
-  factory ReviewRun.from(Map<String, dynamic> map) {
-    final name = map['name'];
-    final completeness = map['completeness'];
-    final findings = map['findings'];
-    if (name is! String || completeness is! String || findings is! int || findings < 0) {
-      throw const FormatException('ReviewSummary names a run without its name, completeness or findings');
-    }
-    return ReviewRun(name: name, completeness: completeness, findings: findings);
-  }
+  factory ReviewRun.from(contract.ReviewRun said) => said.findings < 0
+      ? throw const FormatException('ReviewSummary names a run without its name, completeness or findings')
+      : ReviewRun(name: said.name, completeness: said.completeness, findings: said.findings);
 
   /// The run's name.
   final String name;
@@ -516,17 +487,12 @@ class ReviewCut {
   final List<String> command;
 
   /// Reads one from a reply; a field that is missing or of another kind makes the whole answer unread.
-  factory ReviewCut.from(Object? value) {
-    if (value is! Map<String, dynamic>) throw const FormatException('Review.cut is not an object');
-    final shown = value['shownFiles'];
-    final omittedFiles = value['omittedFiles'];
-    final omitted = _lines(value['omitted']);
-    final command = _lines(value['command']);
-    if (shown is! int || omittedFiles is! int || omitted == null || command == null) {
-      throw const FormatException('Review.cut lacks a field');
-    }
-    return ReviewCut(shownFiles: shown, omittedFiles: omittedFiles, omitted: omitted, command: command);
-  }
+  factory ReviewCut.from(contract.ReviewCut said) => ReviewCut(
+    shownFiles: said.shownFiles,
+    omittedFiles: said.omittedFiles,
+    omitted: said.omitted,
+    command: said.command,
+  );
 }
 
 /// How much of a `Review` there is where a part of it holds only its first page.
@@ -574,39 +540,25 @@ class ReviewPaged {
   /// The full base commit `Review` read against, "" for the whole history: what `ReviewPage.against` takes.
   final String base;
 
-  /// Reads one from a reply. A size that is no whole number, a negative size or next, or a next at or
-  /// past its size is refused as a [FormatException]: a position the machine did not mean is never sent back.
-  factory ReviewPaged.from(Object? value) {
-    if (value is! Map<String, dynamic>) throw const FormatException('Review.paged is not an object');
-    int size(String key) {
-      final size = value[key];
-      if (size is! int || size < 0) throw FormatException('Review.paged.$key is not a size');
-      return size;
-    }
+  /// Reads one from a reply. A negative size or next, or a next at or past its
+  /// size is refused as a [FormatException]: a position the machine did not mean is never sent back.
+  factory ReviewPaged.from(contract.ReviewPaged said) {
+    int size(String part, int size) =>
+        size < 0 ? throw FormatException('Review.paged names no size of its $part') : size;
+    int? next(String part, int? next, int size) => next != null && (next < 0 || next >= size)
+        ? throw FormatException('Review.paged names a next page of $part that is not within it')
+        : next;
 
-    int? next(String key, int size) {
-      final next = value[key];
-      if (next == null) return null;
-      if (next is! int || next < 0 || next >= size) throw FormatException('Review.paged.$key is not within its part');
-      return next;
-    }
-
-    final base = value['base'];
-    if (base is! String) throw const FormatException('Review.paged.base is missing');
-    final files = size('files');
-    final commits = size('commits');
-    final logBytes = size('logBytes');
-    final diffBytes = size('diffBytes');
     return ReviewPaged(
-      files: files,
-      commits: commits,
-      logBytes: logBytes,
-      diffBytes: diffBytes,
-      base: base,
-      filesNext: next('filesNext', files),
-      commitsNext: next('commitsNext', commits),
-      logNext: next('logNext', logBytes),
-      diffNext: next('diffNext', diffBytes),
+      files: size('files', said.files),
+      commits: size('commits', said.commits),
+      logBytes: size('log', said.logBytes),
+      diffBytes: size('diff', said.diffBytes),
+      base: said.base,
+      filesNext: next('files', said.filesNext, said.files),
+      commitsNext: next('commits', said.commitsNext, said.commits),
+      logNext: next('log', said.logNext, said.logBytes),
+      diffNext: next('diff', said.diffNext, said.diffBytes),
     );
   }
 }
@@ -614,13 +566,6 @@ class ReviewPaged {
 /// One page of a `ReviewPage` answer: the part asked for, and where its next page starts, null where
 /// this page ends it.
 typedef ReviewPage = ({List<ReviewFile>? files, List<ReviewCommit>? commits, String? text, int? next});
-
-/// Lines of text, or null where [value] is not a list of strings alone: one line that is not text
-/// makes the whole list unread, so a trailer is never silently dropped from a check.
-List<String>? _lines(Object? value) {
-  if (value is! List || value.any((each) => each is! String)) return null;
-  return value.cast<String>().toList();
-}
 
 /// What the gate has waiting for a project.
 class GateState {
@@ -640,11 +585,11 @@ class GateState {
   const GateState({required this.mirror, required this.mode, required this.seededFrom, required this.pending});
 
   /// Reads one from a reply.
-  factory GateState.from(Map<String, dynamic> map) => GateState(
-    mirror: wireString(map, 'mirror'),
-    mode: wireString(map, 'mode'),
-    seededFrom: wireString(map, 'seededFrom'),
-    pending: wireList(map, 'pending').map(PendingPush.from).toList(),
+  factory GateState.from(contract.PendingAnswer said) => GateState(
+    mirror: said.mirror,
+    mode: said.mode,
+    seededFrom: said.seededFrom,
+    pending: said.pending.map(PendingPush.from).toList(),
   );
 }
 
@@ -689,16 +634,25 @@ class PushRefused {
   });
 
   /// Reads one from the refusal's parameters.
-  factory PushRefused.from(Map<String, dynamic> map) => PushRefused(
-    outcome: wireString(map, 'outcome'),
-    address: wireString(map, 'address'),
-    source: wireString(map, 'source'),
-    id: wireString(map, 'id'),
-    fingerprint: wireString(map, 'fingerprint'),
-    forge: wireString(map, 'forge'),
-    command: wireStrings(map, 'command'),
-    message: wireString(map, 'message'),
-  );
+  factory PushRefused.from(Map<String, dynamic> parameters) {
+    String text(String key) => switch (parameters[key]) {
+      final String said => said,
+      _ => '',
+    };
+    return PushRefused(
+      outcome: text('outcome'),
+      address: text('address'),
+      source: text('source'),
+      id: text('id'),
+      fingerprint: text('fingerprint'),
+      forge: text('forge'),
+      command: switch (parameters['command']) {
+        final List<dynamic> words => words.whereType<String>().toList(),
+        _ => const <String>[],
+      },
+      message: text('message'),
+    );
+  }
 }
 
 /// What one key alone answered when a push was tried with it and nothing written.
@@ -716,11 +670,8 @@ class TriedPush {
   const TriedPush({required this.accepted, this.fingerprint = '', this.message = ''});
 
   /// Reads one from a reply.
-  factory TriedPush.from(Map<String, dynamic> map) => TriedPush(
-    accepted: map['accepted'] == true,
-    fingerprint: wireString(map, 'fingerprint'),
-    message: wireString(map, 'message'),
-  );
+  factory TriedPush.from(contract.CredentialTryPushAnswer said) =>
+      TriedPush(accepted: said.accepted, fingerprint: said.fingerprint, message: said.message);
 }
 
 /// One file a push changes, ranked by the machine for the review.
@@ -767,20 +718,15 @@ class ReviewFile {
   });
 
   /// Reads one from a reply.
-  factory ReviewFile.from(Map<String, dynamic> map) => ReviewFile(
-    path: wireString(map, 'path'),
-    status: wireString(map, 'status'),
-    added: wireInt(map, 'added'),
-    removed: map['removed'] is num ? (map['removed'] as num).toInt() : 0,
-    rank: wireString(map, 'rank'),
-    reason: wireString(map, 'reason'),
-    // Absent is not zero: zero would read as a change made only of line endings.
-    addedIgnoringLineEndings: map['addedIgnoringLineEndings'] is num
-        ? (map['addedIgnoringLineEndings'] as num).toInt()
-        : null,
-    removedIgnoringLineEndings: map['removedIgnoringLineEndings'] is num
-        ? (map['removedIgnoringLineEndings'] as num).toInt()
-        : null,
+  factory ReviewFile.from(contract.ReviewFile said) => ReviewFile(
+    path: said.path,
+    status: said.status,
+    added: said.added,
+    removed: said.removed,
+    rank: said.rank,
+    reason: said.reason,
+    addedIgnoringLineEndings: said.addedIgnoringLineEndings,
+    removedIgnoringLineEndings: said.removedIgnoringLineEndings,
   );
 
   /// Whether most of what it changes is at line ends: both counts are there for a text file, and
@@ -809,12 +755,12 @@ class CentralPushProgress {
   /// Constructor taking what the reply said.
   const CentralPushProgress({this.repository, this.stage, this.pushed, this.upToDate});
 
-  /// Reads one reply leniently: a field of another type is left unsaid, a list keeps its texts alone.
-  factory CentralPushProgress.from(Map<String, dynamic> map) => CentralPushProgress(
-    repository: wireOptional(map, 'repository'),
-    stage: wireOptional(map, 'stage'),
-    pushed: map['pushed'] is List ? wireStrings(map, 'pushed') : null,
-    upToDate: map['upToDate'] is List ? wireStrings(map, 'upToDate') : null,
+  /// Reads one from a reply.
+  factory CentralPushProgress.from(contract.PushToCentralAnswer said) => CentralPushProgress(
+    repository: wireOptional(said.repository),
+    stage: wireOptional(said.stage),
+    pushed: said.pushed,
+    upToDate: said.upToDate,
   );
 
   /// The forge repository this stage is of; null in the final reply.

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_host/porelo_host.dart' show HostCardSsh;
 import 'package:porelo_frontend/src/app/attention.dart';
@@ -13,12 +14,13 @@ import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/where_you_were.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 class _Silent extends FakeBackend {
   _Silent() : super(const []);
 
   @override
-  Future<ServiceInfo> open() => throw const VarlinkDisconnected('nothing there');
+  Future<ServiceInfo> open() => throw const Disconnected('nothing there');
 }
 
 /// Holds a machine's forward down until [let] completes, as a slow ssh does.
@@ -86,15 +88,17 @@ void main() {
     );
     const other = Machine(name: 'apple', socketPath: '/tmp/apple.sock');
     final asking = FakeBackend([
-      Task.from(<String, dynamic>{
-        'name': 'porelo-checkout-shell',
-        'project': 'checkout',
-        'running': true,
-        'mode': 'SHELL',
-        'activity': 'WAITING',
-        'waitingFor': 'api.example.test:443',
-        'since': '2026-09-07T14:59:00Z',
-      }),
+      Task.from(
+        said(contract.Task.fromJson, <String, dynamic>{
+          'name': 'porelo-checkout-shell',
+          'project': 'checkout',
+          'running': true,
+          'mode': 'SHELL',
+          'activity': 'WAITING',
+          'waitingFor': 'api.example.test:443',
+          'since': '2026-09-07T14:59:00Z',
+        }),
+      ),
     ]);
     final settings = Settings(MemorySettingsStore());
     await settings.rememberMachines([card, other]);

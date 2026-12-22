@@ -1,5 +1,6 @@
+import 'package:porelo_contracts_daemon/egress.dart' as contract;
+
 import 'tasks.dart';
-import 'wire.dart';
 
 /// One host a project's work may reach, and what granted it.
 class EgressHost {
@@ -16,8 +17,7 @@ class EgressHost {
   const EgressHost({required this.host, required this.origin});
 
   /// Reads one from a reply.
-  factory EgressHost.from(Map<String, dynamic> map) =>
-      EgressHost(host: wireString(map, 'host'), origin: wireString(map, 'origin'));
+  factory EgressHost.from(contract.EgressHost said) => EgressHost(host: said.host, origin: said.origin);
 }
 
 /// A curated set of destinations, installed on the machine.
@@ -38,8 +38,8 @@ class EgressSet {
   const EgressSet({required this.name, required this.label, required this.domains});
 
   /// Reads one from a reply.
-  factory EgressSet.from(Map<String, dynamic> map) =>
-      EgressSet(name: wireString(map, 'name'), label: wireString(map, 'label'), domains: wireStrings(map, 'domains'));
+  factory EgressSet.from(contract.EgressSet said) =>
+      EgressSet(name: said.name, label: said.label, domains: said.domains);
 }
 
 /// What a change to a project's egress did, or would do.
@@ -132,12 +132,12 @@ class EgressChange {
   });
 
   /// Reads one from a reply.
-  factory EgressChange.from(Map<String, dynamic> map) => EgressChange(
-    outcome: EgressOutcome(wireString(map, 'outcome')),
-    opens: wireList(map, 'opens').map(EgressHost.from).toList(),
-    closes: wireList(map, 'closes').map(EgressHost.from).toList(),
-    cost: wireString(map, 'cost'),
-    detail: wireString(map, 'detail'),
+  factory EgressChange.from(contract.SetEgressAnswer said) => EgressChange(
+    outcome: EgressOutcome(said.outcome),
+    opens: said.opens.map(EgressHost.from).toList(),
+    closes: said.closes.map(EgressHost.from).toList(),
+    cost: said.cost,
+    detail: said.detail,
   );
 }
 
@@ -274,12 +274,8 @@ class Widened {
   const Widened({required this.outcome, required this.opens, required this.persisted, required this.detail});
 
   /// Reads one from a reply.
-  factory Widened.from(Map<String, dynamic> map) => Widened(
-    outcome: WidenOutcome(wireString(map, 'outcome')),
-    opens: (map['opens'] is List) ? (map['opens']! as List).whereType<String>().toList() : const <String>[],
-    persisted: map['persisted'] == true,
-    detail: wireString(map, 'detail'),
-  );
+  factory Widened.from(contract.WidenTaskAnswer said) =>
+      Widened(outcome: WidenOutcome(said.outcome), opens: said.opens, persisted: said.persisted, detail: said.detail);
 }
 
 /// What changing enforcement on a running task did.
@@ -306,12 +302,8 @@ class ClearanceSet {
   const ClearanceSet({required this.outcome, required this.was, required this.now, required this.detail});
 
   /// Reads one from a reply.
-  factory ClearanceSet.from(Map<String, dynamic> map) => ClearanceSet(
-    outcome: wireString(map, 'outcome'),
-    was: wireString(map, 'was'),
-    now: wireString(map, 'now'),
-    detail: wireString(map, 'detail'),
-  );
+  factory ClearanceSet.from(contract.SetClearanceAnswer said) =>
+      ClearanceSet(outcome: said.outcome, was: said.was, now: said.now, detail: said.detail);
 
   /// Whether the task is in the mode that was asked for.
   ///
@@ -363,12 +355,12 @@ class Narrowed {
   });
 
   /// Reads one from a reply.
-  factory Narrowed.from(Map<String, dynamic> map) => Narrowed(
-    outcome: WidenOutcome(wireString(map, 'outcome')),
-    closes: wireStrings(map, 'closes'),
-    addresses: wireInt(map, 'addresses'),
-    persisted: map['persisted'] == true,
-    detail: wireString(map, 'detail'),
+  factory Narrowed.from(contract.NarrowTaskAnswer said) => Narrowed(
+    outcome: WidenOutcome(said.outcome),
+    closes: said.closes,
+    addresses: said.addresses,
+    persisted: said.persisted,
+    detail: said.detail,
   );
 }
 
@@ -384,13 +376,7 @@ class RemovedSetting {
   const RemovedSetting({required this.key, this.by = ''});
 
   /// Reads one from a reply.
-  factory RemovedSetting.from(Map<String, dynamic> map) =>
-      RemovedSetting(key: wireString(map, 'key'), by: wireString(map, 'by'));
-
-  /// Reads a list of them, none where there is no list.
-  static List<RemovedSetting> list(Object? value) => value is List
-      ? value.whereType<Map<String, dynamic>>().map(RemovedSetting.from).toList()
-      : const <RemovedSetting>[];
+  factory RemovedSetting.from(contract.RemovedSetting said) => RemovedSetting(key: said.key, by: said.by);
 }
 
 /// A connection a task tried to make and was stopped for.
@@ -450,20 +436,20 @@ class Prompt {
   final int missed;
 
   /// Reads one from a reply.
-  factory Prompt.from(Map<String, dynamic> map) => Prompt(
-    task: wireString(map, 'task'),
-    key: wireString(map, 'key'),
-    destination: wireString(map, 'destination'),
-    protocol: wireString(map, 'protocol'),
-    port: wireInt(map, 'port'),
-    at: wireString(map, 'at'),
-    prefix: wireString(map, 'prefix'),
+  factory Prompt.from(contract.PromptsAnswer said) => Prompt(
+    task: said.task,
+    key: said.key,
+    destination: said.destination,
+    protocol: said.protocol,
+    port: said.port,
+    at: said.at,
+    prefix: said.prefix,
     // Genuinely absent rather than empty, which is the difference between an open question
     // and one that was settled by something this build has never heard of.
-    verdict: map['verdict'] is String ? map['verdict'] as String : null,
+    verdict: said.verdict,
     // Not `wireOptional`: absent and empty are different answers here.
-    deadline: map['deadline'] is String ? map['deadline'] as String : null,
-    missed: wireInt(map, 'missed'),
+    deadline: said.deadline,
+    missed: said.missed ?? 0,
   );
 
   /// When it runs out, or null when nothing says or it never does.

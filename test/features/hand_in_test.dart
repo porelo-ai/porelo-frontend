@@ -25,9 +25,6 @@ import './step/the_file_arrived_whole.dart';
 import './step/the_machine_will_refuse_the_next_file_with.dart';
 import './step/i_choose.dart';
 import './step/the_work_was_handed_by_porelo.dart';
-import './step/this_machine_cannot_hand_files_to_work.dart';
-import './step/i_open_the_actions_for.dart';
-import './step/the_action_is_offered_as_unavailable.dart';
 
 void main() {
   group('''Handing a file to running work, taking it back, and its record''', () {
@@ -138,18 +135,6 @@ void main() {
       await theWorkWasHandedByPorelo(tester, 'porelo-checkout-shell', 'verdict.json');
       await iOpenTheSelection(tester);
       await itSays(tester, 'verdict.json, 120 bytes, by Porelo');
-    });
-    testWidgets('''a machine without hand-in offers it as unavailable, with why''', (tester) async {
-      await bddSetUp(tester);
-      await thisMachineCannotHandFilesToWork(tester);
-      await iOpenTheActionsFor(tester, 'porelo-checkout-shell');
-      await theActionIsOfferedAsUnavailable(tester, 'Hand it a file from this computer');
-    });
-    testWidgets('''a machine without hand-in shows no files, rather than none''', (tester) async {
-      await bddSetUp(tester);
-      await thisMachineCannotHandFilesToWork(tester);
-      await iOpenTheSelection(tester);
-      await itDoesNotSay(tester, 'Handed in');
     });
   });
 }

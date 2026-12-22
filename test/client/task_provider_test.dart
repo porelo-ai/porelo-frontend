@@ -1,5 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
+
+import '../support/said.dart';
 
 /// Which provider a task's agent was brokered to: read from the task's own answer, and
 /// empty, never guessed, where a Porelo that did not record it answers nothing.
@@ -16,10 +19,13 @@ void main() {
   };
 
   test('the provider is read beside the agent', () {
-    expect(Task.from(task(<String, dynamic>{'provider': 'github-copilot'})).provider, 'github-copilot');
+    expect(
+      Task.from(said(contract.Task.fromJson, task(<String, dynamic>{'provider': 'github-copilot'}))).provider,
+      'github-copilot',
+    );
   });
 
   test('a task a Porelo started that did not record it has none', () {
-    expect(Task.from(task()).provider, '');
+    expect(Task.from(said(contract.Task.fromJson, task())).provider, '');
   });
 }

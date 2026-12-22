@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
@@ -8,6 +9,7 @@ import 'package:porelo_host/porelo_host.dart' show HostCardSsh;
 
 import '../features/support/world.dart';
 import '../support/organization_fixtures.dart';
+import '../support/said.dart';
 
 const _key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 
@@ -20,15 +22,17 @@ final _build = Machine.fromHostCard(
 void main() {
   // Harm: what one machine has taken decides what may be chosen on another.
   test('a form opened on one machine is not held to what the machine looked at since has taken', () async {
-    final project = Project.from(const <String, dynamic>{
-      'name': 'foo',
-      'securityClass': 'standard',
-      'mirror': '',
-      'repositories': <dynamic>[
-        <String, dynamic>{'name': 'one', 'upstream': 'https://forge.example.org/one.git'},
-        <String, dynamic>{'name': 'two', 'upstream': 'https://forge.example.org/two.git'},
-      ],
-    });
+    final project = Project.from(
+      said(contract.Project.fromJson, const <String, dynamic>{
+        'name': 'foo',
+        'securityClass': 'standard',
+        'mirror': '',
+        'repositories': <dynamic>[
+          <String, dynamic>{'name': 'one', 'upstream': 'https://forge.example.org/one.git'},
+          <String, dynamic>{'name': 'two', 'upstream': 'https://forge.example.org/two.git'},
+        ],
+      }),
+    );
     final here = FakeBackend(const <Task>[])..nodeId = 'this-computer';
     final there = FakeBackend(const <Task>[]);
     final settings = Settings(MemorySettingsStore());

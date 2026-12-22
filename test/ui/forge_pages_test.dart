@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/desk.dart';
@@ -15,6 +16,7 @@ import 'package:porelo_frontend/src/ui/forges_page.dart';
 import 'package:porelo_frontend/src/ui/forges_view.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart' as answers;
 
 class _WaitingTokens extends MemoryForgeTokens {
   final answer = Completer<String?>();
@@ -427,13 +429,15 @@ void main() {
       const DefaultRepository(name: 'other', upstream: 'https://forge.example.org/acme/other.git', checkout: ''),
     ];
     World.backend.theProjectsItHas.add(
-      Project.from({
-        'name': defaultProject,
-        'repositories': [
-          {'name': 'api', 'upstream': 'https://forge.example.org/acme/api.git'},
-          {'name': 'other', 'upstream': 'https://forge.example.org/acme/other.git'},
-        ],
-      }),
+      Project.from(
+        answers.said(contract.Project.fromJson, {
+          'name': defaultProject,
+          'repositories': [
+            {'name': 'api', 'upstream': 'https://forge.example.org/acme/api.git'},
+            {'name': 'other', 'upstream': 'https://forge.example.org/acme/other.git'},
+          ],
+        }),
+      ),
     );
     await World.startApp(tester);
     await World.forgeTokens.write('forge.example.org', World.forge.accepts);
@@ -559,13 +563,15 @@ void main() {
   testWidgets('a repository menu does not offer a project on another forge', (tester) async {
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
-      Project.from({
-        'name': 'checkout',
-        'file': '/srv/checkout/project.yml',
-        'repositories': [
-          {'name': 'checkout', 'own': true, 'upstream': 'git@other.example.org:acme/api.git'},
-        ],
-      }),
+      Project.from(
+        answers.said(contract.Project.fromJson, {
+          'name': 'checkout',
+          'file': '/srv/checkout/project.yml',
+          'repositories': [
+            {'name': 'checkout', 'own': true, 'upstream': 'git@other.example.org:acme/api.git'},
+          ],
+        }),
+      ),
     ];
     await World.startApp(tester);
     World.forges.current = const ForgeEntry(

@@ -6,9 +6,13 @@ library;
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/egress.dart' as contract;
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/src/app/outcome_words.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_mock/mock_daemon.dart';
+
+import '../support/said.dart';
 
 /// Drives the real client over a real unix socket against [MockDaemon].
 ///
@@ -36,15 +40,16 @@ void main() {
     'helpers': helpers,
   };
 
+  Map<String, dynamic> watched(List<String> names) =>
+      said(contract.WatchAnswer.fromJson, {'tasks': names.map(task).toList()}).toJson();
+
   // The harm: a bundle that is not base64 threw a FormatException past the review, which catches
   // only what the machine says, so the form stayed busy and nothing was shown.
   test('a waiting push whose bundle is not base64 is said as the machine answering wrongly', () async {
     daemon.method('PendingBundle', (parameters) => <String, dynamic>{'bundle': '%%%', 'bytes': 3});
     await expectLater(
       (await connect()).pendingBundle('demo', 'porelo/fix'),
-      throwsA(
-        isA<VarlinkException>().having((refusal) => refusal.parameters['message'], 'message', contains('base64')),
-      ),
+      throwsA(isA<DaemonRefusal>().having((refusal) => refusal.parameters['message'], 'message', contains('base64'))),
     );
   });
 
@@ -98,7 +103,7 @@ void main() {
   });
 
   test('a refused signature is told with its reason and words; a daemon without the method is not supported', () async {
-    daemon.fails('VerifyCommitSignature', 'org.fuin.porelo.Tasks1.CommitSignatureRefused', <String, dynamic>{
+    daemon.fails('VerifyCommitSignature', 'CommitSignatureRefused', <String, dynamic>{
       'reason': 'signerNotAllowed',
       'detail': 'the key is not allowed',
     });
@@ -128,7 +133,7 @@ void main() {
           'cacheRead': <String, dynamic>{'tokens': 20, 'missing': 0},
           'cacheWrite': <String, dynamic>{'tokens': 7, 'missing': 0},
           'output': <String, dynamic>{'tokens': 3, 'missing': 1},
-          'reasoning': <String, dynamic>{'missing': 3},
+          'reasoning': <String, dynamic>{'tokens': null, 'missing': 3},
         },
         'models': <Object>[],
         'agents': <Object>[],
@@ -163,14 +168,14 @@ void main() {
       Map<String, dynamic>? asked;
       daemon.method('CanStart', (parameters) {
         asked = parameters;
-        return <String, dynamic>{
+        return said(contract.CanStartAnswer.fromJson, <String, dynamic>{
           'ready': false,
           'outcome': 'BAD_TASK_NAME',
           'agent': 'claude',
           'provider': '',
           'credential': '',
           'detail': "'Foo Bar' is not a task name: use lowercase letters, digits and hyphens - 'foo-bar' would do",
-        };
+        }).toJson();
       });
 
       final answer = await (await connect()).canStart(project: '/srv/demo/project.yml', task: 'Foo Bar');
@@ -187,7 +192,7 @@ void main() {
       daemon
         ..method(
           'CanStart',
-          (_) => <String, dynamic>{
+          (_) => said(contract.CanStartAnswer.fromJson, <String, dynamic>{
             'ready': false,
             'outcome': 'SETTINGS_NOT_ALLOWED',
             'agent': '',
@@ -199,7 +204,7 @@ void main() {
               <String, dynamic>{'key': 'limits.memory', 'value': '', 'was': '4g', 'removed': true},
             ],
             'settingsHash': 'h1',
-          },
+          }).toJson(),
         )
         ..method('AllowSettings', (parameters) {
           asked = parameters;
@@ -222,9 +227,9 @@ void main() {
     test('reads the task list over the socket', () async {
       daemon.method(
         'List',
-        (_) => {
+        (_) => said(contract.ListAnswer.fromJson, {
           'tasks': [task('porelo-demo-shell-1')],
-        },
+        }).toJson(),
       );
       final tasks = await (await connect()).tasks();
       expect(tasks, hasLength(1));
@@ -237,15 +242,7 @@ void main() {
       // answer that matters most as a generic failure.
       daemon.method(
         'Remove',
-        (_) => {
-          'outcome': 'HOLDS_WORK',
-          'work': '2 commits on main',
-          'rescuedRef': '',
-          'removed': false,
-          'helpers': 0,
-          'surviving': 4,
-          'detail': '',
-        },
+        (_) => {'outcome': 'HOLDS_WORK', 'work': '2 commits on main', 'rescuedRef': '', 'removed': false, 'detail': ''},
       );
       final stopped = await (await connect()).remove('porelo-demo-shell-1');
       expect(stopped.outcome, Outcome.holdsWork);
@@ -259,16 +256,7 @@ void main() {
       // mention it is the last chance to know, gone.
       daemon.method(
         'Remove',
-        (_) => {
-          'outcome': 'REMOVED',
-          'work': '',
-          'rescuedRef': '',
-          'removed': true,
-          'helpers': 2,
-          'surviving': 0,
-          'detail': '',
-          'discarded': 1284,
-        },
+        (_) => {'outcome': 'REMOVED', 'work': '', 'rescuedRef': '', 'removed': true, 'detail': '', 'discarded': 1284},
       );
 
       final stopped = await (await connect()).remove('porelo-demo-shell-1');
@@ -276,47 +264,38 @@ void main() {
       expect(stopped.discarded, 1284);
     });
 
-    // Harm: losing the numeric count hides helpers that still need to be killed by hand.
-    test("a numeric survivor count keeps surviving helpers visible and the machine's detail", () async {
-      daemon.method(
-        'Stop',
-        (_) => {'outcome': 'STOPPED', 'helpers': 2, 'surviving': 1, 'detail': 'the gate helper would not end'},
-      );
-
-      final stopped = await (await connect()).stop('porelo-demo-shell-1');
-
-      expect(stopped.surviving, 1);
-      expect(stopped.survivors, isEmpty, reason: 'a count supplies no helper names');
-      expect(stopped.detail, 'the gate helper would not end');
-      expect(
-        stopWords('porelo-demo-shell-1', stopped),
-        allOf(contains('One helper outlived the stop'), contains('the gate helper would not end.')),
-      );
-    });
-
     // Harm: the daemon's named survivors must not disappear as a clean stop.
     test('a named survivor is counted and named in the stop result', () async {
       daemon.method(
         'Stop',
-        (_) => {
+        (_) => said(contract.StopAnswer.fromJson, {
           'outcome': 'STOPPED',
           'surviving': ['porelo-x-proxy'],
-        },
+          'detail': 'the gate helper would not end',
+        }).toJson(),
       );
 
       final stopped = await (await connect()).stop('porelo-demo-shell-1');
 
       expect(stopped.surviving, 1, reason: 'the helper is still running');
       expect(stopped.survivors, ['porelo-x-proxy'], reason: 'the helper must be identifiable');
+      expect(stopped.detail, 'the gate helper would not end');
       expect(
         stopWords('porelo-demo-shell-1', stopped),
-        allOf(contains('One helper outlived the stop'), contains('porelo-x-proxy')),
+        allOf(
+          contains('One helper outlived the stop'),
+          contains('porelo-x-proxy'),
+          contains('the gate helper would not end.'),
+        ),
       );
     });
 
     // Harm: rejecting a valid empty list would leave a confirmed clean stop uncertain.
     test('an empty survivor list confirms that no helpers survived', () async {
-      daemon.method('Stop', (_) => {'outcome': 'STOPPED', 'surviving': <String>[]});
+      daemon.method(
+        'Stop',
+        (_) => said(contract.StopAnswer.fromJson, {'outcome': 'STOPPED', 'surviving': <String>[]}).toJson(),
+      );
 
       final stopped = await (await connect()).stop('porelo-demo-shell-1');
 
@@ -327,6 +306,7 @@ void main() {
 
     for (final sample in <String, Map<String, dynamic>>{
       'a string': {'surviving': '0'},
+      'a number': {'surviving': 1},
       'a map': {'surviving': <String, dynamic>{}},
       'an absent field': {},
       'null': {'surviving': null},
@@ -334,15 +314,11 @@ void main() {
         'surviving': ['porelo-x-proxy', 1],
       },
     }.entries) {
-      // Harm: an unreadable or missing count must never reassure someone that all helpers ended.
+      // Harm: an unreadable or missing list must never reassure someone that all helpers ended.
       test('${sample.key} cannot turn unreported survivors into a clean stop', () async {
-        daemon.method('Stop', (_) => {'outcome': 'STOPPED', ...sample.value});
+        daemon.method('Stop', (_) => {'outcome': 'STOPPED', 'helpers': 2, 'detail': '', ...sample.value});
 
-        final stopped = await (await connect()).stop('porelo-demo-shell-1');
-
-        expect(stopped.surviving, isNull, reason: 'absence of a count is not a report of zero');
-        expect(stopped.survivors, isEmpty, reason: 'only a complete string list supplies names');
-        expect(stopWords('porelo-demo-shell-1', stopped), contains('not reported'));
+        await expectLater((await connect()).stop('porelo-demo-shell-1'), throwsA(isA<UnreadableAnswer>()));
       });
     }
 
@@ -354,8 +330,6 @@ void main() {
           'work': '',
           'rescuedRef': '',
           'removed': false,
-          'helpers': 0,
-          'surviving': 0,
           'detail': 'the gate refused the push',
           'discarded': 3,
         },
@@ -377,15 +351,7 @@ void main() {
     test('a removal without its count says that how many files went is unknown', () async {
       daemon.method(
         'Remove',
-        (_) => {
-          'outcome': 'REMOVED',
-          'work': '',
-          'rescuedRef': '',
-          'removed': true,
-          'helpers': 0,
-          'surviving': 0,
-          'detail': '',
-        },
+        (_) => {'outcome': 'REMOVED', 'work': '', 'rescuedRef': '', 'removed': true, 'detail': ''},
       );
 
       final removed = await (await connect()).remove('porelo-demo-shell-1');
@@ -415,7 +381,7 @@ void main() {
     });
 
     test('a named error keeps its name so one refusal can be told from another', () async {
-      daemon.fails('Decide', 'org.fuin.porelo.Tasks1.NoClearance', {'task': 'gone'});
+      daemon.fails('Decide', 'NoClearance', {'task': 'gone'});
       final client = await connect();
       await expectLater(
         client.decide(
@@ -430,7 +396,7 @@ void main() {
           ),
           allow: true,
         ),
-        throwsA(isA<VarlinkException>().having((e) => e.simpleName, 'simpleName', 'NoClearance')),
+        throwsA(isA<DaemonRefusal>().having((e) => e.name, 'name', 'NoClearance')),
       );
     });
 
@@ -440,8 +406,6 @@ void main() {
       ({'ok': false, 'reason': 'the name was withdrawn'}, 'the name was withdrawn'),
       ({'ok': false}, 'the machine did not say why'),
       ({'ok': false, 'reason': '  '}, 'the machine did not say why'),
-      ({'ok': false, 'reason': 7}, 'the machine did not say why'),
-      (<String, dynamic>{}, 'the machine did not say why'),
     ]) {
       test('Decide answering $reply says ${said ?? 'nothing'} against the answer', () async {
         daemon.method('Decide', (_) => reply);
@@ -461,6 +425,32 @@ void main() {
         expect(refused, said);
       });
     }
+
+    // Harm: an answer that cannot be read passes for one the machine took.
+    for (final reply in <Map<String, dynamic>>[
+      {'ok': false, 'reason': 7},
+      {},
+    ]) {
+      test('Decide answering $reply is no answer', () async {
+        daemon.method('Decide', (_) => reply);
+        final client = await connect();
+        await expectLater(
+          client.decide(
+            const Prompt(
+              task: 'work',
+              key: 'tcp/example.com/443',
+              destination: 'example.com',
+              protocol: 'tcp',
+              port: 443,
+              at: '',
+              prefix: '',
+            ),
+            allow: true,
+          ),
+          throwsA(isA<UnreadableAnswer>()),
+        );
+      });
+    }
   });
 
   group('streaming', () {
@@ -468,15 +458,12 @@ void main() {
       daemon.stream(
         'Watch',
         (_) => Stream.fromIterable([
-          {
-            'tasks': [task('a')],
-          },
-          {
-            'tasks': [task('a'), task('b')],
-          },
-          {
-            'tasks': [task('b')],
-          },
+          for (final names in [
+            ['a'],
+            ['a', 'b'],
+            ['b'],
+          ])
+            watched(names),
         ]),
       );
       final seen = await (await connect()).watchTasks().toList();
@@ -487,14 +474,10 @@ void main() {
       // The requirement is that tunnel loss shows as a disconnection and never as a machine with
       // nothing on it. A stream that completed normally here would render as an empty fleet.
       daemon.stream('Watch', (_) async* {
-        yield {
-          'tasks': [task('a')],
-        };
+        yield watched(['a']);
         daemon.severConnections();
         await Future<void>.delayed(const Duration(milliseconds: 50));
-        yield {
-          'tasks': [task('b')],
-        };
+        yield watched(['b']);
       });
       final client = await connect();
       await expectLater(client.watchTasks(), emitsThrough(emitsError(anything)));
@@ -506,12 +489,12 @@ void main() {
       // surfaces as the stream just ending, which reads as "nothing is running" rather than as a
       // lost backend. Found by deliberately removing the guard and watching this not fail.
       daemon.hangUpOn.add('Watch');
-      await expectLater((await connect()).watchTasks(), emitsError(isA<VarlinkDisconnected>()));
+      await expectLater((await connect()).watchTasks(), emitsError(isA<Disconnected>()));
     });
 
     test('a call whose connection closes before it is answered is an error', () async {
       daemon.hangUpOn.add('List');
-      await expectLater((await connect()).tasks(), throwsA(isA<VarlinkDisconnected>()));
+      await expectLater((await connect()).tasks(), throwsA(isA<Disconnected>()));
     });
 
     test('a launch streams its output and then its result', () async {
@@ -537,9 +520,9 @@ void main() {
     test('a missing method disables one feature instead of failing the client', () async {
       daemon.method(
         'List',
-        (_) => {
+        (_) => said(contract.ListAnswer.fromJson, {
           'tasks': [task('a')],
-        },
+        }).toJson(),
       );
       daemon.remove('Credentials');
       final client = await connect();
@@ -554,15 +537,7 @@ void main() {
       // one breaks on a routine backend release. A generated Dart enum would throw here.
       daemon.method(
         'Stop',
-        (_) => {
-          'outcome': 'QUARANTINED_PENDING_REVIEW',
-          'work': '',
-          'rescuedRef': '',
-          'removed': false,
-          'helpers': 0,
-          'surviving': 0,
-          'detail': '',
-        },
+        (_) => {'outcome': 'QUARANTINED_PENDING_REVIEW', 'helpers': 0, 'surviving': <String>[], 'detail': ''},
       );
       final stopped = await (await connect()).stop('a');
       expect(stopped.outcome.isKnown, isFalse);
@@ -571,27 +546,22 @@ void main() {
     });
 
     test('an unrecognized reply field is ignored', () async {
+      final row = said(contract.Task.fromJson, task('a')).toJson();
       daemon.method(
         'List',
         (_) => {
           'tasks': [
-            {...task('a'), 'somethingAddedLater': 42},
+            {...row, 'somethingAddedLater': 42},
           ],
+          'unrecognized': <String>[],
           'anotherNewField': true,
         },
       );
       expect(await (await connect()).tasks(), hasLength(1));
     });
 
-    test('the newest understood interface is chosen, not the newest offered', () async {
-      daemon.interfaces = const ['org.varlink.service', 'org.fuin.porelo.Tasks1', 'org.fuin.porelo.Tasks2'];
-      // Tasks2 is offered and this build does not know it, so Tasks1 is what gets used - which is
-      // what lets an old interface keep working against a new backend.
-      expect((await connect()).interfaceName, 'org.fuin.porelo.Tasks1');
-    });
-
     test('a backend serving nothing understood says so plainly', () async {
-      daemon.interfaces = const ['org.varlink.service', 'org.fuin.porelo.Tasks9'];
+      daemon.contracts.remove('TaskControl');
       await expectLater(connect(), throwsA(isA<StateError>()));
     });
 
@@ -605,7 +575,7 @@ void main() {
     test('an absent socket is a disconnection, not a crash', () async {
       await expectLater(
         PoreloClient.connect(const Backend(socketPath: '/nonexistent/porelod.sock', label: 'nowhere')),
-        throwsA(isA<VarlinkDisconnected>()),
+        throwsA(isA<Disconnected>()),
       );
     });
   });
@@ -619,6 +589,7 @@ void main() {
       'port': 443,
       'at': '2026-09-07T09:12:00Z',
       'prefix': verdict == null ? prefix : '',
+      'deadline': '',
       'verdict': ?verdict,
     };
 
@@ -636,8 +607,8 @@ void main() {
     test('the answer matches the question by task and key alone', () async {
       // The answer arrives as the same destination a second time. Anything keyed on a field that
       // differs between the two would show every blocked destination twice.
-      final asked = Prompt.from(prompt());
-      final answered = Prompt.from(prompt(verdict: 'allow'));
+      final asked = Prompt.from(said(contract.PromptsAnswer.fromJson, prompt()));
+      final answered = Prompt.from(said(contract.PromptsAnswer.fromJson, prompt(verdict: 'allow')));
 
       expect(answered.identity, asked.identity);
       expect(answered.settled, isTrue);
@@ -645,7 +616,7 @@ void main() {
     });
 
     test('a prompt that ran out says so, rather than simply never arriving again', () async {
-      final expired = Prompt.from(prompt(verdict: 'timeout'));
+      final expired = Prompt.from(said(contract.PromptsAnswer.fromJson, prompt(verdict: 'timeout')));
 
       expect(expired.expired, isTrue);
       expect(expired.settled, isTrue);
@@ -653,7 +624,7 @@ void main() {
 
     test('a verdict this build has never heard of is carried, not thrown on', () async {
       // verdict is a plain string in the contract, so it may gain values the way Outcome does.
-      final odd = Prompt.from(prompt(verdict: 'deferred'));
+      final odd = Prompt.from(said(contract.PromptsAnswer.fromJson, prompt(verdict: 'deferred')));
 
       expect(odd.verdict, 'deferred');
       expect(odd.settled, isTrue);
@@ -661,9 +632,7 @@ void main() {
     });
 
     test('an undeclared field on the event is ignored', () async {
-      // These events carry more than the IDL declares - shown, project, source among them. They
-      // are not contract and must not be read.
-      final extra = Prompt.from({...prompt(), 'project': 'checkout', 'source': 'proxy'});
+      final extra = Prompt.from(said(contract.PromptsAnswer.fromJson, {...prompt(), 'somethingAddedLater': 'proxy'}));
 
       expect(extra.destination, 'example.com');
       expect(extra.shown, 'example.com:443');
@@ -679,10 +648,11 @@ void main() {
       expect(await (await connect()).logsOf('porelo-demo-shell-1'), isEmpty);
     });
 
-    test('a reply shaped differently from the promise still reads as none', () async {
+    // Harm: a list that never came is shown as a task without logs.
+    test('a reply shaped differently from the promise is no answer', () async {
       daemon.method('Logs', (_) => <String, dynamic>{});
 
-      expect(await (await connect()).logsOf('porelo-demo-shell-1'), isEmpty);
+      await expectLater((await connect()).logsOf('porelo-demo-shell-1'), throwsA(isA<UnreadableAnswer>()));
     });
   });
 
@@ -704,13 +674,9 @@ void main() {
         if (seen.length == 2) second.complete();
       });
 
-      changes.add(<String, dynamic>{
-        'tasks': <Map<String, dynamic>>[task('a')],
-      });
+      changes.add(watched(['a']));
       await first.future;
-      changes.add(<String, dynamic>{
-        'tasks': <Map<String, dynamic>>[task('a'), task('b')],
-      });
+      changes.add(watched(['a', 'b']));
       await second.future;
 
       expect(seen, <int>[1, 2]);
@@ -730,9 +696,7 @@ void main() {
       final watching = client.watchTasks().listen((_) {
         if (!seen.isCompleted) seen.complete();
       });
-      changes.add(<String, dynamic>{
-        'tasks': <Map<String, dynamic>>[task('a')],
-      });
+      changes.add(watched(['a']));
       await seen.future;
 
       await expectLater(watching.cancel().timeout(const Duration(seconds: 5)), completes);
@@ -746,12 +710,12 @@ void main() {
       // nothing ever comes back. Without a deadline the interface sits saying it is connecting,
       // with no way out and nothing to report.
       daemon.neverAnswers('List');
-      final connection = await VarlinkConnection.open(daemon.socketPath);
-
-      await expectLater(
-        connection.call('org.fuin.porelo.Tasks1.List', const {}, const Duration(milliseconds: 100)),
-        throwsA(isA<VarlinkDisconnected>()),
+      final client = await PoreloClient.connect(
+        Backend(socketPath: daemon.socketPath, label: 'mock'),
+        answerWithin: const Duration(milliseconds: 100),
       );
+
+      await expectLater(client.tasks(), throwsA(isA<Disconnected>()));
     });
 
     test('a stream is left alone, because having nothing to say is not a fault', () async {
@@ -764,7 +728,7 @@ void main() {
         answerWithin: const Duration(milliseconds: 100),
       );
       // The same client gives up on a single call, so the silence below outlasts a real deadline.
-      await expectLater(client.tasks(), throwsA(isA<VarlinkDisconnected>()));
+      await expectLater(client.tasks(), throwsA(isA<Disconnected>()));
 
       final happened = <Object>[];
       final listening = client.prompts().listen(happened.add, onError: happened.add);
@@ -772,13 +736,6 @@ void main() {
       await listening.cancel();
 
       expect(happened, isEmpty, reason: 'a silent stream was cut or failed');
-    });
-  });
-
-  group('the contract', () {
-    test('is read from the running backend rather than a copy', () async {
-      daemon.description = 'interface org.fuin.porelo.Tasks1\nmethod List() -> (tasks: []Task)';
-      expect(await (await connect()).contract(), contains('method List()'));
     });
   });
 }

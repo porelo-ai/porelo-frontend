@@ -291,7 +291,7 @@ class FolderChoice extends ChangeNotifier with QuietAfterDispose {
     checkoutProblem = null;
   }
 
-  static bool _didNotAnswer(Object error) => error is VarlinkDisconnected;
+  static bool _didNotAnswer(Object error) => error is Disconnected && error is! UnreadableAnswer;
 
   String _whyNot(Object error, String? folder) {
     final where = folder == null ? 'The home there' : folderShown(folder);
@@ -301,9 +301,10 @@ class FolderChoice extends ChangeNotifier with QuietAfterDispose {
       FolderRefused(reason: 'NO_ACCESS') => '$where cannot be opened by your account on $machineName.',
       FolderRefused(reason: 'NO_CHECKOUT') => '$where is no git checkout of your account.',
       FeatureNotSupported() => '$machineName runs a Porelo that does not show its folders yet. Update Porelo there.',
-      VarlinkDisconnected() => '$machineName does not answer now.',
-      VarlinkException(:final parameters, :final simpleName) =>
-        '$machineName refused it: ${saidShown('${parameters['message'] ?? parameters['reason'] ?? simpleName}')}.',
+      UnreadableAnswer(:final message) => '$machineName answered with something this window cannot read: $message.',
+      Disconnected() => '$machineName does not answer now.',
+      DaemonRefusal(:final parameters, :final name) =>
+        '$machineName refused it: ${saidShown('${parameters['message'] ?? parameters['reason'] ?? name}')}.',
       FormatException(:final message) => '$machineName answered with something this window cannot read: $message.',
       _ => '$machineName could not answer: ${saidShown('$error')}',
     };

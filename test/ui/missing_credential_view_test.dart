@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/missing_credentials.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
@@ -10,6 +11,7 @@ import 'package:porelo_frontend/src/ui/panes.dart';
 import 'package:porelo_frontend/src/ui/start_work_view.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart' as answers;
 
 CredentialNeed _buildsAt(String adapter, String address) => CredentialNeed(
   instance: CredentialInstance(adapter: adapter, address: address),
@@ -87,19 +89,21 @@ Future<StartWork> _start(
   return starting;
 }
 
-Task _task({MissingCredential? waitingFor, String name = 'porelo-checkout-fix'}) => Task.from(<String, dynamic>{
-  'name': name,
-  'project': 'checkout',
-  'buildReader': 'host-forge',
-  'buildProblem': 'your vault does not hold forge.person; run porelo host forge-token on this host',
-  if (waitingFor != null)
-    'buildsCredential': <String, dynamic>{
-      'for': waitingFor.purpose,
-      if (waitingFor.need case final need?) 'need': need.toWire(),
-      'storeCommand': waitingFor.storeCommand,
-      'afterStore': waitingFor.afterStore,
-    },
-});
+Task _task({MissingCredential? waitingFor, String name = 'porelo-checkout-fix'}) => Task.from(
+  answers.said(contract.Task.fromJson, <String, dynamic>{
+    'name': name,
+    'project': 'checkout',
+    'buildReader': 'host-forge',
+    'buildProblem': 'your vault does not hold forge.person; run porelo host forge-token on this host',
+    if (waitingFor != null)
+      'buildsCredential': <String, dynamic>{
+        'for': waitingFor.purpose,
+        if (waitingFor.need case final need?) 'need': need.toWire(),
+        'storeCommand': waitingFor.storeCommand,
+        'afterStore': waitingFor.afterStore,
+      },
+  }),
+);
 
 Future<void> _detail(
   WidgetTester tester,
@@ -168,13 +172,15 @@ void main() {
 
   // Harm: a reply of before the need shows a forge's or a vault entry's name as what is needed.
   testWidgets('an entry that names no need shows no forge and no entry name', (tester) async {
-    final older = MissingCredential.from(const <String, dynamic>{
-      'for': 'builds',
-      'credential': 'forge.person',
-      'forge': 'github',
-      'storeCommand': <String>['porelo', 'host', 'forge-token'],
-      'afterStore': 'ask-again',
-    });
+    final older = MissingCredential.from(
+      answers.said(contract.MissingCredential.fromJson, const <String, dynamic>{
+        'for': 'builds',
+        'credential': 'forge.person',
+        'forge': 'github',
+        'storeCommand': <String>['porelo', 'host', 'forge-token'],
+        'afterStore': 'ask-again',
+      }),
+    );
     await _start(tester, _readyWith([older]), onStoreTheMissing: (_) async {});
     final box = find.byKey(const ValueKey<String>('missing-credential builds'));
     expect(find.descendant(of: box, matching: find.textContaining('holds no credential it looks for')), findsOne);

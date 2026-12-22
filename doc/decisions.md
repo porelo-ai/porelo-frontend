@@ -45,7 +45,7 @@ taken, `git log` answers.
 | [A push that changes only documentation starts no build](#a-push-that-changes-only-documentation-starts-no-build) |
 | [Where a Dart or Flutter skill says otherwise, this repository's measured rules win, and what was left is named](#where-a-dart-or-flutter-skill-says-otherwise) |
 | [The license is GPL-3.0-only, and *or-later* is not decided](#the-license-is-gpl-30-only-and-or-later-is-not-decided) |
-| [The client is written by hand until it has drifted from the contract once](#the-client-is-written-by-hand-until-it-has-drifted-from-the-contract-once) |
+| [The client is generated from the contracts, and what the window shows is not](#the-client-is-generated-from-the-contracts-and-what-the-window-shows-is-not) |
 | [A WSL distribution is reached through `wsl.exe` and the relay, never over a port](#a-wsl-distribution-is-reached-through-wslexe-and-the-relay-never-over-a-port) |
 | [A stopped WSL distribution is never started by the interface, but for the restart a person asked for](#a-stopped-wsl-distribution-is-never-started-by-the-interface) |
 | [The Windows build is checked on GitHub's Windows runner; a test on a Windows machine is welcome, not required](#the-windows-build-is-checked-on-githubs-windows-runner) |
@@ -694,18 +694,25 @@ The rest of Porelo is GPL v3, and the packages, the POM and `LICENSE` here say `
 later without every contributor's agreement, while `-or-later` cannot be tightened at all. Nothing
 depends on the answer.
 
-## The client is written by hand until it has drifted from the contract once
+## The client is generated from the contracts, and what the window shows is not
 
-The contract is machine readable and the daemon serves it, so a client generated from the IDL is
-possible. It is not written: a generator is code to keep, and it pays for itself only once a
-hand-written client has drifted from the contract. The tests that read the served contract
-(`dart tool/contract.dart`, the live daemon tests) are what would show that drift.
+The calls to the daemon and to the planner go through the Dart clients generated in `porelo-contracts`, pinned to one
+commit in `pubspec.yaml`, over HTTP/1.1 on the daemon's own socket. A client written by hand read each field by a
+string, so a field renamed or left out of an answer showed as absent and nobody was told; now it does not compile, or
+the answer is refused whole. **The types the window shows stay its own:** they hold what a page needs, among it the
+words for a value not known here, and a contract that changes reaches the pages only through them.
+
+**Not a connection kept open for several calls:** a stream would hold back what is asked beside it, and through a relay
+one call that hangs would hold back all of them.
+
+**What it costs:** a change of a contract needs its commit pushed and the pin raised before the window can use it, and
+one required member missing makes a whole answer unreadable.
 
 ## A WSL distribution is reached through `wsl.exe` and the relay, never over a port
 
 `porelod` answers only on its unix socket, which a Windows program cannot open across WSL2's
 boundary. The interface runs `wsl.exe -d <distribution> --exec porelo daemon connect` and speaks
-Varlink over its standard input and output, as Docker Desktop and Podman Desktop reach their WSL
+HTTP over its standard input and output, as Docker Desktop and Podman Desktop reach their WSL
 machines. **Not `porelod` on TCP at localhost:** WSL2 forwards such a port to Windows, where any
 program of any user could start tasks, approve at the gate or open the vault; the socket's file
 permissions are the only guard, and a port would remove it. Not an ssh server in the distribution

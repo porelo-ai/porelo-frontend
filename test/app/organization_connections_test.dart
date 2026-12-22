@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart' show CredentialHolder, CredentialInstance, CredentialRecord, Project;
 import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
@@ -26,6 +27,7 @@ import 'package:porelo_host/porelo_host.dart';
 import '../features/support/world.dart' show FakeBackend;
 import '../support/organization_fixtures.dart';
 import '../features/support/credentials.dart' show checkingAmong;
+import '../support/said.dart' as answers;
 
 const _key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
 const _otherHostKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD';
@@ -63,22 +65,25 @@ class _Turned extends Fake implements Process {
 }
 
 /// The host vault, opened at once.
-/// The daemon's relay stand-in: answers GetInfo as a Porelo daemon does, on the relay's own byte streams.
+/// The daemon's relay stand-in: answers Info as a Porelo daemon does, on the relay's own byte streams.
 class _Relay extends Fake implements Process {
   final _out = StreamController<List<int>>();
   final _exit = Completer<int>();
   late final IOSink _in = IOSink(
     _Calls((call) {
-      if (!call.contains(0) || _out.isClosed) return;
-      final info = {
-        'parameters': {
-          'product': 'porelo',
-          'version': '1',
-          'vendor': 'fuin',
-          'interfaces': ['org.fuin.porelo.Tasks1'],
-        },
-      };
-      _out.add(utf8.encode('${jsonEncode(info)}\x00'));
+      if (!latin1.decode(call).contains('\r\n\r\n') || _out.isClosed) return;
+      final info = jsonEncode({
+        'product': 'Porelo',
+        'version': '1',
+        'vendor': 'fuin.org',
+        'url': 'https://porelo.ai',
+        'contracts': [
+          {'contract': 'TaskControl', 'version': '1.0'},
+        ],
+      });
+      _out.add(
+        utf8.encode('HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${info.length}\r\n\r\n$info'),
+      );
     }),
   );
 
@@ -299,20 +304,22 @@ void main() {
     "a project's central state is the person's own daemon's answer on the host, not a program run as root",
     () async {
       daemon.theProjectsItHas = [
-        Project.from(const <String, dynamic>{
-          'name': 'demo',
-          'repositories': [
-            {
-              'name': 'api',
-              'central': 'ahead',
-              'ahead': 2,
-              'aheadMeasured': '2026-11-10T20:00:00Z',
-              'carriedHere': true,
-            },
-            {'name': 'docs', 'central': 'no-central', 'carriedHere': true},
-            {'name': 'gone', 'central': 'ahead', 'ahead': 9, 'carriedHere': false},
-          ],
-        }),
+        Project.from(
+          answers.said(contract.Project.fromJson, const <String, dynamic>{
+            'name': 'demo',
+            'repositories': [
+              {
+                'name': 'api',
+                'central': 'ahead',
+                'ahead': 2,
+                'aheadMeasured': '2026-11-10T20:00:00Z',
+                'carriedHere': true,
+              },
+              {'name': 'docs', 'central': 'no-central', 'carriedHere': true},
+              {'name': 'gone', 'central': 'ahead', 'ahead': 9, 'carriedHere': false},
+            ],
+          }),
+        ),
       ];
       final made = await connections(_mia());
       await made.connect('build');
@@ -329,12 +336,14 @@ void main() {
   // own backend then throws an error nothing catches, and the project stays as cannot say for good.
   test("central waits for the daemon's connection to open, and an error of the backend cannot say", () async {
     daemon.theProjectsItHas = [
-      Project.from(const <String, dynamic>{
-        'name': 'demo',
-        'repositories': [
-          {'name': 'api', 'central': 'ahead', 'ahead': 1, 'carriedHere': true},
-        ],
-      }),
+      Project.from(
+        answers.said(contract.Project.fromJson, const <String, dynamic>{
+          'name': 'demo',
+          'repositories': [
+            {'name': 'api', 'central': 'ahead', 'ahead': 1, 'carriedHere': true},
+          ],
+        }),
+      ),
     ];
     final opened = Completer<void>();
     daemon.answersLater = opened;
@@ -1755,7 +1764,7 @@ void main() {
       final made = await handedOn();
       made.listedOn = (_) => (
         projects: [
-          Project.from(const {'name': 'demo', 'hostState': 'carried'}),
+          Project.from(answers.said(contract.Project.fromJson, const {'name': 'demo', 'hostState': 'carried'})),
         ],
         at: DateTime.now().add(const Duration(minutes: 1)),
       );
@@ -1852,14 +1861,16 @@ void main() {
       expect(made.handedOn('build', 'demo')?.countWords, '0 of 2 taken', reason: "the machine's whole answer");
       made.listedOn = (_) => (
         projects: [
-          Project.from(const {
-            'name': 'demo',
-            'hostState': 'cloning',
-            'repositories': [
-              {'name': 'a', 'hostState': 'taken'},
-              {'name': 'b', 'hostState': 'cloning'},
-            ],
-          }),
+          Project.from(
+            answers.said(contract.Project.fromJson, const {
+              'name': 'demo',
+              'hostState': 'cloning',
+              'repositories': [
+                {'name': 'a', 'hostState': 'taken'},
+                {'name': 'b', 'hostState': 'cloning'},
+              ],
+            }),
+          ),
         ],
         at: DateTime.now().add(const Duration(minutes: 1)),
       );

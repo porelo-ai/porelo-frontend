@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
 import 'package:porelo_frontend/src/ui/start_work_view.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 const _path = '/home/person/.agent/auth.json';
 
@@ -20,7 +22,9 @@ Future<StartWork> _open(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final machine = FakeBackend(const <Task>[])..nextReadiness = answer;
-  if (agents != null) machine.theAgentsItHas = agents.map(Agent.from).toList();
+  if (agents != null) {
+    machine.theAgentsItHas = agents.map((each) => Agent.from(said(contract.Agent.fromJson, each))).toList();
+  }
   final starting = StartWork();
   addTearDown(starting.dispose);
   await starting.open(machine, machine.theProjectsItHas.first);

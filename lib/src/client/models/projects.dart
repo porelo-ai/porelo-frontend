@@ -1,3 +1,6 @@
+import 'package:porelo_contracts_daemon/projects.dart' as contract;
+import 'package:porelo_contracts_daemon/vault.dart' as contract;
+
 import 'start.dart';
 import 'subtrees.dart';
 import 'tasks.dart';
@@ -46,12 +49,12 @@ class DefaultRepository {
   };
 
   /// Reads one from a reply.
-  factory DefaultRepository.from(Map<String, dynamic> map) => DefaultRepository(
-    name: wireString(map, 'name'),
-    upstream: wireString(map, 'upstream'),
-    checkout: wireString(map, 'checkout'),
-    source: map['source'] is String ? map['source'] as String : null,
-    remote: map['remote'] is String ? map['remote'] as String : null,
+  factory DefaultRepository.from(contract.DefaultRepository said) => DefaultRepository(
+    name: said.name,
+    upstream: said.upstream,
+    checkout: said.checkout,
+    source: said.source,
+    remote: said.remote,
   );
 }
 
@@ -96,15 +99,15 @@ class MachineDeployKey {
   });
 
   /// Reads one from a reply.
-  factory MachineDeployKey.from(Map<String, dynamic> map) => MachineDeployKey(
-    credential: wireString(map, 'credential'),
-    repository: wireString(map, 'repository'),
-    upstream: wireString(map, 'upstream'),
-    publicKey: wireString(map, 'publicKey'),
-    fingerprint: wireString(map, 'fingerprint'),
-    title: wireString(map, 'title'),
-    writeAccess: map['writeAccess'] == true,
-    made: map['made'] == true,
+  factory MachineDeployKey.from(contract.MachineDeployKey said) => MachineDeployKey(
+    credential: said.credential,
+    repository: said.repository,
+    upstream: said.upstream,
+    publicKey: said.publicKey,
+    fingerprint: said.fingerprint,
+    title: said.title,
+    writeAccess: said.writeAccess,
+    made: said.made,
   );
 }
 
@@ -126,12 +129,8 @@ class MachineKey {
   const MachineKey({required this.principal, required this.key, required this.line, required this.fingerprint});
 
   /// Reads one from a reply.
-  factory MachineKey.from(Map<String, dynamic> map) => MachineKey(
-    principal: wireString(map, 'principal'),
-    key: wireString(map, 'key'),
-    line: wireString(map, 'line'),
-    fingerprint: wireString(map, 'fingerprint'),
-  );
+  factory MachineKey.from(contract.MachineKey said) =>
+      MachineKey(principal: said.principal, key: said.key, line: said.line, fingerprint: said.fingerprint);
 }
 
 /// The keys a project file may hold in each section, as one machine's Porelo knows them.
@@ -151,23 +150,8 @@ class ProjectFileSchema {
   const ProjectFileSchema({required this.sections, required this.open, this.keys = const <ProjectFileKey>[]});
 
   /// Reads one from a reply.
-  factory ProjectFileSchema.from(Map<String, dynamic> map) => ProjectFileSchema(
-    keys: <ProjectFileKey>[
-      if (map['keys'] case final List<dynamic> keys)
-        for (final each in keys)
-          if (each is Map<String, dynamic>) ProjectFileKey.from(each),
-    ],
-    sections: <String, List<String>>{
-      if (map['sections'] case final Map<String, dynamic> sections)
-        for (final entry in sections.entries)
-          entry.key: <String>[
-            if (entry.value case final List<dynamic> keys)
-              for (final each in keys)
-                if (each is String) each,
-          ],
-    },
-    open: wireStrings(map, 'open'),
-  );
+  factory ProjectFileSchema.from(contract.ProjectFileSchemaAnswer said) =>
+      ProjectFileSchema(keys: said.keys.map(ProjectFileKey.from).toList(), sections: said.sections, open: said.open);
 }
 
 /// One key a project file may hold, as the machine's Porelo describes it.
@@ -205,14 +189,14 @@ class ProjectFileKey {
   });
 
   /// Reads one from a reply.
-  factory ProjectFileKey.from(Map<String, dynamic> map) => ProjectFileKey(
-    section: wireString(map, 'section'),
-    name: wireString(map, 'name'),
-    describe: wireString(map, 'describe'),
-    type: wireString(map, 'type'),
-    values: wireStrings(map, 'values'),
-    defaultValue: wireString(map, 'default'),
-    required: map['required'] == true,
+  factory ProjectFileKey.from(contract.ProjectFileKey said) => ProjectFileKey(
+    section: said.section,
+    name: said.name,
+    describe: said.describe,
+    type: said.type,
+    values: said.values,
+    defaultValue: said.default_,
+    required: said.required,
   );
 }
 
@@ -231,11 +215,8 @@ class ProjectFileCheck {
   const ProjectFileCheck({required this.refused, required this.refusedHere, required this.warnings});
 
   /// Reads one from a reply.
-  factory ProjectFileCheck.from(Map<String, dynamic> map) => ProjectFileCheck(
-    refused: wireStrings(map, 'refused'),
-    refusedHere: wireStrings(map, 'refusedHere'),
-    warnings: wireStrings(map, 'warnings'),
-  );
+  factory ProjectFileCheck.from(contract.CheckProjectFileAnswer said) =>
+      ProjectFileCheck(refused: said.refused, refusedHere: said.refusedHere, warnings: said.warnings);
 }
 
 /// One project on the machine.
@@ -435,37 +416,37 @@ class Project {
     this.hostWhy,
   });
 
+  /// A project of which nothing but its [name] is known.
+  const Project.named(String name)
+    : this(name: name, securityClass: '', file: '', mirror: '', pending: 0, tasks: 0, running: 0);
+
   /// The services the project file names, each with its instance, as the machine answered them; empty where it
   /// named none, and from a Porelo older than the member.
   final List<ProjectService> services;
 
   /// Reads one from a reply.
-  factory Project.from(Map<String, dynamic> map) => Project(
-    name: wireString(map, 'name'),
-    securityClass: wireString(map, 'securityClass'),
-    file: wireString(map, 'file'),
-    carried: map['carried'] == true,
-    mirror: wireString(map, 'mirror'),
-    pending: wireInt(map, 'pending'),
-    tasks: wireInt(map, 'tasks'),
-    running: wireInt(map, 'running'),
-    prepared: map['prepared'] == true,
-    preparedState: wireString(map, 'preparedState'),
-    behind: wireInt(map, 'behind'),
-    behindMeasured: wireString(map, 'behindMeasured'),
-    behindReason: wireString(map, 'behindReason'),
-    behindDetail: wireString(map, 'behindDetail'),
-    repositories: <String>[for (final each in Repository.allIn(map)) each.name],
-    repositoryStates: Repository.allIn(map),
-    credentials: wireStringMap(map, 'credentials'),
-    credentialsAnswered: map.containsKey('credentials'),
-    services: ProjectService.allIn(map['services']),
-    lastUsed: switch (map['lastUsed']) {
-      String value => value,
-      _ => null,
-    },
-    hostState: Repository._said(map, 'hostState'),
-    hostWhy: Repository._said(map, 'hostWhy'),
+  factory Project.from(contract.Project said) => Project(
+    name: said.name,
+    securityClass: said.securityClass,
+    file: said.file,
+    carried: said.carried,
+    mirror: said.mirror,
+    pending: said.pending,
+    tasks: said.tasks,
+    running: said.running,
+    prepared: said.prepared,
+    preparedState: said.preparedState,
+    behind: said.behind,
+    behindMeasured: said.behindMeasured,
+    behindReason: said.behindReason,
+    behindDetail: said.behindDetail,
+    repositories: <String>[for (final each in Repository.allIn(said)) each.name],
+    repositoryStates: Repository.allIn(said),
+    credentials: said.credentials,
+    credentialsAnswered: true,
+    lastUsed: said.lastUsed,
+    hostState: Repository._said(said.hostState),
+    hostWhy: Repository._said(said.hostWhy),
   );
 
   /// Whether this project is behind its upstream by an amount somebody can act on.
@@ -500,8 +481,7 @@ class Removal {
   const Removal({required this.kind, required this.what});
 
   /// Reads one from a reply.
-  factory Removal.from(Map<String, dynamic> map) =>
-      Removal(kind: wireString(map, 'kind'), what: wireString(map, 'what'));
+  factory Removal.from(contract.Removal said) => Removal(kind: said.kind, what: said.what);
 
   /// Words for a person, unrecognized kinds included.
   String get label => switch (kind) {
@@ -617,21 +597,15 @@ class Deletion {
   final MachineKey? signer;
 
   /// Reads one from a reply.
-  factory Deletion.from(Map<String, dynamic> map) => Deletion(
-    outcome: DeleteOutcome(wireString(map, 'outcome')),
-    removes: (map['removes'] is List)
-        ? (map['removes']! as List).whereType<Map<String, dynamic>>().map(Removal.from).toList()
-        : const <Removal>[],
-    keeps: wireStrings(map, 'keeps'),
-    unreviewed: wireStrings(map, 'unreviewed'),
-    running: wireStrings(map, 'running'),
-    detail: wireString(map, 'detail'),
-    keys: <MachineDeployKey>[
-      if (map['keys'] case final List<dynamic> keys)
-        for (final each in keys)
-          if (each is Map<String, dynamic>) MachineDeployKey.from(each),
-    ],
-    signer: map['signer'] is Map<String, dynamic> ? MachineKey.from(map['signer'] as Map<String, dynamic>) : null,
+  factory Deletion.from(contract.RemoveProjectAnswer said) => Deletion(
+    outcome: DeleteOutcome(said.outcome),
+    removes: said.removes.map(Removal.from).toList(),
+    keeps: said.keeps,
+    unreviewed: said.unreviewed,
+    running: said.running,
+    detail: said.detail,
+    keys: said.keys.map(MachineDeployKey.from).toList(),
+    signer: MachineKey.from(said.signer),
   );
 
   /// How many tasks would go with it, which is the number people react to.
@@ -758,60 +732,45 @@ class Repository {
   });
 
   /// Reads one from a reply.
-  factory Repository.from(Map<String, dynamic> map) => Repository(
-    name: wireString(map, 'name'),
-    own: map['own'] == true,
-    upstream: wireString(map, 'upstream'),
-    mirror: wireString(map, 'mirror'),
-    pending: wireInt(map, 'pending'),
-    behind: wireInt(map, 'behind'),
-    behindMeasured: wireString(map, 'behindMeasured'),
-    behindReason: wireString(map, 'behindReason'),
-    behindDetail: wireString(map, 'behindDetail'),
-    limits: map['limits'] is Map<String, dynamic> ? ResolvedLimits.from(map['limits']! as Map<String, dynamic>) : null,
-    agent: map['agent'] is String ? map['agent']! as String : null,
-    nickname: wireString(map, 'nickname'),
-    goesBy: wireString(map, 'goesBy'),
-    carriedHere: map['carriedHere'] is bool ? map['carriedHere']! as bool : null,
-    tasks: _count(map, 'tasks'),
-    running: _count(map, 'running'),
-    ahead: _count(map, 'ahead'),
-    aheadMeasured: _said(map, 'aheadMeasured'),
-    central: _said(map, 'central'),
-    centralWhy: _said(map, 'centralWhy'),
-    hostState: _said(map, 'hostState'),
-    hostWhy: _said(map, 'hostWhy'),
-    keptHere: map['keptHere'] is bool ? map['keptHere']! as bool : null,
-    subtrees: Subtree.listOf(map['subtrees']),
+  factory Repository.from(contract.Repository said) => Repository(
+    name: said.name,
+    own: said.own,
+    upstream: said.upstream,
+    mirror: said.mirror,
+    pending: said.pending,
+    behind: said.behind,
+    behindMeasured: said.behindMeasured,
+    behindReason: said.behindReason,
+    behindDetail: said.behindDetail,
+    limits: ResolvedLimits.from(said.limits),
+    agent: said.agent,
+    nickname: said.nickname,
+    goesBy: said.goesBy,
+    carriedHere: said.carriedHere,
+    tasks: _count(said.tasks),
+    running: _count(said.running),
+    ahead: _count(said.ahead),
+    aheadMeasured: _said(said.aheadMeasured),
+    central: _said(said.central),
+    centralWhy: _said(said.centralWhy),
+    hostState: _said(said.hostState),
+    hostWhy: _said(said.hostWhy),
+    keptHere: said.keptHere,
+    subtrees: readOrNull(said.subtrees, (all) => List.unmodifiable(all.map(Subtree.from))),
   );
 
   /// A count that may be absent: null where it is, or is no whole number of none or more, never 0.
-  static int? _count(Map<String, dynamic> map, String key) => switch (map[key]) {
-    final int value when value >= 0 => value,
-    _ => null,
-  };
+  static int? _count(int? value) => value == null || value < 0 ? null : value;
 
   /// A word that may be absent: null where it is, or is blank.
-  static String? _said(Map<String, dynamic> map, String key) => switch (map[key]) {
-    final String value when value.trim().isNotEmpty => value,
-    _ => null,
-  };
+  static String? _said(String? value) => value == null || value.trim().isEmpty ? null : value;
 
   /// A project's repositories, **the project's own first**, from either shape Porelo has answered:
   /// names alone, as it first did, where the first name is the project's own, or an object each, as
   /// it does since, where `own` says so. One without a name is left out — nothing could be started
   /// in it or asked about it.
-  static List<Repository> allIn(Map<String, dynamic> project) {
-    final value = project['repositories'];
-    if (value is! List) return const <Repository>[];
-    final firstName = value.whereType<String>().where((each) => each.isNotEmpty).firstOrNull;
-    final all = <Repository>[
-      for (final each in value)
-        if (each is String)
-          Repository(name: each, own: each == firstName)
-        else if (each is Map<String, dynamic>)
-          Repository.from(each),
-    ].where((each) => each.name.isNotEmpty).toList();
+  static List<Repository> allIn(contract.Project project) {
+    final all = project.repositories.map(Repository.from).where((each) => each.name.isNotEmpty).toList();
     return <Repository>[...all.where((each) => each.own), ...all.where((each) => !each.own)];
   }
 }
@@ -859,16 +818,16 @@ class Destination {
   });
 
   /// Reads one from a reply.
-  factory Destination.from(Map<String, dynamic> map) => Destination(
-    name: wireString(map, 'name'),
-    label: wireString(map, 'label'),
-    upstream: wireString(map, 'upstream'),
-    authHeader: wireString(map, 'authHeader'),
-    authPrefix: wireString(map, 'authPrefix'),
-    authQuery: wireString(map, 'authQuery'),
-    file: wireString(map, 'file'),
-    packaged: map['packaged'] == true,
-    inForce: map['inForce'] == true,
+  factory Destination.from(contract.Destination said) => Destination(
+    name: said.name,
+    label: said.label,
+    upstream: said.upstream,
+    authHeader: said.authHeader,
+    authPrefix: said.authPrefix,
+    authQuery: said.authQuery,
+    file: said.file,
+    packaged: said.packaged,
+    inForce: said.inForce,
   );
 
   /// Where the key goes, in words.
@@ -883,8 +842,8 @@ class TakenProject {
   const TakenProject({this.file = '', this.reason = '', this.words = ''});
 
   /// Reads one from a reply.
-  factory TakenProject.from(Map<String, dynamic> map) =>
-      TakenProject(file: wireString(map, 'file'), reason: wireString(map, 'reason'), words: wireString(map, 'words'));
+  factory TakenProject.from(contract.TakeProjectAnswer said) =>
+      TakenProject(file: said.file, reason: said.reason, words: said.words);
 
   /// Its `project.yml` on the machine, empty when refused.
   final String file;
@@ -917,12 +876,8 @@ class ClearedItem {
   final String why;
 
   /// Reads one from a reply.
-  factory ClearedItem.from(Map<String, dynamic> map) => ClearedItem(
-    kind: wireString(map, 'kind'),
-    what: wireString(map, 'what'),
-    status: wireString(map, 'status'),
-    why: wireString(map, 'why'),
-  );
+  factory ClearedItem.from(contract.ClearedItem said) =>
+      ClearedItem(kind: said.kind, what: said.what, status: said.status, why: said.why);
 }
 
 /// What `Clear` answered: what it did, or with a dry run would do, on the machine, and what only the
@@ -949,18 +904,10 @@ class Cleared {
   final bool refused;
 
   /// Reads one from a reply.
-  factory Cleared.from(Map<String, dynamic> map) => Cleared(
-    items: <ClearedItem>[
-      if (map['items'] case final List<dynamic> items)
-        for (final each in items)
-          if (each is Map<String, dynamic>) ClearedItem.from(each),
-    ],
-    keys: <MachineDeployKey>[
-      if (map['keys'] case final List<dynamic> keys)
-        for (final each in keys)
-          if (each is Map<String, dynamic>) MachineDeployKey.from(each),
-    ],
-    signer: wireString(map, 'signer'),
-    refused: map['refused'] == true,
+  factory Cleared.from(contract.ClearAnswer said) => Cleared(
+    items: said.items.map(ClearedItem.from).toList(),
+    keys: said.keys.map(MachineDeployKey.from).toList(),
+    signer: said.signer,
+    refused: said.refused,
   );
 }

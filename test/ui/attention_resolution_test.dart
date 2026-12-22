@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
+import 'package:porelo_contracts_daemon/messaging.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/attention.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
@@ -8,6 +10,7 @@ import 'package:porelo_frontend/src/ui/attention_view.dart';
 
 import '../features/support/world.dart';
 import '../support/expand_list_rows.dart';
+import '../support/said.dart';
 
 const _openStore = VaultState(vault: '/v/vault.bin', exists: true, credentials: <Credential>[], readable: true);
 
@@ -38,7 +41,7 @@ void main() {
           ..nodeId = machine.name
           ..theStoreIs = locked ? World.lockedStore : _openStore
           ..theProjectsItHas = [
-            Project.from(const {'name': 'demo'}),
+            Project.from(said(contract.Project.fromJson, const {'name': 'demo'})),
           ],
       ),
       tunnels: FakeTunnels(),
@@ -128,7 +131,7 @@ void main() {
     final state = await prepare(tester);
     try {
       final machine = state.machines.current;
-      state.backends[machine.name]!.credentialsFail = const FormatException('cut off');
+      state.backends[machine.name]!.credentialsFail = const UnreadableAnswer('cut off');
       await state.machines.of(machine).refresh();
       await World.settle(tester);
       expect(state.attention.messagesWaiting.map((each) => each.machine.name), contains(machine.name));
@@ -242,19 +245,23 @@ void main() {
     try {
       final machine = state.machines.current;
       final backend = state.backends[machine.name]!;
-      final message = HeldMessage.from({
-        'task': 'alpha',
-        'message': 'held.json',
-        'standing': 'held',
-        'direction': 'out',
-      });
+      final message = HeldMessage.from(
+        said(contract.HeldMessage.fromJson, {
+          'task': 'alpha',
+          'message': 'held.json',
+          'standing': 'held',
+          'direction': 'out',
+        }),
+      );
       backend.heldForAPerson.add(message);
-      backend.readable[message.handle] = HeldMessageRead.from({
-        'outcome': 'FOUND',
-        'message': message.handle,
-        'standing': 'held',
-        'text': ['Please review this work.'],
-      });
+      backend.readable[message.handle] = HeldMessageRead.from(
+        said(contract.ReadHeldAnswer.fromJson, {
+          'outcome': 'FOUND',
+          'message': message.handle,
+          'standing': 'held',
+          'text': ['Please review this work.'],
+        }),
+      );
       await state.machines.of(machine).mailboxes.refresh();
       await World.settle(tester);
       expect(find.text('Recently resolved'), findsNothing, reason: 'a preview is not an explicit read');

@@ -1,33 +1,42 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/gate.dart';
 import 'package:porelo_frontend/src/ui/gate_view.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 /// The gate view says a task rejected a push, in one line the person can dismiss.
 void main() {
-  final project = Project.from(const <String, dynamic>{'name': 'checkout', 'file': '/srv/checkout/project.yml'});
+  final project = Project.from(
+    said(contract.Project.fromJson, const <String, dynamic>{'name': 'checkout', 'file': '/srv/checkout/project.yml'}),
+  );
 
   Future<Gate> aGateWhereATaskRejected(PushEnd end) async {
     final backend = FakeBackend(<Task>[])
-      ..theGate = GateState.from(const <String, dynamic>{
-        'mode': 'gatekeeping',
-        'pending': <Map<String, dynamic>>[
-          <String, dynamic>{
-            'name': 'fix',
-            'commit': '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d',
-            'subject': 'Round to the nearest penny',
-            'waiting': '4 minutes',
-            'at': '2026-01-02T03:00:00Z',
-          },
-        ],
-      });
+      ..theGate = GateState.from(
+        said(contract.PendingAnswer.fromJson, const <String, dynamic>{
+          'mode': 'gatekeeping',
+          'pending': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'name': 'fix',
+              'commit': '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d',
+              'subject': 'Round to the nearest penny',
+              'waiting': '4 minutes',
+              'at': '2026-01-02T03:00:00Z',
+            },
+          ],
+        }),
+      );
     final gate = Gate();
     await gate.lookAt(backend, project);
     backend
-      ..theGate = GateState.from(const <String, dynamic>{'mode': 'gatekeeping', 'pending': <Object>[]})
+      ..theGate = GateState.from(
+        said(contract.PendingAnswer.fromJson, const <String, dynamic>{'mode': 'gatekeeping', 'pending': <Object>[]}),
+      )
       ..pushEnds['fix'] = end;
     await gate.lookAt(backend, project);
     return gate;

@@ -56,7 +56,7 @@ class CarryingFakeBackend extends FakeBackend implements CarryingBackend {
   }
 
   @override
-  Future<HostIdentityPublic> hostIdentityPublic(String host) async => HostIdentityPublic.read(_kept(host).wire);
+  Future<HostIdentityPublic> hostIdentityPublic(String host) async => HostIdentityPublic.from(_kept(host).wire);
 
   /// How often the list of kept identities was asked for.
   int identityListsAsked = 0;

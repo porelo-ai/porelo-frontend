@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_block/porelo_block.dart';
+import 'package:porelo_contracts_daemon/task_certificates.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/block_host.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
@@ -362,7 +363,7 @@ void main() {
 
   // Harm: a daemon without a stock is said to have refused, where the window only does not offer it there.
   test('a daemon that has no KeyStock is not offered', () async {
-    stock.keyStockFails = const VarlinkException('org.varlink.service.MethodNotFound');
+    stock.keyStockFails = const DaemonRefusal('MethodNotFound');
 
     await expectLater(
       _ask(host, 'there', 'planner/run-1', 1, until).toList(),
@@ -374,7 +375,7 @@ void main() {
   test("the machine's refusal of the certificates is read by its name", () async {
     stock
       ..wanted = [_wanted('ahead-0000000a')]
-      ..certifyFails = const VarlinkException('org.fuin.porelo.Tasks1.notListed', {'message': 'not listed today'});
+      ..certifyFails = const DaemonRefusal('notListed', {'message': 'not listed today'});
 
     await expectLater(
       _ask(host, 'there', 'planner/run-1', 1, until).toList(),
@@ -425,13 +426,13 @@ void main() {
     ('no certifiers', <String, dynamic>{'wanted': <Object>[], 'left': 0}),
   ]) {
     test('a KeyStock answer with $why does not read', () {
-      expect(() => KeyStockAnswer.from(reply), throwsFormatException);
+      expect(() => contract.KeyStockAnswer.fromJson(reply), throwsA(isA<contract.BrokenAnswer>()));
     });
   }
 
   // Harm: an answer the window cannot read reaches the block as a raw error.
   test('an unreadable stock answer is declined in words', () async {
-    stock.keyStockFails = const FormatException('short');
+    stock.keyStockFails = const UnreadableAnswer('short');
 
     await expectLater(
       _ask(host, 'there', 'planner/run-1', 1, until).toList(),

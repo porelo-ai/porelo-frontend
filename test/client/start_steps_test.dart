@@ -4,10 +4,14 @@ library;
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
+import 'package:porelo_contracts_wire/wire.dart' show BrokenAnswer;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_mock/machine.dart';
 import 'package:porelo_mock/mock_daemon.dart';
+
+import '../support/said.dart';
 
 void main() {
   late MockDaemon daemon;
@@ -19,49 +23,6 @@ void main() {
   tearDown(() => daemon.stop());
 
   Future<PoreloClient> connect() => PoreloClient.connect(Backend(socketPath: daemon.socketPath, label: 'mock'));
-
-  // Harm: an older daemon can refuse or misread every start if sent an unknown parameter.
-  for (final declaration in <({String? description, bool steps})>[
-    (description: null, steps: false),
-    (description: 'method Start(task: ?string) -> (steps: ?[]StartStep)', steps: false),
-    (description: '# method Start(steps: ?bool)\nmethod Start(task: ?string) -> ()', steps: false),
-    (description: 'method Start(task: ?string, footsteps: ?bool) -> ()', steps: false),
-    (description: 'method Other(steps: ?bool) -> ()\nmethod Start(task: ?string) -> ()', steps: false),
-    (description: 'method Start(options: (steps: ?bool)) -> ()', steps: false),
-    (description: 'method Start(\n task: ?string,\n steps: ?bool\n) -> (exitCode: ?int)', steps: true),
-  ]) {
-    test('Start requests steps only from its declared inputs: ${declaration.description}', () async {
-      daemon.description = declaration.description;
-      Map<String, dynamic>? asked;
-      daemon.stream('Start', (parameters) async* {
-        asked = parameters;
-        yield <String, dynamic>{'exitCode': 0};
-      });
-      await (await connect()).start(task: 'work').toList();
-      expect(
-        asked,
-        declaration.steps ? <String, dynamic>{'task': 'work', 'steps': true} : <String, dynamic>{'task': 'work'},
-      );
-    });
-  }
-
-  // Harm: an older daemon refuses a start that names an input it does not have.
-  for (final declaration in <({String description, bool from})>[
-    (description: 'method Start(task: ?string) -> ()', from: false),
-    (description: '# from: ?string\nmethod Start(task: ?string) -> ()', from: false),
-    (description: 'method Start(task: ?string, from: ?string) -> ()', from: true),
-  ]) {
-    test('Start names a checkout\'s branch only to one that declares it: ${declaration.description}', () async {
-      daemon.description = declaration.description;
-      Map<String, dynamic>? asked;
-      daemon.stream('Start', (parameters) async* {
-        asked = parameters;
-        yield <String, dynamic>{'exitCode': 0};
-      });
-      await (await connect()).start(task: 'work', from: 'feature/x').toList();
-      expect(asked, <String, dynamic>{'task': 'work', if (declaration.from) 'from': 'feature/x'});
-    });
-  }
 
   // Harm: the cause a start ended for is on the wire and never reaches the window.
   test('the final reply carries the cause of a start that ended without its task', () async {
@@ -94,14 +55,13 @@ void main() {
   });
 
   test('Start names no branch where none was given', () async {
-    daemon.description = 'method Start(task: ?string, from: ?string) -> ()';
     Map<String, dynamic>? asked;
     daemon.stream('Start', (parameters) async* {
       asked = parameters;
       yield <String, dynamic>{'exitCode': 0};
     });
     await (await connect()).start(task: 'work').toList();
-    expect(asked, <String, dynamic>{'task': 'work'});
+    expect(asked, <String, dynamic>{'task': 'work', 'steps': true});
   });
 
   // Harm: work that started from another branch than the person's reads as having started from theirs.
@@ -113,7 +73,6 @@ void main() {
     (source: 'LATER', sent: null, words: 'The work starts from feature/x.'),
   ]) {
     test('a start says which branch it started from and why: ${settled.source}, sent ${settled.sent}', () async {
-      daemon.description = 'method Start(task: ?string, from: ?string) -> ()';
       daemon.stream('Start', (_) async* {
         yield <String, dynamic>{'exitCode': 0, 'baseBranch': 'feature/x', 'baseSource': settled.source};
       });
@@ -138,7 +97,6 @@ void main() {
     ),
   ]) {
     test('${stopped.name} says no branch it started from', () async {
-      daemon.description = 'method Start(task: ?string, from: ?string) -> ()';
       daemon.stream('Start', (_) async* {
         yield stopped.reply;
       });
@@ -158,7 +116,6 @@ void main() {
 
   // Harm: work that goes on reads as started anew, from a branch "named for it" nobody named now.
   test('resumed work says it goes on from the branch it started from', () async {
-    daemon.description = 'method Start(task: ?string, from: ?string) -> ()';
     daemon.stream('Start', (_) async* {
       yield <String, dynamic>{'exitCode': 0, 'action': 'RESUME', 'baseBranch': 'feature/x', 'baseSource': 'FROM'};
     });
@@ -272,7 +229,6 @@ void main() {
 
   // Harm: dropping a final reply's steps hides the reason a repository refused to start.
   test('final steps and lines reach the backend consumer before the refusal', () async {
-    daemon.description = 'method Start(steps: ?bool) -> ()';
     daemon.stream('Start', (_) async* {
       yield <String, dynamic>{
         'exitCode': 64,
@@ -328,17 +284,7 @@ void main() {
         'cause': '',
       };
       map[field] = <int>[1];
-      final parsed = StartStep.from(map);
-      expect(
-        <String, String>{
-          'step': parsed.step,
-          'state': parsed.state,
-          'text': parsed.text,
-          'waitingOn': parsed.waitingOn,
-          'cause': parsed.cause,
-        }[field],
-        '',
-      );
+      expect(() => said(contract.StartStep.fromJson, map), throwsA(isA<BrokenAnswer>()), reason: field);
     }
   });
 }

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
+import 'lost_contact.dart';
 
 /// Whether a machine can actually run a task, and what it is short of.
 ///
@@ -81,10 +82,10 @@ class HostReadiness extends ChangeNotifier {
     String? why;
     try {
       said = await backend.doctor();
-    } on VarlinkException catch (refusal) {
-      why = 'Refused: ${refusal.simpleName}.';
-    } on VarlinkDisconnected catch (ex) {
-      why = 'Lost contact with the machine: ${ex.message}.';
+    } on DaemonRefusal catch (refusal) {
+      why = 'Refused: ${refusal.name}.';
+    } on Disconnected catch (ex) {
+      why = '${lostContact(ex)}.';
     } on FeatureNotSupported catch (ex) {
       // A daemon older than `Doctor`. Saying so beats an empty screen that reads as a machine
       // with nothing wrong.

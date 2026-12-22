@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
 import 'package:porelo_frontend/src/ui/start_work_view.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 void main() {
   late FakeBackend machine;
@@ -32,13 +34,15 @@ void main() {
     addTearDown(tester.view.reset);
     final starting = StartWork();
     addTearDown(starting.dispose);
-    final project = Project.from(const <String, dynamic>{
-      'name': defaultProject,
-      'file': '/home/me/.local/state/porelo/default/project.yml',
-      'repositories': <Map<String, dynamic>>[
-        <String, dynamic>{'name': 'shop', 'own': false, 'upstream': '/home/me/shop'},
-      ],
-    });
+    final project = Project.from(
+      said(contract.Project.fromJson, const <String, dynamic>{
+        'name': defaultProject,
+        'file': '/home/me/.local/state/porelo/default/project.yml',
+        'repositories': <Map<String, dynamic>>[
+          <String, dynamic>{'name': 'shop', 'own': false, 'upstream': '/home/me/shop'},
+        ],
+      }),
+    );
     machine.theProjectsItHas = <Project>[project];
     await starting.open(machine, project, repository: 'shop');
     if (fromACheckout) {

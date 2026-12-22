@@ -217,7 +217,7 @@ abstract interface class KnowsTheMachine {
 
   /// Opens it and answers what it says it is.
   ///
-  /// Throws [VarlinkDisconnected] when there is nothing there, and [StateError] when it serves
+  /// Throws [Disconnected] when there is nothing there, and [StateError] when it serves
   /// no interface this build understands.
   Future<ServiceInfo> open();
 
@@ -308,10 +308,6 @@ abstract interface class StartsWork {
   /// What a start of several repositories is chosen from.
   SourcesApi get sources;
 
-  /// Why the machine cannot start work on several repositories whose rows [methods] list, in words, or null where it
-  /// can.
-  Future<String?> whyNoSources(List<String> methods);
-
   /// Starts a task, streaming what it prints, one line per event.
   ///
   /// Long: building an image takes minutes, and an interface showing nothing for that long is
@@ -358,12 +354,10 @@ abstract interface class StartsWork {
   /// line and step Start says on the way, as they come, so a person sees how far it is.
   ///
   /// [parts] are the workspace, equipment and rights the order names, handed to Start as they are: nothing is added,
-  /// dropped or derived here, and its rights are always sent, an empty list as one. A machine whose Start does not
-  /// take one of them refuses with `FeatureNotSupported`, **never starting the task with its own default set**.
+  /// dropped or derived here, and its rights are always sent, an empty list as one.
   ///
   /// [result] is the file the task hands back when it ends and [given] the files it reads, name to text, as its
-  /// order holds them now; [work] is the issue and phase of a project kept in a tracker. A machine whose Start
-  /// does not take one of them refuses the same way. [task] names the task within the project where the order needs
+  /// order holds them now. [task] names the task within the project where the order needs
   /// a name of its own or names the task it goes back to; absent, Porelo takes the repository's.
   Future<StartProgress> startOrdered({
     required String project,
@@ -377,7 +371,6 @@ abstract interface class StartsWork {
     void Function(StartEvent event)? onEvent,
     String? result,
     Map<String, String> given = const {},
-    TrackedWork? work,
     String? task,
   });
 
@@ -393,9 +386,6 @@ abstract interface class StartsWork {
     String? callerKey,
     void Function(StartEvent event)? onEvent,
   });
-
-  /// Why this machine cannot start a discussion ([startDiscussion]), in words, or null where it can.
-  Future<String?> whyNoDiscussion();
 
   /// Stops a task, keeping it and its workspace.
   Future<Stopped> stopTask(String task);
@@ -553,10 +543,6 @@ abstract interface class ChecksCredentials {
 ///
 /// A role of [FleetBackend], apart so a consumer or a stand-in that needs only this says so by taking only this.
 abstract interface class JudgesPushes {
-  /// The contract, as the machine serves it: what it can be asked, read before a step that needs a
-  /// newer Porelo rather than found out in the middle of it.
-  Future<String> contract();
-
   /// What is waiting at a project's gate.
   ///
   /// [projectFile] is `Project.name`: every method takes a project's name, never a path on a
@@ -987,8 +973,6 @@ class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHol
   Future<ServiceInfo> open() async {
     final client = await PoreloClient.connect(backend, machine: machine);
     _client = client;
-    // Another Porelo may answer now: what its `Tail` takes is asked again.
-    _tailTakes = null;
     return client.info;
   }
 
@@ -1193,7 +1177,6 @@ class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHol
     void Function(StartEvent event)? onEvent,
     String? result,
     Map<String, String> given = const {},
-    TrackedWork? work,
     String? task,
   }) => _startRunning(
     project: project,
@@ -1212,7 +1195,6 @@ class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHol
       callerKey: callerKey,
       result: result,
       given: given.isEmpty ? null : given,
-      work: work,
     ),
   );
 
@@ -1230,7 +1212,6 @@ class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHol
     String? callerKey,
     String? result,
     Map<String, String>? given,
-    TrackedWork? work,
   }) => _opened().start(
     task: task,
     project: project,
@@ -1242,7 +1223,6 @@ class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHol
     callerKey: callerKey,
     result: result,
     given: given,
-    work: work,
     now: true,
     certify: asksToCertify,
     readOnly: parts.readOnly ? true : null,
@@ -1322,9 +1302,6 @@ class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHol
       },
     );
   }
-
-  @override
-  Future<String?> whyNoDiscussion() => _opened().whyNoDiscussion();
 
   @override
   Future<TaskResult> taskResult(String task) => _opened().result(task);
@@ -1454,9 +1431,6 @@ class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHol
   SourcesApi get sources => _opened().sources;
 
   @override
-  Future<String?> whyNoSources(List<String> methods) => _opened().whyNoSources(methods);
-
-  @override
   Future<Panicked> panic({bool? dryRun}) => _opened().panic(dryRun: dryRun);
 
   @override
@@ -1530,7 +1504,7 @@ class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHol
   PoreloClient _identityClient() {
     try {
       return _opened();
-    } on VarlinkDisconnected catch (ex) {
+    } on Disconnected catch (ex) {
       throw HostIdentityUnreached(ex.message);
     } on StateError {
       throw const HostIdentityUnreached('the connection is not open yet');
@@ -1678,9 +1652,6 @@ class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHol
 
   @override
   Future<({bool removed, List<MachineDeployKey> keys})> leaveDefault(String name) => _opened().leaveDefault(name);
-
-  @override
-  Future<String> contract() => _opened().contract();
 
   @override
   Future<({List<int> bundle, int bytes})> pendingBundle(
@@ -1862,13 +1833,7 @@ class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHol
 
   @override
   Stream<LogChunk> tailLog(String task, String log, {int? last, bool formatted = false}) async* {
-    final takes = await (_tailTakes ??= _whatTailTakes());
-    yield* _opened().tailLog(
-      task,
-      log,
-      last: takes.contains('last') ? last : null,
-      formatted: formatted && takes.contains('formatted'),
-    );
+    yield* _opened().tailLog(task, log, last: last, formatted: formatted);
   }
 
   @override
@@ -1880,8 +1845,6 @@ class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHol
     required int lines,
     bool formatted = false,
   }) => _opened().logBefore(task, log, of: of, before: before, lines: lines, formatted: formatted);
-
-  Future<Set<String>>? _tailTakes;
 
   @override
   Future<Screen> screen(String task, {required int last, bool escapes = false}) =>
@@ -1908,28 +1871,12 @@ class PoreloBackend implements CarryingBackend, ChecksCommitSignatures, ReadsHol
   @override
   Future<String> confirmFirstStart(String checkout, String hash) => _opened().confirmFirstStart(checkout, hash);
 
-  /// Which of `last` and `formatted` this machine's `Tail` takes, read off its contract once.
-  Future<Set<String>> _whatTailTakes() async {
-    try {
-      final parameters =
-          RegExp(r'method Tail\((.*?)\)\s*->', dotAll: true).firstMatch(await contract())?.group(1) ?? '';
-      return <String>{
-        for (final each in const <String>['last', 'formatted'])
-          if (RegExp('\\b$each\\s*:').hasMatch(parameters)) each,
-      };
-    } on Object {
-      // Not known this time; asked again on the next tail rather than remembered as nothing.
-      _tailTakes = null;
-      return const <String>{};
-    }
-  }
-
   PoreloClient _opened() {
     final client = _client;
     // As its backend says: where it cannot be reached, every call ends at once as a lost connection.
     if (client != null) return client;
     if (backend.notReachable case final why?) {
-      throw VarlinkDisconnected(why, reason: DisconnectionReason.setupRefused);
+      throw Disconnected(why, reason: DisconnectionReason.setupRefused);
     }
     throw StateError('open() has not answered yet');
   }

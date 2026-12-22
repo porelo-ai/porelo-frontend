@@ -1,3 +1,6 @@
+import 'package:porelo_contracts_daemon/machine.dart' as contract;
+import 'package:porelo_contracts_daemon/messaging.dart' as contract;
+
 import 'wire.dart';
 
 /// Someone who has joined a conversation.
@@ -12,8 +15,7 @@ class MessageMember {
   const MessageMember({required this.person, required this.user});
 
   /// Reads one from a reply.
-  factory MessageMember.from(Map<String, dynamic> map) =>
-      MessageMember(person: wireString(map, 'person'), user: wireString(map, 'user'));
+  factory MessageMember.from(contract.MessageMember said) => MessageMember(person: said.person, user: said.user);
 }
 
 /// What letting a person into a conversation answered: every join is an invitation of the person's own login, with no
@@ -33,11 +35,8 @@ class MessagesJoined {
   const MessagesJoined({required this.transport, required this.login, required this.shown});
 
   /// Reads one from a reply.
-  factory MessagesJoined.from(Map<String, dynamic> map) => MessagesJoined(
-    transport: wireString(map, 'transport'),
-    login: wireStringMap(map, 'login'),
-    shown: wireString(map, 'shown'),
-  );
+  factory MessagesJoined.from(contract.JoinMessagesAnswer said) =>
+      MessagesJoined(transport: said.transport, login: said.login, shown: said.shown);
 
   /// The person's account, as the room lists it; empty where the machine named none.
   String get user => login['user'] ?? '';
@@ -64,13 +63,8 @@ class RoomMember {
   const RoomMember({required this.id, required this.shown, required this.state, required this.kind, this.task});
 
   /// Reads one from a reply.
-  factory RoomMember.from(Map<String, dynamic> map) => RoomMember(
-    id: wireString(map, 'id'),
-    shown: wireString(map, 'shown'),
-    state: wireString(map, 'state'),
-    kind: wireString(map, 'kind'),
-    task: wireOptional(map, 'task'),
-  );
+  factory RoomMember.from(contract.RoomMember said) =>
+      RoomMember(id: said.id, shown: said.shown, state: said.state, kind: said.kind, task: wireOptional(said.task));
 }
 
 /// A conversation's room and everybody in it.
@@ -98,10 +92,8 @@ class MatrixPort {
 
   /// Reads it from a `Node` reply; throws a [FormatException] for a port that is no number or a refusal that is
   /// no text, never read as none.
-  factory MatrixPort.from(Map<String, dynamic> map) => switch ((map['matrixPort'], map['matrixPortRefused'])) {
-    (final int? port, final String? refused) => MatrixPort(port: port, refused: refused),
-    _ => throw const FormatException('Node answered a Matrix port that is no number, or no reason in words'),
-  };
+  factory MatrixPort.from(contract.NodeAnswer said) =>
+      MatrixPort(port: said.matrixPort, refused: said.matrixPortRefused);
 }
 
 /// One message a person is asked to decide about, as `Held` lists it: **never its text**, which is
@@ -154,17 +146,17 @@ class HeldMessage {
   });
 
   /// Reads one from a reply.
-  factory HeldMessage.from(Map<String, dynamic> map) => HeldMessage(
-    task: wireString(map, 'task'),
-    standing: wireString(map, 'standing'),
-    message: wireString(map, 'message'),
-    id: wireString(map, 'id'),
-    role: wireString(map, 'role'),
-    peer: wireString(map, 'peer'),
-    kind: wireString(map, 'kind'),
-    at: wireString(map, 'at'),
-    reason: wireString(map, 'reason'),
-    direction: wireString(map, 'direction'),
+  factory HeldMessage.from(contract.HeldMessage said) => HeldMessage(
+    task: said.task,
+    standing: said.standing,
+    message: said.message,
+    id: said.id,
+    role: said.role,
+    peer: said.peer,
+    kind: said.kind,
+    at: said.at,
+    reason: said.reason,
+    direction: said.direction,
   );
 
   /// Whether a person still has something to decide: held, or refused by the filter and so still
@@ -228,18 +220,18 @@ class HeldMessageRead {
   });
 
   /// Reads one from a reply.
-  factory HeldMessageRead.from(Map<String, dynamic> map) => HeldMessageRead(
-    outcome: wireString(map, 'outcome'),
-    standing: wireString(map, 'standing'),
-    message: wireString(map, 'message'),
-    id: wireString(map, 'id'),
-    role: wireString(map, 'role'),
-    peer: wireString(map, 'peer'),
-    kind: wireString(map, 'kind'),
-    at: wireString(map, 'at'),
-    text: wireStrings(map, 'text'),
-    reason: wireString(map, 'reason'),
-    direction: wireString(map, 'direction'),
+  factory HeldMessageRead.from(contract.ReadHeldAnswer said) => HeldMessageRead(
+    outcome: said.outcome,
+    standing: said.standing,
+    message: said.message,
+    id: said.id,
+    role: said.role,
+    peer: said.peer,
+    kind: said.kind,
+    at: said.at,
+    text: said.text,
+    reason: said.reason,
+    direction: said.direction,
   );
 
   /// Whether it was there to read.
@@ -264,12 +256,8 @@ class MessageRelease {
   const MessageRelease({required this.outcome, required this.message, required this.id, required this.detail});
 
   /// Reads one from a reply.
-  factory MessageRelease.from(Map<String, dynamic> map) => MessageRelease(
-    outcome: wireString(map, 'outcome'),
-    message: wireString(map, 'message'),
-    id: wireString(map, 'id'),
-    detail: wireString(map, 'detail'),
-  );
+  factory MessageRelease.from(contract.ReleaseAnswer said) =>
+      MessageRelease(outcome: said.outcome, message: said.message, id: said.id, detail: said.detail);
 }
 
 /// Something that happened to a message in one mailbox, as `Talk` streams it. **Never what the
@@ -308,14 +296,14 @@ class TalkEvent {
   });
 
   /// Reads one from a reply.
-  factory TalkEvent.from(Map<String, dynamic> map) => TalkEvent(
-    task: wireString(map, 'task'),
-    at: wireString(map, 'at'),
-    event: wireString(map, 'event'),
-    message: wireString(map, 'message'),
-    id: wireString(map, 'id'),
-    peer: wireString(map, 'peer'),
-    detail: wireString(map, 'detail'),
+  factory TalkEvent.from(contract.TalkAnswer said) => TalkEvent(
+    task: said.task,
+    at: said.at,
+    event: said.event,
+    message: said.message,
+    id: said.id,
+    peer: said.peer,
+    detail: said.detail,
   );
 }
 
@@ -358,16 +346,15 @@ class TalkPeer {
   });
 
   /// Reads one from a reply.
-  factory TalkPeer.from(Map<String, dynamic> map) => TalkPeer(
-    name: wireString(map, 'name'),
-    address: wireString(map, 'address'),
-    trust: wireString(map, 'trust'),
-    perDay: wireInt(map, 'perDay'),
-    mode: wireString(map, 'mode'),
-    held: map['held'] == true,
-    // Absent is not zero: an older daemon cannot say, and zero would claim nothing was used.
-    sentToday: map['sentToday'] is num ? (map['sentToday'] as num).toInt() : null,
-    receivedToday: map['receivedToday'] is num ? (map['receivedToday'] as num).toInt() : null,
+  factory TalkPeer.from(contract.TalkPeer said) => TalkPeer(
+    name: said.name,
+    address: said.address,
+    trust: said.trust,
+    perDay: said.perDay,
+    mode: said.mode,
+    held: said.held,
+    sentToday: said.sentToday,
+    receivedToday: said.receivedToday,
   );
 
   /// Whether a message to it goes without a person reading it first. Never while it is held.

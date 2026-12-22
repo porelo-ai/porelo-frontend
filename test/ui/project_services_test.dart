@@ -5,21 +5,25 @@ import 'package:porelo_frontend/src/app/fleet_model.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/ui/project_details_page.dart';
 
-Map<String, dynamic> _service(String service, String adapter, String address, {String? path}) => <String, dynamic>{
-  'service': service,
-  'instance': <String, dynamic>{'adapter': adapter, 'address': address, 'path': ?path},
-};
+ProjectService _service(String service, String adapter, String address, {String path = ''}) => ProjectService(
+  service: service,
+  instance: CredentialInstance(adapter: adapter, address: address, path: path),
+);
 
-Future<void> _page(WidgetTester tester, List<Object?>? services) async {
+Future<void> _page(WidgetTester tester, List<ProjectService> services) async {
   tester.view.physicalSize = const Size(1280, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final project = Project.from(<String, dynamic>{
-    'name': 'checkout',
-    'securityClass': 'guarded',
-    'file': '/srv/checkout/project.yml',
-    'services': ?services,
-  });
+  final project = Project(
+    name: 'checkout',
+    securityClass: 'guarded',
+    file: '/srv/checkout/project.yml',
+    mirror: '',
+    pending: 0,
+    tasks: 0,
+    running: 0,
+    services: services,
+  );
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
@@ -44,7 +48,7 @@ void main() {
   testWidgets('git, reviews and builds at two instances are three rows, each with its adapter and address', (
     tester,
   ) async {
-    await _page(tester, <Object?>[
+    await _page(tester, [
       _service('build', 'jenkins', 'https://ci.example.org/'),
       _service('git', 'forgejo', 'https://code.example.org/', path: 'acme/'),
       _service('review', 'forgejo', 'https://code.example.org/', path: 'acme/'),
@@ -61,7 +65,7 @@ void main() {
 
   // Harm: a service this window cannot speak of shown as if it were one of the three.
   testWidgets('a service this build does not know is not shown', (tester) async {
-    await _page(tester, <Object?>[
+    await _page(tester, [
       _service('git', 'git', 'https://code.example.org/'),
       _service('packages', 'maven', 'https://repo.example.org/'),
     ]);
@@ -69,27 +73,11 @@ void main() {
     expect(find.byKey(const ValueKey<String>('project-service git https://code.example.org/')), findsOneWidget);
   });
 
-  // Harm: a word with a control character draws what the machine did not say.
-  testWidgets('an entry with a word that is no plain text is not shown anywhere', (tester) async {
-    final escape = String.fromCharCode(0x1b);
-    await _page(tester, <Object?>[
-      _service('build', 'jenkins$escape[31m', 'https://ci.example.org/'),
-      _service('git', 'git', 'https://code.example.org/\necho marker'),
-      _service('review', 7.toString(), 'https://code.example.org/'),
-      <String, dynamic>{'service': 'git'},
-      'git',
-    ]);
-    expect(find.textContaining('jenkins'), findsNothing);
-    expect(find.textContaining('echo marker'), findsNothing);
-    expect(find.byKey(const ValueKey<String>('project-service review https://code.example.org/')), findsOneWidget);
-  });
-
-  // Harm: a forge invented where the machine named none, or an older machine read as naming none on purpose.
+  // Harm: a forge invented where the machine named none.
   testWidgets('a project that names none of the three says so', (tester) async {
-    for (final services in <List<Object?>?>[
-      null,
-      <Object?>[],
-      <Object?>[_service('packages', 'maven', 'https://r/')],
+    for (final services in <List<ProjectService>>[
+      [],
+      [_service('packages', 'maven', 'https://r/')],
     ]) {
       await _page(tester, services);
       expect(find.byKey(const Key('project-services-none')), findsOneWidget, reason: '$services');

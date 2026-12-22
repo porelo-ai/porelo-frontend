@@ -1,3 +1,4 @@
+import 'package:porelo_contracts_daemon/machine.dart' show AccountSettingsAnswer;
 import 'package:porelo_host/porelo_host.dart' show LimitFactors, hostLimits;
 
 export 'package:porelo_host/porelo_host.dart' show LimitFactors;
@@ -88,27 +89,22 @@ class AccountSettings {
   /// machine names none, which is never shown as a place.
   final String? checkouts;
 
-  /// Reads one from an AccountSettings() reply; a field that is missing or out of 1 to 3650 is refused, never
-  /// replaced by its default.
-  factory AccountSettings.from(Map<String, dynamic> map) {
-    int days(String name) {
-      final value = map[name];
-      if (value is! int || value < 1 || value > 3650) {
-        throw FormatException('AccountSettings gave $name as ${value ?? 'nothing'}, not whole days from 1 to 3650');
+  /// Takes what the machine answered; days out of 1 to 3650 are refused, never replaced by their default.
+  factory AccountSettings.from(AccountSettingsAnswer said) {
+    int days(String name, int value) {
+      if (value < 1 || value > 3650) {
+        throw FormatException('AccountSettings gave $name as $value, not whole days from 1 to 3650');
       }
       return value;
     }
 
     return AccountSettings(
-      certificateDays: days('certificateDays'),
-      cardDays: days('cardDays'),
-      renewNoticeDays: days('renewNoticeDays'),
-      askedAboutDays: days('askedAboutDays'),
-      keptDays: days('keptDays'),
-      checkouts: switch (map['checkouts']) {
-        final String place when place.startsWith('/') => place,
-        _ => null,
-      },
+      certificateDays: days('certificateDays', said.certificateDays),
+      cardDays: days('cardDays', said.cardDays),
+      renewNoticeDays: days('renewNoticeDays', said.renewNoticeDays),
+      askedAboutDays: days('askedAboutDays', said.askedAboutDays),
+      keptDays: days('keptDays', said.keptDays),
+      checkouts: said.checkouts.startsWith('/') ? said.checkouts : null,
     );
   }
 

@@ -7,6 +7,7 @@ import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
 import '../wire/limit_factors.dart';
+import 'lost_contact.dart';
 
 /// Handing a file on this computer to a running task, and taking one back.
 ///
@@ -46,11 +47,9 @@ class HandingIn extends ChangeNotifier {
 
   /// Whether [task] can be handed a file, and if not, why.
   ///
-  /// A task that is not running has no container to hand a file to, and a machine without hand-in
-  /// does not say how much it takes: both are knowable before anything is read.
+  /// A task that is not running has no container to hand a file to, which is knowable before anything is read.
   static String? whyNot(Task? task) {
     if (task == null) return 'no work is selected';
-    if (task.handInLimit == null) return 'this machine cannot hand a file to work';
     if (!task.running) return 'it is not running, and a file goes only to running work';
     return null;
   }
@@ -58,10 +57,8 @@ class HandingIn extends ChangeNotifier {
   /// Why the files of [task] cannot be taken back, or null when they can.
   static String? whyNotTakeBack(Task? task) {
     if (task == null) return 'no work is selected';
-    final files = task.files;
-    if (files == null) return 'this machine cannot hand a file to work';
     if (!task.running) return 'it is not running, and only running work gives a file back';
-    if (files.isEmpty) return 'nothing has been handed to it';
+    if (task.files?.isEmpty ?? false) return 'nothing has been handed to it';
     return null;
   }
 
@@ -135,8 +132,8 @@ class HandingIn extends ChangeNotifier {
           }
           offset = answer.received;
           notifyListeners();
-        } on VarlinkException catch (refusal) {
-          if (refusal.simpleName != 'PartOutOfOrder') rethrow;
+        } on DaemonRefusal catch (refusal) {
+          if (refusal.name != 'PartOutOfOrder') rethrow;
           final at = _intIn(refusal, 'received');
           if (at == resumedAt) {
             _tell('The machine asked twice to go on at ${inWords(at)}. Nothing more was sent.', failed: true);
@@ -146,13 +143,20 @@ class HandingIn extends ChangeNotifier {
           offset = at;
           received = at;
           notifyListeners();
-        } on VarlinkDisconnected {
+        } on UnreadableAnswer {
+          rethrow;
+        } on Disconnected {
           if (++lostInARow >= retryTries(mostLostInARow)) rethrow;
         }
       }
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       _tell(wordsFor(refusal, to.name), failed: true);
-    } on VarlinkDisconnected catch (ex) {
+    } on UnreadableAnswer catch (ex) {
+      _tell(
+        '${lostContact(ex)}. Nothing more was sent, and whether $named is in ${to.name} is not known.',
+        failed: true,
+      );
+    } on Disconnected catch (ex) {
       _tell(
         'Lost contact with the machine ${retryTries(mostLostInARow)} times in a row: ${ex.message}. '
         '${inWords(received)} of ${inWords(size)} are there; handing it in again goes on '
@@ -186,10 +190,10 @@ class HandingIn extends ChangeNotifier {
       final file = await backend.takeBack(from.name, named);
       _tell('$named is out of ${from.name} again.');
       return file;
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       _tell(wordsFor(refusal, from.name), failed: true);
-    } on VarlinkDisconnected catch (ex) {
-      _tell('Lost contact with the machine: ${ex.message}', failed: true);
+    } on Disconnected catch (ex) {
+      _tell(lostContact(ex), failed: true);
     } on FeatureNotSupported {
       _tell('This machine cannot hand a file to work.', failed: true);
     }
@@ -204,9 +208,9 @@ class HandingIn extends ChangeNotifier {
   }
 
   /// A refusal of a hand-in or a take-back, in words that say what to do about it.
-  static String wordsFor(VarlinkException refusal, String task) {
+  static String wordsFor(DaemonRefusal refusal, String task) {
     String text(String key) => '${refusal.parameters[key] ?? ''}';
-    return switch (refusal.simpleName) {
+    return switch (refusal.name) {
       'NotRunning' => '$task is not running any more, and a file goes only to running work.',
       'NoSuchTask' => '$task is not on this machine any more.',
       'FileTooLarge' =>
@@ -223,11 +227,11 @@ class HandingIn extends ChangeNotifier {
             '${inWords(_intIn(refusal, 'received'))} of ${inWords(_intIn(refusal, 'bytes'))} are '
             'there. Wait for it, or hand this one in under another name.',
       'NoSuchFile' => '$task holds no handed-in file named "${text('name')}".',
-      _ => 'Refused: ${refusal.simpleName}.',
+      _ => 'Refused: ${refusal.name}.',
     };
   }
 
-  static int _intIn(VarlinkException refusal, String key) {
+  static int _intIn(DaemonRefusal refusal, String key) {
     final value = refusal.parameters[key];
     return value is num ? value.toInt() : 0;
   }
@@ -275,12 +279,12 @@ class HandInRecord extends ChangeNotifier {
       final said = await backend.handIns(name);
       if (mine != _asked) return;
       record = said;
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       if (mine != _asked) return;
-      problem = 'Refused: ${refusal.simpleName}.';
-    } on VarlinkDisconnected catch (ex) {
+      problem = 'Refused: ${refusal.name}.';
+    } on Disconnected catch (ex) {
       if (mine != _asked) return;
-      problem = 'Lost contact with the machine: ${ex.message}';
+      problem = lostContact(ex);
     } on FeatureNotSupported {
       // A machine older than hand-in keeps no record; absent, never *nothing handed in*.
       if (mine != _asked) return;

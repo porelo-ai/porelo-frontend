@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/run_here.dart';
 import 'package:porelo_frontend/src/app/task_certifying.dart';
@@ -11,13 +12,16 @@ import 'package:porelo_frontend/src/app/shell_model.dart';
 
 import '../features/support/world.dart';
 import '../support/menu_entries.dart';
+import '../support/said.dart';
 
 void main() {
-  Task certified(DateTime until) => Task.from(<String, dynamic>{
-    ...wire(World.aTask('p-work', 'p')),
-    'certified': true,
-    'certifiedUntil': until.toIso8601String(),
-  });
+  Task certified(DateTime until) => Task.from(
+    said(contract.Task.fromJson, <String, dynamic>{
+      ...wire(World.aTask('p-work', 'p')),
+      'certified': true,
+      'certifiedUntil': until.toIso8601String(),
+    }),
+  );
 
   Future<void> onWork(WidgetTester tester, Task task) async {
     await World.startBackend(World.work);
@@ -76,7 +80,7 @@ void main() {
     certifyAgainRunner = (program, arguments, {inDirectory, environment = const <String, String>{}, input}) async =>
         (code: 1, out: '', err: 'No signing key');
     await onWork(tester, certified(DateTime.now().toUtc().add(const Duration(hours: 5))));
-    World.backend.listingProjectsFails = const VarlinkException('org.fuin.porelo.Tasks1.Refused');
+    World.backend.listingProjectsFails = const DaemonRefusal('Refused');
     await pressRenewal(tester);
     await World.settle(tester);
     World.backend.listingProjectsFails = null;

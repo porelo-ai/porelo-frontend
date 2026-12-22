@@ -14,44 +14,45 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   late Directory scratch;
   late String socketPath;
-  late ServerSocket server;
+  late HttpServer server;
 
   setUp(() async {
     scratch = Directory.systemTemp.createTempSync('porelo-contract-test');
     addTearDown(() => scratch.deleteSync(recursive: true));
     socketPath = '${scratch.path}/d.sock';
-    server = await ServerSocket.bind(InternetAddress(socketPath, type: InternetAddressType.unix), 0);
-    addTearDown(server.close);
+    server = await HttpServer.bind(InternetAddress(socketPath, type: InternetAddressType.unix), 0);
+    addTearDown(() => server.close(force: true));
   });
 
   /// Answers each call after [after], or only the first [answering] of them.
   void serve({required Duration after, int answering = 2}) {
-    server.listen((client) {
-      var calls = 0;
-      client.listen(
-        (chunk) async {
-          final ends = chunk.where((byte) => byte == 0).length;
-          for (var i = 0; i < ends; i++) {
-            final call = ++calls;
-            if (call > answering) continue;
-            await Future<void>.delayed(after);
-            final parameters = call == 1
-                ? <String, dynamic>{
-                    'vendor': 'fuin.org',
-                    'product': 'porelod',
-                    'version': '9.9',
-                    'interfaces': <String>['org.fuin.porelo.Tasks1'],
-                  }
-                : <String, dynamic>{'description': 'interface org.fuin.porelo.Tasks1'};
-            client.add(<int>[
-              ...utf8.encode(jsonEncode({'parameters': parameters})),
-              0,
-            ]);
-          }
+    var calls = 0;
+    server.listen((request) async {
+      final asked = '${request.method} ${request.uri.path}';
+      await request.drain<void>();
+      if (++calls > answering) return;
+      await Future<void>.delayed(after);
+      final answer = switch (asked) {
+        'POST /TaskControl/Info' => {
+          'vendor': 'fuin.org',
+          'product': 'porelod',
+          'version': '9.9',
+          'url': 'https://porelo.ai',
+          'contracts': [
+            {'contract': 'TaskControl', 'version': '1.0'},
+          ],
         },
-        onDone: client.destroy,
-        onError: (Object _) {},
-      );
+        'GET /openapi' => {
+          'openapi': '3.2.0',
+          'paths': <String, Object?>{'/TaskCare/List': <String, Object?>{}},
+        },
+        _ => null,
+      };
+      request.response
+        ..statusCode = answer == null ? 404 : 200
+        ..headers.contentType = ContentType.json
+        ..write(jsonEncode(answer ?? {'error': 'MethodNotFound', 'parameters': <String, Object?>{}}));
+      await request.response.close();
     });
   }
 
@@ -65,7 +66,8 @@ void main() {
 
     expect(ran.exitCode, 0, reason: '${ran.stderr}');
     expect(ran.stdout, contains('porelod 9.9 (fuin.org)'));
-    expect(ran.stdout, contains('interface org.fuin.porelo.Tasks1'));
+    expect(ran.stdout, contains('contracts: TaskControl 1.0'));
+    expect(ran.stdout, contains('/TaskCare/List'));
   });
 
   test('a daemon that answers only one call fails the run and says so', () async {

@@ -7,5 +7,5 @@ import '../support/world.dart';
 ///
 /// What a forward to a socket nobody serves does: it comes up, and the first write is reset.
 Future<void> nothingAnswersOnThatMachine(WidgetTester tester) async {
-  World.backend.absent = const VarlinkDisconnected('Connection reset by peer');
+  World.backend.absent = const Disconnected('Connection reset by peer');
 }

@@ -5,11 +5,12 @@ import 'shown_address.dart';
 /// What each repository of a task on several got, in words. Every word of the machine's in them is cleaned: they reach
 /// the window's status line and its log too.
 abstract final class SourcesSaid {
-  /// Said where the machine's Porelo does not name what each repository got.
-  static const needsNewer = 'It does not say what each repository got: its Porelo needs to be newer.';
+  /// Said where the machine does not name what each repository got.
+  static const notNamed = 'It does not say what each repository got.';
 
-  /// Said where the list of a task's repositories came in a shape that cannot be read whole.
-  static const unread = 'The machine’s list of its repositories could not be read whole, so none of it is shown.';
+  /// Said where an approval was answered with what cannot be read.
+  static const answerUnread =
+      'The machine answered in a form this window cannot read, so what reached the forge is not known.';
 
   /// How the repository in [directory], the [place]th of its task, is headed.
   static String heading(String directory, int place) => switch (directory.trim()) {

@@ -14,7 +14,7 @@ class _Unreachable extends FakeBackend {
   String get label => 'orchard-downstairs';
 
   @override
-  Future<ServiceInfo> open() async => throw const VarlinkDisconnected(
+  Future<ServiceInfo> open() async => throw const Disconnected(
     'cannot reach /run/user/1000/porelod.sock: Connection refused',
     reason: DisconnectionReason.socketUnavailable,
   );

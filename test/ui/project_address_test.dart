@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/forge.dart';
 import 'package:porelo_frontend/src/app/forge_connection.dart';
@@ -10,6 +11,7 @@ import '../features/step/i_open_the_command_finder.dart';
 import '../features/step/the_command_is_unavailable_because.dart';
 import '../features/support/world.dart';
 import '../support/organization_fixtures.dart';
+import '../support/said.dart';
 
 /// A project's forge is found by the address `project show` answers, read when needed.
 void main() {
@@ -68,7 +70,7 @@ void main() {
     final shown = <String>[];
     await World.startBackend([]);
     World.backend.theProjectsItHas = [
-      Project.from({'name': 'checkout', 'file': '/srv/checkout/project.yml'}),
+      Project.from(said(contract.Project.fromJson, {'name': 'checkout', 'file': '/srv/checkout/project.yml'})),
     ];
     await World.startApp(
       tester,

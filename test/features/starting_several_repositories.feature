@@ -92,14 +92,6 @@ Feature: Starting work on several repositories in a new checkout
         Then it says {'holds only lowercase letters, digits'}
         And I cannot go on
 
-    # Harm: an older machine starts work without the repositories that were chosen.
-    Scenario: a machine that cannot start several repositories says so and is asked for none
-        Given the machine cannot start several repositories
-        When I start work in this project
-        And I let the repositories come from {'From my forges'}
-        Then it says {'This machine needs a newer Porelo.'}
-        And I cannot go on
-
     # Harm: everything chosen is lost where the machine finds a submodule only after fetching.
     Scenario: a repository refused after the dialog closed opens the same choices again with the refusal on its row
         When I start work in this project

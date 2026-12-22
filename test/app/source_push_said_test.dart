@@ -1,7 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/builds.dart';
 import 'package:porelo_frontend/src/app/sources_said.dart';
+
+import '../support/said.dart' as answers;
 
 const _commit = '0123456789abcdef0123456789abcdef01234567';
 
@@ -31,14 +34,15 @@ Map<String, dynamic> _pushed(String state) => <String, dynamic>{
   'commit': state == 'pushed' ? _commit : '',
 };
 
-Task _task(List<dynamic>? sources, {String securityClass = 'online', String? built, int waiting = 0}) =>
-    Task.from(<String, dynamic>{
-      'name': 'porelo-checkout-fix',
-      'securityClass': securityClass,
-      'waiting': waiting,
-      'sources': ?sources,
-      'built': ?built,
-    });
+Task _task(List<dynamic>? sources, {String securityClass = 'online', String? built, int waiting = 0}) => Task.from(
+  answers.said(contract.Task.fromJson, <String, dynamic>{
+    'name': 'porelo-checkout-fix',
+    'securityClass': securityClass,
+    'waiting': waiting,
+    'sources': ?sources,
+    'built': ?built,
+  }),
+);
 
 void main() {
   group('each state of a push has its own words', () {
@@ -140,8 +144,8 @@ void main() {
       expect(tile('success', securityClass: ''), isNull);
     });
 
-    test('says a list that could not be read, and no build of one repository in its place', () {
-      expect(BuildsSaid.onTheTile(_task(['x'], built: 'success'))!.look, BuildLook.none);
+    test('a list that cannot be read is refused with its whole row, and no build is said in its place', () {
+      expect(() => _task(['x'], built: 'success'), throwsA(isA<contract.BrokenAnswer>()));
     });
   });
 
@@ -156,8 +160,8 @@ void main() {
       expect(lines(_source(push: _pushed('refused'))), isEmpty);
     });
 
-    test('are not said where the list could not be read', () {
-      expect(lines(_source(builds: <dynamic>['x'])), <String>['the machine did not say its builds']);
+    test('are refused with their whole row where the list cannot be read', () {
+      expect(() => lines(_source(builds: <dynamic>['x'])), throwsA(isA<contract.BrokenAnswer>()));
     });
 
     test('are not shown outside an online project, whatever the machine sends', () {
@@ -177,30 +181,34 @@ void main() {
   // Harm: a job's name forges a line that reads as another job that passed.
   test('no word of a build forges a line, on a task of one repository too', () {
     const evil = 'x\n  deploy: success';
-    final task = Task.from(const <String, dynamic>{
-      'name': 'porelo-checkout-fix',
-      'buildReader': 'r$evil',
-      'builds': <dynamic>[
-        <String, dynamic>{
-          'commit': 'c$evil',
-          'verdict': 'v$evil',
-          'since': 's$evil',
-          'detail': 'd$evil',
-          'jobs': <dynamic>[
-            <String, dynamic>{'name': 'j$evil', 'result': 'r$evil', 'log': 'l$evil'},
-          ],
-          'runs': <dynamic>[
-            <String, dynamic>{'name': 'n$evil', 'result': 'q$evil'},
-          ],
-        },
-      ],
-    });
+    final task = Task.from(
+      answers.said(contract.Task.fromJson, const <String, dynamic>{
+        'name': 'porelo-checkout-fix',
+        'buildReader': 'r$evil',
+        'builds': <dynamic>[
+          <String, dynamic>{
+            'commit': 'c$evil',
+            'verdict': 'v$evil',
+            'since': 's$evil',
+            'detail': 'd$evil',
+            'jobs': <dynamic>[
+              <String, dynamic>{'name': 'j$evil', 'result': 'r$evil', 'log': 'l$evil'},
+            ],
+            'runs': <dynamic>[
+              <String, dynamic>{'name': 'n$evil', 'result': 'q$evil'},
+            ],
+          },
+        ],
+      }),
+    );
     expect(BuildsSaid.inTheDetail(task), hasLength(2));
     expect(BuildsSaid.inTheDetail(task).join(), isNot(contains('\n')));
     final tile = BuildsSaid.onTheTile(task)!;
     expect('${tile.headline}${tile.detail}', isNot(contains('\n')));
     expect(tile.workflows.map((each) => '${each.name}${each.words}').join(), isNot(contains('\n')));
-    final broken = Task.from(const <String, dynamic>{'buildReader': 'r', 'buildProblem': evil});
+    final broken = Task.from(
+      answers.said(contract.Task.fromJson, const <String, dynamic>{'buildReader': 'r', 'buildProblem': evil}),
+    );
     expect(BuildsSaid.inTheDetail(broken).single, isNot(contains('\n')));
     expect(BuildsSaid.onTheTile(broken)!.detail, isNot(contains('\n')));
   });

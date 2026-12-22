@@ -4,9 +4,11 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 /// A project's board where [review] stories stand in Review, the state its work rule ends in, beside one still ready.
 Map<String, dynamic> _board({required int review}) => {
@@ -26,6 +28,12 @@ Map<String, dynamic> _board({required int review}) => {
       'state': 'Implementing',
       'from': ['Ready'],
       'done': 'Review',
+      'then': null,
+      'blocked': null,
+      'per': 'story',
+      'modes': ['UNATTENDED'],
+      'order': 'Build it.',
+      'models': <String, String>{},
     },
   ],
   'stories': [
@@ -55,8 +63,8 @@ void main() {
   testWidgets("the board's row opens the board with every story while stories wait for a review", (tester) async {
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
-      Project.from({'name': 'checkout'}),
-      Project.from({'name': 'billing'}),
+      Project.from(said(contract.Project.fromJson, {'name': 'checkout'})),
+      Project.from(said(contract.Project.fromJson, {'name': 'billing'})),
     ];
     World.planning.boards['checkout'] = _board(review: 2);
     World.planning.boards['billing'] = _board(review: 3);
@@ -74,8 +82,8 @@ void main() {
   testWidgets('pressing the row opens the project last shown, though another has stories in review', (tester) async {
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
-      Project.from({'name': 'checkout'}),
-      Project.from({'name': 'billing'}),
+      Project.from(said(contract.Project.fromJson, {'name': 'checkout'})),
+      Project.from(said(contract.Project.fromJson, {'name': 'billing'})),
     ];
     World.planning.boards['checkout'] = _board(review: 0);
     World.planning.boards['billing'] = _board(review: 0);
@@ -95,7 +103,7 @@ void main() {
   testWidgets('the title bar names the board and the plans', (tester) async {
     await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
-      Project.from({'name': 'checkout'}),
+      Project.from(said(contract.Project.fromJson, {'name': 'checkout'})),
     ];
     World.planning.boards['checkout'] = _board(review: 1);
     await World.startApp(tester);

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
+import 'lost_contact.dart';
 
 /// Letting a task that is **already running** reach something it could not reach before.
 ///
@@ -131,10 +132,10 @@ class Widening extends ChangeNotifier {
     notifyListeners();
     try {
       await ask();
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       problem = _wordsFor(refusal);
-    } on VarlinkDisconnected catch (ex) {
-      problem = 'Lost contact with the machine: ${ex.message}';
+    } on Disconnected catch (ex) {
+      problem = lostContact(ex);
     } on FeatureNotSupported catch (ex) {
       // A backend older than `WidenTask`. Saying so beats a control that quietly does nothing.
       problem = '$ex';
@@ -144,12 +145,12 @@ class Widening extends ChangeNotifier {
     }
   }
 
-  static String _wordsFor(VarlinkException refusal) => switch (refusal.simpleName) {
+  static String _wordsFor(DaemonRefusal refusal) => switch (refusal.name) {
     // Only reachable if this code stopped sending one, which is why it names the cause rather
     // than asking a person to pick again.
     'ScopeRequired' =>
       'No scope was sent. This run and this project are different changes and the '
           'daemon will not choose between them.',
-    _ => 'Refused: ${refusal.simpleName}.',
+    _ => 'Refused: ${refusal.name}.',
   };
 }

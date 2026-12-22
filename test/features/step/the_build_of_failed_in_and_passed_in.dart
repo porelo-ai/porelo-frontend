@@ -17,6 +17,10 @@ Future<void> theBuildOfFailedInAndPassedIn(WidgetTester tester, String commit, S
           BuildJob(name: failed, result: 'failure', log: 'build-$short-1.log'),
           BuildJob(name: passed, result: 'success'),
         ],
+        runs: <BuildRun>[
+          BuildRun(name: failed.split(' / ').first, result: 'failure'),
+          BuildRun(name: passed.split(' / ').first, result: 'success'),
+        ],
       ),
     ],
   );

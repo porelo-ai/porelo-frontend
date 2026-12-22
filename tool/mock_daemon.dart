@@ -20,6 +20,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:porelo_contracts_daemon/egress.dart' show PromptsAnswer;
 import 'package:porelo_mock/machine.dart';
 import 'package:porelo_mock/mock_daemon.dart';
 
@@ -87,7 +88,7 @@ Future<void> main(List<String> args) async {
   // exactly like a hung backend, because it is one.
   var added = 0;
   var blocked = 0;
-  Map<String, dynamic>? asked;
+  PromptsAnswer? asked;
   final typing = stdin.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
     switch (line.trim()) {
       case 'f' when situation == 'start-waits':

@@ -1,17 +1,22 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/backups.dart';
 import 'package:porelo_frontend/src/app/egress.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/gate.dart';
 
+import '../support/said.dart' as answers;
+
 /// One view serves every project, so what one project's read answers is shown only under that project's
 /// name: never under the next one's, never after the next one was asked, and never for a project of the
 /// same name on another machine.
 void main() {
-  Project project(String name) => Project.from(<String, dynamic>{'name': name, 'file': name});
+  Project project(String name) =>
+      Project.from(answers.said(contract.Project.fromJson, <String, dynamic>{'name': name, 'file': name}));
 
   group('backups', () {
     // Harm: a restore confirmed under one project's name writes over another's mirror from a bundle of
@@ -243,20 +248,22 @@ class _Machine implements FleetBackend {
   @override
   Future<GateState> gateOf(String projectFile, {String? repository}) async {
     if (refuseTheGate) {
-      throw const VarlinkException('org.fuin.porelo.Tasks1.Failed', <String, dynamic>{'message': 'no mirror'});
+      throw const DaemonRefusal('Failed', <String, dynamic>{'message': 'no mirror'});
     }
     final said = await _asked(projectFile);
-    return GateState.from(<String, dynamic>{
-      'mode': 'gatekeeping',
-      'pending': <Map<String, dynamic>>[
-        <String, dynamic>{
-          'name': said == null ? 'push-of-$projectFile' : 'push-of-$said',
-          'commit': '9a3c1f2',
-          'subject': 'Round',
-          'waiting': '1 minute',
-        },
-      ],
-    });
+    return GateState.from(
+      answers.said(contract.PendingAnswer.fromJson, <String, dynamic>{
+        'mode': 'gatekeeping',
+        'pending': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'name': said == null ? 'push-of-$projectFile' : 'push-of-$said',
+            'commit': '9a3c1f2',
+            'subject': 'Round',
+            'waiting': '1 minute',
+          },
+        ],
+      }),
+    );
   }
 
   /// Older than the review summary, as this stand-in is: what it tests reads no checks.

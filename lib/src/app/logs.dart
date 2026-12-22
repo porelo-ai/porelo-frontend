@@ -333,7 +333,7 @@ class Logs extends ChangeNotifier {
       );
     } on Object catch (error) {
       if (_stale(key, tail, generation)) return;
-      if (error is VarlinkException && error.simpleName == 'NoSuchLog') {
+      if (error is DaemonRefusal && error.name == 'NoSuchLog') {
         // The machine no longer has the log that was read. What was read stays; the log is read from its end
         // only if the machine still serves one of that name, and replaces it once something arrives.
         _readAgain(
@@ -341,12 +341,12 @@ class Logs extends ChangeNotifier {
           backend,
           tail,
           notice: 'The machine no longer had this log as it was read. It is read again from its end.',
-          notServed: (error) => error is VarlinkException && error.simpleName == 'NoSuchLog'
+          notServed: (error) => error is DaemonRefusal && error.name == 'NoSuchLog'
               ? 'This log no longer exists on the machine. What was read stays here.'
               : 'The log could not be read again from its end: ${_wordsFor(error, tail.task, tail.log)}',
         );
         return;
-      } else if (error is VarlinkException && error.simpleName == 'InvalidParameter') {
+      } else if (error is DaemonRefusal && error.name == 'InvalidParameter') {
         // Said as the machine's refusal of a position this window held; it is not guessed to be anything else.
         tail.refusedPosition = true;
         tail.older = OlderLines.failed;
@@ -472,12 +472,12 @@ class Logs extends ChangeNotifier {
   }
 
   static String _wordsFor(Object error, String task, String log) {
-    if (error is VarlinkException && error.simpleName == 'NoSuchLog') {
+    if (error is DaemonRefusal && error.name == 'NoSuchLog') {
       return '$task has no log called "$log".';
     }
     if (error is FeatureNotSupported) return '$error';
-    if (error is FormatException) return 'The machine answered something this window cannot read: ${error.message}';
-    if (error is VarlinkDisconnected) return 'Lost contact while reading: ${error.message}';
+    if (error is UnreadableAnswer) return 'The machine answered something this window cannot read: ${error.message}';
+    if (error is Disconnected) return 'Lost contact while reading: ${error.message}';
     return '$error';
   }
 

@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/start_refusals.dart';
 import 'package:porelo_mock/machine.dart';
@@ -53,12 +54,10 @@ void main() {
 
   // Harm: an entry that cannot be read drops out and the list reads shorter than it is.
   test('an entry without an id makes the whole list unsaid', () {
-    final holds = HostHolds.from({
-      'startsHeld': [
-        {'kind': 'restart', 'id': 'r-1', 'since': '2026-12-07T20:39:00Z'},
-        {'kind': 'restart'},
-      ],
-    });
+    final holds = HostHolds.from(const [
+      contract.StartsHold(kind: 'restart', id: 'r-1', since: '2026-12-07T20:39:00Z'),
+      contract.StartsHold(kind: 'restart', id: '', since: ''),
+    ], null);
     expect(holds.holds, isNull);
   });
 
@@ -127,7 +126,7 @@ void main() {
   // Harm: a person whose start was held is told only that it was refused, and does not know to let the host go on.
   test('a start refused as held says so in words, naming the host\'s page', () {
     final words = startRefusalWords(
-      VarlinkException('org.fuin.porelo.Tasks1.StartsHeld', {
+      DaemonRefusal('StartsHeld', {
         'holds': [
           {'kind': 'restart', 'id': 'r-1', 'since': '2026-12-07T20:39:00Z'},
         ],
@@ -142,7 +141,7 @@ void main() {
   // Harm: the person's own unattended start held by their emergency stop is said as a restart, and they look for one.
   test('a start held by an emergency stop names the stop and Let it run on, never a restart', () {
     final words = startRefusalWords(
-      VarlinkException('org.fuin.porelo.Tasks1.StartsHeld', {
+      DaemonRefusal('StartsHeld', {
         'holds': [
           {'kind': 'emergency', 'id': 'e-1', 'since': '2026-12-10T18:00:00Z', 'by': 'person:cli'},
         ],
@@ -158,7 +157,7 @@ void main() {
   // Harm: a start held by the host sends the person to a lift that does not exist.
   test('a start held by the host says only the host lifts it', () {
     final words = startRefusalWords(
-      VarlinkException('org.fuin.porelo.Tasks1.StartsHeld', {
+      DaemonRefusal('StartsHeld', {
         'holds': [
           {
             'kind': 'host',
@@ -182,11 +181,14 @@ void main() {
     machine.hold('host', 'h-1', by: 'host:porelo-host');
     machine.startsHeld = [
       ...machine.startsHeld!.map(
-        (each) => each['kind'] == 'host'
-            ? {
-                ...each,
-                'reasons': ['lock', 'down'],
-              }
+        (each) => each.kind == 'host'
+            ? contract.StartsHold(
+                kind: each.kind,
+                id: each.id,
+                since: each.since,
+                by: each.by,
+                reasons: ['lock', 'down'],
+              )
             : each,
       ),
     ];
@@ -228,7 +230,7 @@ void main() {
     machine.hold('host', 'h-1', by: 'host:porelo-host');
     final stop = machine.holdForEmergency();
     final client = await connect();
-    expect(await client.liftStartsHold('emergency', '${stop['id']}'), isEmpty);
+    expect(await client.liftStartsHold('emergency', stop.id), isEmpty);
     final (_, holds) = await client.listing();
     expect(holds.emergency, isNull);
     expect(holds.restart?.id, 'r-1');

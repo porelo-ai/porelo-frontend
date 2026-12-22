@@ -139,7 +139,7 @@ class WorkActions {
       unawaited(fleet.refresh(quietly: true));
     }
     // Default is every machine's, which a machine need not list while it holds no repository.
-    final project = listed() ?? (namesFirst ? Project.from(const <String, dynamic>{'name': defaultProject}) : null);
+    final project = listed() ?? (namesFirst ? const Project.named(defaultProject) : null);
     if (!stillThere()) return;
     if (project == null) {
       return fleet.say(
@@ -199,7 +199,7 @@ class WorkActions {
     // Read first, and quietly: a refresh's own line would replace what was said here.
     try {
       await fleet.refresh(quietly: true);
-    } on VarlinkException {
+    } on DaemonRefusal {
       // What the machine said of the certificate still stands; the next reading says what it says then.
     } on FeatureNotSupported {
       // The same.

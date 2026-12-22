@@ -238,7 +238,7 @@ class Notifications extends ChangeNotifier {
   final List<void Function()> _stopWatching = <void Function()>[];
 
   static String _projectOf(FleetModel fleet, String task) =>
-      fleet.tasks.firstWhere((each) => each.name == task, orElse: () => Task.from(const <String, dynamic>{})).project;
+      fleet.tasks.where((each) => each.name == task).firstOrNull?.project ?? '';
 
   /// Tells somebody when something this session started has finished.
   ///

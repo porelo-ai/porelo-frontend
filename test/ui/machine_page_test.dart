@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
+import 'package:porelo_contracts_daemon/vault.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/fleet_model.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
@@ -10,6 +12,7 @@ import 'package:porelo_frontend/src/app/shell_model.dart';
 import '../features/step/i_choose_the_command.dart';
 import '../features/support/tiles.dart';
 import '../features/support/world.dart';
+import '../support/said.dart' as answers;
 
 /// A machine reached over ssh, the one kind Porelo is stopped on from here.
 const _overSsh = Machine(
@@ -25,8 +28,13 @@ HostHolds get _restarted => HostHolds(
 );
 
 /// One of the world's tasks, stopped by a restart and waiting for Go on.
-Task _heldTask(String name, String project) =>
-    Task.from(<String, dynamic>{...wire(World.aTask(name, project)), 'running': false, 'afterRestart': 'HELD'});
+Task _heldTask(String name, String project) => Task.from(
+  answers.said(contract.Task.fromJson, <String, dynamic>{
+    ...wire(World.aTask(name, project)),
+    'running': false,
+    'afterRestart': 'HELD',
+  }),
+);
 
 Finder get _signal => find.byKey(const Key('machine-signal'));
 Finder _says(String words) => find.descendant(of: _signal, matching: find.text(words));
@@ -81,7 +89,7 @@ void main() {
     expect(_says('Ready to work'), findsOneWidget);
     expect(find.byKey(const Key('machine-start-work')), findsOneWidget);
 
-    World.backend.absent = const VarlinkDisconnected('the line went away');
+    World.backend.absent = const Disconnected('the line went away');
     World.backend.lose();
     await World.settle(tester);
     expect(_says('Not answering'), findsOneWidget);
@@ -127,7 +135,7 @@ void main() {
     World.backend.answersLater = null;
 
     // Harm: a machine away for another reason is still called stopped, and a person starts what runs.
-    World.backend.absent = const VarlinkDisconnected('the line went away');
+    World.backend.absent = const Disconnected('the line went away');
     await World.fleet.connect(onItsOwn: true);
     await World.settle(tester);
     expect(_says('Not answering'), findsOneWidget);
@@ -148,12 +156,14 @@ void main() {
     final health = World.backend.healthAsked;
     final store = World.backend.storeAsked.length;
     expect(health, greaterThan(0), reason: 'the page reads the health it speaks of when it is opened');
-    World.backend.theStoreIs = VaultState.from(const {
-      'vault': '/unused',
-      'exists': true,
-      'readable': false,
-      'credentials': <Object>[],
-    });
+    World.backend.theStoreIs = VaultState.from(
+      answers.said(contract.CredentialsAnswer.fromJson, const {
+        'vault': '/unused',
+        'exists': true,
+        'readable': false,
+        'credentials': <Object>[],
+      }),
+    );
     await World.tapInView(tester, 'machine-signal-action');
     expect(World.backend.healthAsked, greaterThan(health));
     expect(World.backend.storeAsked.length, greaterThan(store));
@@ -252,7 +262,7 @@ void main() {
     await World.startBackend(World.work);
     await World.startApp(tester);
     await _page(tester);
-    World.backend.absent = const VarlinkDisconnected('the line went away');
+    World.backend.absent = const Disconnected('the line went away');
     World.backend.lose();
     await World.settle(tester);
     expect(find.textContaining('not known'), findsOneWidget);

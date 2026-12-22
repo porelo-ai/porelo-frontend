@@ -114,7 +114,7 @@ void main() {
       await bddSetUp(tester);
       await theBuildsOfAreReadFrom(tester, 'porelo-checkout-shell', 'github');
       await theBuildOfPassedInAnd(tester, '0123456789abcdef0123', 'Build / unit tests', 'Shared rules check / check');
-      await aTileSays(tester, 'Passed: every workflow that has run');
+      await aTileSays(tester, 'Every workflow passed');
       await noTileSays(tester, 'Build passed');
       await aTileNamesTheWorkflowAs(tester, 'Build', 'passed');
       await aTileNamesTheWorkflowAs(tester, 'Shared rules check', 'passed');
@@ -131,16 +131,6 @@ void main() {
       await aTileSays(tester, 'Build failed');
       await aTileNamesTheWorkflowAs(tester, 'Build', 'failed');
       await aTileNamesTheWorkflowAs(tester, 'Shared rules check', 'passed');
-    });
-    testWidgets('''a verdict the machine gives without its workflows says which workflow is not known''', (
-      tester,
-    ) async {
-      await bddSetUp(tester);
-      await theBuildsOfAreReadFrom(tester, 'porelo-checkout-shell', 'github');
-      await theBuildOfIs(tester, '0123456789abcdef0123', 'success');
-      await aTileSays(tester, 'The machine says passed; its workflows are not reported');
-      await aTileSays(tester, 'workflow not reported by the machine');
-      await noTileSays(tester, 'Build passed');
     });
     testWidgets('''a workflow still running is never said to have passed, though every job so far passed''', (
       tester,

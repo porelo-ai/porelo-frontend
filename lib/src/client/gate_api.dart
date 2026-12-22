@@ -1,15 +1,21 @@
 import 'dart:async';
 import 'dart:convert';
 
-import '../wire/varlink_exception.dart';
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
+
+import '../wire/daemon_exception.dart';
 import 'models.dart';
 import 'porelo_session.dart';
 import 'refusals.dart';
+import 'models/wire.dart';
 
 /// A reading no longer wanted: its watch was cancelled or ended meanwhile.
 class _Overtaken implements Exception {
   const _Overtaken();
 }
+
+/// A pull request list as one answer gave it: its rows, and how its pages go on where it came in pages.
+typedef _Listed = ({PullRequestsSeen rows, contract.PullRequestsPaged? paged});
 
 /// The gate: the pull requests of a host's forge, and the pushes a task waits to make, reviewed, approved or rejected.
 ///
@@ -25,7 +31,11 @@ class GateApi {
   /// [repository] is one of `Project.repositories`; without one a Porelo answers the project's own
   /// and an older one knows no other.
   Future<GateState> gate(String project, {String? upstream, String? repository}) async => GateState.from(
-    await _session.call('Pending', {'project': project, 'upstream': ?upstream, 'repository': ?repository}),
+    await _session.call(
+      (transport) =>
+          contract.GateClient(transport)
+              .pending(contract.PendingRequest(project: project, upstream: upstream, repository: repository)),
+    ),
   );
 
   /// The pull requests open on the forge of the host that carries [project], read with the person's forge token.
@@ -33,8 +43,14 @@ class GateApi {
   /// let go of meanwhile is refused with `PullRequestsReadingGone`, and the caller asks again.
   Future<PullRequestsSeen> pullRequests(String project) async {
     try {
-      return await _wholePullRequests(project, await _session.call('PullRequests', {'project': project}));
-    } on VarlinkException catch (refusal) {
+      final said = await _session.call(
+        (transport) => contract.GateClient(transport).pullRequests(contract.PullRequestsRequest(project: project)),
+      );
+      return await _wholePullRequests(project, (
+        rows: PullRequestsSeen.from(said.pullRequests, said.ended, said.refused),
+        paged: said.paged,
+      ));
+    } on DaemonRefusal catch (refusal) {
       throw HostPullRequestsRefused.typed(refusal);
     }
   }
@@ -50,8 +66,8 @@ class GateApi {
   /// snapshot confirmed go with the next one given, so a pull request that ended is not kept as open.
   Stream<PullRequestsSeen> watchPullRequests(String project) {
     final whole = StreamController<PullRequestsSeen>();
-    StreamSubscription<Map<String, dynamic>>? raw;
-    Map<String, dynamic>? waiting;
+    StreamSubscription<contract.WatchPullRequestsAnswer>? raw;
+    _Listed? waiting;
     var reading = false;
     var rawDone = false;
     var cancelled = false;
@@ -59,16 +75,9 @@ class GateApi {
     // The ends confirmed by snapshots skipped for the one waiting, as far as their first rows hold them: they go with
     // that one, never with the one read meanwhile, which came before them.
     var carried = <String, HostPullRequest>{};
-    void carry(Map<String, dynamic> skipped, [Map<String, HostPullRequest> also = const {}]) {
-      carried.addAll(also);
-      try {
-        for (final each in PullRequestsSeen.from(skipped).ended) {
-          carried[each.key] = each;
-        }
-      } on Object {
-        // A skipped snapshot that cannot be read carries nothing.
-      }
-    }
+    void carry(_Listed skipped, [Map<String, HostPullRequest> also = const {}]) => carried
+      ..addAll(also)
+      ..addAll({for (final each in skipped.rows.ended) each.key: each});
 
     void end(Object error, [StackTrace? stack]) {
       if (whole.isClosed) return;
@@ -89,10 +98,10 @@ class GateApi {
           seen = await _wholePullRequests(project, reply, wanted: wanted);
         } on _Overtaken {
           break;
-        } on VarlinkException catch (gone, stack) {
+        } on DaemonRefusal catch (gone, stack) {
           // A reading the machine let go of, or a page it no longer takes, while a newer snapshot waits: that one is
           // read instead.
-          if (waiting != null && const {'PullRequestsReadingGone', 'InvalidParameter'}.contains(gone.simpleName)) {
+          if (waiting != null && const {'PullRequestsReadingGone', 'InvalidParameter'}.contains(gone.name)) {
             carry(reply, withIt);
             continue;
           }
@@ -122,11 +131,15 @@ class GateApi {
     whole
       ..onListen = () {
         raw = _session
-            .callMore('WatchPullRequests', {'project': project})
+            .stream(
+              (transport) =>
+                  contract.GateClient(transport)
+                      .watchPullRequestsStream(contract.WatchPullRequestsRequest(project: project)),
+            )
             .listen(
-              (reply) {
+              (said) {
                 if (waiting case final skipped?) carry(skipped);
-                waiting = reply;
+                waiting = (rows: PullRequestsSeen.from(said.pullRequests, said.ended, said.refused), paged: said.paged);
                 if (!reading) unawaited(readOn());
               },
               onError: end,
@@ -154,24 +167,14 @@ class GateApi {
   /// [reply] as the whole reading: as it came where it is whole, else with every page `PullRequestsPage` gives after
   /// it, checked to fit together. Throws [PullRequestsPagingBroken] where they do not, and [_Overtaken] once [wanted]
   /// says the reading is no longer wanted.
-  Future<PullRequestsSeen> _wholePullRequests(
-    String project,
-    Map<String, dynamic> reply, {
-    bool Function()? wanted,
-  }) async {
-    final paged = reply['paged'];
-    if (paged == null) return PullRequestsSeen.from(reply);
+  Future<PullRequestsSeen> _wholePullRequests(String project, _Listed reply, {bool Function()? wanted}) async {
+    final (rows: first, :paged) = reply;
+    if (paged == null) return first;
     Never broken(String what) => throw PullRequestsPagingBroken(project, what);
-    final first = PullRequestsSeen.from(reply);
-    if (paged is! Map) broken('it named its pages in a form this window cannot read');
-    final reading = paged['reading'];
-    final counted = paged['pullRequests'];
-    final countedEnded = paged['ended'];
-    var next = paged['next'];
-    if (reading is! String || !RegExp(r'^[0-9a-f]{32}$').hasMatch(reading)) broken('it named no reading');
-    if (counted is! int || countedEnded is! int || next is! int || counted < 0 || countedEnded < 0) {
-      broken('it named no counts or no next page');
-    }
+    final contract.PullRequestsPaged(:reading, pullRequests: counted, ended: countedEnded) = paged;
+    var next = paged.next;
+    if (!RegExp(r'^[0-9a-f]{32}$').hasMatch(reading)) broken('it named no reading');
+    if (counted < 0 || countedEnded < 0) broken('it named no counts or no next page');
     final open = [...first.open];
     final ended = [...first.ended];
     final all = counted + countedEnded;
@@ -189,19 +192,24 @@ class GateApi {
     for (var pages = 0; ; pages++) {
       if (pages >= pullRequestPagesAtMost) broken('it gave more than $pullRequestPagesAtMost pages');
       if (wanted != null && !wanted()) throw const _Overtaken();
-      final Map<String, dynamic> page;
+      final contract.PullRequestsPageAnswer page;
       try {
-        page = await _session.call('PullRequestsPage', {'project': project, 'reading': reading, 'from': next});
+        final from = next;
+        page = await _session.call(
+          (transport) =>
+              contract.GateClient(transport)
+                  .pullRequestsPage(contract.PullRequestsPageRequest(project: project, reading: reading, from: from)),
+        );
       } on FeatureNotSupported {
         // It named pages it cannot give: not a machine older than pull requests, whose list would then go unsaid.
         broken('it named pages but gives none');
       }
       if (wanted != null && !wanted()) throw const _Overtaken();
-      final rows = PullRequestsSeen.from(page);
+      final rows = PullRequestsSeen.from(page.pullRequests, page.ended);
       if (rows.open.isEmpty && rows.ended.isEmpty) broken('a page held no row');
       open.addAll(rows.open);
       ended.addAll(rows.ended);
-      final after = page['next'];
+      final after = page.next;
       if (after == null) {
         if (open.length != counted || ended.length != countedEnded) {
           broken('its pages ended with ${open.length} open and ${ended.length} ended of $counted and $countedEnded');
@@ -212,7 +220,6 @@ class GateApi {
         }
         return PullRequestsSeen(open: open, ended: ended, refused: first.refused);
       }
-      if (after is! int) broken('a page named its next in a form this window cannot read');
       fits(after);
       next = after;
     }
@@ -222,11 +229,15 @@ class GateApi {
   /// to the central forge, stage by stage; it ends on the reply naming what was pushed, or on a [CentralPushRefusal].
   /// Streamed, as a push takes as long as it takes, and a single call's deadline would cut it short.
   Stream<CentralPushProgress> pushToCentral(String project, {List<String>? repositories}) => _session
-      .callMore('PushToCentral', {'project': project, 'repositories': ?repositories})
+      .stream(
+        (transport) =>
+            contract.GateClient(transport)
+                .pushToCentralStream(contract.PushToCentralRequest(project: project, repositories: repositories)),
+      )
       .map(CentralPushProgress.from)
       .handleError(
         (Object refusal) => throw CentralPushRefusal.typed(refusal),
-        test: (error) => error is VarlinkException,
+        test: (error) => error is DaemonRefusal,
       );
 
   /// What a pending push contains: a diff and a log, and, from a Porelo that ranks the review, its
@@ -249,32 +260,28 @@ class GateApi {
     String? repository,
     bool? ignoreLineEndings,
   }) async {
-    final reply = await _session.call('Review', {
-      'project': project,
-      'name': name,
-      'upstream': ?upstream,
-      'against': ?against,
-      'repository': ?repository,
-      // Sent only when asked: a machine older than the switch refuses a parameter it does not know.
-      if (ignoreLineEndings == true) 'ignoreLineEndings': true,
-    });
-    final diff = reply['diff'];
-    final log = reply['log'];
-    final files = reply['files'];
-    final asked = reply['asked'];
-    final commit = reply['commit'];
+    final said = await _session.call(
+      (transport) => contract.GateClient(transport).review(
+        contract.ReviewRequest(
+          project: project,
+          name: name,
+          upstream: upstream,
+          against: against,
+          repository: repository,
+          ignoreLineEndings: ignoreLineEndings == true ? true : null,
+        ),
+      ),
+    );
     final review = PushReview(
-      diff: diff is String ? diff : '',
-      log: log is String ? log : '',
-      files: files is List
-          ? files.whereType<Map<String, dynamic>>().map(ReviewFile.from).toList()
-          : const <ReviewFile>[],
-      asked: asked is String ? asked : null,
-      commits: ReviewCommit.allIn(reply['commits']),
-      commit: commit is String && commit.isNotEmpty ? commit : null,
-      cut: reply['cut'] == null ? null : ReviewCut.from(reply['cut']),
-      paged: reply['paged'] == null ? null : ReviewPaged.from(reply['paged']),
-      outsideSources: outsideSourcesOf(reply),
+      diff: said.diff,
+      log: said.log,
+      files: said.files.map(ReviewFile.from).toList(),
+      asked: said.asked,
+      commits: said.commits?.map(ReviewCommit.from).toList(),
+      commit: said.commit == '' ? null : said.commit,
+      cut: readOrNull(said.cut, ReviewCut.from),
+      paged: readOrNull(said.paged, ReviewPaged.from),
+      outsideSources: said.outsideSources ?? const <String>[],
     );
     final paged = review.paged;
     if (paged != null) {
@@ -304,12 +311,11 @@ class GateApi {
     required String repository,
     required String commit,
   }) async => ReviewSummary.from(
-    await _session.call('ReviewSummary', {
-      'project': project,
-      'repository': repository,
-      'name': name,
-      'commit': commit,
-    }),
+    await _session.call(
+      (transport) => contract.GateClient(transport).reviewSummary(
+        contract.ReviewSummaryRequest(project: project, repository: repository, name: name, commit: commit),
+      ),
+    ),
   );
 
   /// One more page of a part of [name]'s review, for [commit], read [against] as `Review.paged.base` names it,
@@ -328,39 +334,31 @@ class GateApi {
     required String part,
     required int from,
   }) async {
-    final reply = await _session.call('ReviewPage', {
-      'project': project,
-      'upstream': ?upstream,
-      'repository': ?repository,
-      'name': name,
-      'commit': commit,
-      'against': against,
-      'ignoreLineEndings': ignoreLineEndings,
-      'part': part,
-      'from': from,
-    });
-    final next = reply['next'];
-    if (next != null && next is! int) throw const FormatException('ReviewPage.next is not a position');
+    final said = await _session.call(
+      (transport) => contract.GateClient(transport).reviewPage(
+        contract.ReviewPageRequest(
+          project: project,
+          upstream: upstream,
+          repository: repository,
+          name: name,
+          commit: commit,
+          against: against,
+          ignoreLineEndings: ignoreLineEndings,
+          part: part,
+          from: from,
+        ),
+      ),
+    );
     switch (part) {
       case 'files':
-        final files = reply['files'];
-        if (files is! List || files.any((each) => each is! Map<String, dynamic>)) {
-          throw const FormatException('ReviewPage holds no files');
-        }
-        return (
-          files: files.cast<Map<String, dynamic>>().map(ReviewFile.from).toList(),
-          commits: null,
-          text: null,
-          next: next as int?,
-        );
+        final files = said.files ?? (throw const FormatException('ReviewPage holds no files'));
+        return (files: files.map(ReviewFile.from).toList(), commits: null, text: null, next: said.next);
       case 'commits':
-        final commits = ReviewCommit.allIn(reply['commits']);
-        if (commits == null) throw const FormatException('ReviewPage holds no commits');
-        return (files: null, commits: commits, text: null, next: next as int?);
+        final commits = said.commits ?? (throw const FormatException('ReviewPage holds no commits'));
+        return (files: null, commits: commits.map(ReviewCommit.from).toList(), text: null, next: said.next);
       default:
-        final text = reply['text'];
-        if (text is! String) throw FormatException('ReviewPage holds no text of $part');
-        return (files: null, commits: null, text: text, next: next as int?);
+        final text = said.text ?? (throw FormatException('ReviewPage holds no text of $part'));
+        return (files: null, commits: null, text: text, next: said.next);
     }
   }
 
@@ -379,16 +377,20 @@ class GateApi {
   }) async {
     try {
       return ForwardedPush.from(
-        await _session.call('Approve', {
-          'project': project,
-          'name': name,
-          'branch': ?branch,
-          'upstream': ?upstream,
-          'repository': ?repository,
-          'commit': ?commit,
-        }),
+        await _session.call(
+          (transport) => contract.GateClient(transport).approve(
+            contract.ApproveRequest(
+              project: project,
+              name: name,
+              branch: branch,
+              upstream: upstream,
+              repository: repository,
+              commit: commit,
+            ),
+          ),
+        ),
       );
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       throw SourcePushRefused.typed(refusal);
     }
   }
@@ -402,13 +404,17 @@ class GateApi {
     required String source,
     required String id,
   }) async => TriedPush.from(
-    await _session.call('CredentialTryPush', {
-      'project': project,
-      'repository': ?repository,
-      'refspec': refspec,
-      'source': source,
-      'id': id,
-    }),
+    await _session.call(
+      (transport) => contract.GateClient(transport).credentialTryPush(
+        contract.CredentialTryPushRequest(
+          project: project,
+          repository: repository,
+          refspec: refspec,
+          source: source,
+          id: id,
+        ),
+      ),
+    ),
   );
 
   /// Drops a pending push. The work stays in the mirror; only the request is gone.
@@ -427,24 +433,32 @@ class GateApi {
     String? repository,
     String? reason,
   }) async {
-    final reply = await _session.call('Reject', {
-      'project': project,
-      'name': name,
-      'reviewed': reviewed,
-      'upstream': ?upstream,
-      'repository': ?repository,
-      if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
-    });
-    final told = reply['told'];
-    return (told: told is bool ? told : null, endUnkept: endUnkeptOf(reply));
+    final said = await _session.call(
+      (transport) => contract.GateClient(transport).reject(
+        contract.RejectRequest(
+          project: project,
+          name: name,
+          reviewed: reviewed,
+          upstream: upstream,
+          repository: repository,
+          reason: reason == null || reason.trim().isEmpty ? null : reason.trim(),
+        ),
+      ),
+    );
+    return (told: said.told, endUnkept: endUnkeptOf(said.endUnkept));
   }
 
   /// How the gate's record of the push at [place] stands: its decision, and the task that rejected it, if one did.
   ///
   /// Asked once a push has left the list of waiting ones. The task is left to the machine, which at a gate
   /// push takes the one that pushed.
-  Future<PushEnd> reviewOpen(String project, RunPlace place) async =>
-      PushEnd.from(await _session.call('ReviewOpen', {'project': project, 'place': place.toWire()}));
+  Future<PushEnd> reviewOpen(String project, RunPlace place) async => PushEnd.from(
+    await _session.call(
+      (transport) =>
+          contract.GateClient(transport)
+              .reviewOpen(contract.ReviewOpenRequest(project: project, place: place.toWire())),
+    ),
+  );
 
   /// Pending work [name] at [project]'s gate as a git bundle: what is on the pending ref and not on
   /// [branch]. Refused as `BundleTooLarge` above what one reply may carry.
@@ -454,22 +468,19 @@ class GateApi {
     String? repository,
     String? branch,
   }) async {
-    final reply = await _session.call('PendingBundle', <String, dynamic>{
-      'project': project,
-      'repository': ?repository,
-      'name': name,
-      'branch': ?branch,
-    });
+    final said = await _session.call(
+      (transport) => contract.GateClient(transport).pendingBundle(
+        contract.PendingBundleRequest(project: project, repository: repository, name: name, branch: branch),
+      ),
+    );
     final List<int> bundle;
     try {
-      bundle = base64.decode(reply['bundle'] is String ? reply['bundle'] as String : '');
+      bundle = base64.decode(said.bundle);
     } on FormatException {
       // Said as the machine answering wrongly, which a review shows, rather than thrown past it.
-      throw const VarlinkException('org.fuin.porelo.Tasks1.PendingBundle', <String, dynamic>{
-        'message': 'the bundle it sent is not base64',
-      });
+      throw const DaemonRefusal('PendingBundle', <String, dynamic>{'message': 'the bundle it sent is not base64'});
     }
-    return (bundle: bundle, bytes: reply['bytes'] is int ? reply['bytes'] as int : 0);
+    return (bundle: bundle, bytes: said.bytes);
   }
 
   /// Asks the machine whether [commit], a raw commit object as `git cat-file commit` prints it, carries an SSH
@@ -480,20 +491,17 @@ class GateApi {
     List<int> commit,
     List<String> allowedSigners,
   ) async {
-    final Map<String, dynamic> reply;
     try {
-      reply = await _session.call('VerifyCommitSignature', <String, dynamic>{
-        'commit': base64.encode(commit),
-        'allowedSigners': allowedSigners,
-      });
-    } on VarlinkException catch (ex) {
-      if (ex.simpleName == 'CommitSignatureRefused') throw CommitSignatureRefused(ex);
+      final said = await _session.call(
+        (transport) => contract.GateClient(transport).verifyCommitSignature(
+          contract.VerifyCommitSignatureRequest(commit: base64.encode(commit), allowedSigners: allowedSigners),
+        ),
+      );
+      return (fingerprint: said.fingerprint, principal: said.principal);
+    } on DaemonRefusal catch (ex) {
+      if (ex.name == 'CommitSignatureRefused') throw CommitSignatureRefused(ex);
       rethrow;
     }
-    return (
-      fingerprint: reply['fingerprint'] is String ? reply['fingerprint'] as String : '',
-      principal: reply['principal'] is String ? reply['principal'] as String : '',
-    );
   }
 
   /// Clears pending work [name] once [branch] on the upstream holds its commit, fetched with the
@@ -505,17 +513,11 @@ class GateApi {
     String? repository,
     required String branch,
   }) async {
-    final reply = await _session.call('Landed', <String, dynamic>{
-      'project': project,
-      'repository': ?repository,
-      'name': name,
-      'branch': branch,
-    });
-    return (
-      landed: reply['landed'] == true,
-      commit: reply['commit'] is String ? reply['commit'] as String : '',
-      detail: reply['detail'] is String ? reply['detail'] as String : '',
-      endUnkept: endUnkeptOf(reply),
+    final said = await _session.call(
+      (transport) =>
+          contract.GateClient(transport)
+              .landed(contract.LandedRequest(project: project, repository: repository, name: name, branch: branch)),
     );
+    return (landed: said.landed, commit: said.commit, detail: said.detail, endUnkept: endUnkeptOf(said.endUnkept));
   }
 }

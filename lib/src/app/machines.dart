@@ -15,6 +15,8 @@ import 'package:porelo_frontend/client.dart';
 import 'fleet_backend.dart';
 import 'fleet_model.dart';
 import 'host_keys.dart';
+import '../wire/daemon_connection.dart';
+import '../wire/info.dart';
 import '../wire/limit_factors.dart';
 import 'loopback_carrier.dart';
 import 'machine_setup.dart';
@@ -649,17 +651,13 @@ class Machines extends ChangeNotifier {
   static Future<bool> daemonAnswers(
     Machine machine, {
     Duration within = const Duration(seconds: 10),
-    Future<VarlinkConnection> Function()? open,
+    Future<DaemonConnection> Function()? open,
   }) async {
-    VarlinkConnection? connection;
     try {
-      connection = await (open ?? backendFor(machine).open)();
-      await connection.call('org.varlink.service.GetInfo').timeout(serviceWait(within, machine: machine.name));
+      await askInfo(await (open ?? backendFor(machine).open)(), within: serviceWait(within, machine: machine.name));
       return true;
     } on Object {
       return false;
-    } finally {
-      await connection?.close();
     }
   }
 
@@ -1190,9 +1188,9 @@ class Machines extends ChangeNotifier {
       // in `sameNodeAs` broke nothing while this one stood.
       _nodes[machine.name] = id;
       _notify();
-    } on VarlinkException {
+    } on DaemonRefusal {
       // Refused by name: absence again, never an identity made up here.
-    } on VarlinkDisconnected {
+    } on Disconnected {
       // It stopped answering. Nothing to record, and nothing worth saying about it here: the
       // machine already reads as unreachable.
     } on FeatureNotSupported {
@@ -1266,7 +1264,7 @@ List<ProjectOnScreen> projectsOnMachine(Machines machines, Machine machine) {
   final projects = <String, ProjectOnScreen>{for (final project in local) project.name: project};
   projects.putIfAbsent(
     defaultProject,
-    () => ProjectOnScreen(project: Project.from({'name': defaultProject}), tasks: const []),
+    () => ProjectOnScreen(project: const Project.named(defaultProject), tasks: const []),
   );
   return projects.values.toList();
 }

@@ -1,31 +1,41 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/gate.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart' as answers;
 
 /// A forward or a drop whose push end the machine could not keep says the machine's sentence beside its result.
 void main() {
-  final project = Project.from(const <String, dynamic>{'name': 'checkout', 'file': '/srv/checkout/project.yml'});
+  final project = Project.from(
+    answers.said(contract.Project.fromJson, const <String, dynamic>{
+      'name': 'checkout',
+      'file': '/srv/checkout/project.yml',
+    }),
+  );
 
   /// A gate looking at the one push `fix`, its review read, and the backend that answers for it.
   Future<(FakeBackend, Gate)> lookingAtAPush({String? endUnkept}) async {
     final backend = FakeBackend(<Task>[])
       ..endUnkept = endUnkept
-      ..theGate = GateState.from(const <String, dynamic>{
-        'mirror': '/srv/checkout/.porelo/mirror',
-        'mode': 'gatekeeping',
-        'seededFrom': '',
-        'pending': <Map<String, dynamic>>[
-          <String, dynamic>{
-            'name': 'fix',
-            'commit': '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d',
-            'subject': 'Round to the nearest penny',
-            'waiting': '4 minutes',
-            'at': '2026-01-02T03:00:00Z',
-          },
-        ],
-      });
+      ..theGate = GateState.from(
+        answers.said(contract.PendingAnswer.fromJson, const <String, dynamic>{
+          'mirror': '/srv/checkout/.porelo/mirror',
+          'mode': 'gatekeeping',
+          'seededFrom': '',
+          'pending': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'name': 'fix',
+              'commit': '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d',
+              'subject': 'Round to the nearest penny',
+              'waiting': '4 minutes',
+              'at': '2026-01-02T03:00:00Z',
+            },
+          ],
+        }),
+      );
     final gate = Gate();
     await gate.lookAt(backend, project);
     await gate.look(backend, gate.waiting.single);

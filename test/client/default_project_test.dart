@@ -4,8 +4,11 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/projects.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_mock/mock_daemon.dart';
+
+import '../support/said.dart';
 
 /// `default`, the project work goes to without a project: its repositories listed,
 /// added by address and taken out, as the contract names each field.
@@ -28,11 +31,14 @@ void main() {
   });
 
   test('its repositories come with their address and checkout', () async {
-    answering('DefaultRepositories', <String, dynamic>{
-      'repositories': <Map<String, dynamic>>[
-        <String, dynamic>{'name': 'api', 'upstream': 'git@github.com:acme/api.git', 'checkout': '/home/me/api'},
-      ],
-    });
+    answering(
+      'DefaultRepositories',
+      said(contract.DefaultRepositoriesAnswer.fromJson, <String, dynamic>{
+        'repositories': <Map<String, dynamic>>[
+          <String, dynamic>{'name': 'api', 'upstream': 'git@github.com:acme/api.git', 'checkout': '/home/me/api'},
+        ],
+      }).toJson(),
+    );
 
     final found = (await (await connect()).defaultRepositories()).single;
 
@@ -42,9 +48,12 @@ void main() {
   });
 
   test('one is added by its address, with a name only where one was given', () async {
-    answering('AddToDefault', <String, dynamic>{
-      'repository': <String, dynamic>{'name': 'tools', 'upstream': 'git@example.org:acme/tools.git', 'checkout': ''},
-    });
+    answering(
+      'AddToDefault',
+      said(contract.AddToDefaultAnswer.fromJson, <String, dynamic>{
+        'repository': <String, dynamic>{'name': 'tools', 'upstream': 'git@example.org:acme/tools.git', 'checkout': ''},
+      }).toJson(),
+    );
     final client = await connect();
 
     final added = await client.addToDefault('git@example.org:acme/tools.git');
@@ -95,16 +104,19 @@ void main() {
   // Harm: a repository is taken out while a task of Default works on it, or a machine without
   // LeaveDefault cannot take it out at all.
   test('one leaves by LeaveDefault, and a Porelo without it is asked RemoveFromDefault', () async {
-    answering('LeaveDefault', <String, dynamic>{
-      'removed': <String, dynamic>{
-        'name': 'checkout',
-        'upstream': 'u',
-        'checkout': '',
-        'source': 'REMOTE',
-        'remote': '',
-      },
-      'keys': <Object>[],
-    });
+    answering(
+      'LeaveDefault',
+      said(contract.LeaveDefaultAnswer.fromJson, <String, dynamic>{
+        'removed': <String, dynamic>{
+          'name': 'checkout',
+          'upstream': 'u',
+          'checkout': '',
+          'source': 'REMOTE',
+          'remote': '',
+        },
+        'keys': <Object>[],
+      }).toJson(),
+    );
     final left = await (await connect()).leaveDefault('checkout');
     expect(asked, <String, dynamic>{'name': 'checkout'});
     expect(left.removed, isTrue);

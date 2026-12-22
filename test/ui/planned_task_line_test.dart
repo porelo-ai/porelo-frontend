@@ -1,9 +1,11 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 
 import '../features/support/tiles.dart';
 import '../features/support/world.dart';
+import '../support/said.dart' as answers;
 
 /// What a task a planner ordered says on its row: what it works on, and a build line only where it can have one.
 void main() {
@@ -53,9 +55,19 @@ void main() {
         {
           'story': 'ST366',
           'run': '00000000-0000-4000-9000-0000000000cd',
+          'since': '2026-01-01T14:00:00Z',
           'tasks': [
-            {'key': callerKey, 'task': 'pi', 'issues': issues, 'role': role, 'state': state, 'atWork': true},
+            {
+              'key': callerKey,
+              'task': 'pi',
+              'issues': issues,
+              'role': role,
+              'state': state,
+              'since': '2026-01-01T14:00:00Z',
+              'atWork': true,
+            },
           ],
+          'keysWanted': 0,
         },
       ],
       'needsYou': <Object>[],
@@ -63,12 +75,14 @@ void main() {
     final listed = World.backend.tasksNow.firstWhere((task) => task.name == work);
     // The machine lists the task with the key the planner started it by, from its first list on.
     World.backend.bringsUp(
-      Task.from({
-        ...wire(listed),
-        'callerKey': callerKey,
-        'rights': rights,
-        'workspace': rights.contains('push') ? 'own' : 'readOnly',
-      }),
+      Task.from(
+        answers.said(contract.Task.fromJson, {
+          ...wire(listed),
+          'callerKey': callerKey,
+          'rights': rights,
+          'workspace': rights.contains('push') ? 'own' : 'readOnly',
+        }),
+      ),
     );
     World.backend.followBuilds(work, builds: const <Build>[], reader: 'github');
     await World.startApp(tester);
@@ -115,7 +129,9 @@ void main() {
   testWidgets('a task the machine lists without the right to push says nothing of a gate or a build', (tester) async {
     await onTheWork(tester);
     final listed = World.backend.tasksNow.firstWhere((task) => task.name == work);
-    World.backend.bringsUp(Task.from({...wire(listed), 'workspace': 'readOnly', 'rights': <String>[]}));
+    World.backend.bringsUp(
+      Task.from(answers.said(contract.Task.fromJson, {...wire(listed), 'workspace': 'readOnly', 'rights': <String>[]})),
+    );
     World.backend.followBuilds(work, builds: const <Build>[], reader: 'github');
     await World.settle(tester);
     await unfolded(tester);
@@ -144,6 +160,15 @@ void main() {
   // Harm: work no planner ordered, or one an earlier build kept, gains a line it cannot fill, or loses its build line.
   testWidgets('work no planner ordered here says nothing more, and its build line as before', (tester) async {
     await onTheWork(tester);
+    final listed = World.backend.tasksNow.firstWhere((task) => task.name == work);
+    World.backend.bringsUp(
+      Task.from(
+        answers.said(contract.Task.fromJson, {
+          ...wire(listed),
+          'rights': ['push'],
+        }),
+      ),
+    );
     World.backend.followBuilds(work, builds: const <Build>[], reader: 'github');
     await World.settle(tester);
     await unfolded(tester);

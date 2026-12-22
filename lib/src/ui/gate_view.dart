@@ -758,7 +758,7 @@ bool _countsDiffer(ReviewFile file) =>
 List<Widget> _lineEndings(BuildContext context, Gate gate, ValueChanged<bool>? onWithoutLineEndings) {
   final mostly = gate.ranked.any((file) => file.mostlyLineEndings);
   if (!mostly && !gate.withoutLineEndings) return const <Widget>[];
-  final offered = gate.servesWithoutLineEndings && onWithoutLineEndings != null;
+  final offered = onWithoutLineEndings != null;
   final said = switch ((gate.withoutLineEndings, offered)) {
     (true, _) =>
       'The diff below leaves out what changed at line ends, and spaces there. Where that changes a '

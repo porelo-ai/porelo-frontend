@@ -1,10 +1,13 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/push_trial.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/tell_words.dart';
+
+import '../support/said.dart' as answers;
 
 /// A waiting push's trial: what is started, what is typed into its shell and which answers are taken.
 void main() {
@@ -215,15 +218,17 @@ void main() {
   // another push or commit.
   test('the trial task is the no-agent task of its project on its push and commit', () {
     Task task(String name, {String project = 'checkout', bool noAgent = true, String push = 'migrate', String? at}) =>
-        Task.from(<String, dynamic>{
-          'name': name,
-          'task': 'checkout-2',
-          'project': project,
-          'noAgent': noAgent,
-          'place': <String, dynamic>{
-            'gatePush': <String, dynamic>{'name': push, 'commit': ?at},
-          },
-        });
+        Task.from(
+          answers.said(contract.Task.fromJson, <String, dynamic>{
+            'name': name,
+            'task': 'checkout-2',
+            'project': project,
+            'noAgent': noAgent,
+            'place': <String, dynamic>{
+              'gatePush': <String, dynamic>{'name': push, 'commit': ?at},
+            },
+          }),
+        );
     final listed = <Task>[
       task('other-project', project: 'billing', at: reviewed),
       task('with-agent', noAgent: false, at: reviewed),
@@ -243,7 +248,7 @@ void main() {
 
   // The harm: words written for an agent that a no-agent task has none to read, said as a bare error name.
   test('a refusal for having no agent is said in words', () {
-    const refusal = VarlinkException('org.fuin.porelo.Tasks1.NoAgent', <String, dynamic>{'task': 'checkout-2'});
+    const refusal = DaemonRefusal('NoAgent', <String, dynamic>{'task': 'checkout-2'});
     expect(tellRefusalWords('checkout-2', refusal), contains('started without an agent'));
   });
 

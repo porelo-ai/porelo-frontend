@@ -1,3 +1,5 @@
+import 'package:porelo_contracts_daemon/common.dart' as contract;
+
 import 'start.dart';
 import 'tasks.dart';
 import 'wire.dart';
@@ -38,21 +40,23 @@ class SourcePush {
   });
 
   /// Reads one from a reply.
-  factory SourcePush.from(Map<String, dynamic> map) => SourcePush(
-    directory: wireString(map, 'directory'),
-    address: wireString(map, 'address'),
-    branch: wireString(map, 'branch'),
-    state: wireString(map, 'state'),
-    commit: wireString(map, 'commit'),
-    at: wireString(map, 'at'),
-    detail: wireString(map, 'detail'),
+  factory SourcePush.from(contract.SourcePush said) => SourcePush(
+    directory: said.directory,
+    address: said.address,
+    branch: said.branch,
+    state: said.state,
+    commit: said.commit,
+    at: said.at,
+    detail: said.detail,
   );
 
   /// Reads a list of them; null where [value] is no list, or one entry is no object: a shorter list would hide a
   /// repository that got nothing.
-  static List<SourcePush>? listOf(Object? value) => value is List && value.every((each) => each is Map<String, dynamic>)
-      ? List<SourcePush>.unmodifiable(value.cast<Map<String, dynamic>>().map(SourcePush.from))
-      : null;
+  static List<SourcePush>? listOf(Object? value) {
+    if (value is! List) return null;
+    final said = [for (final each in value) readOfRefusal(each, contract.SourcePush.fromJson)];
+    return said.contains(null) ? null : List<SourcePush>.unmodifiable(said.nonNulls.map(SourcePush.from));
+  }
 
   /// Whether its branch holds the task's work; a push without its commit is not believed.
   bool get pushed => state == 'pushed' && commit.trim().isNotEmpty;
@@ -81,8 +85,7 @@ class TaskSource {
   /// Its last release, kept in every state until the next one; null before the first.
   final SourcePush? push;
 
-  /// The builds of its branch, newest first. **Null is not empty**: the machine did not say them, or sent a list this
-  /// cannot read whole.
+  /// The builds of its branch, newest first. **Null is not empty**: the machine did not say them.
   final List<Build>? builds;
 
   /// The forge its builds are read from, empty where none is followed; null where the machine does not say.
@@ -108,39 +111,15 @@ class TaskSource {
   });
 
   /// Reads one from a reply.
-  factory TaskSource.from(Map<String, dynamic> map) => TaskSource(
-    directory: wireString(map, 'directory'),
-    address: wireString(map, 'address'),
-    branch: wireString(map, 'branch'),
-    pushChecked: map['pushChecked'] is bool ? map['pushChecked'] as bool : null,
-    // A release in a shape not read here is one with no state, never no release at all.
-    push: switch (map['push']) {
-      null => null,
-      final Map<String, dynamic> push => SourcePush.from(push),
-      _ => const SourcePush(directory: '', state: ''),
-    },
-    builds: switch (map['builds']) {
-      final List<dynamic> all when all.every((each) => each is Map<String, dynamic>) =>
-        all.cast<Map<String, dynamic>>().map(Build.from).toList(),
-      _ => null,
-    },
-    buildReader: map['buildReader'] is String ? map['buildReader'] as String : null,
-    buildProblem: map['buildProblem'] is String ? map['buildProblem'] as String : null,
-    buildsCredential: map['buildsCredential'] is Map<String, dynamic>
-        ? MissingCredential.from(map['buildsCredential'] as Map<String, dynamic>)
-        : null,
+  factory TaskSource.from(contract.TaskSource said) => TaskSource(
+    directory: said.directory,
+    address: said.address,
+    branch: said.branch,
+    pushChecked: said.pushChecked,
+    push: readOrNull(said.push, SourcePush.from),
+    builds: said.builds.map(Build.from).toList(),
+    buildReader: said.buildReader,
+    buildProblem: said.buildProblem,
+    buildsCredential: readOrNull(said.buildsCredential, MissingCredential.from),
   );
-
-  /// Reads a list of them; null where [value] is no list, or one entry is no object.
-  static List<TaskSource>? listOf(Object? value) => value is List && value.every((each) => each is Map<String, dynamic>)
-      ? List<TaskSource>.unmodifiable(value.cast<Map<String, dynamic>>().map(TaskSource.from))
-      : null;
 }
-
-/// The changed files of a made checkout that lie in no source's directory, so no repository gets them: `outsideSources`
-/// of a Review or Approve reply, empty where there are none. An entry that is no text is an empty name, never left out.
-List<String> outsideSourcesOf(Map<String, dynamic> reply) => switch (reply['outsideSources']) {
-  null => const <String>[],
-  final List<dynamic> all => List<String>.unmodifiable(all.map((each) => each is String ? each : '')),
-  _ => const <String>[''],
-};

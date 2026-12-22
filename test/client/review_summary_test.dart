@@ -95,7 +95,7 @@ void main() {
 
     await expectLater(
       client.reviewSummary('checkout', 'migrate', repository: 'checkout', commit: commit),
-      throwsA(isA<FormatException>()),
+      throwsA(isA<UnreadableAnswer>()),
     );
   });
 
@@ -103,7 +103,7 @@ void main() {
   test('a push that moved is refused as the review refuses it', () async {
     daemon.method(
       'ReviewSummary',
-      (_) => throw const MockRefusal('org.fuin.porelo.Tasks1.MovedSinceReview', <String, dynamic>{
+      (_) => throw const MockRefusal('MovedSinceReview', <String, dynamic>{
         'name': 'migrate',
         'reviewed': commit,
         'now': 'b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0',
@@ -113,7 +113,7 @@ void main() {
 
     await expectLater(
       client.reviewSummary('checkout', 'migrate', repository: 'checkout', commit: commit),
-      throwsA(isA<VarlinkException>().having((refusal) => refusal.simpleName, 'name', 'MovedSinceReview')),
+      throwsA(isA<DaemonRefusal>().having((refusal) => refusal.name, 'name', 'MovedSinceReview')),
     );
   });
 
@@ -129,11 +129,11 @@ void main() {
     expect((dropped.openFindings, dropped.openThreads, dropped.runs.single.complete), (1, 1, true));
     await expectLater(
       client.reviewSummary('checkout', 'migrate', repository: 'checkout', commit: '7f21b0e'),
-      throwsA(isA<VarlinkException>().having((refusal) => refusal.simpleName, 'name', 'MovedSinceReview')),
+      throwsA(isA<DaemonRefusal>().having((refusal) => refusal.name, 'name', 'MovedSinceReview')),
     );
     await expectLater(
       client.reviewSummary('checkout', 'nowhere', repository: 'checkout', commit: '7f21b0e'),
-      throwsA(isA<VarlinkException>().having((refusal) => refusal.simpleName, 'name', 'NoSuchPush')),
+      throwsA(isA<DaemonRefusal>().having((refusal) => refusal.name, 'name', 'NoSuchPush')),
     );
   });
 }

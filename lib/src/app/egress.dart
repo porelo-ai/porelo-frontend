@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
+import 'lost_contact.dart';
 
 /// What one project's work may reach, read and shown. Changed only in project.yml in the project's
 /// repository (walk 10), never from here.
@@ -100,14 +101,14 @@ class Egress extends ChangeNotifier {
     notifyListeners();
     try {
       await ask();
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       if (round == _round) {
-        problem = refusal.simpleName == 'ProjectRequired'
+        problem = refusal.name == 'ProjectRequired'
             ? 'No project file was given, and every call about egress takes one.'
-            : 'Refused: ${refusal.simpleName}.';
+            : 'Refused: ${refusal.name}.';
       }
-    } on VarlinkDisconnected catch (ex) {
-      if (round == _round) problem = 'Lost contact with the machine: ${ex.message}';
+    } on Disconnected catch (ex) {
+      if (round == _round) problem = lostContact(ex);
     } on FeatureNotSupported catch (ex) {
       if (round == _round) problem = '$ex';
     } finally {

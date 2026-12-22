@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:porelo_frontend/client.dart'
-    show CommitSignatureRefused, FeatureNotSupported, VarlinkException, waitingRef;
+    show CommitSignatureRefused, FeatureNotSupported, DaemonRefusal, waitingRef;
 import 'package:porelo_host/porelo_host.dart' show HostFiles;
 
 import 'machines.dart';
@@ -306,12 +306,12 @@ class ProjectWorkspace {
       throw const WorkspaceRefused(
         'This machine\'s Porelo cannot check a commit\'s signature; it needs a newer Porelo. Nothing was pushed.',
       );
-    } on VarlinkException catch (refused) {
+    } on DaemonRefusal catch (refused) {
       // CheckImpossible, InvalidParameter or any other answer: nothing is known, so nothing goes out.
       final detail = _machineSaid('${refused.parameters['detail'] ?? refused.parameters['message'] ?? ''}');
       final reason = '${refused.parameters['reason'] ?? ''}';
       final said = [
-        if (refused.simpleName != 'CheckImpossible') refused.simpleName,
+        if (refused.name != 'CheckImpossible') refused.name,
         if (reason.isNotEmpty) _machineSaid(reason),
         if (detail.isNotEmpty) detail,
       ].join(': ');

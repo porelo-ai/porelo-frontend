@@ -147,7 +147,6 @@ Widget? openedView(ShellServices services, OpenedViewPorts ports, {Machine? on})
       return WorkDetail(
         task: task,
         repository: repository,
-        subtrees: project?.repositoryStates.where((each) => each.name == repository).firstOrNull?.subtrees,
         onOpenTheReview: () => unawaited(ports.reviewOf(task, on: machine)),
         held: services.held,
         handing: ports.handing,

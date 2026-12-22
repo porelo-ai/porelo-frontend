@@ -336,7 +336,8 @@ class Operation {
       ..linesLost = stored['linesLost'] is int ? stored['linesLost'] as int : 0
       ..steps.addEntries(<MapEntry<String, StartStep>>[
         if (steps is List)
-          for (final step in steps.whereType<Map<String, dynamic>>().map(StartStep.from)) MapEntry(step.identity, step),
+          for (final step in steps.whereType<Map<String, dynamic>>().map(StartStep.fromStored))
+            MapEntry(step.identity, step),
       ]);
   }
 }

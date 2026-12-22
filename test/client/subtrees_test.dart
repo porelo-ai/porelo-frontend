@@ -1,7 +1,11 @@
 // The subtrees of a checkout as the machine names them. A subtree read short would offer work a repository without its
 // address, or pass one whose whole history would reach the task.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/projects.dart' as contract;
+import 'package:porelo_contracts_wire/wire.dart' show BrokenAnswer;
 import 'package:porelo_frontend/client.dart';
+
+import '../support/said.dart';
 
 Map<String, dynamic> _whole() => <String, dynamic>{
   'directory': 'libs/core',
@@ -24,7 +28,7 @@ Map<String, dynamic> _whole() => <String, dynamic>{
 
 void main() {
   test('every field of a subtree and of its build source is read', () {
-    final subtree = Subtree.read(_whole())!;
+    final subtree = Subtree.from(contract.Subtree.fromJson(_whole()));
     expect(subtree.directory, 'libs/core');
     expect(subtree.address, 'https://forge.example.org/acme/core.git');
     expect(subtree.addressFrom, 'remote');
@@ -34,11 +38,13 @@ void main() {
     expect(subtree.squashed, isTrue);
     expect(subtree.moved, isFalse);
     expect(subtree.movedWhy, isNull);
-    expect(subtree.build!.toWire(), _whole()['build']);
+    expect(subtree.build!.toWire().toJson(), _whole()['build']);
   });
 
   test('what the machine leaves out stays unknown', () {
-    final subtree = Subtree.read(<String, dynamic>{'directory': 'a', 'split': 'f00', 'squashed': false})!;
+    final subtree = Subtree.from(
+      contract.Subtree.fromJson(<String, dynamic>{'directory': 'a', 'split': 'f00', 'squashed': false}),
+    );
     expect([
       subtree.address,
       subtree.addressFrom,
@@ -51,7 +57,7 @@ void main() {
   });
 
   test('a later word for where an address came from is kept as it came', () {
-    expect(Subtree.read(_whole()..['addressFrom'] = 'mirrored')!.addressFrom, 'mirrored');
+    expect(Subtree.from(contract.Subtree.fromJson(_whole()..['addressFrom'] = 'mirrored')).addressFrom, 'mirrored');
   });
 
   for (final (field, value) in <(String, Object?)>[
@@ -65,12 +71,21 @@ void main() {
     ('build', <String, dynamic>{'adapter': 'forgejo'}),
   ]) {
     test('a subtree whose $field is $value makes the whole list unread', () {
-      expect(Subtree.listOf([_whole(), _whole()..[field] = value]), isNull);
+      expect(
+        () => contract.SubtreesAnswer.fromJson(<String, dynamic>{
+          'subtrees': [_whole(), _whole()..[field] = value],
+          'submodules': <String>[],
+          'origin': '',
+          'branch': '',
+        }),
+        throwsA(isA<BrokenAnswer>().having((broken) => broken.place, 'place', startsWith('subtrees[1]'))),
+      );
     });
   }
 
   test('a repository keeps its subtrees apart from none said and from an empty list', () {
-    Repository read(Map<String, dynamic> more) => Repository.from(<String, dynamic>{'name': 'all', ...more});
+    Repository read(Map<String, dynamic> more) =>
+        Repository.from(said(contract.Repository.fromJson, <String, dynamic>{'name': 'all', ...more}));
     final made = read(<String, dynamic>{
       'keptHere': true,
       'subtrees': [_whole()],
@@ -81,10 +96,10 @@ void main() {
     expect(read(const {}).subtrees, isNull);
     expect(read(const {'subtrees': <dynamic>[]}).subtrees, isEmpty);
     expect(
-      read(const {
+      () => read(const {
         'subtrees': <dynamic>['libs/core'],
-      }).subtrees,
-      isNull,
+      }),
+      throwsA(isA<BrokenAnswer>()),
     );
   });
 }

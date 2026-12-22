@@ -21,11 +21,11 @@ class _Keeps extends Fake implements FleetBackend {
   _Keeps(this.kept, {this.older = false, this.refusal, this.neverAnswers = false});
   final List<AdapterInstance> kept;
   final bool older, neverAnswers;
-  final VarlinkException? refusal;
+  final DaemonRefusal? refusal;
 
   @override
   Future<List<AdapterInfo>> adapters() async {
-    if (neverAnswers) throw const VarlinkDisconnected('the tunnel is down');
+    if (neverAnswers) throw const Disconnected('the tunnel is down');
     if (older) throw const FeatureNotSupported('Adapters');
     if (refusal case final refused?) throw refused;
     return [AdapterInfo(adapter: 'github', instances: kept)];
@@ -99,7 +99,7 @@ void main() {
     machines = {
       'a-machine-with-a-long-name': _Keeps([_at('forge.example.org', comments: 'TRUSTED')]),
       'older': _Keeps([], older: true),
-      'refused': _Keeps([], refusal: VarlinkException('x.SomethingNew', {'reason': 'permission denied'})),
+      'refused': _Keeps([], refusal: DaemonRefusal('x.SomethingNew', {'reason': 'permission denied'})),
       'silent': _Keeps([], neverAnswers: true),
     };
     await show(tester, width: 1280);

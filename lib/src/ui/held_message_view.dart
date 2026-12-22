@@ -5,6 +5,7 @@ import 'package:porelo_frontend/client.dart';
 
 import '../app/fleet_model.dart';
 import '../app/commands.dart';
+import '../app/lost_contact.dart';
 import '../app/machines.dart';
 import 'dialog_scroll.dart';
 import 'tokens.dart';
@@ -223,10 +224,13 @@ class _HeldMessageDialogState extends State<HeldMessageDialog> {
         setState(() => _read = read);
         if (read.found) widget.onRead?.call(read);
       }
-    } on VarlinkException catch (refusal) {
-      if (mounted) setState(() => _problem = 'The machine refused to show it: ${refusal.simpleName}.');
-    } on VarlinkDisconnected catch (ex) {
-      if (mounted) setState(() => _problem = 'Lost contact while reading it: ${ex.message}');
+    } on DaemonRefusal catch (refusal) {
+      if (mounted) setState(() => _problem = 'The machine refused to show it: ${refusal.name}.');
+    } on Disconnected catch (ex) {
+      if (!mounted) return;
+      setState(
+        () => _problem = ex is UnreadableAnswer ? lostContact(ex) : 'Lost contact while reading it: ${ex.message}',
+      );
     }
   }
 
@@ -263,10 +267,15 @@ class _HeldMessageDialogState extends State<HeldMessageDialog> {
       Navigator.of(context).pop();
       messenger.showSnackBar(SnackBar(key: const Key('held-message-decided'), content: Text(said)));
       return;
-    } on VarlinkException catch (refusal) {
-      if (mounted) setState(() => _problem = 'The machine refused the decision: ${refusal.simpleName}.');
-    } on VarlinkDisconnected catch (ex) {
-      if (mounted) setState(() => _problem = 'Lost contact before it was decided: ${ex.message}');
+    } on DaemonRefusal catch (refusal) {
+      if (mounted) setState(() => _problem = 'The machine refused the decision: ${refusal.name}.');
+    } on Disconnected catch (ex) {
+      if (!mounted) return;
+      setState(
+        () => _problem = ex is UnreadableAnswer
+            ? '${lostContact(ex)}. Whether it was decided is not known.'
+            : 'Lost contact before it was decided: ${ex.message}',
+      );
     } finally {
       if (mounted) setState(() => _deciding = false);
     }

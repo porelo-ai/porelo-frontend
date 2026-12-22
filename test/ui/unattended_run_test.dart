@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/commands.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart' show StartRefused;
@@ -12,22 +13,25 @@ import 'package:porelo_frontend/src/ui/start_work_view.dart';
 import '../features/step/i_choose_from_the_menu_of_the_tile.dart';
 import '../features/step/i_start_work_in_this_project.dart';
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 Task _task({String activity = 'WORKING', bool running = true, int? inbox = 0, String prompt = 'Check the change'}) =>
-    Task.from({
-      'name': 'porelo-checkout-check',
-      'task': 'check',
-      'project': 'checkout',
-      'agent': 'other-agent',
-      'mode': 'UNATTENDED',
-      'prompt': prompt,
-      'running': running,
-      // As the machine lists an ended run too while its container is up.
-      'startAction': 'RUNNING',
-      'helpers': 2,
-      'activity': activity,
-      'inboxWaiting': ?inbox,
-    });
+    Task.from(
+      said(contract.Task.fromJson, {
+        'name': 'porelo-checkout-check',
+        'task': 'check',
+        'project': 'checkout',
+        'agent': 'other-agent',
+        'mode': 'UNATTENDED',
+        'prompt': prompt,
+        'running': running,
+        // As the machine lists an ended run too while its container is up.
+        'startAction': 'RUNNING',
+        'helpers': 2,
+        'activity': activity,
+        'inboxWaiting': ?inbox,
+      }),
+    );
 
 Future<void> _start(WidgetTester tester) async {
   await World.startBackend([]);
@@ -268,15 +272,17 @@ void main() {
   test('only an unattended task whose agent has ended starts again while its container is up', () {
     expect(whyNotStart(_task()), 'it is already running');
     expect(whyNotStart(_task(activity: 'ENDED')), isNull);
-    final byHand = Task.from(const {
-      'name': 'c',
-      'project': 'checkout',
-      'task': 'shell',
-      'mode': 'AGENT',
-      'running': true,
-      'activity': 'ENDED',
-      'startAction': 'RUNNING',
-    });
+    final byHand = Task.from(
+      said(contract.Task.fromJson, const {
+        'name': 'c',
+        'project': 'checkout',
+        'task': 'shell',
+        'mode': 'AGENT',
+        'running': true,
+        'activity': 'ENDED',
+        'startAction': 'RUNNING',
+      }),
+    );
     expect(whyNotStart(byHand), 'it is already running');
   });
 }

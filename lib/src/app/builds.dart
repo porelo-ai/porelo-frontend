@@ -32,8 +32,7 @@ abstract final class BuildsSaid {
       return BuildLine(BuildLook.none, 'No build yet', 'no push yet; its builds are read from ${saidShown(reader)}');
     }
     final workflows = workflowsOf(latest);
-    final runs = latest.runs;
-    final (look, headline) = runs == null ? _fromJobs(latest, workflows) : _fromRuns(latest, workflows);
+    final (look, headline) = _fromRuns(latest, workflows);
     final failed = latest.jobs.where((job) => job.result == 'failure').length;
     final age = _age(latest.since, now ?? DateTime.now().toUtc());
     return BuildLine(
@@ -48,15 +47,6 @@ abstract final class BuildsSaid {
       ].join(' · '),
       workflows: workflows,
     );
-  }
-
-  /// The headline from the jobs, where the machine lists no runs: the verdict covers only the
-  /// workflows the forge has run so far.
-  static (BuildLook, String) _fromJobs(Build latest, List<WorkflowLine> workflows) {
-    final failedOnes = workflows.where((line) => line.named && line.look == BuildLook.failed).toList();
-    // A workflow that failed is named, whatever the commit's one verdict says.
-    if (failedOnes.isNotEmpty) return (BuildLook.failed, '${failedOnes.map((line) => line.name).join(', ')} failed');
-    return latest.verdict == 'success' ? _passed(workflows) : _fromVerdict(latest.verdict);
   }
 
   /// The headline from the runs the machine lists, each with its own state: passed only where the
@@ -94,55 +84,8 @@ abstract final class BuildsSaid {
     final other => (BuildLook.none, 'Build: ${saidShown(other)}'),
   };
 
-  /// What a commit's verdict of success says. The machine's verdict covers only the workflow runs
-  /// the forge has made so far, so a pass is said over the runs that exist now, never as the whole
-  /// build, and one workflow that passed is named as a workflow, even one called "Build".
-  static (BuildLook, String) _passed(List<WorkflowLine> workflows) {
-    final named = workflows.where((line) => line.named).toList();
-    if (named.isEmpty) return (BuildLook.none, 'The machine says passed; its workflows are not reported');
-    final ran = named.where((line) => line.words != 'skipped').toList();
-    if (ran.isEmpty) return (BuildLook.none, 'No workflow ran');
-    if (ran.any((line) => line.look != BuildLook.passed)) return (BuildLook.none, 'Not every workflow passed');
-    if (ran.length == 1) return (BuildLook.passed, '${ran.single.name} workflow passed');
-    return (BuildLook.passed, 'Passed: every workflow that has run');
-  }
-
-  /// One line per workflow of [build], in the forge's order, each with its own verdict: one per run
-  /// where the machine lists the runs, else grouped from the jobs, and one line that says the
-  /// workflow is not known where the machine gives the verdict without either.
-  static List<WorkflowLine> workflowsOf(Build build) {
-    final runs = build.runs;
-    if (runs != null) return <WorkflowLine>[for (final run in runs) _run(run)];
-    if (build.jobs.isEmpty) {
-      final (look, words) = switch (build.verdict) {
-        // Neutral: a pass over workflows nobody named cannot be told from a pass of one of them.
-        'success' => (BuildLook.none, 'passed'),
-        'failure' => (BuildLook.failed, 'failed'),
-        'queued' || 'running' => (BuildLook.running, 'running'),
-        '' => (BuildLook.none, 'no verdict given'),
-        final other => (BuildLook.none, saidShown(other)),
-      };
-      return <WorkflowLine>[WorkflowLine(_notReported, look, words, named: false)];
-    }
-    final results = <String, List<String>>{};
-    for (final job in build.jobs) {
-      // The forge spells a job "<workflow> / <job>"; a name without the separator is its own workflow.
-      final cut = job.name.indexOf(' / ');
-      final before = cut < 0 ? job.name : job.name.substring(0, cut);
-      // A workflow the forge left unnamed is said by the job's whole name, never as a blank line.
-      final workflow = before.trim().isNotEmpty
-          ? before
-          : job.name.trim().isNotEmpty
-          ? job.name.trim()
-          : _unnamed;
-      results.putIfAbsent(workflow, () => <String>[]).add(job.result);
-    }
-    return <WorkflowLine>[
-      for (final MapEntry(key: name, value: jobs) in results.entries) _workflow(saidShown(name), jobs),
-    ];
-  }
-
-  static const _notReported = 'workflow not reported by the machine';
+  /// One line per run of a workflow [build] lists, in the forge's order, each with its own verdict.
+  static List<WorkflowLine> workflowsOf(Build build) => <WorkflowLine>[for (final run in build.runs) _run(run)];
 
   static const _unnamed = 'unnamed workflow';
 
@@ -163,17 +106,6 @@ abstract final class BuildsSaid {
     if (_notStarted.contains(result)) return WorkflowLine(name, BuildLook.running, 'not started');
     if (_underway.contains(result)) return WorkflowLine(name, BuildLook.running, 'running');
     return WorkflowLine(name, BuildLook.none, result.isEmpty ? 'no result given' : saidShown(result));
-  }
-
-  static WorkflowLine _workflow(String name, List<String> results) {
-    if (results.any(_failed.contains)) return WorkflowLine(name, BuildLook.failed, 'failed');
-    if (results.any(_underway.contains)) return WorkflowLine(name, BuildLook.running, 'running');
-    if (results.every((result) => result == 'skipped')) return WorkflowLine(name, BuildLook.none, 'skipped');
-    // A job skipped beside one that passed is the workflow choosing not to run it, not a fault.
-    final other = results.where((result) => result != 'success' && result != 'skipped');
-    if (other.isEmpty) return WorkflowLine(name, BuildLook.passed, 'passed');
-    final said = other.first.isEmpty ? 'no result given' : saidShown(other.first);
-    return WorkflowLine(name, BuildLook.none, said);
   }
 
   /// How long ago, from the time the machine wrote; null when it wrote none this can read.
@@ -239,8 +171,7 @@ abstract final class BuildsSaid {
   /// be read, which the machine's word leaves out. Null outside an online project, where no build is followed.
   static BuildLine? _overSeveral(Task task) {
     if (!task.online) return null;
-    final sources = task.sources;
-    if (sources == null) return const BuildLine(BuildLook.none, 'Builds not said', SourcesSaid.unread);
+    final sources = task.sources ?? const <TaskSource>[];
     final missing = <String>[
       for (final (place, source) in sources.indexed)
         // One never released lacks the work as much as one that refused it.
@@ -307,9 +238,9 @@ enum BuildLook {
 /// One workflow of a pushed commit, with its own verdict.
 final class WorkflowLine {
   /// Constructor taking its name, how it looks and its verdict in a word.
-  const WorkflowLine(this.name, this.look, this.words, {this.named = true});
+  const WorkflowLine(this.name, this.look, this.words);
 
-  /// The workflow as the forge names it, or that the machine did not name it.
+  /// The workflow as the forge names it, or that it left it unnamed.
   final String name;
 
   /// Passed, failed, running, or none of them.
@@ -317,9 +248,6 @@ final class WorkflowLine {
 
   /// Its verdict in a word, or as the forge says it where this interface does not know it.
   final String words;
-
-  /// Whether [name] is the forge's, rather than words saying it is not known.
-  final bool named;
 }
 
 /// What a work tile says about the build of its last push.

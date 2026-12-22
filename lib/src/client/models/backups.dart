@@ -1,4 +1,4 @@
-import 'wire.dart';
+import 'package:porelo_contracts_daemon/projects.dart' as contract;
 
 /// One backup that was taken of a project's mirror.
 ///
@@ -37,13 +37,8 @@ class Backup {
   });
 
   /// Reads one from a reply.
-  factory Backup.from(Map<String, dynamic> map) => Backup(
-    taken: wireString(map, 'taken'),
-    bundle: wireString(map, 'bundle'),
-    refs: wireInt(map, 'refs'),
-    present: map['present'] == true,
-    bytes: wireInt(map, 'bytes'),
-  );
+  factory Backup.from(contract.Backup said) =>
+      Backup(taken: said.taken, bundle: said.bundle, refs: said.refs, present: said.present, bytes: said.bytes);
 
   /// When it was taken, or null when the record could not say.
   DateTime? get takenAt => taken.isEmpty ? null : DateTime.tryParse(taken);
@@ -96,12 +91,12 @@ class Synced {
   });
 
   /// Reads one from a reply.
-  factory Synced.from(Map<String, dynamic> map) => Synced(
-    outcome: wireString(map, 'outcome'),
-    behind: wireInt(map, 'behind'),
-    measured: map['measured'] == true,
-    reason: wireString(map, 'reason'),
-    detail: wireString(map, 'detail'),
+  factory Synced.from(contract.SyncUpstreamAnswer said) => Synced(
+    outcome: said.outcome,
+    behind: said.behind,
+    measured: said.measured,
+    reason: said.reason,
+    detail: said.detail,
   );
 }
 
@@ -128,12 +123,8 @@ class Restored {
   const Restored({required this.outcome, required this.mirror, required this.unreviewed, required this.detail});
 
   /// Reads one from a reply.
-  factory Restored.from(Map<String, dynamic> map) => Restored(
-    outcome: wireString(map, 'outcome'),
-    mirror: wireString(map, 'mirror'),
-    unreviewed: wireStrings(map, 'unreviewed'),
-    detail: wireString(map, 'detail'),
-  );
+  factory Restored.from(contract.RestoreBackupAnswer said) =>
+      Restored(outcome: said.outcome, mirror: said.mirror, unreviewed: said.unreviewed, detail: said.detail);
 
   /// Whether the mirror was written.
   bool get done => outcome == 'RESTORED';
@@ -163,12 +154,8 @@ class BackupDeleted {
   const BackupDeleted({required this.outcome, required this.fileRemoved, required this.refs, required this.detail});
 
   /// Reads one from a reply.
-  factory BackupDeleted.from(Map<String, dynamic> map) => BackupDeleted(
-    outcome: wireString(map, 'outcome'),
-    fileRemoved: map['fileRemoved'] == true,
-    refs: wireInt(map, 'refs'),
-    detail: wireString(map, 'detail'),
-  );
+  factory BackupDeleted.from(contract.DeleteBackupAnswer said) =>
+      BackupDeleted(outcome: said.outcome, fileRemoved: said.fileRemoved, refs: said.refs, detail: said.detail);
 
   /// Whether it is gone.
   bool get gone => outcome == 'DELETED';

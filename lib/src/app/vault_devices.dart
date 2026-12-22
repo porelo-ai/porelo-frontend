@@ -3,12 +3,13 @@ import 'package:porelo_frontend/client.dart';
 
 import 'device_key.dart';
 import 'fleet_backend.dart';
+import 'lost_contact.dart';
 import 'machines.dart' show Machine;
 
 /// The devices that open a machine's vault, and this device among them: Porelo's keyslots.
 ///
-/// **Built against the keyslots' proposal**, which is not on `Tasks1` yet; until it is, every call answers
-/// [FeatureNotSupported] and this says so rather than showing an empty list.
+/// A machine that does not serve them answers [FeatureNotSupported], and this says so rather than showing an empty
+/// list.
 ///
 /// **The share never leaves this device except to the node it enrolls with.** It is generated here,
 /// kept in [store] — the platform's keystore — and sent in the two calls that need it. Nothing here
@@ -155,10 +156,10 @@ class VaultDevices extends ChangeNotifier {
     notifyListeners();
     try {
       await doing(mine);
-    } on VarlinkException catch (refusal) {
-      if (mine == _asked) problem = 'Refused: ${refusal.simpleName}.';
-    } on VarlinkDisconnected catch (ex) {
-      if (mine == _asked) problem = 'Lost contact with the machine: ${ex.message}';
+    } on DaemonRefusal catch (refusal) {
+      if (mine == _asked) problem = 'Refused: ${refusal.name}.';
+    } on Disconnected catch (ex) {
+      if (mine == _asked) problem = lostContact(ex);
     } on DeviceKeyStoreFailed catch (ex) {
       if (mine == _asked) {
         problem =

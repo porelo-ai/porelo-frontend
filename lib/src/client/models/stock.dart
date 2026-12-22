@@ -1,15 +1,13 @@
+import 'package:porelo_contracts_daemon/task_certificates.dart' as contract;
+
 /// One key of a plan's stock that lacks its certificate, as `KeyStock` names it.
 class StockKey {
   /// Constructor taking every field.
   const StockKey({required this.name, required this.principal, required this.key, required this.keyId});
 
   /// Reads one, or null where a field is missing: a key read short would be certified for nothing anybody asked.
-  static StockKey? from(Object? value) {
-    if (value is! Map<String, dynamic>) return null;
-    final name = value['name'], principal = value['principal'], key = value['key'], keyId = value['key_id'];
-    if (name is! String || principal is! String || key is! String || keyId is! String) return null;
-    return StockKey(name: name, principal: principal, key: key, keyId: keyId);
-  }
+  factory StockKey.from(contract.StockKey said) =>
+      StockKey(name: said.name, principal: said.principal, key: said.key, keyId: said.key_id);
 
   /// The task name the key will give.
   final String name;
@@ -41,11 +39,8 @@ class StockRelease {
   final bool wholeProject;
 
   /// As the call takes it.
-  Map<String, dynamic> toWire() => <String, dynamic>{
-    'work': work,
-    'repositories': repositories,
-    'wholeProject': wholeProject,
-  };
+  contract.StockRelease toWire() =>
+      contract.StockRelease(work: work, repositories: repositories, wholeProject: wholeProject);
 }
 
 /// What `KeyStock` answered: the keys lacking a certificate, how many certified keys are left, and the keys that may
@@ -54,26 +49,12 @@ class KeyStockAnswer {
   /// Constructor taking every field.
   const KeyStockAnswer({required this.wanted, required this.left, required this.certifiers});
 
-  /// Reads one from a reply: every field the interface names, of its type, or a [FormatException]; an entry that does
-  /// not read is never left out, since a shorter list would let the window certify with keys or certifiers nobody named.
-  factory KeyStockAnswer.from(Map<String, dynamic> reply) {
-    final listed = reply['wanted'], left = reply['left'], certifiers = reply['certifiers'];
-    if (listed is! List || left is! int || certifiers is! List) {
-      throw const FormatException('KeyStock answered without its wanted keys, its count left or its certifiers.');
-    }
-    final wanted = <StockKey>[
-      for (final each in listed)
-        StockKey.from(each) ?? (throw const FormatException('KeyStock named a key without all its fields.')),
-    ];
-    return KeyStockAnswer(
-      wanted: List.unmodifiable(wanted),
-      left: left,
-      certifiers: List.unmodifiable([
-        for (final each in certifiers)
-          each is String ? each : (throw const FormatException('KeyStock named a certifier that is not a key.')),
-      ]),
-    );
-  }
+  /// Reads one from a reply.
+  factory KeyStockAnswer.from(contract.KeyStockAnswer said) => KeyStockAnswer(
+    wanted: List.unmodifiable(said.wanted.map(StockKey.from)),
+    left: said.left,
+    certifiers: said.certifiers,
+  );
 
   /// The keys lacking a certificate.
   final List<StockKey> wanted;

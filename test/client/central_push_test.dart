@@ -48,7 +48,7 @@ void main() {
 
   // Harm: a token the forge refused is said as anything else, or what reached central before it is lost.
   test('a refused token comes back as that refusal, with the forge, its status and what was pushed before', () async {
-    daemon.fails('PushToCentral', 'org.fuin.porelo.Tasks1.CentralTokenRefused', <String, dynamic>{
+    daemon.fails('PushToCentral', 'CentralTokenRefused', <String, dynamic>{
       'credential': 'acme.central',
       'storeCommand': <String>[],
       'repository': 'billing',
@@ -74,7 +74,7 @@ void main() {
   test(
     'a command with a word that holds a control character is offered as none, and a wrong type left unsaid',
     () async {
-      daemon.fails('PushToCentral', 'org.fuin.porelo.Tasks1.MissingCentralToken', <String, dynamic>{
+      daemon.fails('PushToCentral', 'MissingCentralToken', <String, dynamic>{
         'credential': 'acme.central',
         'storeCommand': <String>['porelo', 'vault', 'put', 'acme.central\necho marker'],
       });

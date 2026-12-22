@@ -6,9 +6,10 @@ import 'package:porelo_host/porelo_host.dart' show forgeAddress;
 import '../client/models.dart' show AdapterInfo, AdapterInstance;
 import '../client/porelo_client.dart' show FeatureNotSupported;
 import '../wire/limit_factors.dart';
-import '../wire/varlink_exception.dart';
+import '../wire/daemon_exception.dart';
 import 'forge_connection.dart';
 import 'fleet_backend.dart' show FleetBackend;
+import 'lost_contact.dart';
 import 'quiet_after_dispose.dart';
 import 'window_log.dart';
 
@@ -226,11 +227,16 @@ class ForgeRecords extends ChangeNotifier with QuietAfterDispose {
       _notDone.remove(machine);
       _retry(machine, again: false);
       _keep(machine, const KeptForges(KeptStanding.older));
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       if (_gone) return;
       _notDone[machine] = now();
       _retry(machine, again: true);
       _keep(machine, KeptForges(KeptStanding.unreadable, words: '$machine refused to list its adapters: $refusal'));
+    } on UnreadableAnswer catch (unread) {
+      if (_gone) return;
+      _notDone[machine] = now();
+      _retry(machine, again: true);
+      _keep(machine, KeptForges(KeptStanding.unreadable, words: lostContact(unread, machine)));
     } on Object catch (error) {
       if (_gone) return;
       _notDone[machine] = now();

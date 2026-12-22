@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/forge_connection.dart';
@@ -17,6 +18,7 @@ import 'package:porelo_frontend/src/ui/tokens.dart';
 import '../features/support/tiles.dart';
 import '../features/support/world.dart';
 import '../support/organization_fixtures.dart';
+import '../support/said.dart';
 
 void main() {
   // Harm: an empty band above the path pushes the page's rows out of sight and reads as a page still loading.
@@ -495,7 +497,7 @@ void main() {
   // Harm: a historical project is presented as present on a machine that cannot act on it.
   testWidgets('a connected machine does not make a historical project present', (tester) async {
     await World.startBackend(World.work);
-    World.backend.theProjectsItHas.add(Project.from({'name': 'retired', 'file': ''}));
+    World.backend.theProjectsItHas.add(Project.from(said(contract.Project.fromJson, {'name': 'retired', 'file': ''})));
     await World.startApp(tester);
     await toTheProjects(tester);
     final row = find.byKey(ValueKey('projects-row ${World.machines.current.name}/retired'));

@@ -30,9 +30,9 @@ Feature: What needs a person on every machine, without going anywhere
         When other work is blocked reaching {'files.example.test:22'}
         Then the first tile is {'porelo-billing-shell'}
 
-    # Time remaining needs a deadline, and the machine does not send one yet.
-    Scenario: a question says how long it has been blocked, not a deadline nobody sent
-        When work is blocked reaching {'api.example.test:443'}
+    # Time remaining needs a deadline that can be read.
+    Scenario: a question says how long it has been blocked, not a deadline nobody can read
+        When work is blocked reaching {'api.example.test:443'} with a deadline nobody can read
         Then the tile {'porelo-checkout-shell'} says {'blocked for'}
         And the tile {'porelo-checkout-shell'} says {'does not say when'}
 

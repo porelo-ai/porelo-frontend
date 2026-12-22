@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/shown_text.dart';
 import 'package:porelo_frontend/src/ui/task_reports_view.dart';
 
 import '../features/support/tiles.dart';
 import '../features/support/world.dart';
+import '../support/said.dart' as answers;
 
 /// What a task reported back to its starter, on its row of Work: that new ones exist, and, opened, the reports.
 void main() {
@@ -23,7 +25,13 @@ void main() {
     World.backend.reportsOf[work] = reports;
     final listed = World.backend.tasksNow.firstWhere((task) => task.name == work);
     World.backend.bringsUp(
-      Task.from({...wire(listed), 'reports': reports.isEmpty ? 0 : reports.last.seq, 'run': 'run-1'}),
+      Task.from(
+        answers.said(contract.Task.fromJson, {
+          ...wire(listed),
+          'reports': reports.isEmpty ? 0 : reports.last.seq,
+          'run': 'run-1',
+        }),
+      ),
     );
     await World.settle(tester);
   }
@@ -101,7 +109,9 @@ void main() {
 
     World.backend.reportsOf[work] = [report(1, 'one'), report(2, 'two')];
     final listed = World.backend.tasksNow.firstWhere((task) => task.name == work);
-    World.backend.bringsUp(Task.from({...wire(listed), 'reports': 2, 'run': 'run-1'}));
+    World.backend.bringsUp(
+      Task.from(answers.said(contract.Task.fromJson, {...wire(listed), 'reports': 2, 'run': 'run-1'})),
+    );
     await World.settle(tester);
 
     expect(World.backend.reportsAsked, [(work, null), (work, 1)]);
@@ -112,7 +122,7 @@ void main() {
   // Harm: a machine that refuses to show reports reads as a task that made none.
   testWidgets('a refusal is said in the machine\'s words, never as no reports', (tester) async {
     await reported(tester, [report(1, 'one')]);
-    World.backend.reportsRefusal = const VarlinkException('org.fuin.porelo.Tasks1.NoSuchTask', {});
+    World.backend.reportsRefusal = const DaemonRefusal('NoSuchTask', {});
 
     await open(tester);
 
@@ -176,7 +186,7 @@ void main() {
   // Harm: a refusal's own words forge a line of the window.
   test('a refusal\'s words are one line, its reason left out where it gives none', () {
     expect(
-      reportsRefusedWords(const VarlinkException('org.fuin.porelo.Tasks1.Err\nForged', {'reason': ''})),
+      reportsRefusedWords(const DaemonRefusal('Err\nForged', {'reason': ''})),
       r'The machine refused to show them: Err\nForged.',
     );
     expect(reportsRefusedWords(const FeatureNotSupported('Reports')), contains('needs a newer Porelo'));
@@ -185,10 +195,12 @@ void main() {
   // Harm: a refused read is asked again on every change of the window, or never again once the machine can answer.
   testWidgets('a refusal is not asked again by itself, and Try again asks anew', (tester) async {
     await reported(tester, [report(1, 'one')]);
-    World.backend.reportsRefusal = const VarlinkException('org.fuin.porelo.Tasks1.Busy', {});
+    World.backend.reportsRefusal = const DaemonRefusal('Busy', {});
     await open(tester);
     final listed = World.backend.tasksNow.firstWhere((task) => task.name == work);
-    World.backend.bringsUp(Task.from({...wire(listed), 'phase': 'something else'}));
+    World.backend.bringsUp(
+      Task.from(answers.said(contract.Task.fromJson, {...wire(listed), 'phase': 'something else'})),
+    );
     await World.settle(tester);
     expect(World.backend.reportsAsked, hasLength(1));
 
@@ -210,7 +222,7 @@ void main() {
     await open(tester);
     World.backend.reportsOf[work] = [report(1, 'one'), report(2, 'two')];
     final listed = World.backend.tasksNow.firstWhere((task) => task.name == work);
-    World.backend.bringsUp(Task.from({...wire(listed), 'reports': 2}));
+    World.backend.bringsUp(Task.from(answers.said(contract.Task.fromJson, {...wire(listed), 'reports': 2})));
     await World.settle(tester);
 
     World.backend.reportsHeld!.complete();
@@ -225,7 +237,7 @@ void main() {
   testWidgets('a row that does not say how many is asked when opened, and an older machine is said', (tester) async {
     await reported(tester, const []);
     final listed = World.backend.tasksNow.firstWhere((task) => task.name == work);
-    World.backend.bringsUp(Task.from({...wire(listed)}..remove('reports')));
+    World.backend.bringsUp(Task.from(answers.said(contract.Task.fromJson, {...wire(listed), 'reports': -1})));
     World.backend.reportsRefusal = const FeatureNotSupported('Reports');
     await World.settle(tester);
 
@@ -242,7 +254,7 @@ void main() {
     World.backend.reportsOf[work] = [];
     World.backend.reportsLastOf[work] = 3;
     final listed = World.backend.tasksNow.firstWhere((task) => task.name == work);
-    World.backend.bringsUp(Task.from({...wire(listed), 'reports': 3}));
+    World.backend.bringsUp(Task.from(answers.said(contract.Task.fromJson, {...wire(listed), 'reports': 3})));
     await World.settle(tester);
 
     await open(tester);

@@ -279,7 +279,7 @@ void main() {
   });
   test('an unreadable vault answer is refused without asking for a token', () async {
     // Harm: an unreachable vault is treated as an empty one.
-    flow.backend.readFailure = const VarlinkDisconnected('gone');
+    flow.backend.readFailure = const Disconnected('gone');
     await expectLater(
       flow.run(),
       throwsA(isA<OrganizationRefused>().having((e) => e.words, 'unknown', contains('cannot say'))),
@@ -809,7 +809,7 @@ class _ForgeFlow {
           expect(input, 'private-test-token');
           if (putFailure case final failure?) throw failure;
           if (confirmPut) backend.holdToken();
-          if (failVerification) backend.verifyFailure = const VarlinkDisconnected('gone');
+          if (failVerification) backend.verifyFailure = const Disconnected('gone');
           leave('put');
           return (code: 0, out: '{"id":"$_id","stored":true,"confirmed":$confirmsAccount}', err: '');
         },

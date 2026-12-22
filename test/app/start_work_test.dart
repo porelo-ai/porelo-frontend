@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 /// A machine older than `CanStart`, which answers nothing about readiness.
 class _Older extends FakeBackend {
@@ -247,7 +249,7 @@ void main() {
       final first = _Slow();
       final second = FakeBackend(const <Task>[])
         ..theAgentsItHas = <Agent>[
-          Agent.from(const <String, dynamic>{'name': 'only-here', 'label': 'Only Here'}),
+          Agent.from(said(contract.Agent.fromJson, const <String, dynamic>{'name': 'only-here', 'label': 'Only Here'})),
         ];
       final starting = StartWork();
       addTearDown(starting.dispose);
@@ -301,7 +303,13 @@ void main() {
         detail: "the vault holds no credential for 'a-provider'",
       );
     machine.theAgentsItHas = <Agent>[
-      Agent.from(const <String, dynamic>{'name': 'an-agent', 'label': 'An Agent', 'canLogIn': true}),
+      Agent.from(
+        said(contract.Agent.fromJson, const <String, dynamic>{
+          'name': 'an-agent',
+          'label': 'An Agent',
+          'canLogIn': true,
+        }),
+      ),
     ];
     expect(machine.theAgentsItHas.single.canLogIn, isTrue, reason: 'the fixture declares a login');
     final starting = StartWork();
@@ -320,11 +328,19 @@ void main() {
   // Harm: a task started in a repository the organization's machine does not have, with nothing to work in.
   test('on a machine that said what it has taken, only those repositories are offered, and why not the rest', () async {
     final machine = FakeBackend(const <Task>[]);
-    final project = Project.from(const <String, dynamic>{
-      'name': 'porelo',
-      'file': '/home/me/porelo/project.yml',
-      'repositories': <String>['porelo-project', 'core', 'sluice', 'frontend', 'matrix'],
-    });
+    final project = Project.from(
+      said(contract.Project.fromJson, const <String, dynamic>{
+        'name': 'porelo',
+        'file': '/home/me/porelo/project.yml',
+        'repositories': <Map<String, dynamic>>[
+          <String, dynamic>{'name': 'porelo-project'},
+          <String, dynamic>{'name': 'core'},
+          <String, dynamic>{'name': 'sluice'},
+          <String, dynamic>{'name': 'frontend'},
+          <String, dynamic>{'name': 'matrix'},
+        ],
+      }),
+    );
     machine.theProjectsItHas = <Project>[project];
     final starting = StartWork();
     addTearDown(starting.dispose);
@@ -340,11 +356,17 @@ void main() {
 
   test('a start opened on a repository the machine has not taken is opened afresh, and one left is chosen', () async {
     final machine = FakeBackend(const <Task>[]);
-    final project = Project.from(const <String, dynamic>{
-      'name': 'porelo',
-      'file': '/home/me/porelo/project.yml',
-      'repositories': <String>['porelo-project', 'core', 'frontend'],
-    });
+    final project = Project.from(
+      said(contract.Project.fromJson, const <String, dynamic>{
+        'name': 'porelo',
+        'file': '/home/me/porelo/project.yml',
+        'repositories': <Map<String, dynamic>>[
+          <String, dynamic>{'name': 'porelo-project'},
+          <String, dynamic>{'name': 'core'},
+          <String, dynamic>{'name': 'frontend'},
+        ],
+      }),
+    );
     machine.theProjectsItHas = <Project>[project];
     final starting = StartWork();
     addTearDown(starting.dispose);
@@ -360,23 +382,38 @@ void main() {
   test("a suggested name never reuses one of the project's tasks, and is one a task can have", () async {
     final machine = FakeBackend(<Task>[
       // As a machine lists them: the container's name, and the name a person gave it as `task`.
-      Task.from(const <String, dynamic>{
-        'name': 'porelo-checkout-payments-api',
-        'task': 'payments-api',
-        'project': 'checkout',
-      }),
-      Task.from(const <String, dynamic>{
-        'name': 'porelo-checkout-payments-api-2',
-        'task': 'payments-api-2',
-        'project': 'checkout',
-      }),
-      Task.from(const <String, dynamic>{'name': 'porelo-another-github', 'task': 'github', 'project': 'another'}),
+      Task.from(
+        said(contract.Task.fromJson, const <String, dynamic>{
+          'name': 'porelo-checkout-payments-api',
+          'task': 'payments-api',
+          'project': 'checkout',
+        }),
+      ),
+      Task.from(
+        said(contract.Task.fromJson, const <String, dynamic>{
+          'name': 'porelo-checkout-payments-api-2',
+          'task': 'payments-api-2',
+          'project': 'checkout',
+        }),
+      ),
+      Task.from(
+        said(contract.Task.fromJson, const <String, dynamic>{
+          'name': 'porelo-another-github',
+          'task': 'github',
+          'project': 'another',
+        }),
+      ),
     ]);
-    final project = Project.from(const <String, dynamic>{
-      'name': 'checkout',
-      'file': '/home/me/checkout/project.yml',
-      'repositories': <String>['.github', 'payments-api'],
-    });
+    final project = Project.from(
+      said(contract.Project.fromJson, const <String, dynamic>{
+        'name': 'checkout',
+        'file': '/home/me/checkout/project.yml',
+        'repositories': <Map<String, dynamic>>[
+          <String, dynamic>{'name': '.github'},
+          <String, dynamic>{'name': 'payments-api'},
+        ],
+      }),
+    );
     machine.theProjectsItHas = <Project>[project];
     final starting = StartWork();
     addTearDown(starting.dispose);
@@ -392,15 +429,17 @@ void main() {
 
   // Harm: the machine cannot see a checkout here, and work on it would start from a branch the person is not on.
   group('a checkout on this computer', () {
-    final project = Project.from(const <String, dynamic>{
-      'name': 'checkout',
-      'file': '/home/me/checkout/project.yml',
-      'repositories': <Map<String, dynamic>>[
-        <String, dynamic>{'name': 'checkout', 'own': true, 'upstream': 'git@forge.example:me/checkout.git'},
-        <String, dynamic>{'name': 'payments-api', 'upstream': 'git@forge.example:me/payments-api.git'},
-        <String, dynamic>{'name': 'web', 'upstream': 'https://forge.example/me/web'},
-      ],
-    });
+    final project = Project.from(
+      said(contract.Project.fromJson, const <String, dynamic>{
+        'name': 'checkout',
+        'file': '/home/me/checkout/project.yml',
+        'repositories': <Map<String, dynamic>>[
+          <String, dynamic>{'name': 'checkout', 'own': true, 'upstream': 'git@forge.example:me/checkout.git'},
+          <String, dynamic>{'name': 'payments-api', 'upstream': 'git@forge.example:me/payments-api.git'},
+          <String, dynamic>{'name': 'web', 'upstream': 'https://forge.example/me/web'},
+        ],
+      }),
+    );
 
     Future<(FakeBackend, StartWork)> opened() async {
       final machine = FakeBackend(const <Task>[])..theProjectsItHas = <Project>[project];
@@ -578,7 +617,7 @@ void main() {
         for (final each in machine.theAgentsItHas)
           if (each.name != 'claude') each,
       ];
-      await starting.openAgain(machine, project, pressed.choices, const VarlinkException('a.Refusal', {}));
+      await starting.openAgain(machine, project, pressed.choices, const DaemonRefusal('a.Refusal', {}));
       starting.tryAgainAsItIs();
       await pumpEventQueue();
 
@@ -743,16 +782,18 @@ void main() {
 
     // Harm: the model of the repository before is sent for another, while the machine has not said that one's.
     test("another repository's model waits for the machine's answer for it, and is never the one before", () async {
-      final project = Project.from(const <String, dynamic>{
-        'name': 'checkout',
-        'securityClass': 'guarded',
-        'file': '/srv/checkout/project.yml',
-        'repositories': <Map<String, dynamic>>[
-          <String, dynamic>{'name': 'checkout', 'own': true},
-          <String, dynamic>{'name': 'api'},
-          <String, dynamic>{'name': 'docs'},
-        ],
-      });
+      final project = Project.from(
+        said(contract.Project.fromJson, const <String, dynamic>{
+          'name': 'checkout',
+          'securityClass': 'guarded',
+          'file': '/srv/checkout/project.yml',
+          'repositories': <Map<String, dynamic>>[
+            <String, dynamic>{'name': 'checkout', 'own': true},
+            <String, dynamic>{'name': 'api'},
+            <String, dynamic>{'name': 'docs'},
+          ],
+        }),
+      );
       final machine = FakeBackend(const <Task>[])
         ..theProjectsItHas = <Project>[project]
         ..modelsOf = <String, List<ProviderModel>>{
@@ -885,7 +926,7 @@ class _Slow extends FakeBackend {
 /// A machine that lists the agents given and remembers which agent each question named.
 class _Asked extends FakeBackend {
   _Asked(List<Map<String, dynamic>> listed) : super(const <Task>[]) {
-    theAgentsItHas = listed.map(Agent.from).toList();
+    theAgentsItHas = listed.map((each) => Agent.from(said(contract.Agent.fromJson, each))).toList();
   }
 
   final askedFor = <String?>[];

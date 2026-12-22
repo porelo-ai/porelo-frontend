@@ -1,5 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/machine.dart' as contract;
 import 'package:porelo_frontend/client.dart';
+
+import '../support/said.dart';
 
 /// What a machine says about itself, held to the contract rather than to a screen.
 ///
@@ -8,7 +11,7 @@ import 'package:porelo_frontend/client.dart';
 /// case that proves it is a daemon newer than this build.
 void main() {
   Health healthWith(List<Map<String, dynamic>> probes, {required bool ready}) =>
-      Health.from(<String, dynamic>{'probes': probes, 'ready': ready});
+      Health.from(said(contract.DoctorAnswer.fromJson, <String, dynamic>{'probes': probes, 'ready': ready}));
 
   Map<String, dynamic> probe(String name, String state) => <String, dynamic>{
     'name': name,

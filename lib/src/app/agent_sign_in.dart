@@ -550,10 +550,12 @@ class SigningIn extends ChangeNotifier with QuietAfterDispose {
   /// Says why the machine did not answer, in its words; the start stays held.
   void _refused(Object failed, String what) {
     words = switch (failed) {
-      VarlinkDisconnected(:final message) => 'Lost contact with $machine: $message. Nothing starts until it answers.',
+      UnreadableAnswer(:final message) =>
+        '$machine could not say $what: it answered what this window cannot read: $message',
+      Disconnected(:final message) => 'Lost contact with $machine: $message. Nothing starts until it answers.',
       FeatureNotSupported() => '$machine could not say $what: it needs a newer Porelo.',
-      VarlinkException(:final parameters, :final simpleName) =>
-        '$machine could not say $what: ${parameters['message'] ?? parameters['detail'] ?? simpleName}',
+      DaemonRefusal(:final parameters, :final name) =>
+        '$machine could not say $what: ${parameters['message'] ?? parameters['detail'] ?? name}',
       _ => '$machine could not say $what: $failed',
     };
     notifyListeners();

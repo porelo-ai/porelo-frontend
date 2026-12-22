@@ -1,6 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
+import 'package:porelo_contracts_wire/wire.dart' show BrokenAnswer;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/builds.dart';
+
+import '../support/said.dart';
 
 /// Holds what a task's builds say to the answer the machine gives, field by field.
 void main() {
@@ -14,33 +18,36 @@ void main() {
     ...builds,
   };
 
-  test('a machine older than builds leaves all three absent, never empty', () {
-    final task = Task.from(aTask(const {}));
+  test('a task whose builds nothing follows has none, and no line on the tile', () {
+    final task = Task.from(said(contract.Task.fromJson, aTask(const {})));
 
-    expect(task.builds, isNull);
-    expect(task.buildReader, isNull);
-    expect(task.buildProblem, isNull);
+    expect(task.builds, isEmpty);
+    expect(task.buildReader, isEmpty);
+    expect(task.buildProblem, isEmpty);
     expect(BuildsSaid.onTheTile(task), isNull);
   });
 
   test('a failed build reads every job, with the log only where one was delivered', () {
     final task = Task.from(
-      aTask(<String, dynamic>{
-        'buildReader': 'github',
-        'buildProblem': '',
-        'builds': <Map<String, dynamic>>[
-          <String, dynamic>{
-            'commit': '7e066aa5635c0011223344556677889900aabbcc',
-            'verdict': 'failure',
-            'since': '2026-10-06T12:58:00Z',
-            'detail': '',
-            'jobs': <Map<String, dynamic>>[
-              <String, dynamic>{'name': 'Build / unit tests', 'result': 'failure', 'log': 'build-7e066aa5635c-1.log'},
-              <String, dynamic>{'name': 'Build / lint', 'result': 'success', 'log': ''},
-            ],
-          },
-        ],
-      }),
+      said(
+        contract.Task.fromJson,
+        aTask(<String, dynamic>{
+          'buildReader': 'github',
+          'buildProblem': '',
+          'builds': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'commit': '7e066aa5635c0011223344556677889900aabbcc',
+              'verdict': 'failure',
+              'since': '2026-10-06T12:58:00Z',
+              'detail': '',
+              'jobs': <Map<String, dynamic>>[
+                <String, dynamic>{'name': 'Build / unit tests', 'result': 'failure', 'log': 'build-7e066aa5635c-1.log'},
+                <String, dynamic>{'name': 'Build / lint', 'result': 'success', 'log': ''},
+              ],
+            },
+          ],
+        }),
+      ),
     );
 
     expect(task.builds!.single.jobs.map((job) => job.result), ['failure', 'success']);
@@ -55,30 +62,25 @@ void main() {
     ]);
   });
 
-  Task withBuild(String verdict, {String detail = '', String since = ''}) => Task.from(
-    aTask(<String, dynamic>{
-      'buildReader': 'github',
-      'buildProblem': '',
-      'builds': <Map<String, dynamic>>[
-        <String, dynamic>{
-          'commit': '0123456789abcdef',
-          'verdict': verdict,
-          'since': since,
-          'detail': detail,
-          'jobs': const <Map<String, dynamic>>[],
-        },
-      ],
-    }),
+  Task built(Build build) => Task(
+    name: 'porelo-shop-1',
+    project: 'shop',
+    securityClass: 'online',
+    state: 'Up 2 minutes',
+    running: true,
+    helpers: 2,
+    buildReader: 'github',
+    buildProblem: '',
+    builds: <Build>[build],
+  );
+
+  Task withBuild(String verdict, {String detail = '', String since = ''}) => built(
+    Build(commit: '0123456789abcdef', verdict: verdict, since: since, detail: detail, runs: const <BuildRun>[]),
   );
 
   test('the tile says passed, failed or running in a word, and anything else as it comes, grey', () {
     BuildLine said(Task task) => BuildsSaid.onTheTile(task)!;
 
-    // A pass the machine gives without its jobs names no workflow, so it is neither green nor the build.
-    expect(
-      (said(withBuild('success')).look, said(withBuild('success')).headline),
-      (BuildLook.none, 'The machine says passed; its workflows are not reported'),
-    );
     expect((said(withBuild('queued')).look, said(withBuild('queued')).headline), (BuildLook.running, 'Build queued'));
     expect(
       (said(withBuild('running')).look, said(withBuild('running')).headline),
@@ -100,9 +102,17 @@ void main() {
 
   test('before any build, and when the reader does not work, the tile is grey and says why', () {
     final none = Task.from(
-      aTask(const <String, dynamic>{'buildReader': 'github', 'buildProblem': '', 'builds': <Object>[]}),
+      said(
+        contract.Task.fromJson,
+        aTask(const <String, dynamic>{'buildReader': 'github', 'buildProblem': '', 'builds': <Object>[]}),
+      ),
     );
-    final broken = Task.from(aTask(const <String, dynamic>{'buildReader': 'github', 'buildProblem': 'not installed'}));
+    final broken = Task.from(
+      said(
+        contract.Task.fromJson,
+        aTask(const <String, dynamic>{'buildReader': 'github', 'buildProblem': 'not installed'}),
+      ),
+    );
 
     expect(
       (BuildsSaid.onTheTile(none)!.look, BuildsSaid.onTheTile(none)!.headline, BuildsSaid.onTheTile(none)!.detail),
@@ -127,17 +137,16 @@ void main() {
     expect(BuildsSaid.onTheTile(withBuild('success', since: 'yesterday'), now: now)!.detail, '0123456789ab');
   });
 
-  test('each workflow takes its own verdict from its jobs, a skipped job beside a passed one not a fault', () {
+  test('each workflow takes its own verdict from its run', () {
     final build = Build(
       commit: '0123456789abcdef',
       verdict: 'failure',
-      jobs: const <BuildJob>[
-        BuildJob(name: 'Build / unit tests', result: 'success'),
-        BuildJob(name: 'Build / publish', result: 'skipped'),
-        BuildJob(name: 'Acceptance / leased', result: 'in_progress'),
-        BuildJob(name: 'Shared rules check / check', result: 'failure'),
-        BuildJob(name: 'Nightly / all', result: 'skipped'),
-        BuildJob(name: 'Docs', result: 'cancelled'),
+      runs: const <BuildRun>[
+        BuildRun(name: 'Build', result: 'success'),
+        BuildRun(name: 'Acceptance', result: 'in_progress'),
+        BuildRun(name: 'Shared rules check', result: 'failure'),
+        BuildRun(name: 'Nightly', result: 'skipped'),
+        BuildRun(name: 'Docs', result: 'cancelled'),
       ],
     );
 
@@ -156,121 +165,92 @@ void main() {
   });
 
   test('a success over a workflow that did not pass is never said to be a passed build', () {
-    Task over(List<BuildJob> jobs) => Task.from(
-      aTask(<String, dynamic>{
-        'buildReader': 'github',
-        'buildProblem': '',
-        'builds': <Map<String, dynamic>>[
-          <String, dynamic>{
-            'commit': '0123456789abcdef',
-            'verdict': 'success',
-            'jobs': <Map<String, dynamic>>[
-              for (final job in jobs) <String, dynamic>{'name': job.name, 'result': job.result},
-            ],
-          },
-        ],
-      }),
-    );
+    Task over(List<BuildRun> runs) => built(Build(commit: '0123456789abcdef', verdict: 'success', runs: runs));
 
     final cancelled = BuildsSaid.onTheTile(
-      over(const <BuildJob>[
-        BuildJob(name: 'Build / unit tests', result: 'success'),
-        BuildJob(name: 'Docs / site', result: 'cancelled'),
-      ]),
+      over(const <BuildRun>[BuildRun(name: 'Build', result: 'success'), BuildRun(name: 'Docs', result: 'cancelled')]),
     )!;
     expect((cancelled.look, cancelled.headline), (BuildLook.none, 'Not every workflow passed'));
-    final withSkipped = BuildsSaid.onTheTile(
-      over(const <BuildJob>[
-        BuildJob(name: 'Build / unit tests', result: 'success'),
-        BuildJob(name: 'Nightly / all', result: 'skipped'),
-      ]),
-    )!;
-    expect((withSkipped.look, withSkipped.headline), (BuildLook.passed, 'Build workflow passed'));
     final both = BuildsSaid.onTheTile(
-      over(const <BuildJob>[
-        BuildJob(name: 'Build / unit tests', result: 'success'),
-        BuildJob(name: 'Shared rules check / check', result: 'success'),
+      over(const <BuildRun>[
+        BuildRun(name: 'Build', result: 'success'),
+        BuildRun(name: 'Shared rules check', result: 'success'),
       ]),
     )!;
-    expect((both.look, both.headline), (BuildLook.passed, 'Passed: every workflow that has run'));
-    final skipped = BuildsSaid.onTheTile(over(const <BuildJob>[BuildJob(name: 'Nightly / all', result: 'skipped')]))!;
+    expect((both.look, both.headline), (BuildLook.passed, 'Every workflow passed'));
+    final skipped = BuildsSaid.onTheTile(over(const <BuildRun>[BuildRun(name: 'Nightly', result: 'skipped')]))!;
     expect((skipped.look, skipped.headline), (BuildLook.none, 'No workflow ran'));
   });
 
   test('a workflow that timed out or could not start is failed and named, whatever the verdict', () {
-    Task over(String verdict, List<BuildJob> jobs) => Task.from(
-      aTask(<String, dynamic>{
-        'buildReader': 'github',
-        'buildProblem': '',
-        'builds': <Map<String, dynamic>>[
-          <String, dynamic>{
-            'commit': '0123456789abcdef',
-            'verdict': verdict,
-            'jobs': <Map<String, dynamic>>[
-              for (final job in jobs) <String, dynamic>{'name': job.name, 'result': job.result},
-            ],
-          },
-        ],
-      }),
-    );
+    Task over(String verdict, List<BuildRun> runs) =>
+        built(Build(commit: '0123456789abcdef', verdict: verdict, runs: runs));
 
     final timedOut = BuildsSaid.onTheTile(
-      over('success', const <BuildJob>[
-        BuildJob(name: 'Build / unit tests', result: 'timed_out'),
-        BuildJob(name: 'Shared rules check / check', result: 'success'),
+      over('success', const <BuildRun>[
+        BuildRun(name: 'Build', result: 'timed_out'),
+        BuildRun(name: 'Shared rules check', result: 'success'),
       ]),
     )!;
     expect((timedOut.look, timedOut.headline), (BuildLook.failed, 'Build failed'));
     final notStarted = BuildsSaid.onTheTile(
-      over('cancelled', const <BuildJob>[BuildJob(name: 'Acceptance / leased', result: 'startup_failure')]),
+      over('cancelled', const <BuildRun>[BuildRun(name: 'Acceptance', result: 'startup_failure')]),
     )!;
     expect((notStarted.look, notStarted.headline), (BuildLook.failed, 'Acceptance failed'));
   });
 
-  test('a workflow the forge left unnamed is said by the job, never as a blank', () {
+  test('a workflow the forge left unnamed is said so, never as a blank', () {
     final build = Build(
       commit: '0123456789abcdef',
       verdict: 'success',
-      jobs: const <BuildJob>[
-        BuildJob(name: ' / lint', result: 'success'),
-        BuildJob(name: '', result: 'success'),
-      ],
+      runs: const <BuildRun>[BuildRun(name: '', result: 'success')],
     );
 
-    expect(BuildsSaid.workflowsOf(build).map((line) => line.name), <String>['/ lint', 'unnamed workflow']);
+    expect(BuildsSaid.workflowsOf(build).map((line) => line.name), <String>['unnamed workflow']);
   });
 
   group('the runs the machine lists for a commit', () {
     Task withRuns(String verdict, Object? runs, {List<BuildJob> jobs = const <BuildJob>[]}) => Task.from(
-      aTask(<String, dynamic>{
-        'buildReader': 'github',
-        'buildProblem': '',
-        'builds': <Map<String, dynamic>>[
-          <String, dynamic>{
-            'commit': '0123456789abcdef',
-            'verdict': verdict,
-            'jobs': <Map<String, dynamic>>[
-              for (final job in jobs) <String, dynamic>{'name': job.name, 'result': job.result},
-            ],
-            'runs': ?runs,
-          },
-        ],
-      }),
+      said(
+        contract.Task.fromJson,
+        aTask(<String, dynamic>{
+          'buildReader': 'github',
+          'buildProblem': '',
+          'builds': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'commit': '0123456789abcdef',
+              'verdict': verdict,
+              'jobs': <Map<String, dynamic>>[
+                for (final job in jobs) <String, dynamic>{'name': job.name, 'result': job.result},
+              ],
+              'runs': ?runs,
+            },
+          ],
+        }),
+      ),
     );
 
     Map<String, dynamic> run(String name, String result) => <String, dynamic>{'name': name, 'result': result};
 
     // The harm: a parser that throws on what it does not know takes the whole task list with it,
     // and one that drops a run leaves the failed one out of the verdict.
-    test('runs are read field by field; absent or with an entry that is no run, they are unread', () {
-      expect(withRuns('success', null).builds!.single.runs, isNull);
-      expect(withRuns('success', 'no list').builds!.single.runs, isNull);
-      expect(withRuns('success', <Object?>[run('Build', 'success'), 'no run']).builds!.single.runs, isNull);
-      final odd = withRuns('success', <Object?>[
-        <String, dynamic>{'name': 7, 'result': null, 'attempt': 2},
-      ]).builds!.single.runs!.single;
-      expect((odd.name, odd.result), ('', ''));
-      final read = withRuns('success', <Object?>[run('Build', 'in_progress')]).builds!.single.runs!.single;
+    test('runs are read field by field, and without them, or with an entry that is no run, nothing is read', () {
+      for (final wrong in <Object?>[
+        'no list',
+        <Object?>[run('Build', 'success'), 'no run'],
+        <Object?>[
+          <String, dynamic>{'name': 7, 'result': 'success'},
+        ],
+      ]) {
+        expect(() => withRuns('success', wrong), throwsA(isA<BrokenAnswer>()), reason: '$wrong');
+      }
+      expect(
+        () => contract.Build.fromJson(said(contract.Build.fromJson).toJson()..remove('runs')),
+        throwsA(isA<BrokenAnswer>()),
+      );
+      final read = withRuns('success', <Object?>[
+        <String, dynamic>{...run('Build', 'in_progress'), 'attempt': 2},
+      ]).builds!.single.runs.single;
       expect((read.name, read.result), ('Build', 'in_progress'));
     });
 

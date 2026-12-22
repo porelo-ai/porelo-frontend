@@ -5,6 +5,7 @@ import 'package:porelo_frontend/client.dart';
 
 import '../app/default_sources.dart';
 import '../app/fleet_backend.dart';
+import '../app/lost_contact.dart';
 import 'dialog_scroll.dart';
 import 'reading.dart';
 import 'tokens.dart';
@@ -68,12 +69,12 @@ class _DefaultDialogState extends State<DefaultDialog> {
     });
     try {
       await action();
-    } on VarlinkException catch (refusal) {
-      _problem = '${widget.machineName} refused it: ${refusal.parameters['message'] ?? refusal.simpleName}.';
+    } on DaemonRefusal catch (refusal) {
+      _problem = '${widget.machineName} refused it: ${refusal.parameters['message'] ?? refusal.name}.';
     } on FeatureNotSupported {
       _problem = '${widget.machineName} runs a Porelo with no default project yet. Update Porelo there.';
-    } on VarlinkDisconnected catch (ex) {
-      _problem = 'Lost contact with ${widget.machineName}: ${ex.message}';
+    } on Disconnected catch (ex) {
+      _problem = lostContact(ex, widget.machineName);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

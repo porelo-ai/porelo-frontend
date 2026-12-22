@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
+import 'lost_contact.dart';
 
 /// Blocked connections from every task on one machine, as they happen.
 ///
@@ -70,7 +71,11 @@ class Clearance extends ChangeNotifier {
       _arrived,
       onError: (Object error) {
         // An older daemon has no Prompts; that disables this one feature and nothing else.
-        problem = error is FeatureNotSupported ? 'This machine\'s Porelo cannot report blocked connections.' : '$error';
+        problem = switch (error) {
+          FeatureNotSupported() => 'This machine\'s Porelo cannot report blocked connections.',
+          final UnreadableAnswer unread => lostContact(unread),
+          _ => '$error',
+        };
         _notify();
       },
     );
@@ -93,19 +98,21 @@ class Clearance extends ChangeNotifier {
         _notTaken[prompt.identity] = _oneLine(why);
         _notify();
       }
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       _answering.remove(prompt.identity);
       // A task that is not running has no watcher to tell, and that is refused rather than
       // accepted and dropped — an answer that goes nowhere would leave somebody believing they
       // had unblocked something.
-      problem = refusal.simpleName == 'NoClearance'
+      problem = refusal.name == 'NoClearance'
           ? '${prompt.task} is no longer running, so nothing could be told.'
-          : 'Refused: ${refusal.simpleName}.';
+          : 'Refused: ${refusal.name}.';
       _asking.remove(prompt.identity);
       _notify();
-    } on VarlinkDisconnected catch (ex) {
+    } on Disconnected catch (ex) {
       _answering.remove(prompt.identity);
-      problem = 'Lost contact before it could be told: ${ex.message}';
+      problem = ex is UnreadableAnswer
+          ? '${lostContact(ex)}. Whether it was told is not known.'
+          : 'Lost contact before it could be told: ${ex.message}';
       _notify();
     }
   }

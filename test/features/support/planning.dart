@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_planner/planner.dart'
+    show IdeaDiscussionStarted, Move, SaveQueued, StartedTask, StartedTaskState, TaskRefusal;
 import 'package:porelo_planning/planning_fake.dart';
 import 'package:porelo_planning/src/plans.dart';
 
@@ -160,7 +162,7 @@ class WindowPlanningSource extends MockPlanningSource {
   final List<({String? agent, String? model})> discussionsAsked = [];
 
   @override
-  Future<PlanningDiscussion> discussIdea(
+  Future<IdeaDiscussionStarted> discussIdea(
     String project,
     String idea, {
     String? agent,
@@ -170,32 +172,26 @@ class WindowPlanningSource extends MockPlanningSource {
     discussionsAsked.add((agent: agent, model: model));
     final discussion = await super.discussIdea(project, idea, agent: agent, model: model, requestKey: requestKey);
     final offer = discussion.start.offer;
-    // Read as the screen reads the planner's answer, so a start the planner could not send is refused here too.
     final start = switch ((discussionRefusal, discussionWaits)) {
-      (final (String, String) refusal?, _) => {
-        'offer': offer,
-        'key': offer,
-        'state': PlanningStartState.refused.name,
-        'refusal': {'name': refusal.$1, 'parameters': <String, String>{}, 'detail': refusal.$2},
-      },
-      (_, final waits?) => {
-        'offer': offer,
-        'key': offer,
-        'state': PlanningStartState.waiting.name,
-        'waitsOn': waits.name,
-      },
+      (final (String, String) refusal?, _) => StartedTask(
+        offer: offer,
+        key: offer,
+        state: StartedTaskState.refused,
+        refusal: TaskRefusal(name: refusal.$1, parameters: const {}, detail: refusal.$2),
+      ),
+      (_, final waits?) => StartedTask(offer: offer, key: offer, state: StartedTaskState.waiting, waitsOn: waits),
       _ => null,
     };
-    return start == null ? discussion : PlanningDiscussion(discussion.task, PlanningStartedTask.from(start));
+    return start == null ? discussion : IdeaDiscussionStarted(task: discussion.task, start: start);
   }
 
   /// The name and words Porelo refuses every discussion's start with from now on, as the planner answers it; checked
   /// before [discussionWaits]; null leaves the start as the planner's stand-in answers it.
   (String, String)? discussionRefusal;
 
-  /// What every discussion's start waits for in Porelo from now on, as the planner answers it, asking again by
+  /// What every discussion's start waits for in Porelo from now on, one of StartedTaskWaitsOn, as the planner answers it, asking again by
   /// itself; null leaves the start as the planner's stand-in answers it.
-  PlanningStartWait? discussionWaits;
+  String? discussionWaits;
 
   /// Stops the task of a container on the machine, as the planner stops a task through Porelo itself; null leaves the
   /// machine's tasks as they are.
@@ -340,18 +336,18 @@ class WindowPlanningSource extends MockPlanningSource {
   @override
   Future<SaveQueued> saveMoves(
     String project,
-    List<BoardMove> moves,
+    List<Move> moves,
     Map<String, String> seen, {
     required String digest,
     bool confirm = false,
     String? requestKey,
   }) async {
-    for (final move in moves.whereType<StoryMove>()) {
-      atWorkWhenSaved.addAll(containersAtWork(project, move.story).values);
+    for (final move in moves) {
+      if (move.story case final story?) atWorkWhenSaved.addAll(containersAtWork(project, story).values);
     }
     final reply = await super.saveMoves(project, moves, seen, digest: digest, confirm: confirm, requestKey: requestKey);
     // A save that changes nothing names no save and queues nothing to remember.
-    if (reply.save case final save?) _itemsQueued[save] = {for (final move in moves) move.id};
+    if (reply.save case final save?) _itemsQueued[save] = {for (final move in moves) ?(move.story ?? move.issue)};
     return reply;
   }
 

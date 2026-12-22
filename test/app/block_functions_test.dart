@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_block/porelo_block.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/block_host.dart';
 import 'package:porelo_frontend/src/app/desk.dart';
@@ -15,6 +16,7 @@ import 'package:porelo_frontend/src/ui/organization_access_dialogs.dart';
 import 'package:porelo_frontend/src/wire/limit_factors.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 /// A machine whose limits line waits where a test holds it.
 class _Machine extends FakeBackend {
@@ -67,7 +69,7 @@ class _Vault extends FakeBackend {
 }
 
 Project _project(String name, List<Map<String, dynamic>> repositories) =>
-    Project.from({'name': name, 'repositories': repositories});
+    Project.from(said(contract.Project.fromJson, {'name': name, 'repositories': repositories}));
 
 void main() {
   late _Machine here;

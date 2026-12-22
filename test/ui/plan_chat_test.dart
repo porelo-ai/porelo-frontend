@@ -26,9 +26,18 @@ const _plan = <String, Object>{
   'name': 'The first round',
   'state': 'RUNNING',
   'revision': 1,
+  'bounds': {'end': '2026-01-01T18:00:00Z', 'tokens': 1000000},
+  'held': <Object>[],
+  'calibration': {'factor': 1, 'source': 'NONE', 'stories': 0, 'plans': 0},
   'conversation': 'plan-1',
   'stories': [
-    {'story': 'first', 'title': 'The first story', 'endByEstimates': '2026-01-01T14:45:00Z'},
+    {
+      'story': 'first',
+      'title': 'The first story',
+      'baseline': {'at': '2026-01-01T14:00:00Z', 'end': '2026-01-01T14:45:00Z'},
+      'endByEstimates': '2026-01-01T14:45:00Z',
+      'milestones': <String>[],
+    },
   ],
   'placements': [
     {
@@ -97,9 +106,7 @@ void main() {
   testWidgets('a chat that cannot be opened says why, whole, in a dialog that only closes', (tester) async {
     await prepare(tester);
     final before = World.fleet.status;
-    World.backend.roomRefusal = VarlinkException('org.fuin.porelo.Tasks1.HomeserverUnreachable', const {
-      'message': 'it is asleep',
-    });
+    World.backend.roomRefusal = DaemonRefusal('HomeserverUnreachable', const {'message': 'it is asleep'});
     await iChooseFromTheMenuOfTheTile(tester, _label, _work);
     final said = find.byKey(const Key('chat-refused'));
     final words = "${World.machines.current.name}'s homeserver is not reachable: it is asleep";
@@ -140,7 +147,7 @@ void main() {
     await World.settle(tester);
     expect(find.byType(AlertDialog), findsNothing);
     expect(ended, 1);
-    World.backend.roomRefusal = VarlinkException('org.fuin.porelo.Tasks1.NoRoom', const {});
+    World.backend.roomRefusal = DaemonRefusal('NoRoom', const {});
     await ask();
     final said = find.byKey(const Key('chat-refused'));
     expect(find.descendant(of: said, matching: find.text("$machine does not find this plan's chat.")), findsOneWidget);
@@ -171,7 +178,7 @@ void main() {
     await prepare(tester);
     final machine = World.machines.current.name;
     final held = World.backend.roomsHeld = Completer<void>();
-    World.backend.roomRefusal = VarlinkException('org.fuin.porelo.Tasks1.NoRoom', const {});
+    World.backend.roomRefusal = DaemonRefusal('NoRoom', const {});
     var ended = 0;
     for (var i = 0; i < 2; i++) {
       unawaited(World.boardHost.openConversation(machine, 'checkout', 'plan-1').then((_) => ended++));

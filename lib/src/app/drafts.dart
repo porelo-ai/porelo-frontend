@@ -359,10 +359,11 @@ String fileNamePart(String name) {
 String draftRefusalWords(Object error) => switch (error) {
   FeatureNotSupported() => 'This machine\'s Porelo does not hand drafts out; it needs a newer Porelo.',
   DraftDiffers(:final what) => 'Not opened: what arrived is not what the machine named, as $what.',
-  VarlinkException(simpleName: 'NoSuchDraft') => 'The machine no longer keeps it.',
-  VarlinkException(:final simpleName) => 'The machine refused: ${_said(simpleName)}.',
-  VarlinkDisconnected(:final message) => 'Lost contact with the machine: ${_said(message)}',
+  DaemonRefusal(name: 'NoSuchDraft') => 'The machine no longer keeps it.',
+  DaemonRefusal(:final name) => 'The machine refused: ${_said(name)}.',
+  UnreadableAnswer(:final message) ||
   FormatException(:final message) => 'The machine answered what this window cannot read: ${_said(message)}.',
+  Disconnected(:final message) => 'Lost contact with the machine: ${_said(message)}',
   _ => _said('$error'),
 };
 

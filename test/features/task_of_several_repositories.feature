@@ -106,9 +106,3 @@ Feature: Work on several repositories, each with its own push and build
         And it says {'README.md'}
         When I forward it without naming a branch
         Then the status line mentions {'No repository got README.md'}
-
-    Scenario: a machine that names the repositories but not how they stand needs a newer Porelo
-        Given the machine says nothing of the repositories of {'porelo-checkout-migrate'} but that its repository holds {3}
-        When I open the selection
-        Then it says {'It works on 3 repositories. It does not say what each repository got: its Porelo needs to be newer.'}
-        And it does not say {'Nothing released yet'}

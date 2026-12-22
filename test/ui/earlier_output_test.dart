@@ -158,17 +158,6 @@ void main() {
     );
   });
 
-  // Harm: an `end` that is not a whole number reads as a recording that is not kept, so a reply this window cannot read
-  // looks like a session with nothing older.
-  testWidgets('an end that is no whole number is a failure said so, not "not kept"', (tester) async {
-    backend.screens[task] = const Screen(of: '', lines: <String>[], live: true, endMalformed: true);
-    await open(tester, noRecording: true);
-    await askForEarlier(tester);
-    expect(status(tester), contains('no whole number'));
-    expect(find.byKey(const Key('earlier-retry')), findsOneWidget);
-    expect(backend.screenBeforeSizes[task], isNull);
-  });
-
   // Harm: a wheel turned up while the terminal is scrolled back, short of its oldest line, opens the earlier output over
   // the lines the person is reading.
   testWidgets('the wheel turned up away from the oldest line leaves the pane closed', (tester) async {
@@ -273,7 +262,7 @@ void main() {
   // Harm: a call the machine does not serve reads as the start of the session, or as nothing said, with no way to ask
   // again.
   testWidgets('a ScreenBefore answered with MethodNotImplemented is a failure that offers Try again', (tester) async {
-    backend.screenBeforeRefusals[task] = const VarlinkException('org.varlink.service.MethodNotImplemented');
+    backend.screenBeforeRefusals[task] = const DaemonRefusal('MethodNotImplemented');
     await open(tester);
     await askForEarlier(tester);
     expect(status(tester), contains('The machine refused: MethodNotImplemented'));
@@ -283,7 +272,7 @@ void main() {
 
   // Harm: a refusal reads as the start of the session, and the person cannot ask again.
   testWidgets('a refusal is said with what the daemon answered, and asking again reads the page', (tester) async {
-    backend.screenBeforeRefusals[task] = const VarlinkException('org.fuin.porelo.Tasks1.InvalidParameter');
+    backend.screenBeforeRefusals[task] = const DaemonRefusal('InvalidParameter');
     await open(tester);
     final rows = session.terminal.buffer.lines.length;
     await askForEarlier(tester);
@@ -354,7 +343,7 @@ void main() {
 
   // Harm: at a phone's width the sentence that says how the output ends is cut off or overflows.
   testWidgets('at 390 wide the ending is said whole', (tester) async {
-    backend.screenBeforeRefusals[task] = const VarlinkException('org.fuin.porelo.Tasks1.InvalidParameter');
+    backend.screenBeforeRefusals[task] = const DaemonRefusal('InvalidParameter');
     await open(tester, width: 390);
     await tester.tap(find.byKey(const Key('terminal-earlier-open')));
     await tester.pump();

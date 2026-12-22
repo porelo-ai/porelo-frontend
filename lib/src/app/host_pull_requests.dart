@@ -67,7 +67,7 @@ class PullRequestsRefusedRow {
 
   /// Whether the machine answered with a refusal of its own, rather than the watch ending without a word or losing its
   /// connection.
-  bool get answered => refusal is VarlinkException || refusal is HostPullRequestRefusal;
+  bool get answered => refusal is DaemonRefusal || refusal is HostPullRequestRefusal;
 
   /// What it means, in words; never the machine's own token for it.
   String get words {
@@ -84,12 +84,12 @@ class PullRequestsRefusedRow {
       PullRequestsPagingBroken(:final what) =>
         '$which whole: the machine gave them in pages that do not fit together ($what). '
             'They are asked for again once the machine is reached anew.',
-      VarlinkException(simpleName: 'PullRequestsReadingGone') =>
+      DaemonRefusal(name: 'PullRequestsReadingGone') =>
         '$which whole: the machine let go of its list before all of it was read. They are asked for again.',
-      VarlinkException(simpleName: 'InvalidParameter', :final parameters) =>
+      DaemonRefusal(name: 'InvalidParameter', :final parameters) =>
         '$which whole: the machine refused a page it had named itself.'
             '${_says(parameters['message'])} They are asked for again once the machine is reached anew.',
-      VarlinkException(:final parameters) =>
+      DaemonRefusal(:final parameters) =>
         '$which: the machine refused.'
             '${_says(parameters['message'])} They are asked for again.',
       _ => '$which: the machine stopped answering about them. They are asked for again.',
@@ -158,7 +158,7 @@ class PullRequestsRefusedRow {
       HostPullRequestsRefused(reason: 'vault-unreadable') => 'Unlock the vault on $on.',
       HostPullRequestsRefused(reason: 'settings') => "Put the forge settings of $on in order there.",
       HostPullRequestsRefused(reason: 'not-carried') => 'Ask an admin of $on to carry $project for you.',
-      PullRequestsPagingBroken() || VarlinkException(simpleName: 'InvalidParameter') =>
+      PullRequestsPagingBroken() || DaemonRefusal(name: 'InvalidParameter') =>
         "This is a fault of Porelo on $on, not of its forge; the window asks again once it reaches $on anew.",
       _ => 'If this stays, look at the forge of $on; the window asks again by itself.',
     };
@@ -437,7 +437,7 @@ class HostPullRequests extends ChangeNotifier {
     watched.again = null;
     // Pages that do not fit together, or a page refused that the machine named itself, come again the same way:
     // asked again only when the person asks or the machine is reached anew, never on a timer.
-    if (error is PullRequestsPagingBroken || (error is VarlinkException && error.simpleName == 'InvalidParameter')) {
+    if (error is PullRequestsPagingBroken || (error is DaemonRefusal && error.name == 'InvalidParameter')) {
       _notify();
       return;
     }

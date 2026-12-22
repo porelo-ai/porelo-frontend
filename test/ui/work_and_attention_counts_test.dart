@@ -129,7 +129,7 @@ void main() {
   // Harm: a refused connection hides the notice that needs a person behind an unknown badge.
   testWidgets('a refused initial connection counts its waiting notice', (tester) async {
     await World.startBackend([]);
-    World.backend.absent = const VarlinkDisconnected('refused');
+    World.backend.absent = const Disconnected('refused');
     await World.startApp(tester);
     World.fleet.pauseAutomaticRetry();
     _workCount(tester, null);
@@ -142,7 +142,7 @@ void main() {
     await World.startBackend(World.work);
     await World.startApp(tester);
     World.fleet.pauseAutomaticRetry();
-    World.backend.absent = const VarlinkDisconnected('gone');
+    World.backend.absent = const Disconnected('gone');
     World.backend.lose();
     await World.settle(tester);
     await World.fleet.connect();
@@ -189,7 +189,7 @@ void main() {
         await World.settle(tester);
       }
       World.fleet.pauseAutomaticRetry();
-      World.backend.absent = const VarlinkDisconnected('gone');
+      World.backend.absent = const Disconnected('gone');
       World.backend.lose();
       await World.settle(tester);
       _workCount(tester, null);
@@ -213,7 +213,7 @@ void main() {
     await World.startBackend(World.work);
     await World.startApp(tester);
     await World.fleet.refresh(quietly: true);
-    World.backend.listingProjectsFails = const VarlinkDisconnected('Connection reset');
+    World.backend.listingProjectsFails = const Disconnected('Connection reset');
     await World.fleet.refresh();
     await World.settle(tester);
     World.backend.listingProjectsFails = null;

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
+import 'lost_contact.dart';
 
 /// What one task holds that never reached the gate.
 ///
@@ -37,17 +38,17 @@ class WorkHeld extends ChangeNotifier {
       final said = await backend.workHeld(name);
       if (mine != _asked) return;
       answer = said;
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       if (mine != _asked) return;
       // **A name that is no task is a refusal, not an unreadable answer.** Drawing it as
       // unreadable would make a wrong argument arrive as a legitimate reading — the shape that
       // cost an afternoon on `Backups`.
-      problem = refusal.simpleName == 'NoSuchTask'
+      problem = refusal.name == 'NoSuchTask'
           ? 'This machine does not know a task called $name any more.'
-          : 'Refused: ${refusal.simpleName}.';
-    } on VarlinkDisconnected catch (ex) {
+          : 'Refused: ${refusal.name}.';
+    } on Disconnected catch (ex) {
       if (mine != _asked) return;
-      problem = 'Lost contact with the machine: ${ex.message}';
+      problem = lostContact(ex);
     } on FeatureNotSupported {
       if (mine != _asked) return;
       // A daemon older than the method. Absent rather than wrong: the detail simply does not carry

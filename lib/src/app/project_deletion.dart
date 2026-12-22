@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
+import 'lost_contact.dart';
 
 /// Removing a project registered on this machine alone, and what Porelo built for it here.
 ///
@@ -113,18 +114,18 @@ class ProjectDeletion extends ChangeNotifier {
     notifyListeners();
     try {
       answer = await ask();
-    } on VarlinkException catch (refusal) {
-      problem = refusal.simpleName == 'NoSuchProject'
+    } on DaemonRefusal catch (refusal) {
+      problem = refusal.name == 'NoSuchProject'
           // The machine lists nothing by that name, so it cannot say what removing it would take,
           // and nothing goes without that.
           ? 'The machine knows no project called $project, so it cannot say what removing it would '
                 'take. Nothing was removed.'
-          : 'Refused: ${refusal.parameters['message'] ?? refusal.simpleName}.';
-    } on VarlinkDisconnected catch (ex) {
+          : 'Refused: ${refusal.parameters['message'] ?? refusal.name}.';
+    } on Disconnected catch (ex) {
       // Deliberately does not say whether it happened. A removal that may or may not have run is
       // the one case where claiming either way sends somebody to the wrong place.
       problem =
-          'Lost contact with the machine: ${ex.message}. '
+          '${lostContact(ex)}. '
           'Whether anything was removed is not knowable from here — ask the machine.';
     } on FeatureNotSupported catch (ex) {
       problem = '$ex';

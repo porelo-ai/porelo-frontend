@@ -53,7 +53,7 @@ void main() {
     }
 
     fleet.pauseAutomaticRetry();
-    backend.absent = const VarlinkDisconnected('Connection refused');
+    backend.absent = const Disconnected('Connection refused');
     backend.lose();
     await World.settle(tester);
     await fleet.connect(onItsOwn: true);

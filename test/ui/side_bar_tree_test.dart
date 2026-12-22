@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/vault.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
@@ -16,6 +17,7 @@ import 'package:porelo_frontend/src/ui/vault_view.dart';
 import '../features/support/carrying.dart';
 import '../features/support/world.dart';
 import '../support/organization_fixtures.dart';
+import '../support/said.dart';
 
 Future<void> _start(WidgetTester tester) async {
   await World.startBackend(World.work);
@@ -92,14 +94,16 @@ void main() {
     await _start(tester);
     final first = World.machines.current;
     const second = Machine(name: 'elsewhere', socketPath: '/unused');
-    World.elsewhere.theStoreIs = VaultState.from(const {
-      'vault': '/unused',
-      'exists': true,
-      'readable': true,
-      'credentials': [
-        {'name': 'second-machine-entry', 'type': 'api-key', 'characters': 24},
-      ],
-    });
+    World.elsewhere.theStoreIs = VaultState.from(
+      said(contract.CredentialsAnswer.fromJson, const {
+        'vault': '/unused',
+        'exists': true,
+        'readable': true,
+        'credentials': [
+          {'name': 'second-machine-entry', 'type': 'api-key', 'characters': 24},
+        ],
+      }),
+    );
     await World.machines.add(second);
     World.machines.select(first);
     await World.settle(tester);
@@ -129,7 +133,7 @@ void main() {
     final first = World.machines.current;
     await World.machines.add(const Machine(name: 'elsewhere', socketPath: '/unused'));
     await World.settle(tester);
-    World.backend.absent = const VarlinkDisconnected('gone');
+    World.backend.absent = const Disconnected('gone');
     World.backend.lose();
     await World.settle(tester);
     await _tap(tester, _leafKey('tasks', first.name));
@@ -248,7 +252,7 @@ void main() {
   // Harm: a silent machine is mistaken for a healthy one.
   testWidgets('a machine that does not answer says so in the side bar', (tester) async {
     await _start(tester);
-    World.backend.absent = const VarlinkDisconnected('gone');
+    World.backend.absent = const Disconnected('gone');
     World.backend.lose();
     await World.settle(tester);
     expect(find.byTooltip('Not answering'), findsOneWidget);
@@ -313,7 +317,7 @@ void main() {
   // Harm: unread data is reported as an empty system.
   testWidgets('a count not read shows a question mark never zero', (tester) async {
     await _start(tester);
-    World.backend.absent = const VarlinkDisconnected('gone');
+    World.backend.absent = const Disconnected('gone');
     World.backend.lose();
     await World.settle(tester);
     expect(tester.widget<Text>(find.byKey(const Key('rail-work-count'))).data, '?');

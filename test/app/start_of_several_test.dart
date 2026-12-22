@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/start_refusals.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart' as answers;
 
 const _utils = ChosenSource('https://forge.example.org/me/utils.git');
 const _shop = ChosenSource('https://forge.example.org/me/shop.git', branch: 'next');
@@ -175,15 +177,6 @@ void main() {
     });
   }
 
-  // Harm: a machine too old for it starts work without the repositories chosen.
-  test('a machine without the calls says so, and is neither asked nor started', () async {
-    machine.sourcesNotServed = 'This machine needs a newer Porelo.';
-    await choose(StartWay.myForges, const [_utils]);
-    expect(starting.repositoryProblem, 'This machine needs a newer Porelo.');
-    expect(starting.press(), isNull);
-    expect(machine.askedAboutSources.whereType<Object>(), isEmpty);
-  });
-
   for (final mode in const [Mode.shell, Mode.agent, Mode.unattended]) {
     test('a repository the machine refuses holds a start as ${mode.name}, with no way around it', () async {
       machine.sourceOutcomes['shop'] = SourceOutcome.pushRefused;
@@ -232,11 +225,17 @@ void main() {
 
   // Harm: what a machine says late of one repository goes out beside the several chosen since.
   test('a repository left as the only one offered never joins several chosen since', () async {
-    final project = Project.from(const <String, dynamic>{
-      'name': 'porelo',
-      'file': '/home/me/porelo/project.yml',
-      'repositories': <String>['porelo-project', 'core', 'web'],
-    });
+    final project = Project.from(
+      answers.said(contract.Project.fromJson, const <String, dynamic>{
+        'name': 'porelo',
+        'file': '/home/me/porelo/project.yml',
+        'repositories': <Map<String, dynamic>>[
+          <String, dynamic>{'name': 'porelo-project'},
+          <String, dynamic>{'name': 'core'},
+          <String, dynamic>{'name': 'web'},
+        ],
+      }),
+    );
     machine.theProjectsItHas = <Project>[project];
     await starting.open(machine, project);
     starting.chooseMode(Mode.agent);
@@ -374,7 +373,7 @@ void main() {
   });
 
   for (final (how, failure) in <(String, Object)>[
-    ('is refused', const VarlinkException('org.fuin.porelo.Tasks1.Failed', {'message': 'no'})),
+    ('is refused', const DaemonRefusal('Failed', {'message': 'no'})),
     ('is too late', TimeoutException('nothing came')),
     ('cannot be read', const FormatException('no such shape')),
     ('is not served', const FeatureNotSupported('CanStart(sources)')),
@@ -424,7 +423,7 @@ void main() {
 
   test('what Start refuses of the repositories is said for each that holds it', () {
     final said = startRefusalWords(
-      const VarlinkException('org.fuin.porelo.Tasks1.SourcesRefused', {
+      const DaemonRefusal('SourcesRefused', {
         'sources': [
           {'directory': 'utils', 'outcome': 'READY', 'detail': 'fine'},
           {'directory': 'shop', 'outcome': 'SUBMODULE', 'detail': 'it holds a submodule'},
@@ -434,10 +433,7 @@ void main() {
     );
     expect(said, 'Nothing was started on saturn. shop: it holds a submodule.');
     expect(
-      startRefusalWords(
-        const VarlinkException('org.fuin.porelo.Tasks1.CheckoutRefused', {'reason': 'FOLDER_MISSING'}),
-        machine: 'saturn',
-      ),
+      startRefusalWords(const DaemonRefusal('CheckoutRefused', {'reason': 'FOLDER_MISSING'}), machine: 'saturn'),
       'Nothing was started on saturn: the folder for the checkout is not there. Choose another.',
     );
   });

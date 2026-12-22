@@ -60,8 +60,9 @@ void main() {
   // Harm: a list that never ends keeps the machine reading, or a broken one passes as a folder with nothing in it.
   test('a list that leads nowhere on or cannot be read whole is refused', () async {
     final machine = await connect();
+    answers('Folder', <String, dynamic>{...listed, 'next': 2});
+    await expectLater(machine.folder(path: '/home/me/git', from: 2), throwsFormatException);
     for (final broken in <Map<String, dynamic>>[
-      <String, dynamic>{...listed, 'next': 2},
       <String, dynamic>{...listed}..remove('entries'),
       <String, dynamic>{
         ...listed,
@@ -72,7 +73,7 @@ void main() {
       <String, dynamic>{...listed}..remove('home'),
     ]) {
       answers('Folder', broken);
-      await expectLater(machine.folder(path: '/home/me/git', from: 2), throwsFormatException);
+      await expectLater(machine.folder(path: '/home/me/git', from: 2), throwsA(isA<UnreadableAnswer>()));
     }
   });
 
@@ -82,15 +83,12 @@ void main() {
     expect(asked['Checkout'], <String, dynamic>{'path': '/home/me/git/shop'});
     expect((said.branch, said.origin), (null, ''));
     answers('Checkout', <String, dynamic>{'path': '/home/me/git/shop', 'origin': ''});
-    await expectLater((await connect()).checkout('/home/me/git/shop'), throwsFormatException);
+    await expectLater((await connect()).checkout('/home/me/git/shop'), throwsA(isA<UnreadableAnswer>()));
   });
 
   test('a refusal names its reason, and an older machine that it lacks the call', () async {
     final machine = await connect();
-    daemon.fails('Folder', 'org.fuin.porelo.Tasks1.FolderRefused', <String, dynamic>{
-      'path': '/x',
-      'reason': 'NOT_THERE',
-    });
+    daemon.fails('Folder', 'FolderRefused', <String, dynamic>{'path': '/x', 'reason': 'NOT_THERE'});
     await expectLater(
       machine.folder(path: '/x'),
       throwsA(isA<FolderRefused>().having((each) => each.reason, 'reason', 'NOT_THERE')),
@@ -105,7 +103,7 @@ void main() {
     final machine = await connect();
     final left = Completer<void>();
     final reading = machine.folder(path: '/mnt/gone', left: left.future);
-    final ended = expectLater(reading, throwsA(isA<VarlinkDisconnected>()));
+    final ended = expectLater(reading, throwsA(isA<Disconnected>()));
     await Future<void>.delayed(const Duration(milliseconds: 50));
     left.complete();
     await ended.timeout(const Duration(seconds: 5));

@@ -1,31 +1,41 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/gate.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart' as answers;
 
 /// A drop at the gate names the commit the person reviewed, and one the machine refuses as replaced drops nothing.
 void main() {
-  final project = Project.from(const <String, dynamic>{'name': 'checkout', 'file': '/srv/checkout/project.yml'});
+  final project = Project.from(
+    answers.said(contract.Project.fromJson, const <String, dynamic>{
+      'name': 'checkout',
+      'file': '/srv/checkout/project.yml',
+    }),
+  );
   const reviewed = '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d';
   const newer = '5d1f0c3b7a9e2468ace013579bdf02468ace0135';
 
   /// A gate looking at the one push `fix` of [commit], its review read, on [backend].
   Future<Gate> lookingAtAPush(FakeBackend backend, {String commit = reviewed}) async {
-    backend.theGate = GateState.from(<String, dynamic>{
-      'mirror': '/srv/checkout/.porelo/mirror',
-      'mode': 'gatekeeping',
-      'seededFrom': '',
-      'pending': <Map<String, dynamic>>[
-        <String, dynamic>{
-          'name': 'fix',
-          'commit': commit,
-          'subject': 'Round to the nearest penny',
-          'waiting': '4 minutes',
-          'at': '2026-01-02T03:00:00Z',
-        },
-      ],
-    });
+    backend.theGate = GateState.from(
+      answers.said(contract.PendingAnswer.fromJson, <String, dynamic>{
+        'mirror': '/srv/checkout/.porelo/mirror',
+        'mode': 'gatekeeping',
+        'seededFrom': '',
+        'pending': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'name': 'fix',
+            'commit': commit,
+            'subject': 'Round to the nearest penny',
+            'waiting': '4 minutes',
+            'at': '2026-01-02T03:00:00Z',
+          },
+        ],
+      }),
+    );
     final gate = Gate();
     await gate.lookAt(backend, project);
     await gate.look(backend, gate.waiting.single);
@@ -98,9 +108,5 @@ class _NewerWaits extends FakeBackend {
     required String reviewed,
     String? repository,
     String? reason,
-  }) async => throw VarlinkException('org.fuin.porelo.Tasks1.NewerPushWaits', <String, dynamic>{
-    'name': name,
-    'reviewed': reviewed,
-    'now': ?now,
-  });
+  }) async => throw DaemonRefusal('NewerPushWaits', <String, dynamic>{'name': name, 'reviewed': reviewed, 'now': ?now});
 }

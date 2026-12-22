@@ -213,14 +213,20 @@ class CentralReleases extends ChangeNotifier {
                 say(centralRefusalWords(refusal, host: host), refused: true, refusal: refusal);
               case FeatureNotSupported():
                 say('This machine’s Porelo cannot bring work to central from here yet.', refused: true);
-              case VarlinkDisconnected():
+              case UnreadableAnswer():
+                say(
+                  'The machine answered what this window cannot read while it was being brought to central: it may have '
+                  'reached central. Look at central before trying again.',
+                  refused: true,
+                );
+              case Disconnected():
                 say(
                   'The connection was lost while it was being brought to central: it may have reached central. '
                   'Look at central before trying again.',
                   refused: true,
                 );
-              case final VarlinkException refusal:
-                say('The machine refused it: ${refusal.simpleName}.', refused: true);
+              case final DaemonRefusal refusal:
+                say('The machine refused it: ${refusal.name}.', refused: true);
               default:
                 say('It could not be brought to central: $error', refused: true);
             }

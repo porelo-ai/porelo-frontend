@@ -18,6 +18,7 @@ Future<void> theBuildOfFailedInOfJobs(WidgetTester tester, String commit, String
           BuildJob(name: failed, result: 'failure', log: 'build-$short-1.log'),
           for (var n = 2; n <= jobs; n++) BuildJob(name: 'Job $n', result: 'success'),
         ],
+        runs: <BuildRun>[BuildRun(name: failed.split(' / ').first, result: 'failure')],
       ),
     ],
   );

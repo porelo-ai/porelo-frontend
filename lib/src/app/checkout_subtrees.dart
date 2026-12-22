@@ -357,9 +357,9 @@ class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
     } on FeatureNotSupported {
       // A machine older than subtrees starts as it did before them.
       served = false;
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       // A repository worked on without a checkout here holds no subtree either.
-      if (refusal.simpleName != 'NoSuchCheckout' || known) {
+      if (refusal.name != 'NoSuchCheckout' || known) {
         problem = _unread(refusal);
       } else if (!_gone && mine == now.reads && now.at.path == null && _folderHere?.call() != null) {
         _withoutACopy.add(now.at);
@@ -390,9 +390,9 @@ class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
   };
 
   static String _saidBy(Object error) => saidShown(switch (error) {
-    VarlinkException(parameters: {'message': final String said}) when said.trim().isNotEmpty => said,
-    VarlinkException(parameters: {'detail': final String said}) when said.trim().isNotEmpty => said,
-    VarlinkException(:final simpleName) => simpleName,
+    DaemonRefusal(parameters: {'message': final String said}) when said.trim().isNotEmpty => said,
+    DaemonRefusal(parameters: {'detail': final String said}) when said.trim().isNotEmpty => said,
+    DaemonRefusal(:final name) => name,
     _ => '$error',
   });
 }

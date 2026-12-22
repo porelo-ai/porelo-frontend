@@ -167,8 +167,10 @@ Future<void> prepareWork(WidgetTester tester, String condition) async {
       await pushPlanning(tester, board);
     case 'unknown work':
       final board = planningFixture();
-      World.planning.giveStoryWork('checkout', 'ST291', <String, dynamic>{});
       await pushPlanning(tester, board);
+      // The runs told belong to another revision than the board shown, so what they say of its stories is not known.
+      World.planning.pushWork('checkout', {'revision': 'another'});
+      await World.settle(tester);
     case 'only unattended':
       final proposed = World.planning.work.call('ProposeStoryWork', {
         'project': 'checkout',

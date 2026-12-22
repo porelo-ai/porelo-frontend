@@ -157,8 +157,7 @@ class StartPlace extends ChangeNotifier with QuietAfterDispose {
   }
 
   static String _refused(Machine on, Object error) => switch (error) {
-    VarlinkException(:final parameters, :final simpleName) =>
-      '${on.name} refused it: ${parameters['message'] ?? simpleName}.',
+    DaemonRefusal(:final parameters, :final name) => '${on.name} refused it: ${parameters['message'] ?? name}.',
     _ => '${on.name} could not answer: ${saidShown('$error')}',
   };
 

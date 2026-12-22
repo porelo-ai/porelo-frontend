@@ -8,6 +8,8 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_reports.dart' as contract;
+import 'package:porelo_contracts_wire/wire.dart' show BrokenAnswer;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_mock/machine.dart';
 import 'package:porelo_mock/mock_daemon.dart';
@@ -110,7 +112,7 @@ void main() {
 
     await expectLater(
       client.shownContent(task, draft),
-      throwsA(isA<VarlinkException>().having((error) => error.simpleName, 'error', 'NoSuchDraft')),
+      throwsA(isA<DaemonRefusal>().having((error) => error.name, 'error', 'NoSuchDraft')),
     );
     expect((await client.shown('porelo-elsewhere-nobody').first).drafts, isEmpty);
   });
@@ -124,15 +126,31 @@ void main() {
   });
 
   test('an answer without its number, kind, size or digest is refused', () {
-    for (final broken in <Map<String, dynamic>>[
-      {'kind': 'png', 'size': 1, 'sha256': 'a' * 64},
-      {'number': 1, 'size': 1, 'sha256': 'a' * 64},
-      {'number': 1, 'kind': 'png', 'sha256': 'a' * 64},
-      {'number': 1, 'kind': 'png', 'size': 1, 'sha256': 'not hex'},
-      {'number': 0, 'kind': 'png', 'size': 1, 'sha256': 'a' * 64},
-    ]) {
-      expect(() => ShownDraft.from(broken), throwsFormatException, reason: '$broken');
+    final whole = <String, dynamic>{
+      'number': 1,
+      'kind': 'png',
+      'size': 1,
+      'sha256': 'a' * 64,
+      'at': '2026-12-01T08:00:00Z',
+      'name': '',
+    };
+    for (final missing in <String>['number', 'kind', 'size', 'sha256']) {
+      expect(
+        () => contract.ShownDraft.fromJson(<String, dynamic>{...whole}..remove(missing)),
+        throwsA(isA<BrokenAnswer>()),
+        reason: missing,
+      );
     }
-    expect(() => ShownChange.from(const <String, dynamic>{}, whole: true), throwsFormatException);
+    for (final broken in <Map<String, dynamic>>[
+      {'sha256': 'not hex'},
+      {'number': 0},
+    ]) {
+      expect(
+        () => ShownDraft.from(contract.ShownDraft.fromJson(<String, dynamic>{...whole, ...broken})),
+        throwsFormatException,
+        reason: '$broken',
+      );
+    }
+    expect(() => contract.ShownAnswer.fromJson(const <String, dynamic>{}), throwsA(isA<BrokenAnswer>()));
   });
 }

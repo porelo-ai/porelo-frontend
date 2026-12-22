@@ -1,27 +1,17 @@
 # The backend API
 
-Everything this interface does, it does by calling Porelo's daemon, `porelod`, over one unix
-socket. There is no HTTP, no port and no client library — the whole protocol is JSON objects
-separated by NUL bytes, and Dart speaks it out of the box.
+Everything this interface does, it does by calling Porelo's daemon, `porelod`: HTTP/1.1 over one unix
+socket that only its owner can open. No port is involved, and no login.
 
 ## The contract
 
-The interface is `org.fuin.porelo.Tasks1`, defined in
-[varlink](https://varlink.org/Interface-Definition) IDL. The definition lives in the backend
-repository under `wire/src/main/resources/varlink/org.fuin.porelo.Tasks1/`, written in parts that
-the daemon serves as one interface, and a build
-there fails if a method is registered without appearing in it, or appears in it without being
-registered, or reads a parameter it does not describe.
+The daemon's calls stand in the OpenAPI documents of `porelo-contracts`, one for each part (`TaskControl`,
+`Gate`, `Vault` and the others). The window calls through the Dart clients generated from them,
+`porelo_contracts_daemon`, whose version `pubspec.yaml` pins to one commit; no name of a call or a field is
+written by hand in `lib/src/client`.
 
-**No copy of it is kept in this repository**: a running daemon serves its own contract:
-
-```
-varlinkctl introspect $XDG_RUNTIME_DIR/porelo/porelod.sock org.fuin.porelo.Tasks1
-```
-
-or, without `varlinkctl`, `dart tool/contract.dart` in this repository, which prints the same
-thing and works against a forwarded socket too. A copy checked in here would be a second source
-of truth that nothing keeps honest.
+A running daemon serves what it answers itself: `dart tool/contract.dart` in this repository prints what it is and
+its OpenAPI document, and works against a forwarded socket too.
 
 ## A project's source, address and removal
 
@@ -50,7 +40,7 @@ address matches no forge, and says so.
 `porelo project show` names each repository's `upstream` and `central`. *Add a repository* always names the address
 typed as `central`, and as `upstream` too unless a machine's local address is known. A `central` said empty means a
 machine takes nothing from that row, and the project's page offers to name the row's own address by `porelo project
-repository change --central`; a `central` not said at all, from an older Porelo, is not warned about.
+repository change --central`; a `central` not said at all is not warned about.
 
 ### Project removal
 
@@ -86,59 +76,43 @@ to an absent socket or to one that refuses accepts the local connection and clos
 
 ## Speaking it
 
-```dart
-import 'dart:convert';
-import 'dart:io';
+A call is a `POST` of a JSON object to `/<contract>/<call>`:
 
-final socket = await Socket.connect(
-    InternetAddress(path, type: InternetAddressType.unix), 0);
-
-socket.add(utf8.encode(jsonEncode({
-  'method': 'org.fuin.porelo.Tasks1.List',
-  'parameters': <String, dynamic>{},
-})));
-socket.add([0]);          // NUL terminates the call
+```
+curl --unix-socket $XDG_RUNTIME_DIR/porelo/porelod.sock \
+  -H 'Content-Type: application/json' -d '{}' http://localhost/TaskControl/List
 ```
 
-Replies come back the same way: one JSON object per NUL. Three things to know.
+- **One answer** is a JSON object with status 200.
+- **A stream** is asked for with `Accept: text/event-stream` and comes as server-sent events: `more` for each answer
+  but the last, `last` for the last, `error` for a refusal after the stream began. `Watch`, `Tail` and `Start` answer
+  either way; `Prompts` only streams and refuses a call for one answer.
+- **A refusal** is `{"error": "<name>", "parameters": {...}}` with a status of 400 or above, told apart by its name.
+  It is an answer, not a fault: `HOLDS_WORK` from `Stop` is the gate working.
+- **Each call has a connection of its own**, closed when its answer is whole or its caller leaves. An answer that is
+  no stream has 30 seconds unless its call says otherwise; a stream has no limit. One answer, and one event of a
+  stream, may be at most 8 MiB.
 
-- **Streaming.** Add `'more': true` to the call. Every reply but the last then carries
-  `"continues": true`. `Watch`, `Tail`, `Start` and `Prompts` stream; `Prompts` *only* streams
-  and refuses a call without `more`.
-- **Errors** arrive as an object with `error` (the fully-qualified name) and `parameters`,
-  instead of `parameters` alone. They are answers, not faults — `HOLDS_WORK` from `Stop` is the
-  gate working.
-- **One call at a time per connection.** The framing has no request ids. Open a connection per
-  stream; that is what it is for, and it costs nothing.
+`lib/src/wire` holds the connection and what the generated clients send through; `lib/src/client` holds the calls and
+the types the window shows.
 
-## Staying compatible with older backends
+## Meeting a daemon of another version
 
-A fleet is not upgraded at once, so this interface will meet daemons older than itself. The
-contract commits to three things, and the IDL states them in full at the top of the file:
+- **Whether a daemon can be talked to is decided by `Info`**: it names the contracts it serves, and one with
+  `TaskControl` among them is a Porelo. No version is compared.
+- **A call a daemon lacks costs one feature, not the connection**: it answers `MethodNotFound`, and the window turns
+  that feature off and keeps the rest.
+- **A value not known here is shown, never thrown on**: `Outcome` and the other closed lists arrive as plain text, and
+  a member the window does not know is passed over.
+- **An answer that lacks a member its contract requires, or has one of another type, is refused whole**:
+  nothing is shown from it. It is said as an answer the window cannot read, never as lost contact, and the machine
+  stays connected.
 
-1. **The `1` in `Tasks1` is the promise.** Within it the interface only grows — new methods, new
-   optional parameters, new reply fields. Nothing is removed, renamed, retyped, or given a new
-   meaning. A change that cannot be made that way becomes `Tasks2`, served *beside* `Tasks1` for
-   at least one release. So a client calls `org.varlink.service.GetInfo`, reads its `interfaces`
-   list, and uses the highest one it understands, never comparing version numbers to decide it.
-
-2. **Degrade per feature, not per connection.** A method an older daemon lacks answers
-   `org.varlink.service.MethodNotFound`; a client turns off that one feature and keeps the rest. An
-   optional parameter an older daemon does not know is ignored, and it behaves as its documented
-   default says.
-
-3. **Unknown values are not fatal.** A client ignores reply fields it does not recognize, and
-   renders an unrecognized enum value rather than throwing on it. `Outcome` in particular will gain entries,
-   and adding one is explicitly *not* a breaking change — so a client that cannot survive one
-   will break on a routine release. This is the rule most likely to be broken by a generated
-   Dart enum with no fallback case.
-
-`GetInfo` also reports the daemon's build version. The interface shows it, for bug reports, and
-gates no feature on it.
+`Info` also reports the daemon's build version. The interface shows it, for bug reports, and gates no feature on it.
 
 ## What is there
 
-The IDL carries the detail, a comment per method and per field. The shape of it:
+The OpenAPI documents carry the detail, a comment per call and per field. The shape of it:
 
 ### What exists
 
@@ -175,7 +149,7 @@ The IDL carries the detail, a comment per method and per field. The shape of it:
 
 ### A start a host certifies
 
-- `Start` with `certify: true`, where declared, gives one `certify: {start, key, principal, key_id, valid_before,
+- `Start` with `certify: true` gives one `certify: {start, key, principal, key_id, valid_before,
   certifiers}` in its stream; the window checks it, has the local agent sign and answers `Certify(start, certificate?,
   refused?)`.
 - A wait ends at five minutes or when the stream closes
@@ -201,11 +175,9 @@ The IDL carries the detail, a comment per method and per field. The shape of it:
 
 ### A project's services
 
-- A row of `Projects` names its `services`: each a `service` (`git`, `review`, `build`, or a newer one) with the
-  `instance` serving it (`adapter`, `address`, `path`), as the project file names them after its defaults.
-- The project's page shows git, reviews and builds, one row each with its adapter and address, and no other service.
-  One with a word that is not plain text is dropped; a project naming none of the three, and a machine older than the
-  member, are said to name none.
+- A row of `Projects` names no services yet (see `Contract-Gaps.md`).
+- The project's page has a place for git, reviews and builds, one row each with its adapter and address, and no other
+  service; until the contract names them it says that the machine names none.
 
 ### A repository on its machine
 
@@ -213,17 +185,15 @@ The IDL carries the detail, a comment per method and per field. The shape of it:
   machine that is no host of it), `tasks` and `running` (its work, and how much is up), `central` with `centralWhy` (how
   the host forge's copy stands against central, as the host last said; new values may appear), and `ahead` with
   `aheadMeasured` (the commits for central, as last answered).
-- The window takes each where it is said, on the project's page opened from a machine, its rows' start and the
-  repositories *New work* offers; where one is absent it says what it said before or *not reported*, never 0 and never
-  up to date
+- `tasks` and `running` come with every repository; the others may be absent. The window takes each on the project's
+  page opened from a machine, its rows' start and the repositories *New work* offers; where one is absent it says
+  what it said before or *not reported*, never 0 and never up to date
 
 ### A start of several repositories
 
 - `Start` and `CanStart` take `sources`, each an `address` with an optional `branch` and `directory`, and `checkout`, a
   `name` with an optional `folder`: both or neither, and then no `repository` and no `from`. The project is `default`
   for the person's own forges, and otherwise the project whose repositories they name.
-- Both inputs are looked for in `Start` and in `CanStart` before either is called; a machine that lacks one, or a call
-  that lists the rows, says so in words and is sent nothing.
 - **The start goes only on `READY` with one `READY` check for each source, in their order**: a failed, late, unreadable
   or missing answer holds it in every mode, and so does an outcome the window does not know. `pushChecked` other than
   `true` is a warning, never a refusal.
@@ -248,7 +218,7 @@ The IDL carries the detail, a comment per method and per field. The shape of it:
 - The calls that ask several forges or addresses are given three minutes.
 - `SourcesRefused`, `CheckoutRefused`, `NotThatSource`, `ForgeReadingGone` and `CheckoutNotClean` are each a refusal of
   their own. A step `CHECKOUT` names its `directory`, and one run shows one for each.
-- `AccountSettings.checkouts` is the machine's place for checkouts; absent, it is not known.
+- `AccountSettings.checkouts` is the machine's place for checkouts.
 - `Folder` lists the folders in one folder of the machine, without a `path` in the account's home, at most 1000 a page;
   `next` is the `from` of the page after it. A page that does not move on, or an entry without a name or an absolute
   path, is a failure, never a shorter list. `hidden` is sent only where hidden folders are shown.
@@ -270,15 +240,15 @@ The IDL carries the detail, a comment per method and per field. The shape of it:
 - Any refusal, a missing method included, is said with *Try again*, and `NoSuchLog` keeps the lines held and reads again
   from `Tail` where it still serves the log.
 - A new `of` on a later `Tail` reply replaces the previous run and its positions.
-- A `Tail` reply without `offset` or `of` is malformed and said as a failure; only the position or `LogBefore.atStart`
-  determines whether earlier lines remain.
+- A `Tail` reply without `offset` or `of` is refused whole and said as a failure; only the position or
+  `LogBefore.atStart` determines whether earlier lines remain.
 
 ### A restarted host's held starts
 
 - `List` and `Watch` carry `startsHeld: ?[](kind, id, since, by)` and `restartedAt: ?string`. A reply without `startsHeld`
-  is not answered and shows no word of a restart; an empty list is no hold; one entry without a `kind` or an `id` makes the
-  whole list not answered; a `kind` this build does not know is shown by its word, never as none. The window keeps what a
-  machine said only while it answers: a machine that does not is shown neither as restarted nor as released.
+  is not answered and shows no word of a restart; an empty list is no hold; one entry with an empty `kind` or `id` makes
+  the whole list not answered; a `kind` this build does not know is shown by its word, never as none. The window keeps what
+  a machine said only while it answers: a machine that does not is shown neither as restarted nor as released.
 - `LiftStartsHold(kind, id)` is the person's Go on, asked on the person's own connection with the id that was read; it
   answers `listed`, the unattended tasks put on the come-back list. `NotHeld` reads the list again and counts as lifted
   unless a newer hold of that kind stands, which is shown as its own, or the list read again is not answered, which is
@@ -299,8 +269,7 @@ The IDL carries the detail, a comment per method and per field. The shape of it:
 ### A task's terminal session read without attaching
 
 - `Screen(task, last?, escapes?)` answers `lines`, `live`, `of` and `end`, the byte position of the end of porelod's
-  recording of the session, absent where none is kept, with `of` the opaque name of that recording (`""` without one); a
-  reply without `of` is malformed.
+  recording of the session, absent where none is kept, with `of` the opaque name of that recording (`""` without one).
 - `ScreenBefore(task, of, before, lines, escapes?)` answers `lines`, `offset` and `atStart` for the lines before a
   position `Screen` gave as `end` or it gave as `offset` (any other is `InvalidParameter`), `lines` 1 to 1000.
 
@@ -335,21 +304,17 @@ unchanged:
 | `credentials`, `clearance`, `upstream` | Never: an order has no member for them. |
 | `writeAs` | Never: Porelo refuses it, and an order naming it starts nothing. At a pull request a task writes as the forge instance's account. |
 
-- A machine whose `Start` declares none of `rights`, `place`, `readLanded`, `projectServices` or `noGate`
-  that the order names is not asked and said as needing a newer Porelo.
 - A start Porelo refuses with `StartRuleBroken` or `RightsChanged` is answered to the block in words with its
   parameters; no call answers a missing right, which a task meets in its own mailbox and at its gate.
 - A task is started under the task name the order gives; none takes the repository's own.
-- Further a task's issue and phase in a project kept in a tracker as `work` (refused where `Start` declares none), and
-  the order's key as `callerKey`, on the machine the order names; the task's name is read from `List` by the container
+- Further the order's key as `callerKey`, on the machine the order names; the task's name is read from `List` by the
+  container
 
 ### A discussion of an idea
 
 - `Start` with the parts its order names and no repository, the person choosing agent and model; an order that does not
   read every repository read only (`allRepositories`), or holds the right `push`, is refused before the form opens,
   since the form says the discussion changes and pushes nothing.
-- A machine whose `Start` does not declare `allRepositories`, `rights` and `projectServices` says so on the form before
-  anything is chosen, and the form offers no Start.
 - Its idea comes back as a report of its task; the window keeps nothing of it
 
 ### A task's reports
@@ -461,11 +426,11 @@ unchanged:
   name and `commit`, never one by its name alone; where the list shows none it is read again once, then the window
   says so and does nothing. *Stop and remove it* calls `Stop`, then `Remove`, with that task's container, each said
   apart.
-- `PendingPush.sourceLevel` (`E0`, `E1`, `I1`, `A`) and `riskClass` (`C0`-`C3`) are read where given and shown before
+- `PendingPush.sourceLevel` (`E0`, `E1`, `I1`, `A`) and `riskClass` (`C0`-`C3`) are shown before
   the start, under a warning always said: the strongest for an absent or other word, shown as `unknown`, for `E0`
-  and for `C3`. Neither is sent yet.
-- `Task.noAgent` and `place.gatePush.commit` are read where given, absent is false and none; a no-agent task's
-  `agent` is empty, and its plain attach gives its shell. `Tell` refused with `NoAgent(task)` says the task was started
+  and for `C3`. Neither is in the contract yet, so both are `unknown`.
+- `Task.noAgent` comes with every task and `place.gatePush.commit` where there is one; a no-agent task's `agent` is
+  empty, and its plain attach gives its shell. `Tell` refused with `NoAgent(task)` says the task was started
   without an agent.
 
 ### Clearance
@@ -514,8 +479,7 @@ Worth knowing before designing around them:
 
 - **`Task.sources` names the repositories a checkout holds as directories (`TaskSource`)**, each with its `address`,
   `branch`, last release (`push`, a `SourcePush`) and its own `builds`, `buildReader`, `buildProblem` and
-  `buildsCredential`. Empty is a task on one repository. Absent, while the project's `Repository.subtrees` names some,
-  is said as a Porelo that needs to be newer; a list with an entry that is no object is not read at all.
+  `buildsCredential`. Empty is a task on one repository.
 - A `SourcePush.state` is `pushed` (its branch holds the work, from this release or an earlier one), `unchanged` (the
   task changed nothing there), `refused` or `uncertain`; another word is shown as it comes. `pushed` without a `commit`
   is not taken as pushed. `pushChecked` `false` is said until a push exists.
@@ -558,8 +522,7 @@ Worth knowing before designing around them:
   `addedIgnoringLineEndings` and `removedIgnoringLineEndings` without what changed at line ends (git's
   `--ignore-space-at-eol`, which also leaves out spaces there).
 - Absent is not zero.
-- Its `ignoreLineEndings` answers the diff without them, and is sent only to a machine whose `Review` names it, since an
-  older one refuses a parameter it does not know.
+- Its `ignoreLineEndings` answers the diff without them.
 
 ### A waiting push's fetch, source level and risk class
 
@@ -573,7 +536,7 @@ Worth knowing before designing around them:
 - A waiting push's ref follows from its name: a rescue, named `<task>-rescued`, waits at `refs/porelo/rescued/<task>`,
   every other push at `refs/porelo/incoming/<name>`; Porelo refuses a task name ending in `-rescued`. The fetch line,
   a bundle taken and merged here, and the refspec of a key tried for a refused forward all name that ref.
-- `PendingPush.sourceLevel` and `PendingPush.riskClass` (`?string`, not served yet; see `Contract-Gaps.md`) are shown
+- `PendingPush.sourceLevel` and `PendingPush.riskClass` (not in the contract yet; see `Contract-Gaps.md`) are shown
   above the fetch; missing or a value not known here is `unknown`, and for `E0`, `C2`, `C3` or `unknown` a warning is
   shown beside the copy and asked again before the fetch here.
 
@@ -585,8 +548,8 @@ Worth knowing before designing around them:
 - Exactly one `Assisted-by` and no `Co-Authored-By` (keys read without regard to case, as git does) passes; a
   `Co-Authored-By` line anywhere in the message counts too, since one outside git's trailer block is in no trailer line.
 - Anything else says what is wrong.
-- An absent field, an empty message (one the machine could not match to its commit), or a list holding anything but
-  text, is not reported, and the check is then one that cannot be made, never one that passed.
+- A field `PendingPush` leaves out, or an empty message (one the machine could not match to its commit), is not
+  reported, and the check is then one that cannot be made, never one that passed.
 
 ### Watching host pull requests
 
@@ -594,7 +557,7 @@ Worth knowing before designing around them:
   (`carriedHere`), and each is a row of *Needs you* asking for its approval and merge on that forge.
 - A row closes only when the watch lists it in `ended`; a watch that ends with an error closes none, its rows read as
   possibly out of date, and it is asked again.
-- Its makers are shown through the trailer check above; without the whole message that check is one that cannot be made.
+- Its makers are shown through the trailer check above, which cannot be made there: the answer has no whole message.
 - The window never asks the forge itself: it opens the host card's forge forward at the project's name, the last part of
   the repository's address (as the host names its copy) and the positive number.
 - A missing token is said with the store command to copy and run on the machine; a refusal in words for its reason, with
@@ -611,8 +574,8 @@ Worth knowing before designing around them:
 
 - **An attached agent at rest** has activity `AT_REST`: its screen shows it at its prompt by the agent's own declaration
   of rest, on two looks apart, so it is shown as *At rest* and never as a guess.
-- An attached agent that declares its rest and is not at rest answers `WORKING`; one that declares none, a question to a
-  person on its screen, and an older machine answer `UNKNOWN`, shown as *Running*.
+- An attached agent that declares its rest and is not at rest answers `WORKING`; one that declares none, and a question
+  to a person on its screen, answer `UNKNOWN`, shown as *Running*.
 - A question for it wins over its rest.
 
 ### Stopping work
@@ -623,8 +586,7 @@ Worth knowing before designing around them:
 
 ### Surviving work
 
-- **`Stopped`'s `surviving` is read as a count or as a list of names**, and an absent or malformed value reads as not
-  reported, never as none.
+- **`Stop` answers `surviving`, the names of the helpers that outlived the stop**; an empty list is none.
 
 ### Hand-in parts and limits
 
@@ -635,8 +597,7 @@ Worth knowing before designing around them:
 - The file reaches the task only once it is whole and its hash matches, so nothing is shown as handed in before the
   answer carries `file`.
 - The task's `handInLimit` is read first, and a larger file is refused here before a byte of it is read.
-- A machine without hand-in leaves `files`, `handInLimit` and `run` absent, which is drawn as absent, never as empty;
-  `by` is `"porelo"` for what Porelo hands in itself.
+- `files` lists what the task was handed; `by` is `"porelo"` for what Porelo hands in itself.
 
 ### Output age and inbox count
 
@@ -644,7 +605,6 @@ Worth knowing before designing around them:
   written, or `""` without a write; changing it alone does not trigger `Watch`.
 - `Task.inboxWaiting` counts messages waiting in the task's inbox for every listed task, including running, ended and
   stopped work.
-- Both fields are optional: absent means not reported, so no age or inbox count is guessed.
 - The last output line comes from `Tail(last: 1)`.
 - An unattended run is never woken by a message; quiet is described as silence.
 
@@ -655,7 +615,6 @@ Worth knowing before designing around them:
   is shown only in its details.
 - `model` is what its start settled, `""` for the agent's own default; `modelLabel` is shown as it comes, else the id,
   with `modelFrom` beside it.
-- All are optional: absent means not reported.
 - The start form asks `ProviderModels(project, repository?)` of its own machine and fills its model with the entry whose
   provider is the one `CanStart` names (`""` from `agent` reads as the agent's own default); not served or failed, the
   field stays empty.
@@ -692,7 +651,6 @@ Worth knowing before designing around them:
   does not work.
 - A `Build` lists its jobs only once the verdict is `failure` or final, and a job's `log` is the name of a file in the
   task, never its text.
-- All three are absent from a machine older than builds, which is drawn as saying nothing.
 
 ### Missing host credentials
 
@@ -702,7 +660,7 @@ Worth knowing before designing around them:
   `afterStore` (`ask-again` or `restart`, or one shown as it comes).
 - The window names the need in its words: a credential for the service at the adapter and address, held by the holder.
   It keys an entry by `for` and the need, so two instances of one service are two entries. A need with a word that is
-  not plain text, or none at all, is named by no name, never by a vault entry or a forge.
+  not plain text, or without a service, a holder or a place, is named by no name, never by a vault entry or a forge.
 - `CanStart`'s `missing` lists them; they hold no start back, and are empty off a host and with a shut vault.
 - A task's `buildsCredential` is the one its start found missing, with `afterStore` `restart`, while `buildProblem`
   keeps the sentence.
@@ -710,7 +668,7 @@ Worth knowing before designing around them:
   that is not plain text is neither shown nor run.
 - After `ask-again` the window asks `CanStart` again; after `restart` it says that only the task's next start follows
   its builds.
-- A machine older than these fields sends neither, and the window adds nothing.
+- `buildsCredential` is absent where nothing is missing, and the window then adds nothing.
 
 ### Workflow runs and verdicts
 
@@ -719,7 +677,6 @@ Worth knowing before designing around them:
 - The tile says passed only where the verdict is `success` and every run succeeded; a failed run is named whatever the
   verdict says; a verdict other than `success` is said as it is beside the runs listed so far; and `runs` empty beside
   `success` says no workflow ran.
-- Where `runs` is absent (an older machine), the jobs are grouped by their `"<workflow> / <job>"` name instead.
 
 ### The none build verdict
 
@@ -756,7 +713,6 @@ Worth knowing before designing around them:
 
 - **`Project.lastUsed` is the latest task start or message event for that project on that machine.** It is an ISO-8601
   string, or `""` when none exists.
-- An omitted field from an older daemon means not reported, rather than never used.
 - The interface words the elapsed time using its clock.
 
 ### Project watch cadence

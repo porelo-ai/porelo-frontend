@@ -10,7 +10,7 @@ import '../app/shown_text.dart';
 import '../app/window_log.dart';
 import '../client/models.dart' show Task, TaskReport, TaskReports, mostReportsOfATask;
 import '../client/porelo_client.dart' show FeatureNotSupported;
-import '../wire/varlink_exception.dart';
+import '../wire/daemon_exception.dart';
 import 'tokens.dart';
 
 /// The most characters of a report's kind shown: it is one line its starter's brief asked for.
@@ -45,13 +45,14 @@ String reportsRefusedWords(Object error) {
   String said(String words) => oneLineShown(words, most: mostRefusalCharacters);
   return switch (error) {
     FeatureNotSupported() => 'This machine\'s Porelo does not answer Reports; it needs a newer Porelo.',
-    VarlinkException(:final simpleName, :final parameters) => switch (parameters['reason']) {
+    DaemonRefusal(:final name, :final parameters) => switch (parameters['reason']) {
       final String reason when reason.trim().isNotEmpty =>
-        'The machine refused to show them: ${said(simpleName)} (${said(reason)}).',
-      _ => 'The machine refused to show them: ${said(simpleName)}.',
+        'The machine refused to show them: ${said(name)} (${said(reason)}).',
+      _ => 'The machine refused to show them: ${said(name)}.',
     },
-    VarlinkDisconnected(:final message) => 'Lost contact while reading them: ${said(message)}',
+    UnreadableAnswer(:final message) ||
     FormatException(:final message) => 'The machine answered what this window cannot read: ${said(message)}.',
+    Disconnected(:final message) => 'Lost contact while reading them: ${said(message)}',
     _ => said('$error'),
   };
 }

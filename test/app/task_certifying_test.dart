@@ -163,13 +163,7 @@ void main() {
   test('the longest certificate a host may ask follows the person\'s certificate days', () async {
     machineSettings.keep(
       here,
-      AccountSettings.from(<String, dynamic>{
-        'certificateDays': 2,
-        'cardDays': 30,
-        'renewNoticeDays': 7,
-        'askedAboutDays': 7,
-        'keptDays': 30,
-      }),
+      const AccountSettings(certificateDays: 2, cardDays: 30, renewNoticeDays: 7, askedAboutDays: 7, keptDays: 30),
     );
     await expectLater(
       certified(
@@ -181,13 +175,7 @@ void main() {
     );
     machineSettings.keep(
       here,
-      AccountSettings.from(<String, dynamic>{
-        'certificateDays': 10,
-        'cardDays': 30,
-        'renewNoticeDays': 7,
-        'askedAboutDays': 7,
-        'keptDays': 30,
-      }),
+      const AccountSettings(certificateDays: 10, cardDays: 30, renewNoticeDays: 7, askedAboutDays: 7, keptDays: 30),
     );
     final certificate = await certified(
       asking(before: DateTime.now().toUtc().add(const Duration(days: 9))),
@@ -329,7 +317,6 @@ void main() {
       await daemon.start();
       answers = <Map<String, dynamic>>[];
       started = <String, dynamic>{};
-      daemon.description = 'method Start(task: ?string, project: ?string, certify: ?bool) -> (exitCode: ?int)';
       daemon.method('Certify', (parameters) {
         answers.add(parameters);
         return <String, dynamic>{};
@@ -518,19 +505,6 @@ void main() {
     // Harm: a container that would not start reads as an agent that ran and ended.
     test('a start that ended says so, and names no agent', () {
       expect('${const OperationFailed(70)}', 'It ended with code 70. What it said is in the output above.');
-    });
-
-    // Harm: asking a daemon without the input fails every start on every older machine.
-    test('an older daemon is not asked', () async {
-      daemon.description = 'method Start(task: ?string, project: ?string) -> (exitCode: ?int)';
-      daemon.stream('Start', (parameters) async* {
-        started = parameters;
-        yield <String, dynamic>{'exitCode': 0};
-      });
-      final backend = backendAnswering((_) async => 'unused');
-      await backend.open();
-      await backend.startTask(project: 'foo-project', task: 'work').toList();
-      expect(started.containsKey('certify'), isFalse);
     });
 
     // Harm: a dry run starts nothing, and nothing should be signed for it.

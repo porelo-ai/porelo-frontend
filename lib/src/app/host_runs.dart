@@ -632,7 +632,7 @@ class HostRuns extends ChangeNotifier {
       if (run._saveFailed) throw const FileSystemException('The setup protocol could not be kept.');
       if (_disposed) return;
       if (run.session.state == HostRunState.done && !run.ready) {
-        await _addHost(run, carried: identity == null ? null : HostIdentityPublic.read(identity.wire).ed25519);
+        await _addHost(run, carried: identity == null ? null : HostIdentityPublic.from(identity.wire).ed25519);
       } else if (!run.ready && const [HostRunState.refused, HostRunState.unreachable].contains(run.session.state)) {
         final said = run.session.fix ?? run.session.stepText;
         final stop = 'Setup of ${run.name} stopped: ${said.endsWith('.') ? said : '$said.'}';

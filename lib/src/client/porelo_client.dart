@@ -1,26 +1,27 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
+
 import '../wire/backend.dart';
-import '../wire/varlink_connection.dart';
-import '../wire/varlink_exception.dart';
-import 'contract_capabilities.dart';
+import '../wire/daemon_exception.dart';
+import '../wire/daemon_transport.dart';
+import '../wire/limit_factors.dart';
 import 'clearance_api.dart';
 import 'gate_api.dart';
 import 'host_identity.dart';
 import 'installation_api.dart';
 import 'models.dart';
 import 'porelo_session.dart';
+import 'refusals.dart';
 import 'settings_api.dart';
 import 'sources_api.dart';
 import 'start_progress.dart';
 import 'tasks_api.dart';
 import 'vault_api.dart';
-import '../wire/limit_factors.dart';
 
 export '../wire/backend.dart';
 export 'clearance_api.dart';
-export 'contract_capabilities.dart';
 export 'gate_api.dart';
 export 'installation_api.dart';
 export 'refusals.dart';
@@ -32,34 +33,20 @@ export 'vault_api.dart';
 
 /// The Porelo backend, typed.
 ///
-/// One [Backend] per instance. Every call opens its own connection, because the framing has no
-/// request ids and a connection therefore carries one call at a time - which costs nothing and
-/// means a stream can be canceled without disturbing anything else.
+/// One [Backend] per instance. Every call opens its own connection, so a stream can be canceled without disturbing
+/// anything else.
 class PoreloClient {
-  /// Interface versions this build understands, newest first.
-  ///
-  /// The trailing number is the compatibility promise. A backend serving a newer one also serves
-  /// this one for at least a release, so taking the newest *understood* name - rather than the
-  /// newest offered, and never a version comparison - is what keeps an old interface working
-  /// against a new backend and the other way round.
-  static const supported = <String>['org.fuin.porelo.Tasks1'];
-
   /// Where this is pointed.
-  final Backend backend;
-
-  /// Which interface was agreed with this backend.
-  final String interfaceName;
+  Backend get backend => _session.backend;
 
   /// What the backend says it is.
   final ServiceInfo info;
 
   /// How long a single call may go unanswered. Never applied to a stream.
-  final Duration answerWithin;
+  Duration get answerWithin => _session.answerWithin;
 
-  PoreloClient._(this.backend, this.interfaceName, this.info, this.answerWithin, this.machine)
-    : _session = PoreloSession(backend, interfaceName, answerWithin, machine) {
-    _capabilities = ContractCapabilities(_session);
-    _tasks = TasksApi(_session, _capabilities);
+  PoreloClient._(this._session, this.info) {
+    _tasks = TasksApi(_session);
     sources = SourcesApi(_session);
     _gate = GateApi(_session);
     _clearance = ClearanceApi(_session);
@@ -69,7 +56,6 @@ class PoreloClient {
   }
 
   final PoreloSession _session;
-  late final ContractCapabilities _capabilities;
   late final TasksApi _tasks;
 
   /// The repositories a start can be made of, and the subtrees of a checkout.
@@ -82,40 +68,38 @@ class PoreloClient {
   late final InstallationApi _installation;
 
   /// The machine whose factors its calls' bounds follow; this computer's for null.
-  final String? machine;
+  String? get machine => _session.machine;
 
-  /// Connects and agrees an interface.
+  /// Connects and asks who answers.
   ///
-  /// Throws [VarlinkDisconnected] when there is nothing there, and [StateError] when the backend
-  /// serves no interface this build knows - which is a backend too new or too old to talk to at
-  /// all, and is worth saying plainly rather than failing on the first call.
+  /// Throws [Disconnected] when there is nothing there, and [StateError] when what answers does not serve TaskControl,
+  /// which every Porelo serves: that is worth saying plainly rather than failing on the first call.
   static Future<PoreloClient> connect(
     Backend backend, {
-    Duration answerWithin = VarlinkConnection.answerWithin,
+    Duration answerWithin = const Duration(seconds: 30),
     String? machine,
   }) async {
-    final connection = await backend.open();
+    final session = PoreloSession(backend, answerWithin, machine);
+    final ServiceInfo info;
     try {
-      // Shorter than the default: "is there a daemon on the other end of this socket" has to
-      // answer quickly, or the window sits on an empty frame saying it is connecting.
-      final info = ServiceInfo.from(
-        await connection.call(
-          'org.varlink.service.GetInfo',
-          const {},
-          serviceWait(const Duration(seconds: 5), machine: machine),
+      info = ServiceInfo.from(
+        await session.call(
+          (transport) => contract.TaskControlClient(transport).info(const contract.InfoRequest()),
+          // Shorter than the default: "is there a daemon on the other end of this socket" has to
+          // answer quickly, or the window sits on an empty frame saying it is connecting.
+          within: const Duration(seconds: 5),
         ),
       );
-      final agreed = supported.where(info.interfaces.contains);
-      if (agreed.isEmpty) {
-        throw StateError(
-          '${backend.label} serves ${info.interfaces}, none of which this build understands '
-          '(it knows $supported)',
-        );
-      }
-      return PoreloClient._(backend, agreed.first, info, answerWithin, machine);
-    } finally {
-      await connection.close();
+    } on FeatureNotSupported {
+      throw StateError('${backend.label} serves no ${contract.TaskControlContract.name}, which this build needs');
     }
+    if (!info.contracts.contains(contract.TaskControlContract.name)) {
+      throw StateError(
+        '${backend.label} serves ${info.contracts}, none of which this build understands '
+        '(it knows [${contract.TaskControlContract.name}])',
+      );
+    }
+    return PoreloClient._(session, info);
   }
 
   /// See [VaultApi.signInStartWithin].
@@ -124,26 +108,17 @@ class PoreloClient {
   /// See [VaultApi.signInWaitWithin].
   static Duration get signInWaitWithin => VaultApi.signInWaitWithin;
 
-  /// See [PoreloSession.watches].
-  static const watches = PoreloSession.watches;
+  /// See [DaemonTransport.watches].
+  static const watches = DaemonTransport.watches;
 
-  /// See [PoreloSession.follows].
-  static const follows = PoreloSession.follows;
+  /// See [DaemonTransport.follows].
+  static const follows = DaemonTransport.follows;
 
   /// See [GateApi.pullRequestPagesAtMost].
   static const pullRequestPagesAtMost = GateApi.pullRequestPagesAtMost;
 
   /// See [GateApi.pullRequestRowsAtMost].
   static const pullRequestRowsAtMost = GateApi.pullRequestRowsAtMost;
-
-  /// See [PoreloSession.contract].
-  Future<String> contract() => _session.contract();
-
-  /// See [ContractCapabilities.whyNoDiscussion].
-  Future<String?> whyNoDiscussion() => _capabilities.whyNoDiscussion();
-
-  /// See [ContractCapabilities.whyNoSources].
-  Future<String?> whyNoSources(List<String> methods) => _capabilities.whyNoSources(methods);
 
   /// See [TasksApi.tasks].
   Future<List<Task>> tasks() => _tasks.tasks();
@@ -269,8 +244,7 @@ class PoreloClient {
     String? callerKey,
     bool? readOnly,
     Map<String, String>? given,
-    TrackedWork? work,
-    Map<String, Object?>? place,
+    contract.Place? place,
     List<String>? rights,
     List<String>? readLanded,
     bool? projectServices,
@@ -305,7 +279,6 @@ class PoreloClient {
     callerKey: callerKey,
     readOnly: readOnly,
     given: given,
-    work: work,
     place: place,
     rights: rights,
     readLanded: readLanded,

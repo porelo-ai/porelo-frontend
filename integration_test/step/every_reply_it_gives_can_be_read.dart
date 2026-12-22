@@ -30,7 +30,6 @@ Future<void> everyReplyItGivesCanBeRead(WidgetTester tester) async {
   await reads('Doctor', client.doctor);
   await reads('Providers', client.providers);
   await reads('Node', client.node);
-  await reads('the contract', client.contract);
   await reads('SshKeys', () async {
     final keys = await client.sshKeys();
     debugPrint('${E2e.name} has ${keys.length} ssh keys');

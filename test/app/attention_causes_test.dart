@@ -1,10 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/attention.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 /// The usual work on one machine, watched by an [Attention] with its settings read.
 Future<({FakeBackend backend, Attention attention})> _open() async {
@@ -29,12 +31,14 @@ List<Task> _waiting(List<Task> tasks, String name, String since) => <Task>[
     if (task.name != name)
       task
     else
-      Task.from(<String, dynamic>{
-        ...wire(task),
-        'activity': 'WAITING',
-        'waitingFor': 'api.example.test:443',
-        'since': since,
-      }),
+      Task.from(
+        said(contract.Task.fromJson, <String, dynamic>{
+          ...wire(task),
+          'activity': 'WAITING',
+          'waitingFor': 'api.example.test:443',
+          'since': since,
+        }),
+      ),
 ];
 
 void main() {

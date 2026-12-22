@@ -1,4 +1,5 @@
-import 'wire.dart';
+import 'package:porelo_contracts_daemon/machine.dart' as contract;
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 
 /// One thing outside Porelo that a task depends on.
 ///
@@ -26,12 +27,8 @@ class Probe {
   const Probe({required this.name, required this.state, required this.detail, required this.action});
 
   /// Reads one from a reply.
-  factory Probe.from(Map<String, dynamic> map) => Probe(
-    name: wireString(map, 'name'),
-    state: wireString(map, 'state'),
-    detail: wireString(map, 'detail'),
-    action: wireString(map, 'action'),
-  );
+  factory Probe.from(contract.Probe said) =>
+      Probe(name: said.name, state: said.state, detail: said.detail, action: said.action);
 
   /// Whether this one stops the machine running tasks at all.
   bool get stopsIt => state == 'MISSING';
@@ -68,8 +65,8 @@ class Health {
   const Health({required this.probes, required this.ready});
 
   /// Reads one from a reply.
-  factory Health.from(Map<String, dynamic> map) =>
-      Health(probes: wireList(map, 'probes').map(Probe.from).toList(), ready: map['ready'] == true);
+  factory Health.from(contract.DoctorAnswer said) =>
+      Health(probes: said.probes.map(Probe.from).toList(), ready: said.ready);
 
   /// What is not fine, which is what a person came to read.
   List<Probe> get worthReading => probes.where((probe) => !probe.fine).toList();
@@ -89,17 +86,17 @@ class ServiceInfo {
   /// Who publishes it.
   final String vendor;
 
-  /// Interfaces it serves.
-  final List<String> interfaces;
+  /// The names of the contracts it serves, in the order it gives them.
+  final List<String> contracts;
 
   /// Constructor taking every field.
-  const ServiceInfo({required this.product, required this.version, required this.vendor, required this.interfaces});
+  const ServiceInfo({required this.product, required this.version, required this.vendor, required this.contracts});
 
   /// Reads one from a reply.
-  factory ServiceInfo.from(Map<String, dynamic> map) => ServiceInfo(
-    product: wireString(map, 'product'),
-    version: wireString(map, 'version'),
-    vendor: wireString(map, 'vendor'),
-    interfaces: wireStrings(map, 'interfaces'),
+  factory ServiceInfo.from(contract.InfoAnswer said) => ServiceInfo(
+    product: said.product,
+    version: said.version,
+    vendor: said.vendor,
+    contracts: [for (final each in said.contracts) each.contract],
   );
 }

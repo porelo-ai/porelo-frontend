@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:porelo_contracts_wire/wire.dart' show BrokenAnswer, ContractError;
 import 'package:porelo_host/porelo_host.dart'
     show HostCardSsh, HostFileWriter, HostFilesRefused, HostPortInUse, unixSocketPathLimit, withEmptySshConfig;
 
@@ -17,6 +18,8 @@ import 'loopback_carrier.dart';
 import 'person_only_relay.dart';
 import 'owned_process.dart';
 import 'windows_vault_unlock.dart' show hostUnlockerHere;
+import '../wire/daemon_connection.dart';
+import '../wire/info.dart';
 import '../wire/limit_factors.dart';
 import 'tunnel/handshake.dart';
 import 'tunnel/process.dart';
@@ -782,9 +785,23 @@ class Tunnel {
     // A relay gone before it was asked fails here, unawaited otherwise.
     unawaited(process.stdin.done.then<void>((_) {}, onError: (Object _) {}));
     try {
-      process.stdin.add(utf8.encode('{"method":"org.varlink.service.GetInfo","parameters":{}}\x00'));
-      final frame = await firstFrame(process.stdout).timeout(_untilItBinds);
-      if (isPoreloInfo(frame)) return null;
+      // The process is stopped below, whatever came of it.
+      final connection = DaemonConnection.over(
+        incoming: process.stdout,
+        outgoing: process.stdin,
+        destroy: () {},
+        atMost: 64 * 1024,
+      );
+      bool porelo;
+      try {
+        final info = await askInfo(connection, within: _untilItBinds);
+        porelo = isPorelo(info.contracts.map((each) => each.contract));
+      } on ContractError {
+        porelo = false;
+      } on BrokenAnswer {
+        porelo = false;
+      }
+      if (porelo) return null;
       return (
         words: 'Machine ${machine.hostCard!.name} answered, but not as a Porelo daemon this window speaks to.',
         turnedAway: false,

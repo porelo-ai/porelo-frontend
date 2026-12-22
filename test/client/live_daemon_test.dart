@@ -10,8 +10,6 @@ import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/start_agents.dart';
 
-import 'support/idl.dart';
-
 /// Runs this client against a **real** `porelod`.
 ///
 /// Skipped unless one is there, because it needs the whole backend up:
@@ -21,8 +19,8 @@ import 'support/idl.dart';
 /// PORELO_SOCKET=$XDG_RUNTIME_DIR/porelo/porelod.sock flutter test test/client/live_daemon_test.dart
 /// ```
 ///
-/// It is the only test that can say the hand-written client agrees with the daemon rather than
-/// with our reading of the IDL. Everything else in this suite runs against a stand-in, and a
+/// It is the only test that can say the client agrees with the daemon rather than
+/// with our reading of the contracts. Everything else in this suite runs against a stand-in, and a
 /// stand-in only ever proves that the client handles what *we* decided to send it. **A drifted
 /// mock is worse than no mock**, and this is what keeps it honest.
 void main() {
@@ -36,98 +34,9 @@ void main() {
       client = await PoreloClient.connect(Backend(socketPath: socket, label: 'the live daemon'));
     });
 
-    test('serves an interface this build understands', () async {
-      expect(PoreloClient.supported, contains(client.interfaceName));
+    test('serves what this build needs', () async {
+      expect(client.info.contracts, contains('TaskControl'));
       expect(client.info.version, isNotEmpty);
-    });
-
-    test('declares every method this client calls', () async {
-      // The drift check. A method renamed or dropped on the far side shows up here as a name this
-      // contract no longer contains, rather than as a MethodNotFound in front of somebody.
-      final contract = await client.contract();
-
-      // Read from the client itself rather than listed here: a list beside it named 14 of 48.
-      final called = namedCall.allMatches(clientSource()).map((match) => match.group(1)!).toSet();
-      expect(called, hasLength(greaterThan(40)), reason: 'the client source was not read');
-
-      for (final method in called) {
-        expect(
-          contract,
-          contains('method $method'),
-          reason: '$method is called by this client and is not in the served contract',
-        );
-      }
-    });
-
-    test('declares every parameter this client sends with a method', () async {
-      // A parameter the far side never declared is refused there as something else, and the call fails in front of
-      // somebody; read from the client's own calls, so a call added later is held too.
-      final contract = await client.contract();
-      final source = clientSource();
-      final sent = parametersSent(source);
-      // Every call names its method in place, so none is passed over unread.
-      expect(unnamedCall.allMatches(source), isEmpty, reason: 'a call was not read');
-      expect(sent['FirstStart'], contains('checkout'), reason: 'the client source was not read');
-      expect(sent['HandIn'], contains('sha256'), reason: 'a key with a digit was not read');
-      expect(sent['Prepare'], contains('project'), reason: 'a call wrapped after its parenthesis was not read');
-      for (final MapEntry(key: method, value: names) in sent.entries) {
-        final text = declarationIn(contract, 'method $method(');
-        expect(text, isNotNull, reason: '$method is called by this client and is not in the served contract');
-        for (final name in names) {
-          expect(
-            declares(parametersOf(text!), name),
-            isTrue,
-            reason: '$name is sent with $method and not declared as its parameter',
-          );
-        }
-      }
-    });
-
-    test('declares every name this client sends to and reads from the vault keyslots', () async {
-      // A method existing is not the requirement being covered: the parameters and the fields are
-      // what the device screens are built on, so each one is looked for in its own declaration.
-      final contract = await client.contract();
-      String declaration(String head) {
-        final found = declarationIn(contract, head);
-        expect(found, isNotNull, reason: '"$head" is not in the served contract');
-        return found!;
-      }
-
-      final expected = <String, List<String>>{
-        'type Keyslot (': ['id', 'name', 'storage', 'enrolled', 'lastUsed', 'self', 'recovery'],
-        'method EnrollDevice(': ['name', 'share', 'storage', 'outcome', 'slot', 'detail'],
-        'method RevokeKeyslot(': ['id', 'outcome', 'remaining', 'detail'],
-        'method UnlockWithShare(': ['share', 'minutes', 'outcome', 'until', 'slot', 'detail'],
-      };
-      for (final MapEntry(key: head, value: names) in expected.entries) {
-        final text = declaration(head);
-        for (final name in names) {
-          expect(declares(text, name), isTrue, reason: '$name is used by this client and not declared in "$head"');
-        }
-      }
-      for (final value in [
-        ...KeyslotStorage.known.map((storage) => storage.name),
-        ...KeyslotOutcome.known.map((outcome) => outcome.name),
-      ]) {
-        expect(contract, contains(value), reason: '$value is known to this client and not served');
-      }
-    });
-
-    test('declares every name this client reads for a credential a host lacks beside the agent', () async {
-      // Read field by field: a name dropped on the far side would leave a host's ask unread, and no remedy offered.
-      final contract = await client.contract();
-      final expected = <String, List<String>>{
-        'type MissingCredential (': ['for', 'credential', 'forge', 'storeCommand', 'afterStore'],
-        'method CanStart(': ['missing'],
-        'type Task (': ['buildProblem', 'buildsCredential'],
-      };
-      for (final MapEntry(key: head, value: names) in expected.entries) {
-        final text = declarationIn(contract, head);
-        expect(text, isNotNull, reason: '"$head" is not in the served contract');
-        for (final name in names) {
-          expect(declares(text!, name), isTrue, reason: '$name is read by this client and not declared in "$head"');
-        }
-      }
     });
 
     test('answers Keyslots with slots this build can read', () async {
@@ -189,71 +98,6 @@ void main() {
           ? false
           : 'changes a vault: set PORELO_VAULT_TEST=1 where the vault is a test\'s own',
     );
-
-    test('declares every name this client sends to and reads from held messages', () async {
-      final contract = await client.contract();
-      String declaration(String what) {
-        final found = declarationIn(contract, what);
-        expect(found, isNotNull, reason: '$what is not in the served contract');
-        return found!;
-      }
-
-      final held = declaration('type HeldMessage (');
-      for (final field in <String>[
-        'task',
-        'standing',
-        'message',
-        'id',
-        'role',
-        'peer',
-        'kind',
-        'at',
-        'reason',
-        'direction',
-      ]) {
-        expect(declares(held, field), isTrue, reason: 'HeldMessage has no $field');
-      }
-      final read = declaration('method ReadHeld(');
-      for (final field in <String>['outcome', 'standing', 'message', 'text', 'reason', 'direction']) {
-        expect(declares(read, field), isTrue, reason: 'ReadHeld answers no $field');
-      }
-      final release = declaration('method Release(');
-      for (final field in <String>['refuse', 'outcome', 'detail']) {
-        expect(declares(release, field), isTrue, reason: 'Release has no $field');
-      }
-    });
-
-    test('declares every name this client sends to and reads from peers and what a person says', () async {
-      final contract = await client.contract();
-      String declaration(String what) {
-        final found = declarationIn(contract, what);
-        expect(found, isNotNull, reason: '$what is not in the served contract');
-        return found!;
-      }
-
-      final peer = declaration('type TalkPeer (');
-      for (final field in <String>[
-        'name',
-        'address',
-        'trust',
-        'perDay',
-        'mode',
-        'held',
-        'sentToday',
-        'receivedToday',
-      ]) {
-        expect(declares(peer, field), isTrue, reason: 'TalkPeer has no $field');
-      }
-      expect(declares(declaration('method Peers('), 'project'), isTrue);
-      final moderate = declaration('method Moderate(');
-      for (final field in <String>['task', 'project', 'name', 'held', 'mode']) {
-        expect(declares(moderate, field), isTrue, reason: 'Moderate has no $field');
-      }
-      final say = declaration('method Say(');
-      for (final field in <String>['task', 'peer', 'kind', 'text', 'context', 'message', 'outcome']) {
-        expect(declares(say, field), isTrue, reason: 'Say has no $field');
-      }
-    });
 
     test('answers Held with messages this build can read', () async {
       expect(await client.held(), isA<List<HeldMessage>>());
@@ -318,6 +162,43 @@ void main() {
       expect(await client.tasks(), isA<List<Task>>());
     });
   }, skip: there ? false : 'no daemon: set PORELO_SOCKET to a running porelod to run these');
+
+  // Every way a machine is reached carries the same calls: a forwarded or own socket, and a relay's input and output.
+  final relay = Platform.environment['PORELO_RELAY']?.split(' ');
+  for (final (way, backend, open) in <(String, Backend, bool)>[
+    ('its socket', Backend(socketPath: socket, label: 'the live daemon'), there),
+    ('a relay', Backend(socketPath: '', label: 'the live daemon', relay: relay), relay != null),
+  ]) {
+    group('a running daemon over $way', () {
+      late PoreloClient client;
+      setUpAll(() async => client = await PoreloClient.connect(backend));
+
+      test('answers one call', () async {
+        expect(await client.projects(), isA<List<Project>>());
+      });
+
+      test('refuses what is not there by name', () async {
+        await expectLater(
+          client.logBefore('e2e-no-such-task', 'agent', of: 'x', before: 1, lines: 1),
+          throwsA(isA<DaemonRefusal>().having((refusal) => refusal.name, 'name', startsWith('NoSuch'))),
+        );
+      });
+
+      test('gives a call that runs on to its end', () async {
+        final project = Platform.environment['PORELO_PREPARE_PROJECT'];
+        if (project == null) {
+          markTestSkipped('needs a project to say what it would build: set PORELO_PREPARE_PROJECT');
+          return;
+        }
+        expect(await client.prepare(project, dryRun: true).toList(), isNotEmpty);
+      });
+
+      test('lets go of a call that is left early, and answers the next one', () async {
+        expect(await client.watchListing().first, isA<TaskListing>());
+        expect(await client.tasks(), isA<List<Task>>());
+      });
+    }, skip: open ? false : 'no daemon this way: set PORELO_SOCKET, or PORELO_RELAY to `porelo daemon connect`');
+  }
 
   // The agent of each repository at one click, against a daemon that names them: what the wizard was built against a
   // stand-in for, said by the real one.

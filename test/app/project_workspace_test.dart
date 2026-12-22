@@ -368,7 +368,7 @@ void main() {
     test('a commit the daemon refuses as unsigned is not pushed, and its detail is shown', () async {
       await refused(
         'the commit carries no signature',
-        arrange: () => daemon.fails('VerifyCommitSignature', 'org.fuin.porelo.Tasks1.CommitSignatureRefused', {
+        arrange: () => daemon.fails('VerifyCommitSignature', 'CommitSignatureRefused', {
           'reason': 'unsigned',
           'detail': 'the commit carries no signature',
         }),
@@ -382,16 +382,14 @@ void main() {
     test('a check the daemon could not make pushes nothing, and says why', () async {
       await refused(
         'could not be checked, so nothing was pushed. (verifierFailed)',
-        arrange: () => daemon.fails('VerifyCommitSignature', 'org.fuin.porelo.Tasks1.CheckImpossible', {
-          'reason': 'verifierFailed',
-        }),
+        arrange: () => daemon.fails('VerifyCommitSignature', 'CheckImpossible', {'reason': 'verifierFailed'}),
       );
     });
 
     test('the daemon\'s detail is shown on one line, a line break in it written out', () async {
       await refused(
         r'(no signature\nPushed: yes)',
-        arrange: () => daemon.fails('VerifyCommitSignature', 'org.fuin.porelo.Tasks1.CommitSignatureRefused', {
+        arrange: () => daemon.fails('VerifyCommitSignature', 'CommitSignatureRefused', {
           'reason': 'unsigned',
           'detail': 'no signature\nPushed: yes',
         }),

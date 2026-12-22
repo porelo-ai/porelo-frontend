@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_block/porelo_block.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/block_host.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
@@ -7,14 +8,17 @@ import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
-Task _task(String container, {String key = ''}) => Task.from({
-  'name': container,
-  'task': container.split('-').last,
-  'project': 'p',
-  'running': true,
-  'callerKey': key,
-});
+Task _task(String container, {String key = ''}) => Task.from(
+  said(contract.Task.fromJson, {
+    'name': container,
+    'task': container.split('-').last,
+    'project': 'p',
+    'running': true,
+    'callerKey': key,
+  }),
+);
 
 /// A machine whose task list fails as it is told.
 class _Machine extends FakeBackend {
@@ -34,7 +38,7 @@ class _Silent extends _Machine {
   _Silent(super.tasks);
 
   @override
-  Future<ServiceInfo> open() => throw const VarlinkDisconnected('nothing there');
+  Future<ServiceInfo> open() => throw const Disconnected('nothing there');
 }
 
 Future<BlockRefusal> _refused(Future<Object?> asked) async {
@@ -81,7 +85,7 @@ void main() {
     await machines.forget(second);
     expect(tasks.value, isNull);
 
-    final silent = _Silent(const [])..listFails = const VarlinkDisconnected('gone');
+    final silent = _Silent(const [])..listFails = const Disconnected('gone');
     addTearDown(silent.stop);
     final settings = Settings(MemorySettingsStore());
     final others = Machines(settings, reach: (_) => silent, tunnels: FakeTunnels());
@@ -113,7 +117,7 @@ void main() {
 
   // Harm: the block, and the planner behind it, take a refusal for another by its wire name alone.
   test("a refusal keeps the machine's own name, its parameters and words", () async {
-    there.listFails = const VarlinkException('org.fuin.porelo.Tasks1.StartRuleBroken', {'rule': 'rejectWithPush'});
+    there.listFails = const DaemonRefusal('StartRuleBroken', {'rule': 'rejectWithPush'});
     final refused = await _refused(host.readTasks('there'));
     expect(refused.name, 'StartRuleBroken');
     expect(refused.parameters, {'rule': 'rejectWithPush'});
@@ -123,18 +127,9 @@ void main() {
 
   // Harm: a list whose answer was lost is taken for the machine's refusal, or for an empty list.
   test('an answer that was lost is no refusal by the machine', () async {
-    there.listFails = const VarlinkDisconnected('cut');
+    there.listFails = const Disconnected('cut');
     final lost = await _refused(host.readTasks('there'));
     expect(lost.name, 'NotAnswered');
     expect(lost.byMachine, isFalse);
-  });
-
-  // Harm: a block asks a discussion of a machine that cannot hold one, and the person reads nothing of why.
-  test("why a discussion cannot start is the machine's own words, and nothing is asked for other work", () async {
-    there.discussionRefused = 'It needs a newer Porelo.';
-    expect(await host.whyNotStart('there', discussion: true), 'It needs a newer Porelo.');
-    expect(await host.whyNotStart('there'), isNull);
-    there.discussionRefused = null;
-    expect(await host.whyNotStart('there', discussion: true), isNull);
   });
 }

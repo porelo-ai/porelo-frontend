@@ -60,7 +60,7 @@ void main() {
     );
     final waited = Stopwatch()..start();
 
-    await expectLater(client.tasks(), throwsA(isA<VarlinkDisconnected>()));
+    await expectLater(client.tasks(), throwsA(isA<Disconnected>()));
     expect(waited.elapsed, greaterThanOrEqualTo(const Duration(milliseconds: 600)));
   });
 

@@ -1,3 +1,6 @@
+import 'package:porelo_contracts_daemon/projects.dart' as contract;
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
+
 import 'credentials.dart';
 import 'start.dart';
 import 'wire.dart';
@@ -24,7 +27,7 @@ class ChosenSource {
   }
 
   /// As `Start` and `CanStart` take it, without what nobody named.
-  Map<String, dynamic> toWire() => <String, dynamic>{'address': address, 'branch': ?branch, 'directory': ?directory};
+  contract.ChosenSource toWire() => contract.ChosenSource(address: address, branch: branch, directory: directory);
 
   @override
   bool operator ==(Object other) =>
@@ -46,7 +49,7 @@ class NewCheckout {
   final String? folder;
 
   /// As `Start` and `CanStart` take it.
-  Map<String, dynamic> toWire() => <String, dynamic>{'folder': ?folder, 'name': name};
+  contract.NewCheckout toWire() => contract.NewCheckout(folder: folder, name: name);
 
   @override
   bool operator ==(Object other) => other is NewCheckout && other.name == name && other.folder == folder;
@@ -161,28 +164,29 @@ class SourceCheck {
   /// Whether a person must be warned that nobody could ask it for the task's branch: what is not said is not asked.
   bool get pushUnchecked => ready && pushChecked != true;
 
-  /// Reads one from a reply; one that is no map is kept as a check that holds the start.
-  factory SourceCheck.from(Object? value) {
-    final map = value is Map<String, dynamic> ? value : const <String, dynamic>{};
-    final checked = map['pushChecked'];
-    return SourceCheck(
-      directory: wireString(map, 'directory'),
-      address: _said(map, 'address'),
-      branch: _said(map, 'branch'),
-      outcome: SourceOutcome(wireString(map, 'outcome')),
-      pushChecked: checked is bool ? checked : null,
-      detail: wireString(map, 'detail'),
-      missing: map['missing'] is Map<String, dynamic>
-          ? MissingCredential.from(map['missing'] as Map<String, dynamic>)
-          : null,
-      host: wireString(map, 'host'),
-      hostKeys: wireList(map, 'hostKeys').map(HostKey.from).toList(growable: false),
-    );
-  }
+  /// Reads one from a reply.
+  factory SourceCheck.from(contract.SourceCheck said) => SourceCheck(
+    directory: said.directory,
+    address: _said(said.address),
+    branch: _said(said.branch),
+    outcome: SourceOutcome(said.outcome),
+    pushChecked: said.pushChecked,
+    detail: said.detail,
+    missing: readOrNull(said.missing, MissingCredential.from),
+    host: said.host ?? '',
+    hostKeys: [...?said.hostKeys?.map(HostKey.from)],
+  );
 
   /// Every check of [value], none left out: an entry that cannot be read holds the start as any other.
-  static List<SourceCheck> allOf(Object? value) =>
-      value is List ? List.unmodifiable(value.map(SourceCheck.from)) : const <SourceCheck>[];
+  static List<SourceCheck> allOf(Object? value) => value is List
+      ? List.unmodifiable([
+          for (final each in value)
+            switch (readOfRefusal(each, contract.SourceCheck.fromJson)) {
+              final said? => SourceCheck.from(said),
+              null => const SourceCheck(directory: '', outcome: SourceOutcome(''), detail: ''),
+            },
+        ])
+      : const <SourceCheck>[];
 }
 
 /// How much there is of an answer whose reply held only its first rows.
@@ -201,9 +205,9 @@ class ForgePaged {
 
   /// Reads one from a reply; null where there is none, and a [FormatException] for one that cannot be followed, since
   /// its first rows alone would read as all.
-  static ForgePaged? from(Object? value) => switch (value) {
+  static ForgePaged? from(contract.ForgePaged? said) => switch (said) {
     null => null,
-    {'reading': final String reading, 'total': final int total, 'next': final int next}
+    contract.ForgePaged(:final reading, :final total, :final next)
         when reading.isNotEmpty && next > 0 && total >= next =>
       ForgePaged(reading: reading, total: total, next: next),
     _ => throw const FormatException('the rows were cut without saying how to read on'),
@@ -249,30 +253,20 @@ class ReachedRepository {
   final bool? push;
 
   /// Reads one from a reply; a [FormatException] where it names no repository a start could take.
-  factory ReachedRepository.from(Object? value) {
-    if (value
-        case {
-          'instance': final String instance,
-          'adapter': final String adapter,
-          'fullName': final String fullName,
-          'https': final String https,
-          'private': final bool private,
-        }
-        when fullName.isNotEmpty && https.isNotEmpty) {
-      final map = value as Map<String, dynamic>;
-      final push = map['push'];
-      return ReachedRepository(
-        instance: instance,
-        adapter: adapter,
-        fullName: fullName,
-        https: https,
-        ssh: _said(map, 'ssh'),
-        defaultBranch: _said(map, 'defaultBranch'),
-        private: private,
-        push: push is bool ? push : null,
-      );
+  factory ReachedRepository.from(contract.ForgeRepository said) {
+    if (said.fullName.isEmpty || said.https.isEmpty) {
+      throw const FormatException('a repository came without its name or its address');
     }
-    throw const FormatException('a repository came without its name or its address');
+    return ReachedRepository(
+      instance: said.instance,
+      adapter: said.adapter,
+      fullName: said.fullName,
+      https: said.https,
+      ssh: _said(said.ssh),
+      defaultBranch: _said(said.defaultBranch),
+      private: said.private,
+      push: said.push,
+    );
   }
 }
 
@@ -295,17 +289,12 @@ class ForgeRefusal {
   final MissingCredential? missing;
 
   /// Reads one from a reply.
-  factory ForgeRefusal.from(Object? value) {
-    final map = value is Map<String, dynamic> ? value : const <String, dynamic>{};
-    return ForgeRefusal(
-      instance: wireString(map, 'instance'),
-      reason: wireString(map, 'reason'),
-      detail: wireString(map, 'detail'),
-      missing: map['missing'] is Map<String, dynamic>
-          ? MissingCredential.from(map['missing'] as Map<String, dynamic>)
-          : null,
-    );
-  }
+  factory ForgeRefusal.from(contract.ForgeRefusal said) => ForgeRefusal(
+    instance: said.instance,
+    reason: said.reason,
+    detail: said.detail,
+    missing: readOrNull(said.missing, MissingCredential.from),
+  );
 }
 
 /// The repositories the person's forge credentials on a machine reach, or the first of them.
@@ -326,11 +315,11 @@ class ForgeListing {
   final ForgePaged? paged;
 
   /// Reads one from a reply; a [FormatException] where a part is missing, which would read as an empty list.
-  factory ForgeListing.from(Map<String, dynamic> map) => ForgeListing(
-    repositories: _rows(map, 'repositories', ReachedRepository.from),
-    refused: _rows(map, 'refused', ForgeRefusal.from),
-    reading: wireString(map, 'reading'),
-    paged: ForgePaged.from(map['paged']),
+  factory ForgeListing.from(contract.ForgeRepositoriesAnswer said) => ForgeListing(
+    repositories: List.unmodifiable(said.repositories.map(ReachedRepository.from)),
+    refused: List.unmodifiable(said.refused.map(ForgeRefusal.from)),
+    reading: said.reading,
+    paged: ForgePaged.from(said.paged),
   );
 }
 
@@ -346,10 +335,9 @@ class BranchRow {
   final String commit;
 
   /// Reads one from a reply; a [FormatException] where it has no name.
-  factory BranchRow.from(Object? value) => switch (value) {
-    {'name': final String name, 'commit': final String commit} when name.isNotEmpty => BranchRow(name, commit),
-    _ => throw const FormatException('a branch came without its name or its commit'),
-  };
+  factory BranchRow.from(contract.BranchRow said) => said.name.isEmpty
+      ? throw const FormatException('a branch came without its name or its commit')
+      : BranchRow(said.name, said.commit);
 }
 
 /// The branches of one repository, or the first of them.
@@ -371,11 +359,11 @@ class BranchListing {
 
   /// Reads one from a reply; a [FormatException] where the branches are missing, which would read as an empty
   /// repository.
-  factory BranchListing.from(Map<String, dynamic> map) => BranchListing(
-    branches: _rows(map, 'branches', BranchRow.from),
-    defaultBranch: _said(map, 'defaultBranch'),
-    reading: wireString(map, 'reading'),
-    paged: ForgePaged.from(map['paged']),
+  factory BranchListing.from(contract.RepositoryBranchesAnswer said) => BranchListing(
+    branches: List.unmodifiable(said.branches.map(BranchRow.from)),
+    defaultBranch: _said(said.defaultBranch),
+    reading: said.reading,
+    paged: ForgePaged.from(said.paged),
   );
 }
 
@@ -384,20 +372,11 @@ typedef PageOfRows<T> = ({List<T> rows, int? next});
 
 /// Reads the page a call answered for [from] on; a [FormatException] for one that does not move on, which would be
 /// asked for without end.
-PageOfRows<T> pageOfRows<T>(Map<String, dynamic> map, String key, T Function(Object?) read, {required int from}) {
-  final next = map['next'];
-  if (next != null && (next is! int || next <= from)) {
+PageOfRows<T> pageOfRows<S, T>(List<S> rows, int? next, T Function(S row) read, {required int from}) {
+  if (next != null && next <= from) {
     throw const FormatException('a page of rows does not say where the next one starts');
   }
-  return (rows: _rows(map, key, read), next: next as int?);
+  return (rows: List<T>.unmodifiable(rows.map(read)), next: next);
 }
 
-List<T> _rows<T>(Map<String, dynamic> map, String key, T Function(Object?) read) => switch (map[key]) {
-  final List<dynamic> rows => List<T>.unmodifiable(rows.map<T>(read)),
-  _ => throw FormatException('the answer has no $key'),
-};
-
-String? _said(Map<String, dynamic> map, String key) => switch (map[key]) {
-  final String value when value.trim().isNotEmpty => value,
-  _ => null,
-};
+String? _said(String? value) => value == null || value.trim().isEmpty ? null : value;

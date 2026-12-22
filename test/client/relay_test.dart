@@ -3,10 +3,11 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/agents.dart' as contract;
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/desk.dart';
@@ -14,39 +15,26 @@ import 'package:porelo_frontend/src/app/connection_trial.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/loopback_carrier.dart';
 import 'package:porelo_frontend/src/app/tunnel.dart';
+import 'package:porelo_frontend/src/wire/daemon_transport.dart';
 import 'package:porelo_mock/mock_daemon.dart';
 
+import '../support/said.dart';
+
 /// A daemon reached through a relay process, as a Porelo in WSL is reached from Windows through
-/// `wsl.exe -d <distribution> -- porelo daemon connect`: the same Varlink over the relay's standard
+/// `wsl.exe -d <distribution> -- porelo daemon connect`: the same HTTP over the relay's standard
 /// input and output. Here the relay is a small program joining them to a unix socket, as
-/// `porelo daemon connect` does, and the daemon one that answers `GetInfo`.
+/// `porelo daemon connect` does.
 void main() {
   late Directory place;
-  late ServerSocket daemon;
-  late String socket;
 
-  setUp(() async {
+  setUp(() {
     place = Directory.systemTemp.createTempSync('porelo-relay-');
-    socket = '${place.path}/porelod.sock';
-    daemon = await ServerSocket.bind(InternetAddress(socket, type: InternetAddressType.unix), 0);
-    daemon.listen((client) {
-      client.listen((bytes) {
-        if (!bytes.contains(0)) return;
-        client.add(<int>[
-          ...utf8.encode(
-            jsonEncode(<String, Object?>{
-              'parameters': <String, Object?>{'vendor': 'fuin.org', 'product': 'Porelo'},
-            }),
-          ),
-          0,
-        ]);
-      });
-    });
-    addTearDown(() async {
-      await daemon.close();
-      place.deleteSync(recursive: true);
-    });
+    addTearDown(() => place.deleteSync(recursive: true));
   });
+
+  contract.TaskControlClient calls(Backend backend) =>
+      contract.TaskControlClient(DaemonTransport(backend, within: const Duration(seconds: 30)));
+  Future<contract.InfoAnswer> info(Backend backend) => calls(backend).info(const contract.InfoRequest());
 
   const joins =
       'import socket,sys,threading\n'
@@ -62,22 +50,14 @@ void main() {
       '  if not b: break\n'
       '  s.sendall(b)\n';
 
-  test('a call through the relay is answered, with no socket opened by the interface', () async {
-    final backend = Backend(socketPath: '', label: 'relayed', relay: <String>['python3', '-c', joins, socket]);
-
-    final connection = await backend.open();
-    // Closing is what ends the relay's process, so it is closed after a red expect too.
-    addTearDown(connection.close);
-    final reply = await connection.call('org.varlink.service.GetInfo');
-
-    expect(reply['product'], 'Porelo');
-  });
-
   test('ssh preserves framed requests through a plain socket path', () async {
     final mock = MockDaemon();
     await mock.start();
     addTearDown(mock.stop);
-    mock.method('Echo', (parameters) => parameters);
+    mock.method(
+      'Stop',
+      (asked) => said(contract.StopAnswer.fromJson, <String, dynamic>{'detail': asked['task']}).toJson(),
+    );
     const remote = '/run/user/1000/porelo/porelod.sock';
     final script = File('${place.path}/ssh');
     script.writeAsStringSync(
@@ -100,21 +80,17 @@ void main() {
       label: 'ssh',
       relay: <String>['python3', script.path, mock.socketPath, ...relay.command.skip(1)],
     );
-    final connection = await backend.open();
-    addTearDown(connection.close);
-    final payload = <String, dynamic>{'text': 'before\u0000after — quoted socket'};
-    expect(await connection.call('org.fuin.porelo.Tasks1.Echo', payload), payload);
+    const text = 'before\u0000after — quoted socket';
+    expect((await calls(backend).stop(const contract.StopRequest(task: text))).detail, text);
   });
 
   test('an ssh authentication refusal ends promptly with its diagnostic instead of waiting for input', () async {
     final script = File('${place.path}/ssh-refused');
     script.writeAsStringSync('import sys\nsys.stderr.write("Permission denied (publickey)\\n")\nsys.exit(255)\n');
     final backend = Backend(socketPath: '', label: 'refused', relay: <String>['python3', script.path]);
-    final connection = await backend.open();
-    addTearDown(connection.close);
     await expectLater(
-      connection.call('org.varlink.service.GetInfo').timeout(const Duration(seconds: 2)),
-      throwsA(isA<VarlinkDisconnected>().having((e) => e.message, 'ssh refusal', contains('publickey'))),
+      info(backend).timeout(const Duration(seconds: 2)),
+      throwsA(isA<Disconnected>().having((e) => e.message, 'ssh refusal', contains('publickey'))),
     );
   });
 
@@ -203,11 +179,9 @@ void main() {
       label: 'noisy',
       relay: <String>['python3', '-c', 'import sys\nsys.stderr.write("a" * 99996 + "TAIL")\nsys.exit(255)'],
     );
-    final connection = await backend.open();
-    addTearDown(connection.close);
     await expectLater(
-      connection.call('org.varlink.service.GetInfo'),
-      throwsA(isA<VarlinkDisconnected>().having((error) => error.message, 'bounded diagnostic', '${'a' * 8188}TAIL')),
+      info(backend),
+      throwsA(isA<Disconnected>().having((error) => error.message, 'bounded diagnostic', '${'a' * 8188}TAIL')),
     );
   });
 
@@ -247,13 +221,9 @@ void main() {
         'import os,sys\nos.close(0)\nsys.stderr.write("ssh: custom refusal")\nsys.exit(255)',
       ],
     );
-    final connection = await backend.open();
-    addTearDown(connection.close);
     await expectLater(
-      connection.call('Echo', <String, dynamic>{'large': 'x' * 1000000}),
-      throwsA(
-        isA<VarlinkDisconnected>().having((error) => error.message, 'transport diagnostic', 'ssh: custom refusal'),
-      ),
+      calls(backend).stop(contract.StopRequest(task: 'x' * 1000000)),
+      throwsA(isA<Disconnected>().having((error) => error.message, 'transport diagnostic', 'ssh: custom refusal')),
     );
   });
 
@@ -274,12 +244,6 @@ void main() {
       throwsA(isA<NotNow>().having((e) => (e.message, e.stopped), 'message and stopped', ('Ubuntu is stopped.', true))),
     );
     expect(asked, 1);
-  });
-
-  test('a relay that cannot be started is a lost connection, in words', () async {
-    const backend = Backend(socketPath: '', label: 'missing', relay: <String>['a-program-that-is-not-there']);
-
-    await expectLater(backend.open(), throwsA(isA<VarlinkDisconnected>()));
   });
 
   group("on Windows a machine's daemon relays wait for places of their own", () {
@@ -336,7 +300,7 @@ void main() {
       mock.method('Stop', (parameters) async {
         arrived.add(parameters['task']);
         await gate.future;
-        return <String, dynamic>{'outcome': 'STOPPED'};
+        return said(contract.StopAnswer.fromJson, <String, dynamic>{'outcome': 'STOPPED'}).toJson();
       });
       final events = StreamController<Map<String, dynamic>>();
       addTearDown(events.close);
@@ -365,7 +329,7 @@ void main() {
       expect(started, 8, reason: 'one relay for the connect, one for the watch and one for each call');
       expect(most, lessThanOrEqualTo(3), reason: 'never more relays at once than the watch and the two places');
 
-      events.add(<String, dynamic>{'tasks': <Object?>[]});
+      events.add(said(contract.WatchAnswer.fromJson).toJson());
       await until(() => seen.isNotEmpty, 'the watch to answer');
     });
 
@@ -401,7 +365,7 @@ void main() {
         final gate = Completer<void>();
         mock.method('Stop', (parameters) async {
           await gate.future;
-          return <String, dynamic>{'outcome': 'STOPPED'};
+          return said(contract.StopAnswer.fromJson, <String, dynamic>{'outcome': 'STOPPED'}).toJson();
         });
         final events = StreamController<Map<String, dynamic>>();
         addTearDown(events.close);
@@ -438,7 +402,7 @@ void main() {
         gate.complete();
         final answered = await Future.wait(stops).timeout(const Duration(seconds: 20));
         expect([for (final each in answered) each.outcome.name], everyElement('STOPPED'), reason: 'every call answers');
-        events.add(<String, dynamic>{'tasks': <Object?>[]});
+        events.add(said(contract.WatchAnswer.fromJson).toJson());
         await until(() => seen.isNotEmpty, 'the watch to answer');
         expect(most, lessThanOrEqualTo(5), reason: 'no ssh child but the watch ever ran past the cap of all');
       },
@@ -464,7 +428,7 @@ void main() {
       mock.method('Stop', (parameters) async {
         arrived.add('Stop');
         await gate.future;
-        return <String, dynamic>{'outcome': 'STOPPED'};
+        return said(contract.StopAnswer.fromJson, <String, dynamic>{'outcome': 'STOPPED'}).toJson();
       });
       for (final method in ['Watch', 'Prompts', 'Talk', 'Authorizations']) {
         endless(method, arrived);
@@ -493,9 +457,12 @@ void main() {
       endless('Tail', arrived);
       mock.method('AgentSignInWait', (parameters) async {
         arrived.add('AgentSignInWait');
-        return <String, dynamic>{'signedIn': true};
+        return said(contract.AgentSignInWaitAnswer.fromJson).toJson();
       });
-      mock.method('List', (parameters) => <String, dynamic>{'tasks': <Object?>[]});
+      mock.method(
+        'List',
+        (parameters) => said(contract.ListAnswer.fromJson, <String, dynamic>{'tasks': <Object?>[]}).toJson(),
+      );
       final client = await PoreloClient.connect(windowsBackend(CarrierBudget(daemonCalls: 2)));
       final following = [
         for (var i = 0; i < 3; i++) client.watchPullRequests('p$i').listen((_) {}),
@@ -545,7 +512,7 @@ void main() {
       await until(() => started == 2, 'the first stream to start its relay');
       final left = Completer<void>();
       final start = client.agentSignInStart('claude', abandoned: left.future);
-      final ended = expectLater(start, throwsA(isA<VarlinkDisconnected>()));
+      final ended = expectLater(start, throwsA(isA<Disconnected>()));
       await Future<void>.delayed(const Duration(milliseconds: 300));
       expect(started, 2, reason: 'the start waits for the place the stream holds');
       left.complete();
@@ -569,11 +536,9 @@ void main() {
         },
       );
       for (var i = 0; i < 2; i++) {
-        await expectLater(backend.open().timeout(const Duration(seconds: 5)), throwsA(isA<VarlinkDisconnected>()));
+        await expectLater(backend.open().timeout(const Duration(seconds: 5)), throwsA(isA<Disconnected>()));
       }
-      final connection = await backend.open().timeout(const Duration(seconds: 5));
-      addTearDown(connection.close);
-      expect((await connection.call('org.varlink.service.GetInfo'))['product'], isNotNull);
+      expect((await info(backend).timeout(const Duration(seconds: 5))).product, 'Porelo');
     });
 
     test('a relay that does not end when it is closed is ended by force, and its place is free again', () async {
@@ -585,9 +550,7 @@ void main() {
         startRelay: (executable, arguments) =>
             relayWith('import signal\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\n$joins'),
       );
-      final stubborn = await backend.open();
-      await stubborn.call('org.varlink.service.GetInfo');
-      await stubborn.close();
+      await info(backend);
       final next = await backend.open().timeout(const Duration(seconds: 8));
       addTearDown(next.close);
       expect(started, 2);

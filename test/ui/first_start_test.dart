@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/projects.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/default_sources.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
@@ -7,6 +8,7 @@ import 'package:porelo_frontend/src/ui/default_start_view.dart';
 import 'package:porelo_frontend/src/ui/first_start_view.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart' as answers;
 
 void main() {
   const asks = FirstStart(
@@ -38,7 +40,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final backend = FakeBackend(const <Task>[])..theFirstStartSays = first;
-    final project = Project.from(const <String, dynamic>{'name': defaultProject});
+    final project = Project.from(
+      answers.said(contract.Project.fromJson, const <String, dynamic>{'name': defaultProject}),
+    );
     starting = StartWork();
     addTearDown(starting.dispose);
     await starting.open(backend, project, namesFirst: true);
@@ -54,10 +58,14 @@ void main() {
                   DefaultStart(
                     machineName: 'here',
                     thisComputer: thisComputer,
-                    readAgain: () async => Project.from(<String, dynamic>{
-                      'name': defaultProject,
-                      'repositories': <String>[for (final each in backend.inDefault) each.name],
-                    }),
+                    readAgain: () async => Project.from(
+                      answers.said(contract.Project.fromJson, <String, dynamic>{
+                        'name': defaultProject,
+                        'repositories': <Map<String, dynamic>>[
+                          for (final each in backend.inDefault) <String, dynamic>{'name': each.name},
+                        ],
+                      }),
+                    ),
                     say: (_) {},
                   ),
                   ask: (first) => askFirstStart(context, first: first),
@@ -150,21 +158,25 @@ void main() {
   });
 
   test('an answer from a Porelo without notes reads as having none', () {
-    final said = FirstStart.from(const <String, dynamic>{
-      'outcome': 'ASK_NEW',
-      'found': <Map<String, dynamic>>[
-        <String, dynamic>{'what': 'w', 'value': 'v', 'source': 's'},
-      ],
-    });
+    final said = FirstStart.from(
+      answers.said(contract.FirstStartAnswer.fromJson, const <String, dynamic>{
+        'outcome': 'ASK_NEW',
+        'found': <Map<String, dynamic>>[
+          <String, dynamic>{'what': 'w', 'value': 'v', 'source': 's'},
+        ],
+      }),
+    );
     expect(said.notes, isEmpty);
     expect(said.found.single.note, isEmpty);
-    final withThem = FirstStart.from(const <String, dynamic>{
-      'outcome': 'ASK_NEW',
-      'notes': <String>['n'],
-      'found': <Map<String, dynamic>>[
-        <String, dynamic>{'what': 'w', 'value': 'v', 'source': 's', 'note': 'm'},
-      ],
-    });
+    final withThem = FirstStart.from(
+      answers.said(contract.FirstStartAnswer.fromJson, const <String, dynamic>{
+        'outcome': 'ASK_NEW',
+        'notes': <String>['n'],
+        'found': <Map<String, dynamic>>[
+          <String, dynamic>{'what': 'w', 'value': 'v', 'source': 's', 'note': 'm'},
+        ],
+      }),
+    );
     expect(withThem.notes, <String>['n']);
     expect(withThem.found.single.note, 'm');
   });
@@ -327,7 +339,7 @@ void main() {
       tester,
       const FirstStart(outcome: FirstStart.askNew, file: 'project: {}', project: 'x-project', hash: 'abc'),
     );
-    backend.confirmFails = const VarlinkException('org.fuin.porelo.Tasks1.FirstStartRefused', <String, dynamic>{
+    backend.confirmFails = const DaemonRefusal('FirstStartRefused', <String, dynamic>{
       'reason': 'MOVED_ON',
       'detail': 'the file is not what that hash named',
     });
@@ -341,7 +353,7 @@ void main() {
   // Harm: the person pressed yes, nothing happened, and nothing said why.
   testWidgets('a refused yes says the machine\'s words and leaves the start as it is', (tester) async {
     final backend = await open(tester, asks);
-    backend.confirmFails = const VarlinkException('org.fuin.porelo.Tasks1.FirstStartRefused', <String, dynamic>{
+    backend.confirmFails = const DaemonRefusal('FirstStartRefused', <String, dynamic>{
       'reason': 'NAME_TAKEN',
       'detail': 'x-project is another project of this machine.',
     });

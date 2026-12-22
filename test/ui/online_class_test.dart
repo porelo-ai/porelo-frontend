@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/ui/machine_tree.dart';
@@ -8,6 +9,7 @@ import '../features/step/i_select_the_project.dart';
 import '../features/support/tiles.dart';
 import '../features/support/world.dart';
 import '../support/expand_list_rows.dart';
+import '../support/said.dart';
 
 const _name = 'porelo-checkout-shell';
 
@@ -18,20 +20,23 @@ List<Task> _finishedIn(String securityClass) => <Task>[
     if (task.name != _name)
       task
     else
-      Task.from(<String, dynamic>{
-        ...wire(task),
-        'securityClass': securityClass,
-        'waiting': 1,
-        'mode': 'UNATTENDED',
-        'activity': 'ENDED',
-        'agentEnded': <String, dynamic>{
-          'at': '2026-11-10T09:00:00Z',
-          'finished': true,
-          'error': '',
-          'source': '',
-          'unpushed': 0,
-        },
-      }),
+      Task.from(
+        said(contract.Task.fromJson, <String, dynamic>{
+          ...wire(task),
+          'securityClass': securityClass,
+          'waiting': 1,
+          'mode': 'UNATTENDED',
+          'activity': 'ENDED',
+          'rights': <String>['push'],
+          'agentEnded': <String, dynamic>{
+            'at': '2026-11-10T09:00:00Z',
+            'finished': true,
+            'error': '',
+            'source': '',
+            'unpushed': 0,
+          },
+        }),
+      ),
 ];
 
 /// The usual work, [_name] in an `online` project saying its work waits and its agent stopped before its end.
@@ -40,33 +45,38 @@ List<Task> _online() => <Task>[
     if (task.name != _name)
       task
     else
-      Task.from(<String, dynamic>{
-        ...wire(task),
-        'securityClass': 'online',
-        'waiting': 1,
-        'activity': 'ENDED',
-        'agentEnded': <String, dynamic>{
-          'at': '2026-11-10T09:00:00Z',
-          'finished': false,
-          'error': 'it stopped',
-          'source': '',
-          'unpushed': 0,
-        },
-      }),
+      Task.from(
+        said(contract.Task.fromJson, <String, dynamic>{
+          ...wire(task),
+          'securityClass': 'online',
+          'waiting': 1,
+          'activity': 'ENDED',
+          'rights': <String>['push'],
+          'agentEnded': <String, dynamic>{
+            'at': '2026-11-10T09:00:00Z',
+            'finished': false,
+            'error': 'it stopped',
+            'source': '',
+            'unpushed': 0,
+          },
+        }),
+      ),
 ];
 
 /// [project] as the machine lists it, in class [securityClass] with [pending] pushes its `Pending` lists.
-Project _projectIn(Project project, String securityClass, int pending) => Project.from(<String, dynamic>{
-  'name': project.name,
-  'securityClass': securityClass,
-  'file': project.file,
-  'mirror': project.mirror,
-  'prepared': true,
-  'preparedState': 'READY',
-  'pending': pending,
-  'tasks': project.tasks,
-  'running': project.running,
-});
+Project _projectIn(Project project, String securityClass, int pending) => Project.from(
+  said(contract.Project.fromJson, <String, dynamic>{
+    'name': project.name,
+    'securityClass': securityClass,
+    'file': project.file,
+    'mirror': project.mirror,
+    'prepared': true,
+    'preparedState': 'READY',
+    'pending': pending,
+    'tasks': project.tasks,
+    'running': project.running,
+  }),
+);
 
 Finder _textIn(Finder where, String words) => find.descendant(of: where, matching: find.textContaining(words));
 

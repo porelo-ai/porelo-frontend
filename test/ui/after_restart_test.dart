@@ -1,26 +1,30 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart' as answers;
 
 Task _after(String name, String? state, {bool running = false, String why = '', String project = 'checkout'}) =>
-    Task.from(<String, dynamic>{
-      'name': name,
-      'task': name.replaceFirst('porelo-$project-', ''),
-      'project': project,
-      'securityClass': 'guarded',
-      'state': running ? 'Up 4 minutes' : 'Exited (0) 12 minutes ago',
-      'running': running,
-      'helpers': running ? 2 : 0,
-      'clearance': 'prompt',
-      'mode': 'UNATTENDED',
-      'prompt': 'Bring the schema up to date',
-      'agent': 'an-agent',
-      'afterRestart': ?state,
-      if (why.isNotEmpty) 'afterRestartWhy': why,
-    });
+    Task.from(
+      answers.said(contract.Task.fromJson, <String, dynamic>{
+        'name': name,
+        'task': name.replaceFirst('porelo-$project-', ''),
+        'project': project,
+        'securityClass': 'guarded',
+        'state': running ? 'Up 4 minutes' : 'Exited (0) 12 minutes ago',
+        'running': running,
+        'helpers': running ? 2 : 0,
+        'clearance': 'prompt',
+        'mode': 'UNATTENDED',
+        'prompt': 'Bring the schema up to date',
+        'agent': 'an-agent',
+        'afterRestart': ?state,
+        if (why.isNotEmpty) 'afterRestartWhy': why,
+      }),
+    );
 
 Future<void> _needs(WidgetTester tester) async {
   World.shell.goTo(Section.attention);

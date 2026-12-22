@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/fleet_model.dart';
 import 'package:porelo_frontend/src/ui/machine_tree.dart';
+
+import '../support/said.dart';
 
 Future<void> _show(WidgetTester tester, String project, Map<String, OnTheMachine> onTheMachine) => tester.pumpWidget(
   MaterialApp(
@@ -10,12 +13,14 @@ Future<void> _show(WidgetTester tester, String project, Map<String, OnTheMachine
       body: SingleChildScrollView(
         child: ProjectHeader(
           project: ProjectOnScreen(
-            project: Project.from(<String, dynamic>{
-              'name': project,
-              'repositories': <Map<String, dynamic>>[
-                <String, dynamic>{'name': 'utils4j', 'own': false},
-              ],
-            }),
+            project: Project.from(
+              said(contract.Project.fromJson, <String, dynamic>{
+                'name': project,
+                'repositories': <Map<String, dynamic>>[
+                  <String, dynamic>{'name': 'utils4j', 'own': false},
+                ],
+              }),
+            ),
             tasks: const <Task>[],
           ),
           muted: false,
@@ -54,13 +59,15 @@ void main() {
           body: SingleChildScrollView(
             child: ProjectHeader(
               project: ProjectOnScreen(
-                project: Project.from(<String, dynamic>{
-                  'name': 'tools',
-                  'carried': true,
-                  'repositories': <Map<String, dynamic>>[
-                    <String, dynamic>{'name': 'claude', 'own': false, 'carriedHere': true, 'central': 'up-to-date'},
-                  ],
-                }),
+                project: Project.from(
+                  said(contract.Project.fromJson, <String, dynamic>{
+                    'name': 'tools',
+                    'carried': true,
+                    'repositories': <Map<String, dynamic>>[
+                      <String, dynamic>{'name': 'claude', 'own': false, 'carriedHere': true, 'central': 'up-to-date'},
+                    ],
+                  }),
+                ),
                 tasks: const <Task>[],
               ),
               muted: false,

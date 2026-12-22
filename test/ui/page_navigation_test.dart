@@ -69,7 +69,7 @@ void main() {
       await World.startApp(tester);
       const second = Machine(name: 'offline', socketPath: '/unused');
       await World.machines.add(second);
-      World.elsewhere.absent = const VarlinkDisconnected('not connected');
+      World.elsewhere.absent = const Disconnected('not connected');
       await World.machines.of(second).refresh(quietly: true);
       tester.view.physicalSize = size;
       final opened = <({Machine machine, String project})>[];

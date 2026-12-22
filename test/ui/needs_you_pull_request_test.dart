@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_host/porelo_host.dart' show HostCardSsh;
 import 'package:porelo_frontend/src/app/host_pull_requests.dart';
@@ -11,6 +12,7 @@ import 'package:porelo_frontend/src/ui/command_to_copy.dart';
 
 import '../features/support/world.dart';
 import '../support/expand_list_rows.dart';
+import '../support/said.dart' as answers;
 
 const _key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 
@@ -29,18 +31,20 @@ final _host = Machine.fromHostCard(
   sshConfig: '/tmp/elsewhere.config',
 );
 
-final _foo = Project.from(const <String, dynamic>{
-  'name': 'foo',
-  'file': '/srv/foo/project.yml',
-  'repositories': <Map<String, dynamic>>[
-    <String, dynamic>{
-      'name': 'foo-1',
-      'own': true,
-      'upstream': 'http://127.0.0.1:3001/foo/foo-1.git',
-      'carriedHere': true,
-    },
-  ],
-});
+final _foo = Project.from(
+  answers.said(contract.Project.fromJson, const <String, dynamic>{
+    'name': 'foo',
+    'file': '/srv/foo/project.yml',
+    'repositories': <Map<String, dynamic>>[
+      <String, dynamic>{
+        'name': 'foo-1',
+        'own': true,
+        'upstream': 'http://127.0.0.1:3001/foo/foo-1.git',
+        'carriedHere': true,
+      },
+    ],
+  }),
+);
 
 const _made = HostPullRequest(
   repository: 'foo-1',
@@ -143,7 +147,7 @@ void main() {
     await World.settle(tester);
     watch.fail(
       MissingHostForgeToken(
-        const VarlinkException('org.fuin.porelo.Tasks1.MissingHostForgeToken', <String, dynamic>{
+        const DaemonRefusal('MissingHostForgeToken', <String, dynamic>{
           'credential': 'forge.person',
           'storeCommand': <String>['porelo', 'host', 'forge-token'],
         }),
@@ -168,7 +172,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     World.elsewhere.pullRequestWatches.last.fail(
       HostPullRequestsRefused(
-        const VarlinkException('org.fuin.porelo.Tasks1.HostPullRequestsRefused', <String, dynamic>{
+        const DaemonRefusal('HostPullRequestsRefused', <String, dynamic>{
           'reason': 'vault-unreadable',
           'message': 'the vault is locked or unreadable; unlock or repair it before reading reviews',
         }),
@@ -241,7 +245,7 @@ void main() {
     final watch = await _watched(tester);
     watch.fail(
       HostPullRequestsRefused(
-        const VarlinkException('org.fuin.porelo.Tasks1.HostPullRequestsRefused', <String, dynamic>{
+        const DaemonRefusal('HostPullRequestsRefused', <String, dynamic>{
           'reason': 'forge-token',
           'message': 'the host forge answers 401 to /api/v1/repos/foo/foo-1/pulls: it refuses the person token',
         }),
@@ -264,7 +268,7 @@ void main() {
     final watch = await _watched(tester);
     watch.fail(
       MissingHostForgeToken(
-        const VarlinkException('org.fuin.porelo.Tasks1.MissingHostForgeToken', <String, dynamic>{
+        const DaemonRefusal('MissingHostForgeToken', <String, dynamic>{
           'credential': 'forge.person',
           'storeCommand': <String>['porelo', 'host', 'forge-token\necho marker'],
         }),
@@ -281,7 +285,7 @@ void main() {
   });
 
   MissingHostForgeToken missing() => MissingHostForgeToken(
-    const VarlinkException('org.fuin.porelo.Tasks1.MissingHostForgeToken', <String, dynamic>{
+    const DaemonRefusal('MissingHostForgeToken', <String, dynamic>{
       'credential': 'forge.person',
       'storeCommand': <String>['porelo', 'host', 'forge-token'],
     }),
@@ -357,7 +361,7 @@ void main() {
     HostPullRequests.askAgainAfter = const Duration(hours: 1);
     watch.fail(
       HostPullRequestsRefused(
-        const VarlinkException('org.fuin.porelo.Tasks1.HostPullRequestsRefused', <String, dynamic>{
+        const DaemonRefusal('HostPullRequestsRefused', <String, dynamic>{
           'reason': 'vault-unreadable',
           'message': 'the vault is locked',
         }),

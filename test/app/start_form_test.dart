@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/agent_sign_in.dart';
 import 'package:porelo_frontend/src/app/device_key.dart';
@@ -20,6 +21,7 @@ import 'package:porelo_frontend/src/app/start_terminals.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart' as answers;
 
 class _Machines extends Machines {
   _Machines(super.settings, {super.reach, super.tunnels});
@@ -215,15 +217,23 @@ Future<_Window> _open() async {
   return window;
 }
 
-Project _project(String name, {bool carried = false}) => Project.from(<String, dynamic>{
-  'name': name,
-  'securityClass': 'guarded',
-  'file': carried ? '' : '/srv/$name/project.yml',
-  'carried': carried,
-});
+Project _project(String name, {bool carried = false}) => Project.from(
+  answers.said(contract.Project.fromJson, <String, dynamic>{
+    'name': name,
+    'securityClass': 'guarded',
+    'file': carried ? '' : '/srv/$name/project.yml',
+    'carried': carried,
+  }),
+);
 
-Task _task(String project, {required bool running, String activity = 'WORKING'}) =>
-    Task.from(<String, dynamic>{'name': 'work', 'project': project, 'running': running, 'activity': activity});
+Task _task(String project, {required bool running, String activity = 'WORKING'}) => Task.from(
+  answers.said(contract.Task.fromJson, <String, dynamic>{
+    'name': 'work',
+    'project': project,
+    'running': running,
+    'activity': activity,
+  }),
+);
 
 void main() {
   // Harm: a start uses a machine whose connection has not opened.
@@ -363,7 +373,7 @@ void main() {
     final window = await _open();
     final gone = await window.add('gone', const <Task>[]);
     window.backends['gone']!
-      ..absent = const VarlinkDisconnected('gone')
+      ..absent = const Disconnected('gone')
       ..lose();
     await pumpEventQueue();
     window.whileShown = (place) async {
@@ -380,7 +390,7 @@ void main() {
     final window = await _open();
     final here = window.machines.current;
     await window.add('other', const <Task>[]);
-    window.backend.listingProjectsFails = const VarlinkException('org.example.Broken', <String, dynamic>{
+    window.backend.listingProjectsFails = const DaemonRefusal('org.example.Broken', <String, dynamic>{
       'message': 'the list cannot be read',
     });
     window.whileShown = (place) async {

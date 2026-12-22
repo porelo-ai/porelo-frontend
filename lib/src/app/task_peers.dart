@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
+import 'lost_contact.dart';
 import 'quiet_after_dispose.dart';
 
 /// Whom one task may talk to, and which of them is held.
@@ -73,18 +74,18 @@ class TaskPeers extends ChangeNotifier with QuietAfterDispose {
       await action();
     } on FeatureNotSupported {
       problem = 'This machine cannot say whom work may talk to.';
-    } on VarlinkException catch (refusal) {
-      problem = switch (refusal.simpleName) {
+    } on DaemonRefusal catch (refusal) {
+      problem = switch (refusal.name) {
         // The daemon's own sentence, which names what refused it.
         'Failed' => '${refusal.parameters['message'] ?? 'The machine refused it.'}',
         'NoSuchProject' =>
           '${task.project} is not on this machine, so it cannot say whom '
               '${task.shown} may talk to.',
         'NoSuchTask' => '${task.shown} is not a task on this machine any more.',
-        _ => 'The machine refused it: ${refusal.simpleName}.',
+        _ => 'The machine refused it: ${refusal.name}.',
       };
-    } on VarlinkDisconnected catch (ex) {
-      problem = 'Lost contact with the machine: ${ex.message}';
+    } on Disconnected catch (ex) {
+      problem = lostContact(ex);
     } finally {
       busy = false;
       notifyListeners();

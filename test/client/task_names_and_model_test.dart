@@ -4,11 +4,13 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_mock/mock_daemon.dart';
 
-/// A task's names and model, and the model a start on a project would run per provider, as a machine answers them
-/// and as one older than them answers.
+import '../support/said.dart';
+
+/// A task's names and model, and the model a start on a project would run per provider, as a machine answers them.
 void main() {
   late MockDaemon daemon;
 
@@ -21,7 +23,7 @@ void main() {
 
   Future<PoreloClient> connect() => PoreloClient.connect(Backend(socketPath: daemon.socketPath, label: 'mock'));
 
-  const older = <String, dynamic>{
+  const row = <String, dynamic>{
     'name': 'porelo-checkout-pi',
     'project': 'checkout',
     'securityClass': 'guarded',
@@ -32,35 +34,32 @@ void main() {
     'provider': 'anthropic',
   };
 
-  // Harm: a task from a machine that does not say which model it runs reads as running the agent's own default,
-  // or the list does not read at all.
-  test('a task from an older machine reads, with no model and no names said', () async {
-    daemon.method(
-      'List',
-      (_) => <String, dynamic>{
-        'tasks': <Map<String, dynamic>>[older],
-      },
-    );
-
-    final task = (await (await connect()).tasks()).single;
-
-    expect(task.name, 'porelo-checkout-pi');
-    expect(task.model, isNull, reason: 'not said is not the agent default');
-    expect(task.modelLabel, isNull);
-    expect(task.modelFrom, isNull);
-    expect(task.display, isNull);
-    expect(task.short, isNull);
-    expect(task.named, isNull);
+  // Harm: a task from a machine that does not say which model it runs reads as running the agent's own default.
+  test('a list whose task does not say its model or its names is no list', () async {
+    final whole = said(contract.Task.fromJson, row).toJson();
+    final client = await connect();
+    for (final missing in <String>['model', 'modelLabel', 'modelFrom', 'display', 'short', 'named']) {
+      daemon.method(
+        'List',
+        (_) => <String, dynamic>{
+          'tasks': <Map<String, dynamic>>[
+            <String, dynamic>{...whole}..remove(missing),
+          ],
+          'unrecognized': <String>[],
+        },
+      );
+      await expectLater(client.tasks(), throwsA(isA<UnreadableAnswer>()), reason: missing);
+    }
   });
 
   // Harm: a task that runs the agent's own default reads as one whose model was not said, or the other way round.
-  test("a task that runs its agent's own default says so, apart from one that was not said", () async {
+  test("a task that runs its agent's own default says so", () async {
     daemon.method(
       'List',
-      (_) => <String, dynamic>{
+      (_) => said(contract.ListAnswer.fromJson, <String, dynamic>{
         'tasks': <Map<String, dynamic>>[
           <String, dynamic>{
-            ...older,
+            ...row,
             'model': '',
             'modelLabel': '',
             'modelFrom': 'agent',
@@ -69,7 +68,7 @@ void main() {
             'named': '',
           },
         ],
-      },
+      }).toJson(),
     );
 
     final task = (await (await connect()).tasks()).single;

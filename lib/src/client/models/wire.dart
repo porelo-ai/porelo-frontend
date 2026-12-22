@@ -1,50 +1,24 @@
-// Readers that never throw on a shape the backend did not promise. New reply fields are expected
-// and ignored; a missing one reads as empty rather than as a crash, because a client that dies on
-// an unfamiliar reply is a client that dies on a routine backend release.
-/// [key]'s object in [map], empty where it is none: a field read as absent, never a throw.
-Map<String, dynamic> wireObject(Map<String, dynamic> map, String key) =>
-    map[key] is Map ? (map[key] as Map).cast<String, dynamic>() : const <String, dynamic>{};
+import 'package:porelo_contracts_wire/wire.dart';
 
-/// A map of strings from a reply, leaving out any value that is not one.
-Map<String, String> wireStringMap(Map<String, dynamic> map, String key) => <String, String>{
-  if (map[key] case final Map<String, dynamic> each)
-    for (final entry in each.entries)
-      if (entry.value is String) entry.key: entry.value as String,
-};
-
-/// [key]'s string in [map], empty where it is none.
-String wireString(Map<String, dynamic> map, String key) {
-  final value = map[key];
-  return value is String ? value : '';
+/// What [read] makes of [value], a part of a refusal's parameters; null where it is not in its contract's shape.
+T? readOfRefusal<T>(Object? value, T Function(Object? document) read) {
+  try {
+    return read(value);
+  } on BrokenAnswer {
+    return null;
+  }
 }
 
-/// A string that may be absent, where absent and blank mean the same thing: nothing was said.
+/// What [read] makes of [said]; null where it was not said.
+T? readOrNull<S extends Object, T>(S? said, T? Function(S said) read) => said == null ? null : read(said);
+
+/// [value] without the blanks around it, null where it is absent or blank: both mean that nothing was said.
 ///
-/// **Not `wireString`.** An empty string rendered where a sentence belongs is a blank that looks like
-/// an answer — the reader sees a field that failed rather than one that was never given.
-String? wireOptional(Map<String, dynamic> map, String key) {
-  final value = map[key];
-  if (value is! String) return null;
-  final said = value.trim();
+/// An empty string rendered where a sentence belongs is a blank that looks like an answer — the reader sees a field
+/// that failed rather than one that was never given.
+String? wireOptional(String? value) {
+  final said = value?.trim() ?? '';
   return said.isEmpty ? null : said;
-}
-
-/// [key]'s number in [map] as an int, zero where it is none.
-int wireInt(Map<String, dynamic> map, String key) {
-  final value = map[key];
-  return value is num ? value.toInt() : 0;
-}
-
-/// [key]'s strings in [map], without any value that is not one.
-List<String> wireStrings(Map<String, dynamic> map, String key) {
-  final value = map[key];
-  return value is List ? value.whereType<String>().toList() : const [];
-}
-
-/// [key]'s objects in [map], without any value that is not one.
-List<Map<String, dynamic>> wireList(Map<String, dynamic> map, String key) {
-  final value = map[key];
-  return value is List ? value.whereType<Map<String, dynamic>>().toList() : const [];
 }
 
 /// How far behind its upstream something is, in one line — a project, or one of its repositories.

@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/fleet_model.dart';
 import 'package:porelo_frontend/src/app/gate.dart';
@@ -12,6 +14,7 @@ import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart' as answers;
 
 /// A settings store that refuses to be written once [failing] is set, as a full disk does.
 class _FailingStore extends MemorySettingsStore {
@@ -41,7 +44,7 @@ Future<_Open> _open({String? forgeBranch, FakeBackend Function(List<Task> tasks)
   final backend = (machine ?? FakeBackend.new)(<Task>[
     for (final task in World.work)
       if (forgeBranch != null && task.task == 'migrate')
-        Task.from(<String, dynamic>{...wire(task), 'forgeBranch': forgeBranch})
+        Task.from(answers.said(contract.Task.fromJson, <String, dynamic>{...wire(task), 'forgeBranch': forgeBranch}))
       else
         task,
   ])..nodeId = 'here';
@@ -84,7 +87,7 @@ class _RefusesTheDrop extends FakeBackend {
     required String reviewed,
     String? repository,
     String? reason,
-  }) async => throw const VarlinkException('org.fuin.porelo.Tasks1.NoSuchPush', <String, dynamic>{});
+  }) async => throw const DaemonRefusal('NoSuchPush', <String, dynamic>{});
 }
 
 /// A machine that answers an approval only once [answering] is completed.
@@ -110,13 +113,15 @@ class _AnswersLate extends FakeBackend {
 const OfferedBranches _offered = (branches: <String>['main', 'porelo/migrate'], defaultBranch: 'main');
 
 /// Another push than the one shown, as a second waiting ref of the same gate.
-final _another = PendingPush.from(const <String, dynamic>{
-  'name': 'shell',
-  'commit': '0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c',
-  'subject': 'Another push',
-  'waiting': '1 minute',
-  'at': '2026-09-07T14:20:00Z',
-});
+final _another = PendingPush.from(
+  answers.said(contract.PendingPush.fromJson, const <String, dynamic>{
+    'name': 'shell',
+    'commit': '0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c',
+    'subject': 'Another push',
+    'waiting': '1 minute',
+    'at': '2026-09-07T14:20:00Z',
+  }),
+);
 
 /// Answers the forward of [o] with each step recorded in [log]: the branches read, the question with what it
 /// offered first, and every word said. [whileReading] and [whileAsking] run inside those waits; [answer] is the
@@ -218,7 +223,12 @@ void main() {
   });
 
   group('nothing is forwarded once another project is shown', () {
-    final billing = Project.from(const <String, dynamic>{'name': 'billing', 'file': '/srv/billing/project.yml'});
+    final billing = Project.from(
+      answers.said(contract.Project.fromJson, const <String, dynamic>{
+        'name': 'billing',
+        'file': '/srv/billing/project.yml',
+      }),
+    );
 
     test('while the branches were read', () async {
       final o = await _open();
@@ -285,7 +295,7 @@ void main() {
   // Harm: a branch kept as forwarded to that the daemon never forwarded to, offered first next time.
   test('a forward refused keeps no branch, and its words are answered', () async {
     final o = await _open();
-    o.backend.refuseTheGate = const VarlinkException('org.fuin.porelo.Tasks1.MovedSinceReview', <String, dynamic>{});
+    o.backend.refuseTheGate = const DaemonRefusal('MovedSinceReview', <String, dynamic>{});
     final log = <String>[];
 
     final said = await _approve(o, log);
@@ -365,8 +375,14 @@ void main() {
           machine: (tasks) => FakeBackend(<Task>[
             for (final task in tasks)
               if (task.task == 'migrate') ...<Task>[
-                Task.from(<String, dynamic>{...wire(task), 'name': 'porelo-checkout-migrate-2', ...more}),
-                Task.from(<String, dynamic>{...wire(task), ...of}),
+                Task.from(
+                  answers.said(contract.Task.fromJson, <String, dynamic>{
+                    ...wire(task),
+                    'name': 'porelo-checkout-migrate-2',
+                    ...more,
+                  }),
+                ),
+                Task.from(answers.said(contract.Task.fromJson, <String, dynamic>{...wire(task), ...of})),
               ] else
                 task,
           ]),
@@ -453,7 +469,7 @@ void main() {
 
       final said = await _approve(o, <String>[]);
 
-      expect(said, contains('needs to be newer'));
+      expect(said, contains('does not say what each repository got'));
       expect(_kept(o), isNull);
     });
   });
@@ -584,7 +600,7 @@ void main() {
     test('a forward refused again keeps no branch, and its words are answered', () async {
       final o = await _open();
       await refused(o);
-      o.backend.refuseTheGate = const VarlinkException('org.fuin.porelo.Tasks1.MovedSinceReview', <String, dynamic>{});
+      o.backend.refuseTheGate = const DaemonRefusal('MovedSinceReview', <String, dynamic>{});
 
       final answer = await o.approval.keepKey(o.owner, fleet: o.fleet, key: key, say: (_) {});
 

@@ -6,10 +6,15 @@ library;
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
+import 'package:porelo_contracts_wire/wire.dart' show Caller;
 import 'package:porelo_frontend/client.dart';
+import 'package:porelo_frontend/src/wire/daemon_transport.dart';
 import 'package:porelo_frontend/src/app/device_key.dart';
 import 'package:porelo_mock/machine.dart';
 import 'package:porelo_mock/mock_daemon.dart';
+
+import '../support/said.dart';
 
 /// Holds the stand-in to the behavior the interface is built on, over a real socket.
 ///
@@ -188,7 +193,7 @@ void main() {
     expect([for (final report in rest.reports) report.seq], [3]);
     expect(rest.more, isFalse);
 
-    machine.reportsRefused = 'org.varlink.service.MethodNotFound';
+    machine.reportsRefused = 'MethodNotFound';
     await expectLater(client.reports('porelo-checkout-shell'), throwsA(isA<FeatureNotSupported>()));
   });
 
@@ -201,16 +206,20 @@ void main() {
 
     await expectLater(
       client.tailLog('porelo-checkout-shell', 'nowhere.log').first,
-      throwsA(isA<VarlinkException>().having((refusal) => refusal.simpleName, 'simpleName', 'NoSuchLog')),
+      throwsA(isA<DaemonRefusal>().having((refusal) => refusal.name, 'name', 'NoSuchLog')),
     );
   });
 
-  Future<Map<String, dynamic>> raw(String method, Map<String, dynamic> parameters) async {
-    final connection = await VarlinkConnection.open(daemon.socketPath);
+  /// Asks [call] of [contract] with [parameters] as they are, for what the client itself cannot get wrong.
+  Future<Object?> raw(String contract, String call, Map<String, dynamic> parameters) async {
+    final transport = DaemonTransport(
+      Backend(socketPath: daemon.socketPath, label: 'mock'),
+      within: const Duration(seconds: 5),
+    );
     try {
-      return await connection.call('${daemon.interfaceName}.$method', parameters);
-    } finally {
-      await connection.close();
+      return await Caller(transport).once<Object?>(contract, call, parameters, (document, _) => document);
+    } on Object catch (error) {
+      throw asTheWindowSaysIt(error);
     }
   }
 
@@ -226,13 +235,18 @@ void main() {
       'é',
     ]);
     await expectLater(
-      raw('LogBefore', <String, dynamic>{'task': task, 'log': 'agent.log', 'before': tail.offset, 'lines': 10}),
-      throwsA(isA<VarlinkException>().having((error) => error.simpleName, 'refusal', 'InvalidParameter')),
+      raw('TaskHistory', 'LogBefore', <String, dynamic>{
+        'task': task,
+        'log': 'agent.log',
+        'before': tail.offset,
+        'lines': 10,
+      }),
+      throwsA(isA<DaemonRefusal>().having((error) => error.name, 'refusal', 'InvalidParameter')),
     );
     machine.recordLog(task, 'agent.log', <String>['new', 'a replacement longer than the old log']);
     await expectLater(
       client.logBefore(task, 'agent.log', of: tail.of, before: tail.offset, lines: 10),
-      throwsA(isA<VarlinkException>().having((error) => error.simpleName, 'refusal', 'NoSuchLog')),
+      throwsA(isA<DaemonRefusal>().having((error) => error.name, 'refusal', 'NoSuchLog')),
     );
     final newest = await client.tailLog(task, 'agent.log', last: 1).first;
     expect(newest.of, isNot(tail.of));
@@ -251,13 +265,13 @@ void main() {
     expect(screen.of, isNotEmpty);
     expect((await client.screenBefore(task, of: screen.of, before: screen.end!, lines: 1)).lines, <String>['old last']);
     await expectLater(
-      raw('ScreenBefore', <String, dynamic>{'task': task, 'before': screen.end, 'lines': 10}),
-      throwsA(isA<VarlinkException>().having((error) => error.simpleName, 'refusal', 'InvalidParameter')),
+      raw('TaskHistory', 'ScreenBefore', <String, dynamic>{'task': task, 'before': screen.end, 'lines': 10}),
+      throwsA(isA<DaemonRefusal>().having((error) => error.name, 'refusal', 'InvalidParameter')),
     );
     machine.recordScreen(task, <String>['new first', 'new last', 'more than the old recording']);
     await expectLater(
       client.screenBefore(task, of: screen.of, before: screen.end!, lines: 10),
-      throwsA(isA<VarlinkException>().having((error) => error.simpleName, 'refusal', 'NoSuchLog')),
+      throwsA(isA<DaemonRefusal>().having((error) => error.name, 'refusal', 'NoSuchLog')),
     );
     final newest = await client.screen(task, last: 1);
     expect(newest.of, isNot(screen.of));
@@ -338,11 +352,11 @@ void main() {
     await machineIn('work');
     daemon.method(
       'List',
-      (_) => <String, dynamic>{
+      (_) => said(contract.ListAnswer.fromJson, <String, dynamic>{
         'tasks': <Map<String, dynamic>>[
           <String, dynamic>{'name': 'a-task', 'activity': 'QUIESCED'},
         ],
-      },
+      }).toJson(),
     );
     final client = await connect();
 
@@ -631,18 +645,14 @@ void main() {
     // Sent raw, because the client cannot get a type wrong; a stand-in that hung on it would read
     // as a daemon that never answers.
     await machineIn('work');
-    final wire = await VarlinkConnection.open(daemon.socketPath);
-    addTearDown(wire.close);
 
     await expectLater(
-      wire
-          .call('org.fuin.porelo.Tasks1.NarrowTask', <String, dynamic>{
-            'task': 42,
-            'domains': <String>['files.example.test'],
-            'scope': 'RUN',
-          })
-          .timeout(const Duration(seconds: 5)),
-      throwsA(isA<VarlinkException>().having((ex) => ex.simpleName, 'simpleName', 'InvalidParameter')),
+      raw('Egress', 'NarrowTask', <String, dynamic>{
+        'task': 42,
+        'domains': <String>['files.example.test'],
+        'scope': 'RUN',
+      }),
+      throwsA(isA<DaemonRefusal>().having((ex) => ex.name, 'name', 'InvalidParameter')),
     );
   });
 
@@ -651,15 +661,13 @@ void main() {
     // It is worth holding anyway — the daemon choosing for somebody is the failure this
     // requirement is most exposed to, and a stand-in that quietly defaulted would hide it.
     await machineIn('work');
-    final wire = await VarlinkConnection.open(daemon.socketPath);
-    addTearDown(wire.close);
 
     await expectLater(
-      wire.call('org.fuin.porelo.Tasks1.WidenTask', <String, dynamic>{
+      raw('Egress', 'WidenTask', <String, dynamic>{
         'task': 'porelo-checkout-shell',
         'domains': <String>['files.example.test'],
       }),
-      throwsA(isA<VarlinkException>().having((ex) => ex.simpleName, 'simpleName', 'ScopeRequired')),
+      throwsA(isA<DaemonRefusal>().having((ex) => ex.name, 'name', 'ScopeRequired')),
     );
   });
 
@@ -748,7 +756,7 @@ void main() {
 
     await expectLater(
       client.approve('checkout', 'migrate', ''),
-      throwsA(isA<VarlinkException>().having((refusal) => refusal.simpleName, 'simpleName', 'BranchRequired')),
+      throwsA(isA<DaemonRefusal>().having((refusal) => refusal.name, 'name', 'BranchRequired')),
     );
   });
 
@@ -760,7 +768,7 @@ void main() {
     await expectLater(
       client.approve('checkout', 'drop-dead-code', 'fix-rounding'),
       throwsA(
-        isA<VarlinkException>().having((refusal) => refusal.simpleName, 'simpleName', 'BranchExists').having(
+        isA<DaemonRefusal>().having((refusal) => refusal.name, 'name', 'BranchExists').having(
           (refusal) => refusal.parameters,
           'parameters',
           <String, dynamic>{'branch': 'fix-rounding', 'at': '9a3c1f2'},
@@ -778,7 +786,7 @@ void main() {
       // drop-dead-code's container is gone, so this is a new task, not one started again.
       client.start(task: 'drop-dead-code', project: 'checkout').drain<void>(),
       throwsA(
-        isA<VarlinkException>().having((refusal) => refusal.simpleName, 'simpleName', 'EarlierWorkWaits').having(
+        isA<DaemonRefusal>().having((refusal) => refusal.name, 'name', 'EarlierWorkWaits').having(
           (refusal) => refusal.parameters,
           'parameters',
           <String, dynamic>{
@@ -810,14 +818,14 @@ void main() {
     await expectLater(
       client.reject(project, 'drop-dead-code', reviewed: '1111111'),
       throwsA(
-        isA<VarlinkException>()
-            .having((refusal) => refusal.simpleName, 'error', 'NewerPushWaits')
+        isA<DaemonRefusal>()
+            .having((refusal) => refusal.name, 'error', 'NewerPushWaits')
             .having((refusal) => refusal.parameters['now'], 'now', '7f21b0e'),
       ),
     );
     await expectLater(
       client.reject(project, 'drop-dead-code', reviewed: ''),
-      throwsA(isA<VarlinkException>().having((refusal) => refusal.simpleName, 'error', 'Failed')),
+      throwsA(isA<DaemonRefusal>().having((refusal) => refusal.name, 'error', 'Failed')),
     );
     expect((await client.gate(project)).pending, hasLength(2));
   });
@@ -868,7 +876,7 @@ void main() {
     await machineIn('work');
     final client = await connect();
 
-    // **The project's name, not its file.** The IDL says only `project: string` for this one,
+    // **The project's name, not its file.** The contract says only `project: string` for this one,
     // and the daemon resolves it as a name — one record file per project name. Passing a path
     // answers an empty list, which reads as *nothing recorded* rather than as a wrong argument:
     // the worst shape a mistake can take on this particular field.
@@ -982,7 +990,7 @@ void main() {
     // client's mistake arrive as a legitimate reading.
     await expectLater(
       client.workHeld('porelo-never-existed'),
-      throwsA(isA<VarlinkException>().having((refusal) => refusal.simpleName, 'simpleName', 'NoSuchTask')),
+      throwsA(isA<DaemonRefusal>().having((refusal) => refusal.name, 'name', 'NoSuchTask')),
     );
   });
 

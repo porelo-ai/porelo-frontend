@@ -72,7 +72,7 @@ class ChangedFile {
 /// *around* a hunk cannot be shown. A file tree built from the hunks is the honest ceiling, and
 /// taking the diff somewhere else is the way past it.
 ///
-/// Tolerant on purpose. This is git's output, not a promise in the IDL, and a review that refused
+/// Tolerant on purpose. This is git's output, not a promise of the contract, and a review that refused
 /// to render because a header was unfamiliar would be worse than one that shows the lines it
 /// understood.
 List<ChangedFile> parseUnifiedDiff(String diff) {

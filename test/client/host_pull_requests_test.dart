@@ -6,8 +6,12 @@ library;
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
+import 'package:porelo_contracts_wire/wire.dart' show BrokenAnswer;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_mock/mock_daemon.dart';
+
+import '../support/said.dart';
 
 /// A host forge's open pull requests, as a machine reads them with the person's forge token and as it refuses.
 void main() {
@@ -62,29 +66,33 @@ void main() {
   });
 
   // Harm: makers a machine did not report read as none, which the trailer check would then judge.
-  test('makers the machine leaves out are absent, never empty', () {
-    final read = HostPullRequest.from(<String, dynamic>{'repository': 'foo-1', 'number': 3, 'author': ''});
+  test('makers the machine leaves out refuse the row, and an author it names as empty is absent', () {
+    final whole = said(contract.HostPullRequest.fromJson, <String, dynamic>{'repository': 'foo-1', 'number': 3});
+    final read = HostPullRequest.from(whole);
     expect(read.author, isNull);
     expect(read.committer, isNull);
-    expect(read.trailers, isNull);
-    expect(HostPullRequest.from(<String, dynamic>{'trailers': <Object>[]}).trailers, isEmpty);
+    expect(read.trailers, isEmpty);
+    for (final missing in <String>['author', 'committer', 'trailers']) {
+      expect(
+        () => contract.HostPullRequest.fromJson(whole.toJson()..remove(missing)),
+        throwsA(isA<BrokenAnswer>()),
+        reason: missing,
+      );
+    }
   });
 
   // Harm: trailer lines with anything but text in them read as a list the trailer check can judge, so a commit with
   // makers unreported shows none.
-  test('trailers holding anything but text are not reported', () {
-    expect(
-      HostPullRequest.from(<String, dynamic>{
-        'trailers': <Object>[123],
-      }).trailers,
-      isNull,
-    );
-    expect(
-      HostPullRequest.from(<String, dynamic>{
-        'trailers': <Object?>['Assisted-by: a, b', null],
-      }).trailers,
-      isNull,
-    );
+  test('trailers holding anything but text refuse the row', () {
+    for (final trailers in <List<Object?>>[
+      <Object?>[123],
+      <Object?>['Assisted-by: a, b', null],
+    ]) {
+      expect(
+        () => said(contract.HostPullRequest.fromJson, <String, dynamic>{'trailers': trailers}),
+        throwsA(isA<BrokenAnswer>()),
+      );
+    }
   });
 
   // Harm: a faulty machine's store command carries what breaks out of a terminal's paste, or is copied cut short.
@@ -98,7 +106,7 @@ void main() {
       <Object?>['porelo', 'a\x85b'],
     ]) {
       final missing = MissingHostForgeToken(
-        VarlinkException('org.fuin.porelo.Tasks1.MissingHostForgeToken', <String, dynamic>{'storeCommand': words}),
+        DaemonRefusal('MissingHostForgeToken', <String, dynamic>{'storeCommand': words}),
       );
       expect(missing.storeCommand, isEmpty, reason: '$words');
     }
@@ -109,7 +117,7 @@ void main() {
   test('a repository refused alone is read with its status and path, beside the others still answered', () async {
     daemon.method(
       'PullRequests',
-      (_) => <String, dynamic>{
+      (_) => said(contract.PullRequestsAnswer.fromJson, <String, dynamic>{
         'pullRequests': <Map<String, dynamic>>[row(1)],
         'ended': <Object>[],
         'refused': <Object?>[
@@ -120,11 +128,10 @@ void main() {
             'path': '/api/v1/repos/foo/foo-2/pulls',
             'message': 'the host forge answers 404',
           },
-          <String, dynamic>{'repository': 'foo-3', 'reason': 'a-later-reason', 'status': 'five', 'path': ''},
-          <String, dynamic>{'reason': 'forge', 'status': 500},
-          'not a refusal',
+          <String, dynamic>{'repository': 'foo-3', 'reason': 'a-later-reason', 'path': ''},
+          <String, dynamic>{'repository': '', 'reason': 'forge', 'status': 500},
         ],
-      },
+      }).toJson(),
     );
 
     final seen = await (await connect()).pullRequests('foo');
@@ -143,10 +150,22 @@ void main() {
     expect(later.path, isNull);
     expect(later.message, isEmpty);
 
-    final older = PullRequestsSeen.from(<String, dynamic>{
-      'pullRequests': <Map<String, dynamic>>[row(1)],
-      'ended': <Object>[],
-    });
+    for (final wrong in <Object?>[
+      'not a refusal',
+      <String, dynamic>{'repository': 'foo-3', 'reason': 'forge', 'status': 'five', 'message': ''},
+    ]) {
+      daemon.method(
+        'PullRequests',
+        (_) => <String, dynamic>{
+          'pullRequests': <Object>[],
+          'ended': <Object>[],
+          'refused': <Object?>[wrong],
+        },
+      );
+      await expectLater((await connect()).pullRequests('foo'), throwsA(isA<UnreadableAnswer>()), reason: '$wrong');
+    }
+
+    final older = PullRequestsSeen.from([said(contract.HostPullRequest.fromJson, row(1))], const []);
     expect(older.refused, isEmpty);
     expect(older.open.single.number, 1);
   });
@@ -183,11 +202,11 @@ void main() {
   // Harm: a missing token or a refused read reaches the window as a raw error, so the person is never told what to
   // store, or is shown the daemon's token instead of words.
   test('both refusals are read as what they say, on a call and on a watch', () async {
-    daemon.fails('PullRequests', 'org.fuin.porelo.Tasks1.MissingHostForgeToken', <String, dynamic>{
+    daemon.fails('PullRequests', 'MissingHostForgeToken', <String, dynamic>{
       'credential': 'forge.person',
       'storeCommand': <Object>['porelo', 'host', 'forge-token'],
     });
-    daemon.fails('WatchPullRequests', 'org.fuin.porelo.Tasks1.HostPullRequestsRefused', <String, dynamic>{
+    daemon.fails('WatchPullRequests', 'HostPullRequestsRefused', <String, dynamic>{
       'reason': 'vault-unreadable',
       'message': 'the vault is locked or unreadable; unlock or repair it before reading reviews',
     });
@@ -362,10 +381,7 @@ void main() {
     var pages = 0;
     daemon.method('PullRequestsPage', (parameters) async {
       if (pages++ == 0) await held.future;
-      throw const MockRefusal('org.fuin.porelo.Tasks1.PullRequestsReadingGone', <String, dynamic>{
-        'project': 'foo',
-        'reading': reading,
-      });
+      throw const MockRefusal('PullRequestsReadingGone', <String, dynamic>{'project': 'foo', 'reading': reading});
     });
     final changes = StreamController<Map<String, dynamic>>();
     addTearDown(changes.close);
@@ -389,7 +405,7 @@ void main() {
 
     changes.add(firstOfFour());
     await _until(() => ended != null);
-    expect(ended, isA<VarlinkException>().having((e) => e.simpleName, 'name', 'PullRequestsReadingGone'));
+    expect(ended, isA<DaemonRefusal>().having((e) => e.name, 'name', 'PullRequestsReadingGone'));
     expect(watched, hasLength(1), reason: 'no partial list is given');
   });
 

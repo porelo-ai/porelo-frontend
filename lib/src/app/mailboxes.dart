@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
+import 'lost_contact.dart';
 
 /// The messages on one machine that wait for a person, as the machine lists them.
 ///
@@ -108,10 +109,10 @@ class Mailboxes extends ChangeNotifier {
       supported = false;
       problem = 'This machine cannot list the messages held for a person.';
       _held = const <HeldMessage>[];
-    } on VarlinkException catch (refusal) {
-      problem = 'The machine refused to list them: ${refusal.simpleName}.';
-    } on VarlinkDisconnected catch (ex) {
-      problem = 'Lost contact while asking: ${ex.message}';
+    } on DaemonRefusal catch (refusal) {
+      problem = 'The machine refused to list them: ${refusal.name}.';
+    } on Disconnected catch (ex) {
+      problem = ex is UnreadableAnswer ? lostContact(ex) : 'Lost contact while asking: ${ex.message}';
     } finally {
       _asking = false;
     }

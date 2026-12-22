@@ -10,9 +10,5 @@ Future<void> theRehearsalNamesItsHostAndProject(WidgetTester tester) => pictured
   expect(Rehearsal.hostName, isNotEmpty);
   expect(Rehearsal.project, isNotEmpty);
   // The steps compare the screen with the host's own daemon, asked over the contract.
-  expect(
-    await onTheTestMachine('command -v varlinkctl || echo none'),
-    isNot(contains('none')),
-    reason: 'varlinkctl on the host',
-  );
+  expect(await onTheTestMachine('command -v curl || echo none'), isNot(contains('none')), reason: 'curl on the host');
 });

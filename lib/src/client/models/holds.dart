@@ -1,3 +1,5 @@
+import 'package:porelo_contracts_daemon/common.dart' as contract;
+
 import 'tasks.dart';
 import 'wire.dart';
 
@@ -9,21 +11,23 @@ class StartsHold {
   /// Constructor taking every field.
   const StartsHold({required this.kind, required this.id, required this.since, this.by, this.reasons = const []});
 
-  /// Reads one from a reply, or null where [value] names no kind or no id: a lift names both, so one without them
+  /// Reads one from a reply, or null where [said] names no kind or no id: a lift names both, so one without them
   /// cannot be shown as a hold the person can let go.
-  static StartsHold? from(Object? value) {
-    if (value is! Map<String, dynamic>) return null;
-    final kind = value['kind'];
-    final id = value['id'];
-    if (kind is! String || kind.isEmpty || id is! String || id.isEmpty) return null;
-    return StartsHold(
-      kind: kind,
-      id: id,
-      since: wireString(value, 'since'),
-      by: value['by'] is String ? value['by'] as String : null,
-      reasons: [if (value['reasons'] case final List<Object?> listed) ...listed.whereType<String>()],
-    );
-  }
+  static StartsHold? from(contract.StartsHold said) => said.kind.isEmpty || said.id.isEmpty
+      ? null
+      : StartsHold(
+          kind: said.kind,
+          id: said.id,
+          since: said.since,
+          by: said.by,
+          reasons: said.reasons ?? const <String>[],
+        );
+
+  /// Reads one from a refusal's parameters; null where it cannot be read.
+  static StartsHold? ofRefusal(Object? value) => switch (readOfRefusal(value, contract.StartsHold.fromJson)) {
+    final said? => from(said),
+    null => null,
+  };
 
   /// `restart`, `emergency`, `host`, or a word this build does not know, kept as it came.
   final String kind;
@@ -63,17 +67,14 @@ class HostHolds {
   const HostHolds({this.holds, this.restartedAt});
 
   /// Reads both from a List or Watch reply.
-  factory HostHolds.from(Map<String, dynamic> reply) {
-    final listed = reply['startsHeld'];
-    List<StartsHold>? holds;
-    if (listed is List) {
-      final read = [for (final each in listed) StartsHold.from(each)];
+  factory HostHolds.from(List<contract.StartsHold>? startsHeld, String? restartedAt) {
+    final read = startsHeld?.map(StartsHold.from).toList();
+    return HostHolds(
       // One entry that cannot be read makes the whole list unsaid: a list read short would show a machine released
       // that is not.
-      holds = read.contains(null) ? null : List.unmodifiable(read.whereType<StartsHold>());
-    }
-    final at = reply['restartedAt'];
-    return HostHolds(holds: holds, restartedAt: at is String ? DateTime.tryParse(at)?.toLocal() : null);
+      holds: read == null || read.contains(null) ? null : List.unmodifiable(read.nonNulls),
+      restartedAt: DateTime.tryParse(restartedAt ?? '')?.toLocal(),
+    );
   }
 
   /// The holds that stand. **Null is not none**: the machine did not say, and an empty list is no hold.

@@ -1,8 +1,9 @@
 import 'dart:async';
+import 'dart:io' show IOSink;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
+import 'package:porelo_frontend/src/wire/daemon_connection.dart';
 
 /// Asking whether a WSL distribution's daemon answers, before it is connected to.
 ///
@@ -23,7 +24,7 @@ void main() {
       const Machine(name: 'ubuntu', socketPath: '', kind: 'wsl', distribution: 'Ubuntu'),
       within: const Duration(milliseconds: 50),
       open: () async =>
-          VarlinkConnection.over(incoming: incoming.stream, outgoing: outgoing.sink, destroy: () => closed++),
+          DaemonConnection.over(incoming: incoming.stream, outgoing: IOSink(outgoing.sink), destroy: () => closed++),
     );
 
     expect(answered, isFalse);

@@ -4,11 +4,17 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
+import 'package:porelo_contracts_daemon/vault.dart' as contract;
+import 'package:porelo_contracts_wire/wire.dart' show Caller;
 import 'package:porelo_frontend/client.dart';
+import 'package:porelo_frontend/src/wire/daemon_transport.dart';
 import 'package:porelo_frontend/src/app/connections.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_mock/machine.dart';
 import 'package:porelo_mock/mock_daemon.dart';
+
+import '../support/said.dart';
 
 /// How a machine connects out, over a real socket against the stand-in: the description travels,
 /// the value never does, and the command that stores it is the machine's, as arguments.
@@ -37,11 +43,11 @@ void main() {
       final seen = <Map<String, dynamic>>[];
       daemon.method('CredentialDeclare', (parameters) {
         seen.add(parameters);
-        return <String, dynamic>{
+        return said(contract.CredentialDeclareAnswer.fromJson, <String, dynamic>{
           'record': <String, dynamic>{'id': 'token-gitlab', 'kind': 'token'},
           'storeCommand': <String>['porelo', 'credentials', 'declare', '--id=token-gitlab'],
           'outcome': 'MISSING_VALUE',
-        };
+        }).toJson();
       });
       final client = await connect();
 
@@ -159,12 +165,12 @@ void main() {
     final seen = <Map<String, dynamic>>[];
     daemon.method('CredentialCheck', (parameters) {
       seen.add(parameters);
-      return <String, dynamic>{
+      return said(contract.CredentialCheckAnswer.fromJson, <String, dynamic>{
         'outcome': 'COLLIDES',
         'instance': <String, dynamic>{'adapter': 'github', 'address': 'https://github.com/'},
         'collidesWith': <String>['token-a', 'token-b'],
         'detail': 'token-a and token-b answer equally',
-      };
+      }).toJson();
     });
     final client = await connect();
 
@@ -209,7 +215,7 @@ void main() {
   test('Adapters reads each adapter with its services, the instances its projects name and their sign-in', () async {
     daemon.method(
       'Adapters',
-      (_) => <String, dynamic>{
+      (_) => said(contract.AdaptersAnswer.fromJson, <String, dynamic>{
         'adapters': <Map<String, dynamic>>[
           <String, dynamic>{
             'adapter': 'github',
@@ -236,7 +242,7 @@ void main() {
           },
           <String, dynamic>{'adapter': 'broken', 'refused': 'its describe printed nothing'},
         ],
-      },
+      }).toJson(),
     );
     final client = await connect();
 
@@ -262,22 +268,27 @@ void main() {
   test(
     'the mock refuses a declaration that carries a match, as the daemon refuses a member it does not know',
     () async {
-      final connection = await VarlinkConnection.open(daemon.socketPath);
+      final transport = DaemonTransport(
+        Backend(socketPath: daemon.socketPath, label: 'mock'),
+        within: const Duration(seconds: 5),
+      );
 
       await expectLater(
-        connection.call('org.fuin.porelo.Tasks1.CredentialDeclare', <String, dynamic>{
-          'id': 'token-old',
-          'instance': <String, dynamic>{'adapter': 'github', 'address': 'https://github.com/'},
-          'kind': 'token',
-          'match': 'https://github.com/',
-        }),
+        Caller(transport)
+            .once<Object?>('Vault', 'CredentialDeclare', <String, dynamic>{
+              'id': 'token-old',
+              'instance': <String, dynamic>{'adapter': 'github', 'address': 'https://github.com/'},
+              'holder': <String, dynamic>{'kind': 'PERSON'},
+              'kind': 'token',
+              'match': 'https://github.com/',
+            }, (document, _) => document)
+            .onError<Object>((error, _) => throw asTheWindowSaysIt(error)),
         throwsA(
-          isA<VarlinkException>()
-              .having((each) => each.name, 'name', 'org.varlink.service.InvalidParameter')
+          isA<DaemonRefusal>()
+              .having((each) => each.name, 'name', 'InvalidParameter')
               .having((each) => each.parameters['parameter'], 'parameter', 'match'),
         ),
       );
-      await connection.close();
     },
   );
 

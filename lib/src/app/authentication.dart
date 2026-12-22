@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
+import 'lost_contact.dart';
 
 /// Which providers this machine has, which of them work could start against, and where a
 /// credential for each belongs.
@@ -50,12 +51,12 @@ class Authentication extends ChangeNotifier {
       final said = await backend.providers();
       if (mine != _asked) return;
       answer = said;
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       if (mine != _asked) return;
-      problem = 'Refused: ${refusal.simpleName}.';
-    } on VarlinkDisconnected catch (ex) {
+      problem = 'Refused: ${refusal.name}.';
+    } on Disconnected catch (ex) {
       if (mine != _asked) return;
-      problem = 'Lost contact with the machine: ${ex.message}';
+      problem = lostContact(ex);
     } on FeatureNotSupported catch (ex) {
       if (mine != _asked) return;
       problem = '$ex';
@@ -93,10 +94,12 @@ class Authentication extends ChangeNotifier {
         }
       }
       // A failed import is said where it was pressed; the providers it did not touch stay read.
-    } on VarlinkException catch (refusal) {
-      importProblem = 'The import was refused: ${refusal.simpleName}.';
-    } on VarlinkDisconnected catch (ex) {
-      importProblem = 'Lost contact with the machine during the import: ${ex.message}';
+    } on DaemonRefusal catch (refusal) {
+      importProblem = 'The import was refused: ${refusal.name}.';
+    } on Disconnected catch (ex) {
+      importProblem = ex is UnreadableAnswer
+          ? '${lostContact(ex)}. Whether it was imported is not known.'
+          : 'Lost contact with the machine during the import: ${ex.message}';
     } on FeatureNotSupported catch (ex) {
       importProblem = '$ex';
     } finally {

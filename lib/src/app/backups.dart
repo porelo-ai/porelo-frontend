@@ -3,6 +3,7 @@ import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
 import 'host_forge_refresh.dart';
+import 'lost_contact.dart';
 
 /// What has been backed up of a project's mirror, and the removing of one.
 ///
@@ -78,10 +79,10 @@ class Backups extends ChangeNotifier {
       if (round != _round) return;
       taken = read;
       _read = true;
-    } on VarlinkException catch (refusal) {
-      if (round == _round) problem = 'Refused: ${refusal.simpleName}.';
-    } on VarlinkDisconnected catch (ex) {
-      if (round == _round) problem = 'Lost contact with the machine: ${ex.message}';
+    } on DaemonRefusal catch (refusal) {
+      if (round == _round) problem = 'Refused: ${refusal.name}.';
+    } on Disconnected catch (ex) {
+      if (round == _round) problem = lostContact(ex);
     } on FeatureNotSupported catch (ex) {
       if (round == _round) problem = '$ex';
     } finally {
@@ -124,10 +125,10 @@ class Backups extends ChangeNotifier {
           ? await hostForge!.sync(name, repository: selectedRepository)
           : await backend.syncUpstream(name, repository: selectedRepository);
       return wordsFor(answer);
-    } on VarlinkException catch (refusal) {
-      return 'Refused: ${refusal.simpleName}.';
-    } on VarlinkDisconnected catch (ex) {
-      return 'Lost contact with the machine: ${ex.message}';
+    } on DaemonRefusal catch (refusal) {
+      return 'Refused: ${refusal.name}.';
+    } on Disconnected catch (ex) {
+      return lostContact(ex);
     } on FeatureNotSupported catch (ex) {
       return '$ex';
     }
@@ -265,10 +266,10 @@ class Backups extends ChangeNotifier {
     notifyListeners();
     try {
       await ask();
-    } on VarlinkException catch (refusal) {
-      problem = 'Refused: ${refusal.simpleName}.';
-    } on VarlinkDisconnected catch (ex) {
-      problem = 'Lost contact with the machine: ${ex.message}';
+    } on DaemonRefusal catch (refusal) {
+      problem = 'Refused: ${refusal.name}.';
+    } on Disconnected catch (ex) {
+      problem = lostContact(ex);
     } on FeatureNotSupported catch (ex) {
       problem = '$ex';
     } finally {

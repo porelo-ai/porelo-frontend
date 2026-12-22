@@ -1,22 +1,28 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
+import 'package:porelo_contracts_wire/wire.dart' show BrokenAnswer;
 import 'package:porelo_frontend/client.dart';
+
+import '../support/said.dart';
 
 /// What a project says about itself, held to the contract rather than to a screen.
 ///
-/// `behind` is **meaningless unless `behindReason` is `MEASURED`** — the IDL says so — and a
+/// `behind` is **meaningless unless `behindReason` is `MEASURED`** — the contract says so — and a
 /// daemon reporting a failure may well leave the previous number in the field. Everything here is
 /// about the difference between a number and a measurement.
 void main() {
-  Project projectWith(Map<String, dynamic> fields) => Project.from(<String, dynamic>{
-    'name': 'checkout',
-    'securityClass': 'guarded',
-    'file': '/srv/checkout/project.yml',
-    'mirror': '',
-    'pending': 0,
-    'tasks': 0,
-    'running': 0,
-    ...fields,
-  });
+  Project projectWith(Map<String, dynamic> fields) => Project.from(
+    said(contract.Project.fromJson, <String, dynamic>{
+      'name': 'checkout',
+      'securityClass': 'guarded',
+      'file': '/srv/checkout/project.yml',
+      'mirror': '',
+      'pending': 0,
+      'tasks': 0,
+      'running': 0,
+      ...fields,
+    }),
+  );
 
   group('the repositories work starts in', () {
     // Harm: a repository of the machine's is withheld from the person, or a start is sent where the
@@ -45,28 +51,26 @@ void main() {
       expect(project.workRepositories, <String>['payments-api']);
     });
 
-    test('bare names from an older machine still take the first as the own one', () {
-      final project = projectWith(<String, dynamic>{
-        'repositories': <String>['checkout', 'payments-api'],
-      });
-
-      expect(project.ownRepository, 'checkout');
-      expect(project.workRepositories, <String>['payments-api']);
+    test('bare names are no repositories, and never taken for them', () {
+      expect(
+        () => projectWith(<String, dynamic>{
+          'repositories': <String>['checkout', 'payments-api'],
+        }),
+        throwsA(isA<BrokenAnswer>()),
+      );
     });
 
-    test('default never has an own repository, whatever shape names its repositories', () {
-      for (final repositories in <List<Object>>[
-        <String>['utils4j', 'units4j'],
-        <Map<String, dynamic>>[
+    test('default never has an own repository, whatever its repositories say', () {
+      final project = projectWith(<String, dynamic>{
+        'name': defaultProject,
+        'repositories': <Map<String, dynamic>>[
           <String, dynamic>{'name': 'utils4j', 'own': true},
           <String, dynamic>{'name': 'units4j', 'own': false},
         ],
-      ]) {
-        final project = projectWith(<String, dynamic>{'name': defaultProject, 'repositories': repositories});
+      });
 
-        expect(project.ownRepository, isNull, reason: '$repositories');
-        expect(project.workRepositories, <String>['utils4j', 'units4j'], reason: '$repositories');
-      }
+      expect(project.ownRepository, isNull);
+      expect(project.workRepositories, <String>['utils4j', 'units4j']);
     });
   });
 
@@ -130,12 +134,19 @@ void main() {
 
   // Harm: *Start again* removes a task of Default and has nowhere to start its replacement.
   test('a task of default naming no repository stays in its first, as a start takes it', () {
-    final project = Project.from(<String, dynamic>{
-      'name': defaultProject,
-      'securityClass': 'guarded',
-      'repositories': <String>['utils4j', 'units4j'],
-    });
-    final task = Task.from(<String, dynamic>{'id': 'a', 'name': 'a', 'project': defaultProject});
+    final project = Project.from(
+      said(contract.Project.fromJson, <String, dynamic>{
+        'name': defaultProject,
+        'securityClass': 'guarded',
+        'repositories': <Map<String, dynamic>>[
+          <String, dynamic>{'name': 'utils4j'},
+          <String, dynamic>{'name': 'units4j'},
+        ],
+      }),
+    );
+    final task = Task.from(
+      said(contract.Task.fromJson, <String, dynamic>{'id': 'a', 'name': 'a', 'project': defaultProject}),
+    );
     expect(project.ownRepository, isNull, reason: 'none of them is own');
     expect(project.repositoryOf(task), 'utils4j');
   });

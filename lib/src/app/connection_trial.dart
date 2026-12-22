@@ -5,9 +5,8 @@ import 'package:porelo_frontend/client.dart';
 import 'fleet_backend.dart';
 import 'machines.dart';
 import 'tunnel.dart';
+import '../wire/info.dart';
 import '../wire/limit_factors.dart';
-
-const _tasks = 'org.fuin.porelo.Tasks1';
 
 /// What trying a machine found, before anybody watches it.
 class Trial {
@@ -62,20 +61,20 @@ Future<Trial> tryAMachine(
     }
     within = serviceWait(within, machine: machine.name);
     final info = await reach(target).open().timeout(within);
-    if (!info.interfaces.contains(_tasks)) {
+    if (!isPorelo(info.contracts)) {
       return Trial(
         reached: false,
         words:
             'It answers, but serves nothing this build understands: '
-            '${info.interfaces.join(', ')}.',
+            '${info.contracts.join(', ')}.',
       );
     }
     return Trial(reached: true, words: 'Reached ${info.product} ${info.version}.');
   } on TimeoutException {
     return Trial(reached: false, words: 'Nothing answered within ${within.inSeconds} seconds.');
-  } on VarlinkException catch (refusal) {
-    return Trial(reached: false, words: 'It answers, and refused: ${refusal.simpleName}.');
-  } on VarlinkDisconnected catch (ex) {
+  } on DaemonRefusal catch (refusal) {
+    return Trial(reached: false, words: 'It answers, and refused: ${refusal.name}.');
+  } on Disconnected catch (ex) {
     if (machine.relay?.kind == 'wsl') {
       return Trial(reached: false, words: 'Could not reach ${machine.where}: ${ex.message}');
     }

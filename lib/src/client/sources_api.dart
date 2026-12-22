@@ -1,4 +1,7 @@
-import '../wire/varlink_exception.dart';
+import 'package:porelo_contracts_daemon/machine.dart' as contract;
+import 'package:porelo_contracts_daemon/projects.dart' as contract;
+
+import '../wire/daemon_exception.dart';
 import 'models.dart';
 import 'porelo_session.dart';
 import 'refusals.dart';
@@ -19,9 +22,6 @@ class CheckoutAt {
 
   /// The project's repository; null for a path.
   final String? repository;
-
-  /// As the calls take it: the one or the other, never both.
-  Map<String, dynamic> toWire() => <String, dynamic>{'checkout': ?path, 'project': ?project, 'repository': ?repository};
 
   @override
   bool operator ==(Object other) =>
@@ -47,13 +47,6 @@ class BranchesOf {
 
   /// The project's repository; null for an address.
   final String? repository;
-
-  /// As the call takes it: the one or the other, never both.
-  Map<String, dynamic> toWire() => <String, dynamic>{
-    'address': ?address,
-    'project': ?project,
-    'repository': ?repository,
-  };
 
   @override
   bool operator ==(Object other) =>
@@ -84,11 +77,11 @@ class SourcesApi {
       FolderListing.from(
         await _said(
           _session.call(
-            'Folder',
-            <String, dynamic>{'path': ?path, if (hidden) 'hidden': true, 'from': ?from},
-            true,
-            readsFolders,
-            left,
+            (transport) =>
+                contract.MachineClient(transport)
+                    .folder(contract.FolderRequest(path: path, hidden: hidden ? true : null, from: from)),
+            within: readsFolders,
+            abandoned: left,
           ),
         ),
         from: from ?? 0,
@@ -96,7 +89,13 @@ class SourcesApi {
 
   /// The branch and the origin of the checkout at [path] on the machine; [left] as for [folder].
   Future<CheckoutReading> checkout(String path, {Future<void>? left}) async => CheckoutReading.from(
-    await _said(_session.call('Checkout', <String, dynamic>{'path': path}, true, readsFolders, left)),
+    await _said(
+      _session.call(
+        (transport) => contract.MachineClient(transport).checkout(contract.CheckoutRequest(path: path)),
+        within: readsFolders,
+        abandoned: left,
+      ),
+    ),
   );
 
   /// The repositories the person's forge credentials on the machine reach, those whose name holds [search].
@@ -105,42 +104,69 @@ class SourcesApi {
   /// kept.
   Future<ForgeListing> forgeRepositories({String? search, String? reading}) async => ForgeListing.from(
     await _said(
-      _session.call('ForgeRepositories', <String, dynamic>{'search': ?search, 'reading': ?reading}, true, asksOutside),
+      _session.call(
+        (transport) =>
+            contract.ProjectsClient(transport)
+                .forgeRepositories(contract.ForgeRepositoriesRequest(search: search, reading: reading)),
+        within: asksOutside,
+      ),
     ),
   );
 
   /// The rows of a [ForgeListing] from [ForgePaged.next] on, named by [ForgePaged.reading].
-  Future<PageOfRows<ReachedRepository>> forgeRepositoriesPage(String reading, int from) async => pageOfRows(
-    await _said(_session.call('ForgeRepositoriesPage', <String, dynamic>{'reading': reading, 'from': from})),
-    'repositories',
-    ReachedRepository.from,
-    from: from,
-  );
+  Future<PageOfRows<ReachedRepository>> forgeRepositoriesPage(String reading, int from) async {
+    final said = await _said(
+      _session.call(
+        (transport) =>
+            contract.ProjectsClient(transport)
+                .forgeRepositoriesPage(contract.ForgeRepositoriesPageRequest(reading: reading, from: from)),
+      ),
+    );
+    return pageOfRows(said.repositories, said.next, ReachedRepository.from, from: from);
+  }
 
   /// The branches of [of], those whose name holds [search]; [reading] as for [forgeRepositories].
   Future<BranchListing> repositoryBranches(BranchesOf of, {String? search, String? reading}) async =>
       BranchListing.from(
         await _said(
           _session.call(
-            'RepositoryBranches',
-            <String, dynamic>{...of.toWire(), 'search': ?search, 'reading': ?reading},
-            true,
-            asksOutside,
+            (transport) => contract.ProjectsClient(transport).repositoryBranches(
+              contract.RepositoryBranchesRequest(
+                address: of.address,
+                project: of.project,
+                repository: of.repository,
+                search: search,
+                reading: reading,
+              ),
+            ),
+            within: asksOutside,
           ),
         ),
       );
 
   /// The rows of a [BranchListing] from [ForgePaged.next] on, named by [ForgePaged.reading].
-  Future<PageOfRows<BranchRow>> repositoryBranchesPage(String reading, int from) async => pageOfRows(
-    await _said(_session.call('RepositoryBranchesPage', <String, dynamic>{'reading': reading, 'from': from})),
-    'branches',
-    BranchRow.from,
-    from: from,
-  );
+  Future<PageOfRows<BranchRow>> repositoryBranchesPage(String reading, int from) async {
+    final said = await _said(
+      _session.call(
+        (transport) =>
+            contract.ProjectsClient(transport)
+                .repositoryBranchesPage(contract.RepositoryBranchesPageRequest(reading: reading, from: from)),
+      ),
+    );
+    return pageOfRows(said.branches, said.next, BranchRow.from, from: from);
+  }
 
   /// The subtrees of the checkout [at], and the submodules that refuse a start.
-  Future<SubtreeListing> subtrees(CheckoutAt at) async =>
-      SubtreeListing.from(await _said(_session.call('Subtrees', at.toWire(), true, asksOutside)));
+  Future<SubtreeListing> subtrees(CheckoutAt at) async => SubtreeListing.from(
+    await _said(
+      _session.call(
+        (transport) =>
+            contract.ProjectsClient(transport)
+                .subtrees(contract.SubtreesRequest(checkout: at.path, project: at.project, repository: at.repository)),
+        within: asksOutside,
+      ),
+    ),
+  );
 
   /// Keeps on the machine where [directory] of the checkout [at] comes from; [NotThatSource] where [address] does not
   /// hold it.
@@ -151,46 +177,62 @@ class SourcesApi {
     String? branch,
     SourceBuild? build,
   }) async {
-    final reply = await _said(
+    final said = await _said(
       _session.call(
-        'KeepSubtreeSource',
-        <String, dynamic>{
-          ...at.toWire(),
-          'directory': directory,
-          'address': address,
-          'branch': ?branch,
-          'build': ?build?.toWire(),
-        },
-        true,
-        asksOutside,
+        (transport) => contract.ProjectsClient(transport).keepSubtreeSource(
+          contract.KeepSubtreeSourceRequest(
+            checkout: at.path,
+            project: at.project,
+            repository: at.repository,
+            directory: directory,
+            address: address,
+            branch: branch,
+            build: build?.toWire(),
+          ),
+        ),
+        within: asksOutside,
       ),
     );
-    return Subtree.read(reply['subtree']) ??
-        (throw const FormatException('the machine did not say what it keeps for the directory'));
+    return Subtree.from(said.subtree);
   }
 
   /// Forgets what is kept for [directory] of the checkout [at]; answers whether anything was.
   Future<bool> forgetSubtreeSource(CheckoutAt at, String directory) async {
-    final reply = await _said(
-      _session.call('ForgetSubtreeSource', <String, dynamic>{...at.toWire(), 'directory': directory}),
+    final said = await _said(
+      _session.call(
+        (transport) => contract.ProjectsClient(transport).forgetSubtreeSource(
+          contract.ForgetSubtreeSourceRequest(
+            checkout: at.path,
+            project: at.project,
+            repository: at.repository,
+            directory: directory,
+          ),
+        ),
+      ),
     );
-    return switch (reply['forgotten']) {
-      final bool forgotten => forgotten,
-      _ => throw const FormatException('the machine did not say whether it forgot the address'),
-    };
+    return said.forgotten;
   }
 
   /// Brings [directories] of the checkout [at] up to their sources' branches, one event for each change of state.
   Stream<SubtreePull> pullSubtrees(CheckoutAt at, List<String> directories) => _session
-      .callMore('PullSubtrees', <String, dynamic>{...at.toWire(), 'directories': directories})
+      .stream(
+        (transport) => contract.ProjectsClient(transport).pullSubtreesStream(
+          contract.PullSubtreesRequest(
+            checkout: at.path,
+            project: at.project,
+            repository: at.repository,
+            directories: directories,
+          ),
+        ),
+      )
       .handleError((Object error) => throw sourceRefusal(error))
       .map(SubtreePull.from);
 
   /// What [call] answers, its refusal as what it says.
-  static Future<Map<String, dynamic>> _said(Future<Map<String, dynamic>> call) async {
+  static Future<A> _said<A>(Future<A> call) async {
     try {
       return await call;
-    } on VarlinkException catch (error) {
+    } on DaemonRefusal catch (error) {
       throw sourceRefusal(error);
     }
   }
@@ -213,23 +255,13 @@ class SubtreeListing {
   /// The branch checked out; empty where none is.
   final String branch;
 
-  /// Reads one from a reply; a [FormatException] where its subtrees or submodules cannot be read whole, since a
-  /// shorter list would hide what refuses the start.
-  factory SubtreeListing.from(Map<String, dynamic> map) {
-    final subtrees = Subtree.listOf(map['subtrees']);
-    final submodules = map['submodules'];
-    if (subtrees == null || submodules is! List || submodules.any((each) => each is! String)) {
-      throw const FormatException('the subtrees of the checkout could not be read');
-    }
-    final origin = map['origin'];
-    final branch = map['branch'];
-    return SubtreeListing(
-      subtrees: subtrees,
-      submodules: List<String>.unmodifiable(submodules.cast<String>()),
-      origin: origin is String ? origin : '',
-      branch: branch is String ? branch : '',
-    );
-  }
+  /// Reads one from a reply.
+  factory SubtreeListing.from(contract.SubtreesAnswer said) => SubtreeListing(
+    subtrees: List.unmodifiable(said.subtrees.map(Subtree.from)),
+    submodules: said.submodules,
+    origin: said.origin,
+    branch: said.branch,
+  );
 }
 
 /// How bringing one directory up to its source's branch goes.
@@ -254,13 +286,10 @@ class SubtreePull {
   bool get current => state == 'pulled' || state == 'unchanged';
 
   /// Reads one from a reply.
-  factory SubtreePull.from(Map<String, dynamic> map) {
-    String text(String key) => map[key] is String ? map[key] as String : '';
-    return SubtreePull(
-      directory: text('directory'),
-      state: text('state'),
-      detail: text('detail'),
-      commit: text('commit'),
-    );
-  }
+  factory SubtreePull.from(contract.PullSubtreesAnswer said) => SubtreePull(
+    directory: said.directory ?? '',
+    state: said.state ?? '',
+    detail: said.detail ?? '',
+    commit: said.commit ?? '',
+  );
 }

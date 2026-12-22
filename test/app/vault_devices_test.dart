@@ -46,7 +46,7 @@ class _Node implements HoldsKeyslots {
     held.add((slot: slot, share: share));
     if (loseTheAnswer) {
       loseTheAnswer = false;
-      throw const VarlinkDisconnected('the connection went');
+      throw const Disconnected('the connection went');
     }
     return Enrolled(outcome: KeyslotOutcome.enrolled, slot: slot, detail: '');
   }

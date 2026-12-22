@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/messaging.dart' as contract;
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 
@@ -8,6 +10,7 @@ import '../features/step/the_agent_of_finished_with_changed_files_outside_the_ga
 import '../features/step/the_tile_says.dart';
 import '../features/support/world.dart';
 import '../support/expand_list_rows.dart';
+import '../support/said.dart';
 
 /// The rows of *Needs you* whose id starts with [prefix], such as `question here/porelo-checkout-shell/`.
 Finder _rows(String prefix) => find.byWidgetPredicate((widget) {
@@ -96,13 +99,15 @@ void main() {
   testWidgets('a held message is decided only after it was read', (tester) async {
     await World.startBackend(World.work);
     await World.startApp(tester);
-    final message = HeldMessage.from(const <String, dynamic>{
-      'task': 'porelo-checkout-shell',
-      'message': 'held.json',
-      'standing': 'held',
-      'direction': 'out',
-      'peer': 'reviewer',
-    });
+    final message = HeldMessage.from(
+      said(contract.HeldMessage.fromJson, const <String, dynamic>{
+        'task': 'porelo-checkout-shell',
+        'message': 'held.json',
+        'standing': 'held',
+        'direction': 'out',
+        'peer': 'reviewer',
+      }),
+    );
     World.backend.heldForAPerson.add(message);
     await World.machines.of(World.machines.current).mailboxes.refresh();
     await _toNeedsYou(tester);
@@ -121,12 +126,14 @@ void main() {
     await tester.tap(find.byKey(const Key('held-message-close')));
     await World.settle(tester);
 
-    World.backend.readable[message.handle] = HeldMessageRead.from(<String, dynamic>{
-      'outcome': 'FOUND',
-      'message': message.handle,
-      'standing': 'held',
-      'text': <String>['Please review this work.'],
-    });
+    World.backend.readable[message.handle] = HeldMessageRead.from(
+      said(contract.ReadHeldAnswer.fromJson, <String, dynamic>{
+        'outcome': 'FOUND',
+        'message': message.handle,
+        'standing': 'held',
+        'text': <String>['Please review this work.'],
+      }),
+    );
     await tester.ensureVisible(read);
     await tester.tap(read);
     await World.settle(tester);
@@ -143,7 +150,10 @@ void main() {
     final audit = World.backend.tasksNow.firstWhere((task) => task.name == 'porelo-billing-audit');
     World.backend.publish(<Task>[
       for (final task in World.backend.tasksNow)
-        if (task == audit) Task.from(<String, dynamic>{...wire(audit), 'waiting': 1}) else task,
+        if (task == audit)
+          Task.from(said(contract.Task.fromJson, <String, dynamic>{...wire(audit), 'waiting': 1}))
+        else
+          task,
     ]);
     await theAgentOfFinishedWithChangedFilesOutsideTheGate(tester, 'porelo-checkout-shell', 2);
     // Let through once before, then asked again on another port of the same host.
@@ -216,7 +226,7 @@ void main() {
   testWidgets('the steps about a tile read its row under Needs you, never Work', (tester) async {
     await World.startBackend(World.work);
     await World.startApp(tester);
-    World.backend.asking.add(World.blocked('api.example.test:443'));
+    World.backend.asking.add(World.blocked('api.example.test:443', deadline: 'not-an-instant'));
     await _toNeedsYou(tester);
 
     await expectLater(

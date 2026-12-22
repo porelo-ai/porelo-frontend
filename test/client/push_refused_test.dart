@@ -1,5 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
+import 'package:porelo_contracts_daemon/vault.dart' as contract;
+import 'package:porelo_contracts_wire/wire.dart' show BrokenAnswer;
 import 'package:porelo_frontend/client.dart';
+
+import '../support/said.dart';
 
 /// Reading a forward refused for its key, and a key tried alone.
 ///
@@ -32,20 +37,40 @@ void main() {
   });
 
   test('a trial is taken only where the machine says true', () {
-    expect(TriedPush.from(<String, dynamic>{'accepted': true}).accepted, isTrue);
-    expect(TriedPush.from(<String, dynamic>{'accepted': 'true'}).accepted, isFalse);
-    expect(TriedPush.from(<String, dynamic>{}).accepted, isFalse);
+    expect(
+      TriedPush.from(said(contract.CredentialTryPushAnswer.fromJson, <String, dynamic>{'accepted': true})).accepted,
+      isTrue,
+    );
+    expect(
+      TriedPush.from(said(contract.CredentialTryPushAnswer.fromJson, <String, dynamic>{'accepted': false})).accepted,
+      isFalse,
+    );
+    for (final unsaid in <Map<String, dynamic>>[
+      {'accepted': 'true'},
+      {},
+    ]) {
+      expect(
+        () => contract.CredentialTryPushAnswer.fromJson(<String, dynamic>{'fingerprint': '', 'message': '', ...unsaid}),
+        throwsA(isA<BrokenAnswer>()),
+        reason: '$unsaid',
+      );
+    }
   });
 
   test("an agent's key is told from a file's, and its public half read", () {
-    final read = SshKey.from(<String, dynamic>{
-      'path': '',
-      'fingerprint': 'SHA256:abc',
-      'found': 'AGENT',
-      'publicKey': 'ssh-ed25519 AAAA alice@laptop',
-    });
+    final read = SshKey.from(
+      said(contract.SshKey.fromJson, <String, dynamic>{
+        'path': '',
+        'fingerprint': 'SHA256:abc',
+        'found': 'AGENT',
+        'publicKey': 'ssh-ed25519 AAAA alice@laptop',
+      }),
+    );
     expect(read.fromTheAgent, isTrue);
     expect(read.publicKey, 'ssh-ed25519 AAAA alice@laptop');
-    expect(SshKey.from(<String, dynamic>{'path': '/k', 'found': 'DIRECTORY'}).fromTheAgent, isFalse);
+    expect(
+      SshKey.from(said(contract.SshKey.fromJson, <String, dynamic>{'path': '/k', 'found': 'DIRECTORY'})).fromTheAgent,
+      isFalse,
+    );
   });
 }

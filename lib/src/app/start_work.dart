@@ -10,6 +10,7 @@ import 'shown_address.dart';
 import 'start_refusals.dart' show SignInNeeded, checkoutRefusedWords, startRefusalWords;
 import 'task_names.dart';
 import '../wire/limit_factors.dart';
+import 'lost_contact.dart';
 
 /// The most characters Porelo accepts in a checkout name, including any number added to it.
 const int longestCheckoutName = 63;
@@ -23,16 +24,7 @@ enum StartWay {
   myForges,
 
   /// Several of the project's repositories, in a new checkout of that project.
-  theProjects;
-
-  /// The machine's calls that list what this way offers; none for one repository, which the project names.
-  List<String> get needs => switch (this) {
-    oneRepository => const <String>[],
-    myForges => const <String>['ForgeRepositories', 'ForgeRepositoriesPage', ..._branches],
-    theProjects => _branches,
-  };
-
-  static const _branches = <String>['RepositoryBranches', 'RepositoryBranchesPage'];
+  theProjects,
 }
 
 /// The name suggested for the checkout of [sources]: their directories joined, from four on the first two and how many
@@ -136,14 +128,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// How many suggested names are tried: each one has the machine ask every repository's forge again.
   static const int _mostNamesTried = 10;
 
-  /// Why the machine cannot start work the way chosen, in words; null where it can.
-  String? wayProblem;
-
-  /// Whether the machine is asked whether it can start work the way chosen.
-  bool askingAboutTheWay = false;
-
-  int _waysAsked = 0;
-
   /// Whether the work starts on repositories put together in a new checkout.
   bool get inANewCheckout => way != StartWay.oneRepository;
 
@@ -166,7 +150,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       }
       return;
     }
-    await _askAboutTheWay();
+    _askAboutTheSources();
   }
 
   void _goAnotherWay(StartWay chosen, {List<ChosenSource> of = const <ChosenSource>[]}) {
@@ -200,7 +184,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
           for (final each in <String>[...chosen, name]) ChosenSource(each),
         ],
       );
-      unawaited(_askAboutTheWay());
+      _askAboutTheSources();
       return;
     }
     _goAnotherWay(StartWay.oneRepository);
@@ -208,37 +192,15 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     if (one != null) _takeRepository(one);
   }
 
-  Future<void> _askAboutTheWay() async {
-    final machine = _machine;
-    if (machine == null || !inANewCheckout) return;
-    final asked = ++_waysAsked;
-    askingAboutTheWay = true;
-    notifyListeners();
-    String? problem;
-    try {
-      problem = await machine.whyNoSources(way.needs);
-    } on Object catch (error) {
-      problem = 'The machine could not say whether it starts work this way: ${saidShown('$error')}';
-    }
-    if (asked != _waysAsked) return;
-    askingAboutTheWay = false;
-    wayProblem = problem;
-    notifyListeners();
-    _askAboutTheSources();
-  }
-
   void _forgetTheWay() {
-    _waysAsked++;
     _typing?.cancel();
     _typing = null;
-    askingAboutTheWay = false;
     way = StartWay.oneRepository;
     sources = const <ChosenSource>[];
     checkoutFolder = null;
     checkoutName = '';
     _checkoutNamed = false;
     _checkoutsTaken.clear();
-    wayProblem = null;
     _refusal = null;
   }
 
@@ -429,8 +391,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// What is still to say of the new checkout before the machine is asked about it, or null when nothing is.
   String? get _sourcesProblem {
-    if (askingAboutTheWay) return 'Wait for the machine to say whether it starts work this way.';
-    if (wayProblem case final problem?) return problem;
     if (sources.isEmpty) return 'Choose at least one repository.';
     if (sources.any((each) => each.takes.isEmpty)) return 'Give each repository a directory.';
     if (checkoutNameProblem case final problem?) return problem;
@@ -609,9 +569,9 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       _fitTheModel();
     } on FeatureNotSupported {
       return;
-    } on VarlinkException {
+    } on DaemonRefusal {
       return;
-    } on VarlinkDisconnected {
+    } on Disconnected {
       return;
     } finally {
       _questionsOut--;
@@ -803,7 +763,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       final trusted = await machine.trustHostKey(host, offer.fingerprint);
       if (opening != _opening) return;
       if (!trusted.recorded) problem = trusted.detail.isEmpty ? 'Nothing was recorded.' : trusted.detail;
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       if (opening != _opening) return;
       problem = _refused(refusal, 'trusting $host’s key');
     }
@@ -834,7 +794,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
             ? 'porelo.yml changed after it was shown, so nothing was allowed. Read what it sets now.'
             : (allowed.detail.isEmpty ? 'Nothing was allowed (${allowed.outcome}).' : allowed.detail);
       }
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       if (opening != _opening) return;
       problem = _refused(refusal, "allowing $repository's settings");
     } finally {
@@ -1517,7 +1477,10 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       // Asked before the question counts as answered: nothing starts while the sign-in is not read.
       await _followTheAgent();
       return asking == _asked ? _Asked.answered : _Asked.superseded;
-    } on VarlinkDisconnected {
+    } on UnreadableAnswer catch (unread) {
+      if (asking != _asked) return _Asked.superseded;
+      return await _notSaid(unread.message);
+    } on Disconnected {
       // Nothing to say: the dialog already shows what it could not read, and a second sentence
       // about the same lost connection is noise at the moment somebody is trying to work.
       if (asking != _asked) return _Asked.superseded;
@@ -1535,7 +1498,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       _fitTheModel();
       await _followTheAgent();
       return asking == _asked ? _Asked.notServed : _Asked.superseded;
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       // The machine could not answer the question: said, never left to escape. This is asked from
       // an open dialog nobody awaits, so an error let through here reaches nobody at all.
       if (asking != _asked) return _Asked.superseded;
@@ -1547,15 +1510,20 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     } on Exception catch (error) {
       // An answer that cannot be read, or none in time, is no answer.
       if (asking != _asked) return _Asked.superseded;
-      problem = _askProblem = 'The machine could not say whether work can start: ${saidShown('$error')}';
-      _canStartFailed = true;
-      _fitTheModel();
-      await _followTheAgent();
-      return _Asked.failed;
+      return await _notSaid('$error');
     } finally {
       _questionsOut--;
       notifyListeners();
     }
+  }
+
+  /// Says that the machine gave no answer to whether work can start, for [why].
+  Future<_Asked> _notSaid(String why) async {
+    problem = _askProblem = 'The machine could not say whether work can start: ${saidShown(why)}';
+    _canStartFailed = true;
+    _fitTheModel();
+    await _followTheAgent();
+    return _Asked.failed;
   }
 
   void _takeBackTheAskProblem() {
@@ -1563,11 +1531,11 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     _askProblem = null;
   }
 
-  static String _refused(VarlinkException refusal, String what) {
+  static String _refused(DaemonRefusal refusal, String what) {
     final said = refusal.parameters['message'] ?? refusal.parameters['detail'];
     return said is String && said.isNotEmpty
         ? 'The machine could not say $what: $said'
-        : 'The machine could not say $what (${refusal.simpleName}).';
+        : 'The machine could not say $what (${refusal.name}).';
   }
 
   /// Reads the vault's entries and the machine's destinations, for giving the work more than its
@@ -1580,7 +1548,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       vault = read.readable ? read.credentials : const <Credential>[];
     } on FeatureNotSupported {
       // Nothing more can be given here.
-    } on VarlinkException {
+    } on DaemonRefusal {
       // Nothing more can be given here.
     }
     if (opening != _opening) return;
@@ -1591,7 +1559,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       providers = declared;
     } on FeatureNotSupported {
       if (opening == _opening) providers = const <Provider>[];
-    } on VarlinkException {
+    } on DaemonRefusal {
       if (opening == _opening) providers = const <Provider>[];
     }
     if (opening != _opening) return;
@@ -1600,7 +1568,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       if (opening == _opening) destinations = declared;
     } on FeatureNotSupported {
       if (opening == _opening) destinations = null;
-    } on VarlinkException {
+    } on DaemonRefusal {
       if (opening == _opening) destinations = null;
     }
   }
@@ -1652,11 +1620,11 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       if (opening != _opening) return;
       unawaited(_askTheModels(backend));
       await _askWhetherItCanStart(backend);
-    } on VarlinkDisconnected catch (ex) {
-      if (opening == _opening) problem = 'Lost contact with the machine: ${ex.message}';
+    } on Disconnected catch (ex) {
+      if (opening == _opening) problem = lostContact(ex);
     } on FeatureNotSupported catch (ex) {
       if (opening == _opening) problem = '$ex';
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       if (opening == _opening) problem = _refused(refusal, 'which agents it has');
     } finally {
       if (opening == _opening) {

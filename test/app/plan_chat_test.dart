@@ -220,14 +220,13 @@ void main() {
 
   // Harm: Element opens at a chat that is not there, and a person reads an empty room as nothing said.
   test('a room refused, unknown or unreachable opens nothing and says why', () async {
-    const interface = 'org.fuin.porelo.Tasks1';
     for (final (refusal, words) in [
-      (VarlinkException('$interface.NoRoom', const {'project': 'demo'}), "does not find this plan's chat"),
-      (VarlinkException('$interface.NoTransport', const {'transport': 'matrix'}), 'no transport'),
-      (VarlinkException('$interface.HomeserverUnreachable', const {'message': 'it is asleep'}), 'it is asleep'),
-      (VarlinkException('$interface.ConversationRefused', const {'message': 'not for you'}), 'not for you'),
-      (VarlinkException('$interface.RoomMembersReadingGone', const {}), 'RoomMembersReadingGone'),
-      (VarlinkDisconnected('gone'), 'gone'),
+      (DaemonRefusal('NoRoom', const {'project': 'demo'}), "does not find this plan's chat"),
+      (DaemonRefusal('NoTransport', const {'transport': 'matrix'}), 'no transport'),
+      (DaemonRefusal('HomeserverUnreachable', const {'message': 'it is asleep'}), 'it is asleep'),
+      (DaemonRefusal('ConversationRefused', const {'message': 'not for you'}), 'not for you'),
+      (DaemonRefusal('RoomMembersReadingGone', const {}), 'RoomMembersReadingGone'),
+      (Disconnected('gone'), 'gone'),
       (const FormatException('cut off'), 'cut off'),
       (StateError('odd'), 'odd'),
     ]) {
@@ -292,19 +291,14 @@ void main() {
         room: '#plan:localhost',
         members: [RoomMember(id: '@anna:localhost', shown: 'anna', state: 'join', kind: 'person')],
       )
-      ..joinRefusal = VarlinkException('org.fuin.porelo.Tasks1.MemberExists', const {
-        'person': 'anna',
-        'user': '@anna:localhost',
-      });
+      ..joinRefusal = DaemonRefusal('MemberExists', const {'person': 'anna', 'user': '@anna:localhost'});
     await open(_vm);
     expect(element.opened, hasLength(1));
   });
 
   // Harm: a name the machine refuses is kept, and the chat can never be opened again.
   test('a name the machine refuses is said, and asked for again', () async {
-    backends['vm']!.joinRefusal = VarlinkException('org.fuin.porelo.Tasks1.ConversationRefused', const {
-      'message': 'no such account',
-    });
+    backends['vm']!.joinRefusal = DaemonRefusal('ConversationRefused', const {'message': 'no such account'});
     await settings.rememberChatName('vm', 'anna');
     await expectLater(open(_vm), refused(contains('no such account')));
     expect(settings.chatName('vm'), isNull);

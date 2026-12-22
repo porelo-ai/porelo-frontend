@@ -165,7 +165,7 @@ void main() {
   test('a read that failed is read again when it is asked for again', () async {
     machine.bytes[1] = Uint8List.fromList(_png);
     await show(<ShownDraft>[_draft(1, _png)], whole: true);
-    machine.failReads = const VarlinkDisconnected('cut');
+    machine.failReads = const Disconnected('cut');
     final first = await drafts.fetch(drafts.drafts.single);
     expect(first.problem, contains('Lost contact'));
 

@@ -23,6 +23,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The window calls Porelo's daemon through the clients generated from the shared contracts, over HTTP on the daemon's own socket, and no longer speaks varlink: it needs a Porelo of the same state. An answer that breaks its contract is refused whole and said so.
 - Dropping a waiting push's request names the commit you reviewed, and *Drop the request* is offered once the review names its commit, in a repository with SHA-256 commit ids too, where running a push's tests is now offered as well. When a newer push waits under its name, nothing is dropped and the window says what waits now.
 - On *Plans*, a plan is released in one sentence that shows its latest end, and the release asks once when it needs more. A plan's draft chooses each story's work mode before the release. On the board's analysis page, agents analyze and estimate the stories and a whole draft and set its order; their questions are answered a block at a time, and the plan's whole picture opens from the analysis.
 - Each key certified ahead, for a plan, a Start from the board or a start pressed for one offer, carries what was released, made on this computer from what the start showed: the work, its repositories, whether it reads the whole project, and its end. Nothing new is shown on a page. An end later than your certificate days is refused instead of cut short, a machine that asks for more keys than were released gets none signed, and a release too large to sign says: "This release is too large to be signed in one go. Release less of it at once."
@@ -191,6 +192,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A machine whose daemon ends in the very moment the window connects to it is said as lost, as at any other moment. That error was not taken as a lost connection, so what had asked said nothing of it.
 - Run pages reflect the run state, and connection failures use plain words with diagnostics kept in the window log. Suggested checkout names fit Porelo's 63-character limit, and longer typed names are refused.
 - Each story card on the *Planning* board shows again the bar of its issues' states, a badge for each open state and what is left to build by size and time.
 - On Windows the window no longer starts a stopped WSL distribution by itself. It ran Porelo's command line there, such as to read your identity, without asking first whether the distribution runs; every such command now says that it is stopped, and starts nothing. A distribution stopped in the very moment the window asks it something can still start again: stop it once more then, or close the window first.

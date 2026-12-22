@@ -5,6 +5,7 @@ import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
 import 'desk.dart';
+import 'lost_contact.dart';
 import 'machines.dart';
 import 'new_connection.dart';
 import 'wsl.dart';
@@ -137,13 +138,13 @@ class Connections extends ChangeNotifier {
     notifyListeners();
     try {
       await ask();
-    } on VarlinkException catch (refusal) {
+    } on DaemonRefusal catch (refusal) {
       if (asked != _asked) return;
       final said = refusal.parameters['message'];
-      problem = said is String && said.isNotEmpty ? said : 'Refused: ${refusal.simpleName}.';
-    } on VarlinkDisconnected catch (ex) {
+      problem = said is String && said.isNotEmpty ? said : 'Refused: ${refusal.name}.';
+    } on Disconnected catch (ex) {
       if (asked != _asked) return;
-      problem = 'Lost contact with the machine: ${ex.message}';
+      problem = lostContact(ex);
     } on FeatureNotSupported catch (ex) {
       if (asked != _asked) return;
       problem = '$ex';

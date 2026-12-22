@@ -4,6 +4,7 @@ import 'package:porelo_frontend/client.dart';
 import 'clearing_words.dart';
 import 'fleet_backend.dart';
 import 'forge_connection.dart';
+import 'lost_contact.dart';
 import 'quiet_after_dispose.dart';
 
 /// Clears a machine or one project through the daemon’s preview and confirmed operation.
@@ -98,10 +99,10 @@ class MachineClearing extends ChangeNotifier with QuietAfterDispose {
       await action();
     } on FeatureNotSupported {
       problem = '$machineName cannot be cleared in one step: its Porelo is older than that.';
-    } on VarlinkException catch (refusal) {
-      problem = '$machineName refused it: ${refusal.parameters['message'] ?? refusal.simpleName}.';
-    } on VarlinkDisconnected catch (ex) {
-      problem = 'Lost contact with $machineName: ${ex.message}';
+    } on DaemonRefusal catch (refusal) {
+      problem = '$machineName refused it: ${refusal.parameters['message'] ?? refusal.name}.';
+    } on Disconnected catch (ex) {
+      problem = lostContact(ex, machineName);
     } finally {
       busy = false;
       notifyListeners();

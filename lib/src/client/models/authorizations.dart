@@ -1,4 +1,4 @@
-import 'wire.dart';
+import 'package:porelo_contracts_daemon/vault.dart' as contract;
 
 /// A credential somebody has to authorize before work can use it, as `Authorizations` streams it.
 class AuthorizationNeeded {
@@ -28,12 +28,12 @@ class AuthorizationNeeded {
   });
 
   /// Reads one from a reply.
-  factory AuthorizationNeeded.from(Map<String, dynamic> map) => AuthorizationNeeded(
-    credential: wireString(map, 'credential'),
-    task: wireString(map, 'task'),
-    project: wireString(map, 'project'),
-    state: wireString(map, 'state'),
-    at: wireString(map, 'at'),
+  factory AuthorizationNeeded.from(contract.AuthorizationsAnswer said) => AuthorizationNeeded(
+    credential: said.credential,
+    task: said.task,
+    project: said.project,
+    state: said.state,
+    at: said.at,
   );
 }
 
@@ -49,16 +49,9 @@ class Authorization {
   /// Constructor taking both.
   const Authorization({required this.grantedBy, required this.grantedAt});
 
-  /// Reads one from a reply, or null where there is none.
-  static Authorization? of(Object? value) => value is Map<String, dynamic>
-      ? Authorization(grantedBy: wireString(value, 'grantedBy'), grantedAt: wireString(value, 'grantedAt'))
-      : null;
-
-  /// Grants by the name of the entry they are for.
-  static Map<String, Authorization> allIn(Map<String, dynamic> map, String key) => <String, Authorization>{
-    if (map[key] case final Map<String, dynamic> each)
-      for (final entry in each.entries) entry.key: ?Authorization.of(entry.value),
-  };
+  /// Reads one from a reply.
+  factory Authorization.from(contract.Authorization said) =>
+      Authorization(grantedBy: said.grantedBy, grantedAt: said.grantedAt);
 }
 
 /// One reply of `Authorize`: where granting an authorization stands.
@@ -96,13 +89,13 @@ class AuthorizeProgress {
   });
 
   /// Reads one from a reply.
-  factory AuthorizeProgress.from(Map<String, dynamic> map) => AuthorizeProgress(
-    state: wireString(map, 'state'),
-    link: wireString(map, 'link'),
-    code: wireString(map, 'code'),
-    port: wireInt(map, 'port'),
-    expiresIn: wireInt(map, 'expiresIn'),
-    detail: wireString(map, 'detail'),
+  factory AuthorizeProgress.from(contract.AuthorizeAnswer said) => AuthorizeProgress(
+    state: said.state,
+    link: said.link,
+    code: said.code,
+    port: said.port,
+    expiresIn: said.expiresIn,
+    detail: said.detail,
   );
 
   /// Whether this is the last reply: the question is settled one way or the other.

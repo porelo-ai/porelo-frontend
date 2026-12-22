@@ -35,7 +35,7 @@ lifecycle = ["setup", "enroll", "retire", "clear"]
 def option(name):
     return args[args.index(name) + 1] if name in args else ""
 if verb == "describe":
-    print(json.dumps({"adapter": scheme, "services": [{"name": "transport", "contract": "Transport", "version": 1,
+    print(json.dumps({"adapter": scheme, "services": [{"name": "transport", "contract": "Transport", "version": "1.0",
         "functions": ["send", "poll"] + lifecycle, "credentialKinds": ["token"]}], "scheme": scheme, "poll": True,
         "confirms": "handover", "max_bytes": 1048576, "hosts": [], "attests": [], "secrets": "input",
         "credentials": [{"name": key, "as": "env"}], "conversations": True,

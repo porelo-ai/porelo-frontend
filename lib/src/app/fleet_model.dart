@@ -9,6 +9,7 @@ import 'mailboxes.dart';
 import 'fleet_backend.dart';
 import 'host_pull_requests.dart';
 import '../wire/limit_factors.dart';
+import 'lost_contact.dart';
 import 'outcome_words.dart';
 import 'start_refusals.dart' show isStartRefusal, startRefusalWords;
 import 'window_log.dart';
@@ -195,7 +196,11 @@ class FleetModel extends ChangeNotifier {
       }
       final newer = standing.where((each) => each.kind == hold.kind && each.id != hold.id).isNotEmpty;
       return (outcome: newer ? GoOn.newerHold : GoOn.lifted, words: '');
-    } on VarlinkDisconnected catch (ex) {
+    } on UnreadableAnswer catch (ex) {
+      final words = '${lostContact(ex, backend.label)}. Whether the hold is lifted is not known.';
+      _say(words, LogLevel.warn);
+      return (outcome: GoOn.refused, words: words);
+    } on Disconnected catch (ex) {
       _lostContact(ex);
       return (outcome: GoOn.refused, words: status);
     } on FeatureNotSupported {
@@ -445,7 +450,7 @@ class FleetModel extends ChangeNotifier {
       final held = onItsOwn ? mayPrepareOnItsOwn?.call() : null;
       final transportRefusal = held ?? await prepareConnection?.call();
       if (transportRefusal != null) {
-        throw VarlinkDisconnected(transportRefusal, reason: DisconnectionReason.setupRefused);
+        throw Disconnected(transportRefusal, reason: DisconnectionReason.setupRefused);
       }
       final info = await backend.open();
       _info = info;
@@ -470,7 +475,7 @@ class FleetModel extends ChangeNotifier {
       clearance.watch(backend);
       mailboxes.watch(backend);
       authorizations.watch(backend);
-    } on VarlinkDisconnected catch (ex) {
+    } on Disconnected catch (ex) {
       _reachability = Reachability.unreachable;
       _notNow = ex is NotNow ? ex : null;
       _away = true;
@@ -511,6 +516,9 @@ class FleetModel extends ChangeNotifier {
     } on FormatException catch (error) {
       _limitsProblem = 'it gave limits the window cannot read: ${error.message}';
       _say('${backend.label} gave limits the window cannot read: ${error.message}', LogLevel.warn, false);
+    } on UnreadableAnswer catch (error) {
+      _limitsProblem = 'it gave limits the window cannot read: ${error.message}';
+      _say('${backend.label} gave limits the window cannot read: ${error.message}', LogLevel.warn, false);
     } on Exception catch (error) {
       // Not given this time: the factors it gave before stay, and the next connection asks again. What else this
       // connection does goes on, and fails by itself where the connection is gone.
@@ -532,6 +540,9 @@ class FleetModel extends ChangeNotifier {
     try {
       final settings = await backend.accountSettings();
       if (name != null) machineSettings.keep(name, settings);
+    } on UnreadableAnswer catch (error) {
+      _settingsProblem = 'it gave account settings the window cannot read: ${error.message}';
+      _say('${backend.label} gave account settings the window cannot read: ${error.message}', LogLevel.warn, false);
     } on Exception catch (error) {
       _settingsProblem = 'it did not give them: $error';
       _say('${backend.label} did not give its account settings: $error', LogLevel.warn, false);
@@ -692,11 +703,13 @@ class FleetModel extends ChangeNotifier {
     _notify();
     try {
       await action();
-    } on VarlinkDisconnected catch (ex) {
+    } on UnreadableAnswer catch (ex) {
+      _say('${lostContact(ex, backend.label)}.', LogLevel.warn);
+    } on Disconnected catch (ex) {
       _lostContact(ex);
-    } on VarlinkException catch (ex) {
+    } on DaemonRefusal catch (ex) {
       // A named refusal from the daemon is an answer. It gets said, not swallowed.
-      _say('Refused: ${ex.simpleName}.', LogLevel.warn);
+      _say('Refused: ${ex.name}.', LogLevel.warn);
     } on FeatureNotSupported catch (ex) {
       _say('$ex', LogLevel.warn);
     } finally {
@@ -731,7 +744,10 @@ class FleetModel extends ChangeNotifier {
       _followPullRequests();
       await _readTheVault();
       _notify();
-    } on VarlinkDisconnected {
+    } on UnreadableAnswer catch (ex) {
+      // The watch says nothing of this: what was read before stays, and the next change asks again.
+      windowLog.warn('${lostContact(ex, backend.label)}.', machine: machine);
+    } on Disconnected {
       // The watch reports a lost connection; this one staying quiet keeps one event from being
       // announced twice.
     } finally {
@@ -739,7 +755,8 @@ class FleetModel extends ChangeNotifier {
     }
   }
 
-  /// Reads the projects and tasks again; false where contact was lost, which it then says.
+  /// Reads the projects and tasks again; false where contact was lost or an answer could not be read, which it then
+  /// says.
   Future<bool> _readOnce() async {
     try {
       // Nothing refreshes the project list on its own — `WatchProjects` is not used yet — so it is
@@ -754,7 +771,11 @@ class FleetModel extends ChangeNotifier {
         machine: machine,
       );
       return true;
-    } on VarlinkDisconnected catch (ex) {
+    } on UnreadableAnswer catch (ex) {
+      // It is there: what was read before stays, and the rest of the connection goes on.
+      _say('${lostContact(ex, backend.label)}.', LogLevel.warn);
+      return false;
+    } on Disconnected catch (ex) {
       _lostContact(ex);
       return false;
     }
@@ -780,9 +801,8 @@ class FleetModel extends ChangeNotifier {
         // An older answer never replaces a newer one: the vault may have been opened between them.
         if (_disposed || asked != _vaultAsked) return;
         _lockedVault = vault.readable ? null : vault.vault;
-      } on VarlinkDisconnected {
-        rethrow;
       } on Exception catch (error) {
+        if (error is Disconnected && error is! UnreadableAnswer) rethrow;
         // Not known this time: what was known stays, and the next read asks again.
         windowLog.warn('Whether the vault is open could not be read: $error', machine: machine);
       }
@@ -815,7 +835,11 @@ class FleetModel extends ChangeNotifier {
           _say('This machine\'s Porelo cannot push changes; refresh to see them.', LogLevel.info);
           return;
         }
-        if (error is VarlinkDisconnected) {
+        if (error is UnreadableAnswer) {
+          _say('Watching failed: ${lostContact(error, backend.label)}.', LogLevel.warn);
+          return;
+        }
+        if (error is Disconnected) {
           _lostContact(error);
           return;
         }
@@ -865,7 +889,7 @@ class FleetModel extends ChangeNotifier {
     ]);
   }
 
-  void _lostContact(VarlinkDisconnected ex) {
+  void _lostContact(Disconnected ex) {
     // The last known list is kept on purpose. Clearing it would show a machine with nothing
     // running on it, which is the one reading a lost tunnel must never produce.
     _reachability = Reachability.unreachable;

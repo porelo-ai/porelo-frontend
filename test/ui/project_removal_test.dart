@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
@@ -12,6 +13,7 @@ import '../features/support/tiles.dart';
 import '../features/support/world.dart';
 import '../support/expand_list_rows.dart';
 import '../support/organization_fixtures.dart';
+import '../support/said.dart';
 
 /// Removing a project loses data, so it is offered only for what Porelo lists as registered here alone.
 void main() {
@@ -106,7 +108,7 @@ void main() {
     await World.startBackend([World.aConversingTask('porelo-held-write', 'held', 'talk')]);
     World.backend.theStoreIs = World.lockedStore;
     World.backend.theProjectsItHas = [
-      Project.from({'name': 'held', 'file': '/srv/held/project.yml'}),
+      Project.from(said(contract.Project.fromJson, {'name': 'held', 'file': '/srv/held/project.yml'})),
     ];
     final organization = FixtureOrganization(organizationFor('mia'))
       ..listed = const [ListedProject(name: 'held', source: 'local')];

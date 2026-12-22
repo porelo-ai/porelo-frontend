@@ -6,7 +6,7 @@ import 'package:porelo_frontend/src/app/folder_choice.dart';
 
 import '../support/fake_sources.dart';
 
-const _silent = VarlinkDisconnected('gone');
+const _silent = Disconnected('gone');
 
 void main() {
   late FakeSources machine;

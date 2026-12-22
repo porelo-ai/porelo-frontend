@@ -1,7 +1,9 @@
+import 'package:porelo_contracts_daemon/projects.dart' as contract;
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
+
 import 'credentials.dart';
 import 'start_sources.dart';
 import 'tasks.dart';
-import 'wire.dart';
 
 /// A line or step produced while starting a task.
 sealed class StartEvent {
@@ -39,18 +41,14 @@ final class StartCertify {
   final List<String> certifiers;
 
   /// Reads one from a reply.
-  factory StartCertify.from(Map<String, dynamic> map) {
-    final certifiers = map['certifiers'];
-    return StartCertify(
-      start: map['start'] is String ? map['start'] as String : '',
-      key: map['key'] is String ? map['key'] as String : '',
-      principal: map['principal'] is String ? map['principal'] as String : '',
-      keyId: map['key_id'] is String ? map['key_id'] as String : '',
-      validBefore:
-          DateTime.tryParse(map['valid_before'] is String ? map['valid_before'] as String : '') ?? DateTime.utc(1970),
-      certifiers: certifiers is List ? certifiers.whereType<String>().toList(growable: false) : const <String>[],
-    );
-  }
+  factory StartCertify.from(contract.CertificateAsk said) => StartCertify(
+    start: said.start,
+    key: said.key,
+    principal: said.principal,
+    keyId: said.key_id,
+    validBefore: DateTime.tryParse(said.valid_before) ?? DateTime.utc(1970),
+    certifiers: said.certifiers,
+  );
 }
 
 /// One line of the start's detailed output.
@@ -102,18 +100,32 @@ final class StartStep extends StartEvent {
   /// What tells this step from the others of its start: one for each directory where the step names one.
   String get identity => directory.isEmpty ? step : '$step $directory';
 
-  /// Reads each field without assuming the peer sent its declared type.
-  factory StartStep.from(Map<String, dynamic> map) => StartStep(
-    step: wireString(map, 'step'),
-    state: wireString(map, 'state'),
-    text: wireString(map, 'text'),
-    waitingOn: wireString(map, 'waitingOn'),
-    cause: wireString(map, 'cause'),
-    container: map['container'] is String && (map['container'] as String).isNotEmpty
-        ? map['container'] as String
-        : null,
-    directory: wireString(map, 'directory'),
+  /// Reads one from a reply.
+  factory StartStep.from(contract.StartStep said) => StartStep(
+    step: said.step,
+    state: said.state,
+    text: said.text,
+    waitingOn: said.waitingOn,
+    cause: said.cause,
+    container: switch (said.container) {
+      '' => null,
+      final container => container,
+    },
+    directory: said.directory ?? '',
   );
+
+  /// Reads one from an operation's record, each field without assuming its type.
+  factory StartStep.fromStored(Map<String, dynamic> stored) {
+    String text(String key) => stored[key] is String ? stored[key] as String : '';
+    return StartStep(
+      step: text('step'),
+      state: text('state'),
+      text: text('text'),
+      waitingOn: text('waitingOn'),
+      cause: text('cause'),
+      directory: text('directory'),
+    );
+  }
 
   /// The fields kept with the operation's record.
   Map<String, Object?> toStored() => <String, Object?>{
@@ -257,27 +269,22 @@ class RunPlace {
   const RunPlace({this.gatePush, this.pullRequest, this.ownPullRequest = false, this.gatePushCommit});
 
   /// Reads one from a reply; null where not exactly one part can be read, since a place guessed is worse than none.
-  static RunPlace? from(Map<String, dynamic> map) {
-    final push = map['gatePush'];
-    final gatePush = push is Map<String, dynamic> && push['name'] is String && (push['name'] as String).isNotEmpty
-        ? (
-            repository: push['repository'] is String && (push['repository'] as String).isNotEmpty
-                ? push['repository'] as String
-                : null,
-            name: push['name'] as String,
-          )
-        : null;
-    final pullRequest = map['pullRequest'] is String && (map['pullRequest'] as String).isNotEmpty
-        ? map['pullRequest'] as String
-        : null;
-    final own = map['ownPullRequest'] == true;
-    final set = [gatePush != null, pullRequest != null, own].where((each) => each).length;
+  static RunPlace? from(contract.Place said) {
+    final push = switch (said.gatePush) {
+      final push? when push.name.isNotEmpty => push,
+      _ => null,
+    };
+    final pullRequest = switch (said.pullRequest) {
+      '' => null,
+      final address => address,
+    };
+    final own = said.ownPullRequest == true;
+    final set = [push != null, pullRequest != null, own].where((each) => each).length;
     if (set != 1) return null;
-    final commit = gatePush != null && push is Map<String, dynamic> && push['commit'] is String
-        ? push['commit'] as String
-        : '';
+    final repository = push?.repository ?? '';
+    final commit = push?.commit ?? '';
     return RunPlace(
-      gatePush: gatePush,
+      gatePush: push == null ? null : (repository: repository.isEmpty ? null : repository, name: push.name),
       pullRequest: pullRequest,
       ownPullRequest: own,
       gatePushCommit: commit.isEmpty ? null : commit,
@@ -298,12 +305,14 @@ class RunPlace {
   }
 
   /// As `Start` takes it.
-  Map<String, dynamic> toWire() => <String, dynamic>{
-    if (gatePush case final push?)
-      'gatePush': <String, dynamic>{'repository': ?push.repository, 'name': push.name, 'commit': ?gatePushCommit},
-    'pullRequest': ?pullRequest,
-    if (ownPullRequest) 'ownPullRequest': true,
-  };
+  contract.Place toWire() => contract.Place(
+    gatePush: switch (gatePush) {
+      final push? => contract.GatePush(repository: push.repository, name: push.name, commit: gatePushCommit),
+      null => null,
+    },
+    pullRequest: pullRequest,
+    ownPullRequest: ownPullRequest ? true : null,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -349,7 +358,7 @@ class StartParts {
 
   /// Where it works, as `Start` takes it; another task's push or pull request makes its workspace that task's work.
   /// Null for its own.
-  final Map<String, Object?>? place;
+  final contract.Place? place;
 
   /// The tasks whose landed work it reads.
   final List<String> readLanded;
@@ -423,101 +432,18 @@ class FirstStart {
   bool get asks => outcome == askNew || outcome == askUnknownFile;
 
   /// Reads one from a reply.
-  factory FirstStart.from(Map<String, dynamic> map) {
-    List<String> words(Object? list) => list is List ? list.whereType<String>().toList() : const <String>[];
-    final found = map['found'];
-    return FirstStart(
-      outcome: map['outcome'] as String? ?? '',
-      refusal: map['refusal'] as String? ?? '',
-      notes: words(map['notes']),
-      found: found is List
-          ? <Finding>[
-              for (final each in found.whereType<Map<Object?, Object?>>()) Finding.from(each.cast<String, dynamic>()),
-            ]
-          : const <Finding>[],
-      hosts: words(map['hosts']),
-      marked: words(map['marked']),
-      file: map['file'] as String? ?? '',
-      fileName: map['fileName'] as String? ?? '',
-      project: map['project'] as String? ?? '',
-      hash: map['hash'] as String? ?? '',
-    );
-  }
-}
-
-/// Something wrong with one answer to the project questions.
-class Problem {
-  /// Which answer, named as the call named it.
-  final String field;
-
-  /// What is wrong with it.
-  final String what;
-
-  /// Whether it stops the project being created.
-  ///
-  /// **A non-fatal one is worth showing and not worth blocking on** — a base image that is not on
-  /// the machine yet will simply be pulled, and refusing there would turn a note into a wall.
-  final bool fatal;
-
-  /// Constructor taking every field.
-  const Problem({required this.field, required this.what, required this.fatal});
-
-  /// Reads one from a reply.
-  factory Problem.from(Map<String, dynamic> map) =>
-      Problem(field: wireString(map, 'field'), what: wireString(map, 'what'), fatal: map['fatal'] == true);
-}
-
-/// What creating a project did, or would do.
-class Created {
-  /// `CREATED`, `PREVIEWED`, `ALREADY_EXISTS`, `INVALID` or `FAILED`.
-  final String outcome;
-
-  /// The file that was written, or would be.
-  final String file;
-
-  /// The file as it would be written, for review.
-  ///
-  /// **Filled even on a refusal**, because seeing what was rejected is most of understanding why.
-  final String content;
-
-  /// What is wrong with the answers.
-  final List<Problem> problems;
-
-  /// Why, in words, for an outcome that needs one.
-  final String detail;
-
-  /// Constructor taking every field.
-  const Created({
-    required this.outcome,
-    required this.file,
-    required this.content,
-    required this.problems,
-    required this.detail,
-  });
-
-  /// Reads one from a reply.
-  factory Created.from(Map<String, dynamic> map) => Created(
-    outcome: wireString(map, 'outcome'),
-    file: wireString(map, 'file'),
-    content: wireString(map, 'content'),
-    problems: wireList(map, 'problems').map(Problem.from).toList(),
-    detail: wireString(map, 'detail'),
+  factory FirstStart.from(contract.FirstStartAnswer said) => FirstStart(
+    outcome: said.outcome,
+    refusal: said.refusal,
+    notes: said.notes,
+    found: said.found.map(Finding.from).toList(),
+    hosts: said.hosts,
+    marked: said.marked,
+    file: said.file,
+    fileName: said.fileName,
+    project: said.project,
+    hash: said.hash,
   );
-
-  /// Whether a project file now exists.
-  bool get written => outcome == 'CREATED';
-
-  /// Whether this is a review of what would be written.
-  bool get previewed => outcome == 'PREVIEWED';
-
-  /// Whether anything stops it being created.
-  bool get blocked => problems.any((problem) => problem.fatal);
-
-  /// What is wrong and does not block, which is worth showing beside what does.
-  List<Problem> get warnings => problems.where((problem) => !problem.fatal).toList();
-
-  /// What is wrong and blocks.
-  List<Problem> get refusals => problems.where((problem) => problem.fatal).toList();
 }
 
 /// Whether work can start, and what stands in the way.
@@ -681,26 +607,6 @@ class ProjectService {
 
   /// The instance serving it: its adapter and address.
   final CredentialInstance instance;
-
-  /// Those of [wire] that name a service and an instance in plain words; one with a word that is no plain text is
-  /// dropped, never shown raw.
-  static List<ProjectService> allIn(Object? wire) => <ProjectService>[
-    if (wire is List<dynamic>)
-      for (final each in wire) ?_of(each),
-  ];
-
-  static ProjectService? _of(Object? each) {
-    if (each is! Map<String, dynamic>) return null;
-    final instance = each['instance'];
-    if (instance is! Map<String, dynamic>) return null;
-    final words = <Object?>[each['service'], instance['adapter'], instance['address'], instance['path'] ?? ''];
-    if (words.any((word) => word is! String || word != MissingCredential.plainWord(word))) return null;
-    final at = CredentialInstance.from(instance);
-    final service = each['service'] as String;
-    return service.isEmpty || at.adapter.isEmpty || at.address.isEmpty
-        ? null
-        : ProjectService(service: service, instance: at);
-  }
 }
 
 /// A credential a machine's vault lacks for something beside the agent, and what to run **on that machine** to
@@ -718,7 +624,7 @@ class MissingCredential {
   final String purpose;
 
   /// What is needed: the service, its instance and the holder, as a credential is found by; null where the machine
-  /// named none, or one with a word that is no plain text (see [CredentialNeed.fromWire]).
+  /// named none, or one with a word that is no plain text (see [CredentialNeed.from]).
   final CredentialNeed? need;
 
   /// What to run on the machine to make it, as arguments, reading nothing on standard input; empty where the
@@ -730,11 +636,11 @@ class MissingCredential {
   final String afterStore;
 
   /// Reads one from a reply.
-  factory MissingCredential.from(Map<String, dynamic> map) => MissingCredential(
-    purpose: wireString(map, 'for'),
-    need: CredentialNeed.fromWire(map['need']),
-    storeCommand: plainWords(map['storeCommand']),
-    afterStore: wireString(map, 'afterStore'),
+  factory MissingCredential.from(contract.MissingCredential said) => MissingCredential(
+    purpose: said.for_,
+    need: CredentialNeed.from(said.need),
+    storeCommand: plainWords(said.storeCommand),
+    afterStore: said.afterStore,
   );
 
   static final _unsafe = RegExp('[\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029]');
@@ -903,32 +809,28 @@ class Readiness {
         );
 
   /// Reads one from a reply.
-  factory Readiness.from(Map<String, dynamic> map) => Readiness(
-    ready: map['ready'] == true,
-    outcome: StartOutcome(wireString(map, 'outcome')),
-    agent: wireString(map, 'agent'),
-    provider: wireString(map, 'provider'),
-    credential: wireString(map, 'credential'),
-    detail: wireString(map, 'detail'),
-    storeCommand: wireStrings(map, 'storeCommand'),
-    importCommand: wireStrings(map, 'importCommand'),
-    loginCommand: wireStrings(map, 'loginCommand'),
-    agentSource: wireString(map, 'agentSource'),
-    agentFoundIn: wireString(map, 'agentFoundIn'),
-    signedIn: wireStrings(map, 'signedIn'),
-    host: wireString(map, 'host'),
-    hostKeys: map['hostKeys'] is List
-        ? (map['hostKeys'] as List).whereType<Map<String, dynamic>>().map(HostKey.from).toList()
-        : const <HostKey>[],
-    settingsToAllow: map['settingsToAllow'] is List
-        ? (map['settingsToAllow'] as List).whereType<Map<String, dynamic>>().map(SettingToAllow.from).toList()
-        : const <SettingToAllow>[],
-    settingsHash: wireString(map, 'settingsHash'),
-    file: wireString(map, 'file'),
-    commit: wireString(map, 'commit'),
-    missing: wireList(map, 'missing').map(MissingCredential.from).toList(),
-    sources: SourceCheck.allOf(map['sources']),
-    checkoutReason: wireString(map, 'checkoutReason'),
+  factory Readiness.from(contract.CanStartAnswer said) => Readiness(
+    ready: said.ready,
+    outcome: StartOutcome(said.outcome),
+    agent: said.agent,
+    provider: said.provider,
+    credential: said.credential,
+    detail: said.detail,
+    storeCommand: said.storeCommand,
+    importCommand: said.importCommand,
+    loginCommand: said.loginCommand,
+    agentSource: said.agentSource,
+    agentFoundIn: said.agentFoundIn,
+    signedIn: said.signedIn,
+    host: said.host,
+    hostKeys: said.hostKeys.map(HostKey.from).toList(),
+    settingsToAllow: said.settingsToAllow.map(SettingToAllow.from).toList(),
+    settingsHash: said.settingsHash,
+    file: said.file,
+    commit: said.commit,
+    missing: said.missing.map(MissingCredential.from).toList(),
+    sources: List.unmodifiable(said.sources.map(SourceCheck.from)),
+    checkoutReason: said.checkoutReason ?? '',
   );
 
   /// What to do about it, in one line, or empty when there is nothing to do.
@@ -1003,12 +905,8 @@ class SettingToAllow {
   const SettingToAllow({required this.key, this.value = '', this.was = '', this.removed = false});
 
   /// Reads one from a reply.
-  factory SettingToAllow.from(Map<String, dynamic> map) => SettingToAllow(
-    key: wireString(map, 'key'),
-    value: wireString(map, 'value'),
-    was: wireString(map, 'was'),
-    removed: map['removed'] == true,
-  );
+  factory SettingToAllow.from(contract.SettingToAllow said) =>
+      SettingToAllow(key: said.key, value: said.value, was: said.was, removed: said.removed);
 }
 
 /// What a machine said to an allowance of a repository's settings.
@@ -1026,8 +924,7 @@ class SettingsAllowed {
   bool get allowed => outcome == 'ALLOWED';
 
   /// Reads one from a reply.
-  factory SettingsAllowed.from(Map<String, dynamic> map) =>
-      SettingsAllowed(outcome: wireString(map, 'outcome'), detail: wireString(map, 'detail'));
+  factory SettingsAllowed.from(contract.AllowSettingsAnswer said) => SettingsAllowed(outcome: said.outcome);
 }
 
 /// One provider's model, as a start on a project that names none settles it, as `ProviderModels` answers it.
@@ -1052,15 +949,10 @@ class ProviderModel {
   String get shown => label.isNotEmpty ? label : (model.isNotEmpty ? model : 'the agent’s own default');
 
   /// Every one a reply lists under `models`, leaving out one without a provider.
-  static List<ProviderModel> allIn(Map<String, dynamic> reply) => <ProviderModel>[
-    for (final each in wireList(reply, 'models'))
-      if (wireString(each, 'provider').isNotEmpty)
-        ProviderModel(
-          provider: wireString(each, 'provider'),
-          model: wireString(each, 'model'),
-          label: wireString(each, 'label'),
-          from: wireString(each, 'from'),
-        ),
+  static List<ProviderModel> allIn(contract.ProviderModelsAnswer said) => <ProviderModel>[
+    for (final each in said.models)
+      if (each.provider.isNotEmpty)
+        ProviderModel(provider: each.provider, model: each.model, label: each.label, from: each.from),
   ];
 
   /// The one for [provider] in [models], or null: **never another provider's**.
@@ -1103,13 +995,13 @@ class ResolvedLimits {
   });
 
   /// Reads one from a reply.
-  factory ResolvedLimits.from(Map<String, dynamic> map) => ResolvedLimits(
-    memory: wireString(map, 'memory'),
-    cpus: wireString(map, 'cpus'),
-    pids: wireInt(map, 'pids'),
-    memoryFrom: wireString(map, 'memoryFrom'),
-    cpusFrom: wireString(map, 'cpusFrom'),
-    pidsFrom: wireString(map, 'pidsFrom'),
+  factory ResolvedLimits.from(contract.ResolvedLimits said) => ResolvedLimits(
+    memory: said.memory,
+    cpus: said.cpus,
+    pids: said.pids,
+    memoryFrom: said.memoryFrom,
+    cpusFrom: said.cpusFrom,
+    pidsFrom: said.pidsFrom,
   );
 
   /// All three in one line, the ones the repository replaced marked as its own.
@@ -1126,7 +1018,3 @@ class ResolvedLimits {
   /// Whether the repository replaced any of the project's keys.
   bool get anyOfItsOwn => memoryFrom == 'repository' || cpusFrom == 'repository' || pidsFrom == 'repository';
 }
-
-/// The issue a task works on, as its tracker names it (`owner/repo#123`), and its phase in the project's own
-/// workflow, both as its order gives them.
-typedef TrackedWork = ({String issue, String phase});

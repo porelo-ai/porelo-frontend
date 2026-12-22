@@ -47,10 +47,10 @@ class NotEverywhere extends StatelessWidget {
     return _Notice(
       key: const Key('review-not-everywhere'),
       warning: false,
-      title: 'Not every repository got this work',
+      title: held.unread ? 'What this approval sent is not known' : 'Not every repository got this work',
       children: <Widget>[
         if (sources == null)
-          const Text(SourcesSaid.needsNewer)
+          Text(held.unread ? SourcesSaid.answerUnread : SourcesSaid.notNamed)
         else
           for (final (place, push) in sources.indexed) ...<Widget>[
             SelectableText(SourcesSaid.line(push, place), key: ValueKey<String>('review-source $place')),

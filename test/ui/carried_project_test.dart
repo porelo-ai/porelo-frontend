@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/common.dart' as contract;
+import 'package:porelo_contracts_wire/wire.dart' show BrokenAnswer;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/start_agents.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
@@ -8,8 +10,10 @@ import 'package:porelo_frontend/src/ui/start_agents_view.dart';
 
 import '../features/support/world.dart';
 import '../support/menu_entries.dart';
+import '../support/said.dart';
 
-Project _carried([String name = 'foo']) => Project.from(<String, dynamic>{'name': name, 'carried': true});
+Project _carried([String name = 'foo']) =>
+    Project.from(said(contract.Project.fromJson, <String, dynamic>{'name': name, 'carried': true}));
 
 Future<void> _onTheMachine(WidgetTester tester, Project project) async {
   await World.startBackend(World.work);
@@ -23,8 +27,9 @@ Future<void> _onTheMachine(WidgetTester tester, Project project) async {
 
 void main() {
   group('a project a machine carries and this person has not taken yet', () {
-    test('a daemon that does not say reads as not carried', () {
-      expect(Project.from(<String, dynamic>{'name': 'foo'}).carried, isFalse);
+    test('it is carried where its machine says so, and a row that does not say is refused', () {
+      final row = said(contract.Project.fromJson, <String, dynamic>{'name': 'foo'}).toJson()..remove('carried');
+      expect(() => contract.Project.fromJson(row), throwsA(isA<BrokenAnswer>()));
       expect(_carried().carried, isTrue);
       expect(_carried().canBeActedOn, isFalse);
     });
@@ -33,7 +38,10 @@ void main() {
     test('work and the agents can be asked for', () {
       expect(StartWork.whyNot(_carried()), isNull);
       expect(StartAgents.whyNot(_carried()), isNull);
-      expect(StartWork.whyNot(Project.from(<String, dynamic>{'name': 'gone'})), isNotNull);
+      expect(
+        StartWork.whyNot(Project.from(said(contract.Project.fromJson, <String, dynamic>{'name': 'gone'}))),
+        isNotNull,
+      );
     });
 
     // Harm: the list waits for a first start, and the first start waits for the list.
@@ -60,13 +68,15 @@ void main() {
     testWidgets("a repository's Start work takes it once, and says a refused take", (tester) async {
       await _onTheMachine(
         tester,
-        Project.from(<String, dynamic>{
-          'name': 'foo',
-          'carried': true,
-          'repositories': <Map<String, dynamic>>[
-            <String, dynamic>{'name': 'api', 'own': false, 'carriedHere': true},
-          ],
-        }),
+        Project.from(
+          said(contract.Project.fromJson, <String, dynamic>{
+            'name': 'foo',
+            'carried': true,
+            'repositories': <Map<String, dynamic>>[
+              <String, dynamic>{'name': 'api', 'own': false, 'carriedHere': true},
+            ],
+          }),
+        ),
       );
       World.backend.takeAnswers = const TakenProject(reason: 'cannot-say', words: 'The forge did not answer.');
       await World.tapInView(tester, 'repository-menu api');

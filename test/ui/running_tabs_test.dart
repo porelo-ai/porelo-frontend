@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/session.dart';
@@ -10,6 +11,7 @@ import 'package:porelo_frontend/src/ui/terminal_look.dart';
 import 'package:xterm/xterm.dart';
 
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 void main() {
   List<Task> many() => <Task>[
@@ -42,8 +44,13 @@ void main() {
 
   // Harm: two pieces of work of one short name in different projects have tabs nobody can tell apart.
   testWidgets('two tabs of one short name say which project each is of', (tester) async {
-    Task named(String name, String project) =>
-        Task.from(<String, dynamic>{...wire(World.aTask(name, project)), 'short': 'pi', 'display': 'pi'});
+    Task named(String name, String project) => Task.from(
+      said(contract.Task.fromJson, <String, dynamic>{
+        ...wire(World.aTask(name, project)),
+        'short': 'pi',
+        'display': 'pi',
+      }),
+    );
     await World.startBackend(<Task>[named('porelo-checkout-pi', 'checkout'), named('porelo-billing-pi', 'billing')]);
     await World.startApp(tester);
     await tester.tap(find.byKey(const Key('work-view-running')));
