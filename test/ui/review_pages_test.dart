@@ -168,7 +168,7 @@ void main() {
   // Harm: dropping is offered for a review that names no commit, and the person writes a reason for a drop the
   // machine refuses, since it drops a push only for the full commit reviewed.
   testWidgets('dropping the request is offered only once the review names its full commit', (tester) async {
-    for (final commit in <String?>[null, '9a3c1f2']) {
+    for (final commit in <String?>[null, '9a3c1f2', '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b']) {
       final unnamed = await looking(PushReview(commit: commit, files: <ReviewFile>[_file('a.dart')], diff: patchA));
       await show(tester, unnamed);
       expect(
@@ -178,15 +178,19 @@ void main() {
       );
     }
 
-    final gate = await looking(
-      PushReview(
-        commit: '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d',
-        files: <ReviewFile>[_file('a.dart')],
-        diff: patchA,
-      ),
-    );
-    await show(tester, gate);
-    expect(tester.widget<OutlinedButton>(find.byKey(const Key('review-drop'))).onPressed, isNotNull);
+    // A repository with SHA-256 ids names a commit by 64 digits.
+    for (final commit in <String>[
+      '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d',
+      '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d',
+    ]) {
+      final gate = await looking(PushReview(commit: commit, files: <ReviewFile>[_file('a.dart')], diff: patchA));
+      await show(tester, gate);
+      expect(
+        tester.widget<OutlinedButton>(find.byKey(const Key('review-drop'))).onPressed,
+        isNotNull,
+        reason: 'review of $commit',
+      );
+    }
   });
 
   // Harm: the branch is chosen in a dialog that does not say the diff was read only in part.

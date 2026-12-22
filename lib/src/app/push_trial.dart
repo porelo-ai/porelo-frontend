@@ -32,8 +32,9 @@ String trialRiskClass(PendingPush push) => trialRiskClasses.contains(push.riskCl
   return (strong: false, words: "It is the agent's work, not reviewed yet: run it only in this container.");
 }
 
-/// Whether [commit] is a full commit id, the only one a trial is pinned to: a short one can be met by another commit.
-bool isFullCommit(String? commit) => commit != null && RegExp(r'^[0-9a-f]{40}$').hasMatch(commit);
+/// Whether [commit] is a full commit id, of 40 digits or of 64 in a repository with SHA-256 ids: the only one a trial
+/// is pinned to and a push is dropped for, since a short one can be met by another commit.
+bool isFullCommit(String? commit) => commit != null && RegExp(r'^([0-9a-f]{40}|[0-9a-f]{64})$').hasMatch(commit);
 
 /// The start of a trial of [push] in [project], pinned to [commit], the one the review read: no agent, no right, and
 /// the window waits only until its container stands. [repository] names the repository the gate was asked about.

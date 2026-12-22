@@ -32,6 +32,8 @@ void main() {
       throwsArgumentError,
       reason: 'a short id can be met by another',
     );
+    const long = '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d';
+    expect(trialStart('checkout', push, long), contains('push:migrate@$long'), reason: 'a SHA-256 id is a full one');
   });
 
   // The harm: an argument of the person's command split or run as shell syntax in the container.

@@ -10,16 +10,16 @@ void main() {
   const reviewed = '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d';
   const newer = '5d1f0c3b7a9e2468ace013579bdf02468ace0135';
 
-  /// A gate looking at the one push `fix`, its review read, on [backend].
-  Future<Gate> lookingAtAPush(FakeBackend backend) async {
-    backend.theGate = GateState.from(const <String, dynamic>{
+  /// A gate looking at the one push `fix` of [commit], its review read, on [backend].
+  Future<Gate> lookingAtAPush(FakeBackend backend, {String commit = reviewed}) async {
+    backend.theGate = GateState.from(<String, dynamic>{
       'mirror': '/srv/checkout/.porelo/mirror',
       'mode': 'gatekeeping',
       'seededFrom': '',
       'pending': <Map<String, dynamic>>[
         <String, dynamic>{
           'name': 'fix',
-          'commit': reviewed,
+          'commit': commit,
           'subject': 'Round to the nearest penny',
           'waiting': '4 minutes',
           'at': '2026-01-02T03:00:00Z',
@@ -42,6 +42,18 @@ void main() {
 
     expect(backend.rejections, <String>['fix']);
     expect(backend.rejectedCommits, <String>[reviewed]);
+  });
+
+  // Harm: a push in a repository with SHA-256 ids can never be dropped, as if its review named no commit.
+  test('a drop names a reviewed commit of 64 digits', () async {
+    const long = '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d';
+    final backend = FakeBackend(<Task>[]);
+    final gate = await lookingAtAPush(backend, commit: long);
+
+    await gate.reject(backend);
+
+    expect(gate.problem, isNull);
+    expect(backend.rejectedCommits, <String>[long]);
   });
 
   // Harm: a newer push is said to be dropped, or the person decides again on the old review.
