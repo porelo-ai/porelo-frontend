@@ -444,7 +444,7 @@ void main() {
         await connection.flush();
         expect(utf8.decode(await connection.timeout(const Duration(seconds: 2)).first), '/callback?code=1');
         connection.destroy();
-      });
+      }, tags: 'linux');
 
       // Harm: the second machine's socket collision prevents choosing a different local port.
       test('two machines with the same remote port reach separate local endpoints', () async {

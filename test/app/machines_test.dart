@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/client.dart';
+import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/fleet_model.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 
@@ -90,7 +91,7 @@ void main() {
   test('a machine exists before anything has been read back from disk', () {
     // The frame is drawn before load() can finish. A Machines with nothing in it yet crashed the
     // first frame, and the window that came up said it could not connect.
-    final machines = Machines(Settings(MemorySettingsStore()));
+    final machines = Machines(Settings(MemorySettingsStore()), reach: (_) => FakeBackend(const <Task>[]));
 
     expect(machines.all, hasLength(1));
     expect(machines.of(machines.current), isNotNull);
@@ -133,6 +134,8 @@ void main() {
           ],
         }),
       ),
+      // The window's own way for the distribution alone: this computer, listed before the stored ones are read, has none.
+      reach: (machine) => machine.kind == 'wsl' ? Machines.overSocket(machine) : FakeBackend(const <Task>[]),
       tunnels: FakeTunnels(),
     );
     await machines.load();
@@ -245,6 +248,43 @@ void main() {
       // Once, whether or not PORELO_SOCKET already opened it as the machine to start with.
       expect(machines.all.where((each) => each.socketPath == mock.socketPath), hasLength(1));
     });
+
+    // Harm: Windows itself goes down when a program that opened such a socket ends.
+    test('it is looked for at its socket, and on Windows never', () async {
+      final linux = desk;
+      addTearDown(() => desk = linux);
+      final folder = Directory.systemTemp.createTempSync('mock-');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      final asked = <Socket>[];
+      final listening = await ServerSocket.bind(
+        InternetAddress('${folder.path}/m.sock', type: InternetAddressType.unix),
+        0,
+      );
+      addTearDown(listening.close);
+      listening.listen((each) {
+        asked.add(each);
+        each.destroy();
+      });
+      for (final (here, shown) in [
+        (linux, true),
+        (Desk.of('windows', const <String, String>{'LOCALAPPDATA': r'C:\Users\somebody\AppData\Local'}), false),
+      ]) {
+        desk = here;
+        asked.clear();
+        final machines = Machines(
+          Settings(MemorySettingsStore(stored)),
+          reach: (machine) => FakeBackend(const <Task>[]),
+          tunnels: FakeTunnels(),
+          lookFor: Machine(name: 'mock', socketPath: listening.address.address),
+          thisComputersDistribution: () async => null,
+        );
+        await machines.load();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(machines.all.any((each) => each.name == 'mock'), shown);
+        expect(asked, hasLength(shown ? 1 : 0));
+        machines.dispose();
+      }
+    }, tags: 'linux');
 
     test('a mock that is not running is not shown', () async {
       final machines = machinesWith(Settings(MemorySettingsStore(stored)), running: false);

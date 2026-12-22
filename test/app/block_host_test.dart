@@ -8,6 +8,9 @@ import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/window_log.dart';
+import 'package:porelo_frontend/client.dart';
+
+import '../features/support/world.dart' show FakeBackend;
 
 class _Store implements SettingsStore {
   Map<String, Object?> kept = {};
@@ -51,7 +54,10 @@ void main() {
   setUp(() {
     disk = _Store();
     settings = Settings(disk);
-    machines = Machines(settings);
+    machines = Machines(
+      settings,
+      reach: (_) => FakeBackend(const <Task>[])..absent = const Disconnected('nobody there'),
+    );
     shell = ShellModel();
     host = WindowBlockHost('b', machines: machines, shell: shell, settings: settings);
     addTearDown(machines.dispose);

@@ -1,3 +1,7 @@
+// Linux only: it stands a daemon on a unix socket, which Windows must never have open.
+@Tags(<String>['linux'])
+library;
+
 import 'dart:async';
 import 'dart:io';
 

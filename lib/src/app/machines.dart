@@ -596,7 +596,11 @@ class Machines extends ChangeNotifier {
   }
 
   /// Whether something accepts a connection at [socket] within a second.
+  ///
+  /// On Windows never asked: its socket driver brings the whole computer down when a program ends with such a
+  /// connection still open at the other end.
   static Future<bool> _answersAt(String socket) async {
+    if (desk.isWindows) return false;
     try {
       final connection = await Socket.connect(
         InternetAddress(socket, type: InternetAddressType.unix),

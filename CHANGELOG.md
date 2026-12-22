@@ -198,6 +198,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- On Windows the window no longer opens a Unix socket when it starts, where it looked for the mock machine: Windows itself could go down when a program with such a socket ended.
 - A machine whose daemon ends in the very moment the window connects to it is said as lost, as at any other moment. That error was not taken as a lost connection, so what had asked said nothing of it.
 - Run pages reflect the run state, and connection failures use plain words with diagnostics kept in the window log. Suggested checkout names fit Porelo's 63-character limit, and longer typed names are refused.
 - Each story card on the *Planning* board shows again the bar of its issues' states, a badge for each open state and what is left to build by size and time.
