@@ -72,7 +72,7 @@ dependencies:
     porelo_planning:
         git:
             url: https://github.com/porelo-ai/porelo-planner.git
-            ref: 0717ef8aa85460dbdfd395f68c3d53a7b36cc464
+            ref: e89e49bd9d66e3910d9c0355833792aaa883a460
             path: screen
     cryptography: ^2.9.0
     path: ^1.9.1
