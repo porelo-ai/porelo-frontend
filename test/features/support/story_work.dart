@@ -637,7 +637,8 @@ Future<void> proveWork(WidgetTester tester, String proof) async {
         final text = tester.widget<Text>(name);
         expect(text.maxLines, isNull);
         expect(text.overflow, isNull);
-        expect(text.data, key == 'story-work-task porelo' ? 'porelo' : 'porelo-host');
+        // The planning screen keeps a repository's name whole on one line with a non-breaking hyphen.
+        expect(text.data, key == 'story-work-task porelo' ? 'porelo' : 'porelo${String.fromCharCode(0x2011)}host');
         expect(tester.getSize(name).width, lessThanOrEqualTo(390));
       }
       await workTap(tester, 'story-work-choice porelo porelo/B540/helper CHANGE');
