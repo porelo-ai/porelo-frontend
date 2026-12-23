@@ -61,18 +61,18 @@ dependencies:
     porelo_contracts_daemon:
         git:
             url: https://github.com/porelo-ai/porelo-contracts.git
-            ref: 11d201a2b0822ea3d1474e64afef1cd7faa70e07
+            ref: 05cc10f9c2beb455f78631e2b4bfaebce9c9866e
             path: generated/dart/porelo_contracts_daemon
     porelo_contracts_wire:
         git:
             url: https://github.com/porelo-ai/porelo-contracts.git
-            ref: 11d201a2b0822ea3d1474e64afef1cd7faa70e07
+            ref: 05cc10f9c2beb455f78631e2b4bfaebce9c9866e
             path: generated/dart/porelo_contracts_wire
     # The planning screen, porelo-planner's package, built and tested there without the window.
     porelo_planning:
         git:
             url: https://github.com/porelo-ai/porelo-planner.git
-            ref: 72c538092d3e9c4b06dd672ac25b4c73387c0b34
+            ref: 5961ad43eff3d9f864d1d0b4d335ba273561fd06
             path: screen
     cryptography: ^2.9.0
     path: ^1.9.1
@@ -94,7 +94,7 @@ dev_dependencies:
     porelo_contracts_planner:
         git:
             url: https://github.com/porelo-ai/porelo-contracts.git
-            ref: 11d201a2b0822ea3d1474e64afef1cd7faa70e07
+            ref: 05cc10f9c2beb455f78631e2b4bfaebce9c9866e
             path: generated/dart/porelo_contracts_planner
     integration_test:
         sdk: flutter
