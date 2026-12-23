@@ -7,7 +7,6 @@ import 'package:porelo_frontend/client.dart';
 import '../../app/block_host.dart' show BlockFrame;
 import '../../app/block_panels.dart';
 import '../../app/fleet_model.dart';
-import '../../app/forge_connection.dart';
 import '../../app/links.dart' as links;
 import '../../app/machines.dart';
 import '../../app/organization_source.dart';
@@ -23,12 +22,11 @@ import '../work_page.dart';
 /// What this frame does for the building blocks.
 class ShellBlockFrame implements BlockFrame {
   /// Constructor taking the shell's work view and, each read when asked, whether it is mounted, its services and
-  /// context, its forges, and the things the blocks ask it to do.
+  /// context, and the things the blocks ask it to do.
   ShellBlockFrame({
     required this.mounted,
     required this.services,
     required this.context,
-    required this.forges,
     required this.workView,
     required this.openPageMachine,
     required this.beforeNavigation,
@@ -52,9 +50,6 @@ class ShellBlockFrame implements BlockFrame {
 
   /// The shell's context.
   final BuildContext Function() context;
-
-  /// The person's forge login.
-  final ForgeConnection Function() forges;
 
   /// How the work page was left.
   final WorkView workView;
@@ -104,10 +99,10 @@ class ShellBlockFrame implements BlockFrame {
 
   /// Hands the person's token for a forge's https origin on to this computer's vault, asking them in [context]; by
   /// default through this computer's own Porelo.
-  final Future<void> Function(BuildContext context, String origin, ForgeConnection forges)? handOn;
+  final Future<void> Function(BuildContext context, String origin)? handOn;
 
-  Future<void> _handOnHere(BuildContext context, String origin, ForgeConnection forges) =>
-      prepareForgeForBlock(context, origin, forges, open: services().sessions.openTerminal);
+  Future<void> _handOnHere(BuildContext context, String origin) =>
+      prepareForgeForBlock(context, origin, open: services().sessions.openTerminal);
 
   @override
   void openMachine(Machine machine, {MachineSection? section}) {
@@ -189,7 +184,7 @@ class ShellBlockFrame implements BlockFrame {
       return false;
     }
     try {
-      await (handOn ?? _handOnHere)(context(), 'https://$host', forges());
+      await (handOn ?? _handOnHere)(context(), 'https://$host');
       return true;
     } on OrganizationRefused catch (refused) {
       windowLog.warn('No token for $host was handed on: ${refused.words}');

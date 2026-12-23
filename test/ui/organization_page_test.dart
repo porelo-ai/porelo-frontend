@@ -19,6 +19,7 @@ import 'package:porelo_frontend/src/ui/shell_rail.dart';
 
 import '../features/support/world.dart';
 import '../features/support/tiles.dart';
+import '../support/forge_accounts.dart';
 import '../support/organization_fixtures.dart';
 import 'organization_actions.dart';
 
@@ -1200,14 +1201,19 @@ void main() {
   });
 
   // Harm: the help said the repository bears the GitHub organization's name, and it bears the person's.
-  testWidgets('the help names the forge\'s own word where it knows the forge', (tester) async {
-    await _pump(tester, 'olive', view: organizationFor('olive', forge: 'github.com'));
-    expect(find.textContaining('inside the GitHub organization'), findsOneWidget);
+  testWidgets('the help names the forge as Porelo does', (tester) async {
+    await _pump(
+      tester,
+      'olive',
+      view: organizationFor('olive', forge: 'forge.example.org', forgeName: 'Acme Forge'),
+    );
+    expect(find.textContaining('inside the Acme Forge organization'), findsOneWidget);
     expect(find.textContaining('of the same name'), findsNothing);
   });
 
-  testWidgets('the help of another forge names none', (tester) async {
-    await _pump(tester, 'olive', view: organizationFor('olive', forge: 'forge.example.org'));
+  // Harm: a host is taken for a product by its address alone.
+  testWidgets('the help of a forge Porelo gives no name for names none', (tester) async {
+    await _pump(tester, 'olive', view: organizationFor('olive', forge: 'github.com'));
     expect(find.textContaining('inside the GitHub'), findsNothing);
     expect(find.textContaining("inside your forge's organization"), findsOneWidget);
   });
@@ -1412,8 +1418,8 @@ void main() {
       expect(fixture.writes.single.change, OrganizationChange.createOrganization);
     });
 
-    // Harm: right after creating an organization on GitHub, *Central forges* said 0.
-    testWidgets('creating from the window lists its forge, asking for nothing', (tester) async {
+    // Harm: right after creating an organization, *Central forges* holds nothing of the forge its token was stored for.
+    testWidgets('creating from the window reads the accounts of this computer again', (tester) async {
       tester.view.physicalSize = const Size(1400, 2400);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -1423,16 +1429,22 @@ void main() {
       )..refuseReads = const OrganizationRefused('no organization here', reason: 'no-organization');
       await World.startBackend(World.work);
       await World.startApp(tester, organizationSource: fixture);
+      World.shell.goTo(Section.forges);
+      await World.settle(tester);
+      expect(find.byKey(const ValueKey('forge forge.example.org')), findsNothing);
       await toTheOrganization(tester);
       await World.settle(tester);
       await tester.tap(find.byKey(const ValueKey('createOrganization')));
       await World.settle(tester);
       await tester.enterText(find.byKey(const Key('organization-address')), 'git@forge.example.org:acme/org.git');
       await World.settle(tester);
+      World.backend.theRecords = [accountAt('https://forge.example.org/')];
       await tester.tap(find.byKey(const Key('organization-confirm')));
       await World.settle(tester);
       expect(fixture.writes.single.change, OrganizationChange.createOrganization);
-      expect([for (final entry in World.forges.entries) entry.address], contains('forge.example.org'));
+      World.shell.goTo(Section.forges);
+      await World.settle(tester);
+      expect(find.byKey(const ValueKey('forge forge.example.org')), findsOneWidget);
     });
 
     // Harm: in the foo test creating failed at the end, on what could have been said before it.

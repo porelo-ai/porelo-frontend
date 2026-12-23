@@ -7,9 +7,8 @@ import 'package:porelo_host/porelo_host.dart' show quoteForAShell;
 
 import '../app/diff.dart';
 import '../app/fetch_here.dart' show pushTrust;
-import '../app/forge_connection.dart' show hostOf;
+import '../app/repository_names.dart' show hostOf;
 import '../app/gate.dart';
-import '../app/machines.dart' show Machine;
 import '../app/makers.dart';
 import '../app/push_trial.dart' show PushTrial, isFullCommit;
 import 'panes.dart';
@@ -157,15 +156,6 @@ class _WaitingRow extends StatelessWidget {
       const Icon(Icons.chevron_right, size: Sizes.rowIcon),
     ],
   );
-}
-
-/// The ssh config a waiting push's fetch line carries for [machine], or null where it carries none: only a machine
-/// this window reaches through its card's own config, whose `Host` is the very name the line logs in to, and never on
-/// Windows, whose fetch line stays as the machine named it.
-String? reviewFetchConfig(Machine machine, {required bool windows}) {
-  final card = machine.hostCard;
-  if (windows || !machine.needsATunnel || card == null || machine.host != card.name) return null;
-  return machine.sshConfig.isEmpty ? null : machine.sshConfig;
 }
 
 /// The `git fetch` that brings a waiting push into the person's own clone, to read in their IDE: copied, or run here
@@ -1556,7 +1546,6 @@ class _WhichBranchState extends State<_WhichBranch> {
             ],
             const SizedBox(height: Space.normal),
             Text(
-              'This is the only thing the interface does that sends anything anywhere. '
               'The branch is named rather than guessed.',
               key: const Key('only-thing-that-sends'),
               style: Theme.of(context).textTheme.bodySmall,

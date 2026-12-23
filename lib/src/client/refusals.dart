@@ -84,22 +84,6 @@ class HostPullRequestsRefused extends DaemonRefusal {
   final String message;
 }
 
-/// The machine says a commit's signature does not hold, as `VerifyCommitSignature` names it: [reason] (`unsigned`,
-/// `notASignature`, `badSignature`, `signerNotAllowed`, or one this build does not know) and [detail] in words.
-class CommitSignatureRefused extends DaemonRefusal {
-  /// Constructor taking the refusal as it came.
-  CommitSignatureRefused(DaemonRefusal refusal)
-    : reason = '${refusal.parameters['reason'] ?? ''}',
-      detail = '${refusal.parameters['detail'] ?? ''}',
-      super(refusal.name, refusal.parameters);
-
-  /// Why not, as the machine names it; empty where it gave none.
-  final String reason;
-
-  /// Why not, in the machine's words; empty where it gave none.
-  final String detail;
-}
-
 /// Some repositories of a task on several did not get the approved work: [sources] says what each got, null where the
 /// machine's list could not be read whole. Those that got it keep it, and the approval stays pending.
 class SourcePushRefused extends DaemonRefusal {
@@ -346,3 +330,163 @@ Object sourceRefusal(Object error) => switch (error) {
   DaemonRefusal(name: 'CheckoutNotClean') => CheckoutNotClean(error),
   _ => error,
 };
+
+/// Work of another machine was not merged and signed on the person's own computer, or not handed out for it, and says
+/// why, as one of the errors `PendingBundle`, `SignedMergePrepare` and `SignedMergeMake` name. Each carries what the
+/// machine sent, a text it did not send as empty and a number as null, never guessed.
+sealed class SignedMergeRefusal extends DaemonRefusal {
+  SignedMergeRefusal(DaemonRefusal refusal) : super(refusal.name, refusal.parameters);
+
+  /// [refusal] as what it says, where it is one of these.
+  static DaemonRefusal typed(DaemonRefusal refusal) => switch (refusal.name) {
+    'BundleTooLarge' => BundleTooLarge(refusal),
+    'MovedSinceReview' => MovedSinceReview(refusal),
+    'AlreadyUpstream' => AlreadyUpstream(refusal),
+    'MergeConflict' => MergeConflict(refusal),
+    'MergeTooLarge' => MergeTooLarge(refusal),
+    'NotTheProjectsRepository' => NotTheProjectsRepository(refusal),
+    'NoAuthor' => NoAuthor(refusal),
+    'MergeCredentialMissing' => MergeCredentialMissing(refusal),
+    'NoSigningKey' => NoSigningKey(refusal),
+    'BranchMoved' => BranchMoved(refusal),
+    'SigningFailed' => SigningFailed(refusal),
+    'PreparationGone' => PreparationGone(refusal),
+    'MergePushRefused' => MergePushRefused(refusal),
+    _ => refusal,
+  };
+
+  String _text(String name) => switch (parameters[name]) {
+    final String said => said.trim(),
+    _ => '',
+  };
+
+  int? _count(String name) => switch (parameters[name]) {
+    final int said => said,
+    _ => null,
+  };
+}
+
+/// The machine that holds the work cannot hand it out: its bundle is larger than one message.
+class BundleTooLarge extends SignedMergeRefusal {
+  /// Constructor taking the refusal as it came.
+  BundleTooLarge(super.refusal);
+
+  /// How large it is.
+  int? get bytes => _count('bytes');
+
+  /// The most it may have.
+  int? get limit => _count('limit');
+}
+
+/// The bundle holds another commit than the one named.
+class MovedSinceReview extends SignedMergeRefusal {
+  /// Constructor taking the refusal as it came.
+  MovedSinceReview(super.refusal);
+
+  /// The commit it holds.
+  String get now => _text('now');
+}
+
+/// The branch holds the work already: there is nothing to merge.
+class AlreadyUpstream extends SignedMergeRefusal {
+  /// Constructor taking the refusal as it came.
+  AlreadyUpstream(super.refusal);
+}
+
+/// The work does not merge onto the branch without a person's hand.
+class MergeConflict extends SignedMergeRefusal {
+  /// Constructor taking the refusal as it came.
+  MergeConflict(super.refusal);
+
+  /// The files in conflict; null where the machine's list could not be read whole.
+  List<String>? get files => switch (parameters['files']) {
+    final List<dynamic> files when files.every((each) => each is String) => files.cast<String>().toList(
+      growable: false,
+    ),
+    _ => null,
+  };
+}
+
+/// The bundle, or what the person would have to see, is larger than one message.
+class MergeTooLarge extends SignedMergeRefusal {
+  /// Constructor taking the refusal as it came.
+  MergeTooLarge(super.refusal);
+
+  /// How large it is.
+  int? get bytes => _count('bytes');
+
+  /// The most it may have.
+  int? get limit => _count('limit');
+}
+
+/// The person's organization names another repository for the project; no credential was used.
+class NotTheProjectsRepository extends SignedMergeRefusal {
+  /// Constructor taking the refusal as it came.
+  NotTheProjectsRepository(super.refusal);
+
+  /// The repository that was named.
+  String get address => _text('address');
+
+  /// The one the organization names.
+  String get expected => _text('expected');
+}
+
+/// Neither git nor the person's card gives a name and an address for the merge's author.
+class NoAuthor extends SignedMergeRefusal {
+  /// Constructor taking the refusal as it came.
+  NoAuthor(super.refusal);
+}
+
+/// No credential of the person reaches the repository.
+class MergeCredentialMissing extends SignedMergeRefusal {
+  /// Constructor taking the refusal as it came.
+  MergeCredentialMissing(super.refusal);
+
+  /// How it stands, as `CredentialCheck` names it.
+  String get outcome => _text('outcome');
+
+  /// What to do, in the machine's words.
+  String get detail => _text('detail');
+}
+
+/// No ssh agent was reached, or it serves no key that can sign.
+class NoSigningKey extends SignedMergeRefusal {
+  /// Constructor taking the refusal as it came.
+  NoSigningKey(super.refusal);
+
+  /// Which of the two, and what to do, in the machine's words.
+  String get detail => _text('detail');
+}
+
+/// The branch is no longer at the commit shown; nothing was pushed.
+class BranchMoved extends SignedMergeRefusal {
+  /// Constructor taking the refusal as it came.
+  BranchMoved(super.refusal);
+
+  /// The commit it stands at.
+  String get now => _text('now');
+}
+
+/// The merge was not signed, or not by the key chosen, or not in time; nothing was pushed.
+class SigningFailed extends SignedMergeRefusal {
+  /// Constructor taking the refusal as it came.
+  SigningFailed(super.refusal);
+
+  /// Which of them, in the machine's words.
+  String get detail => _text('detail');
+}
+
+/// The preparation was used, is over, or went with a restart of the daemon.
+class PreparationGone extends SignedMergeRefusal {
+  /// Constructor taking the refusal as it came.
+  PreparationGone(super.refusal);
+}
+
+/// The repository did not take the merge, for another reason than a moved branch.
+class MergePushRefused extends SignedMergeRefusal {
+  /// Constructor taking the refusal as it came.
+  MergePushRefused(super.refusal);
+
+  /// Why, in Porelo's own words.
+  String get detail => _text('detail');
+}

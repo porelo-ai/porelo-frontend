@@ -2,8 +2,6 @@ import 'dart:io' show FileSystemException;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:porelo_frontend/src/app/forge.dart' show MemoryForgeTokens;
-import 'package:porelo_frontend/src/app/forge_connection.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/ui/shell/shell_block_frame.dart';
 import 'package:porelo_frontend/src/ui/work_page.dart';
@@ -13,8 +11,6 @@ void main() {
   Future<(ShellBlockFrame, List<String>)> frame(WidgetTester tester, Future<void> Function() handOn) async {
     await tester.pumpWidget(const MaterialApp(home: SizedBox()));
     final context = tester.element(find.byType(SizedBox));
-    final forges = ForgeConnection(MemoryForgeTokens());
-    addTearDown(forges.dispose);
     final work = WorkView();
     addTearDown(work.dispose);
     final asked = <String>[];
@@ -24,7 +20,6 @@ void main() {
         mounted: () => true,
         services: unused,
         context: () => context,
-        forges: () => forges,
         workView: work,
         openPageMachine: (_) => unused(),
         beforeNavigation: (_, _) => unused(),
@@ -37,8 +32,7 @@ void main() {
         openChat: (_, _, _) => unused(),
         showConsoleIn: (_, _, _) => unused(),
         closeConsoleIn: (_) => unused(),
-        handOn: (_, origin, given) async {
-          expect(given, same(forges));
+        handOn: (_, origin) async {
           asked.add(origin);
           await handOn();
         },

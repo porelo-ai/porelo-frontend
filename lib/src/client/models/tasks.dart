@@ -596,7 +596,7 @@ class Task {
     agentEnded: readOrNull(said.agentEnded, AgentEnded.from),
     ended: readOrNull(said.ended, TaskEnd.from),
     run: said.run,
-    place: readOrNull(said.place, RunPlace.from),
+    place: readOrNull(said.place, (place) => RunPlace.from(place, number: said.pullRequestNumber)),
     callerKey: said.callerKey,
     afterRestart: said.afterRestart == '' ? null : readOrNull(said.afterRestart, AfterRestart.new),
     afterRestartWhy: said.afterRestartWhy ?? '',

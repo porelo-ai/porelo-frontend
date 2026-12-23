@@ -9,14 +9,17 @@ import 'fleet_backend.dart';
 typedef InstanceAnswer = ({CredentialInstance? instance, CredentialChecked checked, String? problem});
 
 /// Asks [backend]'s machine which instance [address] belongs to and which credential of the person serves
-/// [service] there, with [function] where the use names one.
+/// [service] there, with [function] where the use names one and [kind] where only one kind of credential will do.
 Future<InstanceAnswer> instanceOf(
   FleetBackend backend,
   String address, {
   String service = 'git',
   String function = '',
+  String kind = '',
 }) async {
-  final checked = await backend.credentialCheck(CredentialNeed(address: address, service: service, function: function));
+  final checked = await backend.credentialCheck(
+    CredentialNeed(address: address, service: service, function: function, kind: kind),
+  );
   final instance = checked.instance;
   final problem = switch (checked.outcome) {
     'INSTANCE_UNKNOWN' || 'INSTANCE_AMBIGUOUS' =>
@@ -64,6 +67,35 @@ List<String> forgeSignInCommand(CredentialInstance instance, {String? id}) => <S
   '--instance=${instance.adapter}@${instance.address}',
   if (id != null && id.isNotEmpty) '--id=$id',
 ];
+
+/// The command that stores a token the person types at Porelo's own prompt as their credential of [instance]: it
+/// replaces their record [id] where they have one, since a second one of the instance would collide with it. Without
+/// one it gets a name no other of [records] has, since a record of the same name is replaced.
+List<String> storeTokenCommand(CredentialInstance instance, {String? id, required List<CredentialRecord> records}) =>
+    <String>[
+      'porelo',
+      'credentials',
+      'declare',
+      '--id=${id == null || id.isEmpty ? _freeIdFor(instance, records) : id}',
+      '--instance=${instance.adapter}@${instance.where}',
+      '--holder=PERSON',
+      '--kind=token',
+    ];
+
+String _freeIdFor(CredentialInstance instance, List<CredentialRecord> records) {
+  // The person's own token of this very instance is the one replaced.
+  bool own(CredentialRecord each) =>
+      each.instance == instance && each.exception == null && each.holder.kind == 'PERSON' && each.kind != 'ssh-key';
+  final taken = <String>{
+    for (final each in records)
+      if (!own(each)) each.id,
+  };
+  var id = credentialIdFor(instance, prefix: 'token');
+  for (var next = 2; taken.contains(id); next++) {
+    id = credentialIdFor(instance, prefix: 'token-$next');
+  }
+  return id;
+}
 
 /// What a sign-in at [instance] that ended well left on the machine, for the person: the record named [id] where the
 /// sign-in was given one, else the one person's credential of that instance that was not among the ids [before] it;

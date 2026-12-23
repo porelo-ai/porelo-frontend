@@ -11,8 +11,6 @@ import 'carrying.dart';
 import '../../support/capabilities.dart';
 import '../../support/fake_sources.dart';
 import '../../support/session_recording.dart';
-import 'legacy_forge_key.dart';
-export 'legacy_forge_key.dart';
 
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/material.dart';
@@ -27,9 +25,6 @@ import 'package:porelo_contracts_daemon/task_history.dart' as contract;
 import 'package:porelo_contracts_daemon/vault.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/homeserver_forwards.dart';
-import 'package:porelo_frontend/src/app/forge.dart';
-import 'package:porelo_frontend/src/app/forge_connection.dart';
-import 'package:porelo_frontend/src/app/project_workspace.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/fleet_model.dart';
 import 'package:porelo_frontend/src/app/host_keys.dart';
@@ -40,6 +35,7 @@ import 'package:porelo_frontend/src/app/emergency_stop.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
 import 'package:porelo_frontend/src/app/project_deletion.dart';
 import 'package:porelo_frontend/src/app/pty.dart';
+import 'package:porelo_frontend/src/app/run_here.dart' show Ran;
 import 'package:porelo_frontend/src/app/session.dart';
 import 'package:porelo_frontend/src/app/vault.dart';
 import 'package:porelo_frontend/src/app/device_key.dart';
@@ -127,7 +123,7 @@ typedef AskedDeclaration = ({
   String? fromFile,
 });
 
-class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds, SaysWhatItOffers {
+class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWhatItOffers {
   /// Constructor taking what the machine has on it.
   FakeBackend(this._tasks);
 
@@ -2755,34 +2751,8 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds, S
     return List<MessageMember>.of(membersOf['$project/$conversation'] ?? const <MessageMember>[]);
   }
 
-  /// The deploy keys this machine made, in order, as it answers them.
+  /// The deploy keys this machine keeps from before, in order, as it answers them.
   final List<MachineDeployKey> deployKeysMade = <MachineDeployKey>[];
-
-  /// Where each work repository's upstream is, by repository, as the project file says.
-  final Map<String, String> workUpstreams = <String, String>{};
-
-  Future<MachineDeployKey> deployKey(
-    String project, {
-    String? repository,
-    String? upstream,
-    bool? readOnly,
-    bool renew = false,
-  }) async {
-    final own = repository == null;
-    final made = MachineDeployKey(
-      credential: 'deploy/$project/${repository ?? project}',
-      repository: repository ?? project,
-      upstream: upstream ?? workUpstreams[repository] ?? '',
-      publicKey: 'ssh-ed25519 AAAAmachine-${repository ?? project} porelo@vm',
-      fingerprint: 'SHA256:machine-${repository ?? project}',
-      title: 'porelo vm $project/${repository ?? project}',
-      // Read-only for the project's own repository, write access for a work repository.
-      writeAccess: readOnly == null ? !own : !readOnly,
-      made: true,
-    );
-    deployKeysMade.add(made);
-    return made;
-  }
 
   /// This machine's message key, as the daemon still names it in a removal's answer.
   MachineKey theMessageKey = const MachineKey(
@@ -2891,30 +2861,12 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds, S
   /// The diff `Review` answers when line endings are left out.
   String theDiffWithoutLineEndings = '';
 
-  /// The principal every answer of a fake machine's signature check names, so that an answer of any other check
-  /// differs from it: the fake workspaces take a merge or a push only on this answer.
-  static const signedHere = 'checked by the fake machine';
-
-  /// The commits this machine was asked to check the signature of, with the signers it was told to allow.
-  final List<({List<int> commit, List<String> allowedSigners})> signatureChecks =
-      <({List<int> commit, List<String> allowedSigners})>[];
-
-  /// Where set, the check refuses with it: the commit is not signed as asked.
-  DaemonRefusal? signatureRefused;
-
-  @override
-  Future<({String fingerprint, String principal})> verifyCommitSignature(
-    List<int> commit,
-    List<String> allowedSigners,
-  ) async {
-    signatureChecks.add((commit: commit, allowedSigners: allowedSigners));
-    if (signatureRefused case final refusal?) throw CommitSignatureRefused(refusal);
-    return (fingerprint: 'the fake machine\'s fingerprint', principal: signedHere);
-  }
-
   /// Pending work handed out as a bundle, and what was asked whether it landed.
   final List<String> bundlesTaken = <String>[];
   final List<({String name, String branch})> landedAsked = <({String name, String branch})>[];
+
+  /// What asking whether a push landed fails with; none where null.
+  Object? landedFails;
 
   /// Whether the upstream holds what was merged: false says it did not land yet.
   bool itLands = true;
@@ -2931,7 +2883,109 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds, S
     String? branch,
   }) async {
     bundlesTaken.add(name);
-    return (bundle: <int>[1, 2, 3], bytes: 3);
+    if (bundleFails case final failure?) throw failure;
+    await bundleHeld?.future;
+    // It holds what waits under the name now, which a list read earlier may not name any more.
+    final bundle = utf8.encode(theGate.pending.where((each) => each.name == name).firstOrNull?.commit ?? '');
+    return (bundle: bundle, bytes: bundle.length);
+  }
+
+  /// What handing out a bundle fails with, and what holds its answer back; none where null.
+  Object? bundleFails;
+  Completer<void>? bundleHeld;
+
+  /// The repository and branch this machine merges onto as the person's computer, and the commit that branch stands at.
+  String mergeBranch = 'main';
+  String mergeBranchAt = 'b' * 40;
+
+  /// What a merge would bring, as this machine reads it from the bundle.
+  List<ReviewCommit> mergeCommits = const <ReviewCommit>[];
+  List<ReviewFile> mergeFiles = const <ReviewFile>[];
+  String mergeDiff = 'diff --git a/project.yml b/project.yml\n+  sets: [internal-mirror]\n';
+
+  /// The keys its ssh agent serves.
+  List<MergeKey> mergeKeys = const <MergeKey>[
+    MergeKey(type: 'ssh-ed25519', fingerprint: 'SHA256:person', comment: 'person@here', configured: true),
+  ];
+
+  /// What preparing and making a merge fail with; none where null.
+  Object? prepareFails;
+  Object? makeFails;
+
+  /// Whether a merge is pushed although [makeFails] is what its caller hears.
+  bool pushesAllTheSame = false;
+
+  /// Holds the answer of a merge back, as a key does that waits to be touched.
+  Completer<void>? makeHeld;
+
+  /// Every preparation asked, and every merge asked to be made.
+  final List<({String project, String name, String commit, String address})> mergesPrepared =
+      <({String project, String name, String commit, String address})>[];
+  final List<({String preparation, String commit, String branchCommit, String fingerprint})> mergesAsked =
+      <({String preparation, String commit, String branchCommit, String fingerprint})>[];
+
+  /// The commits it merged and pushed, each once however often it was asked.
+  final List<String> mergesPushed = <String>[];
+
+  final Map<String, PreparedMerge> _preparations = <String, PreparedMerge>{};
+
+  @override
+  Future<PreparedMerge> signedMergePrepare(
+    String project,
+    String name, {
+    required String commit,
+    required List<int> bundle,
+    required String address,
+  }) async {
+    _mustOffer(PoreloFunction.gate, 'SignedMergePrepare');
+    mergesPrepared.add((project: project, name: name, commit: commit, address: address));
+    if (prepareFails case final failure?) throw failure;
+    final holds = utf8.decode(bundle);
+    if (holds != commit) {
+      throw MovedSinceReview(
+        DaemonRefusal('MovedSinceReview', <String, dynamic>{'name': name, 'reviewed': commit, 'now': holds}),
+      );
+    }
+    if (mergesPushed.contains(commit)) {
+      throw AlreadyUpstream(DaemonRefusal('AlreadyUpstream', <String, dynamic>{'name': name}));
+    }
+    final prepared = PreparedMerge(
+      preparation: 'p${mergesPrepared.length}',
+      address: address,
+      branch: mergeBranch,
+      branchCommit: mergeBranchAt,
+      commit: commit,
+      commits: mergeCommits,
+      files: mergeFiles,
+      diff: mergeDiff,
+      message: 'Merge $name',
+      keys: mergeKeys,
+    );
+    _preparations[prepared.preparation] = prepared;
+    return prepared;
+  }
+
+  @override
+  Future<({String merge, String branch})> signedMergeMake(PreparedMerge prepared, {required String fingerprint}) async {
+    mergesAsked.add((
+      preparation: prepared.preparation,
+      commit: prepared.commit,
+      branchCommit: prepared.branchCommit,
+      fingerprint: fingerprint,
+    ));
+    await makeHeld?.future;
+    if (_preparations.remove(prepared.preparation) == null) {
+      throw PreparationGone(const DaemonRefusal('PreparationGone'));
+    }
+    if (prepared.branchCommit != mergeBranchAt) {
+      throw BranchMoved(DaemonRefusal('BranchMoved', <String, dynamic>{'now': mergeBranchAt}));
+    }
+    if (makeFails == null || pushesAllTheSame) {
+      mergesPushed.add(prepared.commit);
+      mergeBranchAt = 'd' * 40;
+    }
+    if (makeFails case final failure?) throw failure;
+    return (merge: mergeBranchAt, branch: prepared.branch);
   }
 
   @override
@@ -2942,6 +2996,7 @@ class FakeBackend implements FleetBackend, ChecksCommitSignatures, ReadsHolds, S
     required String branch,
   }) async {
     landedAsked.add((name: name, branch: branch));
+    if (landedFails case final failure?) throw failure;
     return itLands
         ? (landed: true, commit: 'c0ffee9', detail: '', endUnkept: endUnkept)
         : (
@@ -4488,15 +4543,6 @@ class World {
   /// How a machine connects out.
   static late Connections connections;
 
-  /// The person's forge login, kept in memory, and the forge it reaches.
-  static late ForgeConnection forges;
-  static late FakeForge forge;
-
-  /// The forges set up on this computer, as the settings would keep them.
-  static late MemoryForgeEntries forgeEntries;
-  static late MemoryForgeTokens forgeTokens;
-  static late FakeWorkspace workspace;
-
   /// What the desktop's file dialog answers, or null for one put away.
   static String? pickedFile;
 
@@ -4900,30 +4946,6 @@ class World {
     authentication = Authentication();
     addTearDown(authentication.dispose);
     connections = Connections();
-    forge = FakeForge();
-    forgeTokens = MemoryForgeTokens();
-    workspace = FakeWorkspace();
-    forgeEntries = MemoryForgeEntries();
-    forges = ForgeConnection(
-      forgeTokens,
-      entries: forgeEntries,
-      openTerminal: (executable, arguments, {int columns = 80, int rows = 24}) {
-        final terminal = FakeTerminal(<String>[executable, ...arguments]);
-        terminals.add(terminal);
-        return terminal;
-      },
-      forgeFor: (token, address) {
-        forge.tokensTried.add(token);
-        // Each token its own forge, as GitHub(token) is: a dialog that kept the old one is caught.
-        return forge.keysOnlyWith == null ? forge : _ForgeWithToken(forge, token);
-      },
-      workspaceFor: (repository, token) {
-        workspace.repository = repository;
-        // Each repository and token its own clone, as ProjectWorkspace(repository, token) is: a page
-        // that asks for every row's clone, and a dialog that kept the old token, are both caught.
-        return _WorkspaceWithToken(workspace, token, repository);
-      },
-    );
     pickedFile = null;
     pickedFolder = null;
     pickFolderFails = null;
@@ -5027,7 +5049,6 @@ class World {
           readiness: readiness,
           authentication: authentication,
           connections: connections,
-          forges: forges,
           settingsDropped: settingsDropped,
           organizationSource: organizationSource ?? organizationAtStart,
           hostConnections: hostConnections,
@@ -5111,7 +5132,6 @@ class World {
           readiness: readiness,
           authentication: authentication,
           connections: connections,
-          forges: forges,
           pickAFile: ({String? initialDirectory, String? title}) async => pickedFile,
           pickAFolder: pickAFolder,
           runGitHere: gitHere,
@@ -5151,7 +5171,6 @@ class World {
           readiness: readiness,
           authentication: authentication,
           connections: connections,
-          forges: forges,
           pickAFile: ({String? initialDirectory, String? title}) async => pickedFile,
           pickAFolder: pickAFolder,
           runGitHere: gitHere,
@@ -5753,103 +5772,6 @@ class FakeMachineSetup extends MachineSetup {
   }
 }
 
-/// [FakeForge] reached with one token: everything is the forge's, and adding a key is asked with
-/// this token, not the last one connected.
-class _ForgeWithToken implements Forge {
-  _ForgeWithToken(this._forge, this._token);
-
-  final FakeForge _forge;
-  final String _token;
-
-  @override
-  String get name => _forge.name;
-  @override
-  Future<ForgeAccount> whoAmI() => _forge.whoAmI();
-  @override
-  Future<List<ForgeRepository>> repositories() => _forge.repositories();
-  @override
-  Future<bool> hasProjectFile(ForgeRepository repository) => _forge.hasProjectFile(repository);
-  @override
-  Future<ForgeRepository> repository(String fullName) => _forge.repository(fullName);
-  Future<List<ForgeDeployKey>> deployKeys(String repository) => _forge.deployKeys(repository);
-  @override
-  Future<List<String>> branches(String repository) => _forge.branches(repository);
-  @override
-  Future<List<String>> hostKeyFingerprints() => _forge.hostKeyFingerprints();
-  @override
-  Future<List<ForgeSigningKey>> signingKeys(String login) => _forge.signingKeys(login);
-  Future<String?> whyNoKeys(String repository) => _forge.whyNoKeys(repository);
-  Future<ForgeDeployKey> addDeployKey(
-    String repository, {
-    required String title,
-    required String key,
-    required bool readOnly,
-  }) => _forge._addDeployKey(repository, title: title, key: key, readOnly: readOnly, token: _token);
-  Future<void> removeDeployKey(String repository, int id) => _forge.removeDeployKey(repository, id);
-}
-
-/// [FakeWorkspace] of one repository reached with one token: everything else is the clone's, and a
-/// push goes with this token.
-class _WorkspaceWithToken implements ProjectWorkspace {
-  _WorkspaceWithToken(this._clone, this._token, this.repository);
-
-  final FakeWorkspace _clone;
-
-  /// The token git pushes with, or null where git goes by the person's SSH key.
-  final String? _token;
-
-  @override
-  bool get byKey => _token == null;
-  @override
-  String get gitAddress => byKey ? repository.sshUrl : repository.httpsUrl;
-
-  @override
-  String get sshDirectory => _clone.sshDirectory;
-  @override
-  final ForgeRepository repository;
-  @override
-  String get root => _clone.root;
-  @override
-  String get folder => '$root/${repository.fullName}';
-  @override
-  String get projectFile => '$folder/project.yml';
-  @override
-  Future<void> open() => _clone.open();
-  @override
-  Future<String?> read() => _clone.read();
-  @override
-  Future<void> write(String text) => _clone.write(text);
-  @override
-  Future<String> diff() => _clone.diff();
-  @override
-  Future<List<SigningKey>> signingKeys() => _clone.signingKeys();
-  @override
-  Future<String> takeBundle(List<int> bundle, String name) => _clone.takeBundle(bundle, name);
-  @override
-  Future<String> mergeAndPush(
-    String name,
-    String message,
-    SigningKey key, {
-    required String login,
-    required CommitSignatureCheck check,
-  }) => _clone.mergeAndPush(name, message, key, login: login, check: check);
-  @override
-  Future<String?> readFile(String name) => _clone.readFile(name);
-  @override
-  Future<void> writeFile(String name, String text) => _clone.writeFile(name, text);
-  @override
-  Future<String> commitAndPush(
-    String message,
-    SigningKey key, {
-    required String login,
-    required CommitSignatureCheck check,
-    List<String> files = const <String>['project.yml'],
-  }) async {
-    await _clone._checked(check, key, login, message);
-    return _clone._commitAndPush(message, key, login: login, files: files, token: _token);
-  }
-}
-
 class FakeTunnels extends Tunnels {
   final Map<String, Tunnel> _mine = <String, Tunnel>{};
 
@@ -6005,312 +5927,6 @@ class _RecordedForward implements HeldForward {
   Future<void> close() async {
     live = false;
     _onClose();
-  }
-}
-
-/// A forge that answers as a scenario says, with nothing on the network.
-class FakeForge implements Forge {
-  /// Every token a forge was made with, in order.
-  final List<String> tokensTried = <String>[];
-
-  /// The token the forge accepts; any other is refused as GitHub refuses one.
-  String accepts = 'ghp_accepted';
-
-  /// More tokens it accepts: those of a second entry for the same forge, or a token replaced.
-  final Set<String> alsoAccepted = <String>{};
-
-  /// Who the accepted token logs in as.
-  String login = 'alice';
-
-  /// What the login reaches.
-  List<ForgeRepository> repositoriesHere = <ForgeRepository>[];
-
-  /// The repositories with a `project.yml`, by full name.
-  final Set<String> projects = <String>{};
-
-  @override
-  String get name => 'GitHub';
-
-  /// Set to make the forge answer who the token is only when the scenario completes it.
-  Completer<void>? answersLater;
-
-  @override
-  Future<ForgeAccount> whoAmI() async {
-    final later = answersLater;
-    if (later != null) await later.future;
-    if (tokensTried.last != accepts && !alsoAccepted.contains(tokensTried.last)) {
-      throw const ForgeRefused(
-        'GitHub does not accept this token: it is wrong, expired or revoked. (Bad credentials)',
-        status: 401,
-      );
-    }
-    return ForgeAccount(login);
-  }
-
-  /// Whether listing the repositories is refused, as a forge whose list cannot be read now.
-  bool refuseRepositories = false;
-
-  @override
-  Future<List<ForgeRepository>> repositories() async {
-    if (refuseRepositories) throw const ForgeRefused('The forge cannot list its repositories now.');
-    return List<ForgeRepository>.of(repositoriesHere);
-  }
-
-  @override
-  Future<bool> hasProjectFile(ForgeRepository repository) async => projects.contains(repository.fullName);
-
-  @override
-  Future<ForgeRepository> repository(String fullName) async => repositoriesHere.firstWhere(
-    (each) => each.fullName == fullName,
-    orElse: () => throw const ForgeRefused('GitHub has nothing there this token can see.', status: 404),
-  );
-
-  /// Deploy keys by repository, as the forge holds them.
-  final List<String> keyCalls = <String>[];
-
-  final Map<String, List<ForgeDeployKey>> keysOf = <String, List<ForgeDeployKey>>{};
-  int _nextKey = 100;
-
-  /// The host key fingerprints the forge publishes for itself: GitHub's own, as `/meta` lists them.
-  List<String> publishedHostKeys = <String>[
-    'SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU',
-    'SHA256:p2QAMXNIC1TJYWeIOttrVc98/R1BUFWu3/LiyKgUfQM',
-    'SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s',
-  ];
-
-  @override
-  Future<List<String>> hostKeyFingerprints() async => publishedHostKeys;
-
-  /// Each repository's branches, as the forge lists them.
-  Map<String, List<String>> branchesOf = <String, List<String>>{};
-
-  @override
-  Future<List<String>> branches(String repository) async => branchesOf[repository] ?? const <String>[];
-
-  /// The keys the person signs with, as the forge lists them.
-  List<ForgeSigningKey> signing = <ForgeSigningKey>[];
-
-  @override
-  Future<List<ForgeSigningKey>> signingKeys(String login) async => signing;
-
-  Future<List<ForgeDeployKey>> deployKeys(String repository) async {
-    keyCalls.add('list $repository');
-    return List<ForgeDeployKey>.of(keysOf[repository] ?? const <ForgeDeployKey>[]);
-  }
-
-  /// The repositories the token may not manage the keys of, though the account may.
-  final Set<String> tokenMayNotManageKeysOf = <String>{};
-
-  Future<String?> whyNoKeys(String repository) async {
-    keyCalls.add('check $repository');
-    return tokenMayNotManageKeysOf.contains(repository) ? 'Resource not accessible by personal access token' : null;
-  }
-
-  /// The one token that may add deploy keys, where only one may: the token in use is the last tried.
-  String? keysOnlyWith;
-
-  Future<ForgeDeployKey> addDeployKey(
-    String repository, {
-    required String title,
-    required String key,
-    required bool readOnly,
-  }) async {
-    return _addDeployKey(repository, title: title, key: key, readOnly: readOnly, token: tokensTried.lastOrNull);
-  }
-
-  Future<ForgeDeployKey> _addDeployKey(
-    String repository, {
-    required String title,
-    required String key,
-    required bool readOnly,
-    required String? token,
-  }) async {
-    keyCalls.add('add $repository');
-    if (refusesAddingAt.contains(repository)) {
-      throw ForgeRefused('GitHub refused a deploy key at $repository: the key is already in use', status: 422);
-    }
-    if (keysOnlyWith != null && token != keysOnlyWith) {
-      throw const ForgeRefused(
-        'GitHub refused it: Resource not accessible by personal access token. The token needs '
-        '"Administration: Read and write" on the repository.',
-        status: 403,
-      );
-    }
-    final made = ForgeDeployKey(id: _nextKey++, title: title, key: key, readOnly: readOnly);
-    keysOf.putIfAbsent(repository, () => <ForgeDeployKey>[]).add(made);
-    return made;
-  }
-
-  Future<void> removeDeployKey(String repository, int id) async {
-    keyCalls.add('remove $repository');
-    if (refusesRemovingAt.contains(repository)) {
-      throw const ForgeRefused('GitHub refused it: Resource not accessible by personal access token', status: 403);
-    }
-    keysOf[repository]?.removeWhere((each) => each.id == id);
-  }
-
-  /// Repositories whose deploy keys the token may not remove.
-  final Set<String> refusesRemovingAt = <String>{};
-
-  /// Repositories where adding a deploy key is refused.
-  final Set<String> refusesAddingAt = <String>{};
-}
-
-/// A working folder that answers as a scenario says, with no git and no agent.
-class FakeWorkspace implements ProjectWorkspace {
-  @override
-  String sshDirectory = '';
-
-  @override
-  bool get byKey => false;
-  @override
-  String get gitAddress => repository.httpsUrl;
-
-  @override
-  ForgeRepository repository = const ForgeRepository(
-    fullName: '',
-    sshUrl: '',
-    httpsUrl: '',
-    defaultBranch: 'main',
-    admin: true,
-    push: true,
-    private: true,
-  );
-
-  /// What the file holds on the forge, or null for none.
-  String? onTheForge;
-
-  /// What was written here last.
-  String? written;
-
-  /// The keys the agent holds.
-  List<SigningKey> agentKeys = <SigningKey>[
-    const SigningKey(
-      publicKey: 'ssh-ed25519 AAAAperson person@laptop',
-      fingerprint: 'SHA256:person',
-      comment: 'person@laptop',
-    ),
-  ];
-
-  /// Every commit pushed: the file, the message and the key it was signed with.
-  final List<({String file, String message, String fingerprint})> pushes =
-      <({String file, String message, String fingerprint})>[];
-
-  @override
-  String get root => '/home/somebody/.local/share/porelo-frontend/projects';
-
-  @override
-  String get folder => '$root/${repository.fullName}';
-
-  @override
-  String get projectFile => '$folder/project.yml';
-
-  @override
-  Future<void> open() async {}
-
-  @override
-  Future<String?> read() async => onTheForge;
-
-  @override
-  Future<void> write(String text) async => written = text;
-
-  @override
-  Future<String> diff() async => '+${(written ?? '').split('\n').first}';
-
-  @override
-  Future<List<SigningKey>> signingKeys() async {
-    if (agentKeys.isEmpty) {
-      throw const WorkspaceRefused('Your ssh agent holds no key. Add one with ssh-add, and it can sign.');
-    }
-    return agentKeys;
-  }
-
-  /// Other files at the repository's root, by name, as they are here.
-  final Map<String, String> files = <String, String>{};
-
-  /// Every commit pushed with the files it named.
-  final List<({List<String> names, String message, String fingerprint})> commits =
-      <({List<String> names, String message, String fingerprint})>[];
-
-  /// Pending work taken in, and merges pushed, by name.
-  final List<String> bundlesIn = <String>[];
-  final List<({String name, String fingerprint})> merges = <({String name, String fingerprint})>[];
-
-  @override
-  Future<String> takeBundle(List<int> bundle, String name) async {
-    bundlesIn.add(name);
-    return '+  sets: [internal-mirror]';
-  }
-
-  @override
-  Future<String> mergeAndPush(
-    String name,
-    String message,
-    SigningKey key, {
-    required String login,
-    required CommitSignatureCheck check,
-  }) async {
-    await _checked(check, key, login, message);
-    merges.add((name: name, fingerprint: key.fingerprint));
-    return 'c0ffee9';
-  }
-
-  /// Asks [check] about a commit as the real workspace does before it pushes, and goes on only on the fake machine's
-  /// own answer: a binding that hands over any other check, or one that fails otherwise, turns the test red here. The
-  /// machine's refusal of the signature ends as the real one does, with nothing pushed; nothing else of the real rules
-  /// is copied.
-  Future<void> _checked(CommitSignatureCheck check, SigningKey key, String login, String message) async {
-    final ({String fingerprint, String principal}) said;
-    try {
-      said = await check(utf8.encode('commit: $message'), <String>['$login namespaces="git" ${key.keyPart}']);
-    } on CommitSignatureRefused {
-      throw const WorkspaceRefused('The commit is not signed with the chosen key, so nothing was pushed.');
-    }
-    if (said.principal != FakeBackend.signedHere) {
-      throw StateError('the signature check handed to the workspace is not the machine\'s own: it answered $said');
-    }
-  }
-
-  @override
-  Future<String?> readFile(String name) async => files[name];
-
-  @override
-  Future<void> writeFile(String name, String text) async => files[name] = text;
-
-  /// The one token a push goes through with, where only one may: refused as GitHub refuses it.
-  String? pushesOnlyWith;
-
-  @override
-  Future<String> commitAndPush(
-    String message,
-    SigningKey key, {
-    required String login,
-    required CommitSignatureCheck check,
-    List<String> files = const <String>['project.yml'],
-  }) async {
-    await _checked(check, key, login, message);
-    return _commitAndPush(message, key, login: login, files: files, token: null);
-  }
-
-  Future<String> _commitAndPush(
-    String message,
-    SigningKey key, {
-    required String login,
-    required List<String> files,
-    required String? token,
-  }) async {
-    if (pushesOnlyWith != null && token != pushesOnlyWith) {
-      throw const WorkspaceRefused(
-        'The push was refused: the token needs "Contents: Read and write" on the '
-        'repository. Give it that right at the forge, or use a token that has it.',
-      );
-    }
-    commits.add((names: files, message: message, fingerprint: key.fingerprint));
-    if (files.contains('project.yml')) {
-      pushes.add((file: written ?? '', message: message, fingerprint: key.fingerprint));
-      onTheForge = written;
-    }
-    return 'c0ffee${commits.length}';
   }
 }
 

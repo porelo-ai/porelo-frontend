@@ -65,7 +65,6 @@ class ShellRail extends StatefulWidget {
     required this.machines,
     required this.projects,
     this.forges,
-    this.machineForges,
     this.machinesNotRead = const <String>[],
     this.machineEntries = const [],
     this.machinesWithSections,
@@ -113,9 +112,6 @@ class ShellRail extends StatefulWidget {
   /// Observed totals; null means they cannot currently be read.
   final int? running, work, needing, machines, projects, forges;
 
-  /// The forges machines keep that this window did not set up, counted apart from [forges]; null while unknown.
-  final int? machineForges;
-
   /// The watched machines whose own forges are not known, so the machines' count is not the whole of it.
   final List<String> machinesNotRead;
 
@@ -152,7 +148,6 @@ class _TreeRow {
     this.count,
     this.countKey,
     this.countWords,
-    this.alsoCount,
     this.alsoUnknown = const <String>[],
     this.badge = false,
     this.words,
@@ -174,9 +169,6 @@ class _TreeRow {
 
   /// What [count] counts, on pointing and for a screen reader; null where the number speaks for itself.
   final String? countWords;
-
-  /// A second count of another kind, shown beside [count] as `+n` and only above zero.
-  final int? alsoCount;
 
   /// Machines whose part of the second count is not known, shown as `+?`.
   final List<String> alsoUnknown;
@@ -253,7 +245,6 @@ class _ShellRailState extends State<ShellRail> {
       selectedIcon: Icons.hub,
       count: widget.forges,
       countKey: 'rail-forges-count',
-      alsoCount: widget.machineForges,
       alsoUnknown: widget.machinesNotRead,
     ),
     _TreeRow(
@@ -478,9 +469,8 @@ class _ShellRailState extends State<ShellRail> {
     Widget? count;
     if (row.countKey != null || row.badge) {
       final value = row.count;
-      final known = row.alsoCount ?? 0;
       // A machine whose forges are not known is never counted as keeping none: its part is `?`.
-      final alsoWords = [if (known > 0) '+$known', if (row.alsoUnknown.isNotEmpty) '+?'].join(' ');
+      final alsoWords = row.alsoUnknown.isEmpty ? '' : '+?';
       count = Tooltip(
         message: value == null
             ? 'Not read: a machine is not answering or its list has not been read'
@@ -491,11 +481,7 @@ class _ShellRailState extends State<ShellRail> {
             : row.place.section == Section.work
             ? '${widget.running ?? '?'} running'
             : alsoWords.isNotEmpty
-            ? [
-                '$value set up here',
-                if (known > 0) '$known more kept by machines',
-                if (row.alsoUnknown.isNotEmpty) 'forges of ${row.alsoUnknown.join(', ')} not read',
-              ].join(', ')
+            ? ['$value', 'forges of ${row.alsoUnknown.join(', ')} not read'].join(', ')
             : '$value',
         child: alsoWords.isNotEmpty
             ? Row(

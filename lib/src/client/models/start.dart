@@ -259,6 +259,9 @@ class RunPlace {
   /// A pull request's https address.
   final String? pullRequest;
 
+  /// The number of [pullRequest], as its forge's adapter answered it; null where the machine does not say it.
+  final int? pullRequestNumber;
+
   /// Whether it is the task's own pull request, the one its pushes opened.
   final bool ownPullRequest;
 
@@ -266,10 +269,17 @@ class RunPlace {
   final String? gatePushCommit;
 
   /// Constructor taking every part; exactly one is meant to be set.
-  const RunPlace({this.gatePush, this.pullRequest, this.ownPullRequest = false, this.gatePushCommit});
+  const RunPlace({
+    this.gatePush,
+    this.pullRequest,
+    this.pullRequestNumber,
+    this.ownPullRequest = false,
+    this.gatePushCommit,
+  });
 
-  /// Reads one from a reply; null where not exactly one part can be read, since a place guessed is worse than none.
-  static RunPlace? from(contract.Place said) {
+  /// Reads one from a reply, with the [number] its pull request has; null where not exactly one part can be read, since
+  /// a place guessed is worse than none.
+  static RunPlace? from(contract.Place said, {int? number}) {
     final push = switch (said.gatePush) {
       final push? when push.name.isNotEmpty => push,
       _ => null,
@@ -286,22 +296,35 @@ class RunPlace {
     return RunPlace(
       gatePush: push == null ? null : (repository: repository.isEmpty ? null : repository, name: push.name),
       pullRequest: pullRequest,
+      pullRequestNumber: pullRequest == null ? null : number,
       ownPullRequest: own,
       gatePushCommit: commit.isEmpty ? null : commit,
     );
   }
 
-  /// The place in words, after "at": a pull request by its repository and number where its address ends in them, so
-  /// two of the same number on different repositories are told apart.
+  /// The place in words, after "at": a pull request by its repository and number, so two of the same number on
+  /// different repositories are told apart, or by its address where the machine did not say the number.
   String get words {
     if (gatePush case final push?) {
       return 'the gate push ${push.repository == null ? push.name : '${push.repository}/${push.name}'}';
     }
     if (pullRequest case final address?) {
-      final match = RegExp(r'^https://[^/]+/(.+)/pull/(\d+)/?$').firstMatch(address);
-      return match == null ? 'pull request $address' : 'pull request ${match.group(1)}#${match.group(2)}';
+      final repository = _repositoryOf(address, pullRequestNumber);
+      return repository == null ? 'pull request $address' : 'pull request $repository#$pullRequestNumber';
     }
     return 'its own pull request';
+  }
+
+  /// What stands before the forge's own word for its pull requests and [number] in [address]; null where it does not
+  /// end in that number or names no repository.
+  static String? _repositoryOf(String address, int? number) {
+    if (number == null) return null;
+    final segments = <String>[...?Uri.tryParse(address)?.pathSegments.where((each) => each.isNotEmpty)];
+    if (segments.length < 4 || segments.removeLast() != '$number') return null;
+    segments.removeLast();
+    // A forge that sets its pages apart from its repositories does it by a segment "-".
+    if (segments.last == '-') segments.removeLast();
+    return segments.length < 2 ? null : segments.join('/');
   }
 
   /// As `Start` takes it.
@@ -319,11 +342,12 @@ class RunPlace {
       other is RunPlace &&
       other.gatePush == gatePush &&
       other.pullRequest == pullRequest &&
+      other.pullRequestNumber == pullRequestNumber &&
       other.ownPullRequest == ownPullRequest &&
       other.gatePushCommit == gatePushCommit;
 
   @override
-  int get hashCode => Object.hash(gatePush, pullRequest, ownPullRequest, gatePushCommit);
+  int get hashCode => Object.hash(gatePush, pullRequest, pullRequestNumber, ownPullRequest, gatePushCommit);
 }
 
 /// The parts of a start an order names: its workspace, its equipment and its rights, handed to `Start` as they are.

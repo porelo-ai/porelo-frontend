@@ -705,11 +705,18 @@ class PoreloClient {
     String? branch,
   }) => _gate.pendingBundle(project, name, repository: repository, branch: branch);
 
-  /// See [GateApi.verifyCommitSignature].
-  Future<({String fingerprint, String principal})> verifyCommitSignature(
-    List<int> commit,
-    List<String> allowedSigners,
-  ) => _gate.verifyCommitSignature(commit, allowedSigners);
+  /// See [GateApi.signedMergePrepare].
+  Future<PreparedMerge> signedMergePrepare(
+    String project,
+    String name, {
+    required String commit,
+    required List<int> bundle,
+    required String address,
+  }) => _gate.signedMergePrepare(project, name, commit: commit, bundle: bundle, address: address);
+
+  /// See [GateApi.signedMergeMake].
+  Future<({String merge, String branch})> signedMergeMake(PreparedMerge prepared, {required String fingerprint}) =>
+      _gate.signedMergeMake(prepared, fingerprint: fingerprint);
 
   /// See [GateApi.landed].
   Future<({bool landed, String commit, String detail, String? endUnkept})> landed(

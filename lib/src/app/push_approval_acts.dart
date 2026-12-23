@@ -2,9 +2,8 @@ import 'dart:async';
 
 import 'package:porelo_frontend/client.dart';
 
-import 'forge_connection.dart';
+import 'fleet_backend.dart';
 import 'gate.dart';
-import 'machine_binding.dart' show onGitHub;
 import 'machines.dart';
 import 'push_approval.dart';
 import 'shell_model.dart';
@@ -13,15 +12,14 @@ import 'shell_model.dart';
 /// drop the request. Each act first finds the machine still watched, says so where it is not, and goes back to the
 /// gate once it is through.
 class PushApprovalActs {
-  /// Constructor taking the forward of the push judged, the machines, the gate, the shell's place, the forges the
-  /// branches are read from, how a machine not watched yet and a word is said, the machine whose gate the window
-  /// shows, the questions put to the person, and whether the window is still open.
+  /// Constructor taking the forward of the push judged, the machines, the gate, the shell's place, how a
+  /// machine not watched yet and a word is said, the machine whose gate the window shows, the questions put to the
+  /// person, and whether the window is still open.
   PushApprovalActs({
     required this.approval,
     required this.machines,
     required this.gate,
     required this.shell,
-    required this.forges,
     required this.notWatchedYet,
     required this.say,
     required this.placeOwner,
@@ -41,9 +39,6 @@ class PushApprovalActs {
 
   /// Where the window is; the gate is opened on it.
   final ShellModel Function() shell;
-
-  /// The forges the branches of a push's repository are read from.
-  final ForgeConnection Function() forges;
 
   /// Says a machine is not watched yet, so nothing was done on it.
   final void Function(Machine machine) notWatchedYet;
@@ -80,7 +75,7 @@ class PushApprovalActs {
       owner,
       fleet: fleet,
       stillOn: () => open() && (placeOwner() ?? machines().current) == owner,
-      branchesFor: branchesFor,
+      branchesFor: (push) => branchesFor(push, fleet.backend),
       askWhichBranch: (push, offered, first) => askWhichBranch(
         push,
         offered,
@@ -149,21 +144,24 @@ class PushApprovalActs {
   String? _upstreamFor(PendingPush push) =>
       gate().project?.repositoryStates.where((each) => each.name == push.repository).firstOrNull?.upstream;
 
-  /// The branches and default reported by a reachable forge, or null when none answers.
-  Future<OfferedBranches?> branchesFor(PendingPush push) async {
+  /// The branches and default branch of the repository [push] waits in, as [machine] reads them; null where it does not
+  /// answer all of them, so the branch is typed and none is called new for being missing from a part.
+  Future<OfferedBranches?> branchesFor(PendingPush push, FleetBackend machine) async {
     final upstream = _upstreamFor(push);
-    final there = upstream == null ? null : onGitHub(upstream);
-    if (there == null) return null;
-    for (final entry in forges().entries) {
-      try {
-        final reached = await forges().reach(entry);
-        if (reached == null) continue;
-        final repository = await reached.forge.repository(there);
-        return (branches: await reached.forge.branches(there), defaultBranch: repository.defaultBranch);
-      } on Object {
-        continue;
+    if (upstream == null || upstream.isEmpty) return null;
+    try {
+      final said = await machine.sources.repositoryBranches(BranchesOf.address(upstream));
+      final branches = <String>[for (final each in said.branches) each.name];
+      var paged = said.paged;
+      var next = paged?.next;
+      while (paged != null && next != null) {
+        final page = await machine.sources.repositoryBranchesPage(paged.reading, next);
+        branches.addAll(page.rows.map((each) => each.name));
+        next = page.next;
       }
+      return (branches: branches, defaultBranch: said.defaultBranch);
+    } on Object {
+      return null;
     }
-    return null;
   }
 }

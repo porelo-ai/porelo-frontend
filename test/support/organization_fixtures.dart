@@ -274,9 +274,11 @@ OrganizationView organizationFor(
   List<String> ownersWithBackup = const [],
   List<String>? organizationAdmins,
   String? forge,
+  String? forgeName,
   String? address,
 }) => OrganizationView(
   forge: forge,
+  forgeName: forgeName,
   address: address,
   stale: stale,
   name: 'acme',

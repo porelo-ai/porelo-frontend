@@ -205,8 +205,7 @@ void main() {
     answer.complete();
     await World.settle(tester);
 
-    expect(tester.widget<Text>(find.byKey(const Key('rail-forges-count'))).data, '0');
-    expect(tester.widget<Text>(find.byKey(const Key('rail-forges-count-machines'))).data, ' +1');
+    expect(tester.widget<Text>(find.byKey(const Key('rail-forges-count'))).data, '1');
   });
 
   // Harm: a machine whose forges are not known is counted as keeping none, so the side bar says a plain 0.
@@ -218,6 +217,7 @@ void main() {
     await World.startApp(tester);
     await World.settle(tester);
 
+    expect(tester.widget<Text>(find.byKey(const Key('rail-forges-count'))).data, '?');
     expect(tester.widget<Text>(find.byKey(const Key('rail-forges-count-machines'))).data, ' +?');
   });
 
@@ -228,7 +228,7 @@ void main() {
       ('rail-work-count', World.fleet.tasks.length),
       ('rail-machines-count', World.machines.all.length),
       ('rail-projects-count', projectsOnMachine(World.machines, World.machines.current).length),
-      ('rail-forges-count', 0),
+      ('rail-forges-count', 1),
       ('rail-organizations-count', 0),
     ]) {
       expect(tester.widget<Text>(find.byKey(Key(key))).data, '$count');

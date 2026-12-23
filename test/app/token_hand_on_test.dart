@@ -2,23 +2,19 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_frontend/src/app/core_credentials.dart';
 import 'package:porelo_frontend/src/app/device_key.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
-import 'package:porelo_frontend/src/app/forge.dart';
-import 'package:porelo_frontend/src/app/forge_connection.dart';
 import 'package:porelo_frontend/src/app/host_token_sources.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/app/token_hand_on.dart';
 import 'package:porelo_frontend/src/app/vault.dart';
-import 'package:porelo_frontend/src/app/run_here.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 
-import '../features/support/world.dart' show FakeBackend, FakeForge;
+import '../features/support/world.dart' show FakeBackend;
 import '../features/support/credentials.dart' show checkingAmong;
 
 const _host = 'forge.example.org';
-const _id = 'ada-forge-example-org';
+const _id = 'token-forge-example-org';
 const _repository = 'https://$_host/acme/access.git';
 const _read = ['open', 'credentials', 'node', 'keyslots'];
 const _instance = CredentialInstance(adapter: 'github', address: 'https://$_host/');
@@ -43,7 +39,6 @@ const _missing = CredentialRecord(
 void main() {
   late _ForgeFlow flow;
   setUp(() => flow = _ForgeFlow());
-  tearDown(() => flow.forges.dispose());
 
   // Harm: an untrusted origin sends a token to another forge or reaches the vault before validation.
   for (final origin in [
@@ -133,7 +128,7 @@ void main() {
     expect(flow.backend.needs.single.holder.kind, 'PERSON');
   });
 
-  // Harm: a token already held in the vault is overwritten with an older kept token.
+  // Harm: a token already held in the vault is asked for again and overwritten.
   test('a vault token already present is left alone', () async {
     flow.backend.holdToken();
     await flow.run(planning: true);
@@ -141,54 +136,58 @@ void main() {
   });
 
   // Harm: a claim that a token was put in the vault is accepted without observing it.
-  test('a missing token is handed on through Core and the machine is asked again', () async {
+  test('a missing token is typed at Porelo\'s prompt and the machine is asked again', () async {
     await flow.run(planning: true, address: 'https://Forge.Example.org/');
-    expect(flow.calls, [..._read, 'check', 'token', 'token', 'put', 'check']);
-    expect(flow.backend.needs, hasLength(2), reason: 'the same need is asked once more after the put');
+    expect(flow.calls, [..._read, 'check', 'type', 'check']);
+    expect(flow.backend.needs, hasLength(2), reason: 'the same need is asked once more after the terminal');
     expect(flow.puts.single, [
+      'porelo',
       'credentials',
       'declare',
       '--id=$_id',
       '--instance=github@https://$_host/',
       '--holder=PERSON',
-      '--account=ada',
       '--kind=token',
-      '--json',
     ]);
   });
 
   // Harm: the token is handed on for an instance of the window's own guess, where the machine named another.
-  test(
-    'NO_CREDENTIAL hands the kept token on with the instance the check named and the login the forge says',
-    () async {
-      const named = CredentialInstance(adapter: 'gitea', address: 'https://$_host/');
-      flow.backend.fitting = ['gitea'];
-      flow.backend.nextCheck = const CredentialChecked(outcome: 'NO_CREDENTIAL', instance: named);
-      await flow.run();
-      expect(flow.calls, [..._read, 'check', 'token', 'token', 'put', 'check']);
-      expect(flow.puts.single, contains('--instance=gitea@https://$_host/'));
-      expect(flow.puts.single, contains('--account=ada'));
-      expect(flow.backend.needs.first.address, _repository, reason: 'the machine maps it');
-    },
-  );
+  test('NO_CREDENTIAL has the token typed for the instance the check named', () async {
+    const named = CredentialInstance(adapter: 'gitea', address: 'https://$_host/');
+    flow.backend.fitting = ['gitea'];
+    flow.backend.nextCheck = const CredentialChecked(outcome: 'NO_CREDENTIAL', instance: named);
+    await flow.run();
+    expect(flow.calls, [..._read, 'check', 'type', 'check']);
+    expect(flow.puts.single, contains('--instance=gitea@https://$_host/'));
+    expect(flow.backend.needs.first.address, _repository, reason: 'the machine maps it');
+  });
 
-  // Harm: the token kept for https://host/ is sent to another service the machine names: another port or host.
-  for (final named in [
-    const CredentialInstance(adapter: 'gitea', address: 'https://$_host:8443/'),
-    const CredentialInstance(adapter: 'github', address: 'https://elsewhere.example.org/'),
-    const CredentialInstance(adapter: 'github', address: 'http://$_host/'),
-    const CredentialInstance(adapter: 'github', address: 'https://$_host/', path: 'acme/'),
-  ]) {
-    test('an instance at ${named.where} is not the kept token\'s forge, and gets nothing', () async {
-      flow.backend.nextCheck = CredentialChecked(outcome: 'NO_CREDENTIAL', instance: named);
-      await expectLater(
-        flow.run(),
-        throwsA(isA<OrganizationRefused>().having((e) => e.words, 'words', contains('No token was sent'))),
-      );
-      expect(flow.puts, isEmpty);
-      expect(flow.calls.where((each) => each == 'token'), hasLength(1), reason: 'only whether one is kept');
-    });
-  }
+  // Harm: a token meant for a part of a forge is stored for the whole of it.
+  test('an instance below a path has the token typed for that path', () async {
+    const part = CredentialInstance(adapter: 'github', address: 'https://$_host/', path: 'acme/');
+    flow.backend.nextCheck = const CredentialChecked(outcome: 'NO_CREDENTIAL', instance: part);
+    await flow.run();
+    expect(flow.puts.single, contains('--instance=github@https://$_host/acme/'));
+  });
+
+  // Harm: a token typed for one adapter overwrites the one kept for another adapter at the same host.
+  test('a token never takes the name of a record of another instance', () async {
+    flow.backend.fitting = ['forgejo', 'github'];
+    flow.backend.theRecords = [
+      const CredentialRecord(
+        id: _id,
+        instance: CredentialInstance(adapter: 'github', address: 'https://$_host/'),
+        kind: 'token',
+        source: 'VAULT',
+        protected: true,
+        present: true,
+      ),
+    ];
+    await flow.run(forgeAdapter: 'forgejo');
+    expect(flow.puts.single, isNot(contains('--id=$_id')));
+    expect(flow.puts.single, contains('--instance=forgejo@https://$_host/'));
+    expect(flow.backend.theRecords.map((each) => each.id), contains(_id));
+  });
 
   // Harm: a held record whose value is missing gets a second record beside it, and the two collide.
   test('a held record of the person whose value is missing is stored again under its own id', () async {
@@ -202,14 +201,27 @@ void main() {
         protected: true,
       ),
     ];
-    flow.confirmPut = false;
-    flow.backend.nextCheck = CredentialChecked(
+    await flow.run();
+    expect(flow.puts.single, contains('--id=my-forge-token'));
+    expect(flow.backend.theRecords.map((each) => each.id), ['my-forge-token']);
+  });
+
+  // Harm: the organization's own record is replaced by the person's token.
+  test('a held record of another holder is not the one the typed token replaces', () async {
+    flow.backend.nextCheck = const CredentialChecked(
       outcome: 'MISSING_VALUE',
       instance: _instance,
-      record: flow.backend.theRecords.single,
+      record: CredentialRecord(
+        id: 'organization-token',
+        instance: _instance,
+        holder: CredentialHolder(kind: 'ORGANIZATION'),
+        kind: 'token',
+        source: 'VAULT',
+        protected: true,
+      ),
     );
-    await expectLater(flow.run(), throwsA(isA<OrganizationRefused>()));
-    expect(flow.puts.single, contains('--id=my-forge-token'));
+    await flow.run();
+    expect(flow.puts.single, contains('--id=$_id'));
   });
 
   // Harm: two credentials that answer equally are resolved by a guess, and the token goes to the wrong account.
@@ -258,17 +270,12 @@ void main() {
     });
   }
 
-  // Harm: a forge on a port of its own is asked about as the one without it, and gets that one's token.
-  test('a chosen adapter keeps the port of an https address, and the kept token is not sent there', () async {
-    await expectLater(
-      flow.run(address: 'https://$_host:8443/acme/access.git', forgeAdapter: 'forgejo'),
-      throwsA(isA<OrganizationRefused>().having((e) => e.words, 'words', contains('No token was sent'))),
-    );
-    expect(
-      flow.backend.needs.single.instance,
-      const CredentialInstance(adapter: 'forgejo', address: 'https://$_host:8443/'),
-    );
-    expect(flow.puts, isEmpty);
+  // Harm: a forge on a port of its own is asked about as the one without it, and its token stored for that one.
+  test('a chosen adapter keeps the port of an https address', () async {
+    await flow.run(address: 'https://$_host:8443/acme/access.git', forgeAdapter: 'forgejo');
+    const own = CredentialInstance(adapter: 'forgejo', address: 'https://$_host:8443/');
+    expect(flow.backend.needs.map((need) => need.instance), [own, own]);
+    expect(flow.puts.single, contains('--instance=forgejo@https://$_host:8443/'));
   });
 
   // Harm: an ssh key of the person, which also serves git, is taken for the token a forge's API needs.
@@ -285,11 +292,11 @@ void main() {
     ];
     await flow.run();
     expect(flow.backend.needs.first.kind, 'token');
-    expect(flow.calls, [..._read, 'check', 'token', 'token', 'put', 'check']);
+    expect(flow.calls, [..._read, 'check', 'type', 'check']);
     expect(flow.backend.theRecords.map((each) => each.id), containsAll(['key-forge', _id]));
   });
 
-  // Harm: the secret store is read before the person opens the vault.
+  // Harm: a token is asked for before the person opens the vault.
   for (final exists in [true, false]) {
     test('canceling an ${exists ? 'unreadable' : 'absent'} vault touches no token', () async {
       flow.backend.theStoreIs = VaultState(vault: '/vault', exists: exists, readable: false, credentials: []);
@@ -301,11 +308,11 @@ void main() {
       expect(flow.calls, [..._read, 'unlock']);
     });
   }
-  test('opening the vault precedes reading and copying the token', () async {
+  test('opening the vault precedes typing the token', () async {
     // Harm: a shut vault is treated as empty and a secret is sent too soon.
     flow.backend.theStoreIs = const VaultState(vault: '/vault', exists: true, readable: false, credentials: []);
     await flow.run();
-    expect(flow.calls, [..._read, 'unlock', 'check', 'token', 'token', 'put', 'check']);
+    expect(flow.calls, [..._read, 'unlock', 'check', 'type', 'check']);
   });
   test('an unreadable vault answer is refused without asking for a token', () async {
     // Harm: an unreachable vault is treated as an empty one.
@@ -316,33 +323,16 @@ void main() {
     );
     expect(flow.calls, _read);
   });
-  for (final accepted in [false, true]) {
-    test(
-      'a token question ${accepted ? 'accepted' : 'declined'} ${accepted ? 'continues' : 'stops'} the hand-on',
-      () async {
-        // Harm: a missing token is handed on without asking, or cancellation is ignored.
-        flow.tokens.held = false;
-        flow.accepted = accepted;
-        final running = flow.run();
-        if (accepted) {
-          await running;
-        } else {
-          await expectLater(
-            running,
-            throwsA(isA<OrganizationRefused>().having((e) => e.words, 'not given', 'No forge token was handed over.')),
-          );
-        }
-        expect(flow.calls, [
-          ..._read,
-          'check',
-          'token',
-          'ask',
-          if (accepted) ...['token', 'put', 'check'],
-        ]);
-      },
+  // Harm: the organization is made without a token, as its terminal failed or was closed.
+  test('a terminal that did not end well hands nothing over and says so', () async {
+    flow.accepted = false;
+    await expectLater(
+      flow.run(),
+      throwsA(isA<OrganizationRefused>().having((e) => e.words, 'said', contains('nothing was handed over'))),
     );
-  }
-  test('an unconfirmed put refuses rather than reporting success', () async {
+    expect(flow.calls, [..._read, 'check', 'type']);
+  });
+  test('a token the machine does not find afterwards refuses rather than reporting success', () async {
     // Harm: a half-done hand-on is reported as complete.
     flow.confirmPut = false;
     await expectLater(
@@ -353,25 +343,10 @@ void main() {
             .having((e) => e.answered, 'not confirmed', false),
       ),
     );
-    expect(flow.calls, [..._read, 'check', 'token', 'token', 'put', 'check']);
-  });
-  test('an unconfirmed Core call stops without reading the vault again', () async {
-    // Harm: a refused put goes on and is accepted as a completed hand-on.
-    flow.putFailure = const WorkspaceRefused('Core refused the token.');
-    await expectLater(
-      flow.run(),
-      throwsA(
-        isA<OrganizationRefused>().having(
-          (e) => e.words,
-          'Core words',
-          'Porelo could not be asked. Its result is unconfirmed.',
-        ),
-      ),
-    );
-    expect(flow.calls, [..._read, 'check', 'token', 'token', 'put']);
+    expect(flow.calls, [..._read, 'check', 'type', 'check']);
   });
   test('an exception fails closed before another step runs', () async {
-    // Harm: an unavailable machine or token store is reported as a successful hand-on.
+    // Harm: an unavailable machine is reported as a successful hand-on.
     flow.backend.openFailure = Exception('not reached');
     await expectLater(
       flow.run(),
@@ -384,27 +359,25 @@ void main() {
     expect(flow.calls, ['open']);
   });
 
-  // Harm: an exception in a question or a token read falls through to the transfer.
-  for (final stage in ['unlock', 'check', 'ask', 'token']) {
+  // Harm: an exception in a question or in the terminal falls through to the write.
+  for (final stage in ['unlock', 'check', 'type']) {
     test('an exception during $stage prevents every later step', () async {
       flow.failAt = stage;
       if (stage == 'unlock') {
         flow.backend.theStoreIs = const VaultState(vault: '/vault', exists: true, readable: false, credentials: []);
       }
-      if (stage == 'ask') flow.tokens.held = false;
       await expectLater(
         flow.run(),
         throwsA(isA<OrganizationRefused>().having((e) => e.answered, 'unconfirmed', false)),
       );
       expect(flow.calls, [
         ..._read,
-        if (stage == 'unlock') 'unlock' else ...['check', if (stage == 'ask') 'token', if (stage != 'check') stage],
+        if (stage == 'unlock') 'unlock' else ...['check', if (stage != 'check') stage],
       ]);
-      expect(flow.backend.declared, isEmpty);
-      expect(flow.puts, isEmpty);
+      expect(flow.backend.theRecords, isEmpty);
     });
   }
-  test('losing the vault after a put leaves the result unconfirmed', () async {
+  test('losing the vault after the terminal leaves the result unconfirmed', () async {
     // Harm: an unavailable verification is accepted as a completed token transfer.
     flow.failVerification = true;
     await expectLater(
@@ -415,27 +388,24 @@ void main() {
             .having((e) => e.answered, 'no answer', false),
       ),
     );
-    expect(flow.calls, [..._read, 'check', 'token', 'token', 'put', 'check']);
+    expect(flow.calls, [..._read, 'check', 'type', 'check']);
   });
 
   // Harm: a token is handed on after the page or its machine disappeared between awaited steps.
-  for (final stage in ['before', 'open', 'vault', 'unlock', 'check', 'token', 'ask']) {
+  for (final stage in ['before', 'open', 'vault', 'unlock', 'check']) {
     test('leaving at $stage prevents the next step', () async {
       flow.leaveAt = stage;
       if (stage == 'before') flow.here = false;
       if (stage == 'unlock') {
         flow.backend.theStoreIs = const VaultState(vault: '/vault', exists: true, readable: false, credentials: []);
       }
-      if (stage == 'ask') flow.tokens.held = false;
       await expectLater(flow.run(), throwsA(isA<OrganizationRefused>()));
       final expected = switch (stage) {
         'before' => <String>[],
         'open' => ['open'],
         'vault' => _read,
         'unlock' => [..._read, 'unlock'],
-        'check' => [..._read, 'check'],
-        'token' => [..._read, 'check', 'token'],
-        _ => [..._read, 'check', 'token', 'ask'],
+        _ => [..._read, 'check'],
       };
       expect(flow.calls, expected);
       expect(flow.backend.declared, isEmpty);
@@ -444,38 +414,27 @@ void main() {
   }
 
   // Harm: a token handed on is said to be canceled, though it is in the vault.
-  for (final stage in ['put', 'verify']) {
+  for (final stage in ['type', 'verify']) {
     test('leaving at $stage still answers what the vault holds', () async {
       flow.leaveAt = stage;
       await flow.run();
-      expect(flow.calls, [..._read, 'check', 'token', 'token', 'put', 'check']);
+      expect(flow.calls, [..._read, 'check', 'type', 'check']);
     });
   }
 
-  test('leaving while no token is kept says none was handed over', () async {
-    flow.leaveAt = 'token';
-    flow.tokens.held = false;
+  // Harm: a terminal opens for a window that closed while the adapters were read.
+  test('leaving while the adapters are read runs no terminal', () async {
+    flow
+      ..signInEnds = true
+      ..leaveAt = 'adapters';
     await expectLater(
       flow.run(),
       throwsA(isA<OrganizationRefused>().having((e) => e.words, 'words', 'No forge token was handed over.')),
     );
-    expect(flow.calls, [..._read, 'check', 'token']);
+    expect(flow.calls, [..._read, 'check']);
   });
 
-  // Harm: a token stored for an account the forge never confirmed is taken as the person's without a word.
-  test('an account the forge did not confirm is said, and one it confirmed is not', () async {
-    flow.confirmsAccount = false;
-    await flow.run();
-    expect(flow.said.single, contains('did not confirm'));
-  });
-
-  test('a confirmed account needs no word', () async {
-    await flow.run();
-    expect(flow.puts, hasLength(1));
-    expect(flow.said, isEmpty);
-  });
-
-  group('a forge sign-in in place of a kept token', () {
+  group('a forge sign-in in place of a typed token', () {
     List<AdapterInfo> signingIn(String? readiness, {String adapter = 'github'}) => <AdapterInfo>[
       AdapterInfo(
         adapter: adapter,
@@ -494,17 +453,14 @@ void main() {
       ),
     ];
 
-    setUp(() {
-      flow.tokens.held = false;
-      flow.signInEnds = true;
-    });
+    setUp(() => flow.signInEnds = true);
 
-    // Harm: a person with no kept token is made to paste one where the forge would sign them in.
+    // Harm: a person is made to paste one where the forge would sign them in.
     test('a ready sign-in runs in place of asking for a token, and no token passes the window', () async {
       flow.backend.theAdapters = signingIn('READY');
       await flow.run();
       expect(flow.signIns.single, ['porelo', 'credentials', 'sign-in', '--instance=github@https://$_host/']);
-      expect(flow.calls, isNot(contains('ask')));
+      expect(flow.calls, isNot(contains('type')));
       expect(flow.puts, isEmpty);
       expect(flow.backend.needs, hasLength(2), reason: 'the sign-in is believed only once the machine answers READY');
     });
@@ -528,7 +484,7 @@ void main() {
         throwsA(isA<OrganizationRefused>().having((e) => e.words, 'words', contains('sign-in ended'))),
       );
       expect(flow.puts, isEmpty);
-      expect(flow.calls, isNot(contains('ask')));
+      expect(flow.calls, isNot(contains('type')));
     });
 
     // Harm: signing in again after a granted token ended makes a second credential beside the first, which Porelo
@@ -587,7 +543,7 @@ void main() {
         ),
       );
       expect(flow.signIns, isEmpty);
-      expect(flow.calls, isNot(contains('ask')));
+      expect(flow.calls, isNot(contains('type')));
       expect(flow.puts, isEmpty);
     });
 
@@ -596,7 +552,7 @@ void main() {
       flow.backend.theAdapters = signingIn('NO_CLIENT_ID');
       await flow.run();
       expect(flow.askedFirst, isEmpty);
-      expect(flow.calls, contains('ask'));
+      expect(flow.calls, contains('type'));
       expect(flow.puts, hasLength(1));
     });
 
@@ -608,50 +564,17 @@ void main() {
         await flow.run();
         expect(flow.askedFirst, [true]);
         expect(flow.signIns, hasLength(signsIn ? 1 : 0));
-        expect(flow.calls.contains('ask'), !signsIn);
+        expect(flow.calls.contains('type'), !signsIn);
         expect(flow.puts, hasLength(signsIn ? 0 : 1));
       });
     }
-
-    // Harm: a token this computer already keeps is ignored and the person sent to the browser.
-    test('a kept token is handed on without a sign-in', () async {
-      flow.backend.theAdapters = signingIn('READY');
-      flow.tokens.held = true;
-      await flow.run();
-      expect(flow.signIns, isEmpty);
-      expect(flow.puts, hasLength(1));
-    });
-
-    // Harm: a token kept only to read a forge's page goes to a machine's vault for git without the person giving it.
-    test('a token kept only for a page is not handed on, and the sign-in runs instead', () async {
-      flow.backend.theAdapters = signingIn('READY');
-      flow.tokens.held = true;
-      flow.forges.entries = <ForgeEntry>[
-        const ForgeEntry(id: _host, kind: 'github', name: 'Work', address: _host, pageToken: true),
-      ];
-      await flow.run();
-      expect(flow.signIns, hasLength(1));
-    });
-
-    // Harm: a forge reading its page with the token hides that another forge of the host uses it for git.
-    test('a token another forge of the host uses for git is handed on, whatever a page reads with it', () async {
-      flow.backend.theAdapters = signingIn('READY');
-      flow.tokens.held = true;
-      flow.forges.entries = <ForgeEntry>[
-        const ForgeEntry(id: _host, kind: 'github', name: 'Work', address: _host, pageToken: true),
-        const ForgeEntry(id: '$_host#2', kind: 'github', name: 'Bot', address: _host, authentication: 'token'),
-      ];
-      await flow.run();
-      expect(flow.signIns, isEmpty);
-      expect(flow.puts, hasLength(1));
-    });
 
     // Harm: a Porelo older than the adapters listing is taken to serve a sign-in.
     test('a machine that cannot list its adapters asks for the token', () async {
       flow.backend.adaptersAreMissing = true;
       await flow.run();
       expect(flow.signIns, isEmpty);
-      expect(flow.calls, contains('ask'));
+      expect(flow.calls, contains('type'));
     });
   });
 
@@ -800,19 +723,18 @@ void main() {
 class _ForgeFlow {
   final calls = <String>[];
 
-  /// The arguments of each declaration Core was run for.
+  /// The commands a token was typed at.
   final puts = <List<String>>[];
   late final backend = _Backend(this);
-  late final tokens = _Tokens(this);
-  late final forges = ForgeConnection(tokens, forgeFor: (_, _) => _Ada());
   bool here = true;
   bool opened = true;
+
+  /// Whether the terminal the token is typed in ends well.
   bool accepted = true;
   bool confirmPut = true;
   String? leaveAt;
   String? failAt;
   bool failVerification = false;
-  Exception? putFailure;
 
   /// How a sign-in this computer runs ends: null where the window can run none.
   bool? signInEnds;
@@ -826,12 +748,6 @@ class _ForgeFlow {
   /// The commands each sign-in ran.
   final signIns = <List<String>>[];
 
-  /// Whether the forge confirms the account Core stores the token for.
-  bool confirmsAccount = true;
-
-  /// What the hand-on said to the person.
-  final said = <String>[];
-
   void leave(String stage) {
     if (failAt == stage) throw Exception('step refused');
     if (leaveAt == stage) here = false;
@@ -841,20 +757,6 @@ class _ForgeFlow {
     final service = TokenHandOns(
       localBackend: backend,
       deviceKeys: MemoryDeviceKeyStore(),
-      core: CoreCredentials(
-        run: (_, arguments, {inDirectory, environment = const {}, input}) async {
-          calls.add('put');
-          puts.add(arguments);
-          expect(arguments, containsAll(['credentials', 'declare', '--holder=PERSON', '--kind=token', '--json']));
-          expect(input, 'private-test-token');
-          if (putFailure case final failure?) throw failure;
-          if (confirmPut) backend.holdToken(_adapterIn(arguments));
-          if (failVerification) backend.verifyFailure = const Disconnected('gone');
-          leave('put');
-          return (code: 0, out: '{"id":"$_id","stored":true,"confirmed":$confirmsAccount}', err: '');
-        },
-      ),
-      said: said.add,
       signIn: signInEnds == null
           ? null
           : (machine, command, {required askFirst}) async {
@@ -863,7 +765,7 @@ class _ForgeFlow {
               calls.add('sign-in');
               signIns.add(command);
               expect(machine.name, 'this machine');
-              if (signInEnds!) backend.holdToken(_adapterIn(command));
+              if (signInEnds!) backend.holdToken(command);
               return signInEnds!;
             },
     );
@@ -879,41 +781,36 @@ class _ForgeFlow {
       return opened;
     }
 
-    Future<bool> ask(String address) async {
-      calls.add('ask');
-      expect(address, _host);
-      if (accepted) tokens.held = true;
-      leave('ask');
+    Future<bool> type(Machine machine, CredentialInstance instance, List<String> command) async {
+      calls.add('type');
+      puts.add(command);
+      expect(machine.name, 'this machine');
+      if (accepted && confirmPut && failAt != 'type') backend.holdToken(command);
+      if (failVerification) backend.verifyFailure = const Disconnected('gone');
+      leave('type');
       return accepted;
     }
 
     return planning
         ? service.prepareForgeForBlock(
             address ?? 'https://$_host',
-            forges,
             stillHere: () => here,
             openVault: unlock,
-            askForToken: ask,
+            typeToken: type,
           )
         : service.prepareOrganizationForge(
             address ?? _repository,
-            forges,
             forgeAdapter: forgeAdapter,
             stillHere: () => here,
             openVault: unlock,
-            askForToken: ask,
+            typeToken: type,
           );
   }
 }
 
-/// The adapter a command names in its `--instance=ADAPTER@ADDRESS`.
-String _adapterIn(List<String> arguments) =>
-    arguments.firstWhere((each) => each.startsWith('--instance=')).substring('--instance='.length).split('@').first;
-
-class _Ada extends FakeForge {
-  @override
-  Future<ForgeAccount> whoAmI() async => const ForgeAccount('ada');
-}
+/// What a command names in its option [name].
+String? _optionIn(List<String> command, String name) =>
+    command.where((each) => each.startsWith('--$name=')).map((each) => each.substring('--$name='.length)).firstOrNull;
 
 class _Backend extends FakeBackend {
   _Backend(this.flow) : super([]) {
@@ -932,13 +829,21 @@ class _Backend extends FakeBackend {
   /// The installed adapters that fit the forge: an address alone tells between no two of them.
   List<String> fitting = ['github'];
 
-  /// What the machine holds once Core stored the token at [adapter].
-  void holdToken([String adapter = 'github']) {
+  /// Holds the token [command] stored, in place of the record of its id, as Porelo does.
+  void holdToken([List<String> command = const <String>[]]) {
+    final at = _optionIn(command, 'instance') ?? 'github@${_instance.address}';
+    final split = at.indexOf('@');
+    final address = Uri.parse(at.substring(split + 1));
+    final id = _optionIn(command, 'id') ?? _vaultToken.id;
     theRecords = [
-      ...theRecords,
+      ...theRecords.where((each) => each.id != id),
       CredentialRecord(
-        id: _vaultToken.id,
-        instance: CredentialInstance(adapter: adapter, address: _instance.address),
+        id: id,
+        instance: CredentialInstance(
+          adapter: at.substring(0, split),
+          address: '${address.origin}/',
+          path: address.path.substring(1),
+        ),
         holder: _vaultToken.holder,
         kind: _vaultToken.kind,
         source: _vaultToken.source,
@@ -946,6 +851,13 @@ class _Backend extends FakeBackend {
         present: _vaultToken.present,
       ),
     ];
+  }
+
+  @override
+  Future<List<AdapterInfo>> adapters() async {
+    final answer = await super.adapters();
+    flow.leave('adapters');
+    return answer;
   }
 
   @override
@@ -993,7 +905,12 @@ class _Backend extends FakeBackend {
     final at = need.instance.isEmpty
         ? CredentialInstance(adapter: fitting.single, address: _instance.address)
         : need.instance;
-    final found = theRecords.where((each) => each.kind == need.kind && each.instance == at).toList();
+    final found = theRecords
+        .where(
+          (each) =>
+              each.kind == need.kind && each.instance.adapter == at.adapter && each.instance.address == at.address,
+        )
+        .toList();
     if (found.length > 1) {
       return CredentialChecked(outcome: 'COLLIDES', instance: at, collidesWith: [for (final each in found) each.id]);
     }
@@ -1003,19 +920,6 @@ class _Backend extends FakeBackend {
       instance: at,
       record: found.single,
     );
-  }
-}
-
-class _Tokens extends MemoryForgeTokens {
-  _Tokens(this.flow);
-  final _ForgeFlow flow;
-  bool held = true;
-  @override
-  Future<String?> read(String forge) async {
-    flow.calls.add('token');
-    expect(forge, _host);
-    flow.leave('token');
-    return held ? 'private-test-token' : null;
   }
 }
 

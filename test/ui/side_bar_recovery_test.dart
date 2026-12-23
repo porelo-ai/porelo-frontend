@@ -364,13 +364,6 @@ void main() {
   });
 
   // Harm: unread observations are presented as an empty, healthy system.
-  testWidgets('an unloaded forge list shows unknown even while idle', (tester) async {
-    await _start(tester);
-    World.forges.loaded = false;
-    await toThePlace(tester, 'machines');
-    expect(tester.widget<Text>(find.byKey(const Key('rail-forges-count'))).data, '?');
-  });
-
   testWidgets('running and needing are unknown before any machine has answered', (tester) async {
     await _start(tester);
     final reply = Completer<void>();

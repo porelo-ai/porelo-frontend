@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../../app/fleet_model.dart';
-import '../../app/forge_connection.dart';
 import '../../app/forge_key_check.dart';
 import '../../app/forge_projects.dart';
 import '../../app/forge_records.dart';
@@ -14,20 +13,29 @@ import '../../app/vault.dart';
 import '../forges_page.dart';
 import '../organization_token_words.dart';
 
-/// Every forge set up here: where the repositories are, each reached with a token kept in this computer's keychain.
-/// The vault of the machine shown is read for it too, since the forges it already holds are listed from it.
+/// A forge opened from *Central forges*: which it is, its address as a machine spells it, and the one machine its page
+/// reads and acts on, whichever is shown meanwhile.
+typedef OpenedForge = ({String host, String address, Machine machine});
+
+/// The credentials [machine] holds, as [vault] last read them; null while it read none of that machine.
+List<CredentialRecord>? heldOn(Machine machine, Vault vault) =>
+    vault.about == machine.name ? vault.state?.records : null;
+
+/// The machine called [name] among those listed, or null.
+Machine? _named(Machines machines, String name) => machines.all.where((machine) => machine.name == name).firstOrNull;
+
+/// Every forge the watched machines serve and the accounts of the machine shown name. That machine's vault is read for
+/// it, since it holds the accounts.
 class ForgesPageView extends StatelessWidget {
   /// Constructor taking what the page lists and the ports it acts through.
   const ForgesPageView({
     required this.machines,
     required this.vault,
-    required this.forges,
     required this.records,
     required this.organization,
-    required this.usedBy,
     required this.keyCheck,
     required this.tokenVault,
-    required this.openMachine,
+    required this.connect,
     required this.openForge,
     super.key,
   });
@@ -38,163 +46,142 @@ class ForgesPageView extends StatelessWidget {
   /// The vault of the machine shown.
   final Vault vault;
 
-  /// The forges set up here.
-  final ForgeConnection forges;
-
-  /// What the forges are known to hold.
+  /// What the machines' adapters serve.
   final ForgeRecords records;
 
   /// The organization this computer reads, or null where it reads none.
   final Organization? organization;
 
-  /// The repositories of the watched machines' projects on a forge.
-  final List<String> Function(ForgeEntry entry) usedBy;
-
   /// Checks a forge's key.
   final ForgeKeyCheck? keyCheck;
 
-  /// The selected machine's vault, where a forge's token is stored.
-  final ForgeTokenVault Function() tokenVault;
+  /// Where an account of a forge is stored on a machine.
+  final ForgeTokenVault Function(Machine machine) tokenVault;
 
-  /// Opens the page of a machine.
-  final void Function(Machine machine) openMachine;
+  /// Connects a forge on a machine: the one at an address, or any.
+  final Future<void> Function(Machine machine, {String? address}) connect;
 
   /// Opens a forge's repositories.
-  final void Function(ForgeEntry entry) openForge;
+  final void Function(OpenedForge forge) openForge;
 
   @override
-  Widget build(BuildContext context) {
-    final fleet = machines.watching(machines.current);
-    return ListenableBuilder(
-      listenable: Listenable.merge(<Listenable>[?fleet, vault]),
-      builder: (context, _) => ForgesPage(
-        forges: forges,
-        held: vault.about == machines.current.name
-            ? vault.state?.records ?? const <CredentialRecord>[]
-            : const <CredentialRecord>[],
-        heldOn: machines.current.name,
-        organizationForge: organizationForgeAddress(organization?.view),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge(<Listenable>[for (final machine in machines.all) ?machines.watching(machine), vault]),
+    builder: (context, _) {
+      final shown = machines.current;
+      return ForgesPage(
         kept: records,
         watched: [
           for (final machine in machines.all)
             if (machines.watching(machine) != null) machine.name,
         ],
-        usedBy: usedBy,
-        onMachine: (name) {
-          final machine = machines.all.where((machine) => machine.name == name).firstOrNull;
-          if (machine != null) openMachine(machine);
-        },
-        onOpen: openForge,
+        shown: shown.name,
+        held: heldOn(shown, vault),
+        whyNoAccounts: vault.about == shown.name ? vault.problem : null,
+        onReadAccounts: () => unawaited(tokenVault(shown).afterStore?.call()),
+        organizationForge: organizationForgeAddress(organization?.view),
         keyCheck: keyCheck,
-        tokenVault: tokenVault(),
-      ),
-    );
-  }
+        vaultOf: (name) => switch (_named(machines, name)) {
+          final machine? when machines.watching(machine) != null => tokenVault(machine),
+          _ => null,
+        },
+        onConnect: ({address, machine}) async {
+          final on = machine == null ? shown : _named(machines, machine);
+          if (on != null) await connect(on, address: address);
+        },
+        onOpen: (forge, name) {
+          if (_named(machines, name) case final machine?) {
+            openForge((host: forge.host, address: forge.address, machine: machine));
+          }
+        },
+      );
+    },
+  );
 }
 
-/// One forge's repositories, as a page.
+/// One forge's repositories on one machine, as a page.
 class ForgePageView extends StatelessWidget {
   /// Constructor taking what the page lists and the ports it acts through.
   const ForgePageView({
     required this.machines,
-    required this.records,
-    required this.forges,
-    required this.machineAtOpen,
-    required this.usedBy,
+    required this.forge,
+    required this.vault,
     required this.usedOn,
-    required this.usedOnAt,
     required this.tokenVault,
+    required this.connect,
     required this.goBack,
-    required this.openMachine,
     required this.openProject,
     required this.startInDefault,
-    required this.startWorkIn,
+    required this.changesWaiting,
     super.key,
   });
 
-  /// The machines watched; the one shown is the one the page reads and acts on.
+  /// The machines watched.
   final Machines machines;
 
-  /// What the forges are known to hold.
-  final ForgeRecords records;
+  /// The forge, and the machine the page reads and acts on.
+  final OpenedForge forge;
 
-  /// The forges set up here.
-  final ForgeConnection forges;
-
-  /// The machine that was shown when the page opened, where work started from it goes.
-  final Machine machineAtOpen;
-
-  /// The repositories of the watched machines' projects on a forge.
-  final List<String> Function(ForgeEntry entry) usedBy;
+  /// The vault of that machine.
+  final Vault vault;
 
   /// The watched machines on which a repository is worked on.
-  final List<String> Function(String fullName) usedOn;
+  final List<String> Function(ReachedRepository repository) usedOn;
 
-  /// The watched machines on which a repository of a forge is worked on.
-  final List<String> Function(ForgeEntry entry, String fullName) usedOnAt;
+  /// Where an account of the forge is stored on a machine.
+  final ForgeTokenVault Function(Machine machine) tokenVault;
 
-  /// The selected machine's vault, where a forge's token is stored.
-  final ForgeTokenVault Function() tokenVault;
+  /// Connects the forge at an address on a machine.
+  final Future<void> Function(Machine machine, {String? address}) connect;
 
   /// Goes back to the forges.
   final VoidCallback goBack;
 
-  /// Opens the page of a machine.
-  final void Function(Machine machine) openMachine;
-
-  /// Opens the project that works on a repository of a forge.
-  final void Function(ForgeEntry entry, String fullName) openProject;
+  /// Opens the project that works on a repository.
+  final void Function(ReachedRepository repository) openProject;
 
   /// Starts work in the default project, on the machine selected.
   final Future<void> Function() startInDefault;
 
-  /// Starts work in a project, on the machine selected.
-  final Future<void> Function(String project) startWorkIn;
+  /// Shows the changes waiting in a repository at a machine.
+  final Future<void> Function(FleetModel fleet, Machine machine, ReachedRepository repository) changesWaiting;
 
   @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: Listenable.merge(<Listenable>[
-        for (final machine in machines.all) ?machines.watching(machine),
-        records,
-      ]),
-      builder: (context, _) {
-        final fleet = machines.watching(machines.current);
-        return ForgePage(
-          onBack: goBack,
-          notKnown: (host) => [
-            for (final MapEntry(key: (_, known), :value) in records.problems.entries)
-              if (known == host) value,
-          ],
-          onMachine: (name) {
-            final machine = machines.all.where((machine) => machine.name == name).firstOrNull;
-            if (machine != null) openMachine(machine);
-          },
-          forges: forges,
-          usedBy: usedBy,
-          usedOn: usedOn,
-          inDefault: (fullName) => (fleet?.projects ?? const <ProjectOnScreen>[])
-              .where((each) => each.name == defaultProject)
-              .any(
-                (each) =>
-                    each.project.repositoryStates.any((repository) => fullNameOf(repository.upstream) == fullName),
-              ),
-          // The fleet when it changed: a reconnect meanwhile replaces the one this page was built with.
-          onDefaultChanged: () => unawaited(machines.watching(machines.current)?.refresh(quietly: true)),
-          machine: fleet?.reachability == Reachability.connected ? fleet?.backend : null,
-          fleet: fleet,
-          machineName: machines.current.name,
-          tokenVault: tokenVault(),
-          onOpenProject: openProject,
-          usedOnAt: usedOnAt,
-          onStartWork: (project) {
-            machines.select(machineAtOpen);
-            return project == defaultProject ? startInDefault() : startWorkIn(project);
-          },
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge(<Listenable>[for (final machine in machines.all) ?machines.watching(machine), vault]),
+    builder: (context, _) {
+      final machine = forge.machine;
+      final fleet = machines.watching(machine);
+      final reached = fleet?.reachability == Reachability.connected ? fleet : null;
+      final accounts = <CredentialRecord>[
+        for (final each in centralForges(const {}, const [], heldOn(machine, vault) ?? const <CredentialRecord>[]))
+          if (each.host == forge.host) ...each.held,
+      ];
+      return ForgePage(
+        host: forge.host,
+        address: forge.address,
+        machineName: machine.name,
+        machine: reached?.backend,
+        fleet: fleet,
+        accounts: accounts.isEmpty ? '' : heldAccountsWords(accounts, machine.name),
+        vault: fleet == null ? null : tokenVault(machine),
+        chooseAdapter: () => connect(machine, address: forge.address),
+        usedOn: usedOn,
+        inDefault: (repository) => (fleet?.projects ?? const <ProjectOnScreen>[])
+            .where((each) => each.name == defaultProject)
+            .any((each) => each.project.repositoryStates.any((held) => isTheRepository(repository, held.upstream))),
+        // The fleet when it changed: a reconnect meanwhile replaces the one this page was built with.
+        onDefaultChanged: () => unawaited(machines.watching(machine)?.refresh(quietly: true)),
+        onOpenProject: openProject,
+        onStartWork: () async {
+          machines.select(machine);
+          await startInDefault();
+        },
+        onChangesWaiting: reached == null ? null : (repository) => changesWaiting(reached, machine, repository),
+        onBack: goBack,
+      );
+    },
+  );
 }
 
 /// Asks on which machine to open a project that works on a repository, among [matches]; null where none is chosen.

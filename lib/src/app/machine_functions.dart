@@ -41,6 +41,9 @@ enum MachinePart {
   /// What of a task waits at the gate.
   gate,
 
+  /// Signing and pushing the merge of a change that waits at another machine, asked of this computer's Porelo.
+  signedMerge,
+
   /// Whether a project's environment is prepared, and whether it is older than the project's file.
   environment,
 
@@ -100,7 +103,7 @@ Set<String> functionsOfPart(MachinePart part) => switch (part) {
   MachinePart.vaultFigure => const {VaultContract.name},
   MachinePart.vaultDevices => const {VaultContract.name, MachineContract.name},
   MachinePart.healthChecked || MachinePart.timeLimits => const {MachineContract.name},
-  MachinePart.gate => const {GateContract.name},
+  MachinePart.gate || MachinePart.signedMerge => const {GateContract.name},
   MachinePart.environment ||
   MachinePart.heldWork ||
   MachinePart.imageSettings ||
@@ -154,14 +157,10 @@ const functionsOfCommands = <String, Set<String>>{
   'project.startAgents': {GateContract.name},
   'gate.open': {GateContract.name},
   'project.bringToCentral': {GateContract.name},
-  // What waits at the machine for the forge, the first thing its dialog reads.
+  // What waits at the machine. The gate of this computer's Porelo too is MachinePart.signedMerge, asked in the dialog,
+  // which shows the way with git without it.
   'project.forge': {GateContract.name},
   'repository.tools': {GateContract.name},
-  'project.centralPullRequests': {GateContract.name},
-  'centralPullRequest.create': {GateContract.name},
-  'centralPullRequest.read': {GateContract.name},
-  'centralPullRequest.review': {GateContract.name},
-  'centralPullRequest.reviews': {GateContract.name},
   'egress.open': {EgressContract.name},
   'reach-': {EgressContract.name},
   'project.prepare': {TaskCareContract.name},
@@ -246,22 +245,13 @@ const functionsOfCommands = <String, Set<String>>{
   'appearance.system': {},
   'attention.retention': {},
   'block': {},
-  'change': {},
   // Names each machine it does not stop, so it is there for every one of them.
   'everywhere.panic': {},
   'finder.open': {},
-  'forge.addPageToken': {},
-  'forge.browser': {},
-  'forge.checkAccess': {},
   'forge.keyAdd': {},
   'forge.keyCheck': {},
   'forge.keyList': {},
-  'forge.machine': {},
-  'forge.remove': {},
-  'forge.removePageToken': {},
-  'forge.rename': {},
   'forge.storeToken': {VaultContract.name},
-  'forge.useToken': {},
   'forges.show': {},
   'host.again': {},
   'host.copyProtocol': {},
@@ -292,7 +282,6 @@ const functionsOfCommands = <String, Set<String>>{
   'operations.show': {},
   'refresh.all': {},
   'refresh.every': {},
-  'remove': {},
   'repository.open': {},
   'repository.project': {},
   'setup.workUser': {},

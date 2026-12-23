@@ -4,11 +4,9 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
-import 'package:porelo_frontend/src/app/forge.dart' show MemoryForgeTokens;
-import 'package:porelo_frontend/src/app/forge_connection.dart';
 import 'package:porelo_frontend/src/app/forge_records.dart';
 
-const _github = ForgeEntry(id: 'github.com', kind: 'github', name: 'GitHub', address: 'github.com');
+import '../support/forge_accounts.dart';
 
 /// The github adapter serving a review instance at [address], its comments read as [comments].
 AdapterInfo _serving(String address, {String comments = 'EXTENDED', String service = 'review'}) => AdapterInfo(
@@ -17,17 +15,14 @@ AdapterInfo _serving(String address, {String comments = 'EXTENDED', String servi
 );
 
 void main() {
-  late ForgeConnection forges;
   late Map<String, _Machine> watched;
   late DateTime at;
   late ForgeRecords records;
 
   setUp(() {
-    forges = ForgeConnection(MemoryForgeTokens());
     watched = {'laptop': _Machine()};
     at = DateTime.utc(2026, 11, 25, 12);
     records = ForgeRecords(
-      forges: forges,
       machines: () => [for (final MapEntry(:key, :value) in watched.entries) (name: key, backend: value)],
       now: () => at,
     );
@@ -40,7 +35,6 @@ void main() {
 
   // Harm: a machine is asked on every change of any machine, or a machine watched later is never read.
   test('each watched machine is read once, also one watched later', () async {
-    forges.entries = [_github];
     await look();
     await look();
     watched['fedora'] = _Machine();
@@ -78,55 +72,113 @@ void main() {
     expect(forgesKeptByMachines(records.kept, ['laptop']).keys, ['github.com', 'forge.example.org:8443']);
   });
 
-  // Harm: a forge set up here that a machine's tasks cannot reach is never said, or stays said after it was removed.
-  test(
-    'a forge set up here that a read machine serves nowhere is said, and follows Central forges without a new read',
-    () async {
-      watched['laptop']!.serves = [_serving('https://github.com/')];
-      forges.entries = [_github];
-      await look();
-      expect(records.problems, isEmpty);
-
-      const work = ForgeEntry(id: 'forge.example.org', kind: 'github', name: 'Work', address: 'forge.example.org');
-      forges.entries = [_github, work];
-      await look();
-      expect(records.problems.keys, [('laptop', 'forge.example.org')]);
-      expect(records.problems.values.single, contains("laptop's adapters serve no forge at forge.example.org"));
-
-      forges.entries = [_github];
-      await look();
-      expect(records.problems, isEmpty);
-      expect(watched['laptop']!.asked, 1, reason: 'what is set up here is compared with the answer already read');
-    },
-  );
-
-  // Harm: a machine without a gate is said to have adapters that miss the forge, and a project file is sent for.
-  test('a machine that offers no gate is not asked, and not said to miss a forge', () async {
+  // Harm: a machine without a gate is sent for its project files, and refuses.
+  test('a machine that offers no gate is not asked', () async {
     watched['laptop']!.offered = const ContractCapabilities(functions: {'Vault'}, protections: {});
-    forges.entries = [_github];
     await look();
     expect(watched['laptop']!.asked, 0);
-    expect(records.problems, isEmpty);
   });
 
   // Harm: an older Porelo, one not reached or one that refused is said to serve no forge, as if that were its answer.
-  test('only a machine that was read can serve no forge; a tunnel forge is never compared', () async {
+  test('only a machine that was read is taken to have said which forges it serves', () async {
     watched = {'older': _Machine()..older = true, 'gone': _Machine()..unreached = true, 'refused': _Machine()};
     watched['refused']!.refusal = const DaemonRefusal('SomethingNew', {'detail': 'no'});
-    watched['read'] = _Machine();
-    forges.entries = [
-      ForgeEntry(id: 'tunnel', kind: 'github', name: 'Host', address: 'forge.host', hostMachine: 'host'),
-    ];
     await look();
-    expect(records.problems, isEmpty, reason: 'a forge a tunnel serves is no forge a machine names');
-
-    forges.entries = [_github];
-    await look();
-    expect(records.problems.keys, [('read', 'github.com')]);
     expect(records.kept['older']!.standing, KeptStanding.older);
     expect(records.kept['gone']!.standing, KeptStanding.notReached);
     expect(records.kept['refused']!.standing, KeptStanding.unreadable);
     expect(records.kept['refused']!.words, contains('refused to list its adapters'));
+  });
+
+  group('every forge the machines know', () {
+    // Harm: one forge spelled in two ways is listed twice, once without the account it has.
+    test('is one for each address, however a machine or an account spells it', () async {
+      watched['laptop']!.serves = [_serving('https://GitHub.com/')];
+      watched['fedora'] = _Machine()..serves = [_serving('https://github.com:443')];
+      await look();
+
+      final forges = centralForges(records.kept, watched.keys, [accountAt('https://github.com/')]);
+
+      expect([for (final each in forges) each.host], ['github.com']);
+      expect([for (final each in forges.single.on) each.machine], ['laptop', 'fedora']);
+      expect([for (final each in forges.single.held) each.id], ['mine']);
+    });
+
+    // Harm: another port or an unencrypted address of a host is taken for its forge, with that one's account.
+    test('keeps a port and another scheme apart', () {
+      expect(forgeHostOf('https://forge.example.org/'), 'forge.example.org');
+      expect(forgeHostOf('forge.example.org'), 'forge.example.org');
+      expect(forgeHostOf('https://forge.example.org:8443/'), 'forge.example.org:8443');
+      expect(forgeHostOf('http://forge.example.org/'), 'http://forge.example.org');
+      expect(forgeHostOf(''), isNull);
+    });
+
+    // Harm: the person is told they have an account where only a project of the machine has one.
+    // Harm: a model's key or a homeserver's token is shown as a forge, and the person signs in there for repositories.
+    test('counts no account of a service that is no forge', () async {
+      watched['laptop']!.serves = const [
+        AdapterInfo(
+          adapter: 'forgejo',
+          services: [AdapterService(name: 'review')],
+        ),
+        AdapterInfo(
+          adapter: 'matrix',
+          services: [AdapterService(name: 'transport')],
+        ),
+      ];
+      await look();
+
+      CredentialRecord held(String adapter, String host, String kind) => CredentialRecord(
+        id: adapter,
+        instance: CredentialInstance(adapter: adapter, address: 'https://$host/'),
+        holder: const CredentialHolder(kind: 'PERSON'),
+        kind: kind,
+      );
+      final forges = centralForges(
+        records.kept,
+        ['laptop'],
+        [
+          held('anthropic', 'api.example.com', 'api-key'),
+          held('matrix', 'matrix.example.org', 'token'),
+          held('forgejo', 'forge.example.org', 'token'),
+          held('git', 'git.example.org', 'ssh-key'),
+        ],
+      );
+
+      expect([for (final each in forges) each.host], ['forge.example.org', 'git.example.org']);
+    });
+
+    test('counts no account that is not the person\'s', () {
+      const held = CredentialRecord(
+        id: 'of-a-project',
+        instance: CredentialInstance(adapter: 'github', address: 'https://github.com/'),
+        holder: CredentialHolder(kind: 'PROJECT', identity: 'api'),
+        kind: 'token',
+        source: 'VAULT',
+        present: true,
+      );
+      expect(centralForges(const {}, const [], [held]), isEmpty);
+    });
+
+    // Harm: a page reads one machine and acts on another.
+    test(
+      'is acted on at the machine shown where that one serves it or holds its account, else where it is served',
+      () async {
+        watched['laptop']!.serves = [_serving('https://github.com/')];
+        watched['fedora'] = _Machine()
+          ..serves = [_serving('https://github.com/'), _serving('https://forge.example.org/')];
+        await look();
+
+        final forges = {
+          for (final each in centralForges(records.kept, watched.keys, [accountAt('https://mine.example.org/')]))
+            each.host: each,
+        };
+
+        expect(forges['github.com']!.machineFor('fedora'), 'fedora');
+        expect(forges['forge.example.org']!.machineFor('laptop'), 'fedora');
+        expect(forges['mine.example.org']!.machineFor('laptop'), 'laptop');
+      },
+    );
   });
 
   // Harm: a machine not reached is asked again on every change of any machine, or never again.
@@ -150,7 +202,6 @@ void main() {
     void onFakeTime(void Function(FakeAsync time, ForgeRecords records) body) => fakeAsync((time) {
       ended = false;
       final timed = ForgeRecords(
-        forges: forges,
         machines: () => [for (final MapEntry(:key, :value) in watched.entries) (name: key, backend: value)],
         now: () => at,
       );
@@ -307,15 +358,6 @@ void main() {
     watched['late']!.hold!.complete();
     await pumpEventQueue();
     expect(records.kept, isEmpty);
-  });
-
-  // Harm: a settings file written while the window still chose a forge's comments no longer loads its forges, or is
-  // written back with that choice.
-  test('a forge stored with a reading of its comments loads, and is stored without it', () {
-    final kept = ForgeEntry.fromJson({..._github.toJson(), 'comments': 'TRUSTED'});
-
-    expect(kept?.address, 'github.com');
-    expect(kept!.toJson().containsKey('comments'), isFalse);
   });
 }
 

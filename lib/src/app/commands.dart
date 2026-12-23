@@ -234,10 +234,10 @@ List<Command> commandsFor({
       unlockWithThePassphrase: unlockWithThePassphrase,
       makeTheVault: makeTheVault,
     ),
-    // Needs no machine either: the forges are this computer's, with their tokens in its keychain.
+    // Needs no machine either: the page says of each whether it was read.
     Command(
       id: 'forges.show',
-      label: 'Central forges: where your repositories are, and their tokens',
+      label: 'Central forges: where your repositories are',
       group: 'Project',
       home: Home.none,
       run: showTheForges ?? () {},

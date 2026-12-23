@@ -68,8 +68,6 @@ class _Window {
     return waits;
   }
 
-  Future<List<String>> publishedHostKeys() async => const <String>[];
-
   Future<void> startWorkIn(
     WorkActions actions,
     String name, {
@@ -83,7 +81,6 @@ class _Window {
     notWatchedYet: () => steps.add('not watched'),
     waitWhyNot: waitWhyNot,
     stillThere: stillThere,
-    publishedHostKeys: publishedHostKeys,
     offerWhatTheHostHas: (project) async => steps.add('offer what the host has $project'),
     offerToStart: () async => steps.add('offer to start'),
   );
@@ -292,7 +289,6 @@ void main() {
       ]);
       expect(_fleet(o).selectedProject?.name, 'checkout');
       expect(o.shell.section, Section.project);
-      expect(o.starting.publishedHostKeys, o.window.publishedHostKeys);
     });
 
     test('the notes are said first, and stay said as the form opens', () async {

@@ -459,13 +459,6 @@ class Settings extends ChangeNotifier {
   /// Remembers which machines to open next time.
   Future<void> rememberMachines(List<Machine> machines) => _machines.rememberMachines(machines);
 
-  /// The forges set up on this computer, as a forge entry keeps them: kind, name and address.
-  /// **Never a token**: those are in the keychain.
-  List<Object?> get forges => _forges.forges;
-
-  /// Keeps the forges set up on this computer.
-  Future<void> rememberForges(List<Map<String, Object?>> forges) => _forges.rememberForges(forges);
-
   // Protocol updates and other preferences share one atomic replacement file.
   Future<void>? _writes;
 

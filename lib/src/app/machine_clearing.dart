@@ -3,18 +3,17 @@ import 'package:porelo_frontend/client.dart';
 
 import 'clearing_words.dart';
 import 'fleet_backend.dart';
-import 'forge_connection.dart';
 import 'lost_contact.dart';
 import 'quiet_after_dispose.dart';
 
 /// Clears a machine or one project through the daemon’s preview and confirmed operation.
 class MachineClearing extends ChangeNotifier with QuietAfterDispose {
-  /// Constructor taking the machine, how the forge is reached, and what is cleared: [project], or
+  /// Constructor taking the machine and what is cleared: [project], or
   /// everything where it is null.
   ///
   /// [tasks] are the machine's as the window lists them now: the dry run names a task and not whether it runs or holds
   /// commits nobody reviewed.
-  MachineClearing(this._machine, this.forges, {required this.machineName, this.project, this.tasks = _none});
+  MachineClearing(this._machine, {required this.machineName, this.project, this.tasks = _none});
 
   static List<Task> _none() => const [];
 
@@ -22,9 +21,6 @@ class MachineClearing extends ChangeNotifier with QuietAfterDispose {
   final List<Task> Function() tasks;
 
   final FleetBackend _machine;
-
-  /// Forge context retained for callers; clearing writes no signing policy.
-  final ForgeConnection forges;
 
   /// The machine, as the person calls it.
   final String machineName;

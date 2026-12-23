@@ -111,6 +111,15 @@ class PushFetch {
   return (source: source, risk: risk, warn: warn);
 }
 
+/// The ssh config a waiting push's fetch line carries for [machine], or null where it carries none: only a machine
+/// this window reaches through its card's own config, whose `Host` is the very name the line logs in to, and never on
+/// Windows, whose fetch line stays as the machine named it.
+String? reviewFetchConfig(Machine machine, {required bool windows}) {
+  final card = machine.hostCard;
+  if (windows || !machine.needsATunnel || card == null || machine.host != card.name) return null;
+  return machine.sshConfig.isEmpty ? null : machine.sshConfig;
+}
+
 /// Fetches a waiting push into a clone of the person's own, on this computer, when they ask: checks the folder first,
 /// builds the one command, and reads afterwards whether the clone now holds the push. Nothing is checked out or built.
 class FetchHere {

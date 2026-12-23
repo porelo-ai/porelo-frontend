@@ -8,8 +8,8 @@ import 'gate.dart';
 import 'machines.dart';
 import 'settings.dart';
 
-/// The branches a forge reports for a repository, with its default.
-typedef OfferedBranches = ({List<String> branches, String defaultBranch});
+/// All branches of a repository, with its default where its address names one.
+typedef OfferedBranches = ({List<String> branches, String? defaultBranch});
 
 /// The branch a forward is offered first, and where that offer came from in words, empty where none was offered.
 typedef FirstBranch = ({String branch, String source});

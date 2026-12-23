@@ -3,10 +3,12 @@ import 'dart:convert';
 
 import 'package:porelo_contracts_daemon/gate.dart' as contract;
 
+import '../wire/backend.dart';
 import '../wire/daemon_exception.dart';
 import 'models.dart';
 import 'porelo_session.dart';
 import 'refusals.dart';
+import 'sources_api.dart';
 import 'models/wire.dart';
 
 /// A reading no longer wanted: its watch was cancelled or ended meanwhile.
@@ -461,16 +463,18 @@ class GateApi {
   );
 
   /// Pending work [name] at [project]'s gate as a git bundle: what is on the pending ref and not on
-  /// [branch]. Refused as `BundleTooLarge` above what one reply may carry.
+  /// [branch]. Refused as [BundleTooLarge] above what one reply may carry.
   Future<({List<int> bundle, int bytes})> pendingBundle(
     String project,
     String name, {
     String? repository,
     String? branch,
   }) async {
-    final said = await _session.call(
-      (transport) => contract.GateClient(transport).pendingBundle(
-        contract.PendingBundleRequest(project: project, repository: repository, name: name, branch: branch),
+    final said = await _merging(
+      () => _session.call(
+        (transport) => contract.GateClient(transport).pendingBundle(
+          contract.PendingBundleRequest(project: project, repository: repository, name: name, branch: branch),
+        ),
       ),
     );
     final List<int> bundle;
@@ -483,24 +487,63 @@ class GateApi {
     return (bundle: bundle, bytes: said.bytes);
   }
 
-  /// Asks the machine whether [commit], a raw commit object as `git cat-file commit` prints it, carries an SSH
-  /// signature in namespace `git` that [allowedSigners], git's allowed-signers lines, accept now: the key's
-  /// `fingerprint` and the `principal` that accepted it. Refused as [CommitSignatureRefused] where it does not;
-  /// `CheckImpossible` reaches the caller as it came, since nothing is known then.
-  Future<({String fingerprint, String principal})> verifyCommitSignature(
-    List<int> commit,
-    List<String> allowedSigners,
-  ) async {
-    try {
-      final said = await _session.call(
-        (transport) => contract.GateClient(transport).verifyCommitSignature(
-          contract.VerifyCommitSignatureRequest(commit: base64.encode(commit), allowedSigners: allowedSigners),
+  /// Prepares, on the person's own computer, the merge of the work [name] of [project] that another machine handed out as
+  /// [bundle], to be signed with a key that never leaves this one: what it would be, with nothing signed or pushed.
+  /// [commit] is the full commit the bundle must hold, [address] the repository's https address; it goes onto that
+  /// repository's default branch. Refused as a [SignedMergeRefusal].
+  Future<PreparedMerge> signedMergePrepare(
+    String project,
+    String name, {
+    required String commit,
+    required List<int> bundle,
+    required String address,
+  }) => _merging(
+    () async => PreparedMerge.from(
+      await _session.call(
+        (transport) => contract.GateClient(transport).signedMergePrepare(
+          contract.SignedMergePrepareRequest(
+            project: project,
+            name: name,
+            commit: commit,
+            bundle: base64.encode(bundle),
+            address: address,
+          ),
         ),
-      );
-      return (fingerprint: said.fingerprint, principal: said.principal);
-    } on DaemonRefusal catch (ex) {
-      if (ex.name == 'CommitSignatureRefused') throw CommitSignatureRefused(ex);
-      rethrow;
+        within: SourcesApi.asksOutside,
+      ),
+    ),
+  );
+
+  /// How long [signedMergeMake] may go unanswered: the daemon waits two minutes for a person at their key, and fetches
+  /// and pushes around it. Both grow with the machine's factor for services.
+  static const signsWithin = Duration(minutes: 6);
+
+  /// Makes the merge [prepared] says, of exactly its two commits, signed with the key [fingerprint] names, and pushes
+  /// it: the merge's full commit and the branch it stands on. Refused as a [SignedMergeRefusal]; one that ends as
+  /// [Disconnected] may have been pushed all the same.
+  Future<({String merge, String branch})> signedMergeMake(PreparedMerge prepared, {required String fingerprint}) =>
+      _merging(() async {
+        final said = await _session.call(
+          (transport) => contract.GateClient(transport).signedMergeMake(
+            contract.SignedMergeMakeRequest(
+              preparation: prepared.preparation,
+              commit: prepared.commit,
+              branchCommit: prepared.branchCommit,
+              fingerprint: fingerprint,
+            ),
+          ),
+          within: signsWithin,
+          use: const RelayUse.stream(),
+        );
+        return (merge: said.merge, branch: said.branch);
+      });
+
+  /// What [ask] answers, a refusal of a signed merge as what it says.
+  static Future<A> _merging<A>(Future<A> Function() ask) async {
+    try {
+      return await ask();
+    } on DaemonRefusal catch (refusal, trace) {
+      Error.throwWithStackTrace(SignedMergeRefusal.typed(refusal), trace);
     }
   }
 

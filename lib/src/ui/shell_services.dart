@@ -2,7 +2,6 @@ import 'package:guided_walk/guided_walk.dart';
 
 import '../app/identity.dart';
 import '../app/host_access.dart';
-import '../app/forge_connection.dart';
 import '../app/forge_key_check.dart';
 import '../app/fleet_backend.dart';
 import '../app/run_here.dart';
@@ -61,7 +60,6 @@ class ShellServices {
     required this.readiness,
     required this.authentication,
     required this.connections,
-    this.forges,
     this.settingsDropped = false,
     this.organizationSource,
     this.hostConnections,
@@ -165,9 +163,6 @@ class ShellServices {
 
   /// How a machine connects out.
   final Connections connections;
-
-  /// A person's forge login and what it reaches, or null for the platform's own, made when first used.
-  final ForgeConnection? forges;
 
   /// Asks the desktop for a file of this computer. Replaced in tests, which have no desktop.
   final PickAFile pickAFile;

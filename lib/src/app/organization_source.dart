@@ -223,6 +223,7 @@ class OrganizationView {
     required this.keptIn,
     this.settings,
     this.forge,
+    this.forgeName,
     this.address,
     required this.vouchedBy,
     required this.revision,
@@ -246,6 +247,9 @@ class OrganizationView {
 
   /// The host of the organization's address, as `known_hosts` names it; absent where not said.
   final String? forge;
+
+  /// The name of the central forge's product, as its adapter gives it; absent where none is known.
+  final String? forgeName;
 
   /// The organization's own address, as `porelo org` answers it; absent where not said.
   final String? address;

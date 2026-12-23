@@ -423,25 +423,23 @@ The wizard asks one question per page, and a page opens only once the one before
   asked is said as that, never as holding none. A sign-in's token under *Central forges* is never offered: it cannot add the
   machine's read keys, which needs Administration.
 
-### A forge git reaches by SSH key
+### Central forges
 
-- **Git and the forge's page are reached two ways, side by side.** A forge set up under *Central forges* by SSH key keeps
-  that key for git: its working folders are cloned from the repository's SSH address on the forge's own host, fetched
-  and pushed through the person's own ssh command in batch mode, so a missing key or unknown host key fails with
-  ssh's words instead of waiting at a prompt, with the token variables the window was started with emptied for git, so
-  no token reaches git, ssh or a hook. Only a repository on the forge's own host is cloned so, and a folder whose
-  `origin` is another address is refused, never fetched.
-- **Its page needs a token**, since who the person is and which repositories they reach only the forge's interface
-  answers. Until the person adds one with *Add a token for the page…*, typed in the terminal and kept in the system's
-  secret store, the forge says so and is not read; a token kept for its host for another purpose does not start
-  reading it. The terminal says the token needs only to read: no right to push, since git keeps the key. With one,
-  its row says *git by SSH key · page by token*, and *Stop reading the page with a token* stops reading it, leaving
-  the forge and the key; the token leaves the secret store unless another forge of its host uses it, and one the store
-  will not give up is said.
-- **A page's token never reaches git**: a project's tools reach its forge for reading and get the SSH working folder,
-  and a machine's vault is handed only a token the person gives for it. *Use a token for git too…* is the explicit
-  switch to a token for git. Two forges of one host share the token kept for it; removing one leaves the token while
-  the other uses it.
+- **Everything shown of a forge comes from a machine's Porelo.** The list joins, by address, the forges the watched
+  machines' adapters serve with those the person holds an account of on the machine shown; a row names its accounts, or says
+  that it has none. A forge's name is the one Porelo gives, and its address where it gives none.
+- **A forge's page belongs to one machine**, the one shown where it serves the forge, else the first its row names. Its
+  repositories, the sign-in, *Work on it* and *Changes waiting* all go to that machine. While it is not reached, the page
+  shows no repository and says why; a list that broke off is said to be partial, and a refused one with its reason.
+- *Connect a forge…* and *Sign in on …* run in a terminal on that machine: the forge's sign-in where its adapter serves it,
+  else Porelo's own prompt for a typed token. No token passes through the window. Removing an account stands on the
+  machine's credentials page.
+- **A waiting change to a project's own files is taken by the Porelo on this computer** (`WaitingChanges`): the dialog
+  shows what it says the merge would be, the diff whole, and the keys it can sign with, and *Take it, signed* has it make and
+  push the merge. While the key waits for its person the dialog stays. An answer that is lost is said as perhaps pushed,
+  and the machine is asked whether the change landed before anything is read again; no merge is made a second time.
+- Where no Porelo here can sign, the dialog gives the steps with git, each value quoted for a POSIX shell, and the person
+  says when it is pushed.
 
 ### Taking Porelo off and returning rentals
 

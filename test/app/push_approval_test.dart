@@ -150,6 +150,29 @@ Future<String?> _approve(
   say: (words) => log.add('say $words'),
 );
 
+/// What [PushApprovalActs] offers the person for the push shown in [o]; the person then leaves the question.
+Future<OfferedBranches?> _asked(_Open o) async {
+  OfferedBranches? said;
+  final shell = ShellModel();
+  addTearDown(shell.dispose);
+  await PushApprovalActs(
+    approval: () => o.approval,
+    machines: () => o.machines,
+    gate: () => o.gate,
+    shell: () => shell,
+    notWatchedYet: (_) => fail('the machine is watched'),
+    say: (words, {on}) {},
+    placeOwner: () => null,
+    askWhichBranch: (push, offered, first, {required upstream, required toOrigin}) async {
+      said = offered;
+      return null;
+    },
+    askWhy: () async => null,
+    open: () => true,
+  ).approve();
+  return said;
+}
+
 String? _kept(_Open o) => o.settings.lastForwardedBranch(o.owner.name, 'checkout', '', 'migrate');
 
 void main() {
@@ -167,6 +190,61 @@ void main() {
     expect(o.backend.approvals.single, (name: 'migrate', branch: 'porelo/migrate', repository: null));
     expect(said, contains('was forwarded to porelo/migrate'));
     expect(_kept(o), 'porelo/migrate');
+  });
+
+  group('the branches offered', () {
+    const web = 'git@forge.example.org:acme/web.git';
+    // The push waits in the second repository, not in the project's own.
+    FakeBackend ofTwo(List<Task> tasks) {
+      final machine = FakeBackend(tasks);
+      final project = Project.from(
+        answers.said(contract.Project.fromJson, const <String, dynamic>{
+          'name': 'checkout',
+          'file': '/srv/checkout/project.yml',
+          'repositories': <Map<String, dynamic>>[
+            {'name': 'app', 'own': true, 'upstream': 'https://github.com/acme/app.git'},
+            {'name': 'web', 'own': false, 'upstream': web},
+          ],
+        }),
+      );
+      final waiting = machine.theGate;
+      return machine
+        ..theProjectsItHas = <Project>[project]
+        ..theGatesIn['app'] = GateState.from(
+          answers.said(contract.PendingAnswer.fromJson, const <String, dynamic>{'pending': <Object>[]}),
+        )
+        ..theGatesIn['web'] = waiting;
+    }
+
+    // Harm: a push is forwarded onto a branch of another repository, or onto a "new" branch that is there already.
+    test("are all those of the push's own repository, read on its machine, whatever its forge", () async {
+      final o = await _open(machine: ofTwo);
+      o.backend.sources
+        ..rows = 2
+        ..branches = {
+          web: ['trunk', 'one', 'two', 'three', 'four'],
+          'https://github.com/acme/app.git': ['wrong'],
+        }
+        ..defaults = {web: 'trunk'};
+      final asked = await _asked(o);
+      expect(asked?.branches, ['trunk', 'one', 'two', 'three', 'four']);
+      expect(asked?.defaultBranch, 'trunk');
+    });
+
+    // Harm: a part of the list shown as all of it lets a branch that is there be taken for a new one.
+    test('are none where the machine does not answer, or answers only a part', () async {
+      for (final method in ['RepositoryBranches', 'RepositoryBranchesPage']) {
+        final o = await _open(machine: ofTwo);
+        o.backend.sources
+          ..rows = 1
+          ..branches = {
+            web: ['trunk', 'one'],
+          }
+          ..failing[method] = const DaemonRefusal('UpstreamUnreadable', <String, dynamic>{});
+        expect(await _asked(o), isNull, reason: method);
+        expect(o.backend.sources.asked.last, startsWith(method));
+      }
+    });
   });
 
   test('without a forge branch the one last forwarded to is offered first, named as last used', () async {
@@ -440,7 +518,6 @@ void main() {
         machines: () => o.machines,
         gate: () => o.gate,
         shell: () => shell,
-        forges: () => throw StateError('no branch is asked'),
         notWatchedYet: (_) {},
         say: (words, {on}) => said.add(words),
         placeOwner: () => null,

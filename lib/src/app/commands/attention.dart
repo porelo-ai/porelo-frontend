@@ -2,38 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:porelo_frontend/client.dart';
 
-import '../central_reviews.dart';
-import '../forge.dart';
 import 'command.dart';
 
 /// Opens a pull request on its host's forge, where its approval and merge are given: never here.
 Command openPullRequestCommand({required VoidCallback run, String? unavailable}) =>
     _attentionRowCommand(id: 'pullRequest.open', label: 'Open the pull request', run: run, unavailable: unavailable);
-
-/// Changes a saved forge or removes its local entry through the existing confirmation.
-List<Command> forgeRowCommands({
-  required String name,
-  required VoidCallback change,
-  required VoidCallback remove,
-  required bool busy,
-}) => [
-  Command(
-    id: 'change',
-    label: 'Change its name or token',
-    group: name,
-    home: Home.forgeRow,
-    run: change,
-    unavailable: busy ? 'wait for the forge to answer' : null,
-  ),
-  Command(
-    id: 'remove',
-    label: 'Remove from this computer',
-    group: name,
-    home: Home.forgeRow,
-    run: remove,
-    unavailable: busy ? 'wait for the forge to answer' : null,
-  ),
-];
 
 Command _attentionRowCommand({
   required String id,
@@ -147,66 +120,3 @@ Command putAwayQuestionCommand({required VoidCallback run, String? unavailable})
 /// Puts away a failed operation without opening what it printed.
 Command operationSeenCommand({required VoidCallback run, String? unavailable}) =>
     _attentionRowCommand(id: 'operation.seen', label: 'Seen', run: run, unavailable: unavailable);
-
-/// Explicit central forge actions for the project menu and selected request.
-List<Command> centralReviewCommands({
-  required String project,
-  required VoidCallback list,
-  required VoidCallback create,
-  VoidCallback? read,
-  VoidCallback? reviews,
-  VoidCallback? submit,
-  required CentralReviews actions,
-}) {
-  void run(VoidCallback? action, {bool write = false}) {
-    final reason = write ? actions.unavailable : actions.closedReason;
-    if (reason != null) throw ForgeRefused(reason);
-    if (action == null) throw const ForgeRefused('Choose a central pull request.');
-    action();
-  }
-
-  return [
-    Command(
-      id: 'project.centralPullRequests',
-      label: 'Read central pull requests…',
-      group: project,
-      home: Home.projectMenu,
-      unavailableNow: () => actions.closedReason,
-      run: () => run(list),
-    ),
-    Command(
-      id: 'centralPullRequest.create',
-      label: 'Create a central pull request…',
-      group: project,
-      home: Home.projectMenu,
-      unavailableNow: () => actions.unavailable,
-      run: () => run(create, write: true),
-    ),
-    Command(
-      id: 'centralPullRequest.read',
-      label: 'Read the pull request',
-      group: project,
-      home: Home.openedView,
-      unavailableNow: () => actions.closedReason,
-      unavailable: read == null ? 'Choose a central pull request.' : null,
-      run: () => run(read),
-    ),
-    Command(
-      id: 'centralPullRequest.reviews',
-      label: 'Read its central reviews',
-      group: project,
-      home: Home.openedView,
-      unavailableNow: () => actions.closedReason,
-      unavailable: reviews == null ? 'Choose a central pull request.' : null,
-      run: () => run(reviews),
-    ),
-    Command(
-      id: 'centralPullRequest.review',
-      label: 'Review on the central forge…',
-      group: project,
-      home: Home.openedView,
-      unavailableNow: () => actions.unavailable ?? (submit == null ? 'Choose a central pull request.' : null),
-      run: () => run(submit, write: true),
-    ),
-  ];
-}

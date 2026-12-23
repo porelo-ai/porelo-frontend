@@ -2,34 +2,33 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_host/porelo_host.dart' show forgeAddress;
 
-import '../app/default_at_forge.dart';
 import '../app/commands.dart';
 import '../app/connections.dart' show onTheMachine;
 import '../app/credential_instances.dart';
-import 'expandable_list_row.dart';
+import '../app/default_at_forge.dart';
 import '../app/fleet_backend.dart';
 import '../app/fleet_model.dart';
-import '../app/forge.dart';
-import '../app/forge_connection.dart';
 import '../app/forge_key_check.dart';
+import '../app/forge_names.dart';
 import '../app/forge_records.dart';
-import '../app/forge_saving.dart';
 import '../app/links.dart';
-import '../app/machine_binding.dart';
+import '../app/lost_contact.dart';
 import '../app/machine_functions.dart';
 import '../app/machines.dart';
 import '../app/session.dart';
-import 'forges_view.dart';
-import 'page_explanation.dart';
-import 'project_forge_view.dart';
-import 'filtered_list_section.dart';
+import '../app/shown_address.dart';
+import '../app/start_sources.dart';
 import 'command_menu.dart';
+import 'expandable_list_row.dart';
+import 'filtered_list_section.dart';
+import 'page_explanation.dart';
+import 'start_parts.dart' show MoreOrAgain;
+import 'start_sources_view.dart' show forgeShown, nameShown;
 import 'tokens.dart';
 import 'unlock_terminal.dart';
 
-/// The selected machine, whose vault keeps a forge's token for its Git transfers.
+/// The machine whose vault keeps the person's accounts of the forges it reaches.
 @immutable
 class ForgeTokenVault {
   /// Constructor taking the machine, whether it answers and the terminal opener, a stand-in in tests.
@@ -38,7 +37,7 @@ class ForgeTokenVault {
   /// Reads the machine's credentials again once the terminal a token was stored in closed.
   final Future<void> Function()? afterStore;
 
-  /// The machine selected now.
+  /// The machine.
   final Machine machine;
 
   /// Whether its daemon answers.
@@ -51,84 +50,78 @@ class ForgeTokenVault {
   final OpenTerminal? open;
 }
 
-/// Central forges where work is brought, with the credentials and machines that reach them.
-class ForgesPage extends StatefulWidget {
+/// The accounts [held] on [machine], by name and source, and whether each is there now.
+String heldAccountsWords(List<CredentialRecord> held, String machine) =>
+    'held on $machine: ${[for (final each in held) '${saidShown(each.id)}, ${each.kindWords} for ${saidShown(each.accountWords)} ${saidShown(each.sourceWords)}${each.present ? '' : ' (not there now)'}'].join('; ')}';
+
+/// Every forge the watched machines' adapters serve, joined with those the accounts of the machine shown name.
+class ForgesPage extends StatelessWidget {
   /// Creates the forge list with a separate page for each entry.
   const ForgesPage({
-    required this.forges,
-    required this.usedBy,
+    required this.kept,
+    required this.watched,
+    required this.shown,
+    required this.held,
     required this.onOpen,
-    this.onMachine,
+    required this.vaultOf,
+    required this.onConnect,
+    this.whyNoAccounts,
+    this.onReadAccounts,
     this.keyCheck,
-    this.tokenVault,
-    this.held = const <CredentialRecord>[],
-    this.heldOn = '',
     this.organizationForge = '',
-    this.kept,
-    this.watched = const <String>[],
     super.key,
   });
 
-  /// What each watched machine keeps of its own forges, read for this page; absent where none is asked.
-  final ForgeRecords? kept;
+  /// What each watched machine's adapters serve, read for this page.
+  final ForgeRecords kept;
 
   /// The watched machines by name, in the order they are listed: each is named here, read or not.
   final List<String> watched;
 
-  /// The configured forges and current access state.
-  final ForgeConnection forges;
+  /// The machine shown, by name.
+  final String shown;
 
-  /// The credentials the machine [heldOn] holds, each by id and source and never with a value.
-  final List<CredentialRecord> held;
+  /// The credentials [shown] holds, each by id and source and never with a value; null while they were not read.
+  final List<CredentialRecord>? held;
 
-  /// The machine whose declarations [held] are, by name.
-  final String heldOn;
+  /// Why [held] was not read, in words, where that is known.
+  final String? whyNoAccounts;
 
-  /// The Porelo organization's forge, by host; empty where no organization was read.
-  final String organizationForge;
+  /// Reads [held] again.
+  final VoidCallback? onReadAccounts;
 
-  /// Lists projects using this forge before forgetting it.
-  final List<String> Function(ForgeEntry entry) usedBy;
+  /// Opens the repositories of a forge on the machine named.
+  final void Function(CentralForge forge, String machine) onOpen;
 
-  /// Opens this exact item.
-  final void Function(ForgeEntry entry) onOpen;
+  /// Where an account of a forge is stored on the machine named, absent where that one is not watched.
+  final ForgeTokenVault? Function(String machine) vaultOf;
 
-  /// Opens the machine belonging to this item.
-  final void Function(String name)? onMachine;
+  /// Connects a forge on the machine shown: the one at an address, its adapter chosen by name, or any where it is null.
+  final Future<void> Function({String? address, String? machine}) onConnect;
 
   /// Whether the person's key is listed on their central forge account, absent until supplied.
   final ForgeKeyCheck? keyCheck;
 
-  /// Where a forge's token is stored, absent when no machine answers here.
-  final ForgeTokenVault? tokenVault;
+  /// The Porelo organization's forge, by host; empty where no organization was read.
+  final String organizationForge;
 
   @override
-  State<ForgesPage> createState() => _ForgesPageState();
-}
-
-class _ForgesPageState extends State<ForgesPage> {
-  String? _said;
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(widget.forges.readList());
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: Listenable.merge(<Listenable>[widget.forges, ?widget.kept]),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: kept,
     builder: (context, _) {
-      final forges = widget.forges;
-      final listed = listedForges(forges.entries, widget.held);
-      final keptBy = forgesKeptByMachines(widget.kept?.kept ?? const <String, KeptForges>{}, widget.watched);
-      final machinesOnly = forgesOnlyMachinesKeep(keptBy, listed);
+      final forges = centralForges(kept.kept, watched, held ?? const <CredentialRecord>[]);
+      final names = forgeNamesFrom(
+        instances: [
+          for (final forge in forges)
+            for (final each in forge.on) each.forge.instance,
+        ],
+        records: held ?? const <CredentialRecord>[],
+      );
       final notRead = <(String, KeptForges?)>[
-        for (final name in widget.watched)
-          if (widget.kept?.kept[name] case final standing when standing?.standing != KeptStanding.read)
-            (name, standing),
+        for (final name in watched)
+          if (kept.kept[name] case final standing when standing?.standing != KeptStanding.read) (name, standing),
       ];
+      final whyNoConnect = _whyNoConnect();
       return ListView(
         key: const Key('forges-page'),
         padding: const EdgeInsets.all(Space.normal),
@@ -136,108 +129,40 @@ class _ForgesPageState extends State<ForgesPage> {
           FilteredListSection(
             title: 'Central forges',
             titleInAppBar: true,
-            read: forges.loaded,
             beforeRows: [
-              if (_said case final said?) Text(said),
-              if (widget.keyCheck case final check?) ForgeKeyRow(check: check),
+              if (whyNoAccounts case final why?) Text(saidShown(why), key: const Key('forges-no-accounts')),
+              if (keyCheck case final check?) ForgeKeyRow(check: check),
             ],
             leaf: true,
-            subtitle: !forges.loaded
-                ? 'not read'
-                : [
-                    // Said as this window's own where machines' are shown too, so "0" is not taken for all of them.
-                    '${counted(listed.length, 'forge', 'forges')}${machinesOnly > 0 || notRead.isNotEmpty ? ' set up here' : ''}',
-                    if (machinesOnly > 0) '$machinesOnly more kept by machines',
-                    // A machine not read is not counted as keeping none.
-                    if (notRead.isNotEmpty) '${counted(notRead.length, 'machine', 'machines')} not read',
-                  ].join(' · '),
-            busy: forges.busy,
-            problem: forges.problem,
+            emptyWords: held == null
+                ? 'No project names a forge, and the accounts on $shown were not read.'
+                : 'No project names a forge, and $shown holds no account of one.',
+            subtitle: [
+              // A count of none says so only where everything was read.
+              if (forges.isNotEmpty || notRead.isEmpty && held != null) counted(forges.length, 'forge', 'forges'),
+              if (notRead.isNotEmpty) '${counted(notRead.length, 'machine', 'machines')} not read',
+              if (held == null) 'accounts on $shown not read',
+            ].join(' · '),
             onRetry: () {
-              unawaited(forges.readList());
-              widget.kept?.askAgain();
+              kept.askAgain();
+              onReadAccounts?.call();
             },
             storageId: 'forges',
+            greyWords: [if (whyNoConnect != null) 'Connect a forge: $whyNoConnect'],
             actions: [
               FilledButton.icon(
                 key: const Key('forge-add'),
-                onPressed: forges.busy ? null : () => unawaited(showForgeForm(context, forges)),
+                onPressed: whyNoConnect == null ? () => unawaited(onConnect()) : null,
                 icon: const Icon(Icons.add),
                 label: const Text('Connect a forge…'),
               ),
             ],
             rows: [
-              for (final ListedForge(:address, :entry, :held) in listed)
-                if (entry == null)
-                  (
-                    words: '$address ${_heldWords(held)}',
-                    // Only the machine holds it: nothing here asks for a token it already has.
-                    child: ItemListRow(
-                      key: ValueKey('forges-row held $address'),
-                      bodyKey: ValueKey('forge $address'),
-                      title: address,
-                      state: 'not read',
-                      subtitle: [
-                        _heldWords(held),
-                        ?_organizationWords(address),
-                        ?_keptWords(keptBy[address.toLowerCase()], both: false),
-                      ].join(' · '),
-                      subtitleMaxLines: null,
-                      leading: const Icon(Icons.hub_outlined),
-                      onOpen: null,
-                      menu: const SizedBox.shrink(),
-                    ),
-                  )
-                else
-                  (
-                    words: '${entry.name} ${entry.address} ${entry.hostMachine ?? ''}',
-                    child: ItemListRow(
-                      key: ValueKey('forges-row ${entry.id}'),
-                      bodyKey: ValueKey('forge ${entry.name}'),
-                      title: entry.name,
-                      state: forges.current?.id == entry.id && forges.connected ? 'Connected' : 'not read',
-                      subtitle: entry.isHost
-                          ? 'Through ${entry.hostMachine} · ${entry.browserAddress ?? 'tunnel not reached'}'
-                          : [
-                              entry.address,
-                              _accessWords(entry),
-                              if (held.isNotEmpty) _heldWords(held),
-                              ?_organizationWords(entry.address),
-                              ?_keptWords(keptBy[keptHostOf(entry)], both: true),
-                            ].join(' · '),
-                      subtitleMaxLines: null,
-                      leading: const Icon(Icons.hub_outlined),
-                      onOpen: () => widget.onOpen(entry),
-                      menu: forgeMenu(
-                        context,
-                        forges,
-                        entry,
-                        widget.usedBy,
-                        open: () => widget.onOpen(entry),
-                        onMachine: widget.onMachine,
-                        tokenVault: widget.tokenVault,
-                        said: (words) => setState(() => _said = words),
-                      ),
-                    ),
-                  ),
-              // What machines keep that this window did not set up: shown, never acted on from these rows.
-              for (final MapEntry(key: host, value: on) in keptBy.entries)
-                if (!listedHosts(listed).contains(host))
-                  (
-                    words: '$host ${on.map((each) => each.words).join(' ')}',
-                    child: ItemListRow(
-                      key: ValueKey('forges-row kept $host'),
-                      bodyKey: ValueKey('kept-forge $host'),
-                      title: host,
-                      state: 'kept by ${on.map((each) => each.machine).join(', ')}',
-                      // The host and the machines stand whole here, since a title is cut to one line.
-                      subtitle: '$host · ${_keptWords(on, both: false)!}',
-                      subtitleMaxLines: null,
-                      leading: const Icon(Icons.dns_outlined),
-                      onOpen: null,
-                      menu: const SizedBox.shrink(),
-                    ),
-                  ),
+              for (final forge in forges)
+                (
+                  words: '${forge.host} ${forge.on.map((each) => each.words).join(' ')} ${_accountWords(forge)}',
+                  child: _row(context, forge, forgeShown(forge.host, names)),
+                ),
               for (final (name, standing) in notRead)
                 (
                   words: '$name ${standing?.words ?? ''}',
@@ -248,6 +173,7 @@ class _ForgesPageState extends State<ForgesPage> {
                     state: switch (standing?.standing) {
                       KeptStanding.unreadable => 'not readable',
                       KeptStanding.older => 'cannot list its adapters',
+                      _ when !(vaultOf(name)?.answers ?? true) => 'not answering',
                       _ => 'not read yet',
                     },
                     subtitle: switch (standing?.standing) {
@@ -269,168 +195,101 @@ class _ForgesPageState extends State<ForgesPage> {
     },
   );
 
-  /// The machines that keep a forge, each with its adapter and how its comments are read; null where none does.
-  /// [both] marks a forge this window also set up.
-  String? _keptWords(List<KeptOn>? on, {required bool both}) {
-    if (on == null || on.isEmpty) return null;
-    final marks = 'kept by ${on.map((each) => each.words).join('; ')}';
-    return both ? 'set up here and $marks' : marks;
+  Widget _row(BuildContext context, CentralForge forge, String name) {
+    final machine = forge.machineFor(shown);
+    // Known only of the machine shown: another one's accounts are its own to say, once its page asks it.
+    final none = machine == shown && held != null && forge.held.isEmpty;
+    return ItemListRow(
+      key: ValueKey('forges-row ${forge.host}'),
+      bodyKey: ValueKey('forge ${forge.host}'),
+      title: name,
+      state: none
+          ? 'no account'
+          : forge.held.isEmpty
+          ? 'account not read'
+          : vaultOf(machine)?.answers ?? true
+          ? 'on $machine'
+          : 'as last read',
+      // The host and the machines stand whole here, since a title is cut to one line.
+      subtitle: [
+        saidShown(forge.host),
+        _accountWords(forge),
+        if (forge.on.isNotEmpty) 'kept by ${forge.on.map((each) => saidShown(each.words)).join('; ')}',
+        if (organizationForge.isNotEmpty && forgeHostOf(organizationForge) == forge.host)
+          "your Porelo organization's forge",
+      ].join(' · '),
+      subtitleMaxLines: null,
+      leading: const Icon(Icons.hub_outlined),
+      onOpen: none ? null : () => onOpen(forge, machine),
+      menu: forgeMenu(
+        context,
+        host: forge.host,
+        name: name,
+        address: forge.address,
+        vault: vaultOf(machine),
+        open: none ? null : () => onOpen(forge, machine),
+        chooseAdapter: () => onConnect(address: forge.address, machine: machine),
+      ),
+    );
   }
 
-  /// Where the machine's credentials for a forge come from, by name and source, and whether each is there now.
-  String _heldWords(List<CredentialRecord> held) {
-    final on = widget.heldOn.isEmpty ? 'the machine' : widget.heldOn;
-    return 'held on $on: ${[for (final each in held) '${each.id}, ${each.kindWords} for ${each.accountWords} ${each.sourceWords}${each.present ? '' : ' (not there now)'}'].join('; ')}';
+  String _accountWords(CentralForge forge) {
+    final machine = forge.machineFor(shown);
+    if (forge.held.isNotEmpty) return heldAccountsWords(forge.held, shown);
+    if (machine != shown || held == null) return 'accounts on $machine not read here';
+    return 'no account on $shown yet: sign in from its menu';
   }
 
-  /// Marks the Porelo organization's forge, or null on any other.
-  String? _organizationWords(String address) =>
-      widget.organizationForge.isNotEmpty && widget.organizationForge.toLowerCase() == address.toLowerCase()
-      ? "your Porelo organization's forge"
-      : null;
+  /// Why no forge can be connected on the machine shown, or null where one can.
+  String? _whyNoConnect() {
+    final vault = vaultOf(shown);
+    if (vault == null || !vault.answers) return '$shown does not answer.';
+    if (!offeredBy(vault.backend, PoreloFunction.vault)) return 'the Porelo on $shown keeps no credentials.';
+    return null;
+  }
 }
 
-/// How git reaches [entry], and with what its page is read.
-String _accessWords(ForgeEntry entry) => entry.authentication != 'ssh'
-    ? 'token chosen explicitly'
-    : entry.pageToken
-    ? 'git by SSH key · page by token'
-    : 'git by SSH key · page needs a token';
-
-/// The forge's own operations, with token entry offered only as an explicit terminal alternative.
+/// What can be done with the forge at [host], shown as [name] and named [address] by a machine: opened, and signed in to on [vault]'s
+/// machine. [chooseAdapter] asks for its adapter by name where that machine finds two for the address.
 Widget forgeMenu(
-  BuildContext context,
-  ForgeConnection forges,
-  ForgeEntry entry,
-  List<String> Function(ForgeEntry entry) usedBy, {
-  required void Function(String said) said,
+  BuildContext context, {
+  required String host,
+  required String name,
+  required String address,
+  required ForgeTokenVault? vault,
+  required Future<void> Function() chooseAdapter,
   VoidCallback? open,
-  void Function(String name)? onMachine,
-  ForgeTokenVault? tokenVault,
+  VoidCallback? onStored,
 }) {
   final commands = <Command>[
     if (open != null) listOpenCommand(label: 'Open the forge', home: Home.forgeRow, open: open),
-    Command(
-      id: 'forge.checkAccess',
-      label: 'Check my access',
-      group: 'Forges',
-      home: Home.forgeRow,
-      run: () => unawaited(forges.choose(entry)),
-      unavailable: forges.busy ? 'Still checking access.' : null,
-    ),
-    if (entry.isHost) ...[
+    if (offeredBy(vault?.backend, PoreloFunction.vault))
       Command(
-        id: 'forge.browser',
-        label: 'Open in the browser',
+        id: 'forge.storeToken',
+        label: vault == null ? 'Sign in…' : 'Sign in on ${vault.machine.name}…',
         group: 'Forges',
         home: Home.forgeRow,
-        unavailable: entry.browserAddress == null ? 'The tunnel has not confirmed an address.' : null,
-        run: () {
-          if (entry.browserAddress case final address?) unawaited(openLink(address));
-        },
-      ),
-      Command(
-        id: 'forge.machine',
-        label: 'Open the machine',
-        group: 'Forges',
-        home: Home.forgeRow,
-        run: () => onMachine?.call(entry.hostMachine!),
-        unavailable: onMachine == null ? 'The machine is not watched here.' : null,
-      ),
-    ] else ...[
-      Command(
-        id: 'forge.rename',
-        label: 'Rename this forge…',
-        group: 'Forges',
-        home: Home.forgeRow,
-        unavailable: forges.busy ? 'Still checking access.' : null,
-        run: () => unawaited(showForgeForm(context, forges, editing: entry)),
-      ),
-      if (entry.gitByKey && !entry.pageToken)
-        Command(
-          id: 'forge.addPageToken',
-          label: 'Add a token for the page…',
-          group: 'Forges',
-          home: Home.forgeRow,
-          unavailable: forges.busy ? 'Still checking access.' : null,
-          run: () => unawaited(() async {
-            final saved = await ForgeSaving(forges).addPageToken(
-              entry: entry,
-              askForToken: (address) => askForForgeToken(
-                context,
-                address,
-                byToken: true,
-                open: forges.openTerminal,
-                explanation: pageTokenRightsWords('GitHub'),
-              ),
-              stillHere: () => context.mounted,
-            );
-            if (saved.done ?? saved.problem case final words?) said(words);
-          }()),
-        ),
-      if (entry.gitByKey && entry.pageToken)
-        Command(
-          id: 'forge.removePageToken',
-          label: 'Stop reading the page with a token',
-          group: 'Forges',
-          home: Home.forgeRow,
-          unavailable: forges.busy ? 'Still checking access.' : null,
-          run: () => unawaited(() async {
-            await forges.removePageToken(entry);
-            said(forges.problem ?? keyOnlyWords(entry));
-          }()),
-        ),
-      Command(
-        id: 'forge.useToken',
-        label: entry.gitByKey ? 'Use a token for git too, instead of the SSH key…' : 'Use a token instead…',
-        group: 'Forges',
-        home: Home.forgeRow,
-        run: () => unawaited(showForgeForm(context, forges, editing: entry, useToken: true)),
-      ),
-      if (offeredBy(tokenVault?.backend, PoreloFunction.vault))
-        Command(
-          id: 'forge.storeToken',
-          label: 'Store its token in this machine’s vault…',
-          group: 'Forges',
-          home: Home.forgeRow,
-          unavailable: _whyNoTokenStored(entry, tokenVault),
-          run: () => unawaited(_storeToken(context, entry, tokenVault)),
-        ),
-      Command(
-        id: 'forge.remove',
-        label: 'Forget this forge…',
-        group: 'Forges',
-        home: Home.forgeRow,
+        unavailable: _whyNoTokenStored(vault),
         run: () => unawaited(() async {
-          final words = await removeForge(context, forges, entry, usedBy(entry));
-          if (words != null) said(words);
+          if (await _signIn(context, name, address, vault, chooseAdapter)) onStored?.call();
         }()),
       ),
-    ],
   ];
-  return CommandMenu(
-    key: ValueKey('forges-menu ${entry.name}'),
-    commands: commands,
-    tooltip: 'What can be done with ${entry.name}',
-  );
+  if (commands.isEmpty) return const SizedBox.shrink();
+  return CommandMenu(key: ValueKey('forges-menu $host'), commands: commands, tooltip: 'What can be done with $name');
 }
 
-/// The command that stores the person's token for [instance] on [machine], typed at Porelo's prompt there.
-List<String>? _storeTokenCommand(CredentialInstance instance, Machine machine) => onTheMachine(machine, <String>[
-  'porelo',
-  'credentials',
-  'declare',
-  '--id=${credentialIdFor(instance, prefix: 'token')}',
-  '--instance=${instance.adapter}@${instance.address}',
-  '--holder=PERSON',
-  '--kind=token',
-], terminal: true);
+/// The command that stores the person's token for [instance] on [machine], typed at Porelo's prompt there; under [own],
+/// their record of that instance, where there is one, else under a name none of [records] has.
+List<String>? _storeTokenCommand(
+  CredentialInstance instance,
+  Machine machine,
+  String? own,
+  List<CredentialRecord> records,
+) => onTheMachine(machine, storeTokenCommand(instance, id: own, records: records), terminal: true);
 
-String? _whyNoTokenStored(ForgeEntry entry, ForgeTokenVault? vault) {
-  if (entry.instanceAddress == null) {
-    return '“${entry.address}” is no plain server name, so no machine can name its instance.';
-  }
-  if (vault == null) return 'No machine answers here.';
+String? _whyNoTokenStored(ForgeTokenVault? vault) {
+  if (vault == null) return 'The machine is not watched here.';
   if (!vault.answers || vault.backend == null) return '${vault.machine.name} does not answer.';
   if (onTheMachine(vault.machine, const <String>['porelo'], terminal: true) == null) {
     return 'No terminal can be opened on ${vault.machine.name} from here.';
@@ -438,58 +297,96 @@ String? _whyNoTokenStored(ForgeEntry entry, ForgeTokenVault? vault) {
   return null;
 }
 
-/// Stores the forge's token on the selected machine as the person's credential of the forge's instance there: typed
-/// in a terminal there, and never in a form of this interface.
-Future<void> _storeToken(BuildContext context, ForgeEntry entry, ForgeTokenVault? vault) async {
-  if (vault == null || _whyNoTokenStored(entry, vault) != null) return;
+/// Signs the person in at [forge] on [vault]'s machine, or has them type a token at Porelo's prompt there, as their
+/// credential of the forge's instance: never in a form of this interface. Answers whether a terminal was opened for it.
+Future<bool> _signIn(
+  BuildContext context,
+  String forge,
+  String address,
+  ForgeTokenVault? vault,
+  Future<void> Function() chooseAdapter,
+) async {
+  if (vault == null || _whyNoTokenStored(vault) != null) return false;
+  final backend = vault.backend!;
+  final name = vault.machine.name;
   final messenger = ScaffoldMessenger.maybeOf(context);
+  bool say(String words) {
+    messenger?.showSnackBar(SnackBar(content: Text(saidShown(words))));
+    return false;
+  }
+
   final InstanceAnswer mapped;
   try {
-    mapped = await instanceOf(vault.backend!, entry.instanceAddress!);
+    // A token: an ssh key also serves git, but the forge's list takes only a token.
+    mapped = await instanceOf(backend, address, kind: 'token');
   } on Exception catch (ex) {
-    messenger?.showSnackBar(SnackBar(content: Text('${vault.machine.name} could not be asked: $ex')));
-    return;
+    return say('$name could not be asked: $ex');
+  }
+  final checked = mapped.checked;
+  // Porelo's own git answers where no single forge adapter does, and a token kept there reads no repository list.
+  if (checked.outcome == 'INSTANCE_AMBIGUOUS' || checked.instance?.adapter == 'git') {
+    if (context.mounted) await chooseAdapter();
+    return false;
+  }
+  if (checked.outcome == 'COLLIDES') {
+    return say(
+      'Two credentials on $name answer for $forge equally: ${checked.collidesWith.join(' and ')}. Forget one of them '
+      'under Credentials first.',
+    );
   }
   final instance = mapped.instance;
-  if (instance == null) {
-    messenger?.showSnackBar(SnackBar(content: Text(mapped.problem ?? 'No instance is known for ${entry.name}.')));
-    return;
-  }
+  if (instance == null) return say(mapped.problem ?? 'No instance is known for $forge.');
+  final own = switch (checked.record) {
+    final record?
+        when record.holder.kind == 'PERSON' &&
+            record.exception == null &&
+            record.instance == instance &&
+            instance.path.isEmpty =>
+      record.id,
+    _ => null,
+  };
   var readiness = SignInReadiness.notServed;
   try {
-    readiness = signInReadiness(await vault.backend!.adapters(), instance);
+    readiness = signInReadiness(await backend.adapters(), instance);
   } on FeatureNotSupported {
     // A machine that cannot list its adapters offers no sign-in; the token is pasted, as there.
   } on Exception catch (ex) {
-    messenger?.showSnackBar(SnackBar(content: Text('${vault.machine.name} could not say how to sign in: $ex')));
-    return;
+    return say('$name could not say how to sign in: $ex');
   }
-  if (!context.mounted) return;
+  if (!context.mounted) return false;
   final signIn = switch (readiness) {
     SignInReadiness.ready => true,
-    SignInReadiness.unknown => await askSignInOrPaste(context, entry.name),
+    SignInReadiness.unknown => await askSignInOrPaste(context, forge),
     SignInReadiness.noClientId || SignInReadiness.notServed => false,
   };
-  if (signIn == null || !context.mounted) return;
+  if (signIn == null || !context.mounted) return false;
   if (signIn) {
-    await _signInOnTheMachine(context, entry, instance, vault);
+    await _signInOnTheMachine(context, forge, instance, vault, own);
   } else {
-    final command = _storeTokenCommand(instance, vault.machine);
-    if (command == null) return;
+    final List<CredentialRecord> records;
+    try {
+      records = (await backend.credentials()).records;
+    } on Exception catch (ex) {
+      return say('$name could not say what it holds: $ex');
+    }
+    if (!context.mounted) return false;
+    final command = _storeTokenCommand(instance, vault.machine, own, records);
+    if (command == null) return false;
     await runInATerminal(
       context,
-      title: 'Store the token of ${entry.name} on ${vault.machine.name}',
+      title: 'Store the token of $forge on $name',
       explanation:
-          '${readiness == SignInReadiness.noClientId ? 'No client id is entered for ${entry.name}, so its sign-in '
+          '${readiness == SignInReadiness.noClientId ? 'No client id is entered for $forge, so its sign-in '
                     'cannot run until its administrator enters one. ' : ''}'
           'Enter your own forge token at Porelo’s prompt in this terminal. It goes straight to the vault on '
-          '${vault.machine.name}, for opening a project and for Git transfers, and never through this program.',
+          '$name, for its repositories and for Git transfers, and never through this program.',
       machine: vault.machine,
       command: command,
       open: vault.open,
     );
   }
   await vault.afterStore?.call();
+  return true;
 }
 
 /// Asks whether to sign in at [forge] or paste a token, where the machine cannot say yet whether the forge's sign-in
@@ -519,33 +416,35 @@ Future<bool?> askSignInOrPaste(BuildContext context, String forge) => showDialog
   ),
 );
 
-/// Signs the person in at [instance] on the selected machine, in a terminal there: the forge's address and code
-/// show there, the person confirms in the browser, and Porelo stores what the forge grants. No token passes here.
+/// Signs the person in at [instance] on [vault]'s machine, in a terminal there: the forge's address and code
+/// show there, the person confirms in the browser, and Porelo stores what the forge grants, under [own] where they
+/// have a record of it already. No token passes here.
 Future<void> _signInOnTheMachine(
   BuildContext context,
-  ForgeEntry entry,
+  String forge,
   CredentialInstance instance,
   ForgeTokenVault vault,
+  String? own,
 ) async {
-  final command = onTheMachine(vault.machine, forgeSignInCommand(instance), terminal: true);
+  final command = onTheMachine(vault.machine, forgeSignInCommand(instance, id: own), terminal: true);
   final backend = vault.backend;
   if (command == null || backend == null) return;
   final messenger = ScaffoldMessenger.maybeOf(context);
+  void say(String words) => messenger?.showSnackBar(SnackBar(content: Text(saidShown(words))));
   // The ids before it tell the record the sign-in made from one that was there; without them nothing is named.
   final Set<String> before;
   try {
     before = <String>{for (final each in (await backend.credentials()).records) each.id};
   } on Exception catch (ex) {
-    messenger?.showSnackBar(SnackBar(content: Text('${vault.machine.name} could not list its credentials: $ex')));
-    return;
+    return say('${vault.machine.name} could not list its credentials: $ex');
   }
   if (!context.mounted) return;
   final end = await runInATerminal(
     context,
-    title: 'Sign in to ${entry.name} on ${vault.machine.name}',
+    title: 'Sign in to $forge on ${vault.machine.name}',
     explanation:
         'Follow the address the terminal shows and confirm there, in your browser. ${vault.machine.name} stores '
-        'what ${entry.name} grants as your credential; no token is typed, and none passes through this program.',
+        'what $forge grants as your credential; no token is typed, and none passes through this program.',
     machine: vault.machine,
     command: command,
     open: vault.open,
@@ -553,132 +452,86 @@ Future<void> _signInOnTheMachine(
   );
   if (!context.mounted) return;
   if (end.code != 0) {
-    if (end.started) {
-      messenger?.showSnackBar(
-        SnackBar(content: Text('The sign-in to ${entry.name} ended without a credential, so nothing was stored.')),
-      );
-    }
+    if (end.started) say('The sign-in to $forge ended without a credential, so nothing was stored.');
     return;
   }
   String said;
   try {
     said =
-        signedInWords((await backend.credentials()).records, instance, before: before) ??
-        '${vault.machine.name} names no new credential of yours for ${entry.name}.';
+        signedInWords((await backend.credentials()).records, instance, before: before, id: own) ??
+        '${vault.machine.name} names no new credential of yours for $forge.';
   } on Exception catch (ex) {
     said = '${vault.machine.name} could not say what the sign-in stored: $ex';
   }
-  if (!context.mounted) return;
-  messenger?.showSnackBar(SnackBar(content: Text(said)));
+  if (context.mounted) say(said);
 }
 
-/// Sets up a forge, or changes [editing], in a dialog of its own; answers what happened, or null.
-Future<String?> showForgeForm(
-  BuildContext context,
-  ForgeConnection forges, {
-  ForgeEntry? editing,
-  bool useToken = false,
-}) => showDialog<String>(
-  context: context,
-  builder: (context) => AlertDialog(
-    key: const Key('forge-form-dialog'),
-    title: Text(editing == null ? 'Add a forge' : 'Change ${editing.name}'),
-    content: SizedBox(
-      width: Sizes.dialog,
-      child: SingleChildScrollView(
-        child: AnimatedBuilder(
-          animation: forges,
-          builder: (context, _) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              if (forges.problem != null)
-                Text(
-                  forges.problem!,
-                  key: const Key('forge-problem'),
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ForgeForm(
-                key: Key(editing == null ? 'forge-add-form' : 'forge-edit ${editing.id}'),
-                forges: forges,
-                editing: editing,
-                useToken: useToken,
-                onDone: (said) => Navigator.of(context).pop(said),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  ),
-);
-
-/// A forge's filtered Repositories list.
+/// The repositories the person's accounts on one machine reach at one forge.
 class ForgePage extends StatefulWidget {
-  /// Creates one forge page without prompting for credentials on entry.
+  /// Creates the page of the forge at [host], which reads and acts on [machine] alone.
   const ForgePage({
-    required this.forges,
-    required this.usedBy,
+    required this.host,
+    required this.address,
+    required this.machineName,
+    required this.machine,
+    required this.vault,
     required this.usedOn,
-    this.inDefault,
+    required this.inDefault,
+    required this.chooseAdapter,
+    this.accounts = '',
     this.fleet,
-    this.machine,
-    this.machineName = 'the machine',
     this.onStartWork,
     this.onOpenProject,
-    this.usedOnAt,
     this.onDefaultChanged,
+    this.onChangesWaiting,
     this.onBack,
-    this.onMachine,
-    this.tokenVault,
-    this.notKnown,
     super.key,
   });
 
-  /// Why each watched machine that does not know a forge's host as a forge does not, in words.
-  final List<String> Function(String host)? notKnown;
+  /// What tells the forge from another, as [forgeHostOf] reads it.
+  final String host;
 
-  /// The configured forges and current access state.
-  final ForgeConnection forges;
+  /// The forge's address, as a machine spells it.
+  final String address;
 
-  /// Lists projects using this forge before forgetting it.
-  final List<String> Function(ForgeEntry entry) usedBy;
+  /// The machine the page reads and acts on, by name.
+  final String machineName;
 
-  /// Lists the machines working on a repository.
-  final List<String> Function(String fullName) usedOn;
+  /// That machine; null while it is not reached, and then no repository is shown.
+  final FleetBackend? machine;
+
+  /// Where an account of the forge is stored on that machine, absent where it is not watched.
+  final ForgeTokenVault? vault;
+
+  /// The machines working on a repository.
+  final List<String> Function(ReachedRepository repository) usedOn;
 
   /// Whether a repository is worked on in the Default project on this machine.
-  final bool Function(String fullName)? inDefault;
+  final bool Function(ReachedRepository repository) inDefault;
+
+  /// Asks for the forge's adapter by name.
+  final Future<void> Function() chooseAdapter;
+
+  /// The accounts that machine holds of the forge, in words; empty where they are not known.
+  final String accounts;
 
   /// What the machine offers; null where it is not watched.
   final FleetModel? fleet;
 
-  /// The machine this item belongs to.
-  final FleetBackend? machine;
+  /// Starts work in the Default project once the machine confirmed the repository there.
+  final Future<void> Function()? onStartWork;
 
-  /// The display name of the machine an operation targets.
-  final String machineName;
-
-  /// Starts work after the backend confirms the project.
-  final Future<void> Function(String project)? onStartWork;
-
-  /// Opens a repository's project on its explicitly selected machine.
-  final void Function(ForgeEntry entry, String fullName)? onOpenProject;
-
-  /// Lists use on this forge without matching equal names on other forges.
-  final List<String> Function(ForgeEntry entry, String fullName)? usedOnAt;
+  /// Opens a repository's project.
+  final void Function(ReachedRepository repository)? onOpenProject;
 
   /// Refreshes the daemon after its default repositories change.
   final VoidCallback? onDefaultChanged;
 
+  /// Shows the changes waiting in a repository at this machine.
+  final Future<void> Function(ReachedRepository repository)? onChangesWaiting;
+
   /// Returns to the containing list.
   final VoidCallback? onBack;
-
-  /// Opens the machine belonging to this item.
-  final void Function(String name)? onMachine;
-
-  /// Where a forge's token is stored, absent when no machine answers here.
-  final ForgeTokenVault? tokenVault;
 
   @override
   State<ForgePage> createState() => _ForgePageState();
@@ -687,117 +540,182 @@ class ForgePage extends StatefulWidget {
 class _ForgePageState extends State<ForgePage> {
   String? _said;
 
-  static String _hostOf(ForgeEntry entry) {
-    try {
-      return forgeAddress(entry.address);
-    } on FormatException {
-      return entry.address;
-    }
+  /// The forges' names as last read, so that the page keeps its title once contact is lost.
+  Map<String, String> _names = const <String, String>{};
+
+  /// What the machine was asked; another connection to it is asked anew.
+  StartSources? _sources;
+
+  @override
+  void initState() {
+    super.initState();
+    _begin();
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: widget.forges,
-    builder: (context, _) {
-      final forges = widget.forges;
-      final entry = forges.current;
-      return ListView(
-        key: ValueKey('forge-page ${entry?.id}'),
-        padding: const EdgeInsets.all(Space.normal),
-        children: [
-          FilteredListSection(
-            key: ValueKey('forge-repositories ${entry?.id}'),
-            title: entry?.name ?? 'Forge',
-            read: forges.repositories != null,
-            emptyWords: 'No repositories yet.',
-            searchHint: 'Filter repositories',
-            onRetry: () => unawaited(forges.refresh()),
-            titleKey: const Key('forge-title'),
-            beforeRows: [
-              if (entry != null)
-                Text(
-                  '${entry.address} · ${entry.isHost ? 'through the machine connection' : _accessWords(entry)}'
-                  '${forges.account == null ? '' : ' · login ${forges.account!.login}'}',
-                  key: const Key('forge-account'),
-                ),
-              if (entry != null && !entry.isHost)
-                Text(
-                  "Whether tasks trust this forge's comments is each project's choice, in its project file; the "
-                  'Central forges says what each machine reads.',
-                  key: const Key('forge-comments'),
-                ),
-              if (entry != null && !entry.isHost)
-                for (final words in widget.notKnown?.call(_hostOf(entry)) ?? const <String>[])
-                  Text(words, key: const Key('forge-not-known')),
-              if (_said case final said?) Text(said, key: const Key('forge-said')),
-              if (!forges.connected && !forges.busy)
-                const Text('Access has not been confirmed. Check my access from the menu.'),
-            ],
-            leaf: true,
-            path: [(label: 'Central forges', go: widget.onBack)],
-            subtitle: forges.repositories == null
-                ? 'not read'
-                : counted(forges.repositories!.length, 'repository', 'repositories'),
-            busy: forges.busy,
-            problem: forges.problem,
-            actions: [
-              if (entry != null)
-                forgeMenu(
-                  context,
-                  forges,
-                  entry,
-                  widget.usedBy,
-                  onMachine: widget.onMachine,
-                  tokenVault: widget.tokenVault,
-                  said: (words) => setState(() => _said = words),
-                ),
-            ],
-            storageId: 'forge-repositories ${entry?.id}',
-            collapsible: true,
-            rows: [
-              for (final repository in forges.repositories ?? <ForgeRepository>[])
-                (words: repository.fullName, child: _row(context, forges, repository)),
-            ],
-          ),
-        ],
-      );
-    },
-  );
+  void didUpdateWidget(ForgePage old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.machine, widget.machine) || old.host != widget.host) _begin();
+  }
 
-  Widget _row(BuildContext context, ForgeConnection forges, ForgeRepository repository) {
+  @override
+  void dispose() {
+    _sources?.dispose();
+    super.dispose();
+  }
+
+  void _begin() {
+    _sources?.dispose();
+    final sources = _sources = switch (widget.machine) {
+      final machine? => StartSources(machine),
+      null => null,
+    };
+    if (sources == null) return;
+    // Not while this frame is built: what the list says first would mark the page built now as changed.
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_read(sources)));
+  }
+
+  /// Reads the machine's list to its end, since it holds every forge's rows and this forge's may come last.
+  Future<void> _read(StartSources sources, {bool afresh = false}) async {
+    bool current() => mounted && identical(sources, _sources);
+    if (!current()) return;
+    unawaited(sources.readTheForgeNames());
+    final reached = sources.reached;
+    await reached.read(afresh: afresh);
+    while (current() && reached.more && reached.problem == null) {
+      final before = reached.rows.length;
+      await reached.readOn();
+      if (reached.rows.length == before) return;
+    }
+  }
+
+  void _again() {
+    if (_sources case final sources?) unawaited(_read(sources, afresh: true));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sources = _sources;
+    return sources == null
+        ? _page(context, null)
+        : ListenableBuilder(
+            listenable: Listenable.merge(<Listenable>[sources.reached, sources.forgeNames]),
+            builder: (context, _) => _page(context, sources.reached),
+          );
+  }
+
+  Widget _page(BuildContext context, SearchedRows<ForgeListing, ReachedRepository>? reached) {
+    final machine = widget.machineName;
+    if (_sources?.forgeNames.value case final read? when read.isNotEmpty) _names = read;
+    final name = forgeShown(widget.host, _names);
+    final seen = <String>{};
+    final rows = <ReachedRepository>[
+      for (final each in reached?.rows ?? const <ReachedRepository>[])
+        // Two accounts of one forge may both reach it.
+        if (forgeHostOf(each.instance) == widget.host && seen.add(each.fullName)) each,
+    ];
+    final refused = <ForgeRefusal>[
+      for (final each in reached?.answer?.refused ?? const <ForgeRefusal>[])
+        if (each.instance.isEmpty || forgeHostOf(each.instance) == widget.host) each,
+    ];
+    final whole = reached != null && reached.answer != null && !reached.more && reached.problem == null;
+    final rest = whole && refused.isEmpty ? '' : ', the rest not read';
+    return ListView(
+      key: ValueKey('forge-page ${widget.host}'),
+      padding: const EdgeInsets.all(Space.normal),
+      children: [
+        FilteredListSection(
+          key: ValueKey('forge-repositories ${widget.host}'),
+          title: name,
+          read: reached?.answer != null,
+          emptyWords: whole && refused.isEmpty
+              ? 'This forge serves no repository to the accounts kept on $machine.'
+              : refused.isNotEmpty
+              ? 'No repository could be listed.'
+              : 'None of its repositories was found yet; the list was not read to its end.',
+          searchHint: 'Filter repositories',
+          onRetry: reached == null ? null : _again,
+          titleKey: const Key('forge-title'),
+          beforeRows: [
+            Text(
+              [saidShown(widget.host), 'on $machine', if (widget.accounts.isNotEmpty) widget.accounts].join(' · '),
+              key: const Key('forge-account'),
+            ),
+            Text(
+              "Whether tasks trust this forge's comments is each project's choice, in its project file; "
+              'Central forges says what each machine reads.',
+              key: const Key('forge-comments'),
+            ),
+            for (final (at, each) in refused.indexed)
+              Text(
+                forgeRefusalWords(each),
+                key: ValueKey('forge-refused $at'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            if (_said case final said?) Text(saidShown(said), key: const Key('forge-said')),
+          ],
+          leaf: true,
+          path: [(label: 'Central forges', go: widget.onBack)],
+          subtitle: rows.isEmpty && rest.isNotEmpty
+              ? 'not read to its end'
+              : '${counted(rows.length, 'repository', 'repositories')}$rest',
+          busy: reached?.asking ?? false,
+          problem: reached == null
+              ? '$machine is not reached, so none of the repositories it reaches here is shown.'
+              : reached.answer == null
+              ? reached.problem
+              : null,
+          actions: [
+            forgeMenu(
+              context,
+              host: widget.host,
+              name: name,
+              address: widget.address,
+              vault: widget.vault,
+              chooseAdapter: widget.chooseAdapter,
+              onStored: _again,
+            ),
+          ],
+          storageId: 'forge-repositories ${widget.host}',
+          collapsible: true,
+          rows: [for (final repository in rows) (words: repository.fullName, child: _row(repository))],
+          afterRows: [
+            if (reached != null && reached.answer != null) MoreOrAgain(anew: false, list: reached, id: 'forge-list'),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _row(ReachedRepository repository) {
     final name = repository.fullName;
-    final isProject = forges.isProject[name];
-    final entry = forges.current;
-    final on = entry == null ? <String>[] : widget.usedOnAt?.call(entry, name) ?? widget.usedOn(name);
+    final shown = nameShown(name);
+    final on = widget.usedOn(repository);
+    final right = switch (repository.push) {
+      true => 'can push',
+      false => 'read access',
+      null => 'right to push not said',
+    };
+    final page = _pageOf(repository);
+    void open() => unawaited(openLink(page!));
     return ItemListRow(
       key: ValueKey('forge-repository $name'),
       bodyKey: ValueKey('repository $name'),
-      title: name,
-      state: on.isNotEmpty
-          ? 'on the machine'
-          : isProject == null
-          ? 'not read'
-          : repository.push
-          ? 'can push'
-          : 'read access',
+      title: shown,
+      state: on.isNotEmpty ? 'on the machine' : right,
       subtitle: [
-        if (on.isNotEmpty) 'a project on ${on.join(', ')}',
-        if (on.isNotEmpty || isProject == null)
-          if (repository.push) 'can push' else 'read access',
-        if (isProject == true)
-          'has a project.yml'
-        else if (isProject == false)
-          'no project.yml yet'
-        else
-          'project state unknown',
+        if (on.isNotEmpty) ...['a project on ${on.join(', ')}', right],
+        if (repository.private) 'private' else 'public',
       ].join(' · '),
       leading: Icon(repository.private ? Icons.lock_outline : Icons.public),
       onOpen: on.isNotEmpty && widget.onOpenProject != null
-          ? () => widget.onOpenProject!(entry!, name)
-          : () => unawaited(_act(context, forges, repository, 'open')),
+          ? () => widget.onOpenProject!(repository)
+          : page == null
+          ? null
+          : open,
       menu: CommandMenu(
         key: ValueKey('forge-repository-menu $name'),
-        tooltip: 'What can be done with $name',
+        tooltip: 'What can be done with $shown',
         commands: [
           if (on.isNotEmpty)
             Command(
@@ -806,101 +724,86 @@ class _ForgePageState extends State<ForgePage> {
               group: 'Forges',
               home: Home.forgeRow,
               unavailable: widget.onOpenProject == null ? 'The project is not watched in this window.' : null,
-              run: () => widget.onOpenProject?.call(entry!, name),
+              run: () => widget.onOpenProject?.call(repository),
             ),
           Command(
             id: 'repository.open',
             label: 'Open it at the forge',
             group: 'Forges',
             home: Home.forgeRow,
-            run: () => unawaited(_act(context, forges, repository, 'open')),
+            unavailable: page == null ? 'The forge named no page of its own for it.' : null,
+            run: open,
           ),
-          if (widget.machine != null && forges.connected && repository.push && isProject != true)
-            Command(
-              id: 'repository.default',
-              label: 'Work on it in the Default project',
-              group: 'Forges',
-              home: Home.forgeRow,
-              run: () => unawaited(_act(context, forges, repository, 'default-start')),
-            ),
-          if (widget.machine != null && widget.inDefault?.call(name) == true)
+          Command(
+            id: 'repository.default',
+            label: 'Work on it in the Default project',
+            group: 'Forges',
+            home: Home.forgeRow,
+            run: () => unawaited(_workOnIt(repository)),
+          ),
+          if (widget.inDefault(repository))
             Command(
               id: 'repository.defaultRemove',
               label: 'Stop working on it in the Default project',
               group: 'Forges',
               home: Home.forgeRow,
-              run: () => unawaited(_act(context, forges, repository, 'default-remove')),
+              run: () => unawaited(_stopWorkingOnIt(repository)),
             ),
           Command(
             id: 'repository.tools',
             label: 'Changes waiting…',
             group: 'Forges',
             home: Home.forgeRow,
-            unavailable: widget.machine != null && forges.workspace(repository) != null
-                ? null
-                : 'This needs a connected machine and a working repository adapter.',
-            run: () => unawaited(_act(context, forges, repository, 'tools')),
+            unavailable: widget.onChangesWaiting == null ? 'This needs a connected machine.' : null,
+            run: () => unawaited(widget.onChangesWaiting?.call(repository)),
           ),
         ].servedBy(widget.fleet),
       ),
     );
   }
 
-  Future<void> _act(BuildContext context, ForgeConnection forges, ForgeRepository repository, String chosen) async {
-    switch (chosen) {
-      case 'tools':
-        await _tools(context, forges, repository);
-      case 'default-start':
-        final machine = widget.machine;
-        final start = widget.onStartWork;
-        if (machine == null || !forges.connected) return;
-        try {
-          await DefaultAtForge(machine, machineName: widget.machineName).add(repository);
-          widget.onDefaultChanged?.call();
-          if (mounted && start != null) await start(defaultProject);
-        } on ForgeRefused catch (refused) {
-          if (mounted) setState(() => _said = refused.words);
-        } on DaemonRefusal catch (refused) {
-          if (mounted) setState(() => _said = 'The machine refused it: ${refused.name}.');
-        }
-      case 'default-add' || 'default-remove':
-        final machine = widget.machine;
-        final forge = forges.forge;
-        if (machine == null || forge == null) return;
-        final helper = DefaultAtForge(machine, machineName: widget.machineName);
-        try {
-          final said = chosen == 'default-add' ? await helper.add(repository) : await helper.remove(repository);
-          if (mounted) setState(() => _said = said);
-        } on ForgeRefused catch (refused) {
-          if (mounted) setState(() => forges.problem = refused.words);
-        } on DaemonRefusal catch (refusal) {
-          if (mounted) {
-            setState(
-              () => _said = '${widget.machineName} refused it: ${refusal.parameters['message'] ?? refusal.name}.',
-            );
-          }
-        }
-        widget.onDefaultChanged?.call();
-      case 'rights':
-        await openLink(Uri.parse('https://${forges.current!.address}/settings/personal-access-tokens'));
-      case 'open':
-        final base = forges.current?.browserAddress;
-        if (base != null && RegExp(r'^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$').hasMatch(repository.fullName)) {
-          await openLink(base.replace(path: '/${repository.fullName}'));
-        }
-    }
+  /// The repository's page at this forge; null where its address leads anywhere else.
+  Uri? _pageOf(ReachedRepository repository) {
+    final uri = Uri.tryParse(repository.https);
+    if (uri == null || uri.userInfo.isNotEmpty || forgeHostOf(repository.https) != widget.host) return null;
+    if (uri.scheme != 'https' && uri.scheme != 'http') return null;
+    return Uri(
+      scheme: uri.scheme,
+      host: uri.host,
+      port: uri.hasPort ? uri.port : null,
+      path: uri.path.replaceFirst(RegExp(r'\.git$'), ''),
+    );
   }
 
-  /// The project's changes waiting at the machine.
-  Future<void> _tools(BuildContext context, ForgeConnection forges, ForgeRepository repository) async {
-    final workspace = forges.workspace(repository);
+  Future<void> _workOnIt(ReachedRepository repository) async {
+    final done = await _asked((there) => there.add(repository));
+    if (done && mounted) await widget.onStartWork?.call();
+  }
+
+  Future<void> _stopWorkingOnIt(ReachedRepository repository) async {
+    String? said;
+    if (await _asked((there) async => said = await there.remove(repository)) && mounted) setState(() => _said = said);
+  }
+
+  /// Does [act] on the machine's Default project; says why where it was refused, and answers whether it was done.
+  Future<bool> _asked(Future<void> Function(DefaultAtForge there) act) async {
     final machine = widget.machine;
-    final forge = forges.forge;
-    if (workspace == null || machine == null || forge == null) return;
-    await showProjectForge(
-      context,
-      MachineBinding(forge, workspace, machine, machineName: widget.machineName, login: forges.account?.login ?? ''),
-    );
+    final name = widget.machineName;
+    if (machine == null) return false;
+    String? why;
+    try {
+      await act(DefaultAtForge(machine, machineName: name));
+    } on DaemonRefusal catch (refused) {
+      why = '$name refused it: ${refused.parameters['message'] ?? refused.name}.';
+    } on FeatureNotSupported {
+      why = '$name runs a Porelo with no default project yet. Update Porelo there.';
+    } on Disconnected catch (lost) {
+      why = lostContact(lost, name);
+    }
+    if (!mounted) return false;
+    setState(() => _said = why);
+    widget.onDefaultChanged?.call();
+    return why == null;
   }
 }
 

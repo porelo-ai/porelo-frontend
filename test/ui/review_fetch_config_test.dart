@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/src/app/fetch_here.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
-import 'package:porelo_frontend/src/ui/gate_view.dart';
 
 Machine _machine({String? host, bool card = true}) => Machine.fromStored(<String, Object?>{
   'name': 'orchard',

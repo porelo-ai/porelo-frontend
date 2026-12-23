@@ -11,6 +11,7 @@ export 'models/installation.dart';
 export 'models/machine.dart';
 export 'models/messages.dart';
 export 'models/projects.dart';
+export 'models/signed_merge.dart';
 export 'models/start.dart';
 export 'models/start_sources.dart';
 export 'models/stock.dart';

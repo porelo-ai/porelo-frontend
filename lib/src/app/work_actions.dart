@@ -101,8 +101,8 @@ class WorkActions {
   ///
   /// [notes] are what a checkout's plugins said, whose dialog has gone: said first, and with any reason it stops.
   /// Where the machine is not watched they are said by [say] and [notWatchedYet] tells; [waitWhyNot] says why
-  /// nothing starts in a project its machine waits for the token for. The form is given [publishedHostKeys];
-  /// then [offerWhatTheHostHas] narrows what it offers and [offerToStart] asks. Nothing more once
+  /// nothing starts in a project its machine waits for the token for. Once the
+  /// form opens, [offerWhatTheHostHas] narrows what it offers and [offerToStart] asks. Nothing more once
   /// [stillThere] says the window went.
   Future<void> startWorkIn(
     String name, {
@@ -113,7 +113,6 @@ class WorkActions {
     required void Function() notWatchedYet,
     required String? Function(Machine machine, String project) waitWhyNot,
     required bool Function() stillThere,
-    required Future<List<String>> Function() publishedHostKeys,
     required Future<void> Function(String project) offerWhatTheHostHas,
     required Future<void> Function() offerToStart,
   }) async {
@@ -158,7 +157,6 @@ class WorkActions {
       fleet.selectProject(name);
       shell.goTo(Section.project);
     }
-    starting.publishedHostKeys = publishedHostKeys;
     unawaited(starting.open(fleet.backend, project, namesFirst: namesFirst));
     if (repository != null) starting.chooseRepository(repository);
     // What the form opens on is the window's choice, so leaving it untouched asks about nothing.

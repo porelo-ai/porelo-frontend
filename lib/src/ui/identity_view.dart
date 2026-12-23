@@ -1351,7 +1351,7 @@ class _FirstStartWizardState extends State<FirstStartWizard> {
               controller: _login,
               decoration: const InputDecoration(
                 labelText: 'Your login',
-                helperText: 'Your user name at the central forge, as in its address github.com/<login>',
+                helperText: 'Your user name at the central forge',
               ),
             ),
             TextField(

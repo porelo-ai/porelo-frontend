@@ -1,58 +1,61 @@
 import 'package:flutter/material.dart';
+import 'package:porelo_frontend/client.dart' show ReachedRepository;
 
 import '../../app/fleet_model.dart';
-import '../../app/forge_connection.dart';
 import '../../app/forge_key_check.dart';
 import '../../app/forge_projects.dart';
 import '../../app/forge_records.dart';
 import '../../app/machine_tools.dart';
 import '../../app/machines.dart';
 import '../../app/organization_source.dart';
+import '../../app/project_forge.dart';
 import '../../app/session.dart';
 import '../../app/settings.dart';
 import '../../app/vault.dart';
 import '../forges_page.dart';
 import '../page_explanation.dart';
 import '../page_words.dart';
+import '../project_forge_view.dart';
 import 'explained.dart';
 import 'forges_views.dart';
 
-/// The selected machine's vault, where a forge's token is stored: whether [fleet], the machine's list, answers, and
-/// once a terminal a token was typed in closed, the machine's credentials read again through [toolsFor], unless
-/// [stillWatching] says its tools were left.
-ForgeTokenVault forgeTokenVaultOf({
+/// The vault of [machine], where an account of a forge is stored: whether the machine answers, and once a terminal a
+/// token was typed in closed, its credentials read again through [toolsFor], unless [stillWatching] says its tools
+/// were left.
+ForgeTokenVault forgeTokenVaultOf(
+  Machine machine, {
   required Machines machines,
-  required FleetModel? fleet,
   required OpenTerminal? open,
   required MachineTools Function(Machine machine) toolsFor,
   required bool Function(Machine machine, MachineTools tools) stillWatching,
-}) => ForgeTokenVault(
-  machine: machines.current,
-  answers: fleet?.reachability == Reachability.connected,
-  backend: fleet?.reachability == Reachability.connected ? fleet?.backend : null,
-  open: open,
-  afterStore: () async {
-    final machine = machines.current;
-    final fleet = machines.watching(machine);
-    final tools = toolsFor(machine);
-    if (fleet == null || !stillWatching(machine, tools)) return;
-    await tools.run(() => tools.vault.lookAt(fleet.backend, machine.name));
-  },
-);
+}) {
+  final fleet = machines.watching(machine);
+  final answers = fleet?.reachability == Reachability.connected;
+  return ForgeTokenVault(
+    machine: machine,
+    answers: answers,
+    backend: answers ? fleet?.backend : null,
+    open: open,
+    afterStore: () async {
+      final fleet = machines.watching(machine);
+      final tools = toolsFor(machine);
+      if (fleet == null || !stillWatching(machine, tools)) return;
+      await tools.run(() => tools.vault.lookAt(fleet.backend, machine.name));
+    },
+  );
+}
 
-/// Every forge set up here, as a page beside Machines and Projects, with the words about it.
+/// Every forge, as a page beside Machines and Projects, with the words about it.
 Widget forgesPageOf({
   required Settings settings,
   required Machines machines,
   required Vault vault,
-  required ForgeConnection forges,
   required ForgeRecords records,
   required Organization? organization,
-  required List<String> Function(ForgeEntry entry) usedBy,
   required ForgeKeyCheck? keyCheck,
-  required ForgeTokenVault Function() tokenVault,
-  required void Function(Machine machine) openMachine,
-  required void Function(ForgeEntry entry) openForge,
+  required ForgeTokenVault Function(Machine machine) tokenVault,
+  required Future<void> Function(Machine machine, {String? address}) connect,
+  required void Function(OpenedForge forge) openForge,
 }) => ExplainedPage(
   id: 'forges',
   title: 'Central forges',
@@ -60,19 +63,19 @@ Widget forgesPageOf({
   parts: const <({String title, String words})>[
     (
       title: 'What is in Central forges?',
-      words: 'Where your repositories are, each reached with a token kept in this computer\'s keychain.',
+      words:
+          'Where your repositories are: the forges your machines\' projects name, and those the machine shown holds an '
+          'account of. A machine reaches them with the account in its own vault; this window keeps no token.',
     ),
   ],
   page: ForgesPageView(
     machines: machines,
     vault: vault,
-    forges: forges,
     records: records,
     organization: organization,
-    usedBy: usedBy,
     keyCheck: keyCheck,
     tokenVault: tokenVault,
-    openMachine: openMachine,
+    connect: connect,
     openForge: openForge,
   ),
 );
@@ -81,16 +84,15 @@ Widget forgesPageOf({
 Widget forgePageOf({
   required Settings settings,
   required Machines machines,
-  required ForgeRecords records,
-  required ForgeConnection forges,
+  required OpenedForge forge,
+  required Vault vault,
   required String Function(String project) addressOf,
-  required List<String> Function(ForgeEntry entry) usedBy,
-  required ForgeTokenVault Function() tokenVault,
+  required ForgeTokenVault Function(Machine machine) tokenVault,
+  required Future<void> Function(Machine machine, {String? address}) connect,
   required void Function() goBack,
-  required void Function(Machine machine) openMachine,
-  required void Function(ForgeEntry entry, String fullName) openProject,
+  required void Function(ReachedRepository repository) openProject,
   required Future<void> Function() startInDefault,
-  required Future<void> Function(String project) startWorkIn,
+  required Future<void> Function(FleetModel fleet, Machine machine, ReachedRepository repository) changesWaiting,
 }) => PageExplanationScope(
   title: '',
   id: 'forge',
@@ -98,33 +100,37 @@ Widget forgePageOf({
   parts: pageWords['forge']!,
   child: ForgePageView(
     machines: machines,
-    records: records,
-    forges: forges,
-    machineAtOpen: machines.current,
-    usedBy: usedBy,
-    usedOn: (fullName) => machinesWorkingOn(machines, fullName, addressOf: addressOf),
-    usedOnAt: (entry, fullName) => machinesWorkingOnAt(machines, entry, fullName, addressOf: addressOf),
+    forge: forge,
+    vault: vault,
+    usedOn: (repository) => machinesWorkingOn(machines, repository, addressOf: addressOf),
     tokenVault: tokenVault,
+    connect: connect,
     goBack: goBack,
-    openMachine: openMachine,
     openProject: openProject,
     startInDefault: startInDefault,
-    startWorkIn: startWorkIn,
+    changesWaiting: changesWaiting,
   ),
 );
 
-/// Opens the project that works on the repository called [fullName] of [entry]'s forge, asking on which machine
-/// where several do.
+/// Opens the project that works on [repository], asking on which machine where several do.
 Future<void> openProjectOfRepository(
   BuildContext context,
-  ForgeEntry entry,
-  String fullName, {
+  ReachedRepository repository, {
   required Machines machines,
   required String Function(String project) addressOf,
   required void Function(Machine machine, String project) openPageProject,
 }) async {
-  final matches = projectsOfRepository(machines, entry, fullName, addressOf: addressOf);
+  final matches = projectsOfRepository(machines, repository, addressOf: addressOf);
   if (matches.isEmpty) return;
   final chosen = matches.length == 1 ? matches.single : await askWhichMachineProject(context, matches);
   if (chosen != null && context.mounted) openPageProject(chosen.machine, chosen.project.name);
 }
+
+/// Shows the changes waiting in [repository] at [machine], signed by the Porelo of this computer.
+Future<void> showChangesWaitingIn(
+  BuildContext context,
+  ReachedRepository repository, {
+  required Machines machines,
+  required FleetModel fleet,
+  required Machine machine,
+}) => showWaitingChanges(context, waitingChangesOn(machines, machine, fleet, address: repository.https));

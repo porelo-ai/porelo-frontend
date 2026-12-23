@@ -38,6 +38,9 @@ String writtenOut(String text, {Set<int> keep = const {}}) => text.replaceAllMap
 /// [text] as one shown line of at most [most] characters: its line breaks written out too.
 String oneLineShown(String text, {required int most}) => reportShown(text, most: most).replaceAll('\n', r'\n');
 
+/// [text] on one line with nothing cut, for a path or a name that has to stand whole.
+String lineWhole(String text) => writtenOut(text).replaceAll('\n', r'\n');
+
 /// The most characters of the machine's sentence on a push's end shown, counted as shown: after every unsafe
 /// character is written out, so a sentence of escapes is bounded as one of letters.
 const mostEndUnkeptCharacters = 300;

@@ -7,6 +7,7 @@ import '../app/default_sources.dart';
 import '../app/folder_choice.dart' show folderShown;
 import '../app/shown_address.dart';
 import '../app/shown_text.dart';
+import '../app/forge_names.dart' show forgeNameKey;
 import '../app/start_sources.dart';
 import '../app/start_work.dart';
 import 'default_start_view.dart';
@@ -147,12 +148,15 @@ class _FromMyForges extends StatefulWidget {
 
 class _FromMyForgesState extends State<_FromMyForges> {
   /// Every forge and owner seen, which stay searched though a search finds nothing of theirs.
-  final _owners = <String>{};
+  final _owners = <(String, String)>{};
 
-  Set<String> _searched(List<ReachedRepository> rows) => _owners
-    ..addAll(<String>[
-      for (final each in rows) '${forgeShown(each.instance)} ${nameShown(each.fullName.split('/').first)}',
-    ]);
+  Iterable<String> _searched(List<ReachedRepository> rows) {
+    _owners.addAll(<(String, String)>[for (final each in rows) (each.instance, each.fullName.split('/').first)]);
+    return <String>{
+      for (final (instance, owner) in _owners)
+        '${forgeShown(instance, widget.sources.forgeNames.value)} ${nameShown(owner)}',
+    };
+  }
 
   late final TextEditingController _search = TextEditingController(text: widget.sources.reached.search);
 
@@ -164,6 +168,7 @@ class _FromMyForgesState extends State<_FromMyForges> {
         if (mounted) unawaited(widget.sources.reached.read());
       });
     }
+    unawaited(widget.sources.readTheForgeNames());
   }
 
   @override
@@ -174,7 +179,7 @@ class _FromMyForgesState extends State<_FromMyForges> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.sources.reached,
+    listenable: Listenable.merge(<Listenable>[widget.sources.reached, widget.sources.forgeNames]),
     builder: (context, _) {
       final reached = widget.sources.reached;
       final text = Theme.of(context).textTheme;
@@ -297,7 +302,7 @@ class _FromMyForgesState extends State<_FromMyForges> {
       id: 'start-forge-repository ${each.fullName}',
       title: nameShown(each.fullName.split('/').last),
       comesFrom: <String>[
-        forgeShown(each.instance),
+        forgeShown(each.instance, widget.sources.forgeNames.value),
         nameShown(each.fullName),
         if (empty) 'empty, so nothing can start from it',
         if (each.push == false) 'you may not push there',
@@ -825,13 +830,11 @@ String othersWords(int others, {required bool beside, required String matching, 
   return beside ? '$others more$partly' : '$others ${others == 1 ? 'repository' : 'repositories'}$partly';
 }
 
-/// The forge at [instance] by the name people know it by, else by its address.
-String forgeShown(String instance) => switch (instance.toLowerCase()) {
-  'github.com' => 'GitHub',
-  'gitlab.com' => 'GitLab',
-  'bitbucket.org' => 'Bitbucket',
-  'codeberg.org' => 'Codeberg',
-  _ => saidShown(instance),
+/// The forge at [instance] by the name [names] has for it, else by its address.
+String forgeShown(String instance, Map<String, String> names) => switch (names[forgeNameKey(instance)]) {
+  final name? => oneLineShown(name, most: 64),
+  // Its host alone, as every page names a forge that has no name.
+  null => saidShown(instance.contains('://') ? forgeNameKey(instance) : instance),
 };
 
 /// [source] as it is shown: its address without user information, or the repository's name in the project.

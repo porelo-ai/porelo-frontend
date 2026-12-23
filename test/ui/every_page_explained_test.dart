@@ -8,6 +8,7 @@ import 'package:porelo_frontend/src/ui/page_words.dart';
 import 'package:porelo_host/porelo_host.dart' as host;
 
 import '../features/support/world.dart';
+import '../support/forge_accounts.dart';
 import '../support/organization_fixtures.dart';
 
 /// The kinds of page opened over the frame, each named; a new kind does not compile until it is named here.
@@ -120,6 +121,7 @@ void main() {
   // things, or with an i that opens nothing.
   testWidgets('every page the window shows has its one i, which opens its own words', (tester) async {
     await World.startBackend(World.work);
+    World.backend.theRecords = [accountAt('https://github.com/')];
     final view = organizationFor('olive');
     await World.startApp(tester, organizationSource: FixtureOrganization(view));
     tester.view.physicalSize = const Size(1280, 800);
@@ -140,7 +142,7 @@ void main() {
       final visit = section == Section.machine
           ? guard.visitMachine
           : (String name, FutureOr<void> Function() go) => guard.visit(name, id, go);
-      await visit('section ${section.name}', () {
+      await visit('section ${section.name}', () async {
         switch (section) {
           case Section.machine:
             World.shell.choosePlace(ShellPlace(Section.machine, machine: machine));
@@ -149,6 +151,10 @@ void main() {
             World.shell.openProject(machine, 'checkout');
           case Section.organization:
             World.shell.choosePlace(ShellPlace(Section.organization, organization: view.name));
+          case Section.forge:
+            World.shell.goTo(Section.forges);
+            await World.settle(tester);
+            await World.tapInView(tester, 'forge github.com');
           default:
             World.shell.goTo(section);
         }

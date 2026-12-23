@@ -3,7 +3,6 @@ import 'package:porelo_frontend/client.dart';
 
 import '../../app/attention.dart';
 import '../../app/fleet_model.dart';
-import '../../app/forge_connection.dart';
 import '../../app/forge_records.dart';
 import '../../app/host_runs.dart';
 import '../../app/machine_functions.dart' as functions;
@@ -24,7 +23,6 @@ class RailPanel extends StatelessWidget {
     required this.width,
     required this.services,
     required this.attention,
-    required this.forges,
     required this.forgeRecords,
     required this.hostRuns,
     required this.workView,
@@ -48,9 +46,6 @@ class RailPanel extends StatelessWidget {
   /// What waits on a person, and the counts of work.
   final Attention attention;
 
-  /// The forges set up here.
-  final ForgeConnection forges;
-
   /// The forges the machines keep, as known here.
   final ForgeRecords forgeRecords;
 
@@ -66,8 +61,8 @@ class RailPanel extends StatelessWidget {
   /// The organization this computer reads, or null where there is none.
   final Organization? organization;
 
-  /// The credentials the machine shown holds, read when the rail is drawn.
-  final List<CredentialRecord> Function() heldConnections;
+  /// The credentials the machine shown holds, read when the rail is drawn; null while they were not read.
+  final List<CredentialRecord>? Function() heldConnections;
 
   /// The names of the machines watched now, read when the rail is drawn.
   final List<String> Function() watchedNames;
@@ -99,12 +94,28 @@ class RailPanel extends StatelessWidget {
     );
   }
 
+  /// How many forges are known, or null where none is and not everything that could name one was read.
+  int? _forges() {
+    final held = heldConnections();
+    final names = watchedNames();
+    final known = centralForges(forgeRecords.kept, names, held ?? const <CredentialRecord>[]).length;
+    return known == 0 && (held == null || machinesNotRead(forgeRecords.kept, names).isNotEmpty) ? null : known;
+  }
+
+  /// The machines whose forges or accounts were not read, so that the count is not taken for the whole.
+  List<String> _forgesNotRead() {
+    final names = watchedNames();
+    final shown = services.machines.current.name;
+    final notRead = machinesNotRead(forgeRecords.kept, names);
+    final accounts = heldConnections() == null && names.contains(shown) && !notRead.contains(shown);
+    return <String>[...notRead, if (accounts) shown];
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge(<Listenable>[
       attention,
       services.shell,
-      forges,
       services.machines,
       hostRuns,
       workView,
@@ -179,14 +190,8 @@ class RailPanel extends StatelessWidget {
                         services.machines,
                       ).fold<int>(0, (count, machine) => count + projectsOnMachine(services.machines, machine).length),
               ),
-        forges: !forges.loaded || forges.busy ? null : listedForges(forges.entries, heldConnections()).length,
-        machineForges: !forges.loaded || forges.busy
-            ? null
-            : forgesOnlyMachinesKeep(
-                forgesKeptByMachines(forgeRecords.kept, watchedNames()),
-                listedForges(forges.entries, heldConnections()),
-              ),
-        machinesNotRead: machinesNotRead(forgeRecords.kept, watchedNames()),
+        forges: _forges(),
+        machinesNotRead: _forgesNotRead(),
         width: width,
         onGo: onGo,
         onRefresh: onRefresh,

@@ -27,10 +27,14 @@ class _Older extends FakeBackend {
 
 /// A machine that never met github.com until a key of it is trusted, as Porelo answers from run 279.
 class _NeverMetGitHub extends FakeBackend {
-  _NeverMetGitHub() : super(const <Task>[]) {
-    hostsOffer['github.com'] = const <HostKey>[
-      HostKey(type: 'ssh-ed25519', fingerprint: 'SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU'),
-      HostKey(type: 'ssh-rsa', fingerprint: 'SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s'),
+  _NeverMetGitHub({bool? published}) : super(const <Task>[]) {
+    hostsOffer['github.com'] = <HostKey>[
+      const HostKey(type: 'ssh-rsa', fingerprint: 'SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s'),
+      HostKey(
+        type: 'ssh-ed25519',
+        fingerprint: 'SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU',
+        published: published,
+      ),
     ];
   }
 
@@ -219,9 +223,8 @@ void main() {
   });
 
   test('a host the machine never met is trusted by the key the forge publishes, and asked about again', () async {
-    final machine = _NeverMetGitHub();
-    final starting = StartWork()
-      ..publishedHostKeys = () async => <String>['SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU'];
+    final machine = _NeverMetGitHub(published: true);
+    final starting = StartWork();
     addTearDown(starting.dispose);
     await starting.open(machine, machine.theProjectsItHas.first);
     expect(starting.readiness?.outcome.name, 'UNKNOWN_HOST_KEY');
@@ -236,12 +239,18 @@ void main() {
     expect(starting.readiness?.ready, isTrue);
   });
 
-  test('a host whose keys the forge does not publish offers nothing to trust from here', () async {
-    final machine = _NeverMetGitHub();
-    final starting = StartWork()..publishedHostKeys = () async => <String>['SHA256:somethingelse'];
-    addTearDown(starting.dispose);
-    await starting.open(machine, machine.theProjectsItHas.first);
-    expect(starting.publishedOffer, isNull);
+  // Harm: a key of another machine answering in the forge's place is trusted with one press.
+  test('a key the forge does not publish, or of which nothing is known, is not offered to be trusted', () async {
+    for (final published in <bool?>[false, null]) {
+      final machine = _NeverMetGitHub(published: published);
+      final starting = StartWork();
+      addTearDown(starting.dispose);
+      await starting.open(machine, machine.theProjectsItHas.first);
+      expect(starting.readiness?.hostKeys, hasLength(2));
+      expect(starting.publishedOffer, isNull, reason: 'published: $published');
+      await starting.trustThePublishedKey();
+      expect(machine.trustedHostKeys, isEmpty);
+    }
   });
 
   // Harm: a form closed while its machine still answered takes that answer into the form opened next on another
@@ -627,32 +636,6 @@ void main() {
       expect(starting.agent, isNull);
       expect(starting.agentToRun, isNull);
       expect(starting.ready, isFalse);
-    });
-
-    test('an answer overtaken while the forge is asked for its keys does not land', () async {
-      // Harm: the agent, sign-in and commands of a question nobody is asking any more.
-      final keys = Completer<List<String>>();
-      final machine = machineWith(
-        const Readiness(
-          ready: false,
-          outcome: StartOutcome('UNKNOWN_HOST_KEY'),
-          agent: 'old',
-          provider: '',
-          credential: '',
-          detail: '',
-          agentSource: 'ONLY_ONE',
-        ),
-      );
-      final starting = StartWork()..publishedHostKeys = () => keys.future;
-      addTearDown(starting.dispose);
-      final opening = starting.open(machine, machine.theProjectsItHas.first);
-      await pumpEventQueue();
-      machine.nextReadiness = found;
-      await starting.askAgain();
-      keys.complete(const <String>[]);
-      await opening;
-
-      expect(starting.readiness?.agent, 'codex');
     });
   });
 

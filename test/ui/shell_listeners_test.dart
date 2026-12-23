@@ -5,8 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_block/testing.dart';
 import 'package:porelo_frontend/src/app/block_window.dart';
-import 'package:porelo_frontend/src/app/forge.dart' show MemoryForgeTokens;
-import 'package:porelo_frontend/src/app/forge_connection.dart';
 import 'package:porelo_frontend/src/app/host_access.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/operations.dart';
@@ -70,10 +68,6 @@ class _CountedConnections extends FixtureConnections with _Counted {
   _CountedConnections() : super(['build']);
 }
 
-class _CountedForges extends ForgeConnection with _Counted {
-  _CountedForges() : super(MemoryForgeTokens(), entries: MemoryForgeEntries());
-}
-
 class _CountedHostAccess extends HostAccess with _Counted {
   _CountedHostAccess(String scratch)
     : super(source: FixtureOrganization(organizationFor('hana')), identity: () => null, scratch: scratch);
@@ -107,8 +101,6 @@ class _Counting {
     addTearDown(operations.dispose);
     final connections = _CountedConnections();
     final hostAccess = _CountedHostAccess(home.path);
-    final forges = _CountedForges();
-    addTearDown(forges.dispose);
     // Blocks of their own: the world's are ended with the app this test takes down to show its shell.
     final blocks = BlockWindow.of(
       (hostOf) {
@@ -140,7 +132,6 @@ class _Counting {
       readiness: world.readiness,
       authentication: world.authentication,
       connections: world.connections,
-      forges: forges,
       organizationSource: _RefusingPorelo(),
       hostConnections: connections,
       hostAccess: hostAccess,
@@ -161,7 +152,6 @@ class _Counting {
       'sessions': sessions,
       'host connections': connections,
       'host access': hostAccess,
-      'forges': forges,
     });
   }
 
@@ -201,16 +191,7 @@ void main() {
 
     await _show(tester, counting.services);
     final built = counting.counts;
-    for (final name in [
-      'machines',
-      'shell',
-      'settings',
-      'operations',
-      'sessions',
-      'host connections',
-      'host access',
-      'forges',
-    ]) {
+    for (final name in ['machines', 'shell', 'settings', 'operations', 'sessions', 'host connections', 'host access']) {
       expect(built[name], greaterThan(before[name]!), reason: 'the shell listens to the $name');
     }
     expect(counting.services.shell.beforeNavigation, isNotNull);

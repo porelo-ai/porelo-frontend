@@ -18,15 +18,12 @@ import '../app/desk.dart';
 import '../app/installation_run.dart' show EntryWay;
 import '../app/wsl.dart' show Wsl;
 import '../app/log_files.dart';
-import '../app/environment_tokens.dart';
 import '../app/host_progress.dart' show HostProgress;
 import '../app/host_forge_token.dart';
 import '../app/host_pull_requests.dart' show PullRequestsRefusedRow;
 import '../app/host_runs.dart';
 import '../app/host_actions.dart';
 import '../app/product.dart';
-import '../app/forge.dart';
-import '../app/forge_connection.dart';
 import '../app/forge_records.dart';
 import '../app/machine_actions.dart';
 import '../app/machine_functions.dart';
@@ -73,7 +70,6 @@ import '../app/tree_place.dart';
 import 'shell/host_token_steps.dart';
 import 'shell/organization_detail.dart';
 import 'shell/work_dialogs.dart';
-import '../app/forges_in_settings.dart';
 import 'shell/forget_dialogs.dart';
 import 'shell/run_command.dart';
 import 'shell/console_panel_acts.dart';
@@ -161,6 +157,7 @@ import '../app/machine_acts.dart';
 import '../app/project_acts.dart';
 import 'shell/about_dialog.dart';
 import 'shell/forge_pages.dart';
+import 'shell/forges_views.dart';
 import 'shell/keep_resolved_dialog.dart';
 import 'shell/organization_pages.dart';
 import 'shell/project_dialogs.dart';
@@ -235,6 +232,7 @@ class _ShellState extends State<Shell> {
 
   /// Forgets what the pages kept of [machine], which is no longer watched.
   void _forgetPagesOf(Machine machine) {
+    if (_forgeOpen?.machine == machine) _forgeOpen = null;
     _providerCards.remove(machine);
     _destinationCards.remove(machine);
     _sectionRetries.remove(machine);
@@ -294,7 +292,6 @@ class _ShellState extends State<Shell> {
     mounted: () => mounted,
     services: () => widget.services,
     context: () => context,
-    forges: () => _forges,
     workView: _workView,
     openPageMachine: _openPageMachine,
     beforeNavigation: _blockNavigation.beforeNavigation,
@@ -388,7 +385,6 @@ class _ShellState extends State<Shell> {
       },
       organization: () => _organization,
       hostConnections: () => _hostConnections,
-      forges: () => _forges,
       forgeRecords: () => _forgeRecords,
       forgeTrustQuietly: (reads) => _forgeTrust.quietly(reads),
       centralReleases: _centralReleases,
@@ -418,7 +414,6 @@ class _ShellState extends State<Shell> {
         return prepareOrganizationForge(
           context,
           repository,
-          _forges,
           forgeAdapter: forgeAdapter,
           open: widget.services.sessions.openTerminal,
         );
@@ -487,11 +482,12 @@ class _ShellState extends State<Shell> {
     );
   });
 
-  /// What follows a change the organization's store took. A person is never asked for the same token twice: what
-  /// created the organization is the forge's access; a project the organization no longer has is nowhere in a block.
+  /// What follows a change the organization's store took: a project it no longer has is nowhere in a block, and an
+  /// account stored on the way is listed with this computer's.
   void _afterWrite(OrganizationChange change, Map<String, String> input) {
-    if (change == OrganizationChange.createOrganization && input['address'] != null) {
-      unawaited(_forges.enterForgeOf(input['address']!));
+    if (change == OrganizationChange.createOrganization) {
+      final here = widget.services.machines.all.where((each) => each.isThisComputer).firstOrNull;
+      if (here != null) unawaited(_forgeTokenVault(here).afterStore?.call());
     }
     if (change == OrganizationChange.removeProject && input['project'] != null) {
       widget.services.blocks?.projectGone(input['project']!);
@@ -807,7 +803,6 @@ class _ShellState extends State<Shell> {
     notWatchedYet: _notWatchedYet,
     open: () => mounted,
     organization: () => _organization,
-    forges: () => _forges,
     blocksForget: _blocksForget,
     openOperation: widget.services.shell.openOperation,
     goToMachines: () => widget.services.shell.goTo(Section.machines),
@@ -915,7 +910,6 @@ class _ShellState extends State<Shell> {
       context,
       MachineClearing(
         fleet.backend,
-        _forges,
         machineName: widget.services.machines.current.name,
         project: project,
         tasks: () => fleet.tasks,
@@ -939,10 +933,7 @@ class _ShellState extends State<Shell> {
     if (!mounted || !widget.services.machines.all.contains(machine)) return;
     final fleet = widget.services.machines.watching(machine);
     if (fleet == null) return _notWatchedYet(machine);
-    await openClearing(
-      context,
-      MachineClearing(fleet.backend, _forges, machineName: machine.name, tasks: () => fleet.tasks),
-    );
+    await openClearing(context, MachineClearing(fleet.backend, machineName: machine.name, tasks: () => fleet.tasks));
     if (mounted && widget.services.machines.all.contains(machine)) unawaited(fleet.refresh(quietly: true));
   }
 
@@ -983,19 +974,8 @@ class _ShellState extends State<Shell> {
     _treePlace.goToMachineSection(MachineSection.health, on: on);
   }
 
-  /// The person's forge login: the one the app was given, or the token this instance was started with, otherwise the
-  /// platform's own keychain.
-  late final ForgeConnection _forges =
-      widget.services.forges ??
-      ForgeConnection(
-        EnvironmentForgeTokens(desk.environment, PlatformForgeTokens()),
-        entries: ForgesInSettings(widget.services.settings),
-        openTerminal: widget.services.sessions.openTerminal,
-      );
-
-  /// Makes the forges set up here known to every watched machine whose list of work was read.
+  /// The forges the adapters of every watched machine whose list of work was read serve.
   late final ForgeRecords _forgeRecords = ForgeRecords(
-    forges: _forges,
     machines: () => [
       for (final machine in widget.services.machines.all)
         if (widget.services.machines.watching(machine) case final fleet? when fleet.listRead)
@@ -1040,14 +1020,11 @@ class _ShellState extends State<Shell> {
     final organization = _organization;
     if (organization == null) return 'its address cannot be asked for here';
     final known = organization.addressOf(name, ask: name == _fleet?.selectedProject?.name);
-    return known == null ? null : _whyNoForgeFor(known);
+    return known == null ? null : whyNoWaitingChanges(known);
   }
 
-  /// Why [known] leads to no forge set up here, or null where it leads to one.
-  String? _whyNoForgeFor(KnownAddress known) => ProjectForge(_forges).whyNoForgeFor(known);
-
-  /// The selected project at its forge and on this machine: changes waiting here.
-  Future<void> _openItsForge() => _projectActs.openItsForge(show: (binding) => showProjectForge(context, binding));
+  /// The changes to the selected project's own repository that wait at this machine.
+  Future<void> _openItsForge() => _projectActs.openItsForge(show: (changes) => showWaitingChanges(context, changes));
 
   /// The dialogs open for chats that were not opened: whoever asked for the same chat at once shares one.
   final _chatsRefused = Map<ChatRefused, Future<void>>.identity();
@@ -1116,19 +1093,22 @@ class _ShellState extends State<Shell> {
 
   /// Asks step by step what to declare, declares it, and brings its value to the machine the way
   /// the wizard settled on. What stays on the view afterwards is the way to try the value again.
-  Future<void> _addAConnection({Machine? on}) => _machineActs.addAConnection(
-    on: on,
-    ask: (machine, fleet, tools, check) => askForAConnection(
-      context,
-      adapters: tools.connections.adapters,
-      keys: fleet.backend.sshKeys,
-      check: check,
-      pick: widget.services.pickAFile,
-      keysAt: widget.services.machines.setup.sshDirectory,
-      makeTheVault: makeCommandFor(machine) != null ? () => _machineActs.makeTheVault(on: machine) : null,
-      openTheVault: unlockCommandFor(machine) != null ? () => _unlockMachine(machine) : null,
-    ),
-  );
+  Future<void> _addAConnection({Machine? on, String address = '', bool forAForge = false}) =>
+      _machineActs.addAConnection(
+        on: on,
+        ask: (machine, fleet, tools, check) => askForAConnection(
+          context,
+          address: address,
+          forAForge: forAForge,
+          adapters: tools.connections.adapters,
+          keys: fleet.backend.sshKeys,
+          check: check,
+          pick: widget.services.pickAFile,
+          keysAt: widget.services.machines.setup.sshDirectory,
+          makeTheVault: makeCommandFor(machine) != null ? () => _machineActs.makeTheVault(on: machine) : null,
+          openTheVault: unlockCommandFor(machine) != null ? () => _unlockMachine(machine) : null,
+        ),
+      );
 
   /// Grants what [credential] names, then asks the vault again: the grant is kept there.
   Future<void> _grant(Credential credential, {Machine? on}) =>
@@ -1148,13 +1128,23 @@ class _ShellState extends State<Shell> {
     if (mounted && minutes != null) await widget.services.settings.setKeepResolvedMinutes(minutes);
   }
 
-  /// The forges set up on this computer.
+  /// Every forge the machines know.
   void _showTheForges() => widget.services.shell.goTo(Section.forges);
 
-  /// Opens [entry]'s repositories as a page.
-  Future<void> _openTheForge(ForgeEntry entry) async {
+  /// The forge whose page is open, with the machine it reads and acts on; null before one was opened.
+  OpenedForge? _forgeOpen;
+
+  /// Opens [forge]'s repositories as a page.
+  void _openTheForge(OpenedForge forge) {
+    setState(() => _forgeOpen = forge);
     widget.services.shell.goTo(Section.forge);
-    if (_forges.current?.id != entry.id || !_forges.connected) await _forges.choose(entry);
+  }
+
+  /// Connects a forge on [machine] by the wizard its credentials page has, then reads its credentials again: the forge
+  /// is listed by the account stored for it.
+  Future<void> _connectAForge(Machine machine, {String? address}) async {
+    await _addAConnection(on: machine, address: address ?? '', forAForge: true);
+    if (mounted) await _forgeTokenVault(machine).afterStore?.call();
   }
 
   /// The organization this computer reads, kept while the shell lives so that its last list outlives the page.
@@ -1236,22 +1226,20 @@ class _ShellState extends State<Shell> {
               ));
   }
 
-  /// The selected machine's vault, where a forge's token is stored.
-  ForgeTokenVault get _forgeTokenVault => forgeTokenVaultOf(
+  /// The vault of [machine], where an account of a forge is stored.
+  ForgeTokenVault _forgeTokenVault(Machine machine) => forgeTokenVaultOf(
+    machine,
     machines: widget.services.machines,
-    fleet: _fleet,
     open: widget.services.sessions.openTerminal,
     toolsFor: _wiring.watch.toolsFor,
     stillWatching: _wiring.watch.stillWatching,
   );
 
   /// The credentials the machine shown holds, read with its vault; another machine's never.
-  List<CredentialRecord> get _heldConnections => _vault.about == widget.services.machines.current.name
-      ? _vault.state?.records ?? const <CredentialRecord>[]
-      : const <CredentialRecord>[];
+  List<CredentialRecord>? get _heldConnections => heldOn(widget.services.machines.current, _vault);
 
-  /// Every forge set up here, as a page beside Machines and Projects. The machine's vault is read for it too, since
-  /// the forges it already holds are listed from it.
+  /// Every forge, as a page beside Machines and Projects. The vault of the machine shown is read for it too, since it
+  /// holds the accounts.
   Widget _forgesPage() {
     _machineActs.keepTheVaultButtonTrue(widget.services.machines.current, _fleet);
     return _forgesPageItself();
@@ -1263,54 +1251,47 @@ class _ShellState extends State<Shell> {
         settings: widget.services.settings,
         machines: widget.services.machines,
         vault: _vault,
-        forges: _forges,
         records: _forgeRecords,
         organization: _organization,
-        usedBy: _usedBy,
         keyCheck: widget.services.forgeKeyCheck,
-        tokenVault: () => _forgeTokenVault,
-        openMachine: _openPageMachine,
-        openForge: (entry) => unawaited(_openTheForge(entry)),
+        tokenVault: _forgeTokenVault,
+        connect: _connectAForge,
+        openForge: _openTheForge,
       );
 
-  /// One forge's repositories, as a page.
-  Widget _forgePage() =>
-      _opened() ??
-      forgePageOf(
-        settings: widget.services.settings,
-        machines: widget.services.machines,
-        records: _forgeRecords,
-        forges: _forges,
-        addressOf: _addressOf,
-        usedBy: _usedBy,
-        tokenVault: () => _forgeTokenVault,
-        goBack: () => widget.services.shell.goTo(Section.forges),
-        openMachine: _openPageMachine,
-        openProject: (entry, fullName) => unawaited(
-          openProjectOfRepository(
-            context,
-            entry,
-            fullName,
-            machines: widget.services.machines,
-            addressOf: _addressOf,
-            openPageProject: _pageProject.open,
+  /// One forge's repositories, as a page; every forge where none was opened.
+  Widget _forgePage() {
+    final forge = _forgeOpen;
+    if (forge == null) return _forgesPage();
+    return _opened() ??
+        forgePageOf(
+          settings: widget.services.settings,
+          machines: widget.services.machines,
+          forge: forge,
+          vault: _wiring.watch.toolsFor(forge.machine).vault,
+          addressOf: _addressOf,
+          tokenVault: _forgeTokenVault,
+          connect: _connectAForge,
+          goBack: () => widget.services.shell.goTo(Section.forges),
+          openProject: (repository) => unawaited(
+            openProjectOfRepository(
+              context,
+              repository,
+              machines: widget.services.machines,
+              addressOf: _addressOf,
+              openPageProject: _pageProject.open,
+            ),
           ),
-        ),
-        startInDefault: _startInDefault,
-        startWorkIn: _startWorkIn,
-      );
-
-  /// The repositories of the watched machines' projects on [entry]'s forge: what keys
-  /// were given there, which removing the entry would leave without a way to take them off.
-  List<String> _usedBy(ForgeEntry entry) => <String>{
-    for (final machine in widget.services.machines.all)
-      for (final project in widget.services.machines.watching(machine)?.projects ?? const <ProjectOnScreen>[])
-        for (final url in <String>[
-          _addressOf(project.name),
-          for (final each in project.project.repositoryStates) each.upstream,
-        ])
-          if (hostOf(url) == entry.address) ?fullNameOf(url),
-  }.toList()..sort();
+          startInDefault: _startInDefault,
+          changesWaiting: (fleet, machine, repository) => showChangesWaitingIn(
+            context,
+            repository,
+            machines: widget.services.machines,
+            fleet: fleet,
+            machine: machine,
+          ),
+        );
+  }
 
   /// Builds a project's environment without starting anything, at a depth somebody chooses.
   Future<void> _prepareTheProject() => _projectActs.prepareTheProject(
@@ -1443,16 +1424,10 @@ class _ShellState extends State<Shell> {
     notWatchedYet: _notWatchedYet,
     say: _say,
     waitWhyNot: _waitWhyNot,
-    publishedHostKeys: _forges.publishedHostKeys,
     startInDefault: _startInDefault,
     takesNoWork: _takesNoWork,
-    pickAtAForge: (machine) => pickAnAddressAtAForge(
-      context,
-      machine: machine,
-      fleet: widget.services.machines.watching(machine),
-      forges: _forges,
-      usedBy: _usedBy,
-    ),
+    pickAtAForge: (machine) =>
+        pickAnAddressAtAForge(context, machine: machine, fleet: widget.services.machines.watching(machine)),
     begin: (machine) => _wiring.starts.begin(machine),
     showForm: (place) => showTheStartForm(context, widget.services.starting, place),
     showAgents: (starting, {required onLogIn, required onStoreTheMissing}) =>
@@ -1493,7 +1468,6 @@ class _ShellState extends State<Shell> {
     notWatchedYet: _notWatchedYet,
     waitWhyNot: _waitWhyNot,
     stillThere: () => mounted,
-    publishedHostKeys: _forges.publishedHostKeys,
     offerWhatTheHostHas: (project) => _startTerminals.offerWhatTheHostHas(project),
     offerToStart: () => _startForm.offerToStart(),
   );
@@ -1572,7 +1546,6 @@ class _ShellState extends State<Shell> {
     machines: () => widget.services.machines,
     gate: () => widget.services.gate,
     shell: () => widget.services.shell,
-    forges: () => _forges,
     notWatchedYet: _notWatchedYet,
     say: _say,
     placeOwner: () => _machinePlaceOwner,
@@ -2321,7 +2294,6 @@ class _ShellState extends State<Shell> {
     width: width,
     services: widget.services,
     attention: _wiring.attention,
-    forges: _forges,
     forgeRecords: _forgeRecords,
     hostRuns: _wiring.hostRuns,
     workView: _workView,
@@ -2857,8 +2829,6 @@ class _ShellState extends State<Shell> {
     _handing.dispose();
     _handIns.dispose();
     _startingAgents.dispose();
-    // Only the one made here: a connection the app handed in is the app's.
-    if (widget.services.forges == null) _forges.dispose();
     super.dispose();
   }
 }

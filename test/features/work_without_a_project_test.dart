@@ -30,15 +30,12 @@ import './step/i_start_work_in_this_project.dart';
 import './step/i_start_work_in_default_on_the_one_called.dart';
 import './step/nothing_was_put_into_default_again.dart';
 import './step/the_repository_is_offered_to_start_in.dart';
-import './step/the_forge_reaches_as_an_admin_and_without_admin_rights.dart';
-import './step/the_keychain_here_keeps_the_token_for_the_forge.dart';
+import './step/the_machines_accounts_reach_and.dart';
 import './step/i_pick_at_the_forge_for_default.dart';
 import './step/the_address_for_default_reads.dart';
 import './step/i_start_work_on_it_from_default.dart';
-import './step/no_deploy_key_calls_were_made.dart';
 import './step/i_put_the_start_away.dart';
 import './step/default_no_longer_holds.dart';
-import './step/the_forge_holds_no_key_titled_at.dart';
 import './step/the_project_header_does_not_say.dart';
 import './step/the_project_header_says.dart';
 import './step/the_start_tile_says.dart';
@@ -139,20 +136,19 @@ void main() {
       await theRepositoryIsChosen(tester, 'utils4j');
       await theRepositoryIsOfferedToStartIn(tester, 'units4j');
     });
-    testWidgets('''a repository picked at a forge fills its https address without deploy keys''', (tester) async {
+    testWidgets('''a repository picked at a forge fills its https address, and goes with a start put away''', (
+      tester,
+    ) async {
       await bddSetUp(tester);
-      await theForgeReachesAsAnAdminAndWithoutAdminRights(tester, 'acme/api', 'acme/web');
-      await theKeychainHereKeepsTheTokenForTheForge(tester, 'ghp_accepted');
+      await theMachinesAccountsReachAnd(tester, 'acme/api', 'acme/web');
       await iSelectTheProject(tester, 'default');
       await iStartWorkInThisProject(tester);
       await iPickAtTheForgeForDefault(tester, 'acme/api');
       await theAddressForDefaultReads(tester, 'https://github.com/acme/api.git');
       await iStartWorkOnItFromDefault(tester);
       await defaultHoldsAt(tester, 'api', 'https://github.com/acme/api.git');
-      await noDeployKeyCallsWereMade(tester);
       await iPutTheStartAway(tester);
       await defaultNoLongerHolds(tester, 'api');
-      await theForgeHoldsNoKeyTitledAt(tester, 'porelo vm default/api', 'acme/api');
     });
     testWidgets('''default opened from its row says what it is and offers its repositories, and nothing it lacks''', (
       tester,

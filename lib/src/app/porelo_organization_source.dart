@@ -223,6 +223,7 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
       keptIn: _text(answer, 'kept_in'),
       settings: _maybeText(answer, 'settings'),
       forge: _maybeText(answer, 'forge'),
+      forgeName: _maybeText(answer, 'forge_name'),
       address: _maybeText(answer, 'address'),
       vouchedBy: vouchedBy,
       revision: _maybeText(answer, 'revision') ?? '',

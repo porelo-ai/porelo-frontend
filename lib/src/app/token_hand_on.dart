@@ -3,17 +3,14 @@ import 'dart:async';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_host/porelo_host.dart' show forgeAddress;
 
-import 'core_credentials.dart';
-import 'credential_instances.dart' show SignInReadiness, forgeSignInCommand, signInReadiness;
+import 'credential_instances.dart' show SignInReadiness, forgeSignInCommand, signInReadiness, storeTokenCommand;
 import 'desk.dart';
 import 'device_key.dart';
 import 'fleet_backend.dart';
-import 'forge_connection.dart';
 import 'host_token_sources.dart';
 import 'machines.dart';
 import 'keystore.dart';
 import 'organization_source.dart';
-import 'run_here.dart';
 import 'vault.dart';
 
 /// The host of a block's bare https origin, refused before any credential is touched.
@@ -34,18 +31,18 @@ String blockForgeHost(String origin) {
   }
 }
 
+/// Runs the command that stores a token of an instance on this computer's machine in a terminal, where the person
+/// types the token at Porelo's own prompt, answering whether the command ended well.
+typedef TypeToken = Future<bool> Function(Machine machine, CredentialInstance instance, List<String> command);
+
 /// Hands tokens on using the existing vault and host steps, with questions supplied by the caller.
 class TokenHandOns {
   /// Uses this computer's vault; injected dependencies remain owned by the caller.
-  TokenHandOns({this.localBackend, this.deviceKeys, this.core, this.signIn, this.said});
-
-  /// Says to the person what they should know of a hand-on that went through, such as an account the forge did
-  /// not confirm.
-  final void Function(String words)? said;
+  TokenHandOns({this.localBackend, this.deviceKeys, this.signIn});
 
   /// Runs a forge's sign-in on this computer's machine in a terminal, answering whether it ended well, or null where
-  /// the person chose to paste a token instead, which `askFirst` lets them; null as a whole where no terminal can be
-  /// shown, and the kept or a typed token is the only way.
+  /// the person chose to paste a token instead, which `askFirst` lets them; null as a whole where none can be run, and
+  /// a typed token is the only way.
   final Future<bool?> Function(Machine machine, List<String> command, {required bool askFirst})? signIn;
 
   /// How this computer's adapters serve the forge's sign-in at [instance]; none from a Porelo that cannot say.
@@ -63,18 +60,14 @@ class TokenHandOns {
   /// Where this device keeps its vault keys.
   final DeviceKeyStore? deviceKeys;
 
-  /// How the kept forge token reaches Core's vault.
-  final CoreCredentials? core;
-
   /// Prepares the person's token for the organization's repository: a credential of its instance serving git, at
   /// [forgeAdapter] where the person chose which adapter serves the forge.
   Future<void> prepareOrganizationForge(
-    String repository,
-    ForgeConnection forges, {
+    String repository, {
     String? forgeAdapter,
     required bool Function() stillHere,
     required Future<bool?> Function(Vault, FleetBackend, Machine) openVault,
-    required Future<bool> Function(String address) askForToken,
+    required TypeToken typeToken,
   }) async {
     final String address;
     final String destination;
@@ -106,43 +99,36 @@ class TokenHandOns {
       );
     }
     await _handForgeTokenOn(
-      forges,
-      address: address,
       destination: destination,
       chosen: forgeAdapter == null ? null : CredentialInstance(adapter: forgeAdapter, address: origin),
       stillHere: stillHere,
       openVault: openVault,
-      askForToken: askForToken,
+      typeToken: typeToken,
     );
   }
 
   /// Hands on the person's token for a block's forge origin, by the same need.
   Future<void> prepareForgeForBlock(
-    String origin,
-    ForgeConnection forges, {
+    String origin, {
     required bool Function() stillHere,
     required Future<bool?> Function(Vault, FleetBackend, Machine) openVault,
-    required Future<bool> Function(String address) askForToken,
+    required TypeToken typeToken,
   }) async {
     final host = blockForgeHost(origin);
     await _handForgeTokenOn(
-      forges,
-      address: host,
       destination: 'https://$host/',
       stillHere: stillHere,
       openVault: openVault,
-      askForToken: askForToken,
+      typeToken: typeToken,
     );
   }
 
-  Future<void> _handForgeTokenOn(
-    ForgeConnection forges, {
-    required String address,
+  Future<void> _handForgeTokenOn({
     required String destination,
     CredentialInstance? chosen,
     required bool Function() stillHere,
     required Future<bool?> Function(Vault, FleetBackend, Machine) openVault,
-    required Future<bool> Function(String address) askForToken,
+    required TypeToken typeToken,
   }) async {
     // Organization commands run here, regardless of which machine happens to be selected in the window.
     // On Windows this computer is the WSL distribution, which Porelo's command line also runs in.
@@ -184,11 +170,9 @@ class TokenHandOns {
         );
       }
       if (held != null && held.source != 'VAULT') throw OrganizationRefused(_noTokenThereWords(held));
-      // Signed in again under the person's own record, so the new grant replaces it rather than standing beside it.
+      // Stored again under the person's own record, so the new token replaces it rather than standing beside it.
       final own = held != null && held.holder.kind == 'PERSON' ? held.id : null;
-      // A token kept only to read a forge's page, whose git goes by SSH key, is handed on only when the person gives it.
-      final kept = await forges.hasGitToken(address);
-      final readiness = kept || signIn == null ? SignInReadiness.notServed : await _signInAt(backend, instance);
+      final readiness = signIn == null ? SignInReadiness.notServed : await _signInAt(backend, instance);
       bool? signedIn;
       if (readiness == SignInReadiness.ready || readiness == SignInReadiness.unknown) {
         // Signed in on this computer's Porelo: the forge's grant goes to the vault, and no token to this window.
@@ -203,16 +187,15 @@ class TokenHandOns {
         }
       }
       if (signedIn == null) {
-        if (!kept && (!stillHere() || !await askForToken(address))) {
-          throw const OrganizationRefused('No forge token was handed over.');
-        }
-        _checkHere(stillHere);
-        // Once handed on, the token is in the vault: what the vault says of it is answered, whoever still looks.
-        final confirmed = await forges.handTokenToVault(address, instance, core: core, id: own);
-        if (!confirmed) {
-          said?.call(
-            'Porelo stored the token for ${instance.where}, but the forge did not confirm whose account it acts as. '
-            'It is used as it is; look under Credentials if a push is refused.',
+        // Typed at Porelo's own prompt: the token goes to the vault, and never to this window.
+        if (!stillHere()) throw const OrganizationRefused('No forge token was handed over.');
+        if (!await typeToken(
+          machine,
+          instance,
+          storeTokenCommand(instance, id: own, records: vault.state?.records ?? const []),
+        )) {
+          throw const OrganizationRefused(
+            'The terminal ended before Porelo stored a token, so nothing was handed over.',
           );
         }
       }
@@ -225,8 +208,6 @@ class TokenHandOns {
           answered: false,
         );
       }
-    } on WorkspaceRefused catch (refused) {
-      throw OrganizationRefused(refused.words, answered: false);
     } on OrganizationRefused {
       rethrow;
     } on Exception {

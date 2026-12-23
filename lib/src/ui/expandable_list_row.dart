@@ -279,7 +279,13 @@ class ItemListRow extends StatelessWidget {
             if (!beside) chip,
           ],
         ),
-        subtitle: Text(subtitle, key: subtitleKey, maxLines: subtitleMaxLines, overflow: TextOverflow.ellipsis),
+        subtitle: Text(
+          subtitle,
+          key: subtitleKey,
+          maxLines: subtitleMaxLines,
+          // With an ellipsis and no limit, the text is cut to one line.
+          overflow: subtitleMaxLines == null ? null : TextOverflow.ellipsis,
+        ),
         trailing: menu == null
             ? null
             : Row(

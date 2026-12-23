@@ -18,7 +18,7 @@ taken, `git log` answers.
 | [A unit that refuses is a failure, and a start without one is watched for two seconds](#a-unit-that-refuses-is-a-failure-and-a-start-without-one-is-watched-for-two-seconds) |
 | [A project comes from the organization, or from a file on one machine](#a-project-comes-from-the-organization-or-from-a-file-on-one-machine) |
 | [A project's settings are changed only in its repository; the window never writes a `project.yml`](#a-projects-settings-are-changed-only-in-its-repository) |
-| [A person's signing key is found among those the forge lists for them](#a-persons-signing-key-is-found-among-those-the-forge-lists-for-them) |
+| [A person's card is made from what Core found](#a-persons-card-is-made-from-what-core-found) |
 | [A refused project signature is a state of the project, and it is put in front of a person](#a-refused-project-signature-is-a-state-of-the-project) |
 | [Work always starts in a repository somebody chose; the project stays the unit of navigation](#work-always-starts-in-a-repository-somebody-chose) |
 | [Daily work in front, setting up apart: the window opens on *Work*](#daily-work-in-front-setting-up-apart) |
@@ -36,10 +36,10 @@ taken, `git log` answers.
 | [The settings file is written atomically and owner-only, and a bad entry is dropped rather than fatal](#the-settings-file-is-written-atomically-and-owner-only) |
 | [What was run is kept for thirty days in one owner-only file, and an unseen failure still waits](#what-was-run-is-kept-for-thirty-days-in-one-owner-only-file) |
 | [The new-machine wizard may use root once, inside the wizard, and never stores it](#the-new-machine-wizard-may-use-root-once) |
-| [The person's forge token is entered in terminals and kept here for the API and in each machine's vault for git](#a-forges-token-stays-on-this-computer) |
+| [The window asks no forge and keeps no forge token; a token goes from the person's terminal to Core](#the-window-asks-no-forge-and-keeps-no-forge-token) |
 | [The review only shows; the whole push is approved or rejected](#the-review-only-shows) |
 | [A waiting push is read in the person's own clone, and never built there](#a-waiting-push-is-read-in-the-persons-own-clone-and-never-built-there) |
-| [Clearing a machine or a project is one action, and the forge's part is the interface's](#clearing-a-machine-or-a-project-is-one-action-and-the-forges-part-is-the-interfaces) |
+| [Clearing a machine or a project is one action, and the forge's part is the person's](#clearing-a-machine-or-a-project-is-one-action-and-the-forges-part-is-the-persons) |
 | [A plan's chat opens in the person's own Matrix client, never in the window](#a-plans-chat-opens-in-the-persons-own-matrix-client-never-in-the-window) |
 | [The homeserver starts with a machine's first conversation, not with the machine](#the-homeserver-starts-with-a-machines-first-conversation-not-with-the-machine) |
 | [A push that changes only documentation starts no build](#a-push-that-changes-only-documentation-starts-no-build) |
@@ -231,11 +231,7 @@ was refused, for that run or that work; and the brake on a project's messages to
 **What it costs:** a project is made and changed in YAML, in an editor of the person's own.
 Accepted, because a second way to write the file would be a second source of truth.
 
-## A person's signing key is found among those the forge lists for them
-
-The person's signing key is found, never chosen from every key the ssh agent holds: the SSH signing
-keys their forge account lists, and git's `user.signingkey`, marked as theirs. Any other key is
-offered only after them, as *another key*. Signatures are ssh signatures, never GPG.
+## A person's card is made from what Core found
 
 *Make my card…* takes what Core found and where each came from. The login comes from a token or `ssh -T`. The key comes from
 `git config user.signingkey` where it names an SSH key, then from a key in the agent that the forge lists for signing, then
@@ -289,10 +285,9 @@ machines alone.
   project a machine carries stands once, in its own row; one the person holds no role in stands only on that
   machine's page. The rail counts exactly these rows. A repository is put into *Default* from its card on its forge's
   page.
-- ***Central forges*** lists every forge set up on this computer; a forge's page lists its repositories with
-  a filter, each card saying on which watched machines it is worked on.
-  Creating a Porelo organization lists its forge here, named by its repository's host, and asks for nothing: the token
-  that created it is the access. Each count on the side bar is its page's rows with no filter counted; the organization
+- ***Central forges*** lists the forges the watched machines serve and those the person holds an account of on the
+  machine shown; a forge's page lists its repositories with a filter, each card saying on which watched machines it is
+  worked on. Each count on the side bar is its page's rows with no filter counted; the organization
   page's *Projects* and *Machines* count the whole organization.
 - **The first start**, while there is no work anywhere, leads through a machine that answers, a
   project or none, and the first work, each step saying when it is done.
@@ -511,41 +506,43 @@ the packages and fetched on the machine, because installing Porelo is Porelo's k
 inside one dialog. Accepted, because the alternative is a terminal, which a person new to Porelo
 does not have.
 
-## A forge's token stays on this computer
+## The window asks no forge and keeps no forge token
 
-The person's own forge token reaches this computer only through a terminal. *Connect a forge* first
-offers the forge's own sign-in, `porelo-host key sign-in <forge address>`: the forge's device grant
-shows an address and a code to confirm there, and the token it grants is kept in the system secret
-store with the account the forge names for it and the app's client id. github.com takes Porelo's own
-GitHub App, whose tokens do not expire, since a copy handed on from here has nothing that renews it; a
-grant of an expiring token is refused. Another instance takes the client id of an app its
-administrator registered, entered in the form. *Enter a token instead*, and every forge without such
-an app, opens `porelo-host key set <forge address>`, which reads a typed token without echo into the
-same entry. The interface reads the token from that entry for its forge API calls, sending it only in
-the Authorization header. The local working clone reaches git through its environment. No form takes
-a token, and no token enters a command line, the settings or an operation record.
+What the window shows of a forge, its accounts, repositories, branches, names and published ssh host keys, comes from the
+Porelo of a machine, which asks the forge with the credential its own vault holds. The window has no forge client and no
+token of its own: it reads none from this computer's secret store and starts no git with one. A forge's page names the one
+machine it reads from, and everything pressed there goes to that machine.
 
-Binding a machine stores the person's credential of the forge's instance there, in a terminal on that
-machine: the forge's sign-in (`porelo credentials sign-in`) where the machine's adapter serves it and
-the instance has its client, otherwise `porelo credentials declare`, whose own prompt reads a pasted
-token into that machine's vault. The machine names the instance and the window checks the record by
-the need it serves; no token value crosses the daemon socket. Git over ssh continues to use the
-person's ssh key. The interface makes, lists, checks and removes no deploy keys, and the token needs
-no right to administer them.
+An account at a forge is a credential of the forge's instance on a machine, made in a terminal on that machine: by the
+forge's sign-in (`porelo credentials sign-in`) where the machine's adapter serves it and the instance has its client,
+otherwise by `porelo credentials declare`, whose own prompt reads a typed token into that machine's vault. The machine names
+the instance and the window checks the record by the need it serves. No form takes a token, no token crosses the daemon
+socket, and none enters a command line, the settings or an operation record. A typed token replaces the person's own
+record of that instance, since two of one instance keep each other from being used.
 
-For `porelo org create` and `porelo project open`, a forge token missing from Core's local vault goes there from the system
-secret store by `porelo credentials declare --kind token`, on standard input alone, with the vault opened first, at the
-instance the machine names for the repository's address and under the login the forge answers for it. Where several
-installed adapters fit the address of an organization to create, the person says first which one serves the forge, and
-the token is checked and stored at that one. Where the secret
-store has none, the forge's sign-in runs on this computer when it is ready, and otherwise the token is asked for in the
-`porelo-host key set` terminal, as above. A machine, which has no account at the forge, takes the organization owner's
-admin token once, on its own command's standard input: the one this computer's Porelo-Vault declares for `git:admin`,
-handed on by Porelo, or one the owner types in a terminal here that pipes it to the machine's command. A sign-in's token
-is never handed to a machine, since Porelo's GitHub App grants no Administration. With the admin token, the machine adds
-its own read-only key to the organization's repository and to each waiting project's, and copies the project's
-repository to its own forge. It holds the token in memory for that run alone, which is read on one host and not checked
-against the token itself. For that, the token needs the repository's Administration (write) and Contents (read).
+`porelo org create`, `porelo project open` and a building block's ask need a forge token in the vault of this computer.
+Where it is missing, the window opens the vault first and then has it stored there the same two ways, at the instance Porelo
+names for the repository's address. Where several installed adapters fit the address, the person says first which one
+serves the forge.
+
+A change that waits at a machine's gate for a project's own repository is signed and pushed by the Porelo on this
+computer, with the person's key and the credential it holds: it says what the merge would be and which keys can sign it,
+and the window shows that, never the other machine's words for it. Without such a Porelo, or without a key it can use, the
+window shows the steps with git.
+
+The one token the window still hands on is the organization owner's admin token, to a machine that has no account at the
+central forge, once and on its own command's standard input: the one this computer's Porelo-Vault declares for `git:admin`,
+handed on by Porelo, the one in the person's own secrets file, or one the owner types, the last two in a terminal here that
+pipes it to the machine's command. A sign-in's token is never handed to a machine, since Porelo's app grants no
+Administration. With the admin token, the machine adds its own read-only key to the organization's repository and to each
+waiting project's, and copies the project's repository to its own forge. It holds the token in memory for that run alone,
+which is read on one host and not checked against the token itself. For that, the token needs the repository's
+Administration (write) and Contents (read).
+
+A token an earlier window kept in this computer's secret store is neither read nor removed;
+`porelo-host key forget <forge address>` removes it.
+
+**What it costs:** without a machine that answers and holds an account, the window shows no repository of a forge.
 
 **The exposure:** each machine holding the owner's admin token can use its repository rights for that run. Keep its
 scope to the repositories it needs, with Contents for git, and Administration only while a machine is given it to add
@@ -571,14 +568,13 @@ or built. A push whose source level or risk class is untrusted, high or not name
 and asked again before the fetch here, since checking it out or opening it in an IDE can run hooks, build scripts or IDE
 tasks on this computer.
 
-## Clearing a machine or a project is one action, and the forge's part is the interface's
+## Clearing a machine or a project is one action, and the forge's part is the person's
 
 *Clear this machine…* and *Clear this project from the machine…* list what the machine's dry run
 says will go, then clear it with one press. The machine removes what Porelo put there. The interface never
-contacts the forge's deploy-key API or edits signing policy while clearing. If the daemon names a legacy key in its removal or clear
+contacts the forge or edits signing policy while clearing. If the daemon names a legacy key in its removal or clear
 answer, the interface shows its name and the daemon's words verbatim, leaving its removal to the
-person. The person's token stays in this computer's system secret store and in each machine's
-vault until explicitly forgotten. One report says, thing by thing, what was removed and what was
+person. The person's token stays in each machine's vault until explicitly forgotten. One report says, thing by thing, what was removed and what was
 left and why, and one refusal does not stop the rest.
 
 ## A plan's chat opens in the person's own Matrix client, never in the window
@@ -1021,8 +1017,8 @@ longer knows when that was; it stays until the person removes it, as any ended t
 
 ## A building block's ask for a forge token follows the person's declarations
 
-A block may ask for the person's forge token on this computer. The window hands it from the system secret store into
-this computer's vault, as it does for an organization: only for a forge named as an https origin alone, one hand-on at
+A block may ask for the person's forge token on this computer. The window has it stored in this computer's vault, by the
+forge's sign-in or typed at Porelo's prompt, as it does for an organization: only for a forge named as an https origin alone, one hand-on at
 a time, and following a declaration the vault already holds for that forge without ever changing it.
 
 **What it costs:** a person whose declaration for the forge names another source than the vault changes it themselves.

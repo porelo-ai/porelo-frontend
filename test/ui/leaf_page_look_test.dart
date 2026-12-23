@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
-import 'package:porelo_frontend/src/app/forge_connection.dart';
 import 'package:porelo_frontend/src/ui/expandable_list_row.dart';
 import 'package:porelo_frontend/src/ui/page_explanation.dart';
 import 'package:porelo_frontend/src/ui/filtered_list_section.dart';
@@ -17,6 +16,7 @@ import 'package:porelo_frontend/src/ui/tokens.dart';
 
 import '../features/support/tiles.dart';
 import '../features/support/world.dart';
+import '../support/forge_accounts.dart';
 import '../support/organization_fixtures.dart';
 import '../support/said.dart';
 
@@ -353,6 +353,7 @@ void main() {
   // Harm: a list is mistaken for another organization's and a person acts there.
   testWidgets('every leaf names its path above its title', (tester) async {
     await World.startBackend(World.work);
+    World.backend.theRecords = [accountAt('https://github.com/')];
     final view = organizationFor('olive');
     await World.startApp(tester, organizationSource: FixtureOrganization(view));
     for (final section in OrganizationSection.values) {
@@ -392,13 +393,7 @@ void main() {
     await expectPath('My projects');
     await toThePlace(tester, 'forges');
     expect(find.byKey(const Key('leaf-path')), findsNothing, reason: 'a top entry has no repeated path');
-    World.forges.current = const ForgeEntry(
-      id: 'central',
-      kind: 'github',
-      name: 'Central',
-      address: 'forge.example.org',
-    );
-    World.shell.goTo(Section.forge);
+    await World.tapInView(tester, 'forge github.com');
     await World.settle(tester);
     final forgeHead = find.byType(PageHead).first;
     final forgePath = find.descendant(of: forgeHead, matching: find.byKey(const Key('leaf-path')));

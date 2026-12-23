@@ -918,11 +918,22 @@ abstract interface class KeepsHostIdentities {
   Future<List<String>> hostIdentities();
 }
 
-/// A machine that checks a commit's SSH signature for the window, which then pushes only what it vouches for.
-abstract interface class ChecksCommitSignatures {
-  /// The key and principal that signed [commit], a raw commit object, in namespace `git` as [allowedSigners] accept
-  /// it now; a [CommitSignatureRefused] where none does. A Porelo without it throws [FeatureNotSupported].
-  Future<({String fingerprint, String principal})> verifyCommitSignature(List<int> commit, List<String> allowedSigners);
+/// The Porelo on the person's own computer, which signs a merge of another machine's work with their key and pushes it
+/// with the credential it holds.
+///
+/// A role of its own, so a stand-in that signs nothing is one the window shows the way with git for.
+abstract interface class MakesSignedMerges {
+  /// See [PoreloClient.signedMergePrepare].
+  Future<PreparedMerge> signedMergePrepare(
+    String project,
+    String name, {
+    required String commit,
+    required List<int> bundle,
+    required String address,
+  });
+
+  /// See [PoreloClient.signedMergeMake].
+  Future<({String merge, String branch})> signedMergeMake(PreparedMerge prepared, {required String fingerprint});
 }
 
 /// What a machine says of the holds on its unattended starts after a restart, and the person's Go on.
@@ -986,13 +997,7 @@ bool offeredBy(Object? backend, String contract) => switch (backend) {
 
 /// A real Porelo daemon, local or forwarded.
 class PoreloBackend
-    implements
-        CarryingBackend,
-        ChecksCommitSignatures,
-        ReadsHolds,
-        CertifiesStock,
-        ReadsCapabilities,
-        SaysWhatItOffers {
+    implements CarryingBackend, MakesSignedMerges, ReadsHolds, CertifiesStock, ReadsCapabilities, SaysWhatItOffers {
   /// Constructor taking where the daemon is.
   PoreloBackend(this.backend, {this.certify = certifyHere, this.asksToCertify = true, this.machine});
 
@@ -1739,10 +1744,17 @@ class PoreloBackend
   }) => _opened().pendingBundle(project, name, repository: repository, branch: branch);
 
   @override
-  Future<({String fingerprint, String principal})> verifyCommitSignature(
-    List<int> commit,
-    List<String> allowedSigners,
-  ) => _opened().verifyCommitSignature(commit, allowedSigners);
+  Future<PreparedMerge> signedMergePrepare(
+    String project,
+    String name, {
+    required String commit,
+    required List<int> bundle,
+    required String address,
+  }) => _opened().signedMergePrepare(project, name, commit: commit, bundle: bundle, address: address);
+
+  @override
+  Future<({String merge, String branch})> signedMergeMake(PreparedMerge prepared, {required String fingerprint}) =>
+      _opened().signedMergeMake(prepared, fingerprint: fingerprint);
 
   @override
   Future<({bool landed, String commit, String detail, String? endUnkept})> landed(

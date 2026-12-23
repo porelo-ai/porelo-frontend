@@ -5,21 +5,20 @@ import 'package:porelo_frontend/client.dart';
 import 'backups.dart';
 import 'fleet_backend.dart';
 import 'fleet_model.dart';
-import 'forge_connection.dart';
-import 'machine_binding.dart';
 import 'machines.dart';
 import 'operations.dart';
 import 'organization_source.dart';
 import 'project_deletion.dart';
 import 'project_forge.dart';
+import 'waiting_changes.dart';
 
 /// What a person does to the selected project of the machine acted on, or to its work, from a menu or a page: taking
 /// Porelo off a machine, clearing and removing a project, asking its upstream, building its environment, giving work
-/// a name, opening it at its forge. Each act finds the machine watched first and says so where it is not.
+/// a name, opening the changes waiting for its repository. Each act finds the machine watched first and says so where it is not.
 class ProjectActs {
   /// Constructor taking the machines watched, what removing and backing up a project uses, the operations a build
   /// runs as, the machine being acted on, how a machine not watched yet is said, whether the window is still open, the
-  /// organization read here, the forges set up here, and how the building blocks and the frame are told.
+  /// organization read here, and how the building blocks and the frame are told.
   ProjectActs({
     required this.machines,
     required this.deleting,
@@ -29,7 +28,6 @@ class ProjectActs {
     required this.notWatchedYet,
     required this.open,
     required this.organization,
-    required this.forges,
     required this.blocksForget,
     required this.openOperation,
     required this.goToMachines,
@@ -58,9 +56,6 @@ class ProjectActs {
 
   /// The organization this computer reads, or null where it reads none.
   final Organization? Function() organization;
-
-  /// The forges set up here.
-  final ForgeConnection Function() forges;
 
   /// Tells the building blocks that a project on a machine is gone, and says what each answers.
   final Future<void> Function(Machine machine, String project) blocksForget;
@@ -171,12 +166,17 @@ class ProjectActs {
     await fleet.refresh();
   }
 
-  /// The selected project at its forge and on this machine: changes waiting here, shown through [show].
-  Future<void> openItsForge({required Future<void> Function(MachineBinding binding) show}) async {
+  /// The changes to the selected project's own repository that wait at the machine acted on, shown through [show].
+  Future<void> openItsForge({required Future<void> Function(WaitingChanges changes) show}) async {
     final fleet = this.fleet();
     if (fleet == null) return notWatchedYet();
-    await ProjectForge(
-      forges(),
-    ).open(fleet, organization: organization(), machineName: () => machines.current.name, stillThere: open, show: show);
+    await openWaitingChanges(
+      machines,
+      machines.current,
+      fleet,
+      organization: organization(),
+      stillThere: open,
+      show: show,
+    );
   }
 }

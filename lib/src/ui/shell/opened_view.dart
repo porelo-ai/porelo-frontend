@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../app/block_tasks.dart';
 import '../../app/commands.dart';
 import '../../app/desk.dart';
+import '../../app/fetch_here.dart' show reviewFetchConfig;
 import '../../app/hand_in.dart';
 import '../../app/machines.dart';
 import '../../app/shell_model.dart';

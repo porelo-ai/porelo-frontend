@@ -6,13 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/core_credentials.dart';
 import 'package:porelo_frontend/src/app/device_key.dart';
-import 'package:porelo_frontend/src/app/forge.dart';
-import 'package:porelo_frontend/src/app/forge_connection.dart';
 import 'package:porelo_frontend/src/app/host_token_sources.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/ui/organization_access_dialogs.dart';
 
-import '../features/support/world.dart' show FakeBackend, FakeForge, World;
+import '../features/support/world.dart' show FakeBackend, FakeTerminal, World;
 
 void main() {
   Future<BuildContext> page(WidgetTester tester) async {
@@ -37,27 +35,17 @@ void main() {
   testWidgets('an incomplete repository address refuses before any vault or token access', (tester) async {
     final context = await page(tester);
     final backend = FakeBackend([]);
-    final tokens = _CountingTokens();
-    final forges = ForgeConnection(tokens);
-    addTearDown(forges.dispose);
     for (final repository in [
       'https://forge.example.org',
       'https://forge.example.org/acme',
       'ssh://git@forge.example.org',
     ]) {
       await expectLater(
-        prepareOrganizationForge(
-          context,
-          repository,
-          forges,
-          localBackend: backend,
-          deviceKeys: MemoryDeviceKeyStore(),
-        ),
+        prepareOrganizationForge(context, repository, localBackend: backend, deviceKeys: MemoryDeviceKeyStore()),
         throwsA(isA<OrganizationRefused>()),
       );
     }
     expect(backend.storeAsked, isEmpty);
-    expect(tokens.reads, 0);
   });
 
   // Harm: the token a machine is given is looked for in the selected machine's vault, while Porelo hands on this
@@ -144,44 +132,30 @@ void main() {
     expect(calls.last, ['credentials', 'trust-host', 'forge.example.org', '--fingerprint=$fingerprint', '--json']);
   });
 
-  // Harm: a shut vault is treated as empty and a token is read or handed over before the person opens it.
-  testWidgets('a shut vault asks first and cancel hands over no token', (tester) async {
+  // Harm: a shut vault is treated as empty and a token is typed before the person opens it.
+  testWidgets('a shut vault asks first and cancel opens no terminal for a token', (tester) async {
     final context = await page(tester);
     final backend = FakeBackend([])
       ..theStoreIs = const VaultState(vault: '/vault', exists: true, readable: false, credentials: []);
-    final tokens = _CountingTokens();
-    await tokens.write('forge.example.org', 'private-test-token');
-    final forges = ForgeConnection(tokens);
-    addTearDown(forges.dispose);
-    var puts = 0;
-    final core = CoreCredentials(
-      run: (_, _, {inDirectory, environment = const {}, input}) async {
-        puts++;
-        return (code: 0, out: '{}', err: '');
-      },
-    );
+    final terminals = _Terminals();
     Object? failure;
     unawaited(
       prepareOrganizationForge(
         context,
         'git@forge.example.org:acme/access.git',
-        forges,
         localBackend: backend,
         deviceKeys: MemoryDeviceKeyStore(),
-        core: core,
+        open: terminals.open,
       ).catchError((Object error) {
         failure = error;
       }),
     );
     await World.settle(tester);
     expect(find.byKey(const Key('vault-act')), findsOneWidget);
-    expect(tokens.reads, 0, reason: 'the vault decision precedes even reading the token');
-    expect(puts, 0);
     await tester.tap(find.text('Cancel'));
     await World.settle(tester);
-    expect(failure, isNotNull);
-    expect(tokens.reads, 0);
-    expect(puts, 0);
+    expect(failure, isA<OrganizationRefused>());
+    expect(terminals.opened, isEmpty);
   });
 
   group('a forge whose credential for the person holds no token', () {
@@ -190,6 +164,7 @@ void main() {
         CredentialRecord(
           id: id,
           instance: const CredentialInstance(adapter: 'github', address: 'https://forge.example.org/', path: 'acme/'),
+          holder: CredentialHolder.person,
           kind: 'token',
           source: source,
           location: location,
@@ -210,15 +185,11 @@ void main() {
         final backend = _Machine()
           ..theStoreIs = const VaultState(vault: '/vault', exists: true, readable: true, credentials: [])
           ..theRecords = [held(source: source, location: location)];
-        final tokens = _CountingTokens();
-        final forges = ForgeConnection(tokens);
-        addTearDown(forges.dispose);
 
         await expectLater(
           prepareOrganizationForge(
             context,
             'https://forge.example.org/acme/access.git',
-            forges,
             localBackend: backend,
             deviceKeys: MemoryDeviceKeyStore(),
           ),
@@ -235,46 +206,41 @@ void main() {
         await World.settle(tester);
         expect(find.byType(AlertDialog), findsNothing, reason: 'there is no declaration to change and confirm');
         expect(backend.declared, isEmpty);
-        expect(tokens.reads, 0);
       });
     }
 
-    // Harm: a vault credential that is merely not there yet is refused, though the kept token could be handed on.
-    testWidgets('a vault credential whose value is missing is handed the kept token', (tester) async {
+    // Harm: a vault credential that is merely not there yet is refused, or stored a second time beside itself.
+    testWidgets('a vault credential whose value is missing is typed again under its own id', (tester) async {
       final context = await page(tester);
       final backend = _Machine()
         ..theStoreIs = const VaultState(vault: '/vault', exists: true, readable: true, credentials: [])
-        ..theRecords = [held(source: 'VAULT', location: '', id: 'ada-forge-example-org')];
-      final tokens = _CountingTokens();
-      await tokens.write('forge.example.org', 'private-test-token');
-      final forges = ForgeConnection(tokens, forgeFor: (_, _) => _Ada());
-      addTearDown(forges.dispose);
-      final calls = <List<String>>[];
-
-      await prepareOrganizationForge(
-        context,
-        'https://forge.example.org/acme/access.git',
-        forges,
-        localBackend: backend,
-        deviceKeys: MemoryDeviceKeyStore(),
-        core: _storing(backend, calls),
+        ..theRecords = [held(source: 'VAULT', location: '', id: 'my-own-token')];
+      final terminals = _Terminals(backend);
+      final asked = _Asked(
+        prepareOrganizationForge(
+          context,
+          'https://forge.example.org/acme/access.git',
+          localBackend: backend,
+          deviceKeys: MemoryDeviceKeyStore(),
+          open: terminals.open,
+        ),
       );
-
-      expect(calls, hasLength(1));
+      await World.settle(tester);
+      await terminals.end(tester, 0);
+      expect(asked.ended, isTrue);
+      expect(asked.failure, isNull);
+      expect(terminals.opened.single.command, contains('--id=my-own-token'));
+      expect(backend.theRecords.map((each) => each.id), ['my-own-token']);
     });
   });
 
   // Harm: the address may carry a password, which must not reach a dialog; and a person is not told what to write.
   testWidgets('an address it cannot read is refused with the forms it can, and is not repeated', (tester) async {
     final context = await page(tester);
-    final tokens = _CountingTokens();
-    final forges = ForgeConnection(tokens);
-    addTearDown(forges.dispose);
     await expectLater(
       prepareOrganizationForge(
         context,
         'https://someone:private-word@forge.example.org/acme/access.git',
-        forges,
         localBackend: FakeBackend([]),
         deviceKeys: MemoryDeviceKeyStore(),
       ),
@@ -287,47 +253,95 @@ void main() {
     );
   });
 
-  // Harm: a kept vault token is overwritten, a token goes to another forge, or a claimed put is never observed.
-  testWidgets('only a missing local forge token is stored and the machine is asked again', (tester) async {
+  // Harm: the token is typed into this program, stands on a command line, or is asked for again once it is stored.
+  testWidgets('a missing token is typed at the prompt of Porelo alone, and the machine is asked again', (tester) async {
     final context = await page(tester);
     final backend = _Machine()
       ..theStoreIs = const VaultState(vault: '/vault', exists: true, readable: true, credentials: []);
-    final tokens = _CountingTokens();
-    await tokens.write('forge.example.org', 'private-test-token');
-    final forges = ForgeConnection(tokens, forgeFor: (_, _) => _Ada());
-    addTearDown(forges.dispose);
-    final calls = <List<String>>[];
-    final core = _storing(backend, calls);
-    await prepareOrganizationForge(
+    final terminals = _Terminals(backend);
+    Future<void> prepare() => prepareOrganizationForge(
       context,
       'git@forge.example.org:acme/access.git',
-      forges,
       localBackend: backend,
       deviceKeys: MemoryDeviceKeyStore(),
-      core: core,
+      open: terminals.open,
     );
-    expect(calls.single, [
+    final asked = _Asked(prepare());
+    await World.settle(tester);
+    expect(find.byKey(const Key('unlock-terminal')), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(terminals.opened.single.command, [
+      'porelo',
       'credentials',
       'declare',
-      '--id=ada-forge-example-org',
+      '--id=token-forge-example-org',
       '--instance=github@https://forge.example.org/',
       '--holder=PERSON',
-      '--account=ada',
       '--kind=token',
-      '--json',
     ]);
+    expect(backend.needs, hasLength(1), reason: 'nothing goes on while the terminal is open');
+    await terminals.end(tester, 0);
+    expect(asked.ended, isTrue);
+    expect(asked.failure, isNull);
     expect(backend.needs, hasLength(2), reason: 'asked, stored, asked again');
-    final reads = tokens.reads;
-    await prepareOrganizationForge(
-      context,
-      'git@forge.example.org:acme/access.git',
-      forges,
-      localBackend: backend,
-      deviceKeys: MemoryDeviceKeyStore(),
-      core: core,
+    await prepare();
+    expect(terminals.opened, hasLength(1), reason: 'a token that is there is not asked for again');
+  });
+
+  // Harm: the organization is made though Porelo refused the token, or the person closed the terminal on it.
+  for (final (how, code) in [('was refused', 65), ('was closed', null)]) {
+    testWidgets('a terminal that $how hands nothing over', (tester) async {
+      final context = await page(tester);
+      final backend = _Machine()
+        ..theStoreIs = const VaultState(vault: '/vault', exists: true, readable: true, credentials: []);
+      final terminals = _Terminals(backend);
+      final asked = _Asked(
+        prepareOrganizationForge(
+          context,
+          'git@forge.example.org:acme/access.git',
+          localBackend: backend,
+          deviceKeys: MemoryDeviceKeyStore(),
+          open: terminals.open,
+        ),
+      );
+      await World.settle(tester);
+      if (code == null) {
+        await tester.tap(find.byKey(const Key('unlock-cancel')));
+        await World.settle(tester);
+        await tester.tap(find.byKey(const Key('unlock-cancel-yes')));
+        await World.settle(tester);
+      } else {
+        await terminals.end(tester, code);
+      }
+      expect(
+        asked.failure,
+        isA<OrganizationRefused>().having((it) => it.words, 'words', contains('nothing was handed over')),
+      );
+      expect(backend.needs, hasLength(1), reason: 'a failed terminal is not asked about as if it had stored one');
+    });
+  }
+
+  // Harm: a window that goes away with the terminal open leaves the write going on without a token.
+  testWidgets('a window closed on the open terminal hands nothing over', (tester) async {
+    final context = await page(tester);
+    final backend = _Machine()
+      ..theStoreIs = const VaultState(vault: '/vault', exists: true, readable: true, credentials: []);
+    final terminals = _Terminals(backend);
+    final asked = _Asked(
+      prepareOrganizationForge(
+        context,
+        'git@forge.example.org:acme/access.git',
+        localBackend: backend,
+        deviceKeys: MemoryDeviceKeyStore(),
+        open: terminals.open,
+      ),
     );
-    expect(calls, hasLength(1), reason: 'an existing token must never be replaced by the keychain token');
-    expect(tokens.reads, reads);
+    await World.settle(tester);
+    await tester.pumpWidget(const SizedBox());
+    await World.settle(tester);
+    expect(asked.failure, isA<OrganizationRefused>());
+    expect(terminals.opened.single.closed, isTrue);
+    expect(backend.theRecords, isEmpty);
   });
 
   group("the planner's forge", () {
@@ -336,9 +350,6 @@ void main() {
     testWidgets('anything but an https origin alone is refused before a vault or a token is touched', (tester) async {
       final context = await page(tester);
       final backend = FakeBackend([]);
-      final tokens = _CountingTokens();
-      final forges = ForgeConnection(tokens);
-      addTearDown(forges.dispose);
       for (final origin in [
         'http://github.com',
         'HTTPS://github.com',
@@ -355,38 +366,35 @@ void main() {
         'https://',
       ]) {
         await expectLater(
-          prepareForgeForBlock(context, origin, forges, localBackend: backend, deviceKeys: MemoryDeviceKeyStore()),
+          prepareForgeForBlock(context, origin, localBackend: backend, deviceKeys: MemoryDeviceKeyStore()),
           throwsA(isA<OrganizationRefused>()),
           reason: origin,
         );
       }
       expect(backend.storeAsked, isEmpty);
-      expect(tokens.reads, 0);
     });
 
     // Harm: the token goes to an instance of another forge than the one asked, or one already kept is overwritten.
-    testWidgets("the kept token lands as a credential of the forge's own instance, once", (tester) async {
+    testWidgets("the typed token lands as a credential of the forge's own instance, once", (tester) async {
       final context = await page(tester);
       final backend = _Machine()
         ..theStoreIs = const VaultState(vault: '/vault', exists: true, readable: true, credentials: []);
-      final tokens = _CountingTokens();
-      await tokens.write('github.com', 'private-test-token');
-      final forges = ForgeConnection(tokens, forgeFor: (_, _) => _Ada());
-      addTearDown(forges.dispose);
-      final calls = <List<String>>[];
-      final core = _storing(backend, calls);
-      for (final origin in ['https://github.com', 'https://GitHub.com/']) {
-        await prepareForgeForBlock(
-          context,
-          origin,
-          forges,
-          localBackend: backend,
-          deviceKeys: MemoryDeviceKeyStore(),
-          core: core,
-        );
-      }
-      expect(calls.single, contains('--instance=github@https://github.com/'));
-      expect(calls.single, contains('--id=ada-github-com'));
+      final terminals = _Terminals(backend);
+      Future<void> prepare(String origin) => prepareForgeForBlock(
+        context,
+        origin,
+        localBackend: backend,
+        deviceKeys: MemoryDeviceKeyStore(),
+        open: terminals.open,
+      );
+      final asked = _Asked(prepare('https://github.com'));
+      await World.settle(tester);
+      await terminals.end(tester, 0);
+      expect(asked.ended, isTrue);
+      expect(asked.failure, isNull);
+      await prepare('https://GitHub.com/');
+      expect(terminals.opened.single.command, contains('--instance=github@https://github.com/'));
+      expect(terminals.opened.single.command, contains('--id=token-github-com'));
     });
 
     // Harm: the planner's ask, which names only the forge, takes a credential the person made for another source.
@@ -403,36 +411,15 @@ void main() {
             location: 'GH_TOKEN',
           ),
         ];
-      final tokens = _CountingTokens();
-      await tokens.write('github.com', 'private-test-token');
-      final forges = ForgeConnection(tokens);
-      addTearDown(forges.dispose);
       await expectLater(
-        prepareForgeForBlock(
-          context,
-          'https://github.com',
-          forges,
-          localBackend: backend,
-          deviceKeys: MemoryDeviceKeyStore(),
-        ),
+        prepareForgeForBlock(context, 'https://github.com', localBackend: backend, deviceKeys: MemoryDeviceKeyStore()),
         throwsA(isA<OrganizationRefused>().having((it) => it.words, 'words', contains('GH_TOKEN'))),
       );
       await World.settle(tester);
       expect(find.byType(AlertDialog), findsNothing);
       expect(backend.declared, isEmpty);
-      expect(tokens.reads, 0);
     });
   });
-}
-
-class _CountingTokens extends MemoryForgeTokens {
-  int reads = 0;
-
-  @override
-  Future<String?> read(String forge) {
-    reads++;
-    return super.read(forge);
-  }
 }
 
 class _UnansweringBackend extends FakeBackend {
@@ -440,11 +427,6 @@ class _UnansweringBackend extends FakeBackend {
 
   @override
   Future<VaultState> credentials() async => throw const Disconnected('the socket was closed');
-}
-
-class _Ada extends FakeForge {
-  @override
-  Future<ForgeAccount> whoAmI() async => const ForgeAccount('ada');
 }
 
 /// A machine that answers a need from the credentials it holds, as the daemon does, at the forge's own instance.
@@ -470,24 +452,50 @@ class _Machine extends FakeBackend {
   }
 }
 
-/// Porelo's `credentials declare` for a token, which stores it and records it, and the arguments it was run with.
-CoreCredentials _storing(_Machine machine, List<List<String>> calls) => CoreCredentials(
-  run: (_, arguments, {inDirectory, environment = const {}, input}) async {
-    calls.add(arguments);
-    expect(input, 'private-test-token');
-    final id = arguments.firstWhere((each) => each.startsWith('--id=')).substring('--id='.length);
-    final at = arguments.firstWhere((each) => each.startsWith('--instance=')).substring('--instance=github@'.length);
-    machine.theRecords = [
-      ...machine.theRecords.where((each) => each.id != id),
-      CredentialRecord(
-        id: id,
-        instance: CredentialInstance(adapter: 'github', address: at),
-        kind: 'token',
-        source: 'VAULT',
-        protected: true,
-        present: true,
-      ),
-    ];
-    return (code: 0, out: '{"id":"$id","stored":true,"confirmed":true}', err: '');
-  },
-);
+/// How a hand-on ended, without waiting for it: the test drives its terminal meanwhile.
+class _Asked {
+  _Asked(Future<void> running) {
+    unawaited(running.then((_) => ended = true, onError: (Object error) => failure = error));
+  }
+
+  bool ended = false;
+  Object? failure;
+}
+
+/// The terminals opened, each standing in for `porelo credentials declare` at [machine].
+class _Terminals {
+  _Terminals([this.machine]);
+
+  final _Machine? machine;
+  final opened = <FakeTerminal>[];
+
+  FakeTerminal open(String executable, List<String> arguments, {int columns = 80, int rows = 24}) {
+    final made = FakeTerminal([executable, ...arguments]);
+    opened.add(made);
+    return made;
+  }
+
+  /// Ends the open terminal with [code], its token stored where that is 0, and puts it away.
+  Future<void> end(WidgetTester tester, int code) async {
+    final command = opened.last.command;
+    String option(String name) =>
+        command.firstWhere((each) => each.startsWith('--$name=')).substring('--$name='.length);
+    if (code == 0) {
+      machine!.theRecords = [
+        ...machine!.theRecords.where((each) => each.id != option('id')),
+        CredentialRecord(
+          id: option('id'),
+          instance: CredentialInstance(adapter: 'github', address: option('instance').substring('github@'.length)),
+          kind: 'token',
+          source: 'VAULT',
+          protected: true,
+          present: true,
+        ),
+      ];
+    }
+    opened.last.endsWith(code);
+    await World.settle(tester);
+    await tester.tap(find.byKey(const Key('unlock-done')));
+    await World.settle(tester);
+  }
+}

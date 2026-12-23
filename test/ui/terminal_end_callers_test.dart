@@ -2,15 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:porelo_frontend/src/app/forge.dart';
-import 'package:porelo_frontend/src/app/forge_connection.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/pty.dart';
-import 'package:porelo_frontend/src/ui/forges_view.dart';
 import 'package:porelo_frontend/src/ui/host_key_dialog.dart';
 import 'package:porelo_frontend/src/ui/unlock_terminal.dart';
 
-import '../features/support/world.dart' show FakeForge, World;
+import '../features/support/world.dart' show World;
 
 /// A terminal whose program does its work and ends with [code] only while the terminal closes, as one put away at the
 /// moment it finished does; none, as one whose end was never seen.
@@ -82,47 +79,6 @@ void main() {
       await _putAway(tester);
 
       expect(accepted, kept, reason: 'the program ended with $code while its terminal closed');
-    });
-  }
-
-  // Harm: a forge token stored as its terminal closed taken as cancelled, so the forge is never added; or a failed or
-  // cancelled store taken as done.
-  for (final (code, connects) in [(0, true), (1, false), (null, false)]) {
-    testWidgets('a forge token stored by a program ending with $code as its terminal closes connects: $connects', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(1280, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final tokens = MemoryForgeTokens();
-      final forges = ForgeConnection(
-        tokens,
-        forgeFor: (token, _) => FakeForge()..tokensTried.add(token),
-        openTerminal: (executable, arguments, {int columns = 80, int rows = 24}) =>
-            _EndsOnClose(code, onClose: () => unawaited(tokens.write(arguments.last, 'ghp_accepted'))),
-      );
-      addTearDown(forges.dispose);
-      var said = '';
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ForgeForm(useToken: true, forges: forges, onDone: (words) => said = words),
-          ),
-        ),
-      );
-      await tester.enterText(find.byKey(const Key('forge-address')), 'git.example.org');
-      final connect = find.byKey(const Key('forge-connect'));
-      await tester.ensureVisible(connect);
-      await tester.tap(connect);
-      await World.settle(tester);
-
-      await _putAway(tester);
-
-      expect(
-        said,
-        connects ? contains('is set up') : isNot(contains('is set up')),
-        reason: 'the program ended with $code while its terminal closed',
-      );
     });
   }
 

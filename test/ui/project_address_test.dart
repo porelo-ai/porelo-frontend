@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_frontend/src/app/forge.dart';
-import 'package:porelo_frontend/src/app/forge_connection.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 
 import '../features/step/i_open_the_command_finder.dart';
 import '../features/step/the_command_is_unavailable_because.dart';
+import '../features/support/tiles.dart';
 import '../features/support/world.dart';
+import '../support/forge_accounts.dart';
 import '../support/organization_fixtures.dart';
 import '../support/said.dart';
 
@@ -29,10 +29,16 @@ void main() {
     await iOpenTheCommandFinder(tester);
   }
 
-  // Harm: the person is sent to a forge that is not set up here, with nothing saying why it does not open.
-  testWidgets('an address on a forge not set up here says so', (tester) async {
+  // Harm: the changes of a project on a forge this window holds no token for cannot be taken, though it needs none.
+  testWidgets('a project on any forge opens its waiting changes', (tester) async {
     await selected(tester, organizationWith('git@gitlab.example.org:acme/api.git'));
-    await theCommandIsUnavailableBecause(tester, command, 'gitlab.example.org, which is not set up here');
+    await tester.enterText(find.byKey(const Key('command-query')), command);
+    await World.settle(tester);
+    await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.widgetWithText(ListTile, command)));
+    await World.settle(tester);
+    await followTheFinder(tester);
+    expect(find.byKey(const Key('project-forge-dialog')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
 
   // Harm: a project with no address matches a forge by chance, or the menu says nothing of why it cannot.
@@ -76,26 +82,12 @@ void main() {
       tester,
       organizationSource: organizationWith('git@forge.example.org:acme/api.git', shown: shown),
     );
-    World.forges.current = const ForgeEntry(
-      id: 'central',
-      kind: 'github',
-      name: 'Central',
-      address: 'forge.example.org',
-    );
-    World.forges.account = const ForgeAccount('alice');
-    World.forges.repositories = [
-      const ForgeRepository(
-        fullName: 'acme/api',
-        sshUrl: 'git@forge.example.org:acme/api.git',
-        httpsUrl: 'https://forge.example.org/acme/api.git',
-        defaultBranch: 'main',
-        admin: true,
-        push: true,
-        private: true,
-      ),
-    ];
-    World.shell.goTo(Section.forge);
+    World.backend
+      ..theRecords = [accountAt('https://forge.example.org/')]
+      ..sources.reached = [reachedAt('forge.example.org', 'acme/api')];
+    World.shell.goTo(Section.forges);
     await World.settle(tester);
+    await World.tapInView(tester, 'forge forge.example.org');
     await World.tapInView(tester, 'forge-repository-menu acme/api');
     expect(find.byKey(const Key('repository.project')), findsOneWidget);
     expect(shown, ['checkout'], reason: 'one read, however many frames drew the page');

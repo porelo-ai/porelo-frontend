@@ -54,20 +54,17 @@ Feature: Work on a repository without writing a project first
         Then the repository {'utils4j'} is chosen
         And the repository {'units4j'} is offered to start in
 
-    # Harm: putting a start away leaves a repository in default nobody asked to keep, or changes access at its forge.
-    Scenario: a repository picked at a forge fills its https address without deploy keys
-        Given the forge reaches {'acme/api'} as an admin, and {'acme/web'} without admin rights
-        And the keychain here keeps the token {'ghp_accepted'} for the forge
+    # Harm: putting a start away leaves a repository in default nobody asked to keep.
+    Scenario: a repository picked at a forge fills its https address, and goes with a start put away
+        Given the machine's accounts reach {'acme/api'} and {'acme/web'}
         When I select the project {'default'}
         And I start work in this project
         And I pick {'acme/api'} at the forge for default
         Then the address for default reads {'https://github.com/acme/api.git'}
         When I start work on it from default
         Then default holds {'api'} at {'https://github.com/acme/api.git'}
-        And no deploy key calls were made
         When I put the start away
         Then default no longer holds {'api'}
-        And the forge holds no key titled {'porelo vm default/api'} at {'acme/api'}
 
     # Opened from its row, as a person new to Porelo opens it: what it is, and the way to its repositories.
     Scenario: default opened from its row says what it is and offers its repositories, and nothing it lacks

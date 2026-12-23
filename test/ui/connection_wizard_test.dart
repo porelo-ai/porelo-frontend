@@ -39,6 +39,7 @@ Future<void> _open(
   WidgetTester tester,
   List<AdapterInfo> adapters, {
   Future<CredentialDeclared> Function(NewCredential asked)? check,
+  bool forAForge = false,
 }) async {
   tester.view.physicalSize = const Size(1280, 800);
   tester.view.devicePixelRatio = 1;
@@ -52,6 +53,7 @@ Future<void> _open(
             onPressed: () => unawaited(
               askForAConnection(
                 context,
+                forAForge: forAForge,
                 adapters: adapters,
                 keys: () async => const <SshKey>[],
                 check: check ?? (_) async => throw StateError('no check is asked before the first step is gone'),
@@ -84,6 +86,21 @@ void main() {
     await _open(tester, const [_git, _github]);
 
     expect(_offered(tester, 'connection-instance'), ['instance https://github.com/', 'instance-other']);
+  });
+
+  // Harm: a person connects a forge through an adapter that serves none, and no repository is ever listed.
+  testWidgets('a forge is connected only through an adapter that serves one', (tester) async {
+    const registry = AdapterInfo(
+      adapter: 'registry',
+      services: <AdapterService>[
+        AdapterService(name: 'registry', functions: <String>['read'], credentialKinds: <String>['token']),
+      ],
+      instances: <AdapterInstance>[AdapterInstance(service: 'registry', address: 'https://registry.example.org/')],
+    );
+    await _open(tester, const [_git, _github, registry], forAForge: true);
+    expect(_offered(tester, 'connection-instance'), ['instance https://github.com/', 'instance-other']);
+    await World.choose(tester, 'connection-instance', 'instance-other');
+    expect(_offered(tester, 'connection-adapter'), ['adapter-github']);
   });
 
   // Harm: an adapter the machine could not describe is offered, and what is declared for it can never work.

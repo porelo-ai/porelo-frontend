@@ -47,10 +47,12 @@ enum _Way { signIn, onTheMachine, ofThisComputer, variable, vault }
 /// — asked of the machine without writing anything — whether it would work.
 ///
 /// [adapters] are the machine's adapters with the instances its project files name; [keys] lists the machine's own
-/// ssh keys; [check] is a dry run of the declaration; [address] fills in an address the person came from.
+/// ssh keys; [check] is a dry run of the declaration; [address] fills in an address the person came from. With
+/// [forAForge] only the adapters that serve a forge, and the forges they are named for, are offered.
 Future<NewCredential?> askForAConnection(
   BuildContext context, {
   String address = '',
+  bool forAForge = false,
   List<AdapterInfo> adapters = const <AdapterInfo>[],
   required Future<List<SshKey>> Function() keys,
   required Future<CredentialDeclared> Function(NewCredential asked) check,
@@ -62,6 +64,7 @@ Future<NewCredential?> askForAConnection(
   context: context,
   builder: (context) => _ConnectionWizard(
     address: address,
+    forAForge: forAForge,
     adapters: adapters,
     keys: keys,
     check: check,
@@ -75,6 +78,7 @@ Future<NewCredential?> askForAConnection(
 class _ConnectionWizard extends StatefulWidget {
   const _ConnectionWizard({
     required this.address,
+    required this.forAForge,
     required this.adapters,
     required this.keys,
     required this.check,
@@ -92,6 +96,9 @@ class _ConnectionWizard extends StatefulWidget {
 
   /// An address the person came from, or empty.
   final String address;
+
+  /// Whether only what serves a forge is offered.
+  final bool forAForge;
   final List<AdapterInfo> adapters;
   final Future<List<SshKey>> Function() keys;
   final Future<CredentialDeclared> Function(NewCredential asked) check;
@@ -139,8 +146,13 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
   void initState() {
     super.initState();
     final from = _normalized(widget.address);
-    final known = _offered.where((each) => from.isNotEmpty && from.startsWith(each.address)).firstOrNull;
-    _instance = known == null ? (from.isEmpty ? null : _another) : _keyOf(known);
+    final known = _offered.where((each) => from.isNotEmpty && from.startsWith(each.address)).toList();
+    _instance = switch (known) {
+      [] => from.isEmpty ? null : _another,
+      [final one] => _keyOf(one),
+      // Two adapters serve that address: the person picks one by its name.
+      _ => null,
+    };
     _suggestAnId();
   }
 
@@ -167,11 +179,19 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
   /// The adapters whose describe was not refused.
   List<AdapterInfo> get _usable => widget.adapters.where((each) => each.refused.isEmpty).toList();
 
+  /// The adapters offered: every usable one, or those that serve a forge where one is connected.
+  List<AdapterInfo> get _offerable =>
+      widget.forAForge ? _usable.where((each) => each.service('review') != null).toList() : _usable;
+
+  /// Whether another adapter is offered at the address of [one].
+  bool _sharesItsAddress(_Offered one) => _offered.where((other) => other.address == one.address).length > 1;
+
   /// Every instance the machine's project files name, once per adapter and address.
   List<_Offered> get _offered {
     final seen = <String, _Offered>{};
-    for (final adapter in _usable) {
+    for (final adapter in _offerable) {
       for (final instance in adapter.instances) {
+        if (widget.forAForge && instance.service != 'review') continue;
         final key = '${adapter.adapter} ${instance.address}';
         final had = seen[key];
         seen[key] = (
@@ -463,8 +483,9 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
           for (final each in _offered)
             Choice(
               _keyOf(each),
-              '${each.address} (${each.adapter})',
-              id: 'instance ${each.address}',
+              // Where two serve the address, the adapter leads, since a long line is cut at its end.
+              _sharesItsAddress(each) ? '${each.adapter} at ${each.address}' : '${each.address} (${each.adapter})',
+              id: _sharesItsAddress(each) ? 'instance ${each.adapter} ${each.address}' : 'instance ${each.address}',
               means: 'Named by the machine\'s projects for ${each.services.join(', ')}.',
             ),
           const Choice(_another, 'Another address', id: 'instance-other'),
@@ -481,7 +502,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
             _functions.clear();
           }),
           choices: <Choice<String>>[
-            for (final each in _usable)
+            for (final each in _offerable)
               Choice(
                 each.adapter,
                 each.builtIn ? '${each.adapter} (Porelo\'s own)' : each.adapter,
@@ -509,6 +530,8 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
           onChanged: (_) => _choose(() {}),
           decoration: const InputDecoration(labelText: 'Only below this path there — optional, such as acme/'),
         ),
+      if (widget.forAForge && _offerable.isEmpty)
+        Text('No adapter of this machine serves a forge.', key: const Key('connection-no-forge-adapter'), style: small),
       for (final each in refused)
         Text(
           '${each.adapter} is not offered: ${each.refused}',

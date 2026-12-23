@@ -7,17 +7,16 @@ import '../app/core_credentials.dart';
 import '../app/desk.dart';
 import '../app/device_key.dart';
 import '../app/fleet_backend.dart';
-import '../app/forge_connection.dart';
 import '../app/lost_contact.dart';
 import '../app/run_here.dart';
 import '../app/machines.dart';
 import '../app/session.dart';
+import '../app/shown_address.dart' show addressNotShown, addressShown;
 import '../app/vault.dart';
 import '../app/token_hand_on.dart';
 
 import '../app/vault_unlock.dart';
 import 'forges_page.dart' show askSignInOrPaste;
-import 'forges_view.dart';
 import 'tokens.dart';
 import 'unlock_terminal.dart';
 import 'vault_actions.dart';
@@ -161,70 +160,55 @@ class _ForgeHostDialogState extends State<_ForgeHostDialog> {
   );
 }
 
-/// Opens the local vault first, then copies only a missing forge token from the system secret store, for
-/// [forgeAdapter] where the person chose which adapter serves the forge.
+/// Opens the local vault first, then has only a missing forge token stored there, by the forge's sign-in or typed at
+/// Porelo's prompt, for [forgeAdapter] where the person chose which adapter serves the forge.
 Future<void> prepareOrganizationForge(
   BuildContext context,
-  String repository,
-  ForgeConnection forges, {
+  String repository, {
   String? forgeAdapter,
   OpenTerminal? open,
   FleetBackend? localBackend,
   DeviceKeyStore? deviceKeys,
-  CoreCredentials? core,
 }) async {
   await TokenHandOns(
     localBackend: localBackend,
     deviceKeys: deviceKeys,
-    core: core,
     signIn: (machine, command, {required askFirst}) =>
         _signInHere(context, machine, command, askFirst: askFirst, open: open),
-    said: (words) => _sayAfter(context, words),
   ).prepareOrganizationForge(
     repository,
-    forges,
     forgeAdapter: forgeAdapter,
     stillHere: () => context.mounted,
     openVault: (vault, backend, machine) => showDialog<bool>(
       context: context,
       builder: (_) => _OrganizationVaultDialog(vault: vault, backend: backend, machine: machine, open: open),
     ),
-    askForToken: (address) => askForForgeToken(context, address, open: open),
+    typeToken: (machine, instance, command) => _typeTokenHere(context, machine, instance, command, open: open),
   );
 }
 
 /// Puts a block's forge token into this computer's vault, as the person's credential of the forge's instance.
 Future<void> prepareForgeForBlock(
   BuildContext context,
-  String origin,
-  ForgeConnection forges, {
+  String origin, {
   OpenTerminal? open,
   FleetBackend? localBackend,
   DeviceKeyStore? deviceKeys,
-  CoreCredentials? core,
 }) async {
   await TokenHandOns(
     localBackend: localBackend,
     deviceKeys: deviceKeys,
-    core: core,
     signIn: (machine, command, {required askFirst}) =>
         _signInHere(context, machine, command, askFirst: askFirst, open: open),
-    said: (words) => _sayAfter(context, words),
   ).prepareForgeForBlock(
     origin,
-    forges,
     stillHere: () => context.mounted,
     openVault: (vault, backend, machine) => showDialog<bool>(
       context: context,
       builder: (_) => _OrganizationVaultDialog(vault: vault, backend: backend, machine: machine, open: open),
     ),
-    askForToken: (address) => askForForgeToken(context, address, open: open),
+    typeToken: (machine, instance, command) => _typeTokenHere(context, machine, instance, command, open: open),
   );
-}
-
-/// Shows [words] where the window shows what happened, while [context] is still there.
-void _sayAfter(BuildContext context, String words) {
-  if (context.mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(words)));
 }
 
 /// Runs a forge's sign-in on this computer's Porelo in a terminal, answering whether it ended well: the forge's
@@ -255,6 +239,31 @@ Future<bool?> _signInHere(
     command: run,
     open: open,
     forwardsALoginReply: true,
+  );
+  return end.code == 0;
+}
+
+/// Lets the person type a token of [instance] at the prompt of [command] on this computer's Porelo, answering whether
+/// it ended well: the token goes from the terminal to the vault, and what Porelo says of its account shows there.
+Future<bool> _typeTokenHere(
+  BuildContext context,
+  Machine machine,
+  CredentialInstance instance,
+  List<String> command, {
+  OpenTerminal? open,
+}) async {
+  if (!context.mounted) return false;
+  final run = onTheMachine(machine, command, terminal: true);
+  if (run == null) return false;
+  final end = await runInATerminal(
+    context,
+    title: 'Store a token for the forge',
+    explanation:
+        'Enter your own token for ${addressShown(instance.where) ?? addressNotShown} at Porelo’s prompt in this terminal. It goes '
+        'straight to this computer’s vault, and never through this program.',
+    machine: machine,
+    command: run,
+    open: open,
   );
   return end.code == 0;
 }

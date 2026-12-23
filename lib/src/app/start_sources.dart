@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
+import 'forge_names.dart';
 import 'quiet_after_dispose.dart';
 import 'shown_address.dart';
 import 'shown_text.dart';
@@ -201,6 +202,30 @@ class StartSources {
   /// The default branch of the repository at [address], read as [of]; null while nobody said it.
   String? defaultBranchOf(String address, BranchesOf of) => _branches[of]?.answer?.defaultBranch ?? defaults[address];
 
+  /// The names of the machine's forges, by [forgeNameKey]; empty until they were read, and where none is known.
+  final ValueNotifier<Map<String, String>> forgeNames = ValueNotifier<Map<String, String>>(const <String, String>{});
+  bool _namesAsked = false;
+
+  /// Reads [forgeNames], once. A part that cannot be read names nothing: the forge's address is shown then.
+  Future<void> readTheForgeNames() async {
+    if (_namesAsked) return;
+    _namesAsked = true;
+    Future<List<T>> read<T>(Future<List<T>> Function() ask) async {
+      try {
+        return await ask();
+      } on Exception {
+        return <T>[];
+      }
+    }
+
+    final (adapters, records) = await (
+      read(_machine.adapters),
+      read(() async => (await _machine.credentials()).records),
+    ).wait;
+    if (_gone) return;
+    forgeNames.value = forgeNamesFrom(instances: adapters.expand((each) => each.instances), records: records);
+  }
+
   /// The machine's place for checkouts; null until it was read, and where it names none or could not be asked.
   final ValueNotifier<String?> place = ValueNotifier<String?>(null);
   bool _placeAsked = false;
@@ -222,6 +247,7 @@ class StartSources {
   void dispose() {
     _gone = true;
     place.dispose();
+    forgeNames.dispose();
     reached.dispose();
     for (final each in _branches.values) {
       each.dispose();

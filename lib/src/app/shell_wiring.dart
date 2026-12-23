@@ -20,7 +20,6 @@ import 'declared_hand_on.dart';
 import 'device_key.dart';
 import 'fleet_backend.dart' show KeepsHostIdentities;
 import 'fleet_model.dart';
-import 'forge_connection.dart';
 import 'forge_records.dart';
 import 'host_access.dart';
 import 'host_readiness.dart';
@@ -76,7 +75,6 @@ class ShellWiring {
     required this.identities,
     required this.organization,
     required this.hostConnections,
-    required this.forges,
     required this.forgeRecords,
     required this.forgeTrustQuietly,
     required this.centralReleases,
@@ -196,10 +194,7 @@ class ShellWiring {
   /// The connections to the organization's hosts, absent while the window reads no organization.
   final HostConnections? Function() hostConnections;
 
-  /// The person's forge login.
-  final ForgeConnection Function() forges;
-
-  /// What the forges set up here are told of the watched machines.
+  /// The forges the watched machines serve.
   final ForgeRecords Function() forgeRecords;
 
   /// Runs the reads given without asking the person to trust a forge's key.
@@ -481,7 +476,8 @@ class ShellWiring {
     _listen(machines, watch.machineChanged);
     final records = forgeRecords();
     _listen(machines, records.look);
-    _listen(forges(), records.look);
+    // A machine whose list was read before this window was wired says nothing more of it.
+    records.look();
     if (organizationSource case final PoreloOrganizationSource source) {
       _hook(prepareForgeWrite, () => source.prepareForgeWrite, (to) => source.prepareForgeWrite = to);
       _hook(confirmForgeHost, () => source.confirmForgeHost, (to) => source.confirmForgeHost = to);
@@ -535,9 +531,6 @@ class ShellWiring {
     if (read?.view case final view?) hosts?.askOnce(view);
     // What was joined before is reachable again from the start, at the same port.
     unawaited(homeservers.restore(machines));
-    // Which forges are set up is read now, asking none of them anything, so a project's menu can say
-    // whether its repository's forge is one of them.
-    unawaited(forges().readList());
     // Closing the window is how the interface ends, so the forwards it raised end with it.
     _leaving = AppLifecycleListener(onExitRequested: letGo);
     _listen(shell, moveKeyboard);

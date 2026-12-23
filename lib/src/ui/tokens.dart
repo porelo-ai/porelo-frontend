@@ -420,6 +420,9 @@ abstract final class Sizes {
   /// The most height the words on a machine's missing protections take above a console; more of them scroll.
   static const double protectionWordsHighest = 72;
 
+  /// The most height the diff of a waiting change takes in its dialog before it scrolls.
+  static const mergeDiff = 360.0;
+
   /// How tall an output that grows, such as a machine's Prepare protocol, stands in its dialog.
   static const followingOutput = 260.0;
 
@@ -434,6 +437,9 @@ abstract final class Sizes {
 
   /// The most height those repositories take: whole rows, five of them.
   static const sourceRows = sourceRow * 5;
+
+  /// From this width on, a repository's name and what can be done with it stand side by side.
+  static const repositoryBeside = 480.0;
 
   /// How wide the forges a search goes over are named at its end.
   static const forgesSearched = 320.0;

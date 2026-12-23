@@ -22,7 +22,7 @@ enum Section {
   /// Every machine watched, to set one up or look after it.
   machines('My machines'),
 
-  /// Every forge set up on this computer: where the repositories are, and the tokens reaching them.
+  /// Every forge the machines know: where the repositories are.
   forges('Central forges'),
 
   /// Every project on every machine, to set one up or look after it.
@@ -45,7 +45,7 @@ enum Section {
   /// the current machine's selected project.
   project('Project'),
 
-  /// One forge's repositories. Which one is the forge connection's current entry.
+  /// One forge's repositories. Which one, and on which machine, the window keeps.
   forge('Forge');
 
   const Section(this.label);

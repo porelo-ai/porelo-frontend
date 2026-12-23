@@ -5,7 +5,6 @@ import 'package:porelo_host/porelo_host.dart'
 
 import 'declared_hand_on.dart';
 import 'desk.dart';
-import 'forge.dart';
 import 'host_progress.dart' show HostProgress;
 import 'host_token.dart';
 import 'host_token_sources.dart';
@@ -156,8 +155,6 @@ class OrganizationHostTokens {
     } on FormatException catch (refused) {
       return refused.message;
     } on WorkspaceRefused catch (refused) {
-      return refused.words;
-    } on ForgeRefused catch (refused) {
       return refused.words;
     } on Object catch (failed) {
       final why = processRefusal(failed);

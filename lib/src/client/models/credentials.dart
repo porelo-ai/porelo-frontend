@@ -329,6 +329,9 @@ class CredentialRecord {
   /// Where it is used.
   final CredentialInstance instance;
 
+  /// The name of the forge's product at [instance], as its adapter gives it; null where none is known.
+  final String? forgeName;
+
   /// The one service it serves in place of all the instance's, or null for all of them.
   final CredentialException? exception;
 
@@ -370,6 +373,7 @@ class CredentialRecord {
   const CredentialRecord({
     this.id = '',
     this.instance = const CredentialInstance(),
+    this.forgeName,
     this.exception,
     this.holder = const CredentialHolder(),
     this.account,
@@ -388,6 +392,7 @@ class CredentialRecord {
   factory CredentialRecord.from(contract.CredentialRecord said) => CredentialRecord(
     id: said.id,
     instance: CredentialInstance.from(said.instance),
+    forgeName: said.forgeName,
     exception: readOrNull(said.exception, CredentialException.from),
     holder: CredentialHolder.from(said.holder),
     account: readOrNull(said.account, CredentialAccount.from),
@@ -572,6 +577,9 @@ class AdapterInstance {
   /// default; empty where the machine did not say, which is neither.
   final String comments;
 
+  /// The name of the forge's product there, as the adapter gives it; null where none is known.
+  final String? forgeName;
+
   /// Constructor taking every field.
   const AdapterInstance({
     required this.service,
@@ -579,6 +587,7 @@ class AdapterInstance {
     this.projects = const <String>[],
     this.signIn = '',
     this.comments = '',
+    this.forgeName,
   });
 
   /// Reads one from a reply.
@@ -588,6 +597,7 @@ class AdapterInstance {
     projects: said.projects,
     signIn: said.signIn ?? '',
     comments: said.comments ?? '',
+    forgeName: said.forgeName,
   );
 }
 
@@ -726,11 +736,16 @@ class HostKey {
   /// `SHA256:…`, the form ssh prints and the form a host publishes.
   final String fingerprint;
 
+  /// Whether the forge at this very host publishes it, asked by the machine over https: false where it publishes others,
+  /// null where nothing is known. Only true confirms the key.
+  final bool? published;
+
   /// Constructor taking every field.
-  const HostKey({this.type = '', this.fingerprint = ''});
+  const HostKey({this.type = '', this.fingerprint = '', this.published});
 
   /// Reads one from a reply.
-  factory HostKey.from(contract.HostKey said) => HostKey(type: said.type, fingerprint: said.fingerprint);
+  factory HostKey.from(contract.HostKey said) =>
+      HostKey(type: said.type, fingerprint: said.fingerprint, published: said.published);
 }
 
 /// What trusting a host key did: recorded only if the host still offered the key a person confirmed.

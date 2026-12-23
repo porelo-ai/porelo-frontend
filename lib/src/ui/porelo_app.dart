@@ -13,7 +13,6 @@ import '../app/agent_inventory.dart';
 import '../app/authentication.dart';
 import '../app/backups.dart';
 import '../app/emergency_stop.dart';
-import '../app/forge_connection.dart';
 import '../app/start_work.dart';
 import '../app/vault.dart';
 import '../app/widening.dart';
@@ -65,7 +64,6 @@ class PoreloApp extends StatelessWidget {
     required this.readiness,
     required this.authentication,
     required this.connections,
-    this.forges,
     this.settingsDropped = false,
     this.organizationSource,
     this.hostConnections,
@@ -168,9 +166,6 @@ class PoreloApp extends StatelessWidget {
   /// How a machine connects out.
   final Connections connections;
 
-  /// A person's forge login and what it reaches, or null for the platform's own, made when first used.
-  final ForgeConnection? forges;
-
   /// Asks the desktop for a file of this computer. Replaced in tests, which have no desktop.
   final PickAFile pickAFile;
 
@@ -268,7 +263,6 @@ class PoreloApp extends StatelessWidget {
             readiness: readiness,
             authentication: authentication,
             connections: connections,
-            forges: forges,
             settingsDropped: settingsDropped,
             organizationSource: organizationSource,
             hostConnections: hostConnections,

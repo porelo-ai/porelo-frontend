@@ -39,7 +39,6 @@ class _StartWork extends StartWork {
   Project? openedProject;
   String? openedRepository;
   final reading = Completer<void>();
-  Future<List<String>> Function()? keysWhenOpened;
 
   @override
   FleetBackend? get openedOn => backend;
@@ -47,7 +46,6 @@ class _StartWork extends StartWork {
   void record(FleetBackend on, Project project) {
     backend = openedBackend = on;
     this.project = openedProject = project;
-    keysWhenOpened = publishedHostKeys;
   }
 
   @override
@@ -81,7 +79,6 @@ class _Window implements MachineWindow {
   final tools = <Machine, MachineTools>{};
   final said = <({String words, Machine? machine})>[];
   final began = <Machine>[];
-  final keys = <String>['published-key'];
   bool open = true;
   String? waits;
   StartFormHandlers? handlers;
@@ -116,8 +113,6 @@ class _Window implements MachineWindow {
     organization: () => null,
   );
 
-  Future<List<String>> publishedHostKeys() async => keys;
-
   late final form = StartForm(
     machines: machines,
     starting: starting,
@@ -135,7 +130,6 @@ class _Window implements MachineWindow {
       steps.add('wait ${machine.name} $project');
       return waits;
     },
-    publishedHostKeys: publishedHostKeys,
     startInDefault: () async => steps.add('default'),
     takesNoWork: (_, project) => noWork.contains(project),
     pickAtAForge: (_) async => null,
@@ -284,7 +278,7 @@ void main() {
     expect(window.handlers, isNull);
   });
 
-  // Harm: the start form opens without its host keys or waits for backend reads before answering the press.
+  // Harm: the start form waits for backend reads before answering the press.
   test('a start installs its context before opening and shows the form while reading', () async {
     final window = await _open();
     await window.add('busy', <Task>[_task('checkout', running: true)]);
@@ -292,8 +286,6 @@ void main() {
     expect(window.starting.openedBackend, same(window.backend));
     expect(window.starting.openedProject?.name, 'checkout');
     expect(window.starting.openedRepository, 'api');
-    expect(window.starting.keysWhenOpened, window.publishedHostKeys);
-    expect(await window.starting.keysWhenOpened!(), same(window.keys));
     expect(window.starting.reading.isCompleted, isFalse);
     expect(window.steps, <String>[
       'wait ${window.machines.current.name} checkout',

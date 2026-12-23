@@ -557,13 +557,16 @@ class _BranchesState extends State<_Branches> {
 /// Why a list could not be read, with the way to try it again, or the way to the rest of it.
 class MoreOrAgain extends StatelessWidget {
   /// Constructor taking the list and what its buttons are found by.
-  const MoreOrAgain({required this.list, required this.id, super.key});
+  const MoreOrAgain({required this.list, required this.id, this.anew = true, super.key});
 
   /// The list.
   final SearchedRows<Object?, Object?> list;
 
   /// What the keys of its parts begin with.
   final String id;
+
+  /// Whether a list that was read is offered to be read anew.
+  final bool anew;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -591,7 +594,7 @@ class MoreOrAgain extends StatelessWidget {
               onPressed: list.asking ? null : () => unawaited(list.read()),
               child: const Text('Try again'),
             ),
-          if (list.answer != null)
+          if (anew && list.answer != null)
             TextButton(
               key: Key('$id-afresh'),
               onPressed: list.asking ? null : () => unawaited(list.read(afresh: true)),

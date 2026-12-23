@@ -1,22 +1,11 @@
 import 'link.dart';
 
-/// What the person keeps on this computer about forges, secrets and folders.
+/// What the person keeps on this computer about secrets and folders.
 class ForgeSettings {
   /// Keeps the choices, saving through [_link].
   ForgeSettings(this._link);
 
   final SettingsLink _link;
-
-  /// The forges set up on this computer, as a forge entry keeps them: kind, name and address.
-  /// **Never a token**: those are in the keychain.
-  List<Object?> get forges => _forges;
-  List<Object?> _forges = const <Object?>[];
-
-  /// Keeps the forges set up on this computer.
-  Future<void> rememberForges(List<Map<String, Object?>> forges) async {
-    _forges = forges;
-    await _link.write();
-  }
 
   String? _secretsFile;
 
@@ -71,14 +60,8 @@ class ForgeSettings {
     }
     final secrets = stored['secretsFile'];
     _secretsFile = secrets is String && secrets.startsWith('/') && !secrets.contains('\x00') ? secrets : null;
-    final forges = stored['forges'];
-    if (forges is List) _forges = List<Object?>.of(forges);
   }
 
   /// What this part adds to the settings file.
-  Map<String, Object?> get known => <String, Object?>{
-    'forges': _forges,
-    'tresorFolders': _tresorFolders,
-    'secretsFile': _secretsFile,
-  };
+  Map<String, Object?> get known => <String, Object?>{'tresorFolders': _tresorFolders, 'secretsFile': _secretsFile};
 }

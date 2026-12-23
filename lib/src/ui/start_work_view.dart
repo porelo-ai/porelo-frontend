@@ -1247,7 +1247,7 @@ class _NotReady extends StatelessWidget {
             for (final each in answer.hostKeys)
               SelectableText(
                 '${each.type}  ${each.fingerprint}'
-                '${starting.published.contains(each.fingerprint) ? '  · the forge publishes this key' : ''}',
+                '${each.published ?? false ? '  · the forge publishes this key' : ''}',
                 key: ValueKey<String>('start-host-key ${each.fingerprint}'),
                 style: const TextStyle(fontFamily: 'monospace'),
               ),
@@ -1260,7 +1260,7 @@ class _NotReady extends StatelessWidget {
               ),
             ] else if (answer.outcome.name == 'UNKNOWN_HOST_KEY')
               Text(
-                'None of these is a key the forge kept here publishes, so nothing is trusted from here: '
+                'The machine could not confirm any of these with the forge, so nothing is trusted from here: '
                 'compare one with what the machine publishes, and trust it at the machine.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),

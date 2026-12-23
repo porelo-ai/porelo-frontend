@@ -2,7 +2,6 @@
 library;
 
 import 'dart:io';
-import 'dart:convert';
 
 import 'package:porelo_host/porelo_host.dart';
 import 'package:test/test.dart';
@@ -50,57 +49,24 @@ void main() {
     expect(await store.read(name), value);
   });
 
-  // Harm: a forge token must enter only through its hidden terminal prompt and share the API store entry.
-  test(
-    'key set takes the token from its terminal prompt and key forget removes it',
-    () async {
-      final provider = 'test-$pid.example.org';
-      final dart = Platform.resolvedExecutable;
-      final setting = await Process.run('python3', <String>[
-        '-c',
-        r'''import json, os, pty, select, subprocess, sys, termios, time
-master, slave = pty.openpty()
-process = subprocess.Popen(sys.argv[1:], stdin=slave, stdout=slave, stderr=slave)
-transcript = b''
-sent = False
-deadline = time.monotonic() + 170
-try:
-    while process.poll() is None:
-        if time.monotonic() > deadline:
-            raise RuntimeError('the store command did not finish')
-        if not select.select([master], [], [], .1)[0]:
-            continue
-        transcript += os.read(master, 4096)
-        if not sent and b'Token for ' in transcript:
-            if termios.tcgetattr(slave)[3] & termios.ECHO:
-                raise RuntimeError('the token prompt echoes input')
-            os.write(master, b'cli-key-value\n')
-            sent = True
-    print(json.dumps({'output': transcript.decode(), 'exit': process.returncode}))
-finally:
-    if process.poll() is None:
-        process.kill()
-    process.wait()
-    os.close(master)
-    os.close(slave)
-''',
-        dart,
-        'bin/porelo_host.dart',
-        'key',
-        'set',
-        provider,
-      ]);
-      expect(setting.exitCode, 0, reason: '${setting.stderr}');
-      final terminal = jsonDecode(setting.stdout as String) as Map<String, dynamic>;
-      expect(terminal['exit'], 0, reason: '${terminal['output']}');
-      expect(terminal['output'], isNot(contains('cli-key-value')), reason: 'the key is never said back');
-      expect(await store.read(providerKeyName(provider)), 'cli-key-value');
+  // Harm: a token kept earlier would stay in the system's own store after the person removed it by the command.
+  test('key forget removes the entry of the forge it names from this store, and no other', () async {
+    final provider = 'test-$pid.example.org';
+    final beside = 'other-$pid.example.org';
+    addTearDown(() => store.remove(providerKeyName(provider)));
+    addTearDown(() => store.remove(providerKeyName(beside)));
+    await store.write(providerKeyName(provider), 'kept-before');
+    await store.write(providerKeyName(beside), 'kept-beside');
 
-      final forgetting = await Process.run(dart, <String>['run', 'bin/porelo_host.dart', 'key', 'forget', provider]);
-      expect(forgetting.exitCode, 0, reason: '${forgetting.stderr}');
-      expect(await store.read(providerKeyName(provider)), isNull);
-    },
-    timeout: const Timeout(Duration(minutes: 3)),
-    skip: !Platform.isLinux ? 'CLI prompt requires Linux PTYs.' : false,
-  );
+    final forgetting = await Process.run(Platform.resolvedExecutable, <String>[
+      'run',
+      'bin/porelo_host.dart',
+      'key',
+      'forget',
+      provider,
+    ]);
+    expect(forgetting.exitCode, 0, reason: '${forgetting.stderr}');
+    expect(await store.read(providerKeyName(provider)), isNull);
+    expect(await store.read(providerKeyName(beside)), 'kept-beside');
+  }, timeout: const Timeout(Duration(minutes: 3)));
 }

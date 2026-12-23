@@ -369,11 +369,12 @@ unchanged:
 ### The gate
 
 - `Pending`, `Review`, `Approve`, `Reject`; `CredentialTryPush` tries a forward with one ssh key alone; `PendingBundle`
-  and `Landed` take a configuration change into the person's checkout and clear it once merged.
-- `VerifyCommitSignature(commit, allowedSigners)` answers `fingerprint` and `principal` of the key that signed a commit in
-  namespace `git`: the window sends the base64 of the raw commit object and the allowed-signers lines before it pushes
-  a commit it made, and compares the fingerprint with the chosen key's. `CommitSignatureRefused` (`reason`, `detail`),
-  `CheckImpossible` and a missing method each refuse the push.
+  and `Landed` give a waiting configuration change for its merge and clear it once merged.
+- `SignedMergePrepare(project, name, commit, bundle, address)` and `SignedMergeMake(preparation, commit, branchCommit,
+  fingerprint)` are asked of the Porelo on this computer alone, with the bundle `PendingBundle` of the other machine
+  gave: the first answers what the merge would be, whole, the second signs it with the person's key and pushes it. The
+  second may take six minutes, since the key can wait for its person; an answer that is lost is followed by `Landed`,
+  never by a second merge. Without the calls, a key or room for the change the window shows the steps with git.
 - `Reject(project, upstream?, repository?, name, reviewed, reason?)`, without the `force` the window never sends, takes
   `reviewed`, required: the full commit `Review` named, so the request is dropped only once a review names one.
   `NewerPushWaits(name, reviewed, now?)` drops nothing: the window says the push changed since its review, what it
@@ -466,8 +467,14 @@ unchanged:
   A `git` instance is no forge, and an address's port is part of its host.
 - Each watched machine is read once for each connection to it, again on a refresh, and a minute after it could not be
   read; a missing method marks it older, never as serving no forge.
-- A forge set up under *Central forges* that a read machine serves at no review instance is said on the forge's page. A
-  project file on the machine names its forges and how their comments are read: the window writes neither.
+- A project file on the machine names its forges and how their comments are read: the window writes neither.
+- *Central forges* joins these with the instances of the person's own records in `Credentials()` of the machine shown, by
+  address. A forge's name is `forgeName` of either, else its address is shown.
+- `ForgeRepositories` answers every forge the machine's accounts reach: a forge's page keeps the rows of its own instance
+  and reads on while there are pages. A refusal for that instance is said with its reason, and a right to push that is
+  not answered is said as that.
+- `RepositoryBranches` by the repository's address gives the branches a push can be approved onto, and the default branch
+  a waiting change goes to; where it is not answered the person types the branch.
 
 ### A host's main brought to central
 
@@ -523,9 +530,9 @@ Worth knowing before designing around them:
 - **`CredentialDeclare` records only a value that is already somewhere**; for one still to be stored it records
   nothing, answers `MISSING_VALUE`, and its `storeCommand` (`porelo credentials declare ...`) writes record and value
   together in a terminal on the machine. `CredentialForget` takes the id.
-- **A token this computer keeps goes to Core by `porelo credentials declare --id --instance ADAPTER@ADDRESS --holder
-  PERSON --account LOGIN --kind token --json`**, the token on standard input alone; a refusal exits non-zero with its
-  outcome and detail as JSON on standard output, and a detail that repeats the token is not shown.
+- **A typed token goes to Core by `porelo credentials declare --id --instance ADAPTER@ADDRESS --holder PERSON --kind
+  token`** in a terminal on the machine, at the command's own prompt: the window neither reads nor feeds it. The `id` is
+  the person's own record of that instance where `CredentialCheck` answers one, so the token replaces it.
 - **`Adapters` lists each adapter's services with their functions and credential kinds, the git addresses it covers,
   its instances with `signIn` (`READY`, `NO_CLIENT_ID`) and why one was refused.** The wizard offers only what it
   lists, and a forge's sign-in (`porelo credentials sign-in --instance ADAPTER@ADDRESS`, in a terminal with the login

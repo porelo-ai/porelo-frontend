@@ -1,13 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:porelo_host/porelo_host.dart' show forgeAddress;
 
-import '../client/models.dart' show AdapterInfo, AdapterInstance, PoreloFunction;
+import '../client/models.dart' show AdapterInfo, AdapterInstance, CredentialRecord, PoreloFunction;
 import '../client/porelo_client.dart' show FeatureNotSupported;
 import '../wire/limit_factors.dart';
 import '../wire/daemon_exception.dart';
-import 'forge_connection.dart';
 import 'fleet_backend.dart' show FleetBackend, offeredBy;
 import 'lost_contact.dart';
 import 'quiet_after_dispose.dart';
@@ -35,13 +33,16 @@ enum KeptStanding {
 @immutable
 class KeptForges {
   /// Constructor taking the standing, the forges where they were read, and the words where they were not.
-  const KeptForges(this.standing, {this.forges = const <KeptForge>[], this.words});
+  const KeptForges(this.standing, {this.forges = const <KeptForge>[], this.noForges = const <String>{}, this.words});
 
   /// How it stands.
   final KeptStanding standing;
 
   /// Each review instance the machine's adapters serve, only where [standing] is [KeptStanding.read].
   final List<KeptForge> forges;
+
+  /// The machine's adapters that serve neither git nor a review, such as a homeserver's: an account there is of no forge.
+  final Set<String> noForges;
 
   /// The machine's words or the window's, where nothing was read.
   final String? words;
@@ -59,12 +60,8 @@ class KeptForge {
   /// The instance, as the machine named it.
   final AdapterInstance instance;
 
-  /// The host the instance is at, lowercased, with its port where it names one; null where its address names none.
-  String? get host {
-    final uri = Uri.tryParse(instance.address);
-    if (uri == null || uri.host.isEmpty) return null;
-    return uri.hasPort ? '${uri.host.toLowerCase()}:${uri.port}' : uri.host.toLowerCase();
-  }
+  /// What tells its forge from another, as [forgeHostOf] reads it; null where its address names none.
+  String? get host => forgeHostOf(instance.address);
 
   /// How its tasks read its comments, in words; the machine's silence is said as that, never as a reading.
   String get commentsWords => switch (instance.comments) {
@@ -86,11 +83,8 @@ class KeptForge {
 /// once for each connection to it, again on a refresh, and again a minute after it could not be read. A project file
 /// on the machine names its forges, and this window writes none of them.
 class ForgeRecords extends ChangeNotifier with QuietAfterDispose {
-  /// Takes the person's forges and the watched machines whose list of work was read.
-  ForgeRecords({required this.forges, required this.machines, this.now = DateTime.now});
-
-  /// The person's forges.
-  final ForgeConnection forges;
+  /// Takes the watched machines whose list of work was read.
+  ForgeRecords({required this.machines, this.now = DateTime.now});
 
   /// The watched machines whose list of work was read.
   final Iterable<ForgeMachine> Function() machines;
@@ -122,9 +116,6 @@ class ForgeRecords extends ChangeNotifier with QuietAfterDispose {
 
   bool _gone = false;
 
-  /// The hosts of the forges set up here when they were last looked at.
-  String? _hosts;
-
   /// What each watched machine last answered, by name; a machine absent here was not asked yet.
   Map<String, KeptForges> get kept => Map.unmodifiable(_kept);
   final _kept = <String, KeptForges>{};
@@ -132,25 +123,6 @@ class ForgeRecords extends ChangeNotifier with QuietAfterDispose {
   void _keep(String machine, KeptForges now) {
     _kept[machine] = now;
     notifyListeners();
-  }
-
-  /// Why a forge set up here is not reached from a machine, by machine and host: a machine that was read and whose
-  /// adapters serve no review instance at the forge's host. Empty where every one is reached.
-  Map<(String, String), String> get problems {
-    final hosts = {for (final entry in forges.entries) ?keptHostOf(entry)};
-    final watched = {for (final machine in machines()) machine.name};
-    return {
-      for (final MapEntry(key: machine, value: keeps) in _kept.entries)
-        // One without a gate serves none, and that is no fault of its adapters.
-        if (watched.contains(machine) &&
-            keeps.standing == KeptStanding.read &&
-            offeredBy(_read[machine], PoreloFunction.gate))
-          for (final host in hosts)
-            if (!keeps.forges.any((each) => each.host == host))
-              (machine, host):
-                  "$machine's adapters serve no forge at $host, so its tasks cannot reach it. A project file on "
-                  '$machine names the forges its tasks reach.',
-    };
   }
 
   @override
@@ -187,12 +159,7 @@ class ForgeRecords extends ChangeNotifier with QuietAfterDispose {
       _notDone.remove(name);
       _read.remove(name);
     }
-    // A forge set up or removed here changes what [problems] says.
-    final hosts = forges.entries.map(keptHostOf).join(' ');
-    if (gone.isNotEmpty || hosts != _hosts) {
-      _hosts = hosts;
-      notifyListeners();
-    }
+    if (gone.isNotEmpty) notifyListeners();
     for (final machine in watched) {
       final backend = machine.backend;
       if (backend is! FleetBackend) continue;
@@ -223,7 +190,18 @@ class ForgeRecords extends ChangeNotifier with QuietAfterDispose {
       _read[machine] = backend;
       _notDone.remove(machine);
       _retry(machine, again: false);
-      _keep(machine, KeptForges(KeptStanding.read, forges: KeptForge.allIn(adapters)));
+      _keep(
+        machine,
+        KeptForges(
+          KeptStanding.read,
+          forges: KeptForge.allIn(adapters),
+          noForges: <String>{
+            for (final each in adapters)
+              if (each.services.isNotEmpty && !each.services.any((one) => one.name == 'git' || one.name == 'review'))
+                each.adapter,
+          },
+        ),
+      );
     } on FeatureNotSupported {
       if (_gone) return;
       // Nothing to read through this connection, and nothing wrong.
@@ -267,16 +245,6 @@ class KeptOn {
   String get words => '$machine: ${forge.adapter}, ${forge.commentsWords}';
 }
 
-/// The host of a forge set up here, as a machine's instance names it; null where its address names none.
-String? keptHostOf(ForgeEntry entry) {
-  if (entry.isHost) return null;
-  try {
-    return forgeAddress(entry.address).toLowerCase();
-  } on FormatException {
-    return null;
-  }
-}
-
 /// The forges the machines named in [order] serve, by host in the order first met: only a machine whose answer was
 /// read has any here; one not read, unreadable or older serves none that are known.
 Map<String, List<KeptOn>> forgesKeptByMachines(Map<String, KeptForges> kept, Iterable<String> order) {
@@ -291,16 +259,74 @@ Map<String, List<KeptOn>> forgesKeptByMachines(Map<String, KeptForges> kept, Ite
   return byHost;
 }
 
-/// The hosts of [listed], lowercased: a forge set up here, or one only a machine declares a credential for.
-Set<String> listedHosts(List<ListedForge> listed) => {
-  for (final each in listed)
-    if (each.entry == null) each.address.toLowerCase() else ?keptHostOf(each.entry!),
-};
+/// What tells the forge at [address] from another: its host in lower case, with its port where that is not the scheme's
+/// own, and with the scheme where it is not https. A bare host is read as one over https; null where none is named.
+String? forgeHostOf(String address) {
+  final said = address.trim();
+  final uri = Uri.tryParse(said.contains('://') ? said : 'https://$said');
+  if (uri == null || uri.host.isEmpty) return null;
+  final host = uri.hasPort ? '${uri.host.toLowerCase()}:${uri.port}' : uri.host.toLowerCase();
+  return uri.scheme == 'https' ? host : '${uri.scheme}://$host';
+}
 
-/// How many forges machines keep that are not already listed in [listed]: the machines' own, counted apart.
-int forgesOnlyMachinesKeep(Map<String, List<KeptOn>> byHost, List<ListedForge> listed) {
-  final own = listedHosts(listed);
-  return byHost.keys.where((host) => !own.contains(host)).length;
+/// One forge of *Central forges*, joined by its address from what the machines' adapters serve and from the accounts
+/// the machine shown holds.
+@immutable
+class CentralForge {
+  /// Constructor taking what tells it from another, its address, the machines that serve it and the accounts held.
+  const CentralForge({
+    required this.host,
+    required this.address,
+    this.on = const <KeptOn>[],
+    this.held = const <CredentialRecord>[],
+  });
+
+  /// What tells it from another, as [forgeHostOf] reads it.
+  final String host;
+
+  /// Its address, as a machine spells it.
+  final String address;
+
+  /// The machines whose adapters serve it, in the order they are listed.
+  final List<KeptOn> on;
+
+  /// The person's credentials for it on the machine shown; never with a value.
+  final List<CredentialRecord> held;
+
+  /// The one machine its row and its page act on: [shown], the machine shown, where that one serves it or holds an
+  /// account of it, else the first that serves it.
+  String machineFor(String shown) =>
+      held.isNotEmpty || on.isEmpty || on.any((each) => each.machine == shown) ? shown : on.first.machine;
+}
+
+/// The kinds of credential git and a forge take; a model's key is none of them.
+const _atAForge = <String>{'token', 'ssh-key', 'basic'};
+
+/// Every forge the machines named in [order] serve and [held], the credentials of the machine shown, name: one for
+/// each address, those served first.
+List<CentralForge> centralForges(
+  Map<String, KeptForges> kept,
+  Iterable<String> order,
+  Iterable<CredentialRecord> held,
+) {
+  final served = forgesKeptByMachines(kept, order);
+  final noForges = <String>{for (final each in kept.values) ...each.noForges};
+  final accounts = <String, List<CredentialRecord>>{};
+  for (final each in held) {
+    if (each.holder.kind != 'PERSON' || !(each.serves('git') || each.serves('review'))) continue;
+    // A record without an exception serves all of its instance, so what the instance is says whether that is a forge.
+    if (!_atAForge.contains(each.kind) || noForges.contains(each.instance.adapter)) continue;
+    if (forgeHostOf(each.instance.address) case final host?) (accounts[host] ??= <CredentialRecord>[]).add(each);
+  }
+  return <CentralForge>[
+    for (final host in <String>{...served.keys, ...accounts.keys})
+      CentralForge(
+        host: host,
+        address: served[host]?.first.forge.instance.address ?? accounts[host]!.first.instance.address,
+        on: served[host] ?? const <KeptOn>[],
+        held: accounts[host] ?? const <CredentialRecord>[],
+      ),
+  ];
 }
 
 /// The watched machines among [watched] whose forges are not known: not asked yet, not reached, unreadable or older.

@@ -772,18 +772,11 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   bool _askedAgain = false;
 
-  /// Asks the forge kept here which host keys it publishes for itself; set by whoever opens the form,
-  /// null where no forge is kept. Read only when a start is refused for a host the machine never met.
-  Future<List<String>> Function()? publishedHostKeys;
-
-  /// The fingerprints the forge publishes, once asked; empty where it was not or could not be.
-  List<String> published = const <String>[];
-
   /// The key the host offers that the forge publishes too, where the machine never met the host:
   /// trusted from here with one press, as binding a machine does.
   HostKey? get publishedOffer => readiness?.outcome.name != 'UNKNOWN_HOST_KEY'
       ? null
-      : readiness!.hostKeys.where((each) => published.contains(each.fingerprint)).firstOrNull;
+      : readiness!.hostKeys.where((each) => each.published ?? false).firstOrNull;
 
   /// Trusts the key the forge publishes for the host, then asks again whether work can start.
   Future<void> trustThePublishedKey() async {
@@ -1512,14 +1505,6 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       }
       _askedAgain = false;
       if (_numbersTheNameOn(answer)) return _Asked.superseded;
-      if (answer.outcome.name == 'UNKNOWN_HOST_KEY' && published.isEmpty && publishedHostKeys != null) {
-        try {
-          published = await publishedHostKeys!();
-        } on Object {
-          published = const <String>[];
-        }
-        if (asking != _asked) return _Asked.superseded;
-      }
       readiness = answer.naming(agent);
       _readinessName = about;
       _canStartFailed = false;

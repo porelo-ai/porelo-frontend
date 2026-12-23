@@ -85,7 +85,7 @@ class StartForm {
   /// work was refused for and those offered after a failed start, the use cases run on one machine, the form's
   /// terminals and the operations and the window's place; then the window's ways to find a machine's tools, to say a
   /// machine is not watched yet or something in a status line, to ask why work cannot start in a waiting project, to
-  /// read the host keys published, to start in the default project, to find the project on screen a task belongs to,
+  /// start in the default project, to find the project on screen a task belongs to,
   /// to run what the form asks for, to show the form and the wizard, and whether it is still open.
   StartForm({
     required this.machines,
@@ -101,7 +101,6 @@ class StartForm {
     required this.notWatchedYet,
     required this.say,
     required this.waitWhyNot,
-    required this.publishedHostKeys,
     required this.startInDefault,
     required this.takesNoWork,
     required this.pickAtAForge,
@@ -149,9 +148,6 @@ class StartForm {
 
   /// Why work cannot start in a project on a machine while it waits for its token, or null.
   final String? Function(Machine machine, String project) waitWhyNot;
-
-  /// The host keys the forges published.
-  final Future<List<String>> Function() publishedHostKeys;
 
   /// Starts work in the default project, whose repository is named first.
   final Future<void> Function() startInDefault;
@@ -207,7 +203,6 @@ class StartForm {
     final project = _listed(selected.name, on: fleet);
     if (project == null || !open()) return;
     // Open at once and read behind it: waiting for the machine first left the press unanswered.
-    starting.publishedHostKeys = publishedHostKeys;
     unawaited(starting.open(fleet.backend, project, repository: repository));
     unawaited(terminals.offerWhatTheHostHas(project.name));
     await offerToStart();
@@ -235,7 +230,6 @@ class StartForm {
     final choices = pressed.choices;
     final project = _listed(choices.project.name, on: fleet) ?? choices.project;
     if (waitWhyNot(machine, project.name) case final waits?) return fleet.say(waits);
-    starting.publishedHostKeys = publishedHostKeys;
     unawaited(starting.openAgain(fleet.backend, project, choices, refusal));
     unawaited(terminals.offerWhatTheHostHas(project.name));
     await offerToStart();
@@ -259,7 +253,6 @@ class StartForm {
     }
     machines.select(machine);
     if (name != defaultProject) fleet.selectProject(name);
-    starting.publishedHostKeys = publishedHostKeys;
     if (identical(starting.openedOn, fleet.backend)) {
       starting.moveTo(project);
     } else {

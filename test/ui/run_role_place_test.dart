@@ -9,7 +9,7 @@ import '../support/said.dart';
 
 /// What a run's row says of its place, and of whose work it is, read from the machine's task record.
 void main() {
-  Task task(String name, {Object? workspace, Object? place}) => Task.from(
+  Task task(String name, {Object? workspace, Object? place, int? pullRequestNumber}) => Task.from(
     said(contract.Task.fromJson, <String, dynamic>{
       'name': 'porelo-walk_$name',
       'task': name,
@@ -18,6 +18,7 @@ void main() {
       'mode': 'UNATTENDED',
       'workspace': ?workspace,
       'place': ?place,
+      'pullRequestNumber': ?pullRequestNumber,
     }),
   );
 
@@ -38,7 +39,12 @@ void main() {
   // Harm: a person cannot tell which run reads which pull request, and decides or stops the wrong one.
   testWidgets("a task reading another task's work and one on its own each say their place on the row", (tester) async {
     await onTheWork(tester, [
-      task('reviewer', workspace: 'foreign', place: {'pullRequest': 'https://github.com/owner/repo/pull/17'}),
+      task(
+        'reviewer',
+        workspace: 'foreign',
+        place: {'pullRequest': 'https://forge.example.org/owner/repo/pulls/17'},
+        pullRequestNumber: 17,
+      ),
       task(
         'author',
         workspace: 'own',
@@ -58,6 +64,23 @@ void main() {
   });
 
   group('the place as the machine says it', () {
+    // Harm: a pull request is named by another one's repository or number, and the wrong one is judged.
+    test('a pull request is named by the number the machine says, whatever its forge, else by its address', () {
+      String? words(String address, [int? number]) => RunPlace.from(
+        said(contract.Place.fromJson, <String, dynamic>{'pullRequest': address}),
+        number: number,
+      )?.words;
+      expect(words('https://forge.example.org/acme/web/pulls/12', 12), 'pull request acme/web#12');
+      expect(words('https://forge.example.org/acme/team/web/-/merge_requests/12', 12), 'pull request acme/team/web#12');
+      for (final (address, number) in <(String, int?)>[
+        ('https://forge.example.org/acme/web/pull/12', null),
+        ('https://forge.example.org/acme/web/pull/12', 13),
+        ('https://forge.example.org/web/pull/12', 12),
+      ]) {
+        expect(words(address, number), 'pull request $address');
+      }
+    });
+
     // Harm: a place in a shape not understood is shown as some other place.
     test('a place with none or several parts set is not read', () {
       expect(RunPlace.from(said(contract.Place.fromJson, <String, dynamic>{})), isNull);

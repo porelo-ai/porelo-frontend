@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:porelo_frontend/src/app/forge.dart';
-import 'package:porelo_frontend/src/app/forge_connection.dart';
 import 'package:porelo_frontend/src/app/forge_key_check.dart';
+import 'package:porelo_frontend/src/app/forge_records.dart';
 import 'package:porelo_frontend/src/app/links.dart';
 import 'package:porelo_frontend/src/ui/forges_page.dart';
 
@@ -24,12 +23,21 @@ Future<void> _forgesPage(WidgetTester tester, ForgeKeyCheck check) async {
     ..physicalSize = const Size(1280, 800)
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final forges = ForgeConnection(MemoryForgeTokens());
-  addTearDown(forges.dispose);
+  final kept = ForgeRecords(machines: () => const []);
+  addTearDown(kept.dispose);
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
-        body: ForgesPage(forges: forges, usedBy: (_) => [], onOpen: (_) {}, keyCheck: check),
+        body: ForgesPage(
+          kept: kept,
+          watched: const [],
+          shown: 'build',
+          held: const [],
+          onOpen: (_, _) {},
+          vaultOf: (_) => null,
+          onConnect: ({address, machine}) async {},
+          keyCheck: check,
+        ),
       ),
     ),
   );
