@@ -196,27 +196,7 @@ class _FromMyForgesState extends State<_FromMyForges> {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: Space.small,
         children: <Widget>[
-          TextField(
-            key: const Key('start-forges-search'),
-            controller: _search,
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
-              hintText: 'Search the repositories of my forges',
-              border: const OutlineInputBorder(),
-              suffixIconConstraints: const BoxConstraints(maxWidth: Sizes.forgesSearched),
-              suffixIcon: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Space.normal),
-                child: Text(
-                  _searched(reached.rows).join(' · '),
-                  key: const Key('start-forges-searched'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.bodySmall,
-                ),
-              ),
-            ),
-            onChanged: reached.searchFor,
-          ),
+          LayoutBuilder(builder: (context, room) => _field(reached, beside: room.maxWidth >= Sizes.forgesBesideSearch)),
           for (final (at, each) in refused.indexed)
             Text(
               forgeRefusalWords(each),
@@ -262,6 +242,36 @@ class _FromMyForgesState extends State<_FromMyForges> {
       );
     },
   );
+
+  /// The search, with the forges it goes over [beside] its hint, or below the field where both do not fit in it.
+  Widget _field(SearchedRows<ForgeListing, ReachedRepository> reached, {required bool beside}) {
+    final searched = Text(
+      _searched(reached.rows).join(' · '),
+      key: const Key('start-forges-searched'),
+      maxLines: beside ? 1 : null,
+      overflow: beside ? TextOverflow.ellipsis : null,
+      style: Theme.of(context).textTheme.bodySmall,
+    );
+    return TextField(
+      key: const Key('start-forges-search'),
+      controller: _search,
+      decoration: InputDecoration(
+        prefixIcon: const Icon(Icons.search),
+        hintText: 'Search the repositories of my forges',
+        hintMaxLines: beside ? 1 : 2,
+        border: const OutlineInputBorder(),
+        suffixIconConstraints: const BoxConstraints(maxWidth: Sizes.forgesSearched),
+        suffixIcon: beside
+            ? Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.normal),
+                child: searched,
+              )
+            : null,
+        helper: beside ? null : searched,
+      ),
+      onChanged: reached.searchFor,
+    );
+  }
 
   /// How many the search finds beside the [chosen] ones among them, with what keeps that from being all.
   String _others(SearchedRows<ForgeListing, ReachedRepository> reached, int chosen) {
@@ -494,6 +504,9 @@ class _SourceRowState extends State<_SourceRow> {
   late final TextEditingController _directory = TextEditingController(text: widget.source?.takes);
   bool _naming = false;
 
+  /// Keeps the row's own part, the keyboard's place in it included, while it moves between the row's two forms.
+  final _named = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -534,56 +547,58 @@ class _SourceRowState extends State<_SourceRow> {
     final says = <String>[?widget.comesFrom, if (source != null) '→ ${saidShown(source.takes)}/'].join(' ');
     // A directory another repository has is put right here, so its field opens by itself.
     final naming = source != null && (_naming || check?.outcome == SourceOutcome.directoryTaken);
+    final named = KeyedSubtree(
+      key: _named,
+      child: InkWell(
+        key: ValueKey<String>(widget.id),
+        onTap: choose == null ? null : () => choose(source == null && !widget.alone),
+        child: Row(
+          spacing: Space.small,
+          children: <Widget>[
+            Checkbox(
+              value: source != null || widget.alone,
+              onChanged: choose == null ? null : (wanted) => choose(wanted ?? false),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(widget.title, style: text.bodyLarge),
+                  if (says.isNotEmpty) Text(says, style: text.bodySmall),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: Space.normal, vertical: Space.tight),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            spacing: Space.small,
-            children: <Widget>[
-              Expanded(
-                child: InkWell(
-                  key: ValueKey<String>(widget.id),
-                  onTap: choose == null ? null : () => choose(source == null && !widget.alone),
-                  child: Row(
-                    spacing: Space.small,
-                    children: <Widget>[
-                      Checkbox(
-                        value: source != null || widget.alone,
-                        onChanged: choose == null ? null : (wanted) => choose(wanted ?? false),
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(widget.title, style: text.bodyLarge),
-                            if (says.isNotEmpty) Text(says, style: text.bodySmall),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (source != null) ...<Widget>[
-                IconButton(
-                  key: ValueKey<String>('start-source-name ${source.address}'),
-                  tooltip: 'Name its directory in the checkout',
-                  icon: const Icon(Icons.edit_outlined, size: Sizes.rowIcon),
-                  onPressed: () => setState(() => _naming = !_naming),
-                ),
-                BranchField(
-                  address: source.address,
-                  branches: widget.sources.branchesOf(branchesOfSource(widget.starting, source)),
-                  chosen: source.branch,
-                  defaultBranch: widget.sources.defaults[source.address],
-                  onChosen: (branch) =>
-                      widget.starting.putIn(ChosenSource(source.address, branch: branch, directory: source.directory)),
-                ),
-              ],
-            ],
+          LayoutBuilder(
+            builder: (context, room) {
+              if (source == null) return named;
+              final acts = _acts(source);
+              if (room.maxWidth >= Sizes.repositoryBeside) {
+                return Row(
+                  spacing: Space.small,
+                  children: <Widget>[
+                    Expanded(child: named),
+                    ...acts,
+                  ],
+                );
+              }
+              // Beside them the name keeps no room on a narrow window, so there they stand below it.
+              return Column(
+                children: <Widget>[
+                  named,
+                  Row(mainAxisAlignment: MainAxisAlignment.end, spacing: Space.small, children: acts),
+                ],
+              );
+            },
           ),
           if (naming)
             TextField(
@@ -630,6 +645,24 @@ class _SourceRowState extends State<_SourceRow> {
       ),
     );
   }
+
+  /// What can be done with a chosen repository: naming its directory and choosing its branch.
+  List<Widget> _acts(ChosenSource source) => <Widget>[
+    IconButton(
+      key: ValueKey<String>('start-source-name ${source.address}'),
+      tooltip: 'Name its directory in the checkout',
+      icon: const Icon(Icons.edit_outlined, size: Sizes.rowIcon),
+      onPressed: () => setState(() => _naming = !_naming),
+    ),
+    BranchField(
+      address: source.address,
+      branches: widget.sources.branchesOf(branchesOfSource(widget.starting, source)),
+      chosen: source.branch,
+      defaultBranch: widget.sources.defaults[source.address],
+      onChosen: (branch) =>
+          widget.starting.putIn(ChosenSource(source.address, branch: branch, directory: source.directory)),
+    ),
+  ];
 }
 
 /// Where the new checkout is made and what it is called.

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/start_sources.dart';
@@ -7,18 +9,26 @@ import 'package:porelo_frontend/src/ui/start_parts.dart';
 import 'package:porelo_frontend/src/ui/start_sources_view.dart';
 
 import '../features/support/world.dart';
+import '../support/forge_accounts.dart';
+import '../support/real_letters.dart';
 
 void main() {
   late StartWork starting;
   late StartSources sources;
   late FakeBackend machine;
 
-  Future<void> open(WidgetTester tester, {required bool thisComputer, double width = 800}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    required bool thisComputer,
+    double width = 800,
+    double aside = 0,
+    List<ReachedRepository> reached = const <ReachedRepository>[],
+  }) async {
     tester.view
       ..physicalSize = Size(width, 900)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    machine = FakeBackend(const <Task>[]);
+    machine = FakeBackend(const <Task>[])..sources.reached = reached;
     starting = StartWork();
     sources = StartSources(machine);
     addTearDown(starting.dispose);
@@ -30,6 +40,7 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: SingleChildScrollView(
+            padding: EdgeInsets.symmetric(horizontal: aside),
             child: ListenableBuilder(
               listenable: starting,
               builder: (_, _) => StartSourcesPanel(
@@ -85,6 +96,42 @@ void main() {
     expect(find.byKey(const ValueKey<String>('start-source-branch-said $address')), findsNothing);
     expect(find.text('trunk'), findsWidgets);
   });
+
+  // Harm: somebody working with the keyboard loses their place with every repository they choose.
+  for (final width in const <double>[1280, 390]) {
+    testWidgets('at $width wide, a row chosen with the keyboard keeps the keyboard', (tester) async {
+      await open(
+        tester,
+        thisComputer: false,
+        width: width,
+        reached: const <ReachedRepository>[
+          ReachedRepository(
+            instance: 'https://github.com/',
+            adapter: 'github',
+            fullName: 'acme/web',
+            https: 'https://github.com/acme/web.git',
+            ssh: 'git@github.com:acme/web.git',
+            defaultBranch: 'main',
+            private: true,
+            push: true,
+          ),
+        ],
+      );
+      final box = find.byType(Checkbox).last;
+      FocusNode focus() => Focus.of(tester.element(find.descendant(of: box, matching: find.byType(CustomPaint)).first));
+      final node = focus()..requestFocus();
+      await tester.pump();
+      final before = starting.sources.length;
+
+      for (final chosen in const <int>[1, 0]) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await World.settle(tester);
+        expect(starting.sources.length, before + chosen);
+        expect(focus(), same(node));
+        expect(node.hasPrimaryFocus, isTrue);
+      }
+    });
+  }
 
   // Harm: a token in an address is shown to whoever looks at the screen.
   testWidgets('no row shows what an address carries beside it', (tester) async {
@@ -146,5 +193,51 @@ void main() {
   // Harm: one branch is read on the screen and another one is sent.
   test('a branch is shown as it is sent, whatever its name looks like', () {
     expect(branchShown(const ChosenSource('api', branch: 'me@work:wip'), null), 'me@work:wip');
+  });
+
+  group('from my forges, on a narrow window', () {
+    setUpAll(loadRealLetters);
+
+    /// The step at 390 wide, with the room the start's dialog leaves it there.
+    Future<void> narrow(WidgetTester tester) => open(
+      tester,
+      thisComputer: false,
+      width: 390,
+      aside: 40,
+      reached: [
+        reachedAt('github.com', 'acme/payments-settlement-api'),
+        reachedAt('forge.example.org', 'acme/payments-settlement-web'),
+      ],
+    );
+
+    bool whole(WidgetTester tester, Finder words) => !tester
+        .renderObject<RenderParagraph>(find.descendant(of: words, matching: find.byType(RichText)))
+        .didExceedMaxLines;
+
+    // Harm: a person cannot read which repository they chose, and starts work in another.
+    testWidgets('a chosen repository keeps its name on one line, its branch beside nothing it covers', (tester) async {
+      await narrow(tester);
+      final name = find.text('payments-settlement-api');
+      final before = tester.getSize(name).height;
+      starting.putIn(const ChosenSource('https://github.com/acme/payments-settlement-api.git'));
+      await World.settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(name).height, before, reason: 'the name stands as it did before it was chosen');
+      final branch = find.byKey(
+        const ValueKey<String>('start-source-branch https://github.com/acme/payments-settlement-api.git'),
+      );
+      expect(tester.getRect(branch).overlaps(tester.getRect(name)), isFalse);
+      expect(tester.getRect(branch).right, lessThanOrEqualTo(350));
+    });
+
+    // Harm: a person does not see what the field searches, or which forges it leaves out.
+    testWidgets('what to search and the forges searched are both readable', (tester) async {
+      await narrow(tester);
+      final hint = find.text('Search the repositories of my forges');
+      final searched = find.byKey(const Key('start-forges-searched'));
+      expect(whole(tester, hint), isTrue, reason: 'the hint is cut');
+      expect(whole(tester, searched), isTrue, reason: 'the forges are cut');
+      expect(tester.getRect(hint).overlaps(tester.getRect(searched)), isFalse);
+    });
   });
 }

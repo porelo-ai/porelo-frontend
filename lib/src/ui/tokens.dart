@@ -444,6 +444,9 @@ abstract final class Sizes {
   /// How wide the forges a search goes over are named at its end.
   static const forgesSearched = 320.0;
 
+  /// From this width on, the search of the forges holds its hint and those forges beside each other.
+  static const forgesBesideSearch = 660.0;
+
   /// A tab of *Running*, tall enough to be hit with a pointer or a finger.
   static const runningTab = 44.0;
 
