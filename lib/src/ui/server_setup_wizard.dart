@@ -472,7 +472,7 @@ class _ServerSetupWizardState extends State<ServerSetupWizard> {
         else
           CommandToCopy(command: line, textKey: const Key('host-bootstrap-command')),
         Text(
-          '*Run it for me* runs it as ${_setup.firstLogin} at ${_setup.address}, trusting only the key you compared, '
+          'Run it for me runs it as ${_setup.firstLogin} at ${_setup.address}, trusting only the key you compared, '
           'and tries root\'s login right after. Where sudo wants your password, open a terminal on the server instead: '
           'paste the line there, type the password, and close the terminal when it is done; root\'s login is tried then.',
         ),

@@ -205,6 +205,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A text that names one of the window's commands, such as *Create the Porelo organization…*, shows its name without asterisks
+  around it.
 - An identity whose forge names no page of a person's keys, or none to add one, is shown with its key's state and without that link, where the whole identity was refused.
 - A task or discussion that reads every repository of a project starts again. The planner asked for it in a form Porelo refuses.
 - On Windows the window no longer opens a Unix socket when it starts, where it looked for the mock machine: Windows itself could go down when a program with such a socket ended.

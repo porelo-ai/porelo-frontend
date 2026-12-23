@@ -134,7 +134,7 @@ class HostAccess extends ChangeNotifier {
   String? whatTakingOffLacks(OrganizationHost host) {
     if (host.address == null || host.hostKey == null) {
       return 'The organization names no address or SSH host key for ${host.name}: it was never set up, so Porelo is not '
-          'on it. *Remove the machine…* takes it off the list.';
+          'on it. Remove the machine… takes it off the list.';
     }
     if ((host.port ?? 22) != 22) {
       return '${host.name} answers ssh on port ${host.port}, which taking Porelo off does not reach from a computer that '

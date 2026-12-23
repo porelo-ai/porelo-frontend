@@ -1347,7 +1347,8 @@ void main() {
       await _open(tester, find.text('Choose the Porelo organization…'));
       expect(find.text('Choose the Porelo organization'), findsOneWidget);
       expect(find.text("The Porelo organization's repository address"), findsOneWidget);
-      expect(find.textContaining('use *Create the Porelo organization…*'), findsOneWidget);
+      expect(find.textContaining('use Create the Porelo organization…'), findsOneWidget);
+      expect(find.textContaining('*'), findsNothing, reason: 'a command is named as its button names it');
       expect(find.textContaining('GitHub'), findsNothing, reason: 'no address is known, so no forge is named');
       expect(find.textContaining("your forge's organization"), findsWidgets);
     });
@@ -1667,7 +1668,7 @@ void main() {
     final (fixture, _, _) = await _pump(tester, 'mia');
     await pressOrganizationAction(tester, 'chooseOrganization');
     expect(find.textContaining('reads one Porelo organization'), findsOneWidget);
-    expect(find.textContaining('filled by *Create another Porelo organization'), findsOneWidget);
+    expect(find.textContaining('filled by Create another Porelo organization'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('organization-address')), 'x');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('organization-confirm')));

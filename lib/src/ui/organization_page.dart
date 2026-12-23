@@ -1421,11 +1421,11 @@ class _AddressDialogState extends State<_AddressDialog> {
         else if (widget.replacing)
           const Text(
             'This computer reads one Porelo organization, so it will read that one instead of this one. An empty repository '
-            'cannot be chosen here: it is filled by *Create another Porelo organization…*.',
+            'cannot be chosen here: it is filled by Create another Porelo organization….',
           )
         else
           const Text(
-            'An empty repository is not chosen but filled: cancel this and use *Create the Porelo organization…*.',
+            'An empty repository is not chosen but filled: cancel this and use Create the Porelo organization….',
           ),
         const SizedBox(height: Space.small),
         Text(

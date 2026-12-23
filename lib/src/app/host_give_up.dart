@@ -283,8 +283,8 @@ final class HostGiveBack {
           owner?.forgetLeftBehind(project);
         } else {
           problem =
-              "${record.hostName} stays on the organization's list: $refused. Remove it there with *Remove the "
-              'machine…* on its row.';
+              "${record.hostName} stays on the organization's list: $refused. Remove it there with Remove the "
+              'machine… on its row.';
         }
       }
       for (final machine in machines.all.where((m) => m.kind == 'host' && m.hostProject == project).toList()) {
