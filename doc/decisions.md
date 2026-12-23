@@ -344,10 +344,12 @@ none sorting after every one that has one, then by the oldest question.
 
 **So a week-old review can never sit above a question with two minutes left.** The page stands its
 rows in cards: *Decide soon* holds the questions and the held messages, *Reviews* the work at the gate,
-and *Also needs you* the rest.
+*Also needs you* the rest, and *Answered by the deputy*, last, what a plan's deputy answered in the person's place.
 
-**It counts every row, one number**, in its subtitle and on the side bar's badge, work at the gate like any
-other: a count that left some rows out said two things about one page. Work that ended with a failure
+**It counts every row that needs the person, one number**, in its subtitle, on the side bar's badge and among the
+facts of *My machines*, work at the gate like any other: a count that left such a row out said two things about one
+page. What a deputy answered is no such row: it is there to be read, and counting or announcing it would call the
+person for a decision already made. Work that ended with a failure
 or left something a person has not seen is a row until it is opened or put away; what was put away is
 kept in the settings by machine, work and end, so a later end is a row again. Work that finished with
 nothing waiting is no row and stays under *Work* alone. The rows that are no work, such as a silent

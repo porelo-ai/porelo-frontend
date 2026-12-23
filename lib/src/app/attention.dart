@@ -174,7 +174,10 @@ enum NeedsGroup {
   reviews('Reviews'),
 
   /// Everything else.
-  rest('Also needs you');
+  rest('Also needs you'),
+
+  /// What a plan's deputy answered, which the person only reads: it stands in no count.
+  answered('Answered by the deputy');
 
   const NeedsGroup(this.title);
 
@@ -185,7 +188,11 @@ enum NeedsGroup {
   static NeedsGroup of(AttentionRow row) => switch (row.kind) {
     AttentionKind.message => decide,
     AttentionKind.pullRequest => reviews,
-    AttentionKind.block => (row.value as BlockPanelRow).urgency == BlockUrgency.waiting ? decide : rest,
+    AttentionKind.block => switch ((row.value as BlockPanelRow).urgency) {
+      BlockUrgency.waiting => decide,
+      BlockUrgency.finishedWell || BlockUrgency.finishedBadly => rest,
+      BlockUrgency.answered => answered,
+    },
     AttentionKind.tile => switch ((row.value as Tile).demand) {
       Demand.question => decide,
       Demand.gate => reviews,
@@ -1249,9 +1256,9 @@ class Attention extends ChangeNotifier {
       if ((_fleet(machine)?.clearance.missed ?? 0) > 0) machine,
   ];
 
-  /// How many things need somebody now: every row, work at the gate like any other. The page's
-  /// header and the rail's badge both say this one number.
-  int get needingSomebody => _openRows.length;
+  /// How many things need somebody now: every row, work at the gate like any other, but what a deputy
+  /// answered. The page's header and the rail's badge both say this one number.
+  int get needingSomebody => _openRows.where((row) => NeedsGroup.of(row) != NeedsGroup.answered).length;
 
   /// Ends put away where no settings keep them, before they were read, or with no time to tell them from the next.
   final Set<String> _endedSession = <String>{};

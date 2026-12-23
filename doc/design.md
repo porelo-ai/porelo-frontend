@@ -726,7 +726,7 @@ interfaces, plain types and stand-ins;
 - **Rows** stand at the rail's top or under a machine, as the block is asked for a machine or for none. The window
   draws them; a count not known is none, never 0. A count says what it counts on pointing and to a screen reader, in
   the block's words. A block places nothing beside *Needs you*: a number there is the window's own count of the rows
-  that page lists.
+  of that page that need the person.
 - **A place** is the block's id, a machine or none, and a text the window keeps over a restart and never reads. A place
   of a block this window lacks, or of a machine no longer listed, is dropped at the start.
 - **Containment**: each page is an element of its own (`lib/src/ui/block_element.dart`). A build error shows one line
@@ -735,13 +735,18 @@ interfaces, plain types and stand-ins;
   paint is not contained, nor a call that never ends, except the leave question: a second try to close the window asks
   the person whether to close all the same.
 - **Panels** (`lib/src/app/block_panels.dart`) are whole rows of *Needs you*, drawn by the block as tall as their content,
-  up to most of the window's height, in which one that scrolls itself scrolls, and counted like any row. One that waits stands under *Decide soon*, any other under *Also needs you*, before the
+  up to most of the window's height, in which one that scrolls itself scrolls, and counted like any row but one
+  somebody else answered. One that waits stands under *Decide soon*, one that finished under *Also needs you*, before the
   first of the window's own rows that waits since later, or as long on a machine named after; one that finished well
   comes last, and a question with a deadline or a row that says no time is passed by none. The filter asks the panel
   and, where that fails, its title. Put away and seen are the block's own. A notification carries title and urgency
   alone, once while the panel stands, also over a new start of the window, and none for a project the person turned
   off. A panel that is gone stands under *Recently resolved* as the block draws it then,
   or by its title.
+- **A panel somebody else answered**, such as a plan's deputy, says `answered`: it stands last, in the group *Answered
+  by the deputy*, the longest standing first, until the block takes it away. It is in no number of what needs the
+  person and raises no notification; with such panels alone the page says that nothing waits. One that waits again under
+  the same id counts and notifies as before.
 - **A list of panels that cannot be read is unknown, never empty**: the rows last read stay, only a list read whole says
   that one is gone, and until then the page names the block as not read and says no "nothing waits".
 - **Elements of a task** (`lib/src/app/block_tasks.dart`) stand at the line and the end of its row in *Work* and in

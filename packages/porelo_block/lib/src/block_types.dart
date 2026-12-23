@@ -722,6 +722,10 @@ enum BlockUrgency {
 
   /// Something finished badly.
   finishedBadly,
+
+  /// Somebody else answered it, such as a plan's deputy, and the person only reads it: it neither counts as needing
+  /// them nor interrupts.
+  answered,
 }
 
 /// A whole row of Needs you. Title and urgency are all the window notifies with.

@@ -273,21 +273,18 @@ class Notifications extends ChangeNotifier {
     void look() {
       final now = <String>{};
       for (final row in panels.rows) {
+        final urgency = switch (row.urgency) {
+          BlockUrgency.waiting => Urgency.waiting,
+          BlockUrgency.finishedWell => Urgency.finishedWell,
+          BlockUrgency.finishedBadly => Urgency.finishedBadly,
+          BlockUrgency.answered => null,
+        };
+        if (urgency == null) continue;
         final id = '${row.id}/${row.urgency.name}';
         now.add(id);
         if (earlier.contains(id)) _announced.add(id);
         _raise(
-          Announcement(
-            id: id,
-            title: row.title,
-            body: '',
-            urgency: switch (row.urgency) {
-              BlockUrgency.waiting => Urgency.waiting,
-              BlockUrgency.finishedWell => Urgency.finishedWell,
-              BlockUrgency.finishedBadly => Urgency.finishedBadly,
-            },
-            project: row.project ?? '',
-          ),
+          Announcement(id: id, title: row.title, body: '', urgency: urgency, project: row.project ?? ''),
           () => open(row.id),
         );
       }

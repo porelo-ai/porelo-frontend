@@ -85,7 +85,12 @@ class BlockPanels extends ChangeNotifier {
       if (!_whole.contains(block)) blocks.text(block, 'name', blocks.ask(block, 'name', block.id, () => block.name)),
   ];
 
-  static const _urgencies = [BlockUrgency.waiting, BlockUrgency.finishedBadly, BlockUrgency.finishedWell];
+  static const _urgencies = [
+    BlockUrgency.waiting,
+    BlockUrgency.finishedBadly,
+    BlockUrgency.finishedWell,
+    BlockUrgency.answered,
+  ];
 
   static int _order(BlockPanelRow a, BlockPanelRow b) {
     final byUrgency = _urgencies.indexOf(a.urgency).compareTo(_urgencies.indexOf(b.urgency));

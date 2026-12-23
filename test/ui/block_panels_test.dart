@@ -100,6 +100,8 @@ void main() {
 
   int count(WidgetTester tester) => int.parse(subtitle(tester).split(' ').first);
 
+  Badge badge(WidgetTester tester) => tester.widget<Badge>(find.byKey(const Key('needing-count-badge')));
+
   // Harm: what waits on a person stands in no count and raises no word, so nobody comes.
   testWidgets('a panel is counted, placed by urgency and time, and notified by its title and urgency', (tester) async {
     await start(tester);
@@ -133,6 +135,55 @@ void main() {
     block.panels.value = standing;
     await World.settle(tester);
     expect(World.notifier.raised.where((each) => each.title == 'Title late'), hasLength(2), reason: 'it came back');
+  });
+
+  // Harm: what a deputy answered is counted and notified as a decision, so the person comes for nothing; or a card
+  // that waits is left out with it, and nobody comes at all.
+  testWidgets('an answered panel stands last in a group of its own, uncounted and without a notice', (tester) async {
+    await start(tester);
+    final before = count(tester);
+    block.panels.value = [
+      panel('answered late', urgency: BlockUrgency.answered, since: DateTime.utc(2026, 2)),
+      panel('answered', urgency: BlockUrgency.answered),
+      panel('turns'),
+      panel('waits'),
+      panel('badly', urgency: BlockUrgency.finishedBadly),
+    ];
+    await World.settle(tester);
+    expect(count(tester), before + 3);
+    expect((badge(tester).label! as Text).data, '${before + 3}');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('needs-group-count answered'))).data, '2');
+    final group = find.byKey(const ValueKey('needs-group answered'));
+    expect(find.descendant(of: group, matching: find.text('Answered by the deputy')), findsOneWidget);
+    double top(String id) => tester.getTopLeft(open('drawn $id')).dy;
+    expect(top('badly'), lessThan(top('answered')));
+    expect(top('answered'), lessThan(top('answered late')));
+    final titles = [for (final each in World.notifier.raised) each.title];
+    expect(titles, containsAll(['Title turns', 'Title waits']));
+    expect(titles.where((each) => each.contains('answered')), isEmpty);
+
+    block.panels.value = [panel('turns', urgency: BlockUrgency.answered), panel('waits')];
+    await World.settle(tester);
+    expect(count(tester), before + 1);
+    expect(find.descendant(of: group, matching: find.text('drawn turns')), findsOneWidget);
+    final resolved = find.byKey(const Key('recently-resolved'));
+    expect(find.descendant(of: resolved, matching: find.textContaining('turns')), findsNothing);
+  });
+
+  // Harm: the page says that something waits where the deputy has answered everything.
+  testWidgets('with answered panels alone nothing waits, and they are still shown', (tester) async {
+    await World.startBackend(const []);
+    late _Block only;
+    World.makeBlocks = (hostOf) => [only = _Block('one')];
+    await World.startApp(tester);
+    World.shell.goTo(Section.attention);
+    await World.settle(tester);
+    only.panels.value = [panel('a', urgency: BlockUrgency.answered)];
+    await World.settle(tester);
+    expect(subtitle(tester), 'Nothing waits on you');
+    expect(badge(tester).isLabelVisible, isFalse);
+    expect(open('drawn a'), findsOneWidget);
+    expect(find.byKey(const Key('nothing-needs-you')), findsNothing);
   });
 
   // Harm: a question with a deadline is pushed down by a panel without one, and an older wait by a newer one.

@@ -85,6 +85,22 @@ void main() {
     await fourth.end();
   });
 
+  // Harm: a deputy's answer interrupts the person, or the item it answered asks anew and nobody is told.
+  test('an answered panel raises nothing, also at a new start, and one that waits again is raised', () async {
+    final store = MemorySettingsStore();
+    final first = await _Run.start(store, [_panel('a')]);
+    first.block.panels.value = [_panel('a', urgency: BlockUrgency.answered)];
+    await pumpEventQueue();
+    expect(first.titles, ['Title a']);
+    await first.end();
+    final second = await _Run.start(store, [_panel('a', urgency: BlockUrgency.answered)]);
+    expect(second.titles, isEmpty);
+    second.block.panels.value = [_panel('a')];
+    await pumpEventQueue();
+    expect(second.titles, ['Title a']);
+    await second.end();
+  });
+
   // Harm: a project the person turned off still interrupts them through a block's panel.
   test("a panel of a muted project raises nothing, one of another or of none still does", () async {
     final run = await _Run.start(
