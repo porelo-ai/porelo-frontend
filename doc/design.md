@@ -714,6 +714,15 @@ before it is left, and asks the window only through base functions. `packages/po
 interfaces, plain types and stand-ins;
 `lib/src/blocks.dart` is the one place that names a block.
 
+- **The trace of an action** (`packages/porelo_block/lib/trace.dart`) is found by the running code in its zone, by the
+  window's as by a block's. `Trace.action` opens a person's action, `Trace.run` and `Trace.start` a span in it,
+  `Trace.current` is what a call sends as `traceparent`. An action is over once no span of it ran for 2 seconds, and
+  after a minute at the latest; later work of it belongs to the newest press still going on, such as the one that
+  answered a dialog, else to a trace of its own that links the old one. Work nobody asked for now runs in `Trace.apart`,
+  as each tick of a repeating timer does by itself. A span takes only the keys of `TraceKey`, and a text that is no
+  short name is recorded as `unknown`; of an error only its type is kept. `Trace.reaches` names the machine a span works
+  with, for the sink alone, which so tells each machine's collector only what was done there. Without a `Trace.sink` nothing is recorded, no
+  id is drawn and no zone is made.
 - **Rows** stand at the rail's top or under a machine, as the block is asked for a machine or for none. The window
   draws them; a count not known is none, never 0. A count says what it counts on pointing and to a screen reader, in
   the block's words. A block places nothing beside *Needs you*: a number there is the window's own count of the rows

@@ -3,3 +3,4 @@ library;
 
 export 'src/fake_block.dart';
 export 'src/fake_block_host.dart';
+export 'src/kept_spans.dart';
