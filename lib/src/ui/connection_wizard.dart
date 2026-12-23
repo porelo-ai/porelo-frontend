@@ -7,7 +7,9 @@ import 'package:porelo_frontend/client.dart';
 import '../app/this_computer.dart';
 import '../app/connections.dart';
 import '../app/credential_instances.dart' show SignInReadiness, credentialIdFor, signInReadiness;
+import '../app/forge_records.dart' show forgeHostOf;
 import '../app/new_connection.dart';
+import '../app/shown_address.dart' show saidShown;
 import 'choice_field.dart';
 import 'pick_a_file.dart';
 import 'tokens.dart';
@@ -118,6 +120,9 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
   /// The offered instance chosen, by its key, [_another] for one typed, or null before a choice.
   String? _instance;
   String? _adapter;
+
+  /// Whether several adapters are offered for the address the person came from.
+  bool _severalFit = false;
   late final _address = TextEditingController(text: widget.address);
   final _path = TextEditingController();
 
@@ -147,6 +152,10 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
     super.initState();
     final from = _normalized(widget.address);
     final known = _offered.where((each) => from.isNotEmpty && from.startsWith(each.address)).toList();
+    // An address with a part below the server is taken for no instance, and still fits those of its server.
+    final came = widget.address.trim();
+    _severalFit =
+        _offered.where((each) => '$from $came'.split(' ').any((it) => it.startsWith(each.address))).length > 1;
     _instance = switch (known) {
       [] => from.isEmpty ? null : _another,
       [final one] => _keyOf(one),
@@ -469,7 +478,13 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
   List<Widget> _whatItIs(BuildContext context) {
     final small = Theme.of(context).textTheme.bodySmall;
     final refused = widget.adapters.where((each) => each.refused.isNotEmpty).toList();
+    final forge = widget.address.trim();
     return <Widget>[
+      if (widget.forAForge && _severalFit)
+        Text(
+          'Several installed adapters fit ${saidShown(forgeHostOf(forge) ?? forge)}. Choose the one that serves it.',
+          key: const Key('connection-why-asked'),
+        ),
       ChoiceField<String>(
         id: 'connection-instance',
         label: 'Where it is used',

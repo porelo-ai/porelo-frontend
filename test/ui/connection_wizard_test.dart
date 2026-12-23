@@ -40,6 +40,7 @@ Future<void> _open(
   List<AdapterInfo> adapters, {
   Future<CredentialDeclared> Function(NewCredential asked)? check,
   bool forAForge = false,
+  String address = '',
 }) async {
   tester.view.physicalSize = const Size(1280, 800);
   tester.view.devicePixelRatio = 1;
@@ -53,6 +54,7 @@ Future<void> _open(
             onPressed: () => unawaited(
               askForAConnection(
                 context,
+                address: address,
                 forAForge: forAForge,
                 adapters: adapters,
                 keys: () async => const <SshKey>[],
@@ -101,6 +103,18 @@ void main() {
     expect(_offered(tester, 'connection-instance'), ['instance https://github.com/', 'instance-other']);
     await World.choose(tester, 'connection-instance', 'instance-other');
     expect(_offered(tester, 'connection-adapter'), ['adapter-github']);
+  });
+
+  // Harm: a person is told that several adapters fit where the machine names none for the forge.
+  testWidgets('several adapters are said to fit only where they do', (tester) async {
+    final why = find.byKey(const Key('connection-why-asked'));
+    await _open(tester, const [_git, _github], forAForge: true, address: 'https://forge.example.org:8443/');
+    expect(why, findsNothing);
+    await tester.tap(find.byKey(const Key('connection-leave')));
+    await World.settle(tester);
+
+    await _open(tester, const [_git, _github], forAForge: true);
+    expect(why, findsNothing);
   });
 
   // Harm: an adapter the machine could not describe is offered, and what is declared for it can never work.

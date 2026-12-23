@@ -352,6 +352,32 @@ void main() {
         'instance-other',
       ]);
     });
+
+    // Harm: a person picks an adapter without knowing for which forge or why, and the account is kept for the wrong one.
+    testWidgets('the choice names the forge and why it is asked, answered as $answered', (tester) async {
+      await _start(
+        tester,
+        const [],
+        set: () => World.backend
+          ..theAdapters = [
+            _serving(['forge.example.org']),
+            _serving(['forge.example.org'], adapter: 'forgejo'),
+          ]
+          ..nextCheck = checked,
+      );
+      World.shell.goTo(Section.forges);
+      await World.settle(tester);
+      await World.tapInView(tester, 'forges-menu forge.example.org');
+      await World.tapInView(tester, 'forge.storeToken');
+      tester.view.physicalSize = const Size(390, 844);
+      await World.settle(tester);
+
+      final why = find.byKey(const Key('connection-why-asked'));
+      expect(tester.widget<Text>(why).data, allOf(contains('forge.example.org'), contains('Several'), contains('fit')));
+      final wizard = tester.getRect(find.byKey(const Key('connection-wizard')));
+      expect(wizard.contains(tester.getRect(why).topLeft), isTrue);
+      expect(wizard.contains(tester.getRect(why).bottomRight), isTrue);
+    });
   }
 
   group('a forge\'s token in the machine\'s vault', () {
