@@ -518,7 +518,8 @@ Worth knowing before designing around them:
   the forge `confirmed` the account. `Credentials` lists them as `records`.
 - **`CredentialCheck` takes a `need`** (an instance or an address, a service, a function, the holder, the account and
   the kind) and answers the `instance` the machine mapped it to, the record that would serve, or `COLLIDES` with
-  `collidesWith`, `INSTANCE_UNKNOWN` or `INSTANCE_AMBIGUOUS`. The window never maps an address to an instance itself.
+  `collidesWith`, `INSTANCE_UNKNOWN` or `INSTANCE_AMBIGUOUS`. The window never maps an address to an instance itself;
+  where the person chose the central forge's adapter, it asks with that adapter's instance at the forge.
 - **`CredentialDeclare` records only a value that is already somewhere**; for one still to be stored it records
   nothing, answers `MISSING_VALUE`, and its `storeCommand` (`porelo credentials declare ...`) writes record and value
   together in a terminal on the machine. `CredentialForget` takes the id.

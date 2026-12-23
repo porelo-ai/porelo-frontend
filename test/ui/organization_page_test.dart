@@ -77,14 +77,29 @@ class _Checking extends FixtureOrganization implements FoundingChecks {
   _Checking(super.view);
 
   final asked = <String>[];
+  final askedAt = <String?>[];
   OrganizationRefused? refuseCheck;
   Future<void>? hold;
   bool failCheck = false;
 
+  /// The installed adapters that fit the forge, named as a need where the check cannot choose between them.
+  List<String> fitting = const [];
+
   @override
-  Future<List<FoundingNeed>> checkFounding(String address, {bool replace = false}) async {
+  Future<List<FoundingNeed>> checkFounding(String address, {bool replace = false, String? forgeAdapter}) async {
     asked.add(address);
+    askedAt.add(forgeAdapter);
     await hold;
+    if (fitting.isNotEmpty) {
+      return [
+        FoundingNeed(
+          name: 'forge-adapter',
+          state: fitting.length > 1 && forgeAdapter == null ? 'missing' : 'ready',
+          words: 'The adapters of this forge.',
+          forgeAdapters: fitting,
+        ),
+      ];
+    }
     if (failCheck) throw const FormatException('broken');
     if (refuseCheck case final refused?) throw refused;
     return const [
@@ -1358,6 +1373,34 @@ void main() {
       expect(fixture.writes, isEmpty);
     });
 
+    // Harm: a person whose forge two adapters fit is refused, with nothing in the window to answer it.
+    for (final action in ['chooseOrganization', 'createOrganization']) {
+      testWidgets('$action refused over several adapters asks which, and asks for the same again', (tester) async {
+        final (fixture, _) = await none(tester);
+        fixture.refuseNext = const OrganizationRefused(
+          'Several adapters fit.',
+          reason: severalForgeAdapters,
+          forgeAdapters: ['forgejo', 'gitlab'],
+        );
+        await _open(tester, find.byKey(ValueKey(action)));
+        await tester.enterText(find.byKey(const Key('organization-address')), 'git@forge.example.org:acme/org.git');
+        await tester.pumpAndSettle();
+        final confirm = find.byKey(const Key('organization-confirm'));
+        await tester.tap(confirm);
+        await tester.pumpAndSettle();
+        expect(tester.widget<FilledButton>(confirm).onPressed, isNull, reason: 'nothing is chosen beforehand');
+        await _pick(tester, const Key('organization-forge-adapter'), 'forgejo');
+        await tester.tap(confirm);
+        await tester.pumpAndSettle();
+        expect(fixture.writes.map((write) => write.change).toSet(), hasLength(1));
+        expect(fixture.writes.map((write) => write.input), [
+          {'address': 'git@forge.example.org:acme/org.git'},
+          {'address': 'git@forge.example.org:acme/org.git', 'forgeAdapter': 'forgejo'},
+        ]);
+        expect(confirm, findsNothing, reason: 'the dialog closes once it is taken');
+      });
+    }
+
     testWidgets('creating says to make the empty repository first, and fills it', (tester) async {
       final (fixture, _) = await none(tester);
       await _open(tester, find.byKey(const ValueKey('createOrganization')));
@@ -1446,6 +1489,102 @@ void main() {
         held.complete();
         await tester.pumpAndSettle();
         expect(find.text('This machine is ready.'), findsNothing);
+      });
+
+      final adapter = find.byKey(const Key('organization-forge-adapter'));
+      VoidCallback? create(WidgetTester tester) =>
+          tester.widget<FilledButton>(find.byKey(const Key('organization-confirm'))).onPressed;
+
+      // Harm: an adapter nobody chose serves the forge, or the chosen one does not reach the creation.
+      testWidgets('several fitting adapters are asked about, none chosen beforehand', (tester) async {
+        final fixture = await dialog(tester);
+        fixture.fitting = ['forgejo', 'gitlab'];
+        await tester.tap(find.byKey(const Key('organization-founding-check')));
+        await tester.pumpAndSettle();
+        expect(adapter, findsOneWidget);
+        expect(create(tester), isNull);
+        await _pick(tester, const Key('organization-forge-adapter'), 'gitlab');
+        await tester.tap(find.byKey(const Key('organization-confirm')));
+        await tester.pumpAndSettle();
+        expect(fixture.writes.single.input, {
+          'address': 'git@forge.example.org:acme/org.git',
+          'forgeAdapter': 'gitlab',
+        });
+      });
+
+      // Harm: checking again after the choice drops it, and the person is asked twice.
+      testWidgets('a choice stands when the needs are asked again', (tester) async {
+        final fixture = await dialog(tester);
+        fixture.fitting = ['forgejo', 'gitlab'];
+        await tester.tap(find.byKey(const Key('organization-founding-check')));
+        await tester.pumpAndSettle();
+        await _pick(tester, const Key('organization-forge-adapter'), 'gitlab');
+        await tester.tap(find.byKey(const Key('organization-founding-check')));
+        await tester.pumpAndSettle();
+        expect(fixture.askedAt, [null, 'gitlab']);
+        await tester.tap(find.byKey(const Key('organization-confirm')));
+        await tester.pumpAndSettle();
+        expect(fixture.writes.single.input['forgeAdapter'], 'gitlab');
+      });
+
+      // Harm: what is ready at one adapter is read as ready at the other, where the organization is then created.
+      testWidgets('another choice drops the needs of the one before', (tester) async {
+        final fixture = await dialog(tester);
+        fixture.fitting = ['forgejo', 'gitlab'];
+        await tester.tap(find.byKey(const Key('organization-founding-check')));
+        await tester.pumpAndSettle();
+        await _pick(tester, const Key('organization-forge-adapter'), 'gitlab');
+        final held = Completer<void>();
+        fixture.hold = held.future;
+        await tester.tap(find.byKey(const Key('organization-founding-check')));
+        await tester.pump();
+        await _pick(tester, const Key('organization-forge-adapter'), 'forgejo');
+        held.complete();
+        await tester.pumpAndSettle();
+        expect(find.textContaining('The adapters of this forge.'), findsNothing);
+      });
+
+      // Harm: the adapter chosen for one forge is handed on for another.
+      testWidgets('a changed address drops the question and the choice', (tester) async {
+        final fixture = await dialog(tester);
+        fixture.fitting = ['forgejo', 'gitlab'];
+        await tester.tap(find.byKey(const Key('organization-founding-check')));
+        await tester.pumpAndSettle();
+        await _pick(tester, const Key('organization-forge-adapter'), 'gitlab');
+        await tester.enterText(find.byKey(const Key('organization-address')), 'git@other.example.org:acme/org.git');
+        await tester.pumpAndSettle();
+        expect(adapter, findsNothing);
+        await tester.tap(find.byKey(const Key('organization-confirm')));
+        await tester.pumpAndSettle();
+        expect(fixture.writes.single.input, {'address': 'git@other.example.org:acme/org.git'});
+      });
+
+      // Harm: a late answer holds a creation at another forge back with that forge's question.
+      testWidgets('a late answer of the old address asks nothing of the new one', (tester) async {
+        final fixture = await dialog(tester);
+        final held = Completer<void>();
+        fixture
+          ..fitting = ['forgejo', 'gitlab']
+          ..hold = held.future;
+        await tester.tap(find.byKey(const Key('organization-founding-check')));
+        await tester.pump();
+        await tester.enterText(find.byKey(const Key('organization-address')), 'git@other.example.org:acme/org.git');
+        await tester.pump();
+        held.complete();
+        await tester.pumpAndSettle();
+        expect(adapter, findsNothing);
+        expect(create(tester), isNotNull);
+      });
+
+      // Harm: a person with one fitting adapter is asked a question that has one answer.
+      testWidgets('one fitting adapter is not asked about', (tester) async {
+        final fixture = await dialog(tester);
+        fixture.fitting = ['forgejo'];
+        await tester.tap(find.byKey(const Key('organization-founding-check')));
+        await tester.pumpAndSettle();
+        expect(find.text('The adapters of this forge.'), findsOneWidget);
+        expect(adapter, findsNothing);
+        expect(create(tester), isNotNull);
       });
 
       // Harm: a token in the address reaches a command line, which other programs read.

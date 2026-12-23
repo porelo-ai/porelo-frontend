@@ -25,6 +25,7 @@ class OrganizationChangeDialog extends StatefulWidget {
     this.invalid,
     this.base,
     this.waitsForItsWrite = false,
+    this.onRefused,
   });
 
   /// The organization the change is asked of.
@@ -33,6 +34,9 @@ class OrganizationChangeDialog extends StatefulWidget {
   /// Whether a list change stays open until it is answered, too, and closes saying it was taken: where what
   /// follows the change goes on from this dialog, a row alone would not say it happened.
   final bool waitsForItsWrite;
+
+  /// Told what refused the change, while this dialog stays open on its words: for a question the refusal brings.
+  final void Function(OrganizationRefused refused)? onRefused;
 
   /// The dialog's title.
   final String title;
@@ -92,8 +96,15 @@ class _OrganizationChangeDialogState extends State<OrganizationChangeDialog> {
       _refusal = null;
     });
     final route = ModalRoute.of(context);
-    final refusal = await widget.organization.write(asked.change, asked.input, base: widget.base);
+    OrganizationRefused? refused;
+    final refusal = await widget.organization.write(
+      asked.change,
+      asked.input,
+      base: widget.base,
+      onRefused: (whole) => refused = whole,
+    );
     if (!mounted) return;
+    if (refused case final whole?) widget.onRefused?.call(whole);
     if (refusal == null) {
       // The answer closes this dialog, never whatever came to lie over it.
       if (route != null && !route.isCurrent) Navigator.of(context).popUntil((each) => each == route);

@@ -257,7 +257,7 @@ class ShellWiring {
   final VoidCallback blocksSaid;
 
   /// Prepares this computer's vault for a write that needs the central forge's token.
-  final Future<void> Function(String repository) prepareForgeWrite;
+  final Future<void> Function(String repository, {String? forgeAdapter}) prepareForgeWrite;
 
   /// Asks the person whether to trust a forge's key.
   final Future<bool> Function(String host) confirmForgeHost;

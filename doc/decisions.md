@@ -535,7 +535,9 @@ no right to administer them.
 
 For `porelo org create` and `porelo project open`, a forge token missing from Core's local vault goes there from the system
 secret store by `porelo credentials declare --kind token`, on standard input alone, with the vault opened first, at the
-instance the machine names for the repository's address and under the login the forge answers for it. Where the secret
+instance the machine names for the repository's address and under the login the forge answers for it. Where several
+installed adapters fit the address of an organization to create, the person says first which one serves the forge, and
+the token is checked and stored at that one. Where the secret
 store has none, the forge's sign-in runs on this computer when it is ready, and otherwise the token is asked for in the
 `porelo-host key set` terminal, as above. A machine, which has no account at the forge, takes the organization owner's
 admin token once, on its own command's standard input: the one this computer's Porelo-Vault declares for `git:admin`,

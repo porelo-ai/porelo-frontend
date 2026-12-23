@@ -66,16 +66,19 @@ class TokenHandOns {
   /// How the kept forge token reaches Core's vault.
   final CoreCredentials? core;
 
-  /// Prepares the person's token for the organization's repository: a credential of its instance serving git.
+  /// Prepares the person's token for the organization's repository: a credential of its instance serving git, at
+  /// [forgeAdapter] where the person chose which adapter serves the forge.
   Future<void> prepareOrganizationForge(
     String repository,
     ForgeConnection forges, {
+    String? forgeAdapter,
     required bool Function() stillHere,
     required Future<bool?> Function(Vault, FleetBackend, Machine) openVault,
     required Future<bool> Function(String address) askForToken,
   }) async {
     final String address;
     final String destination;
+    final String origin;
     try {
       final scp = RegExp(r'^git@([^:]+):[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$').firstMatch(repository);
       final uri = scp == null ? Uri.tryParse(repository) : null;
@@ -92,6 +95,10 @@ class TokenHandOns {
       address = forgeAddress(scp?.group(1) ?? uri!.host);
       // The machine maps the repository's own address to its instance, its port and scheme included.
       destination = scp == null ? repository : 'ssh://git@$address/${repository.split(':').last}';
+      // As the machine maps it: an https address keeps its port, and an ssh one says nothing of the web's.
+      origin = uri != null && uri.scheme == 'https' && uri.hasPort
+          ? 'https://$address:${uri.port}/'
+          : 'https://$address/';
     } on FormatException {
       throw const OrganizationRefused(
         'Porelo cannot tell which forge this address is on, so no token was handed over. '
@@ -102,6 +109,7 @@ class TokenHandOns {
       forges,
       address: address,
       destination: destination,
+      chosen: forgeAdapter == null ? null : CredentialInstance(adapter: forgeAdapter, address: origin),
       stillHere: stillHere,
       openVault: openVault,
       askForToken: askForToken,
@@ -131,6 +139,7 @@ class TokenHandOns {
     ForgeConnection forges, {
     required String address,
     required String destination,
+    CredentialInstance? chosen,
     required bool Function() stillHere,
     required Future<bool?> Function(Vault, FleetBackend, Machine) openVault,
     required Future<bool> Function(String address) askForToken,
@@ -158,10 +167,12 @@ class TokenHandOns {
         }
       }
       // A token: an ssh key also serves git, but a forge's API and a host's setup take only a token.
-      final need = CredentialNeed(address: destination, service: 'git', kind: 'token');
+      final need = chosen == null
+          ? CredentialNeed(address: destination, service: 'git', kind: 'token')
+          : CredentialNeed(instance: chosen, service: 'git', kind: 'token');
       final checked = await backend.credentialCheck(need);
       _checkHere(stillHere);
-      final instance = _instanceOrRefuse(checked, destination);
+      final instance = _instanceOrRefuse(checked, destination, chosen: chosen);
       if (checked.outcome == 'READY') return;
       final held = checked.record;
       if (checked.outcome == 'CREDENTIAL_UNAVAILABLE') {
@@ -252,10 +263,10 @@ void _checkHere(bool Function() stillHere) {
   if (!stillHere()) throw const OrganizationRefused('The forge token handoff was canceled.');
 }
 
-/// The instance the machine mapped [destination] to, or a refusal in its words where none, two, or two equal
-/// credentials answer.
-CredentialInstance _instanceOrRefuse(CredentialChecked checked, String destination) {
-  final instance = checked.instance;
+/// The instance the person [chosen] or else the machine mapped [destination] to, or a refusal in its words where none,
+/// two, or two equal credentials answer.
+CredentialInstance _instanceOrRefuse(CredentialChecked checked, String destination, {CredentialInstance? chosen}) {
+  final instance = chosen ?? checked.instance;
   switch (checked.outcome) {
     case 'COLLIDES':
       throw OrganizationRefused(

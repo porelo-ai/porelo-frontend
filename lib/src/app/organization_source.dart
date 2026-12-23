@@ -809,10 +809,21 @@ class OrganizationKey {
 /// go: the machine may well be reachable, and what stops it is on this computer.
 const hostFilesInTheWay = 'files-in-the-way';
 
+/// The [OrganizationRefused.reason] of an organization refused because several installed adapters fit its central
+/// forge's address and none was named.
+const severalForgeAdapters = 'several-forge-adapters';
+
 /// A refusal in the store's own words, or no answer at all.
 class OrganizationRefused implements Exception {
   /// Keeps the words; [answered] is false where no answer came, so the same id is asked again.
-  const OrganizationRefused(this.words, {this.answered = true, this.reason, this.entry, this.exitCode});
+  const OrganizationRefused(
+    this.words, {
+    this.answered = true,
+    this.reason,
+    this.entry,
+    this.exitCode,
+    this.forgeAdapters = const [],
+  });
 
   /// The sentence shown.
   final String words;
@@ -828,6 +839,9 @@ class OrganizationRefused implements Exception {
 
   /// The exit code Porelo's command line ended with, where it ran and refused; null otherwise.
   final int? exitCode;
+
+  /// The installed adapters that fit the central forge's address, where the reason is [severalForgeAdapters].
+  final List<String> forgeAdapters;
 
   @override
   String toString() => words;
@@ -1403,7 +1417,13 @@ abstract class HostConnections extends ChangeNotifier {
 /// One thing founding a Porelo organization needs, as Core says it: its words are shown, not read.
 class FoundingNeed {
   /// Keeps what Core answered.
-  const FoundingNeed({required this.name, required this.state, required this.words, this.next});
+  const FoundingNeed({
+    required this.name,
+    required this.state,
+    required this.words,
+    this.next,
+    this.forgeAdapters = const [],
+  });
 
   /// Which need, such as `token`.
   final String name;
@@ -1416,12 +1436,19 @@ class FoundingNeed {
 
   /// What to do, where something is.
   final String? next;
+
+  /// The installed adapters that fit the central forge's address, where this need names them.
+  final List<String> forgeAdapters;
+
+  /// Whether the person has to say which of [forgeAdapters] serves the forge.
+  bool get asksForAnAdapter => state != 'ready' && forgeAdapters.length > 1;
 }
 
 /// Asks what founding at an address needs, changing nothing.
 abstract interface class FoundingChecks {
-  /// What founding at [address] needs and how each need stands.
-  Future<List<FoundingNeed>> checkFounding(String address, {bool replace = false});
+  /// What founding at [address] needs and how each need stands, with [forgeAdapter] serving its forge where the
+  /// person chose one.
+  Future<List<FoundingNeed>> checkFounding(String address, {bool replace = false, String? forgeAdapter});
 }
 
 /// What the last *Connect* to a machine did, step by step, to be opened after it ended.
@@ -1861,12 +1888,14 @@ class Organization extends ChangeNotifier {
   /// Provisional rows say only what is being asked; source rows change only after the reads. The id stays for a change
   /// that got no answer, so that asking again cannot do it twice.
   ///
-  /// [base] is the revision it is made against where it is not the organization's as last read.
+  /// [base] is the revision it is made against where it is not the organization's as last read. [onRefused] is given
+  /// the store's refusal whole, for a caller that asks the person what it names.
   Future<String?> write(
     OrganizationChange change,
     Map<String, String> input, {
     String? base,
     bool provisional = false,
+    void Function(OrganizationRefused refused)? onRefused,
   }) async {
     // Its answer is an entry to show, which a write has nowhere to put.
     if (change.byHand) return 'Porelo changes no project file: ask it for the entry to write.';
@@ -1947,6 +1976,7 @@ class Organization extends ChangeNotifier {
       refusal = refused.reason == 'moved-on'
           ? '${refused.words.endsWith('.') ? refused.words : '${refused.words}.'} The page has read what changed: look at it, and ask again from there.'
           : refused.words;
+      onRefused?.call(refused);
     } on Exception {
       row?.unanswered = true;
       refusal = 'The change could not be asked for. Nothing is known to have changed; look at the list and try again.';

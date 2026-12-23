@@ -6,10 +6,14 @@ import 'organization_source.dart';
 import 'core_credentials.dart';
 import 'run_here.dart';
 import 'run_porelo.dart';
+import 'shown_text.dart';
 import '../wire/limit_factors.dart';
 
 /// How long a stale answer's check is waited for before the kept state is shown.
 Duration refreshLimit = const Duration(seconds: 60);
+
+/// The most characters shown of what Porelo wrote on standard error.
+const _mostErrorCharacters = 600;
 
 /// The reason of a refusal that is the person's own choice not to trust a forge's host key.
 const _declined = 'host-key-declined';
@@ -17,15 +21,16 @@ const _declined = 'host-key-declined';
 /// The organization as Porelo's own commands answer: the interface reads no organization file and keeps no checkout.
 ///
 /// Each answer is read field by field, and a field it does not know is passed over, since the answers may grow. A word
-/// Porelo says goes to the person as it came; what the program wrote elsewhere never does.
+/// Porelo says goes to the person as it came; what it wrote on standard error does only where it refused without JSON.
 class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, FoundingChecks {
   /// Runs Porelo through [run].
   PoreloOrganizationSource({RunHere? run}) : _run = run ?? runPorelo;
 
   final RunHere _run;
 
-  /// Prepares the local vault for an operation that needs the central forge's API token.
-  Future<void> Function(String repository)? prepareForgeWrite;
+  /// Prepares the local vault for an operation that needs the central forge's API token, at the adapter the person
+  /// chose for that forge where they were asked.
+  Future<void> Function(String repository, {String? forgeAdapter})? prepareForgeWrite;
 
   /// Compares and records an unknown forge key in the window before one retry of the same request.
   Future<bool> Function(String host)? confirmForgeHost;
@@ -104,16 +109,28 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
     final mayHaveMade = ran.code == 69 || ran.code == 70 || ran.code < 0;
     final refusal = _object(ran.out);
     final words = refusal?['words'];
+    final reason = refusal?['reason'];
+    // An older Porelo that does not know an option answers no JSON, and says so on standard error alone.
+    final aside = refusal == null ? ran.err.trim() : '';
     return OrganizationRefused(
       words is String && words.isNotEmpty
           ? words.replaceAll(_askedAgainWithItsId, 'ask again')
+          : aside.isNotEmpty
+          ? lineShownWithin(aside, _mostErrorCharacters)
           : 'Porelo refused this, and did not say why (exit ${ran.code}).',
       answered: !mayHaveMade,
-      reason: refusal?['reason'] is String ? refusal!['reason']! as String : null,
+      reason: reason is String ? reason : null,
       entry: _entry(refusal?['entry']),
       exitCode: ran.code,
+      forgeAdapters: reason == severalForgeAdapters ? _adapterNames(refusal?['forge_adapters']) : const [],
     );
   }
+
+  /// The adapters a refusal names, each once; none where any is no name, so that its words alone are shown.
+  static List<String> _adapterNames(Object? listed) =>
+      listed is List && listed.every((name) => name is String && name.isNotEmpty)
+      ? {...listed.cast<String>()}.toList()
+      : const [];
 
   /// An entry to write, where one with something in it was given.
   static String? _entry(Object? given) => given is String && given.trim().isNotEmpty ? given : null;
@@ -544,8 +561,15 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
   }
 
   @override
-  Future<List<FoundingNeed>> checkFounding(String address, {bool replace = false}) async {
-    final answer = await _ask(['org', 'create', address, '--check', if (replace) '--replace']);
+  Future<List<FoundingNeed>> checkFounding(String address, {bool replace = false, String? forgeAdapter}) async {
+    final answer = await _ask([
+      'org',
+      'create',
+      address,
+      '--check',
+      if (replace) '--replace',
+      ..._forgeAdapterOption(forgeAdapter),
+    ]);
     return _reading(
       () => [
         for (final need in _maps(answer, 'needs'))
@@ -554,10 +578,39 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
             state: _text(need, 'state'),
             words: _text(need, 'words'),
             next: _maybeText(need, 'next'),
+            forgeAdapters: {..._texts(need, 'forge_adapters')}.toList(),
           ),
       ],
     );
   }
+
+  /// Refuses a creation whose central forge several adapters fit, with their names, before the hand-over of its token,
+  /// which cannot tell between them either.
+  Future<void> _refuseSeveralAdapters(String address, {required bool replace}) async {
+    final List<FoundingNeed> needs;
+    try {
+      needs = await checkFounding(address, replace: replace);
+    } on OrganizationRefused catch (refused) {
+      // The check writes nothing, so however it failed, nothing was created; without it no adapter can be asked about.
+      throw OrganizationRefused(
+        refused.words,
+        reason: refused.reason,
+        exitCode: refused.exitCode,
+        forgeAdapters: refused.forgeAdapters,
+      );
+    }
+    for (final need in needs) {
+      if (!need.asksForAnAdapter) continue;
+      throw OrganizationRefused(
+        [need.words, ?need.next].where((words) => words.isNotEmpty).join(' '),
+        reason: severalForgeAdapters,
+        forgeAdapters: need.forgeAdapters,
+      );
+    }
+  }
+
+  static List<String> _forgeAdapterOption(String? name) =>
+      name == null ? const [] : ['--forge-adapter', _positional(name, 'forge adapter')];
 
   /// The person's own public key, as their card on this computer holds it.
   Future<String> myPublicKey() async {
@@ -591,20 +644,19 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
       if (write.change == OrganizationChange.createOrganization) {
         final address = write.input['address'];
         if (address == null) throw const OrganizationRefused('The Porelo organization needs a repository address.');
-        await prepare(address);
+        final forgeAdapter = write.input['forgeAdapter'];
+        if (forgeAdapter == null) {
+          await _refuseSeveralAdapters(address, replace: write.input['replace'] != null);
+          _checkStillAsking(prepare);
+        }
+        await prepare(address, forgeAdapter: forgeAdapter);
       } else if (write.change == OrganizationChange.createProjectRepository ||
           (write.change == OrganizationChange.addProject && write.input['review'] != null)) {
         final address = (await read()).address;
         if (address == null) {
           throw const OrganizationRefused('Porelo cannot say where the Porelo organization is kept.', answered: false);
         }
-        // The window may have closed while that was read: its hook must still stand, never another window's in its place.
-        if (!identical(prepareForgeWrite, prepare)) {
-          throw const OrganizationRefused(
-            'The window that asked for this write is closed; nothing was written.',
-            answered: false,
-          );
-        }
+        _checkStillAsking(prepare);
         await prepare(address);
       }
     }
@@ -620,6 +672,16 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
       // A set-up writes this computer's file alone, and is simply asked again.
       if (write.change != OrganizationChange.chooseOrganization) ...['--id', write.id],
     ]);
+  }
+
+  /// The window may have closed while something was read: its hook [prepare] must still stand, never another window's
+  /// in its place.
+  void _checkStillAsking(Object prepare) {
+    if (identical(prepareForgeWrite, prepare)) return;
+    throw const OrganizationRefused(
+      'The window that asked for this write is closed; nothing was written.',
+      answered: false,
+    );
   }
 
   /// Porelo changes no project file that exists: it says the entry, with exit 0 for `project init` and as a `by-hand`
@@ -658,12 +720,14 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
         'create',
         given('address'),
         if (input['replace'] != null) '--replace',
+        ..._forgeAdapterOption(input['forgeAdapter']),
       ],
       OrganizationChange.chooseOrganization => [
         'setup',
         '--organization',
         given('address'),
         if (input['replace'] != null) '--replace',
+        ..._forgeAdapterOption(input['forgeAdapter']),
       ],
       OrganizationChange.addCard => [
         'identity',

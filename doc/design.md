@@ -301,8 +301,11 @@ is; a second consumer of the client code is what would change that.
 
 - *What does creating it need?*, in the dialog of creating, shows Core's own check of founding at the typed address
   (`porelo org create <address> --check`), each need in Core's words with its next step.
-- It is asked on a press, not while typing, as asking may reach the forge, and it never holds *Create it* back: Core's
-  own creating refuses what it must.
+- It is asked on a press, not while typing, as asking may reach the forge, and it never holds *Create it* back but for
+  the adapter below: Core's own creating refuses what it must. *Create it* asks it too, before a token is handed over.
+- Where several installed adapters fit the forge's address, the dialogs of creating and choosing ask which one serves
+  it, with none chosen beforehand, and pass it on as `--forge-adapter`. The names come from the check or from the
+  refusal `several-forge-adapters`. The window keeps no choice: Porelo writes it with the organization.
 
 ### Trusting the forge host key
 

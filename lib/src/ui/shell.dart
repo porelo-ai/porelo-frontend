@@ -408,14 +408,20 @@ class _ShellState extends State<Shell> {
       openBlockRows: _openBlockRows,
       revealTheBlocksRow: _blockNavigation.revealTheBlocksRow,
       blocksSaid: _blocksSaid,
-      prepareForgeWrite: (repository) {
+      prepareForgeWrite: (repository, {forgeAdapter}) {
         if (!mounted) {
           throw const OrganizationRefused(
             'The window that asked for this write is closed; nothing was written.',
             answered: false,
           );
         }
-        return prepareOrganizationForge(context, repository, _forges, open: widget.services.sessions.openTerminal);
+        return prepareOrganizationForge(
+          context,
+          repository,
+          _forges,
+          forgeAdapter: forgeAdapter,
+          open: widget.services.sessions.openTerminal,
+        );
       },
       confirmForgeHost: _forgeTrust.ask,
       sayTheSettingsWereDropped: services.settingsDropped ? _sayTheSettingsWereDropped : null,

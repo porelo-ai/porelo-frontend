@@ -12,6 +12,8 @@ import '../app/identity.dart';
 import '../app/key_recovery.dart' show BackupScope;
 import '../app/organization_source.dart';
 import '../app/shell_model.dart' show OrganizationSection;
+import '../app/shown_text.dart' show oneLineShown;
+import 'choice_field.dart';
 import 'expandable_list_row.dart';
 import '../client/models.dart' show defaultProject;
 import 'command_menu.dart';
@@ -1346,6 +1348,15 @@ class _AddressDialogState extends State<_AddressDialog> {
   bool _checking = false;
   int _asked = 0;
 
+  /// The adapters Porelo said fit the address now typed, where it cannot choose between them, and the chosen one.
+  List<String> _adapters = const [];
+  String? _adapter;
+
+  void _askWhichAdapter(List<String> names) {
+    _adapters = names;
+    if (!names.contains(_adapter)) _adapter = null;
+  }
+
   Future<void> _check(FoundingChecks checks, VoidCallback changed) async {
     if (!mounted) return;
     final asked = ++_asked;
@@ -1356,10 +1367,13 @@ class _AddressDialogState extends State<_AddressDialog> {
     });
     List<FoundingNeed>? needs;
     String? refused;
+    List<String>? adapters;
     try {
-      needs = await checks.checkFounding(_address.text.trim(), replace: widget.replacing);
+      needs = await checks.checkFounding(_address.text.trim(), replace: widget.replacing, forgeAdapter: _adapter);
+      adapters = needs.where((need) => need.asksForAnAdapter).firstOrNull?.forgeAdapters;
     } on OrganizationRefused catch (refusal) {
       refused = refusal.words;
+      if (refusal.forgeAdapters.isNotEmpty) adapters = refusal.forgeAdapters;
     } on Exception {
       refused = 'Porelo could not say what creating needs here.';
     }
@@ -1369,6 +1383,8 @@ class _AddressDialogState extends State<_AddressDialog> {
       _checking = false;
       _needs = needs;
       _needsRefused = refused;
+      // An answer that names none leaves a question already asked as it stands.
+      if (adapters != null) _askWhichAdapter(adapters);
     });
     changed();
   }
@@ -1431,6 +1447,8 @@ class _AddressDialogState extends State<_AddressDialog> {
             _checking = false;
             _needs = null;
             _needsRefused = null;
+            // Chosen for the old address alone.
+            _askWhichAdapter(const []);
             changed();
           },
         ),
@@ -1480,13 +1498,37 @@ class _AddressDialogState extends State<_AddressDialog> {
                 ),
               ),
           ],
+        if (_adapters.isNotEmpty) ...[
+          const SizedBox(height: Space.small),
+          ChoiceField<String>(
+            id: 'organization-forge-adapter',
+            label: 'The adapter that serves this forge',
+            choices: [for (final name in _adapters) Choice(name, oneLineShown(name, most: 80))],
+            value: _adapter,
+            onChanged: (name) {
+              _adapter = name;
+              // Asked for the adapter before it alone; an answer still on its way too.
+              _asked++;
+              _checking = false;
+              _needs = null;
+              _needsRefused = null;
+              changed();
+            },
+          ),
+        ],
       ],
     ),
-    ask: () => _address.text.trim().isEmpty || _holdsCredential(_address.text.trim())
+    onRefused: (refused) {
+      if (mounted && refused.forgeAdapters.isNotEmpty) setState(() => _askWhichAdapter(refused.forgeAdapters));
+    },
+    ask: () =>
+        _address.text.trim().isEmpty ||
+            _holdsCredential(_address.text.trim()) ||
+            (_adapters.isNotEmpty && _adapter == null)
         ? null
         : (
             change: widget.creating ? OrganizationChange.createOrganization : OrganizationChange.chooseOrganization,
-            input: {'address': _address.text.trim(), if (widget.replacing) 'replace': 'yes'},
+            input: {'address': _address.text.trim(), if (widget.replacing) 'replace': 'yes', 'forgeAdapter': ?_adapter},
           ),
   );
 }

@@ -162,6 +162,7 @@ void main() {
     'NO_CREDENTIAL hands the kept token on with the instance the check named and the login the forge says',
     () async {
       const named = CredentialInstance(adapter: 'gitea', address: 'https://$_host/');
+      flow.backend.fitting = ['gitea'];
       flow.backend.nextCheck = const CredentialChecked(outcome: 'NO_CREDENTIAL', instance: named);
       await flow.run();
       expect(flow.calls, [..._read, 'check', 'token', 'token', 'put', 'check']);
@@ -240,6 +241,35 @@ void main() {
       expect(flow.puts, isEmpty);
     });
   }
+
+  // Harm: the token of a forge two adapters fit ends as ambiguous though the person chose, or is stored for the other.
+  for (final (address, origin) in [
+    (_repository, 'https://$_host/'),
+    ('git@$_host:acme/access.git', 'https://$_host/'),
+    ('ssh://git@$_host:2222/acme/access.git', 'https://$_host/'),
+  ]) {
+    test('a chosen adapter is checked and declared at, for $address', () async {
+      flow.backend.fitting = ['forgejo', 'github'];
+      await flow.run(address: address, forgeAdapter: 'forgejo');
+      final chosen = CredentialInstance(adapter: 'forgejo', address: origin);
+      expect(flow.backend.needs.map((need) => need.instance), [chosen, chosen]);
+      expect(flow.backend.needs.map((need) => need.address), ['', '']);
+      expect(flow.puts.single, contains('--instance=forgejo@$origin'));
+    });
+  }
+
+  // Harm: a forge on a port of its own is asked about as the one without it, and gets that one's token.
+  test('a chosen adapter keeps the port of an https address, and the kept token is not sent there', () async {
+    await expectLater(
+      flow.run(address: 'https://$_host:8443/acme/access.git', forgeAdapter: 'forgejo'),
+      throwsA(isA<OrganizationRefused>().having((e) => e.words, 'words', contains('No token was sent'))),
+    );
+    expect(
+      flow.backend.needs.single.instance,
+      const CredentialInstance(adapter: 'forgejo', address: 'https://$_host:8443/'),
+    );
+    expect(flow.puts, isEmpty);
+  });
 
   // Harm: an ssh key of the person, which also serves git, is taken for the token a forge's API needs.
   test('an ssh key is no token: the need asks for a token and the key is left as it is', () async {
@@ -446,9 +476,9 @@ void main() {
   });
 
   group('a forge sign-in in place of a kept token', () {
-    List<AdapterInfo> signingIn(String? readiness) => <AdapterInfo>[
+    List<AdapterInfo> signingIn(String? readiness, {String adapter = 'github'}) => <AdapterInfo>[
       AdapterInfo(
-        adapter: 'github',
+        adapter: adapter,
         services: const <AdapterService>[
           AdapterService(
             name: 'review',
@@ -477,6 +507,16 @@ void main() {
       expect(flow.calls, isNot(contains('ask')));
       expect(flow.puts, isEmpty);
       expect(flow.backend.needs, hasLength(2), reason: 'the sign-in is believed only once the machine answers READY');
+    });
+
+    // Harm: the person chose an adapter, and the sign-in grants its token to the other one.
+    test('a sign-in runs at the chosen adapter', () async {
+      flow.backend
+        ..fitting = ['forgejo', 'github']
+        ..theAdapters = signingIn('READY', adapter: 'forgejo');
+      await flow.run(forgeAdapter: 'forgejo');
+      expect(flow.signIns.single, contains('--instance=forgejo@https://$_host/'));
+      expect(flow.puts, isEmpty);
     });
 
     // Harm: a sign-in that ended without a credential is reported as handed over.
@@ -797,7 +837,7 @@ class _ForgeFlow {
     if (leaveAt == stage) here = false;
   }
 
-  Future<void> run({bool planning = false, String? address}) {
+  Future<void> run({bool planning = false, String? address, String? forgeAdapter}) {
     final service = TokenHandOns(
       localBackend: backend,
       deviceKeys: MemoryDeviceKeyStore(),
@@ -808,7 +848,7 @@ class _ForgeFlow {
           expect(arguments, containsAll(['credentials', 'declare', '--holder=PERSON', '--kind=token', '--json']));
           expect(input, 'private-test-token');
           if (putFailure case final failure?) throw failure;
-          if (confirmPut) backend.holdToken();
+          if (confirmPut) backend.holdToken(_adapterIn(arguments));
           if (failVerification) backend.verifyFailure = const Disconnected('gone');
           leave('put');
           return (code: 0, out: '{"id":"$_id","stored":true,"confirmed":$confirmsAccount}', err: '');
@@ -823,7 +863,7 @@ class _ForgeFlow {
               calls.add('sign-in');
               signIns.add(command);
               expect(machine.name, 'this machine');
-              if (signInEnds!) backend.holdToken();
+              if (signInEnds!) backend.holdToken(_adapterIn(command));
               return signInEnds!;
             },
     );
@@ -858,12 +898,17 @@ class _ForgeFlow {
         : service.prepareOrganizationForge(
             address ?? _repository,
             forges,
+            forgeAdapter: forgeAdapter,
             stillHere: () => here,
             openVault: unlock,
             askForToken: ask,
           );
   }
 }
+
+/// The adapter a command names in its `--instance=ADAPTER@ADDRESS`.
+String _adapterIn(List<String> arguments) =>
+    arguments.firstWhere((each) => each.startsWith('--instance=')).substring('--instance='.length).split('@').first;
 
 class _Ada extends FakeForge {
   @override
@@ -884,9 +929,23 @@ class _Backend extends FakeBackend {
   /// Every need asked about, in order.
   final needs = <CredentialNeed>[];
 
-  /// What the machine holds once Core stored the token.
-  void holdToken() {
-    theRecords = [...theRecords, _vaultToken];
+  /// The installed adapters that fit the forge: an address alone tells between no two of them.
+  List<String> fitting = ['github'];
+
+  /// What the machine holds once Core stored the token at [adapter].
+  void holdToken([String adapter = 'github']) {
+    theRecords = [
+      ...theRecords,
+      CredentialRecord(
+        id: _vaultToken.id,
+        instance: CredentialInstance(adapter: adapter, address: _instance.address),
+        holder: _vaultToken.holder,
+        kind: _vaultToken.kind,
+        source: _vaultToken.source,
+        protected: _vaultToken.protected,
+        present: _vaultToken.present,
+      ),
+    ];
   }
 
   @override
@@ -928,18 +987,20 @@ class _Backend extends FakeBackend {
     if (again && verifyFailure != null) throw verifyFailure!;
     flow.leave(again ? 'verify' : 'check');
     if (nextCheck case final fixed? when !again) return fixed;
-    final found = theRecords.where((each) => each.kind == need.kind && each.instance == _instance).toList();
-    if (found.length > 1) {
-      return CredentialChecked(
-        outcome: 'COLLIDES',
-        instance: _instance,
-        collidesWith: [for (final each in found) each.id],
-      );
+    if (need.instance.isEmpty && fitting.length > 1) {
+      return CredentialChecked(outcome: 'INSTANCE_AMBIGUOUS', detail: 'the adapters ${fitting.join(' and ')} both fit');
     }
-    if (found.isEmpty) return const CredentialChecked(outcome: 'NO_CREDENTIAL', instance: _instance);
+    final at = need.instance.isEmpty
+        ? CredentialInstance(adapter: fitting.single, address: _instance.address)
+        : need.instance;
+    final found = theRecords.where((each) => each.kind == need.kind && each.instance == at).toList();
+    if (found.length > 1) {
+      return CredentialChecked(outcome: 'COLLIDES', instance: at, collidesWith: [for (final each in found) each.id]);
+    }
+    if (found.isEmpty) return CredentialChecked(outcome: 'NO_CREDENTIAL', instance: at);
     return CredentialChecked(
       outcome: found.single.present ? 'READY' : 'MISSING_VALUE',
-      instance: _instance,
+      instance: at,
       record: found.single,
     );
   }

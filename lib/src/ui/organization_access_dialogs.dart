@@ -161,11 +161,13 @@ class _ForgeHostDialogState extends State<_ForgeHostDialog> {
   );
 }
 
-/// Opens the local vault first, then copies only a missing forge token from the system secret store.
+/// Opens the local vault first, then copies only a missing forge token from the system secret store, for
+/// [forgeAdapter] where the person chose which adapter serves the forge.
 Future<void> prepareOrganizationForge(
   BuildContext context,
   String repository,
   ForgeConnection forges, {
+  String? forgeAdapter,
   OpenTerminal? open,
   FleetBackend? localBackend,
   DeviceKeyStore? deviceKeys,
@@ -181,6 +183,7 @@ Future<void> prepareOrganizationForge(
   ).prepareOrganizationForge(
     repository,
     forges,
+    forgeAdapter: forgeAdapter,
     stillHere: () => context.mounted,
     openVault: (vault, backend, machine) => showDialog<bool>(
       context: context,

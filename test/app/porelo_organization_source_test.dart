@@ -187,7 +187,7 @@ void main() {
   test('forge preparation precedes creation and opening and refusal prevents the write', () async {
     const repository = 'git@forge.example.org:acme/access.git';
     final prepared = <String>[];
-    source.prepareForgeWrite = (address) async {
+    source.prepareForgeWrite = (address, {forgeAdapter}) async {
       prepared.add(address);
       throw const OrganizationRefused('The vault is shut.');
     };
@@ -208,8 +208,162 @@ void main() {
     }
     expect(prepared, [repository, repository]);
     expect(asked, [
+      ['org', 'create', repository, '--check', '--json'],
       ['org', '--json'],
-    ], reason: 'only the read needed to find the project forge may run');
+    ], reason: 'only what tells the forge and its adapter may run');
+  });
+
+  group('a central forge that several adapters fit', () {
+    const repository = 'https://forge.example.org/acme/org.git';
+    late List<String> fitting;
+    late List<(String, String?)> prepared;
+
+    // As Porelo does: a check names what it cannot choose between, and a write that was not told is refused.
+    Ran porelo(List<String> arguments) {
+      final option = arguments.indexOf('--forge-adapter');
+      final chosen = option < 0 ? null : arguments[option + 1];
+      final several = chosen == null && fitting.length > 1;
+      if (arguments.contains('--check')) {
+        return says({
+          'needs': [
+            {
+              'name': 'forge-adapter',
+              'state': several ? 'missing' : 'ready',
+              'words': several ? 'Several adapters fit.' : 'One adapter fits.',
+              'next': several ? 'Name one.' : '',
+              'forge_adapters': fitting,
+            },
+          ],
+        });
+      }
+      if (!several) return says({'revision': 'r'});
+      return (
+        code: 65,
+        out: jsonEncode({'reason': 'several-forge-adapters', 'words': 'Name one.', 'forge_adapters': fitting}),
+        err: '',
+      );
+    }
+
+    Future<void> write(OrganizationChange change, [String? forgeAdapter]) => source.apply(
+      OrganizationWrite(
+        change: change,
+        input: {'address': repository, 'forgeAdapter': ?forgeAdapter},
+        person: '',
+        base: '',
+        id: 'i',
+      ),
+    );
+
+    Matcher asksBetween(List<String> names) => throwsA(
+      isA<OrganizationRefused>()
+          .having((refused) => refused.reason, 'reason', severalForgeAdapters)
+          .having((refused) => refused.forgeAdapters, 'adapters', names),
+    );
+
+    setUp(() {
+      fitting = ['forgejo', 'gitlab'];
+      prepared = [];
+      answer = porelo;
+      source.prepareForgeWrite = (address, {forgeAdapter}) async => prepared.add((address, forgeAdapter));
+    });
+
+    // Harm: the hand-over of the token ends the creation as ambiguous, or asks for a token of a forge nobody named.
+    test('is asked about before a creation hands over a token or runs', () async {
+      await expectLater(write(OrganizationChange.createOrganization), asksBetween(['forgejo', 'gitlab']));
+      expect(prepared, isEmpty);
+      expect(asked, [
+        ['org', 'create', repository, '--check', '--json'],
+      ]);
+    });
+
+    // Harm: the token goes to one adapter and the settings name another, or the person is asked twice.
+    test('is created at the chosen adapter, its token too', () async {
+      await write(OrganizationChange.createOrganization, 'gitlab');
+      expect(prepared, [(repository, 'gitlab')]);
+      expect(asked, [
+        ['org', 'create', repository, '--forge-adapter', 'gitlab', '--id', 'i', '--json'],
+      ]);
+    });
+
+    // Harm: joining, which has no check, ends on a refusal that names no choice to make.
+    test('is asked about when joining is refused, and joined at the chosen adapter', () async {
+      await expectLater(write(OrganizationChange.chooseOrganization), asksBetween(['forgejo', 'gitlab']));
+      await write(OrganizationChange.chooseOrganization, 'forgejo');
+      expect(asked.last, ['setup', '--organization', repository, '--forge-adapter', 'forgejo', '--json']);
+    });
+
+    // Harm: a person with one fitting adapter is asked a question that has one answer.
+    test('is not asked about where one fits', () async {
+      fitting = ['forgejo'];
+      await write(OrganizationChange.createOrganization);
+      expect(prepared, [(repository, null)]);
+      expect(asked.last, ['org', 'create', repository, '--id', 'i', '--json']);
+    });
+
+    // Harm: the hand-over goes on without a choice and ends as ambiguous, which names no adapter to choose; or a check,
+    // which writes nothing, is said to have perhaps created the organization.
+    test('is not created where the check does not answer, in its own words', () async {
+      answer = (arguments) => arguments.contains('--check') ? (code: 69, out: '', err: 'no forge') : porelo(arguments);
+      await expectLater(
+        write(OrganizationChange.createOrganization),
+        throwsA(
+          isA<OrganizationRefused>()
+              .having((refused) => refused.words, 'words', contains('no forge'))
+              .having((refused) => refused.answered, 'answered', isTrue),
+        ),
+      );
+      expect(prepared, isEmpty);
+      expect(asked, hasLength(1));
+    });
+
+    // Harm: what the person reads as ready is another adapter's, whose token and rights they do not use.
+    test('is checked at the chosen adapter', () async {
+      await source.checkFounding(repository, forgeAdapter: 'gitlab');
+      expect(asked.single, ['org', 'create', repository, '--check', '--forge-adapter', 'gitlab', '--json']);
+    });
+
+    // Harm: a window closed during the check still opens its vault, or another window's.
+    test('is not prepared for a window closed during the check', () async {
+      fitting = ['forgejo'];
+      final checking = Completer<Ran>();
+      answer = (_) => checking.future;
+      final outcome = expectLater(
+        write(OrganizationChange.createOrganization),
+        throwsA(isA<OrganizationRefused>().having((refused) => refused.words, 'words', contains('closed'))),
+      );
+      source.prepareForgeWrite = null;
+      checking.complete(porelo(['--check']));
+      await outcome;
+      expect(prepared, isEmpty);
+      expect(asked, hasLength(1));
+    });
+
+    // Harm: a name that is an option of its own changes what the command does.
+    test('is never named by a word that reads as an option', () async {
+      await expectLater(write(OrganizationChange.chooseOrganization, '--replace'), throwsA(isA<OrganizationRefused>()));
+      expect(asked, isEmpty);
+    });
+
+    // Harm: a broken list is offered as a choice, or hides Porelo's words.
+    test('whose names cannot be read is refused in words, with no choice', () async {
+      answer = (_) => (
+        code: 65,
+        out: jsonEncode({
+          'reason': 'several-forge-adapters',
+          'words': 'Name one.',
+          'forge_adapters': ['forgejo', 7],
+        }),
+        err: '',
+      );
+      await expectLater(
+        write(OrganizationChange.chooseOrganization),
+        throwsA(
+          isA<OrganizationRefused>()
+              .having((refused) => refused.words, 'words', 'Name one.')
+              .having((refused) => refused.forgeAdapters, 'adapters', isEmpty),
+        ),
+      );
+    });
   });
 
   // Harm: a write whose window closed during its read opens a dialog of that window anyway, reads its context, or asks
@@ -221,7 +375,7 @@ void main() {
       final reading = Completer<Ran>();
       var prepared = 0;
       var preparedByOther = 0;
-      source.prepareForgeWrite = (address) async => prepared++;
+      source.prepareForgeWrite = (address, {forgeAdapter}) async => prepared++;
       answer = (_) => reading.future;
       final done = source.apply(
         const OrganizationWrite(
@@ -242,7 +396,7 @@ void main() {
         ),
       );
       // The window goes while the read is out; another may have put its own hook in its place.
-      source.prepareForgeWrite = other ? (address) async => preparedByOther++ : null;
+      source.prepareForgeWrite = other ? (address, {forgeAdapter}) async => preparedByOther++ : null;
       reading.complete(says({..._org, 'address': repository}));
       await outcome;
       expect(prepared, 0);
@@ -1074,12 +1228,21 @@ void main() {
       });
     }
 
-    // Harm: what the program wrote elsewhere, which may name a path or more, reaches the screen.
-    test('a refusal with no words says so, and never what was written aside', () async {
-      answer = (_) => (code: 70, out: 'garbage', err: 'a trace with /private/example/secret in it');
+    // Harm: an older Porelo that does not know an option is said to have given no reason, or its lines forge others.
+    test('a refusal without JSON is said as standard error says it, on one line', () async {
+      final turned = String.fromCharCode(0x202e);
+      answer = (_) => (code: 2, out: '', err: "Unknown option: '--forge-adapter'\nUsage: porelo$turned\n");
       final refused = await refusal();
-      expect(refused.words, contains('did not say why'));
-      expect(refused.words, isNot(contains('secret')));
+      expect(refused.words, r"Unknown option: '--forge-adapter'\nUsage: porelo\u{202e}");
+      expect(refused.reason, isNull);
+    });
+
+    // Harm: a trace beside an answer in JSON reaches the screen, or a silent refusal reads as no refusal.
+    test('a refusal with JSON but no words, or with nothing at all, says that no reason was given', () async {
+      for (final (out, err) in [('{"reason": "x"}', 'a trace'), ('', ' \n')]) {
+        answer = (_) => (code: 70, out: out, err: err);
+        expect((await refusal()).words, allOf(contains('did not say why'), isNot(contains('trace'))));
+      }
     });
 
     // Harm: an answer that cannot be read is shown as an empty organization.
