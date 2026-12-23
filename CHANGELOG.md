@@ -207,6 +207,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - On a narrow window, a repository chosen under *From my forges* in the start's *Repositories* step keeps its name readable, with its branch below it, and the forges searched stand below the search field. The name was squeezed to one letter per line, and the forges hid what the field is for.
 - A menu of actions opened near the window's edge keeps a small distance from it, so that its outline is whole. It lay flush against the edge, where the outline was cut off.
+- A start that waits for a server's host key says that this key is not confirmed yet. It said that the agent cannot authenticate and that a container would have to be cleared up.
 - A text that names one of the window's commands, such as *Create the Porelo organization…*, shows its name without asterisks
   around it.
 - An identity whose forge names no page of a person's keys, or none to add one, is shown with its key's state and without that link, where the whole identity was refused.

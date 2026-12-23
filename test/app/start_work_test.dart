@@ -165,6 +165,40 @@ void main() {
     }
   });
 
+  // Harm: a person clears up or stores a sign-in for a host key they only have to confirm.
+  test('a host key nobody confirmed is said as that, and a missing sign-in still as what it costs', () async {
+    final machine = _NeverMetGitHub();
+    final starting = StartWork();
+    addTearDown(starting.dispose);
+    await starting.open(machine, machine.theProjectsItHas.first);
+    starting
+      ..callIt('work')
+      ..chooseAgent(machine.theAgentsItHas.first.name);
+    await starting.askAgain();
+    expect(starting.readiness!.outcome.name, 'UNKNOWN_HOST_KEY');
+    expect(starting.whatItWouldCost, allOf(contains('github.com'), contains('not confirmed')));
+    expect(starting.whatItWouldCost, isNot(anyOf(contains('authenticate'), contains('container'))));
+    starting.chooseMode(Mode.unattended);
+    await starting.askAgain();
+    expect(starting.whatItWouldCost, contains('not confirmed'), reason: 'said too where nobody watches');
+
+    final locked = FakeBackend(const <Task>[])
+      ..nextReadiness = const Readiness(
+        ready: false,
+        outcome: StartOutcome('VAULT_LOCKED'),
+        agent: '',
+        provider: '',
+        credential: '',
+        detail: '',
+      );
+    await starting.open(locked, locked.theProjectsItHas.first);
+    starting
+      ..callIt('work')
+      ..chooseAgent(locked.theAgentsItHas.first.name);
+    await starting.askAgain();
+    expect(starting.whatItWouldCost, allOf(contains('authenticate'), contains('container')));
+  });
+
   // Harm: a start is offered on a machine whose host settings cannot be read, or refused with no reason given.
   test('a machine whose host settings cannot be read starts nothing, and says why', () async {
     final machine = FakeBackend(const <Task>[])

@@ -1053,12 +1053,12 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// failed run is **kept** — so what is left is a container and a workspace to clear up by hand.
   String? get whatItWouldCost {
     final answer = readiness;
-    if (answer == null ||
-        answer.ready ||
-        refusedOutright ||
-        takesAPrompt ||
-        readinessIsAboutTheName ||
-        readinessIsAboutTheRepository) {
+    if (answer == null || answer.ready) return null;
+    // The machine cannot fetch from there before; the agent's own sign-in is no part of it, watched or not.
+    if (answer.outcome.name == 'UNKNOWN_HOST_KEY') {
+      return 'The key of ${answer.host.isEmpty ? 'the repository’s server' : answer.host} is not confirmed yet.';
+    }
+    if (refusedOutright || takesAPrompt || readinessIsAboutTheName || readinessIsAboutTheRepository) {
       return null;
     }
     // A shell starts without the grant: the person driving it is there, and what cannot be reached

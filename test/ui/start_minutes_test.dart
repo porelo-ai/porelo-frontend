@@ -46,6 +46,26 @@ void main() {
     }
   });
 
+  // Harm: a person stores a sign-in for a host key they only have to confirm.
+  testWidgets('unattended work held by an unknown host key says that, and nothing of a sign-in', (tester) async {
+    final form = await _open(tester);
+    form.machine.nextReadiness = const Readiness(
+      ready: false,
+      outcome: StartOutcome('UNKNOWN_HOST_KEY'),
+      agent: '',
+      provider: '',
+      credential: '',
+      detail: '',
+      host: 'github.com',
+    );
+    form.starting.chooseMode(Mode.unattended);
+    await form.starting.askAgain();
+    await World.settle(tester);
+
+    expect(find.textContaining('github.com is not confirmed yet'), findsOneWidget);
+    expect(find.textContaining('authenticate'), findsNothing);
+  });
+
   // Harm: unattended work runs longer or shorter than the limit the person chose.
   testWidgets('the default and edited minutes reach the backend start', (tester) async {
     final form = await _open(tester);
