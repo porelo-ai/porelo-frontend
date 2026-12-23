@@ -591,6 +591,39 @@ void main() {
     expect(find.byKey(const Key('log.level.debug')), findsOneWidget);
   });
 
+  // Harm: a long reason makes the submenu cover the window, and its end is cut off, so nobody reads why.
+  testWidgets('a long reason why a block keeps its level wraps in the submenu, no wider than its levels', (
+    tester,
+  ) async {
+    var whyNot = 'x';
+    await start(tester, leveling: (level) => BlockLevelAnswer(null, whyNot: whyNot));
+    Future<double> submenuWidth() async {
+      await tester.tap(find.byKey(const Key('options-menu')));
+      await World.settle(tester);
+      await tester.tap(find.widgetWithText(SubmenuButton, 'Log level'));
+      await World.settle(tester);
+      return tester.getSize(find.byKey(const Key('log.level.info'))).width;
+    }
+
+    final usual = await submenuWidth();
+    whyNot =
+        'the planner on this computer was started by another account with a level of its own, which only that account '
+        'changes, and it takes no other until it is started again with the settings of this window, or until that '
+        'account gives the level up, after which the next choice here is taken as usual';
+    await tester.tap(find.byKey(const Key('log.level.warn')));
+    await World.settle(tester);
+    expect(await submenuWidth(), usual);
+    final line = find.text('One keeps its own log level: $whyNot');
+    final entry = find.ancestor(of: line, matching: find.byType(MenuItemButton));
+    expect(tester.getSize(entry).width, usual);
+    expect(line, findsOneWidget, reason: 'none of it is cut');
+    final oneLine = tester.getSize(find.text('WARN')).height;
+    expect(tester.getSize(line).height, greaterThan(5 * oneLine), reason: 'it wraps');
+    expect(tester.getRect(entry).contains(tester.getRect(line).bottomRight - const Offset(1, 1)), isTrue);
+    expect(tester.getRect(line).bottom, lessThanOrEqualTo(800));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a block says its lines in About, its logs in the finder and its level', (tester) async {
     await start(tester, second: 'two');
     block

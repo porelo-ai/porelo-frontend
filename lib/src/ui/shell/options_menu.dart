@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 
 import '../../app/commands.dart';
 import '../command_menu.dart' show keptOffTheEdges;
@@ -67,6 +68,22 @@ class ZoomRow extends StatelessWidget {
       );
     },
   );
+}
+
+/// Its child, asking for no width of its own: a menu is as wide as its other entries, and the child wraps in that.
+class _NoWidthOfItsOwn extends SingleChildRenderObjectWidget {
+  const _NoWidthOfItsOwn({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderNoWidthOfItsOwn();
+}
+
+class _RenderNoWidthOfItsOwn extends RenderProxyBox {
+  @override
+  double computeMinIntrinsicWidth(double height) => 0;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => 0;
 }
 
 /// The settings menu, the tune icon: what has alternatives (appearance, refresh, log level, the logs) is one entry
@@ -136,6 +153,20 @@ class _OptionsMenuState extends State<OptionsMenu> {
       return at < 0 ? command.label : command.label.substring(at + 2);
     }
 
+    // Why a block keeps a level of its own, which is a sentence of any length.
+    Widget reason(Command command) => MenuItemButton(
+      key: Key(command.id),
+      overflowAxis: Axis.vertical,
+      leadingIcon: const Icon(null),
+      onPressed: null,
+      child: _NoWidthOfItsOwn(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: Space.tight),
+          child: Text(after(command)),
+        ),
+      ),
+    );
+
     Widget submenu(String name, List<Widget> children) => SubmenuButton(menuChildren: children, child: Text(name));
     String fileOf(Command command) => logFileWords(command);
 
@@ -156,7 +187,10 @@ class _OptionsMenuState extends State<OptionsMenu> {
             submenu('Refresh automatically', [for (final c in refresh) entry(c, after(c), mark: c.checked ?? false)]),
           for (final c in others) entry(c, c.label, mark: c.checked),
           if (levels.isNotEmpty)
-            submenu('Log level', [for (final c in levels) entry(c, after(c), mark: c.checked ?? false)]),
+            submenu('Log level', [
+              for (final c in levels)
+                if (startsWith(c, 'log.level.kept ')) reason(c) else entry(c, after(c), mark: c.checked ?? false),
+            ]),
           if (files.isNotEmpty) submenu(logsGroup, [for (final c in files) entry(c, fileOf(c))]),
         ],
         // Opened from the keyboard, the arrows walk the menu from its button, never the page behind it.

@@ -64,7 +64,8 @@ class BlockWindow {
       if (answer.whyNot case final whyNot?) {
         final line =
             '${blocks.text(block, 'name', blocks.ask(block, 'name', block.id, () => block.name))} keeps its own log level: '
-            '${blocks.text(block, 'what it says', whyNot)}';
+            // Longer than a title: a reason cut short does not say why.
+            '${blocks.text(block, 'what it says', whyNot, most: 1000)}';
         _refusals[block.id] = line;
         lines.add(line);
       } else {

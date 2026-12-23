@@ -207,6 +207,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The *Log level* submenu keeps the width of its levels where a planning page says at length why it keeps a level of its own: the reason wraps and is read whole.
 - On a narrow window, a repository chosen under *From my forges* in the start's *Repositories* step keeps its name readable, with its branch below it, and the forges searched stand below the search field. The name was squeezed to one letter per line, and the forges hid what the field is for.
 - A menu of actions opened near the window's edge keeps a small distance from it, so that its outline is whole. It lay flush against the edge, where the outline was cut off.
 - A start that waits for a server's host key says that this key is not confirmed yet. It said that the agent cannot authenticate and that a container would have to be cleared up.
