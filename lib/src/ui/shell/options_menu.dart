@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../app/commands.dart';
+import '../command_menu.dart' show keptOffTheEdges;
 import '../../app/settings.dart';
 import '../tokens.dart';
 
@@ -144,33 +145,36 @@ class _OptionsMenuState extends State<OptionsMenu> {
     final levels = logs.where((command) => startsWith(command, 'log.level.'));
     final files = logs.where((command) => command.id == 'log.window' || startsWith(command, 'log.block '));
 
-    return MenuAnchor(
-      menuChildren: [
-        ZoomRow(settings: widget.settings, focus: widget.firstChoiceFocus),
-        if (appearance.isNotEmpty)
-          submenu('Appearance', [for (final c in appearance) entry(c, after(c), mark: c.checked ?? false)]),
-        if (refresh.isNotEmpty)
-          submenu('Refresh automatically', [for (final c in refresh) entry(c, after(c), mark: c.checked ?? false)]),
-        for (final c in others) entry(c, c.label, mark: c.checked),
-        if (levels.isNotEmpty)
-          submenu('Log level', [for (final c in levels) entry(c, after(c), mark: c.checked ?? false)]),
-        if (files.isNotEmpty) submenu(logsGroup, [for (final c in files) entry(c, fileOf(c))]),
-      ],
-      // Opened from the keyboard, the arrows walk the menu from its button, never the page behind it.
-      childFocusNode: widget.optionsFocus,
-      onOpen: _opened,
-      builder: (context, controller, _) => Listener(
-        onPointerDown: (_) => _byPointer = true,
-        // The press's tap, which opens the menu, runs right after its release; a press that opens nothing, as one slid
-        // off the button, leaves no mark for the keyboard's next opening.
-        onPointerUp: (_) => scheduleMicrotask(() => _byPointer = false),
-        onPointerCancel: (_) => _byPointer = false,
-        child: IconButton(
-          key: const Key('options-menu'),
-          focusNode: widget.optionsFocus,
-          tooltip: 'Options',
-          icon: const Icon(Icons.tune),
-          onPressed: () => controller.isOpen ? controller.close() : controller.open(),
+    return MediaQuery(
+      data: keptOffTheEdges(MediaQuery.of(context)),
+      child: MenuAnchor(
+        menuChildren: [
+          ZoomRow(settings: widget.settings, focus: widget.firstChoiceFocus),
+          if (appearance.isNotEmpty)
+            submenu('Appearance', [for (final c in appearance) entry(c, after(c), mark: c.checked ?? false)]),
+          if (refresh.isNotEmpty)
+            submenu('Refresh automatically', [for (final c in refresh) entry(c, after(c), mark: c.checked ?? false)]),
+          for (final c in others) entry(c, c.label, mark: c.checked),
+          if (levels.isNotEmpty)
+            submenu('Log level', [for (final c in levels) entry(c, after(c), mark: c.checked ?? false)]),
+          if (files.isNotEmpty) submenu(logsGroup, [for (final c in files) entry(c, fileOf(c))]),
+        ],
+        // Opened from the keyboard, the arrows walk the menu from its button, never the page behind it.
+        childFocusNode: widget.optionsFocus,
+        onOpen: _opened,
+        builder: (context, controller, _) => Listener(
+          onPointerDown: (_) => _byPointer = true,
+          // The press's tap, which opens the menu, runs right after its release; a press that opens nothing, as one slid
+          // off the button, leaves no mark for the keyboard's next opening.
+          onPointerUp: (_) => scheduleMicrotask(() => _byPointer = false),
+          onPointerCancel: (_) => _byPointer = false,
+          child: IconButton(
+            key: const Key('options-menu'),
+            focusNode: widget.optionsFocus,
+            tooltip: 'Options',
+            icon: const Icon(Icons.tune),
+            onPressed: () => controller.isOpen ? controller.close() : controller.open(),
+          ),
         ),
       ),
     );

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -274,47 +275,70 @@ class _CommandMenuState extends State<CommandMenu> {
       onPressed: () => _press(openedAs, command.id),
     );
 
-    return MenuAnchor(
-      controller: _controller,
-      consumeOutsideTap: true,
-      crossAxisUnconstrained: false,
-      childFocusNode: _button,
-      onOpen: _onOpen,
-      onClose: _onClose,
-      menuChildren: [
-        for (final (name, commands) in commandMenuLayout(_shown()))
-          if (name == null)
-            entry(commands.single, focusNode: firstOf(focusable: commands.single.available))
-          else
-            _submenu(
-              context,
-              name,
-              commands,
-              controller: _submenus.putIfAbsent(name, MenuController.new),
-              focusNode: firstOf(focusable: true),
-              entries: [for (final command in commands) entry(command)],
+    return MediaQuery(
+      data: keptOffTheEdges(MediaQuery.of(context)),
+      child: MenuAnchor(
+        controller: _controller,
+        consumeOutsideTap: true,
+        crossAxisUnconstrained: false,
+        childFocusNode: _button,
+        onOpen: _onOpen,
+        onClose: _onClose,
+        menuChildren: [
+          for (final (name, commands) in commandMenuLayout(_shown()))
+            if (name == null)
+              entry(commands.single, focusNode: firstOf(focusable: commands.single.available))
+            else
+              _submenu(
+                context,
+                name,
+                commands,
+                controller: _submenus.putIfAbsent(name, MenuController.new),
+                focusNode: firstOf(focusable: true),
+                entries: [for (final command in commands) entry(command)],
+              ),
+        ],
+        builder: (context, controller, _) => Listener(
+          key: _anchor,
+          onPointerDown: (_) => _byPointer = true,
+          // The press's tap, which opens the menu, runs right after its release; a press that opens nothing leaves no
+          // mark for the keyboard's next opening.
+          onPointerUp: (_) => scheduleMicrotask(() => _byPointer = false),
+          onPointerCancel: (_) => _byPointer = false,
+          // Whoever opened it, the arrows lead from the button into the open menu, never to the page behind it.
+          child: Actions(
+            actions: {DirectionalFocusIntent: _IntoTheMenu(this)},
+            child: IconButton(
+              focusNode: _button,
+              tooltip: widget.tooltip,
+              icon: const Icon(Icons.more_vert, size: Sizes.rowIcon),
+              onPressed: widget.enabled ? _toggle : null,
             ),
-      ],
-      builder: (context, controller, _) => Listener(
-        key: _anchor,
-        onPointerDown: (_) => _byPointer = true,
-        // The press's tap, which opens the menu, runs right after its release; a press that opens nothing leaves no
-        // mark for the keyboard's next opening.
-        onPointerUp: (_) => scheduleMicrotask(() => _byPointer = false),
-        onPointerCancel: (_) => _byPointer = false,
-        // Whoever opened it, the arrows lead from the button into the open menu, never to the page behind it.
-        child: Actions(
-          actions: {DirectionalFocusIntent: _IntoTheMenu(this)},
-          child: IconButton(
-            focusNode: _button,
-            tooltip: widget.tooltip,
-            icon: const Icon(Icons.more_vert, size: Sizes.rowIcon),
-            onPressed: widget.enabled ? _toggle : null,
           ),
         ),
       ),
     );
   }
+}
+
+/// [window] with a strip along each edge that a menu keeps clear of: Flutter pushes a menu flush against the edge, where
+/// its outline is cut off, and reads no padding set around it, only the parts of the screen it has to avoid.
+MediaQueryData keptOffTheEdges(MediaQueryData window) {
+  final Size(:width, :height) = window.size;
+  DisplayFeature strip(double left, double top, double right, double bottom) => DisplayFeature(
+    bounds: Rect.fromLTRB(left, top, right, bottom),
+    type: DisplayFeatureType.unknown,
+    state: DisplayFeatureState.unknown,
+  );
+  return window.copyWith(
+    displayFeatures: [
+      ...window.displayFeatures,
+      strip(0, 0, Space.small, height),
+      strip(width - Space.small, 0, width, height),
+      strip(0, 0, width, Space.small),
+      strip(0, height - Space.small, width, height),
+    ],
+  );
 }
 
 /// An arrow key on the button of an open menu, which gives the keyboard to the menu's first row.

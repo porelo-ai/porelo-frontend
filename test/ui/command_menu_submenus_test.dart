@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/commands.dart';
 import 'package:porelo_frontend/src/ui/command_menu.dart';
 import 'package:porelo_frontend/src/ui/expandable_list_row.dart';
+import 'package:porelo_frontend/src/ui/tokens.dart';
 
 import '../support/menu_entries.dart';
 
@@ -66,6 +67,31 @@ void main() {
   Future<void> open(WidgetTester tester) async {
     await tester.tap(find.byTooltip('What can be done'));
     await tester.pumpAndSettle();
+  }
+
+  // Harm: a menu's border and the end of its words lie past the window, where nobody can read them.
+  for (final size in const [Size(1280, 800), Size(390, 800)]) {
+    testWidgets('a menu opened at the window\'s right edge stays inside it, ${size.width.toInt()} wide', (
+      tester,
+    ) async {
+      await show(
+        tester,
+        SizedBox(
+          width: double.infinity,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: CommandMenu(tooltip: 'What can be done', commands: [command('one thing on this machine')]),
+          ),
+        ),
+        size: size,
+      );
+      await open(tester);
+      final menu = tester.getRect(
+        find.ancestor(of: entry('one thing on this machine'), matching: find.byType(Material)).first,
+      );
+      expect(menu.right, lessThanOrEqualTo(size.width - Space.small));
+      expect(menu.left, greaterThanOrEqualTo(Space.small));
+    });
   }
 
   // Harm: a long menu buries what a person reaches for most, or puts a removal between harmless entries.
