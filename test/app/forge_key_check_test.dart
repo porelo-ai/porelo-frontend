@@ -84,6 +84,22 @@ void main() {
     expect(await _read(0, answer), isA<ForgeKeyUnavailable>());
   });
 
+  // Harm: a forge without one of the two pages would hide the person's whole identity and their key's state.
+  test('a page the forge does not name is left out, and the key state is read', () async {
+    for (final page in ['keys_url', 'account_url']) {
+      final answer = _answer();
+      (answer['forge']! as Map<String, Object?>)[page] = null;
+      final reading = await _read(0, answer);
+      expect(reading, isA<ForgeKeyAnswered>(), reason: page);
+      expect(reading.good, isTrue, reason: page);
+      final forge = (reading as ForgeKeyAnswered).forge!;
+      expect(forge.keysUrl == null, page == 'keys_url');
+      expect(forge.accountUrl == null, page == 'account_url');
+      (answer['forge']! as Map<String, Object?>).remove(page);
+      expect(await _read(0, answer), isA<ForgeKeyUnavailable>(), reason: '$page not answered at all');
+    }
+  });
+
   // Harm: the read must be Core's identity verb as an argument list, and a listed key on a good card reads as good.
   test('a listed key on a good card is good, read from identity show as an argument list', () async {
     final calls = <List<String>>[];

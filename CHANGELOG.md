@@ -201,6 +201,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- An identity whose forge names no page of a person's keys, or none to add one, is shown with its key's state and without that link, where the whole identity was refused.
 - A task or discussion that reads every repository of a project starts again. The planner asked for it in a form Porelo refuses.
 - On Windows the window no longer opens a Unix socket when it starts, where it looked for the mock machine: Windows itself could go down when a program with such a socket ended.
 - A machine whose daemon ends in the very moment the window connects to it is said as lost, as at any other moment. That error was not taken as a lost connection, so what had asked said nothing of it.

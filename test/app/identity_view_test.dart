@@ -372,6 +372,27 @@ void main() {
     ]);
   });
 
+  // Harm: a forge without a page of the keys, or none to add one, would hide the person's whole identity.
+  testWidgets('a key page the forge does not name leaves out that link alone', (tester) async {
+    for (final (page, gone, stays) in [
+      ('keys_url', 'identity-listed-keys', 'identity-account-page'),
+      ('account_url', 'identity-account-page', 'identity-listed-keys'),
+    ]) {
+      final forge = <String, Object?>{
+        'login': 'rowan-example',
+        'key_listed': true,
+        'keys_url': 'https://forge.example.org/rowan-example.keys',
+        'account_url': 'https://forge.example.org/settings/keys',
+        page: null,
+      };
+      await tester.pumpWidget(const SizedBox());
+      await _open(tester, (code: 0, out: jsonEncode(_shown()..['forge'] = forge), err: ''), []);
+      expect(find.textContaining('Your key is among rowan-example'), findsOneWidget, reason: page);
+      expect(find.byKey(Key(gone)), findsNothing, reason: page);
+      expect(find.byKey(Key(stays)), findsOneWidget, reason: page);
+    }
+  });
+
   // Harm: a person is shown a working card from an answer that names no organization.
   testWidgets('an answer without organization is refused in words', (tester) async {
     final calls = <List<String>>[];

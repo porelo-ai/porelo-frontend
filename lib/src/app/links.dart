@@ -11,6 +11,19 @@ OpenLink openLink = _withTheDesktop;
 /// Quiet where nothing opens it: the address is on screen to be copied by hand.
 Future<void> _withTheDesktop(Uri address) => desk.open(address.toString());
 
+/// The page [answer] names under [field], null where it says there is none. A field left out and anything but a web
+/// address without user information are refused, so no credential reaches the browser.
+Uri? pageNamed(Map<String, dynamic> answer, String field) {
+  if (!answer.containsKey(field)) throw FormatException('Core did not answer $field.');
+  final value = answer[field];
+  if (value == null) return null;
+  final uri = value is String ? Uri.tryParse(value) : null;
+  if (uri == null || !const ['https', 'http'].contains(uri.scheme) || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+    throw FormatException('Core answered $field as no web address.');
+  }
+  return uri;
+}
+
 /// A web address a terminal's program marked as a link.
 class TerminalLink {
   /// Constructor taking the address and whether the machine marked it as its login's page.

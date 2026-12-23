@@ -9,12 +9,12 @@ import 'package:porelo_frontend/src/ui/forges_page.dart';
 import '../features/support/world.dart';
 import '../support/forge_key_check.dart';
 
-ForgeKeyAnswered _answered(ForgeKeyListed listed, {String? cardProblem}) => ForgeKeyAnswered(
+ForgeKeyAnswered _answered(ForgeKeyListed listed, {String? cardProblem, bool pages = true}) => ForgeKeyAnswered(
   forge: ForgeKeyState(
     login: 'alice',
     listed: listed,
-    keysUrl: Uri.parse('https://forge.example.org/alice.keys'),
-    accountUrl: Uri.parse('https://forge.example.org/settings/keys'),
+    keysUrl: pages ? Uri.parse('https://forge.example.org/alice.keys') : null,
+    accountUrl: pages ? Uri.parse('https://forge.example.org/settings/keys') : null,
   ),
   cardProblem: cardProblem,
 );
@@ -68,6 +68,16 @@ void main() {
     expect(check.reads, 2);
     expect(find.byKey(const Key('forge-key-listed')), findsNothing);
     expect(_subtitle(tester, 'forge-key-check'), contains('No card is kept here.'));
+  });
+
+  // Harm: an act on a page the forge does not have would end in an error instead of opening anything.
+  testWidgets('a forge that names no key pages shows the state without the two acts', (tester) async {
+    await _forgesPage(tester, FakeForgeKeyCheck(_answered(ForgeKeyListed.listed, pages: false)));
+    expect(find.byKey(const Key('forge-key-listed')), findsOneWidget);
+    await World.tapInView(tester, 'forge-key-menu');
+    expect(find.byKey(const Key('forge.keyCheck')), findsOneWidget);
+    expect(find.byKey(const Key('forge.keyAdd')), findsNothing);
+    expect(find.byKey(const Key('forge.keyList')), findsNothing);
   });
 
   // Harm: a listed key on a good card must say so, and adding a key must open the forge's own account page.

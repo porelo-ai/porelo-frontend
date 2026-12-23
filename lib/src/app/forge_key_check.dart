@@ -3,6 +3,7 @@ import 'dart:io' show ProcessException;
 
 import 'package:flutter/foundation.dart';
 
+import 'links.dart';
 import 'run_here.dart';
 import 'run_porelo.dart';
 
@@ -30,11 +31,11 @@ class ForgeKeyState {
   /// Whether the card's key is on the forge's list.
   final ForgeKeyListed listed;
 
-  /// Where the forge lists the account's public keys.
-  final Uri keysUrl;
+  /// Where the forge lists the account's public keys; null where its adapter names no such page.
+  final Uri? keysUrl;
 
-  /// Where the person adds a key to the account.
-  final Uri accountUrl;
+  /// Where the person adds a key to the account; null where its adapter names no such page.
+  final Uri? accountUrl;
 }
 
 /// What Core said about the person's identity and their key on the central forge.
@@ -159,18 +160,9 @@ class ForgeKeyCheckCli implements ForgeKeyCheck {
         null => ForgeKeyListed.unknown,
         _ => throw const FormatException('Unknown key listing.'),
       },
-      keysUrl: _web(forge['keys_url']),
-      accountUrl: _web(forge['account_url']),
+      keysUrl: pageNamed(forge, 'keys_url'),
+      accountUrl: pageNamed(forge, 'account_url'),
     );
-  }
-
-  /// A browser address without user information, so no credential reaches the browser.
-  static Uri _web(Object? value) {
-    final uri = value is String ? Uri.tryParse(value) : null;
-    if (uri == null || !const ['https', 'http'].contains(uri.scheme) || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
-      throw const FormatException('Invalid forge address.');
-    }
-    return uri;
   }
 
   static Map<String, dynamic> _object(String source) {

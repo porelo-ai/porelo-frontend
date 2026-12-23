@@ -976,22 +976,24 @@ class _ForgeKeyRowState extends State<ForgeKeyRow> {
         key: const Key('forge-key-menu'),
         tooltip: 'My key on the forge',
         commands: [
-          Command(
-            id: 'forge.keyAdd',
-            label: 'Add my key on the forge…',
-            group: 'Forges',
-            home: Home.forgeRow,
-            run: () => unawaited(openLink(forge!.accountUrl)),
-            unavailable: forge == null ? 'No forge is known yet.' : null,
-          ),
-          Command(
-            id: 'forge.keyList',
-            label: 'See the keys the forge lists',
-            group: 'Forges',
-            home: Home.forgeRow,
-            run: () => unawaited(openLink(forge!.keysUrl)),
-            unavailable: forge == null ? 'No forge is known yet.' : null,
-          ),
+          if (forge == null || forge.accountUrl != null)
+            Command(
+              id: 'forge.keyAdd',
+              label: 'Add my key on the forge…',
+              group: 'Forges',
+              home: Home.forgeRow,
+              run: () => unawaited(openLink(forge!.accountUrl!)),
+              unavailable: forge == null ? 'No forge is known yet.' : null,
+            ),
+          if (forge == null || forge.keysUrl != null)
+            Command(
+              id: 'forge.keyList',
+              label: 'See the keys the forge lists',
+              group: 'Forges',
+              home: Home.forgeRow,
+              run: () => unawaited(openLink(forge!.keysUrl!)),
+              unavailable: forge == null ? 'No forge is known yet.' : null,
+            ),
           Command(
             id: 'forge.keyCheck',
             label: 'Check again',

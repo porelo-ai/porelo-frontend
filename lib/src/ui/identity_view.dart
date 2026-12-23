@@ -851,15 +851,18 @@ class _ForgeRow extends StatelessWidget {
         Wrap(
           spacing: Space.small,
           children: [
-            TextButton(
-              onPressed: () => unawaited(openLink(Uri.parse(listing.keysUrl))),
-              child: const Text('Your listed keys'),
-            ),
-            TextButton(
-              key: const Key('identity-account-page'),
-              onPressed: () => unawaited(openLink(Uri.parse(listing.accountUrl))),
-              child: const Text('Add a key at the forge'),
-            ),
+            if (listing.keysUrl case final page?)
+              TextButton(
+                key: const Key('identity-listed-keys'),
+                onPressed: () => unawaited(openLink(page)),
+                child: const Text('Your listed keys'),
+              ),
+            if (listing.accountUrl case final page?)
+              TextButton(
+                key: const Key('identity-account-page'),
+                onPressed: () => unawaited(openLink(page)),
+                child: const Text('Add a key at the forge'),
+              ),
           ],
         ),
       ],

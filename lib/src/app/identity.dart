@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import 'links.dart';
 import 'run_here.dart';
 import 'run_porelo.dart';
 import 'quiet_after_dispose.dart';
@@ -112,11 +113,11 @@ class ForgeKeyListing {
   /// Whether the key is listed; null when the forge lists no keys or could not be asked.
   final bool? keyListed;
 
-  /// The forge's public list of the person's keys.
-  final String keysUrl;
+  /// The forge's public list of the person's keys; null where the forge's adapter names no such page.
+  final Uri? keysUrl;
 
-  /// Where the person adds a key.
-  final String accountUrl;
+  /// Where the person adds a key; null where the forge's adapter names no such page.
+  final Uri? accountUrl;
 }
 
 /// An identity operation started and not finished.
@@ -931,8 +932,8 @@ class Identity implements AgentKeyList {
     return ForgeKeyListing(
       login: _text(value, 'login'),
       keyListed: _boolOrNull(value, 'key_listed'),
-      keysUrl: _text(value, 'keys_url'),
-      accountUrl: _text(value, 'account_url'),
+      keysUrl: pageNamed(value, 'keys_url'),
+      accountUrl: pageNamed(value, 'account_url'),
     );
   }
 

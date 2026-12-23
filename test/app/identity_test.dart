@@ -230,6 +230,27 @@ void main() {
     });
   });
 
+  // Harm: a page's address carrying a credential, or one no browser should open, would go to the desktop's opener.
+  test('a key page that is no plain web address, or is not answered, refuses the identity', () async {
+    for (final page in ['keys_url', 'account_url']) {
+      for (final said in ['https://user:secret@forge.example.org/keys', 'file:///etc/passwd', '', 7]) {
+        final shown = _shown();
+        shown['forge'] = {...shown['forge']! as Map<String, Object?>, page: said};
+        core.answer('identity show', shown);
+        await model.load();
+        expect(model.problem, isNotNull, reason: '$page: $said');
+      }
+      final shown = _shown();
+      shown['forge'] = {...shown['forge']! as Map<String, Object?>}..remove(page);
+      core.answer('identity show', shown);
+      await model.load();
+      expect(model.problem, isNotNull, reason: '$page left out');
+    }
+    core.answer('identity show', _shown());
+    await model.load();
+    expect(model.problem, isNull);
+  });
+
   group('public proposals never imply a write or trust malformed readiness', () {
     // Harm: discovery files a card without a person's review.
     test('propose only reads and ignores added fields', () async {
