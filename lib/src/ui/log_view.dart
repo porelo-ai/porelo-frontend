@@ -109,28 +109,30 @@ class _LogViewState extends State<LogView> {
             ),
           ),
         if (tail.problem != null) _Problem(words: tail.problem!),
-        if (tail.notice != null) _Said(words: tail.notice!, id: 'log-replaced'),
+        if (tail.notice != null) _Said(words: tail.notice!, id: const Key('log-replaced')),
         if (tail.dropped > 0)
           _Said(
             words: 'The ${tail.dropped} earlier lines are not kept here; the whole log stays on the machine.',
-            id: 'log-dropped',
+            id: const Key('log-dropped'),
           ),
-        if (tail.older == OlderLines.loading) const _Said(words: 'Reading earlier lines...', id: 'log-older-loading'),
+        if (tail.older == OlderLines.loading)
+          const _Said(words: 'Reading earlier lines...', id: Key('log-older-loading')),
         if (tail.older == OlderLines.failed)
           _Said(
             words: tail.olderWords ?? 'Earlier lines could not be read.',
-            id: 'log-older-failed',
+            id: const Key('log-older-failed'),
             action: TextButton(
               key: const Key('log-older-retry'),
               onPressed: () => unawaited(widget.logs.retryOlder(tail)),
               child: const Text('Try again'),
             ),
           ),
-        if (tail.atStart && tail.lines.isNotEmpty) const _Said(words: 'This is the start of the log.', id: 'log-start'),
+        if (tail.atStart && tail.lines.isNotEmpty)
+          const _Said(words: 'This is the start of the log.', id: Key('log-start')),
         if (tail.newerDropped)
           _Said(
             words: 'Newer lines are not kept while you read back.',
-            id: 'log-newer-dropped',
+            id: const Key('log-newer-dropped'),
             action: TextButton(
               key: const Key('log-newest'),
               onPressed: () => widget.logs.readNewest(tail),
@@ -257,7 +259,7 @@ class _Said extends StatelessWidget {
   const _Said({required this.words, required this.id, this.action});
 
   final String words;
-  final String id;
+  final Key id;
   final Widget? action;
 
   @override
@@ -267,7 +269,7 @@ class _Said extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: Space.small,
       children: <Widget>[
-        Text(words, key: Key(id), style: Theme.of(context).textTheme.bodySmall),
+        Text(words, key: id, style: Theme.of(context).textTheme.bodySmall),
         ?action,
       ],
     ),

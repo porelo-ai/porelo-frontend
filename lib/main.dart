@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:guided_walk/guided_walk.dart';
+import 'package:porelo_block/trace.dart';
 
 import 'src/app/egress.dart';
 import 'src/app/ending_signals.dart';
@@ -45,7 +46,13 @@ import 'src/app/organization_source.dart';
 import 'src/ui/porelo_app.dart';
 import 'src/app/porelo_organization_source.dart';
 import 'src/app/block_window.dart';
+import 'src/app/host_collectors.dart';
+import 'src/app/missing_collectors.dart';
+import 'src/app/product.dart' show windowVersion;
+import 'src/app/this_computer.dart' show localHostname;
+import 'src/telemetry/collector_telemetry.dart';
 import 'src/blocks.dart';
+import 'src/telemetry/press_binding.dart';
 import 'src/ui/choice_field.dart';
 import 'src/ui/block_element.dart' show containBlockErrors;
 import 'src/ui/terminal_diagnosis.dart';
@@ -54,7 +61,7 @@ import 'src/ui/walk_texts.dart';
 
 /// Starts the interface.
 Future<void> main(List<String> arguments) async {
-  WidgetsFlutterBinding.ensureInitialized();
+  WindowBinding.ensureInitialized();
   // What reaches the terminal widget on this system, shown and logged; no task, nothing changed.
   if (arguments.contains('--diagnose-terminal')) {
     runApp(const TerminalDiagnosisApp());
@@ -121,7 +128,7 @@ Future<PoreloApp> _compose() async {
     final words =
         'Porelo did not start: $why. One interface watches each machine, and whether one already does could '
         'not be told.';
-    windowLog.warn(words);
+    windowLog.warn(words, sent: 'Whether another window is open could not be told.');
     stderr.writeln(words);
     exit(1);
   }
@@ -129,12 +136,22 @@ Future<PoreloApp> _compose() async {
     const words =
         'Porelo is already open, and has been brought to the front. '
         'One interface watches each machine: a second would raise every decision twice.';
-    windowLog.info(words);
+    windowLog.info(words, sent: 'Another window was open and came to the front.');
     // Said on the terminal too: a launch from one that simply ended would read as one that crashed.
     stderr.writeln(words);
     exit(0);
   }
-  windowLog.info('The window started.');
+  final missingCollectors = MissingCollectors(settings.traces);
+  final telemetry = CollectorTelemetry(
+    choice: settings.traces,
+    environment: Platform.environment,
+    version: windowVersion,
+    computer: localHostname(),
+    missing: missingCollectors.missing,
+  );
+  windowLog.onward = telemetry.line;
+  final hostCollectors = HostCollectors(machines, telemetry, settings.traces);
+  windowLog.info('The window started.', sent: 'The window started.');
   // Only once in charge: a launch about to be turned away records and ends nothing.
   forwardRecords = ForwardRecords.inRuntime(setIn('XDG_RUNTIME_DIR'))
     ?..removeStale()
@@ -155,7 +172,11 @@ Future<PoreloApp> _compose() async {
   // What ran is dropped for its age only once the person's settings say how long it is kept.
   unawaited(machines.untilLocalLimitsAsked().then((_) => operations.forgetOld()));
   // One watch of the ending signals: the tunnels and the forwards go at once, then the window exits.
-  letGoOnSignals(endingSignals(), letGo: [machines.letGoOfTheTunnels, letGoOfTheForwards], exit: exit);
+  letGoOnSignals(
+    endingSignals(),
+    letGo: [machines.letGoOfTheTunnels, letGoOfTheForwards, hostCollectors.letGo],
+    exit: exit,
+  );
   final app = PoreloApp(
     settingsDropped: settingsDropped,
     organizationSource: organizationSource,
@@ -188,6 +209,7 @@ Future<PoreloApp> _compose() async {
     hostAccess: _hostAccess(organizationSource),
     identity: IdentityModel(Identity()),
     blocks: blocks,
+    missingCollectors: missingCollectors,
     // A development build started with PORELO_WALK=<folder>; a release build never has one.
     walk: _walk(),
   );
@@ -197,11 +219,14 @@ Future<PoreloApp> _compose() async {
   // clearance prompt has a deadline and one nobody is connected to expires unseen.
   WidgetsBinding.instance.addPostFrameCallback(
     (_) => unawaited(
-      machines.load().then((_) async {
-        await whereYouWere.restore();
-        // Every machine, including one added later: a question has a deadline and is asked once.
-        notifications.watchMachines(machines, open: (_) => shell.goTo(Section.attention));
-      }),
+      Trace.apart(
+        'start-up',
+        () => machines.load().then((_) async {
+          await whereYouWere.restore();
+          // Every machine, including one added later: a question has a deadline and is asked once.
+          notifications.watchMachines(machines, open: (_) => shell.goTo(Section.attention));
+        }),
+      ),
     ),
   );
   return app;

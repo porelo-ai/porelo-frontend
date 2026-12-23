@@ -345,7 +345,7 @@ void main() {
       'refresh.every/300',
       'refresh.all',
       'setup.workUser',
-      'start-in-repo',
+      'start-in repo',
       'vault.enroll',
       'vault.make',
       'vault.open',

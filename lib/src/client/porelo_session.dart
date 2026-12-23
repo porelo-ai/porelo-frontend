@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:porelo_block/trace.dart';
 import 'package:porelo_contracts_wire/wire.dart';
 
 import '../wire/backend.dart';
 import '../wire/daemon_exception.dart';
 import '../wire/daemon_transport.dart';
 import '../wire/limit_factors.dart';
+import '../wire/traced_transport.dart';
 import 'models/contract_capabilities.dart';
 import 'refusals.dart';
 
@@ -44,18 +46,22 @@ class PoreloSession {
     Future<void>? abandoned,
     RelayUse? use,
   }) async {
-    final transport = _Named(
+    final traced = TracedTransport(
       DaemonTransport(
         backend,
         within: serviceWait(within ?? answerWithin, machine: machine),
         abandoned: abandoned,
         use: use,
       ),
-      offered,
+      machine,
     );
+    final transport = _Named(traced, offered);
     try {
-      return await ask(transport);
+      final answer = await ask(transport);
+      traced.answered();
+      return answer;
     } on Object catch (error, trace) {
+      traced.failed(error);
       Error.throwWithStackTrace(transport.said(error), trace);
     }
   }
@@ -63,9 +69,41 @@ class PoreloSession {
   /// What [follow] answers over a transport of its own, each as it comes and without a deadline; canceled while it
   /// still waits for a place, it starts nothing.
   Stream<A> stream<A>(Stream<A> Function(Transport transport) follow) {
-    final transport = _Named(DaemonTransport(backend, within: answerWithin), offered);
-    return follow(transport)
+    final traced = TracedTransport(DaemonTransport(backend, within: answerWithin), machine);
+    final transport = _Named(traced, offered);
+    final told = follow(transport)
         .handleError((Object error, StackTrace trace) => Error.throwWithStackTrace(transport.said(error), trace));
+    return Trace.sink == null ? told : _heard(told, traced);
+  }
+
+  /// [told] as it comes, telling [traced] how the stream went, also where it is left before its end.
+  static Stream<A> _heard<A>(Stream<A> told, TracedTransport traced) {
+    late final StreamSubscription<A> reading;
+    late final StreamController<A> out;
+    out = StreamController<A>(
+      sync: true,
+      onListen: () => reading = told.listen(
+        (event) {
+          traced.heard();
+          out.add(event);
+        },
+        onError: (Object error, StackTrace trace) {
+          traced.failed(error);
+          out.addError(error, trace);
+        },
+        onDone: () {
+          traced.answered();
+          unawaited(out.close());
+        },
+      ),
+      onPause: () => reading.pause(),
+      onResume: () => reading.resume(),
+      onCancel: () {
+        traced.left();
+        return reading.cancel();
+      },
+    );
+    return out.stream;
   }
 }
 

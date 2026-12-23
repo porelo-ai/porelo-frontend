@@ -19,7 +19,7 @@ const _repositories = [
   ProjectRepository(name: 'local'),
 ];
 
-Finder _row(String key) => find.byKey(Key('organization-carry-repository-$key'));
+Finder _row(String key) => find.byKey(Key('organization-carry-repository $key'));
 Finder _control(String key) => find.byKey(Key('organization-carry-$key'));
 Finder _confirm() => find.byKey(const Key('organization-confirm'));
 
@@ -206,7 +206,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(
-      find.byKey(const Key('organization-person-build')),
+      find.byKey(const Key('organization-person build')),
       findsOneWidget,
       reason: 'the chosen machine alone, no list over the asking',
     );

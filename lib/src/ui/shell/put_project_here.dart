@@ -162,11 +162,11 @@ class _ProjectForMachineDialogState extends State<ProjectForMachineDialog> {
                   )
                 else
                   ChoiceField<String>(
-                    id: 'machine-project',
+                    id: const Key('machine-project'),
                     label: 'Project',
                     helper: 'Those not wholly on a machine yet, or waiting on this one.',
                     value: chosen,
-                    choices: [for (final name in projects) Choice(name, name, id: 'machine-project-$name')],
+                    choices: [for (final name in projects) Choice(name, name, id: Key('machine-project $name'))],
                     onChanged: (project) => setState(() => _project = project),
                   ),
                 if (view != null && view.stale)

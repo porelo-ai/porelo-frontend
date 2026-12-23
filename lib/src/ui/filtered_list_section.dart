@@ -295,7 +295,7 @@ class _FilteredListSectionState extends State<FilteredListSection> {
   Widget _field(double? width) {
     final hint = widget.searchHint ?? 'Filter ${widget.title.toLowerCase()}';
     final field = TextField(
-      key: ValueKey('${widget.storageId}-filter'),
+      key: ValueKey('list-filter ${widget.storageId}'),
       controller: _filter,
       focusNode: _filterFocus,
       // A search held by the page and shown for what it holds does not take the keyboard from it.
@@ -305,7 +305,7 @@ class _FilteredListSectionState extends State<FilteredListSection> {
         hintText: hint,
         prefixIcon: const Icon(Icons.search, size: Sizes.rowIcon),
         suffixIcon: IconButton(
-          key: ValueKey('${widget.storageId}-filter-close'),
+          key: ValueKey('list-filter-close ${widget.storageId}'),
           tooltip: widget.leaf ? 'Clear the filter' : 'Close the filter',
           icon: const Icon(Icons.close, size: Sizes.rowIcon),
           onPressed: _closeSearch,
@@ -332,7 +332,7 @@ class _FilteredListSectionState extends State<FilteredListSection> {
   }
 
   Widget _magnifier(double target) => IconButton(
-    key: ValueKey('${widget.storageId}-search'),
+    key: ValueKey('list-search ${widget.storageId}'),
     tooltip: 'Filter ${widget.title.toLowerCase()}',
     constraints: BoxConstraints(minWidth: target, minHeight: target),
     icon: const Icon(Icons.search, size: Sizes.rowIcon),
@@ -346,13 +346,13 @@ class _FilteredListSectionState extends State<FilteredListSection> {
     final colors = Theme.of(context).colorScheme;
     final current = _sorting.label;
     return PopupMenuButton<String>(
-      key: ValueKey('${widget.storageId}-sort'),
+      key: ValueKey('list-sort ${widget.storageId}'),
       tooltip: 'Sort ${widget.title.toLowerCase()}',
       onSelected: _choose,
       itemBuilder: (context) => [
         for (final sort in _sorts)
           PopupMenuItem<String>(
-            key: ValueKey('${widget.storageId}-sort ${sort.label}'),
+            key: ValueKey('list-sort ${widget.storageId} ${sort.label}'),
             value: sort.label,
             child: Text(sort.label),
           ),
@@ -385,7 +385,7 @@ class _FilteredListSectionState extends State<FilteredListSection> {
   }
 
   Widget _foldButton(double target) => IconButton(
-    key: ValueKey('${widget.storageId}-fold'),
+    key: ValueKey('list-fold ${widget.storageId}'),
     tooltip: _open ? 'Fold ${widget.title.toLowerCase()}' : 'Open ${widget.title.toLowerCase()}',
     constraints: BoxConstraints(minWidth: target, minHeight: target),
     icon: Icon(_open ? Icons.expand_more : Icons.chevron_right),
@@ -462,7 +462,7 @@ class _FilteredListSectionState extends State<FilteredListSection> {
               Expanded(child: _heading()),
               if (commands.isNotEmpty)
                 CommandMenu(
-                  key: ValueKey('${widget.storageId}-commands'),
+                  key: ValueKey('list-commands ${widget.storageId}'),
                   commands: commands,
                   tooltip: 'What can be added to ${widget.title.toLowerCase()}',
                 ),
@@ -528,7 +528,7 @@ class _FilteredListSectionState extends State<FilteredListSection> {
             id: scope?.id,
             settings: scope?.settings,
             subtitle: read == null ? total : '$total · read $read ago',
-            subtitleKey: ValueKey('${widget.storageId}-subtitle'),
+            subtitleKey: ValueKey('list-subtitle ${widget.storageId}'),
             controls: Row(
               children: [
                 Expanded(child: _field(null)),
@@ -547,7 +547,7 @@ class _FilteredListSectionState extends State<FilteredListSection> {
             if (command.visible && !command.available && command.unavailable != null)
               Text(
                 '${command.label.replaceAll('…', '')}: ${command.unavailable}',
-                key: ValueKey('${widget.storageId}-why ${command.id}'),
+                key: ValueKey('list-why ${widget.storageId} ${command.id}'),
                 style: theme.textTheme.bodySmall,
               ),
           if (widget.explanation != null)
@@ -683,7 +683,7 @@ class _FilteredListSectionState extends State<FilteredListSection> {
                           padding: const EdgeInsets.only(top: Space.small),
                           child: Text(
                             '${command.label.replaceAll('…', '')}: ${command.unavailable}',
-                            key: ValueKey('${widget.storageId}-why ${command.id}'),
+                            key: ValueKey('list-why ${widget.storageId} ${command.id}'),
                             style: theme.textTheme.bodySmall,
                           ),
                         ),

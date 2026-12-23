@@ -109,7 +109,8 @@ class _RepositoriesDialogState extends State<RepositoriesDialog> {
           ),
         for (final each in reached.rows)
           // Two forges may hold repositories of one name.
-          if (seen.add(each.https)) KeyedSubtree(key: ValueKey<String>(each.https), child: _row(each, text)),
+          if (seen.add(each.https))
+            KeyedSubtree(key: ValueKey<String>('repository-served ${each.https}'), child: _row(each, text)),
         if (reached.asking) Text('Asking ${widget.machineName} what your forges serve…', style: text.bodySmall),
         if (reached.answer != null)
           Text(

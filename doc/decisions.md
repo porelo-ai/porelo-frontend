@@ -81,6 +81,7 @@ taken, `git log` answers.
 | [The window hosts building blocks and knows none by function](#the-window-hosts-building-blocks-and-knows-none-by-function) |
 | [A block reaches a machine's service through one more forward on the card's master](#a-block-reaches-a-machines-service-through-one-more-forward-on-the-cards-master) |
 | [A block reaches a service in WSL through a relay for each connection](#a-block-reaches-a-service-in-wsl-through-a-relay-for-each-connection) |
+| [The window sends its traces with code of its own](#the-window-sends-its-traces-with-code-of-its-own) |
 
 ## The interface can do what a console can
 
@@ -1157,3 +1158,19 @@ lies in a runtime directory proven the account's alone, and a `stat` there costs
 call of `wsl.exe` that asks whether the distribution runs. Between asking
 whether the distribution runs and starting the relay it can be stopped, and is then started again; `wsl.exe` has no call
 that refuses to.
+
+## The window sends its traces with code of its own
+
+The window writes OTLP over HTTP as JSON itself, in `lib/src/telemetry/`, and finds the trace a call belongs to by the
+zone it runs in, in `packages/porelo_block`.
+
+**Not a package from pub.dev:** OpenTelemetry maintains none for Dart yet, only others do. The window needs a small part of the
+protocol, spans, three measures and log lines, as JSON, which every collector takes beside protobuf. A package would
+bring its own way of keeping the running span, which a building block and the window would have to share, and would send
+to one collector, while each host's records may go to that host's alone.
+
+**Only a fixed sentence of each log line is sent, not the line with names taken out:** most lines hold a program's or a
+person's words, and no pattern finds a name in them.
+
+**What it costs:** the protocol's form is held by this repository's tests alone, and who reads a line in a collector
+looks up its words in `frontend.log` by the trace's id.

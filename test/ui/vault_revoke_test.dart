@@ -61,7 +61,7 @@ void main() {
     tester,
   ) async {
     final revoked = await _show(tester, [passphrase, _slot('slot-1', 'ssh-agent')], atTheMachine: false);
-    await _tap(tester, 'revoke-slot-1');
+    await _tap(tester, 'revoke slot-1');
     expect(find.byKey(const Key('revoke-confirm')), findsNothing);
     expect(find.textContaining('porelo vault revoke slot-1'), findsOneWidget);
     await _tap(tester, 'revoke-keep');
@@ -75,7 +75,7 @@ void main() {
       _slot('slot-1', 'ssh-agent'),
       _slot('slot-2', 'old phone'),
     ], atTheMachine: false);
-    await _tap(tester, 'revoke-slot-2');
+    await _tap(tester, 'revoke slot-2');
     await _tap(tester, 'revoke-confirm');
     expect(revoked, ['slot-2']);
   });
@@ -83,7 +83,7 @@ void main() {
   // Harm: at the machine, the last device cannot be revoked at all, or is revoked without the cost said first.
   testWidgets('the last device at the machine is revoked after the dialog says what it costs', (tester) async {
     final revoked = await _show(tester, [passphrase, _slot('slot-1', 'ssh-agent')], atTheMachine: true);
-    await _tap(tester, 'revoke-slot-1');
+    await _tap(tester, 'revoke slot-1');
     expect(find.textContaining('lost for good'), findsOneWidget);
     expect(find.textContaining('this window cannot tell'), findsOneWidget);
     await _tap(tester, 'revoke-confirm');
@@ -93,7 +93,7 @@ void main() {
   // Harm: the only way into a vault with no passphrase is revoked from the window, and its entries are lost for good.
   testWidgets('the only way into a vault with no passphrase is not revoked, even at the machine', (tester) async {
     final revoked = await _show(tester, [_slot('slot-1', 'ssh-agent')], atTheMachine: true);
-    await _tap(tester, 'revoke-slot-1');
+    await _tap(tester, 'revoke slot-1');
     expect(find.byKey(const Key('revoke-confirm')), findsNothing);
     expect(find.textContaining('it has no passphrase'), findsOneWidget);
     await _tap(tester, 'revoke-keep');

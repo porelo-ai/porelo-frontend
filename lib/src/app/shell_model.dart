@@ -163,6 +163,13 @@ class ShellPlace {
     _ => section.name,
   };
 
+  /// What kind of page it is, without the name of anything on it.
+  String get kind => switch (section) {
+    Section.machine when machineSection != null => '${section.name}-${machineSection!.name}',
+    Section.organization when organizationSection != null => '${section.name}-${organizationSection!.name}',
+    _ => section.name,
+  };
+
   /// The key of [block]'s row at [place] under [machine], each encoded, so no text is taken for another's.
   static String blockKey(String block, String? machine, String? place) =>
       'block ${Uri.encodeComponent(block)} ${machine == null ? '-' : '=${Uri.encodeComponent(machine)}'} '

@@ -82,6 +82,11 @@ Feature: Stopping, removing, renaming and recreating work, and what it costs
         And the status line mentions {'It is kept, workspace and all'}
         And the work {'porelo-checkout-shell'} is listed
 
+    Scenario: a stop reaches the machine in the trace of the press that asked for it
+        Given the traces of the window are kept
+        When I stop the selected work
+        Then the stop reached the machine in the trace of a press on the work
+
     Scenario: the confirmation names what is destroyed along with the work
         When I ask to remove the selected work
         Then the confirmation says {'exists nowhere else'}

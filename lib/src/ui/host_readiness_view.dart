@@ -42,7 +42,7 @@ class HostReadinessView extends StatelessWidget {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(Space.normal),
       child: FilteredListSection(
-        key: ValueKey<String>(head.id),
+        key: ValueKey<String>('list ${head.id}'),
         storageId: head.id,
         title: 'Health',
         leaf: true,

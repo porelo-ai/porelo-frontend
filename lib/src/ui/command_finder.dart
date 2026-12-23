@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/commands.dart';
+import '../telemetry/press_binding.dart';
 import 'tokens.dart';
 
 /// Opens the command finder and answers with what was chosen, or null.
@@ -89,11 +90,11 @@ class _CommandFinderState extends State<_CommandFinder> {
                     border: OutlineInputBorder(),
                   ),
                   onChanged: (_) => setState(() => _highlighted = 0),
-                  onSubmitted: (_) {
+                  onSubmitted: (_) => onEnter(() {
                     if (matches.isNotEmpty) {
                       _choose(matches[_highlighted.clamp(0, matches.length - 1)]);
                     }
-                  },
+                  }),
                 ),
               ),
               Expanded(

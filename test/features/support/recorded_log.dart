@@ -9,6 +9,6 @@ class RecordedLog extends WindowLog {
   final lines = <String>[];
 
   @override
-  void write(LogLevel at, String words, {String? machine}) =>
+  void write(LogLevel at, String words, {String? machine, String? sent, Object? error}) =>
       lines.add('${at.word} ${machine == null ? '' : '[$machine] '}$words');
 }

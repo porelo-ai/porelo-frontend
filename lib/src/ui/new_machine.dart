@@ -253,7 +253,7 @@ class _NewMachineStepsState extends State<NewMachineSteps> {
       const SizedBox(height: Space.small),
       for (final package in run.offered ?? const <InstallablePackage>[])
         CheckboxListTile(
-          key: Key('package-${package.name}'),
+          key: Key('package ${package.name}'),
           dense: true,
           contentPadding: EdgeInsets.zero,
           controlAffinity: ListTileControlAffinity.leading,
@@ -287,7 +287,7 @@ class _NewMachineStepsState extends State<NewMachineSteps> {
           style: TextStyle(color: Theme.of(context).colorScheme.error),
         ),
       const SizedBox(height: Space.normal),
-      Terminal(text: MachineSetup.show(run.workUser, run.chosen.toList()..sort()), id: 'fetch-script'),
+      Terminal(text: MachineSetup.show(run.workUser, run.chosen.toList()..sort()), id: const Key('fetch-script')),
       const SizedBox(height: Space.small),
       OutlinedButton.icon(
         key: const Key('show-setup'),
@@ -298,7 +298,7 @@ class _NewMachineStepsState extends State<NewMachineSteps> {
     ],
     if (run.shown != null) ...<Widget>[
       const SizedBox(height: Space.normal),
-      Terminal(text: run.shown!, id: 'setup-shown'),
+      Terminal(text: run.shown!, id: const Key('setup-shown')),
       const SizedBox(height: Space.small),
       if (run.shownFor != run.choice && !run.prepared)
         const Text('The choice changed since this was shown. Show it again before it runs.', key: Key('show-again'))
@@ -316,12 +316,12 @@ class _NewMachineStepsState extends State<NewMachineSteps> {
         run.output.isNotEmpty &&
         (run.outputOf == RootAction.list || run.outputOf == RootAction.show)) ...<Widget>[
       const SizedBox(height: Space.normal),
-      Terminal(text: run.output.join('\n'), id: 'asking-output'),
+      Terminal(text: run.output.join('\n'), id: const Key('asking-output')),
     ],
     // What running it printed: nothing until it was run, and kept once it has.
     if (run.outputOf == RootAction.prepare && run.output.isNotEmpty) ...<Widget>[
       const SizedBox(height: Space.normal),
-      Terminal(text: run.output.join('\n'), id: 'setup-output'),
+      Terminal(text: run.output.join('\n'), id: const Key('setup-output')),
     ],
   ];
 
@@ -335,7 +335,7 @@ class _NewMachineStepsState extends State<NewMachineSteps> {
         run.workUser,
         run.userPublicKey.isEmpty ? '<the public key of ${run.workUser}>' : run.userPublicKey,
       ),
-      id: 'authorize-script',
+      id: const Key('authorize-script'),
     ),
     const SizedBox(height: Space.small),
     FilledButton.icon(
@@ -352,7 +352,7 @@ class _NewMachineStepsState extends State<NewMachineSteps> {
         style: TextStyle(color: Theme.of(context).colorScheme.error),
       ),
       const SizedBox(height: Space.tight),
-      Terminal(text: run.doctorFound!.join('\n'), id: 'doctor-found-lines'),
+      Terminal(text: run.doctorFound!.join('\n'), id: const Key('doctor-found-lines')),
       const SizedBox(height: Space.small),
       OutlinedButton.icon(
         key: const Key('ask-doctor-again'),
@@ -367,7 +367,7 @@ class _NewMachineStepsState extends State<NewMachineSteps> {
     ],
     if (run.log.isNotEmpty) ...<Widget>[
       const SizedBox(height: Space.normal),
-      Terminal(text: run.log.join('\n'), id: 'setup-log'),
+      Terminal(text: run.log.join('\n'), id: const Key('setup-log')),
     ],
   ];
 
@@ -383,7 +383,7 @@ class _NewMachineStepsState extends State<NewMachineSteps> {
         'this device once it is enrolled.',
       ),
       const SizedBox(height: Space.normal),
-      Terminal(text: run.vaultCommand.join(' '), id: 'vault-command'),
+      Terminal(text: run.vaultCommand.join(' '), id: const Key('vault-command')),
       const SizedBox(height: Space.small),
       if (vault == null || vault.state == SessionState.over)
         OutlinedButton.icon(
@@ -525,7 +525,7 @@ class _NewMachineStepsState extends State<NewMachineSteps> {
       key: const Key('harden-explained'),
     ),
     const SizedBox(height: Space.normal),
-    Terminal(text: MachineSetup.harden, id: 'harden-script'),
+    Terminal(text: MachineSetup.harden, id: const Key('harden-script')),
     const SizedBox(height: Space.small),
     OutlinedButton.icon(
       key: const Key('harden'),
@@ -535,7 +535,7 @@ class _NewMachineStepsState extends State<NewMachineSteps> {
     ),
     if (run.outputOf == RootAction.harden && run.output.isNotEmpty) ...<Widget>[
       const SizedBox(height: Space.normal),
-      Terminal(text: run.output.join('\n'), id: 'harden-output'),
+      Terminal(text: run.output.join('\n'), id: const Key('harden-output')),
     ],
   ];
 }
@@ -550,7 +550,7 @@ class Terminal extends StatelessWidget {
   final String text;
 
   /// The key the text is found by.
-  final String id;
+  final Key id;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -562,7 +562,7 @@ class Terminal extends StatelessWidget {
       reverse: true,
       child: SelectableText(
         text.trim(),
-        key: Key(id),
+        key: id,
         style: const TextStyle(fontFamily: 'monospace', fontSize: 11, color: TerminalLook.foreground),
       ),
     ),

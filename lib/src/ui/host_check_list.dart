@@ -64,7 +64,7 @@ class _FindingRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final fails = finding.state == HostCheckState.fail;
     return Column(
-      key: ValueKey('host-check-finding-${finding.id}'),
+      key: ValueKey('host-check-finding ${finding.id}'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(

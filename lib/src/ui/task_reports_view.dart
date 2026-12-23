@@ -155,7 +155,11 @@ class _TaskReportsViewState extends State<TaskReportsView> {
         // Kept beside the reading: the next page is not held back while the settings are written.
         unawaited(
           widget.settings.seeReports(machine, task.name, run, _readTo).catchError((Object error) {
-            windowLog.warn('The reports seen of ${task.name} on $machine were not kept: $error');
+            windowLog.warn(
+              'The reports seen of ${task.name} on $machine were not kept: $error',
+              sent: 'Which reports were seen could not be kept.',
+              error: error,
+            );
           }),
         );
       }

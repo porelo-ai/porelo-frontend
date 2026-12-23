@@ -132,7 +132,7 @@ class _WslStepsState extends State<WslSteps> {
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         ChoiceField<String>(
-          id: 'wsl-distribution',
+          id: const Key('wsl-distribution'),
           label: 'The WSL distribution',
           value: _chosen,
           onChanged: _choose,
@@ -141,7 +141,7 @@ class _WslStepsState extends State<WslSteps> {
               Choice(
                 each.name,
                 '${each.name} — ${each.running ? 'running' : 'stopped'}, WSL${each.version == 0 ? '?' : each.version}',
-                id: 'wsl-${each.name}',
+                id: Key('wsl-distribution ${each.name}'),
                 means: each.running
                     ? 'Reached through wsl.exe, with no ssh and no open port.'
                     : 'Stopped. The interface does not start it: start it yourself, then check it.',
@@ -181,7 +181,7 @@ class _WslStepsState extends State<WslSteps> {
           Expanded(
             child: SelectableText(
               finding.words.isEmpty ? finding.check.title : '${finding.check.title}: ${finding.words}',
-              key: Key('wsl-finding-${finding.check.name}'),
+              key: Key('wsl-finding ${finding.check.name}'),
             ),
           ),
         ],
@@ -236,7 +236,7 @@ class _WslStepsState extends State<WslSteps> {
       const Text('Which agents? None is chosen for you.'),
       for (final agent in poreloAgents)
         CheckboxListTile(
-          key: Key('wsl-agent-${agent.package}'),
+          key: Key('wsl-agent ${agent.package}'),
           contentPadding: EdgeInsets.zero,
           dense: true,
           title: Text(agent.name),

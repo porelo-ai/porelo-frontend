@@ -5,7 +5,7 @@ import '../support/world.dart';
 
 /// Usage: I keep the key {'SHA256:personalKeyOfThePerson'}
 Future<void> iKeepTheKey(WidgetTester tester, String key) async {
-  final button = find.byKey(Key('refused-key-keep-$key'));
+  final button = find.byKey(Key('refused-key-keep $key'));
   await tester.ensureVisible(button);
   await World.settle(tester);
   await tester.tap(button);

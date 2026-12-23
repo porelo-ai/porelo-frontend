@@ -1,3 +1,4 @@
+import 'package:porelo_block/trace.dart';
 import 'package:porelo_block/porelo_block.dart' show Block, BlockHost, BlockPlace;
 import 'package:porelo_block/testing.dart' show FakeBlock;
 import 'package:porelo_frontend/src/app/block_window.dart';
@@ -610,10 +611,14 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
   /// Every stop asked for, by task.
   final List<String> stops = <String>[];
 
+  /// The trace each stop was asked for in; null while nobody keeps traces.
+  final List<TraceContext?> stopTraces = <TraceContext?>[];
+
   /// Keeps the task listed, stopped: a stop keeps the workspace.
   @override
   Future<Stopped> stopTask(String task) async {
     stops.add(task);
+    Trace.run('TaskControl/Stop', () => stopTraces.add(Trace.current), kind: TraceKind.client);
     _tasks = <Task>[
       for (final each in _tasks) each.name == task ? _with(each, running: false, startAction: 'RESUME') : each,
     ];
@@ -5231,8 +5236,8 @@ class World {
   /// Chooses [name] in the list [id] of the start dialog's first step, `start-machine` or `start-project`.
   static Future<void> chooseAtTheStart(WidgetTester tester, String id, String name) async {
     await toStartStep(tester, StartPage.where);
-    await tapInView(tester, '$id-field');
-    await tapInView(tester, '$id $name');
+    await tapInView(tester, 'place-field $id');
+    await tapInView(tester, 'place-choice $id $name');
   }
 
   /// Goes to [step] of the open start dialog, by *Next* and *Back* as a person does; nothing where no start dialog is
@@ -5304,7 +5309,7 @@ class World {
 
   /// Answers the question whether to leave a wizard, where it is asked.
   static Future<void> confirmLeaving(WidgetTester tester) async {
-    final confirm = find.byKey(const Key('wizard-confirm-leave'));
+    final confirm = find.byKey(const Key('wizard-confirm leave'));
     if (confirm.evaluate().isEmpty) return;
     await tester.tap(confirm);
     await settle(tester);
@@ -5315,7 +5320,7 @@ class World {
   static ChoiceField<dynamic>? fieldOffering(WidgetTester tester, {String? id, String? words}) {
     for (final element in find.byWidgetPredicate((widget) => widget is ChoiceField).evaluate()) {
       final field = element.widget as ChoiceField<dynamic>;
-      if (field.choices.any((each) => (id != null && each.id == id) || (words != null && each.label == words))) {
+      if (field.choices.any((each) => (id != null && each.id == Key(id)) || (words != null && each.label == words))) {
         return field;
       }
     }
@@ -5335,7 +5340,7 @@ class World {
       return;
     }
     final choice = field.choices.firstWhere((each) => each.label == words);
-    await choose(tester, field.id, choice.id!);
+    await _choose(tester, field.id, choice.id!);
   }
 
   /// Chooses the entry whose key is [choice] in whichever drop-down on screen offers it.
@@ -5343,7 +5348,7 @@ class World {
     if (fieldOffering(tester, id: choice) == null) await _anAdministratorThere(tester);
     final field = fieldOffering(tester, id: choice);
     expect(field, isNotNull, reason: 'nothing on screen offers $choice');
-    await World.choose(tester, field!.id, choice);
+    await _choose(tester, field!.id, Key(choice));
   }
 
   /// Answers the wizard's first question, where it asks and nothing answered it yet: an administrator,
@@ -5357,16 +5362,19 @@ class World {
 
   /// Chooses the entry [choice] in the drop-down [field]: opened, then the entry pressed. The open
   /// list draws each entry twice — the one shown and the one in the menu — so the last is pressed.
-  static Future<void> choose(WidgetTester tester, String field, String choice) async {
-    await tester.ensureVisible(find.byKey(Key(field)));
+  static Future<void> choose(WidgetTester tester, String field, String choice) =>
+      _choose(tester, Key(field), Key(choice));
+
+  static Future<void> _choose(WidgetTester tester, Key field, Key choice) async {
+    await tester.ensureVisible(find.byKey(field));
     await tester.pump();
-    await tester.tap(find.byKey(Key(field)));
+    await tester.tap(find.byKey(field));
     await settle(tester);
-    await tester.tap(find.descendant(of: find.byKey(Key(choice)).last, matching: find.byType(Text)));
+    await tester.tap(find.descendant(of: find.byKey(choice).last, matching: find.byType(Text)));
     await settle(tester);
     // A tap in an open menu that lands on its neighbor chooses that one, quietly.
     final chosen = tester.widget<ChoiceField<Object?>>(
-      find.ancestor(of: find.byKey(Key(field)), matching: find.byWidgetPredicate((each) => each is ChoiceField)),
+      find.ancestor(of: find.byKey(field), matching: find.byWidgetPredicate((each) => each is ChoiceField)),
     );
     expect(chosen.choices.where((each) => each.value == chosen.value).map((each) => each.id), [
       choice,
@@ -5441,8 +5449,8 @@ class World {
   /// Brings [repository]'s row on the project's page into the tree: one the machine does not carry is folded under
   /// *Not carried here*, which is opened for it.
   static Future<void> showRepository(WidgetTester tester, String repository) async {
-    final fold = find.byKey(const ValueKey('project-repositories-not-carried-fold'));
-    if (find.byKey(Key('repository-$repository')).evaluate().isEmpty && fold.evaluate().isNotEmpty) {
+    final fold = find.byKey(const ValueKey('list-fold project-repositories-not-carried'));
+    if (find.byKey(Key('repository $repository')).evaluate().isEmpty && fold.evaluate().isNotEmpty) {
       await tester.tap(fold);
       await settle(tester);
     }
@@ -5454,7 +5462,7 @@ class World {
     await showRepository(tester, repository);
     await tester.tap(find.byKey(Key('repository-menu $repository')));
     await settle(tester);
-    await tester.tap(find.byKey(Key('$what-$repository')));
+    await tester.tap(find.byKey(Key('$what $repository')));
     await settle(tester);
   }
 

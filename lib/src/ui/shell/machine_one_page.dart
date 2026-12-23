@@ -111,7 +111,7 @@ class MachineOnePage extends StatelessWidget {
         onPrepare: prepareThisMachine(),
         preparing: preparing,
         preparationCommands: preparationCommands,
-        key: ValueKey(host),
+        key: ValueKey('host-page $host'),
         organization: organization,
         connections: hostConnections,
         onGiveToken: onGiveToken,

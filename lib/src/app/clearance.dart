@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
+import '../telemetry/apart.dart';
 import 'fleet_backend.dart';
 import 'lost_contact.dart';
 
@@ -74,7 +75,7 @@ class Clearance extends ChangeNotifier {
       _answering.clear();
       return _notify();
     }
-    _listening = backend.prompts().listen(
+    _listening = backend.prompts().listenApart(
       _arrived,
       onError: (Object error) {
         // An older daemon has no Prompts; that disables this one feature and nothing else.

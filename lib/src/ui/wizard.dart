@@ -430,7 +430,7 @@ class _WizardState extends State<Wizard> {
                   child: const Text('Stay'),
                 ),
                 FilledButton(
-                  key: Key('wizard-confirm-$navigation'),
+                  key: Key('wizard-confirm $navigation'),
                   onPressed: () => Navigator.pop(context, true),
                   child: Text(navigation == 'back' ? 'Go back' : 'Leave'),
                 ),
@@ -553,7 +553,7 @@ class _WizardState extends State<Wizard> {
   /// it no taller than a line of text, as a block's row has it beside its title.
   Widget? _changeOf(int index, {bool inLine = false}) => !_busy && _asks(index)
       ? TextButton(
-          key: Key('wizard-change-$index'),
+          key: Key('wizard-change $index'),
           style: inLine
               ? TextButton.styleFrom(
                   padding: EdgeInsets.zero,
@@ -705,7 +705,7 @@ class _WizardState extends State<Wizard> {
                 Text('Step ${_index + 1} of $steps — $title'),
               Flexible(
                 child: DialogScroll(
-                  key: ValueKey(_index),
+                  key: ValueKey<int>(_index),
                   controller: widget.scrollController,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,

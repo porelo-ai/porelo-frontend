@@ -7,7 +7,7 @@ import '../support/world.dart';
 Future<void> theRepositorySays(WidgetTester tester, String repository, String words) async {
   await World.showRepository(tester, repository);
   expect(
-    find.descendant(of: find.byKey(Key('repository-$repository')), matching: find.textContaining(words)),
+    find.descendant(of: find.byKey(Key('repository $repository')), matching: find.textContaining(words)),
     findsOneWidget,
   );
 }

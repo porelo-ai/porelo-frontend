@@ -215,7 +215,7 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('installation-run-done')), findsOneWidget);
     expect(
-      tester.widget<Text>(find.byKey(const Key('installation-run-note-0'))).data,
+      tester.widget<Text>(find.byKey(const Key('installation-run-note 0'))).data,
       'Took the newest porelo-planner of the snapshots channel.',
     );
   });

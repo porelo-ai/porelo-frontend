@@ -39,14 +39,14 @@ void main() {
   // for the project itself, on the page opened from that machine only.
   testWidgets('a repository named default that a host names for default is no row on its page', (tester) async {
     await _show(tester, defaultProject, {'utils4j': _carried, defaultProject: _carried});
-    expect(find.byKey(const Key('repository-utils4j')), findsOneWidget);
-    expect(find.byKey(const Key('repository-default')), findsNothing);
+    expect(find.byKey(const Key('repository utils4j')), findsOneWidget);
+    expect(find.byKey(const Key('repository default')), findsNothing);
   });
 
   // Harm: the filter for default's phantom row drops a repository named default of any other project.
   testWidgets('a repository named default that a host names for another project is a row', (tester) async {
     await _show(tester, 'checkout', {'utils4j': _carried, defaultProject: _carried});
-    expect(find.byKey(const Key('repository-default')), findsOneWidget);
+    expect(find.byKey(const Key('repository default')), findsOneWidget);
   });
 
   // Harm: a repository its row and its page call carried by this machine refuses its work in its menu, or calls itself

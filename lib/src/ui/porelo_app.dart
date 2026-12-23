@@ -5,6 +5,7 @@ import 'package:guided_walk/guided_walk.dart';
 
 import 'theme.dart';
 
+import 'missing_collectors_said.dart';
 import 'shell.dart';
 import 'zoom.dart';
 import '../app/egress.dart';
@@ -23,6 +24,7 @@ import '../app/identity.dart';
 import '../app/host_readiness.dart';
 import '../app/logs.dart';
 import '../app/machines.dart';
+import '../app/missing_collectors.dart';
 import '../app/narrowing.dart';
 import '../app/newer_version.dart';
 import '../app/notifications.dart';
@@ -80,6 +82,7 @@ class PoreloApp extends StatelessWidget {
     required this.held,
     this.blocks,
     this.walk,
+    this.missingCollectors,
     super.key,
   });
 
@@ -190,6 +193,9 @@ class PoreloApp extends StatelessWidget {
   /// The building blocks compiled in, absent in a window built without any.
   final BlockWindow? blocks;
 
+  /// Which collectors do not answer, said at the window's lower edge; absent where nothing is sent.
+  final MissingCollectors? missingCollectors;
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     // Only the appearance rebuilds the application; everything else rebuilds the frame.
@@ -242,43 +248,46 @@ class PoreloApp extends StatelessWidget {
           narrowing,
           held,
         ]),
-        builder: (context, _) => Shell(
-          services: ShellServices(
-            machines: machines,
-            shell: shell,
-            settings: settings,
-            operations: operations,
-            logs: logs,
-            gate: gate,
-            notifications: notifications,
-            egress: egress,
-            widening: widening,
-            starting: starting,
-            inventory: inventory,
-            stopping: stopping,
-            vault: vault,
-            newerVersion: newerVersion,
-            sessions: sessions,
-            deleting: deleting,
-            readiness: readiness,
-            authentication: authentication,
-            connections: connections,
-            settingsDropped: settingsDropped,
-            organizationSource: organizationSource,
-            hostConnections: hostConnections,
-            connectionsFor: connectionsFor,
-            forgeKeyCheck: forgeKeyCheck,
-            hostAccess: hostAccess,
-            identity: identity,
-            pickAFile: pickAFile,
-            pickAFolder: pickAFolder,
-            runGitHere: runGitHere,
-            thisComputer: thisComputer,
-            backups: backups,
-            narrowing: narrowing,
-            held: held,
-            blocks: blocks,
-            walk: walk,
+        builder: (context, _) => MissingCollectorsSaid(
+          missing: missingCollectors,
+          child: Shell(
+            services: ShellServices(
+              machines: machines,
+              shell: shell,
+              settings: settings,
+              operations: operations,
+              logs: logs,
+              gate: gate,
+              notifications: notifications,
+              egress: egress,
+              widening: widening,
+              starting: starting,
+              inventory: inventory,
+              stopping: stopping,
+              vault: vault,
+              newerVersion: newerVersion,
+              sessions: sessions,
+              deleting: deleting,
+              readiness: readiness,
+              authentication: authentication,
+              connections: connections,
+              settingsDropped: settingsDropped,
+              organizationSource: organizationSource,
+              hostConnections: hostConnections,
+              connectionsFor: connectionsFor,
+              forgeKeyCheck: forgeKeyCheck,
+              hostAccess: hostAccess,
+              identity: identity,
+              pickAFile: pickAFile,
+              pickAFolder: pickAFolder,
+              runGitHere: runGitHere,
+              thisComputer: thisComputer,
+              backups: backups,
+              narrowing: narrowing,
+              held: held,
+              blocks: blocks,
+              walk: walk,
+            ),
           ),
         ),
       ),

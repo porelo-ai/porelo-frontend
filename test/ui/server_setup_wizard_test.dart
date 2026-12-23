@@ -265,7 +265,7 @@ Ran _answer(List<Map<String, Object?>> findings, {bool complete = true}) {
 }
 
 Finder _within(String id, String text) =>
-    find.descendant(of: find.byKey(ValueKey('host-check-finding-$id')), matching: find.textContaining(text));
+    find.descendant(of: find.byKey(ValueKey('host-check-finding $id')), matching: find.textContaining(text));
 
 /// Walks to *What it will run*, with the key compared.
 Future<void> _toTheChoices(WidgetTester tester) async {
@@ -291,9 +291,9 @@ Future<void> _pressCheck(WidgetTester tester) => _tap(tester, find.byKey(const K
 Future<void> _openMoreSettings(WidgetTester tester) => _tap(tester, find.text('More settings'));
 
 Future<void> _typeSetting(WidgetTester tester, String key, String value) async {
-  await tester.ensureVisible(find.byKey(Key(key)));
+  await tester.ensureVisible(find.byKey(Key('host-setting $key')));
   await tester.pump();
-  await tester.enterText(find.byKey(Key(key)), value);
+  await tester.enterText(find.byKey(Key('host-setting $key')), value);
   await World.settle(tester);
 }
 
@@ -546,7 +546,7 @@ void main() {
     expect(find.text('Waiting for the first line'), findsOneWidget);
     expect(find.byKey(const Key('wizard-back')), findsNothing);
     await _tap(tester, find.byKey(const Key('wizard-leave')));
-    expect(find.byKey(const Key('wizard-confirm-leave')), findsNothing, reason: 'its line says it goes on, and where');
+    expect(find.byKey(const Key('wizard-confirm leave')), findsNothing, reason: 'its line says it goes on, and where');
     expect(find.byType(ServerSetupWizard), findsNothing);
     expect(walk.setup.preparing, isTrue, reason: 'leaving does not stop the preparation');
   });
@@ -583,8 +583,8 @@ void main() {
     await _tap(tester, find.byKey(const Key('wizard-start')));
     expect(find.text('Waiting for the first line'), findsOneWidget, reason: 'the pane says so before the command');
     await _tap(tester, find.byKey(const Key('wizard-leave')));
-    expect(find.byKey(const Key('wizard-confirm-leave')), findsOneWidget, reason: 'nothing runs on by design yet');
-    await _tap(tester, find.byKey(const Key('wizard-confirm-leave')));
+    expect(find.byKey(const Key('wizard-confirm leave')), findsOneWidget, reason: 'nothing runs on by design yet');
+    await _tap(tester, find.byKey(const Key('wizard-confirm leave')));
     walk.dispose();
     scan.complete();
     await World.settle(tester);
@@ -602,7 +602,7 @@ void main() {
     expect(walk.started, 0);
     expect(find.byKey(const Key('setup-prepare-problem')), findsOneWidget);
     await _tap(tester, find.byKey(const Key('wizard-leave')));
-    expect(find.byKey(const Key('wizard-confirm-leave')), findsOneWidget);
+    expect(find.byKey(const Key('wizard-confirm leave')), findsOneWidget);
   });
 
   // Harm: the pane keeps saying it waits after the machine's first line came.
@@ -677,13 +677,13 @@ void main() {
     await World.settle(tester);
     expect(
       find.descendant(
-        of: find.byKey(const Key('token-source-declared')),
+        of: find.byKey(const Key('token-source declared')),
         matching: find.text("This computer's Porelo (porelod) did not answer."),
       ),
       findsOneWidget,
     );
-    expect(find.byKey(const Key('token-source-typed')), findsOneWidget);
-    expect(find.byKey(const Key('token-source-secretsFile')), findsOneWidget);
+    expect(find.byKey(const Key('token-source typed')), findsOneWidget);
+    expect(find.byKey(const Key('token-source secretsFile')), findsOneWidget);
     expect(given, isEmpty);
     await _tap(tester, find.byKey(const Key('token-give')));
     expect(given, [TokenSource.typed]);
@@ -763,7 +763,7 @@ void main() {
     await _tap(tester, _next);
     expect(find.text('Machine: orchard'), findsOneWidget);
     expect(find.text('Give the first login the provider gave you, such as ubuntu.'), findsOneWidget);
-    await _tap(tester, find.byKey(const Key('wizard-change-1')));
+    await _tap(tester, find.byKey(const Key('wizard-change 1')));
     await _type(tester, const Key('setup-first-login'), 'ubuntu');
     await _tap(tester, find.byKey(const Key('setup-provider-ready')));
     await _tap(tester, _next);
@@ -861,7 +861,7 @@ void main() {
     expect(find.textContaining('not used yet'), findsOneWidget);
     await _tap(tester, find.byKey(const Key('wizard-back')));
     await _tap(tester, _next);
-    expect(tester.widget<TextFormField>(find.byKey(const Key('forge_job_cpus'))).controller!.text, '4');
+    expect(tester.widget<TextFormField>(find.byKey(const Key('host-setting forge_job_cpus'))).controller!.text, '4');
     expect(_nextIsGrey(tester), isTrue, reason: 'leaving the page dropped nothing');
     await _tap(tester, find.text('Use settings'));
     expect(_nextIsGrey(tester), isFalse);
@@ -1125,7 +1125,7 @@ void main() {
     expect(_nextIsGrey(tester), isFalse);
     await _tap(tester, find.byKey(const Key('wizard-back')));
     await _tap(tester, find.byKey(const Key('wizard-back')));
-    await _tap(tester, find.byKey(const Key('host-feature-kvm')));
+    await _tap(tester, find.byKey(const Key('host-feature kvm')));
     await _tap(tester, _next);
     await _tap(tester, _next);
     expect(_nextIsGrey(tester), isTrue, reason: 'the answer was about the other choice');
@@ -1145,15 +1145,15 @@ void main() {
       },
     );
     await _toTheChoices(tester);
-    await _tap(tester, find.byKey(const Key('host-feature-vm-pool')));
+    await _tap(tester, find.byKey(const Key('host-feature vm-pool')));
     expect(find.byKey(const Key('host-vm-pool')), findsOneWidget);
-    await _tap(tester, find.byKey(const Key('host-feature-forge')));
+    await _tap(tester, find.byKey(const Key('host-feature forge')));
     expect(find.byKey(const Key('host-vm-pool')), findsNothing);
     expect(walk.setup.chosen.features, ['matrix', 'kvm', 'filter'], reason: 'taking out the forge takes out the pool');
     expect(walk.setup.chosen.vmPool, isNull);
     await _openMoreSettings(tester);
-    expect(find.byKey(const Key('forge_runner_capacity')), findsNothing);
-    expect(find.byKey(const Key('matrix_port')), findsOneWidget);
+    expect(find.byKey(const Key('host-setting forge_runner_capacity')), findsNothing);
+    expect(find.byKey(const Key('host-setting matrix_port')), findsOneWidget);
     await _tap(tester, _next);
     await _tap(tester, find.byKey(const Key('setup-try-root')));
     await _tap(tester, find.byKey(const Key('setup-try-root')));
@@ -1164,26 +1164,26 @@ void main() {
   });
 
   bool ticked(WidgetTester tester, String feature) =>
-      tester.widget<CheckboxListTile>(find.byKey(Key('host-feature-$feature'))).value == true;
+      tester.widget<CheckboxListTile>(find.byKey(Key('host-feature $feature'))).value == true;
 
   // Harm: a pool chosen without the forge and KVM it runs on is refused by the collection on the machine.
   testWidgets('choosing the VM pool ticks the forge and KVM, and shows its systems and accounts', (tester) async {
     final walk = await _open(tester);
     await _toTheChoices(tester);
-    await _tap(tester, find.byKey(const Key('host-feature-forge')));
+    await _tap(tester, find.byKey(const Key('host-feature forge')));
     expect(ticked(tester, 'forge'), isFalse);
     expect(find.byKey(const Key('host-vm-pool')), findsNothing, reason: 'its systems only once it is chosen');
-    await _tap(tester, find.byKey(const Key('host-feature-vm-pool')));
+    await _tap(tester, find.byKey(const Key('host-feature vm-pool')));
     expect(ticked(tester, 'vm-pool'), isTrue);
     expect(ticked(tester, 'forge'), isTrue);
     expect(ticked(tester, 'kvm'), isTrue);
     expect(walk.setup.chosen.features, ['matrix', 'forge', 'kvm', 'vm-pool', 'filter']);
-    expect(find.byKey(const Key('host-vm-pool-ubuntu')), findsOneWidget);
+    expect(find.byKey(const Key('host-vm-pool ubuntu')), findsOneWidget);
     expect(find.byKey(const Key('host-vm-pool-accounts')), findsOneWidget);
-    await _tap(tester, find.byKey(const Key('host-vm-pool-fedora')));
+    await _tap(tester, find.byKey(const Key('host-vm-pool fedora')));
     expect(walk.setup.chosen.vmPool!.systems, ['ubuntu', 'fedora']);
     expect(() => walk.setup.chosen.check(), returnsNormally);
-    await _tap(tester, find.byKey(const Key('host-feature-kvm')));
+    await _tap(tester, find.byKey(const Key('host-feature kvm')));
     expect(ticked(tester, 'vm-pool'), isFalse, reason: 'taking out KVM takes out the pool');
     expect(walk.setup.chosen.vmPool, isNull);
   });
@@ -1192,7 +1192,7 @@ void main() {
   testWidgets('unticking the message filter asks first, and Keep the filter keeps it', (tester) async {
     final walk = await _open(tester);
     await _toTheChoices(tester);
-    await _tap(tester, find.byKey(const Key('host-feature-filter')));
+    await _tap(tester, find.byKey(const Key('host-feature filter')));
     expect(find.byKey(const Key('host-filter-warning')), findsOneWidget);
     expect(find.textContaining('messages from outside reach the agents unscreened'), findsOneWidget);
     expect(ticked(tester, 'filter'), isTrue, reason: 'nothing changes before the person answers');
@@ -1200,7 +1200,7 @@ void main() {
     expect(find.byKey(const Key('host-filter-warning')), findsNothing);
     expect(ticked(tester, 'filter'), isTrue);
     expect(walk.setup.chosen.has('filter'), isTrue);
-    await _tap(tester, find.byKey(const Key('host-feature-filter')));
+    await _tap(tester, find.byKey(const Key('host-feature filter')));
     await _tap(tester, find.byKey(const Key('host-filter-drop')));
     expect(ticked(tester, 'filter'), isFalse);
     expect(walk.setup.chosen.features, ['matrix', 'forge']);
@@ -1370,10 +1370,10 @@ void main() {
   Future<void> backWithVms(WidgetTester tester) async {
     await _tap(tester, find.byKey(const Key('wizard-back')));
     expect(find.text('Check and start'), findsNothing);
-    await _tap(tester, find.byKey(const Key('wizard-change-3')));
-    await _tap(tester, find.byKey(const Key('host-feature-kvm')));
+    await _tap(tester, find.byKey(const Key('wizard-change 3')));
+    await _tap(tester, find.byKey(const Key('host-feature kvm')));
     await _tap(tester, _next);
-    await _tap(tester, find.byKey(const Key('wizard-change-5')));
+    await _tap(tester, find.byKey(const Key('wizard-change 5')));
     await _pressCheck(tester);
     await _tap(tester, _next);
   }

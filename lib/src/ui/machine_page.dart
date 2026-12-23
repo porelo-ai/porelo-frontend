@@ -302,7 +302,8 @@ class _SignalCard extends StatelessWidget {
                           style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w500),
                         ),
                         Text(signal.words, key: const Key('machine-signal-words'), style: muted),
-                        for (final note in signal.notes) Text(note.words, key: Key(note.id), style: muted),
+                        for (final note in signal.notes)
+                          Text(note.words, key: Key('machine-note ${note.id}'), style: muted),
                       ],
                     ),
                   ),

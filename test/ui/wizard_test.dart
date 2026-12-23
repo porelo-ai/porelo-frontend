@@ -160,12 +160,12 @@ void main() {
     await tester.enterText(find.byKey(const Key('first')), 'keep this');
     await tester.pump();
     await tap(tester, 'wizard-leave');
-    expect(find.byKey(const Key('wizard-confirm-leave')), findsOneWidget);
+    expect(find.byKey(const Key('wizard-confirm leave')), findsOneWidget);
     expect(find.byType(Wizard), findsOneWidget);
     await tap(tester, 'wizard-stay');
     expect(tester.widget<TextField>(find.byKey(const Key('first'))).controller!.text, 'keep this');
     await tap(tester, 'wizard-leave');
-    await tap(tester, 'wizard-confirm-leave');
+    await tap(tester, 'wizard-confirm leave');
     expect(find.byType(Wizard), findsNothing);
   });
 
@@ -214,7 +214,7 @@ void main() {
     await startTheAction(tester);
     expect(tester.widget<ButtonStyleButton>(find.byKey(const Key('wizard-next'))).onPressed, isNull);
     await tap(tester, 'wizard-leave');
-    expect(find.byKey(const Key('wizard-confirm-leave')), findsOneWidget);
+    expect(find.byKey(const Key('wizard-confirm leave')), findsOneWidget);
     expect(find.text('External answer: running'), findsOneWidget);
     await tap(tester, 'wizard-stay');
     action.value = WizardActionState.waiting;
@@ -238,7 +238,7 @@ void main() {
     action.value = WizardActionState.waiting;
     await tester.pump();
     await tap(tester, 'wizard-back');
-    await tap(tester, 'wizard-confirm-back');
+    await tap(tester, 'wizard-confirm back');
     expect(find.byKey(const Key('wizard-start')), findsOneWidget);
     await tap(tester, 'wizard-start');
     expect(starts, 1, reason: 'returning to an action still under way must not start it twice');
@@ -256,7 +256,7 @@ void main() {
     await open(tester, goesOn: true);
     await startTheAction(tester);
     await tap(tester, 'wizard-leave');
-    expect(find.byKey(const Key('wizard-confirm-leave')), findsNothing);
+    expect(find.byKey(const Key('wizard-confirm leave')), findsNothing);
     expect(find.byType(Wizard), findsNothing);
   });
 
@@ -267,7 +267,7 @@ void main() {
     action.value = WizardActionState.refused;
     await tester.pump();
     await tap(tester, 'wizard-leave');
-    expect(find.byKey(const Key('wizard-confirm-leave')), findsOneWidget);
+    expect(find.byKey(const Key('wizard-confirm leave')), findsOneWidget);
   });
 
   // Harm: a wrong answer seen in the review can be corrected only by stepping back through every later step.
@@ -279,9 +279,9 @@ void main() {
     await tester.enterText(find.byKey(const Key('second')), 'two');
     await tester.pump();
     await tap(tester, 'wizard-next');
-    expect(find.byKey(const Key('wizard-change-0')), findsOneWidget);
-    expect(find.byKey(const Key('wizard-change-1')), findsOneWidget);
-    await tap(tester, 'wizard-change-0');
+    expect(find.byKey(const Key('wizard-change 0')), findsOneWidget);
+    expect(find.byKey(const Key('wizard-change 1')), findsOneWidget);
+    await tap(tester, 'wizard-change 0');
     expect(find.byKey(const Key('first')), findsOneWidget);
     await tester.enterText(find.byKey(const Key('first')), 'uno');
     await tester.pump();
@@ -305,7 +305,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('second')), 'two');
     await tester.pump();
     await tap(tester, 'wizard-next');
-    await tap(tester, 'wizard-change-1');
+    await tap(tester, 'wizard-change 1');
     await tester.enterText(find.byKey(const Key('second')), '');
     await tester.pump();
     expect(tester.widget<ButtonStyleButton>(find.byKey(const Key('wizard-next'))).onPressed, isNull);
@@ -375,8 +375,8 @@ void main() {
     await tester.pump();
     await tap(tester, 'wizard-next');
     expect(find.text('first: given'), findsOneWidget);
-    expect(find.byKey(const Key('wizard-change-0')), findsNothing);
-    expect(find.byKey(const Key('wizard-change-1')), findsOneWidget);
+    expect(find.byKey(const Key('wizard-change 0')), findsNothing);
+    expect(find.byKey(const Key('wizard-change 1')), findsOneWidget);
     await tap(tester, 'wizard-back');
     expect(find.byKey(const Key('second')), findsOneWidget);
   });

@@ -17,6 +17,7 @@ import 'settings/machines.dart';
 import 'settings/messages.dart';
 import 'settings/pushes.dart';
 import 'settings/setup.dart';
+import '../telemetry/telemetry.dart' show TraceChoice;
 import 'window_log.dart' show LogLevel;
 
 export 'settings/attention.dart' show RanOutQuestion;
@@ -207,6 +208,12 @@ class Settings extends ChangeNotifier {
 
   /// Chooses how much the logs hold and remembers it for the next run.
   Future<void> setLogLevel(LogLevel level) => _look.setLogLevel(level);
+
+  /// Whether traces are sent, automatic where nothing was chosen; a change counts at once, without a restart.
+  ValueListenable<TraceChoice> get traces => _look.traces;
+
+  /// Chooses whether traces are sent and remembers it for the next run.
+  Future<void> setTraces(TraceChoice choice) => _look.setTraces(choice);
 
   /// Light, dark, or whatever the desktop says.
   Appearance get appearance => _look.appearance;

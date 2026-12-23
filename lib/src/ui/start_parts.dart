@@ -36,7 +36,7 @@ class StartTabs extends StatelessWidget {
               selected: tab.shown,
               button: true,
               child: InkWell(
-                key: Key('start-way-${tab.id}'),
+                key: Key('start-way ${tab.id}'),
                 onTap: tab.choose,
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: Space.wide, vertical: Space.normal),
@@ -576,7 +576,7 @@ class MoreOrAgain extends StatelessWidget {
       if (list.problem case final problem?)
         Text(
           problem,
-          key: Key('$id-problem'),
+          key: Key('list-problem $id'),
           style: TextStyle(color: Theme.of(context).colorScheme.error),
         ),
       Wrap(
@@ -584,19 +584,19 @@ class MoreOrAgain extends StatelessWidget {
         children: <Widget>[
           if (list.more)
             TextButton(
-              key: Key('$id-more'),
+              key: Key('list-more $id'),
               onPressed: list.asking ? null : () => unawaited(list.readOn()),
               child: Text(list.problem == null ? 'Show more' : 'Try again'),
             )
           else if (list.problem != null)
             TextButton(
-              key: Key('$id-again'),
+              key: Key('list-again $id'),
               onPressed: list.asking ? null : () => unawaited(list.read()),
               child: const Text('Try again'),
             ),
           if (anew && list.answer != null)
             TextButton(
-              key: Key('$id-afresh'),
+              key: Key('list-afresh $id'),
               onPressed: list.asking ? null : () => unawaited(list.read(afresh: true)),
               child: const Text('Read it anew'),
             ),

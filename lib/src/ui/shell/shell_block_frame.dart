@@ -152,7 +152,12 @@ class ShellBlockFrame implements BlockFrame {
       await fleet.refresh(quietly: true);
     } on Exception catch (error) {
       // Said below as not listed, with nothing opened.
-      windowLog.warn('The tasks could not be read to open a terminal: $error', machine: machine.name);
+      windowLog.warn(
+        'The tasks could not be read to open a terminal: $error',
+        machine: machine.name,
+        sent: 'The tasks could not be read to open a terminal.',
+        error: error,
+      );
     }
     if (!mounted() || !identical(services().machines.watching(machine), fleet)) return;
     if (!fleet.tasks.any((each) => each.project == task.project && each.name == task.name)) {
@@ -180,17 +185,29 @@ class ShellBlockFrame implements BlockFrame {
     try {
       host = blockForgeHost(origin);
     } on OrganizationRefused catch (refused) {
-      windowLog.warn('No forge token was handed on: ${refused.words}');
+      windowLog.warn(
+        'No forge token was handed on: ${refused.words}',
+        sent: 'No forge token was handed on.',
+        error: refused,
+      );
       return false;
     }
     try {
       await (handOn ?? _handOnHere)(context(), 'https://$host');
       return true;
     } on OrganizationRefused catch (refused) {
-      windowLog.warn('No token for $host was handed on: ${refused.words}');
+      windowLog.warn(
+        'No token for $host was handed on: ${refused.words}',
+        sent: 'No forge token was handed on.',
+        error: refused,
+      );
       return false;
-    } on Exception {
-      windowLog.warn('No token for $host was handed on: the hand-on could not be confirmed.');
+    } on Exception catch (error) {
+      windowLog.warn(
+        'No token for $host was handed on: the hand-on could not be confirmed.',
+        sent: 'Whether a forge token was handed on could not be told.',
+        error: error,
+      );
       return false;
     }
   }

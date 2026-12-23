@@ -721,7 +721,11 @@ class Attention extends ChangeNotifier {
     final already = _resolved.containsKey(row.id);
     _resolved[row.id] = ResolvedAttention(row, _clock());
     if (already || _saidPutAway.remove(row.id)) return;
-    windowLog.info('Needs you: resolved ${_wordsOf(row)}', machine: row.machine);
+    windowLog.info(
+      'Needs you: resolved ${_wordsOf(row)}',
+      machine: row.machine,
+      sent: 'A row of Needs you was resolved.',
+    );
   }
 
   /// Rows whose putting away was written to the log, so their resolution is not written again.
@@ -733,7 +737,11 @@ class Attention extends ChangeNotifier {
     final row = _openRows.where((each) => each.id == id).firstOrNull ?? _lastRows[id];
     if (row == null) return;
     _saidPutAway.add(id);
-    windowLog.info('Needs you: put away ${_wordsOf(row)}', machine: row.machine);
+    windowLog.info(
+      'Needs you: put away ${_wordsOf(row)}',
+      machine: row.machine,
+      sent: 'A row of Needs you was put away.',
+    );
   }
 
   /// What [row] said, on one line, by its kind; never a message's or a credential's content.

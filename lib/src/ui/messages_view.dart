@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../app/commands.dart';
 import '../app/machines.dart';
 import '../app/plan_chat.dart';
+import '../telemetry/press_binding.dart';
 import 'dialog_scroll.dart';
 import 'tokens.dart';
 
@@ -74,9 +75,9 @@ class _ChatNameDialogState extends State<ChatNameDialog> {
                   helperText: 'lower-case letters, digits and . _ = -',
                 ),
                 onChanged: (_) => setState(() {}),
-                onSubmitted: (_) {
+                onSubmitted: (_) => onEnter(() {
                   if (join.available) join.run();
-                },
+                }),
               ),
               if (join.unavailable case final why?)
                 Padding(

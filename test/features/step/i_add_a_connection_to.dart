@@ -13,7 +13,7 @@ Future<void> iAddAConnectionTo(WidgetTester tester, String match) async {
   // Porelo's own git serves any address; the instance is named by hand, and its path apart from its address.
   final instance = instanceOfMatch(match);
   await World.choose(tester, 'connection-instance', 'instance-other');
-  await World.choose(tester, 'connection-adapter', 'adapter-git');
+  await World.choose(tester, 'connection-adapter', 'adapter git');
   await tester.enterText(find.byKey(const Key('connection-address')), instance.address);
   await World.settle(tester);
   if (instance.path.isNotEmpty) {

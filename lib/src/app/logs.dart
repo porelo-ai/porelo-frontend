@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
+import '../telemetry/apart.dart';
 import 'fleet_backend.dart';
 
 /// One log of one task, followed as it is written.
@@ -285,7 +286,7 @@ class Logs extends ChangeNotifier {
 
     _reading[key] = backend
         .tailLog(tail.task, tail.log, last: firstLines, formatted: tail.formatted)
-        .listen(
+        .listenApart(
           (chunk) {
             if (first) {
               first = false;

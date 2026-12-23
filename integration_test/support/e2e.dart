@@ -254,7 +254,7 @@ Future<void> choose(WidgetTester tester, String field, String choice) async {
     find.ancestor(of: find.byKey(Key(field)), matching: find.byWidgetPredicate((each) => each is ChoiceField)),
   );
   expect(chosen.choices.where((each) => each.value == chosen.value).map((each) => each.id), [
-    choice,
+    Key(choice),
   ], reason: 'choosing $choice in $field');
 }
 
@@ -292,7 +292,7 @@ Future<void> openTheConnectionWizard(WidgetTester tester) async {
 Future<void> enterTheInstance(WidgetTester tester, String match) async {
   final uri = Uri.parse(match);
   await choose(tester, 'connection-instance', 'instance-other');
-  await choose(tester, 'connection-adapter', 'adapter-git');
+  await choose(tester, 'connection-adapter', 'adapter git');
   await tester.enterText(
     find.byKey(const Key('connection-address')),
     '${uri.scheme}://${uri.host}${uri.hasPort ? ':${uri.port}' : ''}/',

@@ -2,34 +2,44 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:porelo_block/trace.dart';
 
+import '../telemetry/cleaned_words.dart';
+import '../telemetry/telemetry.dart' show SentLevel, SentLine;
 import 'desk.dart';
 
 /// How much a log entry matters, least first. The log keeps an entry at the level in force or above.
 enum LogLevel {
   /// What the window asked and was answered.
-  debug('DEBUG'),
+  debug('DEBUG', SentLevel.debug),
 
   /// What a refresh, a start or a person's decision did, and what left *Needs you*.
-  info('INFO'),
+  info('INFO', SentLevel.info),
 
   /// A call to a machine that failed, or what the window could not do.
-  warn('WARN'),
+  warn('WARN', SentLevel.warn),
 
   /// What the window itself got wrong.
-  error('ERROR');
+  error('ERROR', SentLevel.error);
 
-  const LogLevel(this.word);
+  const LogLevel(this.word, this.sent);
 
   /// How the level reads in a line of the log.
   final String word;
+
+  /// How a collector is told the level.
+  final SentLevel sent;
 }
 
 /// The window's own log, `frontend.log` in `logs` under the window's state folder, beside those of other Porelo programs.
 ///
 /// **One line per entry**: its time in UTC, its level, the machine it is about where there is one, and its words. A
 /// line break in the words is written as `\n`, so one entry never reads as two. Only what the window shows a person
-/// anyway is written, never a credential's value.
+/// anyway is written, never a credential's value. An entry written while a trace runs ends with that trace's id.
+///
+/// **Its words stay on this computer**: a program's or a person's words stand in them, which no cleaning finds. A
+/// collector is told the entry's fixed sentence alone, `sent` in each call, beside its level, trace and type of error;
+/// the trace's id leads from there to the line in the file.
 ///
 /// **Bounded**: past [maxBytes] the file becomes `frontend.log.1`, the older ones move up one, and only [kept] of
 /// them stay.
@@ -78,6 +88,12 @@ class WindowLog {
   /// How many older files are kept.
   final int kept;
 
+  /// Takes each entry kept, for the collectors; null while none is told.
+  void Function(SentLine line)? onward;
+
+  /// What a collector is told of an entry whose place in the program names no sentence.
+  static const withoutSentence = 'An entry the window keeps on its own computer.';
+
   final DateTime Function() _clock;
   final void Function(String words) _complain;
   final Future<void> Function(String directory) _keepPrivate;
@@ -90,24 +106,41 @@ class WindowLog {
   List<String>? _held;
 
   /// What the window asked and was answered.
-  void debug(String words, {String? machine}) => write(LogLevel.debug, words, machine: machine);
+  void debug(String words, {String? machine, String? sent, Object? error}) =>
+      write(LogLevel.debug, words, machine: machine, sent: sent, error: error);
 
   /// What a refresh, a start or a decision did.
-  void info(String words, {String? machine}) => write(LogLevel.info, words, machine: machine);
+  void info(String words, {String? machine, String? sent, Object? error}) =>
+      write(LogLevel.info, words, machine: machine, sent: sent, error: error);
 
   /// What failed on a machine or could not be done.
-  void warn(String words, {String? machine}) => write(LogLevel.warn, words, machine: machine);
+  void warn(String words, {String? machine, String? sent, Object? error}) =>
+      write(LogLevel.warn, words, machine: machine, sent: sent, error: error);
 
   /// What the window itself got wrong.
-  void error(String words, {String? machine}) => write(LogLevel.error, words, machine: machine);
+  void error(String words, {String? machine, String? sent, Object? error}) =>
+      write(LogLevel.error, words, machine: machine, sent: sent, error: error);
 
-  /// Writes [words] at [at], about [machine] where there is one, when [at] is at the level in force or above.
-  void write(LogLevel at, String words, {String? machine}) {
+  /// Writes [words] at [at], about [machine] where there is one, when [at] is at the level in force or above. A
+  /// collector is told [sent], a sentence written in the program with nothing put into it, and the type of [error].
+  void write(LogLevel at, String words, {String? machine, String? sent, Object? error}) {
     final folder = directory;
     if (folder == null || at.index < level.value.index) return;
     final about = machine == null || machine.isEmpty ? '' : '[${_oneLine(machine)}] ';
     final now = DateTime.fromMillisecondsSinceEpoch(_clock().millisecondsSinceEpoch, isUtc: true);
-    final line = '${now.toIso8601String()} ${at.word.padRight(5)} $about${_oneLine(words)}\n';
+    final trace = Trace.current ?? _traceOfItsOwn(about.isEmpty ? null : machine);
+    final traced = trace == null ? '' : ' trace=${trace.traceId}';
+    final line = '${now.toIso8601String()} ${at.word.padRight(5)} $about${_oneLine(words)}$traced\n';
+    onward?.call(
+      SentLine(
+        at: now,
+        level: at.sent,
+        words: cleanedWords(sent ?? withoutSentence),
+        context: trace,
+        machine: about.isEmpty ? null : machine,
+        errorType: error == null ? null : '${error.runtimeType}'.split('<').first,
+      ),
+    );
     try {
       _prepare(folder);
       if (_held case final held?) {
@@ -118,6 +151,14 @@ class WindowLog {
     } on FileSystemException catch (failure) {
       _failed(folder, failure);
     }
+  }
+
+  // An entry written where no span runs would lead nowhere from a collector: it gets one, in the action going on or alone,
+  // and the collector of the machine it is about gets that one too.
+  static TraceContext? _traceOfItsOwn(String? machine) {
+    final span = Trace.start('log/entry');
+    if (machine != null) span.run(() => Trace.reaches(machine));
+    return (span..end()).context;
   }
 
   void _append(String folder, String line) {

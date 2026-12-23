@@ -721,8 +721,8 @@ interfaces, plain types and stand-ins;
   answered a dialog, else to a trace of its own that links the old one. Work nobody asked for now runs in `Trace.apart`,
   as each tick of a repeating timer does by itself. A span takes only the keys of `TraceKey`, and a text that is no
   short name is recorded as `unknown`; of an error only its type is kept. `Trace.reaches` names the machine a span works
-  with, for the sink alone, which so tells each machine's collector only what was done there. Without a `Trace.sink` nothing is recorded, no
-  id is drawn and no zone is made.
+  with, for the sink alone, which so tells each machine's collector only what was done there. Without a `Trace.sink`
+  nothing is recorded, no id is drawn and no zone is made.
 - **Rows** stand at the rail's top or under a machine, as the block is asked for a machine or for none. The window
   draws them; a count not known is none, never 0. A count says what it counts on pointing and to a screen reader, in
   the block's words. A block places nothing beside *Needs you*: a number there is the window's own count of the rows
@@ -888,6 +888,9 @@ interfaces, plain types and stand-ins;
   in UTC, its level, the machine where there is one, and its words, never a credential's value. Past 10 MB a new file
   is started and three older ones are kept. A folder that cannot be written is said once on standard error, and the
   window goes on without its log.
+- **Its words stay on this computer.** Each place that logs names a sentence of its own with nothing put into it, and
+  that alone goes to a collector (*Traces*); a line written while a trace runs ends with the trace's id, which leads
+  from the collector to the line.
 - **What only informs goes to the log, not to *Needs you***: a row put away or resolved is written there at INFO.
 - **The log level**, ERROR, WARN, INFO or DEBUG, is chosen under *Options* → *Logs*, INFO where none was, and holds
   from the next entry. Each building block is told it on each change; what one that keeps another level answers is said.
@@ -895,6 +898,28 @@ interfaces, plain types and stand-ins;
   elsewhere, since the opener runs whatever lies at a path; a file not there yet is said with its path. On Windows
   `rundll32 url.dll,FileProtocolHandler` ends with 0 whether or not a program took the file, so a failure to open is
   not seen there.
+
+## Traces
+
+The window records what a person does in it and what it asks for that, and sends it to the OpenTelemetry collectors that
+answer (`lib/src/telemetry/`).
+
+- **Traces** under *Options*, between *Log level* and *Logs*, has three choices, *automatic* where none was made.
+  *Automatic* sends to each collector that answers and says nothing of one that does not; *on* says such a one once per
+  start, at the window's lower edge; *off* records, sends and says nothing.
+- **An action** is a press, a key or a screen reader's press. It is named after the page and the first word of the
+  pressed control's key, both from fixed lists, never after a text shown, a key pressed or anything typed. Each call it
+  makes to `porelod` or porelo-planner is a span in it and carries its `traceparent`. What the window does by itself, a
+  refresh, a watch or a new try, is a trace of its own.
+- **What leaves the window**: spans, how long calls and actions took and how many failed, and the log's fixed sentences.
+  No name of a task, a repository or a person, no address asked for, no words of a program and nothing typed is in them.
+  Each names this computer by its host name, to a host's collector as well.
+- **This computer's collector** is `OTEL_EXPORTER_OTLP_ENDPOINT`, else `http://127.0.0.1:4318`, and gets everything. **A
+  host's** is `/run/porelo-telemetry/otlp.sock` there, over one more forward on the host card's connection, and gets
+  only what was done on that host. It goes with the connection; on Windows, where a card's connection carries no forward,
+  a host's records go to this computer's collector alone.
+- **The window never waits for a collector.** What waits to be sent is bounded for each one, the oldest going first, and
+  is dropped when the window closes. A collector that does not answer is looked for again every minute.
 
 ## Windows
 

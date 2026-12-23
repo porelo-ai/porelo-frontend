@@ -3210,6 +3210,7 @@ class MockTask {
     buildReader: '',
     buildProblem: '',
     rights: rights,
+    toolGrants: const [],
     readLanded: readLanded,
     projectServices: projectServices,
     place: place,

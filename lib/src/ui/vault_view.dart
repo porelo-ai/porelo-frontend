@@ -71,7 +71,7 @@ class VaultView extends StatelessWidget {
         padding: const EdgeInsets.all(Space.normal),
         children: [
           FilteredListSection(
-            key: ValueKey<String>(head.id),
+            key: ValueKey<String>('list ${head.id}'),
             storageId: head.id,
             title: 'Vault',
             leaf: true,
@@ -186,7 +186,7 @@ class VaultView extends StatelessWidget {
                     for (final slot in devices.slots)
                       if (passesFilter(head.filter, slot.name))
                         ItemListRow(
-                          key: Key('keyslot-${slot.id}'),
+                          key: Key('keyslot ${slot.id}'),
                           leading: Icon(slot.recovery ? Icons.password : Icons.devices_outlined, size: Sizes.mark),
                           title: devices.mine?.slot == slot.id ? '${slot.name} — this device' : slot.name,
                           subtitle: _about(slot),
@@ -201,7 +201,7 @@ class VaultView extends StatelessWidget {
                           menu: slot.recovery
                               ? null
                               : IconButton(
-                                  key: Key('revoke-${slot.id}'),
+                                  key: Key('revoke ${slot.id}'),
                                   tooltip: 'Revoke',
                                   icon: const Icon(Icons.remove_circle_outline, size: Sizes.rowIcon),
                                   onPressed: devices.busy ? null : () => _revoke(context, slot),

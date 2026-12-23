@@ -22,7 +22,7 @@ void main() {
     // One plain, one of two choices, one carrying a name, one built by a helper, one of a list.
     expect(
       found.keys,
-      containsAll(['gate.open', 'machine.connect', 'machine.disconnect', 'sync-', 'work.review', 'vault.enroll']),
+      containsAll(['gate.open', 'machine.connect', 'machine.disconnect', 'sync', 'work.review', 'vault.enroll']),
     );
     expect(found.length, greaterThan(120));
   });
@@ -49,7 +49,7 @@ void main() {
   });
 
   test('a command that carries what it is about stands by what comes before', () {
-    expect(functionsOfCommand('backups-payments-api'), functionsOfCommands['backups-']);
+    expect(functionsOfCommand('backups payments-api'), functionsOfCommands['backups']);
     expect(functionsOfCommand('messages.ask/this machine'), functionsOfCommands['messages.ask']);
     expect(functionsOfCommand('forget 3'), functionsOfCommands['forget']);
     expect(functionsOfCommand('signal.open.vault'), functionsOfCommands['signal.']);
@@ -65,7 +65,7 @@ void main() {
   });
 }
 
-/// The ids of the commands [source] builds, each up to what it carries: `backups-` for `'backups-$name'`, and
+/// The ids of the commands [source] builds, each up to what it carries: `backups` for `'backups $name'`, and
 /// `messages.ask` for `'messages.ask/${machine.name}'`.
 Set<String> commandIdsIn(String source) {
   final ids = <String>{};

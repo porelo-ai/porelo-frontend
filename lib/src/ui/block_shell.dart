@@ -145,7 +145,7 @@ class BlockShell {
     final id = 'block ${block.id}';
     final help = _blocks.ask(block, 'help', const <BlockHelp>[], () => block.help);
     return BlockElement(
-      key: ValueKey(id),
+      key: ValueKey('block ${block.id}'),
       blocks: _blocks,
       block: block,
       what: 'page',
@@ -340,7 +340,11 @@ Future<bool> openedVaultHere(Future<void> Function() unlock, Future<bool> Functi
   try {
     await unlock();
   } on Object catch (error) {
-    windowLog.warn('This computer\'s vault was not opened for a building block: $error');
+    windowLog.warn(
+      'This computer\'s vault was not opened for a building block: $error',
+      sent: 'The vault was not opened for a building block.',
+      error: error,
+    );
     return false;
   }
   return open();
@@ -387,6 +391,8 @@ Future<BlockAgent> _blockAgent(FleetBackend backend, Agent agent, String machine
       windowLog.warn(
         'The models of ${agent.name} could not be listed, so its model is typed: $reason',
         machine: machine,
+        sent: 'The models of an agent could not be listed.',
+        error: error,
       );
       why = 'The models of $name could not be listed on $machine: $reason. Type the model.';
     }

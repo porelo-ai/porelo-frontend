@@ -983,14 +983,16 @@ class _MoreCredentialsState extends State<_MoreCredentials> {
       if (places.isNotEmpty && entries.isNotEmpty)
         _SideBySide(
           first: ChoiceField<String>(
-            id: 'start-credential',
+            id: const Key('start-credential'),
             label: 'Which credential',
             value: entries.contains(_entry) ? _entry : null,
             onChanged: (chosen) => setState(() => _entry = chosen),
-            choices: <Choice<String>>[for (final each in entries) Choice(each, each, id: 'start-credential $each')],
+            choices: <Choice<String>>[
+              for (final each in entries) Choice(each, each, id: Key('start-credential $each')),
+            ],
           ),
           second: ChoiceField<String>(
-            id: 'start-credential-for',
+            id: const Key('start-credential-for'),
             label: 'What it is for',
             value: null,
             hint: entries.contains(_entry) ? 'Choose one' : 'Choose the credential first',
@@ -1009,7 +1011,7 @@ class _MoreCredentialsState extends State<_MoreCredentials> {
                   Choice(
                     place.name,
                     place.label.isEmpty || place.label == place.name ? place.name : '${place.label} (${place.name})',
-                    id: 'start-credential-for ${place.name}',
+                    id: Key('start-credential-for ${place.name}'),
                   ),
             ],
           ),
@@ -1086,7 +1088,7 @@ class _WhichMode extends StatelessWidget {
     // `Start` would default this — `UNATTENDED` with a prompt, `SHELL` without. Not relied
     // on: work is started *with* a mode, and a screen that picked one quietly
     // would be deciding whether anybody is going to be there.
-    id: 'start-mode',
+    id: const Key('start-mode'),
     label: 'How you are involved',
     labelled: false,
     value: starting.mode,
@@ -1099,7 +1101,7 @@ class _WhichMode extends StatelessWidget {
       Choice(
         Mode.agent,
         _modeWords(Mode.agent),
-        id: 'start-mode-agent',
+        id: const Key('start-mode-agent'),
         means:
             'A terminal in the container with the agent already started in it. Leaving the '
             'agent (/exit) leaves you in the shell. No time limit: it runs until it is stopped.',
@@ -1107,7 +1109,7 @@ class _WhichMode extends StatelessWidget {
       Choice(
         Mode.unattended,
         _modeWords(Mode.unattended),
-        id: 'start-mode-unattended',
+        id: const Key('start-mode-unattended'),
         means:
             'It runs on its own, at most for the minutes below. A run still going then is ended, and what it made '
             'is kept.',
@@ -1116,7 +1118,7 @@ class _WhichMode extends StatelessWidget {
         Choice(
           Mode.shell,
           _modeWords(Mode.shell),
-          id: 'start-mode-shell',
+          id: const Key('start-mode-shell'),
           means:
               'A terminal in the container. The agent does not start: nothing runs until you run it. '
               'No time limit: it runs until it is stopped.',

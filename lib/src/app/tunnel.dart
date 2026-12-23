@@ -794,7 +794,7 @@ class Tunnel {
       );
       bool porelo;
       try {
-        final info = await askInfo(connection, within: _untilItBinds);
+        final info = await askInfo(connection, within: _untilItBinds, machine: machine.name);
         porelo = isPorelo(info.contracts.map((each) => each.contract));
       } on ContractError {
         porelo = false;

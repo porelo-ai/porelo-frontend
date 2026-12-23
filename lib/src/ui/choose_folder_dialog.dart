@@ -6,6 +6,7 @@ import 'package:porelo_frontend/client.dart';
 
 import '../app/folder_choice.dart';
 import '../app/shown_address.dart';
+import '../telemetry/press_binding.dart';
 import 'branch_sign.dart';
 import 'reading.dart';
 import 'selection_list.dart';
@@ -165,7 +166,7 @@ class _ChooseFolderDialogState extends State<_ChooseFolderDialog> {
       ),
       onChanged: _choice.type,
       // The keyboard stays in the field: a path typed is gone on with, and a filter changed.
-      onEditingComplete: _choice.openTyped,
+      onEditingComplete: () => onEnter(_choice.openTyped),
     ),
   );
 

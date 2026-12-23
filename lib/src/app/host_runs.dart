@@ -7,6 +7,7 @@ import 'package:porelo_host/porelo_host.dart';
 
 import '../client/host_identity.dart';
 import '../client/models.dart' show PoreloFunction;
+import '../telemetry/apart.dart';
 import 'fleet_backend.dart' show KeepsHostIdentities, offeredBy;
 import 'host_identity_export.dart';
 import 'host_session.dart';
@@ -433,10 +434,13 @@ class HostRuns extends ChangeNotifier {
 
   void _poll(HostPreparation run) {
     run._poll?.cancel();
-    run._poll = Timer(pollEvery(const Duration(seconds: 1)), () {
-      if (_disposed || _leaving || run.givenBack || run._upActive || run.session.state != HostRunState.busy) return;
-      _check(run);
-    });
+    run._poll = Timer(
+      pollEvery(const Duration(seconds: 1)),
+      apart('host-lock', () {
+        if (_disposed || _leaving || run.givenBack || run._upActive || run.session.state != HostRunState.busy) return;
+        _check(run);
+      }),
+    );
   }
 
   /// Ends only setup attempts that have not finished renting; later work survives the window.

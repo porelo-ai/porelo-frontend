@@ -76,7 +76,7 @@ void main() {
     final words = 'The task screener-1 rejected Round to the nearest penny (fix) on ${clock('2026-01-02T03:04:05Z')}.';
     expect(find.text(words), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('gate-rejected-dismiss-fix')));
+    await tester.tap(find.byKey(const Key('gate-rejected-dismiss fix')));
     await tester.pump();
 
     expect(find.text(words), findsNothing);

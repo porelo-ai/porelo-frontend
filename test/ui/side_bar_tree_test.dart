@@ -218,7 +218,7 @@ void main() {
     await World.settle(tester);
 
     expect(tester.widget<Text>(find.byKey(const Key('rail-forges-count'))).data, '?');
-    expect(tester.widget<Text>(find.byKey(const Key('rail-forges-count-machines'))).data, ' +?');
+    expect(tester.widget<Text>(find.byKey(const Key('rail-count-machines forges'))).data, ' +?');
   });
 
   // Harm: different counts imply that some watched data was lost.

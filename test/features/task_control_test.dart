@@ -28,6 +28,8 @@ import './step/the_work_has_stopped.dart';
 import './step/removing_will_refuse_because_the_work_still_runs.dart';
 import './step/i_stop_the_selected_work.dart';
 import './step/the_work_was_not_removed.dart';
+import './step/the_traces_of_the_window_are_kept.dart';
+import './step/the_stop_reached_the_machine_in_the_trace_of_a_press_on_the_work.dart';
 import './step/the_confirmation_says.dart';
 import './step/i_open_the_actions_for.dart';
 import './step/the_action_is_offered_as_unavailable.dart';
@@ -139,6 +141,12 @@ void main() {
       await theWorkWasNotRemoved(tester);
       await theStatusLineMentions(tester, 'It is kept, workspace and all');
       await theWorkIsListed(tester, 'porelo-checkout-shell');
+    });
+    testWidgets('''a stop reaches the machine in the trace of the press that asked for it''', (tester) async {
+      await bddSetUp(tester);
+      await theTracesOfTheWindowAreKept(tester);
+      await iStopTheSelectedWork(tester);
+      await theStopReachedTheMachineInTheTraceOfAPressOnTheWork(tester);
     });
     testWidgets('''the confirmation names what is destroyed along with the work''', (tester) async {
       await bddSetUp(tester);

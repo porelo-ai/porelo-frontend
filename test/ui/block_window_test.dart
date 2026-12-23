@@ -464,7 +464,7 @@ void main() {
       );
     }
     expect(find.descendant(of: rows, matching: find.byType(Divider)), findsOneWidget);
-    expect(find.byKey(const Key('wizard-change-0')), findsOneWidget);
+    expect(find.byKey(const Key('wizard-change 0')), findsOneWidget);
     await tester.tap(find.byKey(const Key('wizard-leave')));
     await World.settle(tester);
     expect(await shown, isFalse);

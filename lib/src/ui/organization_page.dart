@@ -1501,7 +1501,7 @@ class _AddressDialogState extends State<_AddressDialog> {
         if (_adapters.isNotEmpty) ...[
           const SizedBox(height: Space.small),
           ChoiceField<String>(
-            id: 'organization-forge-adapter',
+            id: const Key('organization-forge-adapter'),
             label: 'The adapter that serves this forge',
             choices: [for (final name in _adapters) Choice(name, oneLineShown(name, most: 80))],
             value: _adapter,

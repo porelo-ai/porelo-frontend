@@ -3,7 +3,10 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_block/testing.dart' show KeptSpans;
+import 'package:porelo_block/trace.dart';
 import 'package:porelo_frontend/src/app/window_log.dart';
+import 'package:porelo_frontend/src/telemetry/telemetry.dart';
 
 void main() {
   late Directory scratch;
@@ -52,6 +55,47 @@ void main() {
       'DEBUG Asked apple for its tasks.',
       'ERROR The settings could not be written.',
     ]);
+  });
+
+  // Harm: a name, a refusal's words or an address in the log leaves this computer for a collector.
+  test('a collector is told the fixed sentence, the machine, the trace and the type of error alone', () async {
+    final kept = KeptSpans.start();
+    addTearDown(kept.stop);
+    final log = WindowLog(logs(), clock: () => at, keepPrivate: (_) async {});
+    final sent = <SentLine>[];
+    log.onward = sent.add;
+    log.debug('Asked orchard.', sent: 'Asked a machine.');
+    late TraceContext context;
+    Trace.run('refresh', () {
+      context = Trace.current!;
+      const words = 'secret-repository: no such ref';
+      log.warn('Lost: $words', machine: 'orchard', sent: 'A read failed.', error: const FormatException(words));
+    });
+    log.info('secret-task ended.');
+    final own = kept.named('log/entry').context;
+    await closed();
+    expect(
+      [for (final each in sent) (each.level, each.words, each.machine, each.errorType, each.context)],
+      [
+        (SentLevel.warn, 'A read failed.', 'orchard', 'FormatException', context),
+        (SentLevel.info, WindowLog.withoutSentence, null, null, own),
+      ],
+      reason: 'below the level in force nothing is told',
+    );
+    expect(lines(), [
+      '2026-11-11T09:30:05.120Z WARN  [orchard] Lost: secret-repository: no such ref trace=${context.traceId}',
+      '2026-11-11T09:30:05.120Z INFO  secret-task ended. trace=${own.traceId}',
+    ], reason: 'an entry where nothing runs gets a trace of its own');
+  });
+
+  // Harm: an entry in a host's collector names a trace that collector never gets.
+  test('the trace of an entry about a machine, written where nothing runs, reaches that machine', () async {
+    final kept = KeptSpans.start();
+    addTearDown(kept.stop);
+    final log = WindowLog(logs(), clock: () => at, keepPrivate: (_) async {})..onward = (_) {};
+    log.info('Lost orchard.', machine: 'orchard');
+    expect(kept.named('log/entry').machines, {'orchard'});
+    await closed();
   });
 
   test('the level is INFO where none is set', () {

@@ -85,7 +85,7 @@ class _TrialDialogState extends State<_TrialDialog> {
               const SizedBox(height: Space.small),
               Text(
                 warning.words,
-                key: Key(warning.strong ? 'trial-warning' : 'trial-caution'),
+                key: warning.strong ? const Key('trial-warning') : const Key('trial-caution'),
                 style: warning.strong ? text.titleSmall : null,
               ),
               const SizedBox(height: Space.small),

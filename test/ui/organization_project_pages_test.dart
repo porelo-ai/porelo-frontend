@@ -844,7 +844,7 @@ void main() {
       expect(fixture.writes.single.change, OrganizationChange.changeProjectMemberRole);
       expect(fixture.writes.single.input, {'project': 'demo', 'login': 'mia', 'role': 'admin'});
       expect(fixture.writes.single.base, 'p1');
-      final row = find.byKey(const ValueKey('mia'));
+      final row = find.byKey(const ValueKey('member mia'));
       expect(
         find.descendant(of: row, matching: find.text('developer')),
         findsOneWidget,

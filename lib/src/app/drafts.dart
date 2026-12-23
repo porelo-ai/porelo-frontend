@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
+import '../telemetry/apart.dart';
 import 'desk.dart';
 import 'fleet_backend.dart';
 import 'shown_text.dart';
@@ -117,7 +118,7 @@ class TaskDrafts extends ChangeNotifier {
       final shown = offeredBy(backend, PoreloFunction.taskReports)
           ? backend.shown(task)
           : Stream<ShownChange>.error(const FeatureNotSupported('Shown'));
-      _watching = shown.listen(
+      _watching = shown.listenApart(
         (change) => _take(change, generation),
         onError: (Object error) => _end(error, generation),
         onDone: () => _end(null, generation),

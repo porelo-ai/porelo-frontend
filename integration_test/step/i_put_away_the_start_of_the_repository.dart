@@ -15,7 +15,7 @@ Future<void> iPutAwayTheStartOfTheRepository(WidgetTester tester, String name) a
   }
   await tester.tap(find.byKey(const Key('wizard-leave')));
   await pumpFor(tester);
-  final confirm = find.byKey(const Key('wizard-confirm-leave'));
+  final confirm = find.byKey(const Key('wizard-confirm leave'));
   if (confirm.evaluate().isNotEmpty) {
     await tester.tap(confirm);
     await pumpFor(tester);

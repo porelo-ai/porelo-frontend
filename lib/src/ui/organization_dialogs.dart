@@ -177,7 +177,7 @@ class _OrganizationChangeDialogState extends State<OrganizationChangeDialog> {
               if (_refusal case final refusal?) ...[
                 const SizedBox(height: Space.small),
                 Text(refusal, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                OrganizationVaultShut(widget.organization, key: ValueKey(refusal)),
+                OrganizationVaultShut(widget.organization, key: ValueKey('vault-shut $refusal')),
               ],
               if (_byHand case final byHand?) ...[const SizedBox(height: Space.small), ProjectFileEntry(byHand)],
             ],
@@ -651,13 +651,13 @@ class _OrganizationPersonDialogState extends State<OrganizationPersonDialog> {
           const SizedBox(height: Space.small),
           // A long list of people or machines narrows as one types.
           ChoiceField<String>(
-            id: 'organization-person',
+            id: const Key('organization-person'),
             label: widget.personLabel,
             helper: widget.helper,
             value: _person,
             choices: [
               for (final login in widget.people ?? [for (final person in view.holdingRoles) person.login])
-                Choice(login, login == view.me ? '$login (you)' : login, id: 'organization-person-$login'),
+                Choice(login, login == view.me ? '$login (you)' : login, id: Key('organization-person $login')),
             ],
             onChanged: (person) {
               _person = person;
@@ -1031,7 +1031,7 @@ class _CarryChoiceState extends State<CarryChoice> {
     final fullName = _fullName(repository);
     final machine = carrying.elsewhere[key];
     return CheckboxListTile(
-      key: Key('organization-carry-repository-$key'),
+      key: Key('organization-carry-repository $key'),
       controlAffinity: ListTileControlAffinity.leading,
       contentPadding: EdgeInsets.zero,
       title: Wrap(

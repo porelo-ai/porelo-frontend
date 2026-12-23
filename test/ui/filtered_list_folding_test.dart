@@ -38,7 +38,7 @@ void main() {
   }
 
   bool folded(WidgetTester tester) =>
-      tester.widget<IconButton>(find.byKey(const ValueKey('things-fold'))).tooltip == 'Open things';
+      tester.widget<IconButton>(find.byKey(const ValueKey('list-fold things'))).tooltip == 'Open things';
 
   // Harm: a page whose list cannot be folded, which a person asked of every list.
   testWidgets('a list section folds unless it says otherwise', (tester) async {
@@ -51,7 +51,7 @@ void main() {
         ),
       ),
     );
-    expect(find.byKey(const ValueKey('plain-fold')), findsOneWidget);
+    expect(find.byKey(const ValueKey('list-fold plain')), findsOneWidget);
   });
 
   // Harm: a page opens every list, and the empty ones push down what holds something.
@@ -100,7 +100,7 @@ void main() {
     final bucket = PageStorageBucket();
     await tester.pumpWidget(section(const [row], bucket: bucket));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('things-fold')));
+    await tester.tap(find.byKey(const ValueKey('list-fold things')));
     await tester.pumpAndSettle();
     expect(folded(tester), isTrue);
     await tester.pumpWidget(section(const [], bucket: bucket));
@@ -115,7 +115,7 @@ void main() {
     final bucket = PageStorageBucket();
     await tester.pumpWidget(section(const [], bucket: bucket));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('things-fold')));
+    await tester.tap(find.byKey(const ValueKey('list-fold things')));
     await tester.pumpAndSettle();
     await tester.pumpWidget(section(const [row], bucket: bucket));
     await tester.pumpAndSettle();

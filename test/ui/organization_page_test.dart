@@ -1191,9 +1191,9 @@ void main() {
 
   testWidgets('a section filter narrows its own rows', (tester) async {
     await _pump(tester, 'olive');
-    await tester.tap(find.byKey(const ValueKey('organization-projects-search')));
+    await tester.tap(find.byKey(const ValueKey('list-search organization-projects')));
     await World.settle(tester);
-    await tester.enterText(find.byKey(const ValueKey('organization-projects-filter')), 'oth');
+    await tester.enterText(find.byKey(const ValueKey('list-filter organization-projects')), 'oth');
     await tester.pumpAndSettle();
     expect(_action('removeProject/other'), findsOneWidget);
     expect(_action('removeProject/demo'), findsNothing);
@@ -1246,16 +1246,16 @@ void main() {
   // Harm: a list sorted by what a person needs falls back to its first order when the page is left.
   testWidgets('a list keeps its sort, and a project sorts by machine', (tester) async {
     await _pump(tester, 'olive', size: const Size(1280, 2000));
-    final bucket = PageStorage.of(tester.element(find.byKey(const ValueKey('organization-projects-sort'))));
-    await tester.tap(find.byKey(const ValueKey('organization-projects-sort')));
+    final bucket = PageStorage.of(tester.element(find.byKey(const ValueKey('list-sort organization-projects'))));
+    await tester.tap(find.byKey(const ValueKey('list-sort organization-projects')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('organization-projects-sort Machine')));
+    await tester.tap(find.byKey(const ValueKey('list-sort organization-projects Machine')));
     await tester.pumpAndSettle();
     expect(find.text('Machine'), findsOneWidget);
     expect(find.text('Name'), findsWidgets, reason: 'another list keeps its own order');
     expect(
       bucket.readState(
-        tester.element(find.byKey(const ValueKey('organization-projects-sort'))),
+        tester.element(find.byKey(const ValueKey('list-sort organization-projects'))),
         identifier: 'organization-projects',
       ),
       isNotNull,
@@ -1273,7 +1273,7 @@ void main() {
   testWidgets('the page fits a phone', (tester) async {
     await _pump(tester, 'olive', size: const Size(380, 2400));
     expect(tester.takeException(), isNull);
-    await tester.tap(find.byKey(const ValueKey('organization-hosts-fold')));
+    await tester.tap(find.byKey(const ValueKey('list-fold organization-hosts')));
     await tester.pumpAndSettle();
     expect(_action('removeHost/build'), findsOneWidget);
     expect(tester.takeException(), isNull);

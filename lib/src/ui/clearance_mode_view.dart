@@ -93,7 +93,7 @@ Future<Enforcement?> askHowToEnforce(BuildContext context, {required String task
                   Padding(
                     padding: const EdgeInsets.only(bottom: Space.small),
                     child: OutlinedButton(
-                      key: Key('enforce-${mode.name}'),
+                      key: Key('enforce ${mode.name}'),
                       onPressed: () => Navigator.of(context).pop(mode),
                       child: Align(
                         alignment: Alignment.centerLeft,

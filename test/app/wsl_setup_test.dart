@@ -300,7 +300,7 @@ void main() {
           await World.settle(tester);
           await tester.tap(find.byKey(const Key('wsl-distribution')));
           await World.settle(tester);
-          await tester.tap(find.byKey(const Key('wsl-Ubuntu')).last);
+          await tester.tap(find.byKey(const Key('wsl-distribution Ubuntu')).last);
           await World.settle(tester);
           await tester.tap(find.byKey(const Key('wsl-check')));
           await World.settle(tester);

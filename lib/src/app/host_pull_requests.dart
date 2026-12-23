@@ -7,6 +7,7 @@ import 'connections.dart' show quoteForAShell;
 import 'fleet_backend.dart';
 import 'machines.dart';
 import 'organization_source.dart' show HostConnections;
+import '../telemetry/apart.dart';
 import '../wire/limit_factors.dart';
 
 /// One open pull request on a host's forge, as a row of *Needs you* shows it.
@@ -381,7 +382,7 @@ class HostPullRequests extends ChangeNotifier {
     watched.answered = false;
     watched.listening = backend
         .watchPullRequests(project)
-        .listen(
+        .listenApart(
           (seen) => _take(watched, seen),
           onError: (Object error) => _ended(project, watched, error),
           onDone: () => _ended(project, watched, null),
@@ -441,10 +442,13 @@ class HostPullRequests extends ChangeNotifier {
       _notify();
       return;
     }
-    watched.again = Timer(pollEvery(askAgainAfter), () {
-      watched.again = null;
-      if (!_disposed && identical(_projects[project], watched) && watched.wanted) _start(project, watched);
-    });
+    watched.again = Timer(
+      pollEvery(askAgainAfter),
+      apart('pull-requests', () {
+        watched.again = null;
+        if (!_disposed && identical(_projects[project], watched) && watched.wanted) _start(project, watched);
+      }),
+    );
     _notify();
   }
 

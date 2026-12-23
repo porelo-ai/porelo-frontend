@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart' show Project;
 
+import '../telemetry/apart.dart';
 import 'declared_hand_on.dart';
 import 'host_progress.dart';
 
@@ -1030,7 +1031,10 @@ abstract class HostConnections extends ChangeNotifier {
       for (final MapEntry(key: project, value: record) in records.entries) {
         if (record.timer != null) continue;
         final left = tokenTakingTime - clock().difference(record.at);
-        record.timer = Timer(left.isNegative ? Duration.zero : left, () => _takingTimeOver(host, project, record));
+        record.timer = Timer(
+          left.isNegative ? Duration.zero : left,
+          apart('hand-on', () => _takingTimeOver(host, project, record)),
+        );
       }
     }
   }

@@ -18,10 +18,12 @@ void main() {
         home: Scaffold(
           body: StatefulBuilder(
             builder: (context, setState) => ChoiceField<String>(
-              id: 'start-repository',
+              id: const Key('start-repository'),
               label: 'Which repository',
               value: chosen,
-              choices: <Choice<String>>[for (final name in names) Choice(name, name, id: 'start-repository-$name')],
+              choices: <Choice<String>>[
+                for (final name in names) Choice(name, name, id: Key('start-repository $name')),
+              ],
               onChanged: (value) => setState(() => chosen = value),
             ),
           ),
@@ -31,15 +33,15 @@ void main() {
 
     await tester.tap(find.byKey(const Key('start-repository')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('start-repository-filter')), 'slu');
+    await tester.enterText(find.byKey(const Key('choice-filter')), 'slu');
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('start-repository-library-3')), findsNothing);
-    expect(find.byKey(const Key('start-repository-sluice')), findsOneWidget);
+    expect(find.byKey(const Key('start-repository library-3')), findsNothing);
+    expect(find.byKey(const Key('start-repository sluice')), findsOneWidget);
 
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
 
     expect(chosen, 'sluice');
-    expect(find.byKey(const Key('start-repository-filter')), findsNothing, reason: 'the dialog closed');
+    expect(find.byKey(const Key('choice-filter')), findsNothing, reason: 'the dialog closed');
   });
 }

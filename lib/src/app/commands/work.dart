@@ -356,7 +356,7 @@ Command repositoryStartCommand({
   bool? carriedHere,
   String? refused,
 }) => Command(
-  id: 'start-in-$repository',
+  id: 'start-in $repository',
   label: 'Start work in $repository',
   group: 'Work',
   home: Home.repositoryRow,

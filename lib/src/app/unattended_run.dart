@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
+import '../telemetry/apart.dart';
 import 'fleet_model.dart';
 import 'machines.dart';
 import 'operations.dart';
@@ -100,15 +101,18 @@ class UnattendedRun extends ChangeNotifier {
       try {
         _tail = fleet.backend
             .tailLog(listed.name, 'task.log', last: 1, formatted: true)
-            .listen(
+            .listenApart(
               (chunk) {
                 if (!_following || chunk.lines.isEmpty) return;
                 lastLine = chunk.lines.last;
                 // lastWrote alone does not trigger Watch; read its timestamp after output, coalescing bursts.
-                _refreshing ??= Timer(const Duration(seconds: 3), () {
-                  _refreshing = null;
-                  unawaited(_refreshReport());
-                });
+                _refreshing ??= Timer(
+                  const Duration(seconds: 3),
+                  apart('report', () {
+                    _refreshing = null;
+                    unawaited(_refreshReport());
+                  }),
+                );
                 notifyListeners();
               },
               onError: (Object error) {

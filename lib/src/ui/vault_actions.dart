@@ -239,11 +239,11 @@ class _OpenDialogState extends _ActState<OpenDialog> {
 
   @override
   Widget ask(BuildContext context) => ChoiceField<_For>(
-    id: 'open-for',
+    id: const Key('open-for'),
     label: 'For how long',
     value: _chosen,
     onChanged: (chosen) => setState(() => _chosen = chosen),
-    choices: <Choice<_For>>[for (final each in _For.values) Choice(each, each.words, id: 'open-${each.name}')],
+    choices: <Choice<_For>>[for (final each in _For.values) Choice(each, each.words, id: Key('open-for ${each.name}'))],
   );
 }
 

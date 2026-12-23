@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show systemEncoding;
+import 'dart:io' show Socket, systemEncoding;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:porelo_block/porelo_block.dart';
+import 'package:porelo_block/trace.dart';
 import 'package:porelo_frontend/client.dart'
     show KeyStockAnswer, StockCertificateRefused, StockKey, StockRelease, StockVaultLocked, defaultProject;
 
@@ -459,14 +460,14 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
         ..removeWhere((each) => each.isOver)
         ..add(connection);
       await connection.refuseAbsent();
-      return connection;
+      return _SaidConnection(connection);
     }
     if (isHere(named)) {
       final connection = _way.connection(machine, service);
       _connections.add(connection);
       unawaited(connection.done.then((_) => _connections.remove(connection)));
       await connection.refuseAbsent();
-      return connection;
+      return _SaidConnection(connection);
     }
     if (named.hostCard == null || desk.isWindows) _notOffered('connecting to ${service.socket} on ${named.name}');
     if (_machines.tunnels.of(named)?.state != TunnelState.up) {
@@ -489,7 +490,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
       }
       final connection = await forwardService(named, service, uid: uid, dropped: dropped.future);
       unawaited(connection.done.then((_) => letGo()));
-      return connection;
+      return _SaidConnection(connection);
     } on Object {
       letGo();
       rethrow;
@@ -794,7 +795,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
         throw BlockRefusal('NotConnected', '${machine.name} is no longer connected, so its keys were not certified.');
       }
       try {
-        if (await stock.vaultReadable()) return;
+        if (await Trace.apart('vault', stock.vaultReadable)) return;
       } on Object {
         // A look that failed is no answer; the next one asks again.
       }
@@ -904,7 +905,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
 
   @override
   void log(BlockLogLevel level, String words, {String? machine}) =>
-      windowLog.write(_levels[level]!, '$id: $words', machine: machine);
+      windowLog.write(_levels[level]!, '$id: $words', machine: machine, sent: 'A building block wrote an entry.');
 
   static const _levels = {
     BlockLogLevel.debug: LogLevel.debug,
@@ -955,6 +956,31 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     }
     super.dispose();
   }
+}
+
+/// A way to a service that tells the trace of the block's request which machine it goes to.
+class _SaidConnection implements BlockConnection {
+  _SaidConnection(this._to);
+
+  final BlockConnection _to;
+
+  @override
+  String get machine => _to.machine;
+
+  @override
+  BlockService get service => _to.service;
+
+  @override
+  Future<Socket> open() {
+    Trace.reaches(machine);
+    return _to.open();
+  }
+
+  @override
+  Future<void> get done => _to.done;
+
+  @override
+  void close() => _to.close();
 }
 
 class _WindowBlockStore implements BlockStore {

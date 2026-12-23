@@ -79,7 +79,7 @@ Future<Depth?> askHowMuchToBuild(BuildContext context, {required String project}
               Padding(
                 padding: const EdgeInsets.only(bottom: Space.small),
                 child: OutlinedButton(
-                  key: Key('depth-${depth.name}'),
+                  key: Key('depth ${depth.name}'),
                   onPressed: () => Navigator.of(context).pop(depth),
                   child: Align(
                     alignment: Alignment.centerLeft,
@@ -93,7 +93,7 @@ Future<Depth?> askHowMuchToBuild(BuildContext context, {required String project}
                         const SizedBox(height: Space.tight),
                         Text(
                           'Roughly ${depth.cost}.',
-                          key: Key('cost-${depth.name}'),
+                          key: Key('cost ${depth.name}'),
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                         const SizedBox(height: Space.small),

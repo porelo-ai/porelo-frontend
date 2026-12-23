@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/window_log.dart' show LogLevel;
+import 'package:porelo_frontend/src/telemetry/telemetry.dart' show TraceChoice;
 
 import '../features/support/world.dart';
 
@@ -144,4 +145,16 @@ void main() {
     );
     expect(find.byIcon(Icons.check), findsOneWidget);
   });
+
+  // Harm: a person turns traces off in Options, on a desktop or a phone's width, and they are sent all the same.
+  for (final width in [1280.0, 390.0]) {
+    testWidgets('traces turned off in Options at ${width.toInt()} are off', (tester) async {
+      await start(tester);
+      expect(World.settings.traces.value, TraceChoice.automatic);
+      await openOptions(tester, width);
+      if (width == 1280) await openSubmenu(tester, 'Traces');
+      await World.tapInView(tester, 'traces.off');
+      expect(World.settings.traces.value, TraceChoice.off);
+    });
+  }
 }

@@ -160,7 +160,7 @@ void main() {
     expect(source.writes.last.base, source.writes.first.base);
     expect(pending, findsNothing);
     expect(
-      find.byKey(const ValueKey('hana')),
+      find.byKey(const ValueKey('member hana')),
       findsNothing,
       reason: 'A completed request cannot invent a member absent from the source answer.',
     );

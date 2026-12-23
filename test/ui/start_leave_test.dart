@@ -32,7 +32,7 @@ void main() {
     await _opened(tester);
     expect(World.starting.repository, 'payments-api', reason: 'filled in after the dialog opened');
     await _pressLeave(tester);
-    expect(find.byKey(const Key('wizard-confirm-leave')), findsNothing);
+    expect(find.byKey(const Key('wizard-confirm leave')), findsNothing);
     expect(find.byType(StartWorkDialog), findsNothing);
   });
 
@@ -47,7 +47,7 @@ void main() {
     await theMachineHasAnswered(tester);
     expect(World.starting.agentToRun, isNot(before), reason: 'the answer changed what the review says');
     await _pressLeave(tester);
-    expect(find.byKey(const Key('wizard-confirm-leave')), findsNothing);
+    expect(find.byKey(const Key('wizard-confirm leave')), findsNothing);
     expect(find.byType(StartWorkDialog), findsNothing);
   });
 
@@ -88,7 +88,7 @@ void main() {
     await iPressTheStartTile(tester);
     expect(find.byType(StartWorkDialog), findsOneWidget);
     await _pressLeave(tester);
-    expect(find.byKey(const Key('wizard-confirm-leave')), findsNothing);
+    expect(find.byKey(const Key('wizard-confirm leave')), findsNothing);
     expect(find.byType(StartWorkDialog), findsNothing);
   });
 }

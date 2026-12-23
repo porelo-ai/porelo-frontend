@@ -38,13 +38,16 @@ Future<ProcessResult> _runToTheEnd(List<String> command, Duration limit) async {
 /// The far socket of [service] in the runtime directory of the account with [uid]: `/run/user/<uid>/<socket>`.
 String farServiceSocket(int uid, BlockService service) => '/run/user/$uid/${service.socket}';
 
+/// Where a host's collector takes traces, durations and log lines: fixed, outside every account's runtime directory.
+const collectorSocket = '/run/porelo-telemetry/otlp.sock';
+
 /// Where the card's master listens here for the service at [far] on [machine]: beside the machine's own socket, in the
 /// account's runtime directory.
 String serviceForwardSocket(Machine machine, String far) =>
     '${machine.socketPath.substring(0, machine.socketPath.lastIndexOf('/'))}/'
     's-${sha256.convert(utf8.encode('${machine.name}\n$far')).toString().substring(0, 16)}';
 
-/// The forwards of block services the card masters of this window hold, by their socket here.
+/// The forwards the card masters of this window hold, by their socket here.
 final Map<String, _Forward> _forwards = {};
 
 /// The work under way on each socket here: a connect, a raise and a cancel of one forward take their turns, so none
@@ -84,18 +87,7 @@ Future<BlockConnection> forwardService(
   @visibleForTesting StartLoginForward? start,
 }) async {
   if (BlockService.check(service) case final wrong?) throw wrong;
-  var letGo = false;
-  unawaited(dropped.then((_) => letGo = true));
-  final card = machine.hostCard;
-  if (card == null) {
-    throw const BlockRefusal(
-      'NotOffered',
-      'This window reaches a service only on this computer and on a machine of a host card.',
-      notOffered: true,
-    );
-  }
-  final master = cardMaster(card.controlSocket(machine.sshConfig));
-  if (master == null) throw _unreachable('${machine.name} is not connected in this window.');
+  final master = _masterFor(machine);
   if (uid == null) throw _unreachable('The account this window logs in as on ${machine.name} could not be read.');
   final far = farServiceSocket(uid, service);
   // ssh reads the first colon as the end of the path here, and a blank as the end of the argument there.
@@ -106,16 +98,72 @@ Future<BlockConnection> forwardService(
       "The service's socket '${service.socket}' holds a colon or a blank, which ssh cannot forward to.",
     );
   }
+  return _hold<ServiceConnection>(
+    machine,
+    master,
+    far,
+    service.socket,
+    (forward) => ServiceConnection._(machine.name, service, forward),
+    dropped: dropped,
+    start: start,
+  );
+}
+
+/// Holds a way from this computer to the collector of [machine], a machine of a host card, as [forwardService] does to
+/// a service and refused as that is. It takes no path: the window alone reaches [collectorSocket], and nothing a block
+/// or anybody else names leads there.
+Future<HeldWay> forwardCollector(
+  Machine machine, {
+  required Future<void> dropped,
+  @visibleForTesting StartLoginForward? start,
+}) async => _hold(
+  machine,
+  _masterFor(machine),
+  collectorSocket,
+  collectorSocket,
+  (forward) => HeldWay._(machine.name, collectorSocket, forward),
+  dropped: dropped,
+  start: start,
+);
+
+/// The pid of the master this window holds for the card of [machine].
+int _masterFor(Machine machine) {
+  final card = machine.hostCard;
+  if (card == null) {
+    throw const BlockRefusal(
+      'NotOffered',
+      'This window reaches a service only on this computer and on a machine of a host card.',
+      notOffered: true,
+    );
+  }
+  final master = cardMaster(card.controlSocket(machine.sshConfig));
+  if (master == null) throw _unreachable('${machine.name} is not connected in this window.');
+  return master;
+}
+
+/// One more use, made by [make], of the forward of [machine]'s [master] to [far], which is raised where none stands;
+/// [named] is what a refusal calls the far socket.
+Future<T> _hold<T extends HeldWay>(
+  Machine machine,
+  int master,
+  String far,
+  String named,
+  T Function(_Forward forward) make, {
+  required Future<void> dropped,
+  StartLoginForward? start,
+}) async {
+  var letGo = false;
+  unawaited(dropped.then((_) => letGo = true));
   final local = serviceForwardSocket(machine, far);
   try {
     HostCardSsh.checkLocalSocket(local);
   } on HostFilesRefused catch (refused) {
-    throw _unreachable('The way to ${service.socket} on ${machine.name} cannot be made here: ${refused.message}');
+    throw _unreachable('The way to $named on ${machine.name} cannot be made here: ${refused.message}');
   }
-  await _askWhetherThere(machine, far, service);
+  await _askWhetherThere(machine, far, named);
   final connection = await _inTurn(local, () async {
     // The machine may have been let go, or its master replaced, while it was asked.
-    if (letGo || cardMaster(card.controlSocket(machine.sshConfig)) != master) {
+    if (letGo || cardMaster(machine.hostCard!.controlSocket(machine.sshConfig)) != master) {
       throw _unreachable('${machine.name} was let go while its service was asked for.');
     }
     var forward = _forwards[local];
@@ -128,7 +176,7 @@ Future<BlockConnection> forwardService(
       if (forward.users.isEmpty) await forward.endNow();
       throw _unreachable('${machine.name} was let go while its service was asked for.');
     }
-    final made = ServiceConnection._(machine.name, service, forward);
+    final made = make(forward);
     forward.users.add(made);
     return made;
   });
@@ -140,7 +188,7 @@ Future<BlockConnection> forwardService(
 /// forward cannot tell an absent service or one that refuses from one that answers, since it accepts the connection
 /// either way and then closes it. The machine's `sh` asks, whatever the account's login shell; where the machine has no
 /// python3 to connect with, a socket that is there counts as answering.
-Future<void> _askWhetherThere(Machine machine, String far, BlockService service) async {
+Future<void> _askWhetherThere(Machine machine, String far, String named) async {
   final ProcessResult asked;
   try {
     asked = await askTheMachine([
@@ -161,21 +209,17 @@ Future<void> _askWhetherThere(Machine machine, String far, BlockService service)
   // The check answers 1 where no socket is there and 3 where it refused the connection; ssh answers 255 for its own
   // failure.
   if (asked.exitCode == 1) {
-    throw BlockConnectRefused(
-      BlockConnectFailure.absent,
-      'absent',
-      'No service listens at ${service.socket} on ${machine.name}.',
-    );
+    throw BlockConnectRefused(BlockConnectFailure.absent, 'absent', 'No service listens at $named on ${machine.name}.');
   }
   if (asked.exitCode == 3) {
     throw BlockConnectRefused(
       BlockConnectFailure.refused,
       'refused',
-      'The service at ${service.socket} on ${machine.name} is there but does not take a connection.',
+      'The service at $named on ${machine.name} is there but does not take a connection.',
     );
   }
   final said = '${asked.stderr}'.trim();
-  throw _unreachable('${machine.name} could not be asked for ${service.socket}${said.isEmpty ? '.' : ': $said'}');
+  throw _unreachable('${machine.name} could not be asked for $named${said.isEmpty ? '.' : ': $said'}');
 }
 
 /// The check of a far socket, run by `sh` with the socket as its one argument: 1 where it is not there, 3 where it
@@ -191,7 +235,7 @@ String _quoted(String value) => "'${value.replaceAll("'", r"'\''")}'";
 BlockConnectRefused _unreachable(String words) =>
     BlockConnectRefused(BlockConnectFailure.unreachable, 'unreachable', words);
 
-/// One forward of a service on a card's master, shared by every connection of this window to that service.
+/// One forward on a card's master, shared by every way of this window to its far socket.
 class _Forward {
   _Forward._(this.machine, this.master, this.local, this.far, this.held, this._start);
 
@@ -224,7 +268,7 @@ class _Forward {
   final String far;
   final HeldSocket held;
   final StartLoginForward _start;
-  final users = <ServiceConnection>{};
+  final users = <HeldWay>{};
   bool ended = false;
 
   /// Lets go of the forward and ends every connection over it, within the turn of its socket: the master cancels it,
@@ -243,9 +287,9 @@ class _Forward {
   }
 
   /// A connection over it was closed: the last one lets go of the forward, in its turn.
-  void leave(ServiceConnection user) {
+  Future<void> leave(HeldWay user) async {
     users.remove(user);
-    if (users.isEmpty && !ended) unawaited(_inTurn(local, () async => users.isEmpty ? endNow() : null));
+    if (users.isEmpty && !ended) await _inTurn(local, () async => users.isEmpty ? endNow() : null);
   }
 
   static Future<int> _tell(Machine machine, StartLoginForward start, String operation, String local, String far) async {
@@ -276,30 +320,28 @@ class _Forward {
   }
 }
 
-/// A block's connection to a service of a card's machine, over the forward its master holds.
-class ServiceConnection implements BlockConnection {
-  ServiceConnection._(this.machine, this.service, this._forward);
+/// A way to one socket of a card's machine, over the forward its master holds.
+class HeldWay {
+  HeldWay._(this.machine, this._named, this._forward);
 
-  @override
+  /// The machine, by its name in this window.
   final String machine;
 
-  @override
-  final BlockService service;
-
+  final String _named;
   final _Forward _forward;
   final _done = Completer<void>();
 
-  @override
+  /// Ends once the way is closed or its machine's connection is let go.
   Future<void> get done => _done.future;
 
-  @override
+  /// One new connection to the far socket, through the socket file held, never through its name.
   Future<Socket> open() async {
     final through = _done.isCompleted ? null : _forward.held.through;
     if (through == null) {
       throw BlockConnectRefused(
         BlockConnectFailure.unreachable,
         'unreachable',
-        'The way to ${service.socket} on $machine was let go.',
+        'The way to $_named on $machine was let go.',
       );
     }
     try {
@@ -308,19 +350,33 @@ class ServiceConnection implements BlockConnection {
       throw BlockConnectRefused(
         BlockConnectFailure.refused,
         'refused',
-        'The way to ${service.socket} on $machine did not open: ${failed.osError?.message ?? failed.message}',
+        'The way to $_named on $machine did not open: ${failed.osError?.message ?? failed.message}',
       );
     }
   }
 
-  @override
-  void close() {
+  /// Lets go of the way, and of the forward with the last one over it.
+  void close() => unawaited(closed());
+
+  /// Closes the way as [close] does, and ends once the forward is let go where this was the last one over it.
+  Future<void> closed() => _closing ??= _close();
+  Future<void>? _closing;
+
+  Future<void> _close() async {
     if (_done.isCompleted) return;
     _end();
-    _forward.leave(this);
+    await _forward.leave(this);
   }
 
   void _end() {
     if (!_done.isCompleted) _done.complete();
   }
+}
+
+/// A block's connection to a service of a card's machine.
+class ServiceConnection extends HeldWay implements BlockConnection {
+  ServiceConnection._(String machine, this.service, _Forward forward) : super._(machine, service.socket, forward);
+
+  @override
+  final BlockService service;
 }

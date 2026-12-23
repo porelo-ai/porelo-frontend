@@ -355,7 +355,7 @@ void main() {
       await _tap(tester, find.byKey(const Key('organization-person')));
       await _tap(tester, find.text('build').hitTestable());
       await _tap(tester, find.byKey(const Key('organization-carry-some')));
-      await _tap(tester, find.byKey(const Key('organization-carry-repository-api')));
+      await _tap(tester, find.byKey(const Key('organization-carry-repository api')));
       await _tap(tester, _confirm());
       final write = source.writes.single;
       expect(write.change, OrganizationChange.addProjectToHost);

@@ -106,7 +106,7 @@ Future<void> _press(WidgetTester tester, Finder finder) async {
 /// Chooses `other` in the open choice and goes on.
 Future<void> _chooseOther(WidgetTester tester) async {
   await _press(tester, find.byKey(const Key('machine-project')));
-  expect(find.byKey(const Key('machine-project-demo')), findsNothing, reason: 'demo is carried whole already');
+  expect(find.byKey(const Key('machine-project demo')), findsNothing, reason: 'demo is carried whole already');
   await _press(tester, find.text('other').hitTestable());
   await _press(tester, _goOn);
 }
@@ -134,8 +134,8 @@ void main() {
     expect(World.machines.current, opened.attic);
     await _press(tester, _button);
     await _chooseOther(tester);
-    expect(find.byKey(const Key('organization-person-build')), findsOneWidget, reason: 'build is chosen already');
-    expect(find.byKey(const Key('organization-person-attic')), findsNothing);
+    expect(find.byKey(const Key('organization-person build')), findsOneWidget, reason: 'build is chosen already');
+    expect(find.byKey(const Key('organization-person attic')), findsNothing);
     await _press(tester, _confirm);
     final write = opened.source.writes.single;
     expect(write.change, OrganizationChange.addProjectToHost);
@@ -149,8 +149,8 @@ void main() {
     await _open(tester);
     await _press(tester, _button);
     await _press(tester, find.byKey(const Key('machine-project')));
-    expect(find.byKey(const Key('machine-project-other')), findsWidgets);
-    expect(find.byKey(const Key('machine-project-bare')), findsNothing);
+    expect(find.byKey(const Key('machine-project other')), findsWidgets);
+    expect(find.byKey(const Key('machine-project bare')), findsNothing);
   });
 
   // Harm: a placing that waits for the token is left waiting, or one on another machine is followed from this page.
@@ -168,7 +168,7 @@ void main() {
     );
     await _press(tester, _button);
     await _press(tester, find.byKey(const Key('machine-project')));
-    expect(find.byKey(const Key('machine-project-other')), findsNothing, reason: 'it waits on attic');
+    expect(find.byKey(const Key('machine-project other')), findsNothing, reason: 'it waits on attic');
     await _press(tester, find.text('demo').hitTestable());
     await _press(tester, _goOn);
     expect(find.byKey(const Key('placing-project')), findsOneWidget);

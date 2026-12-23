@@ -72,7 +72,7 @@ class _SignInPanelState extends State<SignInPanel> {
       final offersSignIn = (!signingIn.signedIn || signingIn.heldByCanStart) && !signingIn.alreadySignedIn;
       final scheme = Theme.of(context).colorScheme;
       return Container(
-        key: Key('$keyed-sign-in-panel'),
+        key: Key('sign-in-panel $keyed'),
         width: double.infinity,
         margin: const EdgeInsets.only(bottom: Space.normal),
         padding: const EdgeInsets.all(Space.normal),
@@ -87,7 +87,7 @@ class _SignInPanelState extends State<SignInPanel> {
               _starting(context, signingIn.startingFor ?? Duration.zero)
             else if (signingIn.importing)
               Text('Importing the sign-in of ${signingIn.who} found on ${signingIn.machine}…'),
-            if (signingIn.words case final words?) Text(words, key: Key('$keyed-sign-in-words')),
+            if (signingIn.words case final words?) Text(words, key: Key('sign-in-words $keyed')),
             if (signingIn.heldByCanStart && signingIn.state == 'SIGNED_IN' && !signingIn.waiting)
               Text(
                 '${signingIn.machine} still says what ${signingIn.who} signs in with is missing for this start, '
@@ -103,7 +103,7 @@ class _SignInPanelState extends State<SignInPanel> {
                   Tooltip(
                     message: signIn.unavailable ?? '',
                     child: FilledButton.icon(
-                      key: Key('$keyed-sign-in-button'),
+                      key: Key('sign-in-button $keyed'),
                       onPressed: signIn.available ? signIn.run : null,
                       icon: const Icon(Icons.login, size: Sizes.rowIcon),
                       label: Text(signIn.label),
@@ -114,7 +114,7 @@ class _SignInPanelState extends State<SignInPanel> {
                   Tooltip(
                     message: import.unavailable ?? '',
                     child: FilledButton.icon(
-                      key: Key('$keyed-sign-in-import'),
+                      key: Key('sign-in-import $keyed'),
                       onPressed: import.available ? import.run : null,
                       icon: const Icon(Icons.download_outlined, size: Sizes.rowIcon),
                       label: Text(import.label),
@@ -123,7 +123,7 @@ class _SignInPanelState extends State<SignInPanel> {
                   Tooltip(
                     message: anyway.unavailable ?? '',
                     child: OutlinedButton.icon(
-                      key: Key('$keyed-sign-in-anyway'),
+                      key: Key('sign-in-anyway $keyed'),
                       onPressed: anyway.available ? anyway.run : null,
                       icon: const Icon(Icons.login, size: Sizes.rowIcon),
                       label: Text(anyway.label),
@@ -132,7 +132,7 @@ class _SignInPanelState extends State<SignInPanel> {
                 ],
                 if (signingIn.state == 'VAULT_LOCKED' && onOpenTheVault != null)
                   TextButton.icon(
-                    key: Key('$keyed-sign-in-open-the-vault'),
+                    key: Key('sign-in-open-the-vault $keyed'),
                     onPressed: () => unawaited(onOpenTheVault!()),
                     icon: const Icon(Icons.lock_open_outlined, size: Sizes.rowIcon),
                     label: const Text('Open the vault'),
@@ -157,7 +157,7 @@ class _SignInPanelState extends State<SignInPanel> {
     final seconds = since.inSeconds.remainder(60);
     final time = since.inMinutes == 0 ? '$seconds s' : '${since.inMinutes} min $seconds s';
     return Row(
-      key: Key('$keyed-sign-in-starting'),
+      key: Key('sign-in-starting $keyed'),
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: Space.small,
       children: <Widget>[
@@ -174,9 +174,9 @@ class _SignInPanelState extends State<SignInPanel> {
                 '$machine is preparing the sign-in to ${signingIn.who}; the first sign-in on a machine builds its '
                 'login container, which can take a few minutes.',
               ),
-              Text('$time so far.', key: Key('$keyed-sign-in-starting-for')),
+              Text('$time so far.', key: Key('sign-in-starting-for $keyed')),
               if (since >= SignInPanel.lookFurtherAfter)
-                Text("If this does not move, $machine's log says why.", key: Key('$keyed-sign-in-look-further')),
+                Text("If this does not move, $machine's log says why.", key: Key('sign-in-look-further $keyed')),
             ],
           ),
         ),

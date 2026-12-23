@@ -588,7 +588,11 @@ class FileOperationsStore implements OperationsStore {
       return true;
     } on Exception catch (error) {
       // Not worth interrupting the run over, but never lost unsaid.
-      windowLog.warn('${lines.length} lines of operation $id could not be kept in its record: $error');
+      windowLog.warn(
+        '${lines.length} lines of operation $id could not be kept in its record: $error',
+        sent: 'Lines of an operation could not be kept.',
+        error: error,
+      );
       return false;
     }
   }
@@ -805,7 +809,11 @@ class Operations extends ChangeNotifier {
     } on Exception catch (error) {
       // Not read whole: nothing in it is taken for gone, so no file of what was printed is removed.
       whole = false;
-      windowLog.warn('What was run could not be read, so what it printed is kept as it is: $error');
+      windowLog.warn(
+        'What was run could not be read, so what it printed is kept as it is: $error',
+        sent: 'The operations kept could not be read.',
+        error: error,
+      );
     }
     // Every record that names an id keeps its file, also one that is not understood.
     final named = <String>{
@@ -861,7 +869,11 @@ class Operations extends ChangeNotifier {
         await from.deleteOutput(operation.id);
       } on Exception catch (error) {
         // Its record goes all the same; the file left belongs to no record and goes at the next start.
-        windowLog.warn('What operation ${operation.id} printed could not be deleted: $error');
+        windowLog.warn(
+          'What operation ${operation.id} printed could not be deleted: $error',
+          sent: 'What an operation printed could not be deleted.',
+          error: error,
+        );
       }
     }
     _notify();
@@ -935,7 +947,7 @@ class Operations extends ChangeNotifier {
       machine: machine,
     );
     _all.add(operation);
-    windowLog.info('Started: $title.', machine: machine);
+    windowLog.info('Started: $title.', machine: machine, sent: 'An operation started.');
     // A file left under this id, by a record that could not be read, is not this operation's.
     final to = store;
     if (to != null) _writing = _writing.then((_) => to.deleteOutput(operation.id));
@@ -979,9 +991,13 @@ class Operations extends ChangeNotifier {
     operation.summary = summary;
     operation.finishedAt = DateTime.now();
     if (state == OperationState.failed) {
-      windowLog.warn('Failed: ${operation.title}${summary.isEmpty ? '' : ': $summary'}', machine: operation.machine);
+      windowLog.warn(
+        'Failed: ${operation.title}${summary.isEmpty ? '' : ': $summary'}',
+        machine: operation.machine,
+        sent: 'An operation failed.',
+      );
     } else {
-      windowLog.info('Finished: ${operation.title}.', machine: operation.machine);
+      windowLog.info('Finished: ${operation.title}.', machine: operation.machine, sent: 'An operation finished.');
     }
     _running.remove(operation.id)?.cancel();
     _notify();

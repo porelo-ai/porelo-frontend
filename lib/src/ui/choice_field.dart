@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../telemetry/press_binding.dart';
 import 'tokens.dart';
 
 /// One option of a [ChoiceField]: what it is, what it is called, and what choosing it means.
@@ -17,7 +18,7 @@ class Choice<T> {
   final String means;
 
   /// The key its entry in the list carries, for a test to find it by.
-  final String? id;
+  final Key? id;
 }
 
 /// A choice from a list, **with nothing chosen until somebody chooses**, and what the chosen one
@@ -44,8 +45,8 @@ class ChoiceField<T> extends StatelessWidget {
   /// How many choices a drop-down holds at most; a longer list is filtered as one types.
   static const filterAbove = 8;
 
-  /// The key the field itself carries; its filter, where it has one, carries `<id>-filter`.
-  final String id;
+  /// The key the field itself carries; its filter, where it has one, carries `choice-filter`.
+  final Key id;
 
   /// What is being chosen.
   final String label;
@@ -82,13 +83,13 @@ class ChoiceField<T> extends StatelessWidget {
             // Built afresh when its choices change: a drop-down keeps the value it started with, and one no longer
             // offered fails it.
             KeyedSubtree(
-              key: ValueKey(Object.hashAll([for (final each in choices) each.value])),
+              key: ValueKey<int>(Object.hashAll([for (final each in choices) each.value])),
               child: _dropDown(chosen),
             ),
           if (chosen != null && chosen.means.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: Space.tight),
-              child: Text(chosen.means, key: Key('$id-means'), style: Theme.of(context).textTheme.bodySmall),
+              child: Text(chosen.means, key: const Key('choice-means'), style: Theme.of(context).textTheme.bodySmall),
             ),
         ],
       ),
@@ -96,7 +97,7 @@ class ChoiceField<T> extends StatelessWidget {
   }
 
   Widget _dropDown(Choice<T>? chosen) => DropdownButtonFormField<T>(
-    key: Key(id),
+    key: id,
     initialValue: chosen?.value,
     isExpanded: true,
     decoration: InputDecoration(labelText: labelled ? label : null, helperText: helper),
@@ -104,7 +105,7 @@ class ChoiceField<T> extends StatelessWidget {
     items: <DropdownMenuItem<T>>[
       for (final each in choices)
         DropdownMenuItem<T>(
-          key: each.id == null ? null : Key(each.id!),
+          key: each.id,
           value: each.value,
           child: Text(each.label, overflow: TextOverflow.ellipsis),
         ),
@@ -113,7 +114,7 @@ class ChoiceField<T> extends StatelessWidget {
   );
 
   Widget _filtered(BuildContext context, Choice<T>? chosen) => InkWell(
-    key: Key(id),
+    key: id,
     onTap: () async {
       final picked = await showDialog<Choice<T>>(
         context: context,
@@ -139,7 +140,7 @@ class ChoiceField<T> extends StatelessWidget {
 class _FilterDialog<T> extends StatefulWidget {
   const _FilterDialog({required this.id, required this.label, required this.choices, required this.value});
 
-  final String id;
+  final Key id;
   final String label;
   final List<Choice<T>> choices;
   final T? value;
@@ -174,13 +175,13 @@ class _FilterDialogState<T> extends State<_FilterDialog<T>> {
               Text(widget.label, style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: Space.small),
               TextField(
-                key: Key('${widget.id}-filter'),
+                key: const Key('choice-filter'),
                 autofocus: true,
                 decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Type to narrow the list'),
                 onChanged: (typed) => setState(() => _filter = typed),
-                onSubmitted: (_) {
+                onSubmitted: (_) => onEnter(() {
                   if (shown.length == 1) Navigator.of(context).pop(shown.single);
-                },
+                }),
               ),
               const SizedBox(height: Space.small),
               if (shown.isEmpty)
@@ -192,7 +193,7 @@ class _FilterDialogState<T> extends State<_FilterDialog<T>> {
                     children: <Widget>[
                       for (final each in shown)
                         ListTile(
-                          key: each.id == null ? null : Key(each.id!),
+                          key: each.id,
                           dense: true,
                           selected: each.value == widget.value,
                           title: Text(each.label, overflow: TextOverflow.ellipsis),

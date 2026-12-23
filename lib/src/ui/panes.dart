@@ -11,6 +11,7 @@ import '../app/machine_functions.dart';
 import '../app/task_parts.dart';
 import '../app/work_held.dart';
 import '../app/missing_credentials.dart' show MissingCredentialWords;
+import '../telemetry/press_binding.dart';
 import 'block_task_elements.dart';
 import 'how_long.dart';
 import 'missing_credentials_view.dart';
@@ -459,7 +460,7 @@ class _WhatItReadsAsState extends State<_WhatItReadsAs> {
               helperText: 'Leave it empty to take the caption away.',
               border: OutlineInputBorder(),
             ),
-            onSubmitted: (typed) => Navigator.of(context).pop(typed.trim()),
+            onSubmitted: (typed) => onEnter(() => Navigator.of(context).pop(typed.trim())),
           ),
         ],
       ),

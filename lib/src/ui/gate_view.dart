@@ -11,6 +11,7 @@ import '../app/repository_names.dart' show hostOf;
 import '../app/gate.dart';
 import '../app/makers.dart';
 import '../app/push_trial.dart' show PushTrial, isFullCommit;
+import '../telemetry/press_binding.dart';
 import 'panes.dart';
 import 'reading.dart';
 import 'refused_key.dart';
@@ -1233,9 +1234,9 @@ class RejectedNotice extends StatelessWidget {
     ),
     child: Row(
       children: <Widget>[
-        Expanded(child: Text(wordsOf(rejected), key: Key('gate-rejected-${rejected.id}'))),
+        Expanded(child: Text(wordsOf(rejected), key: Key('gate-rejected ${rejected.id}'))),
         IconButton(
-          key: Key('gate-rejected-dismiss-${rejected.id}'),
+          key: Key('gate-rejected-dismiss ${rejected.id}'),
           icon: const Icon(Icons.close),
           tooltip: 'Dismiss',
           onPressed: onDismiss,
@@ -1541,7 +1542,7 @@ class _WhichBranchState extends State<_WhichBranch> {
                   errorText: whyNotABranch(_branch.text.trim()),
                 ),
                 onChanged: (_) => setState(() {}),
-                onSubmitted: (_) => _submit(),
+                onSubmitted: (_) => onEnter(_submit),
               ),
             if (_named == widget.initialBranch && widget.branchSource.isNotEmpty) ...<Widget>[
               const SizedBox(height: Space.small),

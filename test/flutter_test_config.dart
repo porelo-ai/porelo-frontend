@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart' show Backend;
 import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/person_only_relay.dart';
+import 'package:porelo_frontend/src/telemetry/press_binding.dart';
 
 /// Every test runs as on Linux, wherever the suite runs: on GitHub's Windows runner a test must
 /// never start `wsl.exe`, `icacls` or a pseudoconsole because the interface believed it was on
@@ -20,5 +22,27 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   // A forward's fixed ports are held by the window itself; tests running side by side would meet on them, so each holds
   // a port of the system's choosing unless it asks for the fixed one.
   PersonOnlyRelay.bindPort = (address, port) => PersonOnlyRelay.bindExclusive(address, 0);
+  _TestBinding.make();
   await testMain();
+}
+
+/// The tests' binding with the window's own way of telling a press, so that a press in a test runs as one in the window.
+class _TestBinding extends AutomatedTestWidgetsFlutterBinding with PressBinding {
+  static void make() {
+    final binding = _TestBinding();
+    // The binding answers every HTTP request with 400. Made here it would do so in a plain test too, which has a real
+    // server and no widget.
+    HttpOverrides.global = _RealOutsideWidgetTests(HttpOverrides.current!, binding);
+  }
+}
+
+class _RealOutsideWidgetTests extends HttpOverrides {
+  _RealOutsideWidgetTests(this._refusing, this._binding);
+
+  final HttpOverrides _refusing;
+  final TestWidgetsFlutterBinding _binding;
+
+  @override
+  HttpClient createHttpClient(SecurityContext? context) =>
+      _binding.inTest ? _refusing.createHttpClient(context) : super.createHttpClient(context);
 }

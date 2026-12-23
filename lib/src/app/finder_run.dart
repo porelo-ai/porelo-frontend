@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show VoidCallback;
 
+import '../telemetry/press_binding.dart';
 import 'commands/command.dart';
 import 'daemon_life.dart';
 import 'host_runs.dart';
@@ -67,7 +68,7 @@ class FinderRun {
       preparing: [for (final run in hostRuns.preparing) (name: run.name, project: run.project)],
     )) {
       case FinderRuns():
-        chosen.run();
+        onCommand(chosen.id, chosen.run);
       case FinderReveals(:final place, :final unfold):
         _revealFoundAt(place, chosen.id, unfold: unfold);
       case FinderShows(:final section):

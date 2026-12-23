@@ -75,11 +75,17 @@ class OrganizationHostTokens {
         case DeclaredGiving.refused when why == noTokenWaitedWords(host):
           return const HandOn(HandOnOutcome.nothingWaits);
         case DeclaredGiving.refused:
-          windowLog.warn('The token declared on this computer was not handed on to $host: $why');
+          windowLog.warn(
+            'The token declared on this computer was not handed on to $host: $why',
+            sent: 'A declared forge token was refused.',
+          );
           return HandOn(HandOnOutcome.refused, words: why);
         case DeclaredGiving.notRun:
           if (why != null) {
-            windowLog.info('The token declared on this computer could not be handed on to $host yet: $why');
+            windowLog.info(
+              'The token declared on this computer could not be handed on to $host yet: $why',
+              sent: 'A declared forge token could not be handed on yet.',
+            );
           }
           return HandOn(HandOnOutcome.notRun, words: why);
       }

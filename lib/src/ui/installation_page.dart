@@ -112,7 +112,7 @@ class InstallationPage extends StatelessWidget {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(Space.normal),
       child: FilteredListSection(
-        key: ValueKey<String>(head.id),
+        key: ValueKey<String>('list ${head.id}'),
         storageId: head.id,
         title: 'Installation',
         leaf: true,
@@ -268,7 +268,7 @@ class _FeatureRow extends StatelessWidget {
             ),
             for (final holder in feature.holders) Text(holder.words),
           ],
-          if (typed != null) _Command(line: consoleCommand(machine, typed), id: 'feature-command ${feature.name}'),
+          if (typed != null) _Command(line: consoleCommand(machine, typed), id: Key('feature-command ${feature.name}')),
         ],
       ),
       trailing: action == null
@@ -287,14 +287,14 @@ class _Command extends StatelessWidget {
   const _Command({required this.line, required this.id});
 
   final String line;
-  final String id;
+  final Key id;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: Space.tight),
     child: SelectableText(
       line,
-      key: ValueKey<String>(id),
+      key: id,
       style: const TextStyle(fontFamily: 'monospace'),
     ),
   );
@@ -330,7 +330,7 @@ class _SetupQuestion extends StatelessWidget {
               ? 'on ${machine.name}'
               : 'on this computer'}:',
         ),
-        _Command(line: setupRemovalCommand(machine), id: 'setup-question-command'),
+        _Command(line: setupRemovalCommand(machine), id: const Key('setup-question-command')),
       ],
     ),
     actions: <Widget>[
@@ -497,7 +497,7 @@ class _RunPanelState extends State<_RunPanel> {
     ..._outcome(context, run, action),
     // What the run said beside its steps, with its result whatever it was.
     if (run.phase != InstallationRunPhase.idle)
-      for (final (index, note) in run.notes.indexed) Text(note, key: Key('installation-run-note-$index')),
+      for (final (index, note) in run.notes.indexed) Text(note, key: Key('installation-run-note $index')),
   ];
 
   List<Widget> _outcome(BuildContext context, InstallationRun run, InstallationAction? action) {

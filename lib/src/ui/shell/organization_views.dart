@@ -209,7 +209,7 @@ class OrganizationPageView extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: hostRuns,
     builder: (context, _) => OrganizationPage(
-      key: ValueKey(place.key),
+      key: ValueKey('place ${place.key}'),
       section: place.organizationSection,
       path: [
         (label: 'Organizations', go: () => chooseTreePlace(const ShellPlace(Section.organizations), true)),

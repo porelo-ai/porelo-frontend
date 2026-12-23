@@ -86,9 +86,9 @@ class _RenderNoWidthOfItsOwn extends RenderProxyBox {
   double computeMaxIntrinsicWidth(double height) => 0;
 }
 
-/// The settings menu, the tune icon: what has alternatives (appearance, refresh, log level, the logs) is one entry
-/// opening a submenu of them, the one in force checked; the rest are single entries. The commands keep their whole
-/// labels for the finder; the menu shows only the part after the group's name.
+/// The settings menu, the tune icon: what has alternatives (appearance, refresh, log level, traces, the logs) is one
+/// entry opening a submenu of them, the one in force checked; the rest are single entries. The commands keep their
+/// whole labels for the finder; the menu shows only the part after the group's name.
 class OptionsMenu extends StatefulWidget {
   /// Constructor taking the commands the menu lists and the focus nodes the window owns for it.
   const OptionsMenu({
@@ -174,6 +174,7 @@ class _OptionsMenuState extends State<OptionsMenu> {
     final refresh = options.where((command) => startsWith(command, 'refresh.every/')).toList();
     final others = options.where((command) => !appearance.contains(command) && !refresh.contains(command));
     final levels = logs.where((command) => startsWith(command, 'log.level.'));
+    final traces = logs.where((command) => startsWith(command, 'traces.'));
     final files = logs.where((command) => command.id == 'log.window' || startsWith(command, 'log.block '));
 
     return MediaQuery(
@@ -191,6 +192,8 @@ class _OptionsMenuState extends State<OptionsMenu> {
               for (final c in levels)
                 if (startsWith(c, 'log.level.kept ')) reason(c) else entry(c, after(c), mark: c.checked ?? false),
             ]),
+          if (traces.isNotEmpty)
+            submenu('Traces', [for (final c in traces) entry(c, after(c), mark: c.checked ?? false)]),
           if (files.isNotEmpty) submenu(logsGroup, [for (final c in files) entry(c, fileOf(c))]),
         ],
         // Opened from the keyboard, the arrows walk the menu from its button, never the page behind it.

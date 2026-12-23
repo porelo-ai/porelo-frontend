@@ -200,6 +200,7 @@ class ShellCommands {
           unavailable: line,
           run: () {},
         ),
+      ...tracesCommands(choice: settings.traces.value, choose: (choice) => unawaited(settings.setTraces(choice))),
     ],
     fleet: _fleet,
     machine: machines.current,

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
+import '../telemetry/apart.dart';
 import 'fleet_backend.dart';
 import 'lost_contact.dart';
 
@@ -85,7 +86,7 @@ class Mailboxes extends ChangeNotifier {
 
   void _listen(FleetBackend backend) {
     _listening?.cancel();
-    _listening = backend.talk().listen(
+    _listening = backend.talk().listenApart(
       (event) {
         _events.add(event);
         // Bounded: a busy machine streams all day, and what a person looks back at is the recent part.

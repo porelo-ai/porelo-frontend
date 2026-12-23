@@ -422,7 +422,7 @@ class _OperationOutputViewState extends State<OperationOutputView> {
                 // reader moves when the last page is read.
                 : Text(
                     starts ? 'This is where it began.' : 'Older lines are read from the file as you scroll up.',
-                    key: Key(starts ? 'record-start' : 'older-lines'),
+                    key: starts ? const Key('record-start') : const Key('older-lines'),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
           ),

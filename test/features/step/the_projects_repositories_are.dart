@@ -8,8 +8,8 @@ Future<void> theProjectsRepositoriesAre(WidgetTester tester, String names) async
   expect(section, findsOneWidget);
   final rows = <String>{
     for (final element in find.descendant(of: section, matching: find.byType(ListTile)).evaluate())
-      if (element.widget.key case ValueKey<String>(:final value) when value.startsWith('repository-'))
-        value.substring('repository-'.length),
+      if (element.widget.key case ValueKey<String>(:final value) when value.startsWith('repository '))
+        value.substring('repository '.length),
   };
   expect(rows, expected);
 }

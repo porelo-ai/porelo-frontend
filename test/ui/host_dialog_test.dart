@@ -312,7 +312,7 @@ void main() {
         ),
       ),
     );
-    final said = find.byKey(const ValueKey('machines-why host.prepare'));
+    final said = find.byKey(const ValueKey('list-why machines host.prepare'));
     expect(tester.widget<Text>(said).data, contains('https://forge.example.org/acme/org'));
     expect(tester.widget<Text>(said).data, contains('porelo setup --organization'));
   });

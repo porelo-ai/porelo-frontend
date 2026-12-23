@@ -16,7 +16,7 @@ Future<void> eachRepositoryOfTheProjectSaysWhetherTheHostCarriesItAsTheHostSays(
       expect(repositories, isNotEmpty, reason: 'the host names its repositories');
       for (final each in repositories) {
         final name = each['name'] as String;
-        final row = find.byKey(Key('repository-$name'));
+        final row = find.byKey(Key('repository $name'));
         await pumpUntil(tester, () => row.evaluate().isNotEmpty, what: 'a row for $name');
         final said = tester
             .widgetList<Text>(find.descendant(of: row, matching: find.byType(Text)))

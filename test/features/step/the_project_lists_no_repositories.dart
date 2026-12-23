@@ -5,5 +5,5 @@ import 'package:flutter_test/flutter_test.dart';
 Future<void> theProjectListsNoRepositories(WidgetTester tester) async {
   expect(find.byKey(const Key('project-repositories')), findsNothing);
   expect(find.byKey(const Key('project-repositories-not-carried')), findsNothing);
-  expect(find.byKey(const Key('repository-default')), findsNothing);
+  expect(find.byKey(const Key('repository default')), findsNothing);
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show Listenable, VoidCallback, mapEquals;
 
+import '../telemetry/apart.dart';
 import 'central_release.dart';
 import 'daemon_life.dart';
 import 'device_key.dart';
@@ -366,7 +367,10 @@ class MachineWatch {
     if (machines.watching(machine)?.reachability != Reachability.connected) return;
     if (tried >= pauses.length) return of.installation.givesUpWaiting();
     _waits.remove(machine.name)?.cancel();
-    _waits[machine.name] = Timer(pauses[tried], () => unawaited(_readWhatIsAwaited(machine, of, tried: tried + 1)));
+    _waits[machine.name] = Timer(
+      pauses[tried],
+      apart('installation', () => unawaited(_readWhatIsAwaited(machine, of, tried: tried + 1))),
+    );
   }
 
   /// Sees which machines became connected since the last change: there a run lost sight of is followed again, and an

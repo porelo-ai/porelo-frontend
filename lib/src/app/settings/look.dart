@@ -2,6 +2,7 @@ import 'dart:async' show unawaited;
 
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 
+import '../../telemetry/telemetry.dart' show TraceChoice;
 import '../window_log.dart' show LogLevel;
 import 'link.dart';
 
@@ -59,6 +60,19 @@ class LookSettings {
   Future<void> setLogLevel(LogLevel level) async {
     if (level == _logLevel.value) return;
     _logLevel.value = level;
+    _link.notify();
+    await _link.write();
+  }
+
+  final _traces = ValueNotifier<TraceChoice>(TraceChoice.automatic);
+
+  /// Whether traces are sent, automatic where nothing was chosen; a change counts at once, without a restart.
+  ValueListenable<TraceChoice> get traces => _traces;
+
+  /// Chooses whether traces are sent and remembers it for the next run.
+  Future<void> setTraces(TraceChoice choice) async {
+    if (choice == _traces.value) return;
+    _traces.value = choice;
     _link.notify();
     await _link.write();
   }
@@ -157,6 +171,8 @@ class LookSettings {
     // Only a step this window offers; any other stored value leaves the usual size.
     if (stored['zoomPercent'] case final int zoom when zoomSteps.contains(zoom)) _zoomPercent = zoom;
     _logLevel.value = LogLevel.values.where((each) => each.word == stored['logLevel']).firstOrNull ?? LogLevel.info;
+    _traces.value =
+        TraceChoice.values.where((each) => each.word == stored['traces']).firstOrNull ?? TraceChoice.automatic;
     final place = stored['place'];
     if (place is Map) {
       _place = <String, String>{
@@ -179,6 +195,7 @@ class LookSettings {
     'appearance': _appearance.name,
     'zoomPercent': _zoomPercent,
     'logLevel': _logLevel.value.word,
+    'traces': _traces.value.word,
     'explanationsSeen': _explanationsSeen,
     'place': _place,
   };

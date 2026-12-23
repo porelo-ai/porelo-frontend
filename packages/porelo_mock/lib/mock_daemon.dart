@@ -132,6 +132,9 @@ class MockDaemon {
   /// How often each call was asked, by its path as `TaskControl/List`, one answered `MethodNotFound` too.
   final Map<String, int> asked = {};
 
+  /// The headers each call came with, by its path as `TaskControl/List`, the newest last.
+  final Map<String, List<Map<String, String>>> headersReceived = {};
+
   /// The version `Info` reports.
   String version = '0.1.0-mock';
 
@@ -276,6 +279,9 @@ class MockDaemon {
       if (sent is! Map<String, dynamic>) return await answer.refuse('InvalidParameter', const {'parameter': ''});
       final path = request.uri.pathSegments;
       asked.update(path.join('/'), (times) => times + 1, ifAbsent: () => 1);
+      final headers = <String, String>{};
+      request.headers.forEach((name, values) => headers[name] = values.join(','));
+      (headersReceived[path.join('/')] ??= []).add(headers);
       final call = path.length == 2 ? callNamed(path.last) : null;
       if (request.method != 'POST' || call == null || call.contract != path.first || !offered.contains(call.contract)) {
         return await answer.refuse('MethodNotFound', {'method': path.join('/')});

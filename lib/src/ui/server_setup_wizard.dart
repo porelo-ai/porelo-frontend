@@ -6,6 +6,7 @@ import 'package:porelo_host/porelo_host.dart' show VmPool, hostFeatures, vmPoolS
 import '../app/host_token_sources.dart';
 import '../app/server_first_login.dart';
 import '../app/server_setup.dart';
+import '../telemetry/press_binding.dart';
 import 'command_to_copy.dart';
 import 'following_output.dart';
 import 'host_check_list.dart';
@@ -163,7 +164,7 @@ class _ServerSetupWizardState extends State<ServerSetupWizard> {
         if (choices.isNotEmpty)
           // Its own state reads the first value alone, so another list or choice makes a new field.
           KeyedSubtree(
-            key: ValueKey(<String>[...choices, '/', chosen].join(',')),
+            key: ValueKey('machine-choices ${<String>[...choices, '/', chosen].join(',')}'),
             child: DropdownButtonFormField<String>(
               key: const Key('setup-machine'),
               initialValue: choices.contains(chosen) ? chosen : null,
@@ -261,7 +262,7 @@ class _ServerSetupWizardState extends State<ServerSetupWizard> {
             labelText: 'Or paste the key',
             helperText: "The line of the server's /etc/ssh/ssh_host_ed25519_key.pub, if you have it from elsewhere.",
           ),
-          onSubmitted: _takePasted,
+          onSubmitted: (typed) => onEnter(() => _takePasted(typed)),
           onChanged: (value) {
             // Clearing the box takes back a key that came from it, never one fetched and compared.
             if (value.trim().isEmpty) {
@@ -391,7 +392,7 @@ class _ServerSetupWizardState extends State<ServerSetupWizard> {
         const Text('Its systems'),
         for (final system in vmPoolSystems)
           CheckboxListTile(
-            key: Key('host-vm-pool-$system'),
+            key: Key('host-vm-pool $system'),
             contentPadding: EdgeInsets.zero,
             title: Text(_systemNames[system] ?? system),
             value: pool.systems.contains(system),
@@ -434,7 +435,7 @@ class _ServerSetupWizardState extends State<ServerSetupWizard> {
       children: [
         for (final feature in hostFeatures) ...[
           CheckboxListTile(
-            key: Key('host-feature-$feature'),
+            key: Key('host-feature $feature'),
             contentPadding: EdgeInsets.zero,
             title: Text(_featureWords[feature]?.$1 ?? feature),
             subtitle: Text(_featureWords[feature]?.$2 ?? ''),
@@ -726,7 +727,7 @@ class HostTokenPanel extends StatelessWidget {
           if (answers != null)
             for (final answer in answers)
               ListTile(
-                key: Key('token-source-${answer.source.name}'),
+                key: Key('token-source ${answer.source.name}'),
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(switch (answer.state) {
                   TokenSourceState.found => Icons.check_circle_outline,

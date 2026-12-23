@@ -22,9 +22,9 @@ const notInTheVault =
 
 /// Whose a credential made here can be: a task's credentials are made by the machine for the task, never here.
 const _holders = <Choice<String>>[
-  Choice('PERSON', 'You', id: 'holder-PERSON', means: 'Used for what you do and what your tasks do in your name.'),
-  Choice('HOST', 'This machine as a host', id: 'holder-HOST'),
-  Choice('ORGANIZATION', 'The organization', id: 'holder-ORGANIZATION'),
+  Choice('PERSON', 'You', id: Key('holder-PERSON'), means: 'Used for what you do and what your tasks do in your name.'),
+  Choice('HOST', 'This machine as a host', id: Key('holder-HOST')),
+  Choice('ORGANIZATION', 'The organization', id: Key('holder-ORGANIZATION')),
 ];
 
 /// The kinds a machine knows, offered where an adapter takes them; one it names that is not here is offered by name.
@@ -258,13 +258,13 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
 
   List<Choice<_Way>> get _ways => switch (_kind) {
     'ssh-key' => const <Choice<_Way>>[
-      Choice(_Way.onTheMachine, 'A key already on the machine', id: 'way-machine'),
-      Choice(_Way.ofThisComputer, 'A key of this computer, sent into the vault', id: 'way-computer'),
-      Choice(_Way.variable, 'A variable on the machine', id: 'way-variable'),
+      Choice(_Way.onTheMachine, 'A key already on the machine', id: Key('way-machine')),
+      Choice(_Way.ofThisComputer, 'A key of this computer, sent into the vault', id: Key('way-computer')),
+      Choice(_Way.variable, 'A variable on the machine', id: Key('way-variable')),
     ],
     'basic' => const <Choice<_Way>>[
-      Choice(_Way.vault, 'In the vault, the password typed at the machine', id: 'way-vault'),
-      Choice(_Way.variable, 'A variable on the machine, holding the password', id: 'way-variable'),
+      Choice(_Way.vault, 'In the vault, the password typed at the machine', id: Key('way-vault')),
+      Choice(_Way.variable, 'A variable on the machine, holding the password', id: Key('way-variable')),
     ],
     null => const <Choice<_Way>>[],
     _ => <Choice<_Way>>[
@@ -272,13 +272,13 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
         const Choice(
           _Way.signIn,
           'Sign in to the forge',
-          id: 'way-sign-in',
+          id: Key('way-sign-in'),
           means:
               'The forge shows an address and a code in a terminal on the machine; you confirm in your browser, '
               'and no token is typed.',
         ),
-      const Choice(_Way.vault, 'In the vault, typed at the machine', id: 'way-vault'),
-      const Choice(_Way.variable, 'A variable on the machine', id: 'way-variable'),
+      const Choice(_Way.vault, 'In the vault, typed at the machine', id: Key('way-vault')),
+      const Choice(_Way.variable, 'A variable on the machine', id: Key('way-variable')),
     ],
   };
 
@@ -486,7 +486,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
           key: const Key('connection-why-asked'),
         ),
       ChoiceField<String>(
-        id: 'connection-instance',
+        id: const Key('connection-instance'),
         label: 'Where it is used',
         value: _instance,
         onChanged: (chosen) => _choose(() {
@@ -500,15 +500,15 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
               _keyOf(each),
               // Where two serve the address, the adapter leads, since a long line is cut at its end.
               _sharesItsAddress(each) ? '${each.adapter} at ${each.address}' : '${each.address} (${each.adapter})',
-              id: _sharesItsAddress(each) ? 'instance ${each.adapter} ${each.address}' : 'instance ${each.address}',
+              id: Key('instance ${_sharesItsAddress(each) ? '${each.adapter} ' : ''}${each.address}'),
               means: 'Named by the machine\'s projects for ${each.services.join(', ')}.',
             ),
-          const Choice(_another, 'Another address', id: 'instance-other'),
+          const Choice(_another, 'Another address', id: Key('instance-other')),
         ],
       ),
       if (_instance == _another) ...<Widget>[
         ChoiceField<String>(
-          id: 'connection-adapter',
+          id: const Key('connection-adapter'),
           label: 'Which adapter serves it',
           value: _adapter,
           onChanged: (chosen) => _choose(() {
@@ -521,7 +521,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
               Choice(
                 each.adapter,
                 each.builtIn ? '${each.adapter} (Porelo\'s own)' : each.adapter,
-                id: 'adapter-${each.adapter}',
+                id: Key('adapter ${each.adapter}'),
                 means: each.services.map((service) => service.name).join(', '),
               ),
           ],
@@ -555,7 +555,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
         ),
       if (_services.isNotEmpty) ...<Widget>[
         ChoiceField<String>(
-          id: 'connection-services',
+          id: const Key('connection-services'),
           label: 'What it serves',
           value: _service,
           onChanged: (chosen) => _choose(() {
@@ -563,9 +563,9 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
             _functions.clear();
           }),
           choices: <Choice<String>>[
-            const Choice('', 'Everything this instance offers', id: 'service-all'),
+            const Choice('', 'Everything this instance offers', id: Key('service-all')),
             for (final service in _services)
-              Choice(service.name, 'Only ${service.name}', id: 'service-${service.name}'),
+              Choice(service.name, 'Only ${service.name}', id: Key('service ${service.name}')),
           ],
         ),
         if (_services.where((each) => each.name == _service).firstOrNull case final service?)
@@ -574,7 +574,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
             children: <Widget>[
               for (final function in service.functions)
                 FilterChip(
-                  key: Key('function-$function'),
+                  key: Key('function $function'),
                   label: Text(function),
                   selected: _functions.contains(function),
                   onSelected: (on) => _choose(() => on ? _functions.add(function) : _functions.remove(function)),
@@ -590,14 +590,14 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
           ),
       ],
       ChoiceField<String>(
-        id: 'connection-holder',
+        id: const Key('connection-holder'),
         label: 'Whose it is',
         value: _holder,
         onChanged: (chosen) => _choose(() => _holder = chosen ?? 'PERSON'),
         choices: _holders,
       ),
       ChoiceField<String>(
-        id: 'connection-kind',
+        id: const Key('connection-kind'),
         label: 'What it is',
         value: _kind,
         onChanged: (chosen) => _choose(() {
@@ -609,7 +609,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
             Choice(
               kind,
               _kindWords[kind] ?? kind,
-              id: 'kind-$kind',
+              id: Key('kind $kind'),
               means: kind == 'token' ? 'A restricted, read-only token is enough to fetch a repository.' : '',
             ),
         ],
@@ -648,7 +648,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
     final way = _way;
     return <Widget>[
       ChoiceField<_Way>(
-        id: 'connection-way',
+        id: const Key('connection-way'),
         label: 'Where its value comes from',
         value: way,
         onChanged: (chosen) => _choose(() {
@@ -666,16 +666,16 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
           onTyped: (path) => _choose(() => _keyPath = path.trim()),
         ),
         ChoiceField<bool>(
-          id: 'connection-keep',
+          id: const Key('connection-keep'),
           label: 'What becomes of it',
           value: _intoTheVault,
           onChanged: (chosen) => _choose(() => _intoTheVault = chosen ?? false),
           choices: const <Choice<bool>>[
-            Choice(false, 'Used where it lies', id: 'keep-where-it-lies', means: notInTheVault),
+            Choice(false, 'Used where it lies', id: Key('keep-where-it-lies'), means: notInTheVault),
             Choice(
               true,
               'Copied into the vault by the machine',
-              id: 'keep-in-the-vault',
+              id: Key('keep-in-the-vault'),
               means:
                   'The machine reads the file from its own disk; nothing of it passes through '
                   'this program. The file stays where it is.',
@@ -741,14 +741,14 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
   /// A vault that is not there, or shut, is fixed at the machine — and then asked about again.
   List<Widget> _aboutTheVault(String outcome) {
     final act = switch (outcome) {
-      'NO_VAULT' => (widget.makeTheVault, 'connection-make-vault', 'Make the vault on the machine'),
-      'VAULT_LOCKED' => (widget.openTheVault, 'connection-open-vault', 'Open the vault on the machine'),
+      'NO_VAULT' => (widget.makeTheVault, const Key('connection-make-vault'), 'Make the vault on the machine'),
+      'VAULT_LOCKED' => (widget.openTheVault, const Key('connection-open-vault'), 'Open the vault on the machine'),
       _ => null,
     };
     if (act == null || act.$1 == null) return const <Widget>[];
     return <Widget>[
       OutlinedButton(
-        key: Key(act.$2),
+        key: act.$2,
         onPressed: () async {
           await act.$1!();
           if (!mounted) return;
@@ -894,7 +894,7 @@ class KeyOnTheMachine extends StatelessWidget {
         );
       }
       return ChoiceField<String>(
-        id: 'connection-key',
+        id: const Key('connection-key'),
         label: 'Which key',
         hint: "Choose one of the machine's keys",
         value: offered.any((each) => each.path == chosen) ? chosen : null,
@@ -906,7 +906,7 @@ class KeyOnTheMachine extends StatelessWidget {
             Choice(
               key.path,
               key.path,
-              id: 'key ${key.path}',
+              id: Key('key ${key.path}'),
               means: <String>[
                 <String>[key.type, key.fingerprint, key.comment].where((each) => each.isNotEmpty).join('  '),
                 if (key.found == 'CONFIGURED') 'Named by an IdentityFile in ~/.ssh/config.',

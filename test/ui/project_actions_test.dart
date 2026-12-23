@@ -120,7 +120,7 @@ void main() {
   // Harm: the visible row action starts different work than its menu action.
   testWidgets('the row button and menu start work in the same repository', (tester) async {
     await _project(tester);
-    await World.tapInView(tester, 'repository-billing-api');
+    await World.tapInView(tester, 'repository billing-api');
     await World.toStartStep(tester, StartPage.repository);
     expect(World.ofTheProjectChosen(tester, 'billing-api'), isTrue);
     await _start(tester);
@@ -172,14 +172,14 @@ void main() {
     ];
     await World.fleet.refresh(quietly: true);
     await World.settle(tester);
-    final row = find.byKey(const Key('repository-payments-api'));
+    final row = find.byKey(const Key('repository payments-api'));
     expect(tester.widget<ListTile>(row).onTap, isNull);
-    await World.tapInView(tester, 'repository-payments-api');
+    await World.tapInView(tester, 'repository payments-api');
     expect(find.byType(StartWorkDialog), findsNothing);
     expect(World.backend.starts, isEmpty);
     await tester.tap(find.byKey(const Key('repository-menu payments-api')));
     await World.settle(tester);
-    final item = tester.widget<MenuItemButton>(find.byKey(const Key('start-in-payments-api')));
+    final item = tester.widget<MenuItemButton>(find.byKey(const Key('start-in payments-api')));
     expect(item.enabled, isFalse);
     expect(find.textContaining('checkout is not on this machine'), findsOneWidget);
   });

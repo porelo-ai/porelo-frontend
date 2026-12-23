@@ -53,16 +53,16 @@ void main() {
         ),
       ),
     );
-    expect(find.byKey(const ValueKey('kept-search-filter')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('kept-search-search')));
+    expect(find.byKey(const ValueKey('list-filter kept-search')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('list-search kept-search')));
     await tester.pump();
-    expect(find.byKey(const ValueKey('kept-search-filter')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('kept-search-filter-close')));
+    expect(find.byKey(const ValueKey('list-filter kept-search')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('list-filter-close kept-search')));
     await tester.pump();
-    expect(find.byKey(const ValueKey('kept-search-filter')), findsNothing);
+    expect(find.byKey(const ValueKey('list-filter kept-search')), findsNothing);
     search.text = 'held from elsewhere';
     await tester.pump();
-    expect(find.byKey(const ValueKey('kept-search-filter')), findsOneWidget);
+    expect(find.byKey(const ValueKey('list-filter kept-search')), findsOneWidget);
   });
 
   // Harm: a light list grey on grey, where the design has its rows on white under a pale head.

@@ -118,7 +118,7 @@ Set<String> functionsOfPart(MachinePart part) => switch (part) {
   MachinePart.reports || MachinePart.drafts => const {TaskReportsContract.name},
 };
 
-/// The functions each command needs, by its id; one that carries what it is about, such as `backups-` with a
+/// The functions each command needs, by its id; one that carries what it is about, such as `backups` with a
 /// repository or `messages.ask` with a machine, stands by what comes before that.
 ///
 /// Every command stands here, one that needs only the core or no machine at all with none: a command nobody placed is
@@ -162,7 +162,7 @@ const functionsOfCommands = <String, Set<String>>{
   'project.forge': {GateContract.name},
   'repository.tools': {GateContract.name},
   'egress.open': {EgressContract.name},
-  'reach-': {EgressContract.name},
+  'reach': {EgressContract.name},
   'project.prepare': {TaskCareContract.name},
   'project.sync': {ProjectsContract.name},
   'project.backups': {ProjectsContract.name},
@@ -170,18 +170,18 @@ const functionsOfCommands = <String, Set<String>>{
   'project.clear': {ProjectsContract.name},
   'project.delete': {ProjectsContract.name},
   'project.createRepository': {ProjectsContract.name},
-  'sync-': {ProjectsContract.name},
-  'backups-': {ProjectsContract.name},
-  'take-out-': {ProjectsContract.name},
+  'sync': {ProjectsContract.name},
+  'backups': {ProjectsContract.name},
+  'take-out': {ProjectsContract.name},
   'repository.default': {ProjectsContract.name},
   'repository.defaultRemove': {ProjectsContract.name},
   'project.storeCentralToken': {VaultContract.name},
-  'limits-': {},
+  'limits': {},
   'notifications.mute': {},
-  'opens-': {},
+  'opens': {},
   'project.itsWork': {},
   // Without a gate a task takes no repository.
-  'start-in-': {GateContract.name},
+  'start-in': {GateContract.name},
   'work.check': {},
   // A task's.
   'work.unlock': {VaultContract.name},
@@ -292,6 +292,7 @@ const functionsOfCommands = <String, Set<String>>{
   'makeCard': {},
   'organization.': {},
   'projects.putOnThisMachine': {},
+  'traces.': {},
 };
 
 /// The functions the command [id] needs; null for one [functionsOfCommands] does not place.
@@ -302,7 +303,7 @@ Set<String>? functionsOfCommand(String id) {
     if (functionsOfCommands[id.substring(0, carries)] case final placed?) return placed;
   }
   for (final MapEntry(:key, :value) in functionsOfCommands.entries) {
-    if ((key.endsWith('-') || key.endsWith('.')) && id.startsWith(key)) return value;
+    if (key.endsWith('.') && id.startsWith(key)) return value;
   }
   return null;
 }

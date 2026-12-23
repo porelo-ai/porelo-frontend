@@ -152,7 +152,7 @@ class _HostPreparationSettingsFormState extends State<HostPreparationSettingsFor
             }.entries)
               if (widget.value.has(entry.key.startsWith('forge_') ? 'forge' : 'matrix'))
                 TextFormField(
-                  key: Key(entry.key),
+                  key: Key('host-setting ${entry.key}'),
                   controller: _fields[entry.key],
                   decoration: InputDecoration(labelText: entry.value.$1, helperText: entry.value.$2),
                   onChanged: (_) {

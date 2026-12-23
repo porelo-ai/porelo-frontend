@@ -127,7 +127,7 @@ void main() {
       expect(find.textContaining('not read to its end'), findsWidgets);
 
       World.backend.sources.failing.clear();
-      await World.tapInView(tester, 'forge-list-more');
+      await World.tapInView(tester, 'list-more forge-list');
       expect(_row('acme/api'), findsOneWidget);
       expect(_row('other/one'), findsNothing, reason: 'another forge\'s repository');
     });
@@ -303,11 +303,11 @@ void main() {
 
     final choice = tester
         .widgetList<ChoiceField<dynamic>>(find.byWidgetPredicate((each) => each is ChoiceField))
-        .firstWhere((each) => each.id == 'connection-instance');
-    expect(choice.choices.map((each) => each.id), [
-      'instance github https://forge.example.org/',
-      'instance forgejo https://forge.example.org/',
-      'instance-other',
+        .firstWhere((each) => each.id == const Key('connection-instance'));
+    expect(choice.choices.map((each) => each.id), const [
+      Key('instance github https://forge.example.org/'),
+      Key('instance forgejo https://forge.example.org/'),
+      Key('instance-other'),
     ]);
   });
 
@@ -344,12 +344,12 @@ void main() {
       expect(World.terminals, isEmpty, reason: 'nothing is stored before the choice');
       final choice = tester
           .widgetList<ChoiceField<dynamic>>(find.byWidgetPredicate((each) => each is ChoiceField))
-          .firstWhere((each) => each.id == 'connection-instance');
+          .firstWhere((each) => each.id == const Key('connection-instance'));
       expect(choice.value, isNull);
-      expect(choice.choices.map((each) => each.id), [
-        'instance github https://forge.example.org/',
-        'instance forgejo https://forge.example.org/',
-        'instance-other',
+      expect(choice.choices.map((each) => each.id), const [
+        Key('instance github https://forge.example.org/'),
+        Key('instance forgejo https://forge.example.org/'),
+        Key('instance-other'),
       ]);
     });
 

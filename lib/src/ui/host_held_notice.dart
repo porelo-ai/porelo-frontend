@@ -33,13 +33,13 @@ String _holdWords(String host, StartsHold hold, DateTime? restartedAt) => hold.i
     ? restartedWords(host, restartedAt ?? hold.sinceTime)
     : otherHoldWords(host, hold);
 
-String _holdKey(StartsHold hold) => hold.isEmergency
-    ? 'host-emergency-says'
+Key _holdKey(StartsHold hold) => hold.isEmergency
+    ? const Key('host-emergency-says')
     : hold.isHost
-    ? 'host-set-hold-says'
+    ? const Key('host-set-hold-says')
     : hold.isRestart
-    ? 'host-restarted-says'
-    : 'host-hold-says';
+    ? const Key('host-restarted-says')
+    : const Key('host-hold-says');
 
 /// The cards a machine's page draws for what [fleet]'s [host] holds back, in the words *Needs you* uses; the restart's
 /// names the [tasks] it stopped, which [onOpen] opens. None for a host that says no hold.
@@ -86,18 +86,16 @@ class _HeldCard extends StatelessWidget {
               : 'They go on from where they were once you say so.')
         : null;
     final button = FilledButton(
-      key: Key(hold.isEmergency ? 'host-let-run-on' : 'host-go-on'),
+      key: hold.isEmergency ? const Key('host-let-run-on') : const Key('host-go-on'),
       onPressed: () => unawaited(confirmLift(context, fleet: fleet, host: host, hold: hold)),
       child: Text(hold.isEmergency ? 'Let it run on' : 'Go on'),
     );
     return Container(
-      key: Key(
-        hold.isEmergency
-            ? 'host-emergency-hold'
-            : hold.isHost
-            ? 'host-set-hold'
-            : 'host-restarted',
-      ),
+      key: hold.isEmergency
+          ? const Key('host-emergency-hold')
+          : hold.isHost
+          ? const Key('host-set-hold')
+          : const Key('host-restarted'),
       padding: const EdgeInsets.all(Space.card),
       decoration: BoxDecoration(
         color: scheme.surfaceContainer,
@@ -110,7 +108,7 @@ class _HeldCard extends StatelessWidget {
           Wrap(
             spacing: Space.tight,
             children: [
-              Text(_holdWords(host, hold, fleet.holds?.restartedAt), key: Key(_holdKey(hold)), style: title),
+              Text(_holdWords(host, hold, fleet.holds?.restartedAt), key: _holdKey(hold), style: title),
               if (stopped > 0)
                 Text('${sentence(countInWords(stopped))} ${stopped == 1 ? 'task' : 'tasks'} stopped.', style: title),
             ],
@@ -201,7 +199,7 @@ class HostHeldNotice extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     if (hold.isEmergency || hold.isHost) {
       return Container(
-        key: Key(hold.isEmergency ? 'host-emergency-hold' : 'host-set-hold'),
+        key: hold.isEmergency ? const Key('host-emergency-hold') : const Key('host-set-hold'),
         width: double.infinity,
         margin: const EdgeInsets.symmetric(vertical: Space.small),
         padding: const EdgeInsets.all(Space.normal),
@@ -209,7 +207,7 @@ class HostHeldNotice extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(_holdWords(host, hold, restartedAt), key: Key(_holdKey(hold))),
+            Text(_holdWords(host, hold, restartedAt), key: _holdKey(hold)),
             if (hold.isEmergency) ...[
               const Text(emergencyStillWorks),
               const SizedBox(height: Space.small),
@@ -224,7 +222,7 @@ class HostHeldNotice extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(_holdWords(host, hold, restartedAt), key: Key(_holdKey(hold))),
+          Text(_holdWords(host, hold, restartedAt), key: _holdKey(hold)),
           if (hold.isRestart) const Text(heldWorkWords),
           const SizedBox(height: Space.small),
           FilledButton(key: const Key('host-go-on'), onPressed: confirm, child: const Text('Go on')),

@@ -135,7 +135,7 @@ class _PlaceField extends StatelessWidget {
             height: Sizes.placeList(offered.length),
             field: (context, toggle, {required open}) => _field(context, toggle, open: open),
             list: (context, close) => ListView(
-              key: Key('$id-list'),
+              key: Key('place-list $id'),
               shrinkWrap: true,
               padding: const EdgeInsets.symmetric(vertical: Space.small),
               children: <Widget>[for (final each in offered) _row(context, each, close)],
@@ -168,7 +168,7 @@ class _PlaceField extends StatelessWidget {
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          key: Key('$id-field'),
+          key: Key('place-field $id'),
           onTap: locked ? null : toggle,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: Sizes.placeField),
@@ -200,7 +200,7 @@ class _PlaceField extends StatelessWidget {
       enabled: each.open,
       selected: selected,
       child: InkWell(
-        key: ValueKey<String>('$id ${each.id}'),
+        key: ValueKey<String>('place-choice $id ${each.id}'),
         onTap: each.open && onChosen != null
             ? () {
                 close();

@@ -80,10 +80,10 @@ void main() {
       );
       World.backend.takeAnswers = const TakenProject(reason: 'cannot-say', words: 'The forge did not answer.');
       await World.tapInView(tester, 'repository-menu api');
-      for (final id in ['sync-api', 'backups-api', 'opens-api', 'reach-api']) {
+      for (final id in ['sync api', 'backups api', 'opens api', 'reach api']) {
         expect(tester.widget<MenuItemButton>(find.byKey(ValueKey<String>(id))).enabled, isFalse, reason: id);
       }
-      await World.tapInView(tester, 'start-in-api');
+      await World.tapInView(tester, 'start-in api');
       expect(World.backend.taken, <String>['foo'], reason: 'taken once');
       expect(find.textContaining('The forge did not answer.'), findsWidgets);
       expect(World.starting.project, isNull, reason: 'nothing started');

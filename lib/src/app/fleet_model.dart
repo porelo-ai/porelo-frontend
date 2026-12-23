@@ -8,6 +8,7 @@ import 'authorizations.dart';
 import 'mailboxes.dart';
 import 'fleet_backend.dart';
 import 'host_pull_requests.dart';
+import '../telemetry/apart.dart';
 import '../wire/limit_factors.dart';
 import 'lost_contact.dart';
 import 'outcome_words.dart';
@@ -155,7 +156,7 @@ class FleetModel extends ChangeNotifier {
     authorizations.addListener(_notify);
     pullRequests.addListener(_notify);
     if (backend case ReadsHolds(:final holdsSeen)) {
-      _holdsListening = holdsSeen.listen((holds) {
+      _holdsListening = holdsSeen.listenApart((holds) {
         _holds = holds;
         _notify();
       });
@@ -201,7 +202,7 @@ class FleetModel extends ChangeNotifier {
       return (outcome: newer ? GoOn.newerHold : GoOn.lifted, words: '');
     } on UnreadableAnswer catch (ex) {
       final words = '${lostContact(ex, backend.label)}. Whether the hold is lifted is not known.';
-      _say(words, LogLevel.warn);
+      _say(words, log: (LogLevel.warn, 'Whether a hold is lifted could not be read.'), error: ex);
       return (outcome: GoOn.refused, words: words);
     } on Disconnected catch (ex) {
       _lostContact(ex);
@@ -209,7 +210,7 @@ class FleetModel extends ChangeNotifier {
     } on FeatureNotSupported {
       return (outcome: GoOn.refused, words: '${backend.label} has no Go on; it needs a newer Porelo.');
     }
-    _say('${machine ?? backend.label} goes on.', LogLevel.info);
+    _say('${machine ?? backend.label} goes on.', log: (LogLevel.info, 'A machine goes on after a hold.'));
     await _readOnce();
     return (outcome: GoOn.lifted, words: '');
   }
@@ -375,7 +376,12 @@ class FleetModel extends ChangeNotifier {
       if (_disposed) return;
       return connect(onItsOwn: true);
     } on Exception catch (error) {
-      windowLog.warn('What ${backend.label} offers could not be read again: $error', machine: machine);
+      windowLog.warn(
+        'What ${backend.label} offers could not be read again: $error',
+        machine: machine,
+        sent: 'What a machine offers could not be read again.',
+        error: error,
+      );
       return;
     }
     // A later question, or a connection made meanwhile, answers later than this one.
@@ -482,7 +488,7 @@ class FleetModel extends ChangeNotifier {
     _reachability = Reachability.connecting;
     _listRead = false;
     _opening = true;
-    _say('Connecting to ${backend.label}.', LogLevel.debug, onItsOwn);
+    _say('Connecting to ${backend.label}.', log: (LogLevel.debug, 'Connecting to a machine.'), onItsOwn: onItsOwn);
     try {
       final held = onItsOwn ? mayPrepareOnItsOwn?.call() : null;
       final transportRefusal = held ?? await prepareConnection?.call();
@@ -498,7 +504,11 @@ class FleetModel extends ChangeNotifier {
       _answered = true;
       _away = false;
       _notNow = null;
-      _say('Connected to ${backend.label}, ${info.product} ${info.version}.', LogLevel.info, onItsOwn);
+      _say(
+        'Connected to ${backend.label}, ${info.product} ${info.version}.',
+        log: (LogLevel.info, 'Connected to a machine.'),
+        onItsOwn: onItsOwn,
+      );
       await _readLimits();
       if (_limitsProblem == null && _settingsProblem == null && !_firstLimits.isCompleted) _firstLimits.complete();
       if (_disposed) return;
@@ -524,13 +534,19 @@ class FleetModel extends ChangeNotifier {
       final about = hostReachability == HostReachability.reached || hostReachability == HostReachability.waitingForKey
           ? '$hostState: ${backend.label}. Daemon unavailable'
           : '${backend.label} cannot be reached';
-      _say('$about: $why${why.endsWith('.') ? '' : '.'}', LogLevel.warn, onItsOwn, ex.message);
+      _say(
+        '$about: $why${why.endsWith('.') ? '' : '.'}',
+        log: (LogLevel.warn, 'A machine could not be reached.'),
+        onItsOwn: onItsOwn,
+        diagnostic: ex.message,
+        error: ex,
+      );
       _tryAgainLater();
     } on StateError catch (ex) {
       _reachability = Reachability.incompatible;
       _notNow = null;
       _opening = false;
-      _say(ex.message, LogLevel.warn, onItsOwn);
+      _say(ex.message, log: (LogLevel.warn, 'A machine does not fit this window.'), onItsOwn: onItsOwn, error: ex);
     }
   }
 
@@ -559,15 +575,27 @@ class FleetModel extends ChangeNotifier {
       if (name != null) machineLimits.keep(name, line, factors);
     } on FormatException catch (error) {
       _limitsProblem = 'it gave limits the window cannot read: ${error.message}';
-      _say('${backend.label} gave limits the window cannot read: ${error.message}', LogLevel.warn, false);
+      _say(
+        '${backend.label} gave limits the window cannot read: ${error.message}',
+        log: (LogLevel.warn, 'The limits of a machine could not be read.'),
+        error: error,
+      );
     } on UnreadableAnswer catch (error) {
       _limitsProblem = 'it gave limits the window cannot read: ${error.message}';
-      _say('${backend.label} gave limits the window cannot read: ${error.message}', LogLevel.warn, false);
+      _say(
+        '${backend.label} gave limits the window cannot read: ${error.message}',
+        log: (LogLevel.warn, 'The limits of a machine could not be read.'),
+        error: error,
+      );
     } on Exception catch (error) {
       // Not given this time: the factors it gave before stay, and the next connection asks again. What else this
       // connection does goes on, and fails by itself where the connection is gone.
       _limitsProblem = 'it did not give them: $error';
-      _say('${backend.label} did not give its limits: $error', LogLevel.warn, false);
+      _say(
+        '${backend.label} did not give its limits: $error',
+        log: (LogLevel.warn, 'A machine did not give its limits.'),
+        error: error,
+      );
     }
     await _readSettings();
   }
@@ -586,10 +614,18 @@ class FleetModel extends ChangeNotifier {
       if (name != null) machineSettings.keep(name, settings);
     } on UnreadableAnswer catch (error) {
       _settingsProblem = 'it gave account settings the window cannot read: ${error.message}';
-      _say('${backend.label} gave account settings the window cannot read: ${error.message}', LogLevel.warn, false);
+      _say(
+        '${backend.label} gave account settings the window cannot read: ${error.message}',
+        log: (LogLevel.warn, 'The account settings of a machine could not be read.'),
+        error: error,
+      );
     } on Exception catch (error) {
       _settingsProblem = 'it did not give them: $error';
-      _say('${backend.label} did not give its account settings: $error', LogLevel.warn, false);
+      _say(
+        '${backend.label} did not give its account settings: $error',
+        log: (LogLevel.warn, 'A machine did not give its account settings.'),
+        error: error,
+      );
     }
   }
 
@@ -615,7 +651,7 @@ class FleetModel extends ChangeNotifier {
       // Named for its machine: a count of none here read as none running while a host's task ran.
       _say(
         'Refreshed ${backend.label}: ${_tasks.length} ${_tasks.length == 1 ? 'task' : 'tasks'} there.',
-        LogLevel.info,
+        log: (LogLevel.info, 'A machine was read again.'),
       );
     } finally {
       _busy = false;
@@ -649,7 +685,10 @@ class FleetModel extends ChangeNotifier {
   Future<void> removeWork(String task, {bool rescue = false, bool force = false}) async {
     await _acting(about: task, () async {
       final result = await backend.removeTask(task, rescue: rescue ? true : null, force: force ? true : null);
-      _say(removeWords(task, result), result.removed ? LogLevel.info : LogLevel.warn);
+      _say(
+        removeWords(task, result),
+        log: result.removed ? (LogLevel.info, 'A task was removed.') : (LogLevel.warn, 'A task was not removed.'),
+      );
       _refusal = result.removed ? null : Refusal(task: task, result: result);
       if (result.removed) onRemoved?.call(task);
       await _readOnce();
@@ -689,7 +728,10 @@ class FleetModel extends ChangeNotifier {
         _sayStopped(task, await backend.stopTask(task));
       }
       final removed = await backend.removeTask(task);
-      _say(removeWords(task, removed), removed.removed ? LogLevel.info : LogLevel.warn);
+      _say(
+        removeWords(task, removed),
+        log: removed.removed ? (LogLevel.info, 'A task was removed.') : (LogLevel.warn, 'A task was not removed.'),
+      );
       _refusal = removed.removed ? null : Refusal(task: task, result: removed);
       cleared = removed.removed;
       await _readOnce();
@@ -736,7 +778,10 @@ class FleetModel extends ChangeNotifier {
   Future<void> startAgain(Task task) async {
     final file = projectNameOf(task);
     if (file == null || task.task.isEmpty) {
-      return _say('${task.shown} was not started: ${whyNotNamed(task)}.', LogLevel.warn);
+      return _say(
+        '${task.shown} was not started: ${whyNotNamed(task)}.',
+        log: (LogLevel.warn, 'A task was not started.'),
+      );
     }
     final again = againAs(task);
     await _acting(about: task.name, () async {
@@ -756,11 +801,12 @@ class FleetModel extends ChangeNotifier {
         // In the words every start path says a refusal in, never the wire's type name.
         _say(
           '${task.name} was not started: ${startRefusalWords(refused, machine: machine ?? 'the machine')}',
-          LogLevel.warn,
+          log: (LogLevel.warn, 'A task was not started.'),
+          error: refused,
         );
         return;
       }
-      _say(startWords(task.name, started, afterARestart: task.takenDownByARestart), _startLevel(started));
+      _say(startWords(task.name, started, afterARestart: task.takenDownByARestart), log: _startLevel(started));
       await _readOnce();
     });
   }
@@ -792,14 +838,18 @@ class FleetModel extends ChangeNotifier {
     try {
       await action();
     } on UnreadableAnswer catch (ex) {
-      _say('${lostContact(ex, backend.label)}.', LogLevel.warn);
+      _say(
+        '${lostContact(ex, backend.label)}.',
+        log: (LogLevel.warn, 'An answer of a machine could not be read.'),
+        error: ex,
+      );
     } on Disconnected catch (ex) {
       _lostContact(ex);
     } on DaemonRefusal catch (ex) {
       // A named refusal from the daemon is an answer. It gets said, not swallowed.
-      _say('Refused: ${ex.name}.', LogLevel.warn);
+      _say('Refused: ${ex.name}.', log: (LogLevel.warn, 'A machine refused.'), error: ex);
     } on FeatureNotSupported catch (ex) {
-      _say('$ex', LogLevel.warn);
+      _say('$ex', log: (LogLevel.warn, 'A machine does not offer what was asked.'), error: ex);
     } finally {
       if (about != null) _said[about] = _status;
       _busy = false;
@@ -834,7 +884,12 @@ class FleetModel extends ChangeNotifier {
       _notify();
     } on UnreadableAnswer catch (ex) {
       // The watch says nothing of this: what was read before stays, and the next change asks again.
-      windowLog.warn('${lostContact(ex, backend.label)}.', machine: machine);
+      windowLog.warn(
+        '${lostContact(ex, backend.label)}.',
+        machine: machine,
+        sent: 'An answer of a machine could not be read.',
+        error: ex,
+      );
     } on Disconnected {
       // The watch reports a lost connection; this one staying quiet keeps one event from being
       // announced twice.
@@ -857,11 +912,16 @@ class FleetModel extends ChangeNotifier {
       windowLog.debug(
         'Asked ${backend.label} for its projects and tasks: ${_known.length} projects, ${_tasks.length} tasks.',
         machine: machine,
+        sent: 'Asked a machine for its projects and tasks.',
       );
       return true;
     } on UnreadableAnswer catch (ex) {
       // It is there: what was read before stays, and the rest of the connection goes on.
-      _say('${lostContact(ex, backend.label)}.', LogLevel.warn);
+      _say(
+        '${lostContact(ex, backend.label)}.',
+        log: (LogLevel.warn, 'An answer of a machine could not be read.'),
+        error: ex,
+      );
       return false;
     } on Disconnected catch (ex) {
       _lostContact(ex);
@@ -892,7 +952,12 @@ class FleetModel extends ChangeNotifier {
       } on Exception catch (error) {
         if (error is Disconnected && error is! UnreadableAnswer) rethrow;
         // Not known this time: what was known stays, and the next read asks again.
-        windowLog.warn('Whether the vault is open could not be read: $error', machine: machine);
+        windowLog.warn(
+          'Whether the vault is open could not be read: $error',
+          machine: machine,
+          sent: 'Whether a vault is open could not be read.',
+          error: error,
+        );
       }
     }
     if (was != _lockedVault) _notify();
@@ -904,7 +969,7 @@ class FleetModel extends ChangeNotifier {
     // Only a watch the machine ended with a final reply is opened again: one that failed would be asked for in a loop
     // where the machine cannot serve it or refuses it, and a lost connection reconnects on its own and watches anew.
     var failed = false;
-    _watching = backend.watch().listen(
+    _watching = backend.watch().listenApart(
       (tasks) {
         _live = true;
         _adopt(tasks);
@@ -920,18 +985,25 @@ class FleetModel extends ChangeNotifier {
           // Per feature, not per connection: this backend is older, so the list stops arriving
           // by itself and everything else carries on.
           _live = false;
-          _say('This machine\'s Porelo cannot push changes; refresh to see them.', LogLevel.info);
+          _say(
+            'This machine\'s Porelo cannot push changes; refresh to see them.',
+            log: (LogLevel.info, 'A machine cannot push changes.'),
+          );
           return;
         }
         if (error is UnreadableAnswer) {
-          _say('Watching failed: ${lostContact(error, backend.label)}.', LogLevel.warn);
+          _say(
+            'Watching failed: ${lostContact(error, backend.label)}.',
+            log: (LogLevel.warn, 'Watching a machine failed.'),
+            error: error,
+          );
           return;
         }
         if (error is Disconnected) {
           _lostContact(error);
           return;
         }
-        _say('Watching failed: $error', LogLevel.warn);
+        _say('Watching failed: $error', log: (LogLevel.warn, 'Watching a machine failed.'), error: error);
       },
       onDone: () {
         // A watch the daemon ended with a final reply pushes nothing more, and the project list it has read again
@@ -940,14 +1012,17 @@ class FleetModel extends ChangeNotifier {
         _live = false;
         _followAgain?.cancel();
         if (failed || _disposed || retryAfter == Duration.zero) return;
-        _followAgain = Timer(retryWait(retryAfter, machine: machine), () {
-          if (_disposed || _reachability != Reachability.connected) return;
-          _follow();
-          // A daemon may send nothing on a watch until the work changes: what changed while none was open is read now.
-          unawaited(_readProjectsAgain());
-          // What ended the watch may have been the machine's Porelo being exchanged.
-          unawaited(readCapabilities());
-        });
+        _followAgain = Timer(
+          retryWait(retryAfter, machine: machine),
+          apart('follow', () {
+            if (_disposed || _reachability != Reachability.connected) return;
+            _follow();
+            // A daemon may send nothing on a watch until the work changes: what changed while none was open is read now.
+            unawaited(_readProjectsAgain());
+            // What ended the watch may have been the machine's Porelo being exchanged.
+            unawaited(readCapabilities());
+          }),
+        );
       },
     );
   }
@@ -990,7 +1065,12 @@ class FleetModel extends ChangeNotifier {
     _live = false;
     pullRequests.lostContact();
     final why = ex.reasonWords;
-    _say('${backend.label} stopped answering: $why${why.endsWith('.') ? '' : '.'}', LogLevel.warn, false, ex.message);
+    _say(
+      '${backend.label} stopped answering: $why${why.endsWith('.') ? '' : '.'}',
+      log: (LogLevel.warn, 'A machine stopped answering.'),
+      diagnostic: ex.message,
+      error: ex,
+    );
     _tryAgainLater();
   }
 
@@ -1001,10 +1081,13 @@ class FleetModel extends ChangeNotifier {
   void _tryAgainLater() {
     if (_disposed || _retryPaused || retryAfter == Duration.zero) return;
     _retry?.cancel();
-    _retry = Timer(retryWait(retryAfter, machine: machine), () {
-      if (_disposed) return;
-      unawaited(connect(onItsOwn: true));
-    });
+    _retry = Timer(
+      retryWait(retryAfter, machine: machine),
+      apart('reconnect', () {
+        if (_disposed) return;
+        unawaited(connect(onItsOwn: true));
+      }),
+    );
   }
 
   bool _retryPaused = false;
@@ -1029,33 +1112,38 @@ class FleetModel extends ChangeNotifier {
   /// Says what a stop did: at WARN unless it stopped the task and left nothing running.
   void _sayStopped(String task, Stopped result) {
     final clean = result.outcome == Outcome.stopped && (result.surviving ?? 0) == 0 && result.survivors.isEmpty;
-    _say(stopWords(task, result), clean ? LogLevel.info : LogLevel.warn);
+    _say(
+      stopWords(task, result),
+      log: clean ? (LogLevel.info, 'A task was stopped.') : (LogLevel.warn, 'A task was not stopped whole.'),
+    );
   }
 
   /// INFO for a start that worked or found the task running, WARN for a failure, a refusal or a partial start.
-  static LogLevel _startLevel(StartProgress result) {
+  static (LogLevel, String) _startLevel(StartProgress result) {
+    const worked = (LogLevel.info, 'A task was started.');
+    const failed = (LogLevel.warn, 'A task was not started, or not whole.');
     final started = result.helpersStarted;
     final recorded = result.helpersRecorded;
     return switch (result.action) {
-      null => (result.exitCode ?? 0) == 0 ? LogLevel.info : LogLevel.warn,
-      StartAction.resume when started != null && recorded != null && started < recorded => LogLevel.warn,
-      StartAction.resume || StartAction.rerun || StartAction.create || StartAction.running => LogLevel.info,
-      _ => LogLevel.warn,
+      null => (result.exitCode ?? 0) == 0 ? worked : failed,
+      StartAction.resume when started != null && recorded != null && started < recorded => failed,
+      StartAction.resume || StartAction.rerun || StartAction.create || StartAction.running => worked,
+      _ => failed,
     };
   }
 
-  /// Puts [status] on the status line and, at [level] where one is given, into the window's log. Adds [diagnostic]
-  /// only when it is not already in [status].
+  /// Puts [status] on the status line and, where [log] gives a level and the sentence a collector is told, into the
+  /// window's log. Adds [diagnostic] only when it is not already in [status].
   ///
   /// A line of a try nobody asked for ([onItsOwn]) is not logged in the same words as the last one: a machine that
   /// stays unreachable is tried every few seconds, and its log would hold nothing else. What a person asked for is
   /// logged every time.
-  void _say(String status, [LogLevel? level, bool onItsOwn = false, String? diagnostic]) {
+  void _say(String status, {(LogLevel, String)? log, bool onItsOwn = false, String? diagnostic, Object? error}) {
     _status = status;
-    if (level != null && !(onItsOwn && status == _lastLogged)) {
+    if (log case (final level, final sent)? when !(onItsOwn && status == _lastLogged)) {
       if (level != LogLevel.debug) _lastLogged = status;
       final words = diagnostic == null || status.contains(diagnostic) ? status : '$status $diagnostic';
-      windowLog.write(level, words, machine: machine);
+      windowLog.write(level, words, machine: machine, sent: sent, error: error);
     }
     _notify();
   }

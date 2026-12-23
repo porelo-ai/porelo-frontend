@@ -932,7 +932,7 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
           (
             words: '${member.login} ${member.role}',
             child: _MemberRow(
-              key: ValueKey(member.login),
+              key: ValueKey('member ${member.login}'),
               member: member,
               me: organization?.me,
               // Removing or demoting the last project admin is the store's to refuse.
@@ -1091,7 +1091,7 @@ class _MemberRowState extends State<_MemberRow> {
           ),
           if (_refusal case final refusal?) ...[
             Text(refusal, style: TextStyle(color: colors.error)),
-            OrganizationVaultShut(widget.organization, key: ValueKey(refusal)),
+            OrganizationVaultShut(widget.organization, key: ValueKey('vault-shut $refusal')),
           ],
         ],
       ),

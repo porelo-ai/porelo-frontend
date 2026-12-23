@@ -102,9 +102,9 @@ void main() {
       await World.startApp(tester);
       await iGoToTheWork(tester);
       await iStartNewWork(tester);
-      await World.tapInView(tester, 'start-project-field');
-      expect(find.byKey(const ValueKey('start-project checkout')), findsOneWidget);
-      expect(find.byKey(const ValueKey('start-project default')), offered);
+      await World.tapInView(tester, 'place-field start-project');
+      expect(find.byKey(const ValueKey('place-choice start-project checkout')), findsOneWidget);
+      expect(find.byKey(const ValueKey('place-choice start-project default')), offered);
     });
   }
 }

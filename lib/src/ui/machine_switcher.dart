@@ -515,7 +515,7 @@ class _AskForAMachineState extends State<_AskForAMachine> {
       const SizedBox(height: Space.wide),
       Text('How to reach it', style: Theme.of(context).textTheme.labelLarge),
       ChoiceField<MachineKind>(
-        id: 'machine-kind-choice',
+        id: const Key('machine-kind-choice'),
         label: 'How to reach it',
         value: _kind,
         onChanged: (chosen) => setState(() => _kind = chosen),
@@ -523,13 +523,13 @@ class _AskForAMachineState extends State<_AskForAMachine> {
           Choice(
             MachineKind.wsl,
             'A WSL distribution on this computer',
-            id: 'machine-wsl',
+            id: Key('machine-wsl'),
             means: 'Reached through wsl.exe, with no ssh and no open port; only you reach it.',
           ),
           Choice(
             MachineKind.raiseIt,
             'A Porelo already running on a machine over ssh',
-            id: 'machine-raise-it',
+            id: Key('machine-raise-it'),
             means:
                 'Reached with Windows OpenSSH and the keys in its agent; a key with a passphrase must be in the agent.',
           ),
@@ -540,7 +540,7 @@ class _AskForAMachineState extends State<_AskForAMachine> {
       const SizedBox(height: Space.wide),
       Text('Are you an administrator there?', style: Theme.of(context).textTheme.labelLarge),
       ChoiceField<bool>(
-        id: 'machine-admin',
+        id: const Key('machine-admin'),
         label: 'Are you an administrator there?',
         value: _admin,
         onChanged: (chosen) => setState(() {
@@ -552,7 +552,7 @@ class _AskForAMachineState extends State<_AskForAMachine> {
           Choice(
             true,
             'Yes: I may run commands as root there',
-            id: 'machine-admin-yes',
+            id: Key('machine-admin-yes'),
             means:
                 'With sudo, or because root logs in. Porelo can be set up there from here, every '
                 'command shown before it runs.',
@@ -560,7 +560,7 @@ class _AskForAMachineState extends State<_AskForAMachine> {
           Choice(
             false,
             'No: somebody else set Porelo up there for me',
-            id: 'machine-admin-no',
+            id: Key('machine-admin-no'),
             means: 'Only connecting to a Porelo that already runs there is offered.',
           ),
         ],
@@ -569,7 +569,7 @@ class _AskForAMachineState extends State<_AskForAMachine> {
         const SizedBox(height: Space.normal),
         Text('How to reach it', style: Theme.of(context).textTheme.labelLarge),
         ChoiceField<MachineKind>(
-          id: 'machine-kind-choice',
+          id: const Key('machine-kind-choice'),
           label: 'How to reach it',
           value: _kind,
           onChanged: (chosen) => setState(() => _kind = chosen),
@@ -577,7 +577,7 @@ class _AskForAMachineState extends State<_AskForAMachine> {
             const Choice(
               MachineKind.forwarded,
               'Something else already connects it',
-              id: 'machine-already-forwarded',
+              id: Key('machine-already-forwarded'),
               means:
                   'Another program already connects this machine’s socket to this computer. '
                   'This window uses that connection and leaves it running when it closes.',
@@ -585,7 +585,7 @@ class _AskForAMachineState extends State<_AskForAMachine> {
             const Choice(
               MachineKind.raiseIt,
               'Connect over ssh for me',
-              id: 'machine-raise-it',
+              id: Key('machine-raise-it'),
               means:
                   'This window connects over ssh for you and ends the connection when it closes. '
                   'It never asks for a passphrase: use an agent, and accept the SSH host key '
@@ -595,7 +595,7 @@ class _AskForAMachineState extends State<_AskForAMachine> {
               const Choice(
                 MachineKind.newMachine,
                 'A new machine',
-                id: 'machine-new',
+                id: Key('machine-new'),
                 means:
                     'Just rented. The wizard makes a key, then logs in as root once to '
                     'prepare it, showing every command before it runs.',
@@ -604,7 +604,7 @@ class _AskForAMachineState extends State<_AskForAMachine> {
               const Choice(
                 MachineKind.newUser,
                 'Another user on a machine already prepared',
-                id: 'machine-new-user',
+                id: Key('machine-new-user'),
                 means:
                     'Its own daemon, tasks and vault, beside the ones there. Root logs in with '
                     'the key the machine already knows.',

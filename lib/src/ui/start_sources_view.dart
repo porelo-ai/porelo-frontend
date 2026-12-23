@@ -292,7 +292,7 @@ class _FromMyForgesState extends State<_FromMyForges> {
 
   Widget _apartRow(ChosenSource source) => _SourceRow(
     key: ValueKey<String>('start-source ${source.address}'),
-    id: 'start-source-chosen ${source.address}',
+    id: Key('start-source-chosen ${source.address}'),
     title: sourceShown(source),
     comesFrom: null,
     address: source.address,
@@ -309,7 +309,7 @@ class _FromMyForgesState extends State<_FromMyForges> {
     final empty = each.defaultBranch == null;
     return _SourceRow(
       key: ValueKey<String>('start-source ${each.https}'),
-      id: 'start-forge-repository ${each.fullName}',
+      id: Key('start-forge-repository ${each.fullName}'),
       title: nameShown(each.fullName.split('/').last),
       comesFrom: <String>[
         forgeShown(each.instance, widget.sources.forgeNames.value),
@@ -397,7 +397,7 @@ class _TheProjectsState extends State<_TheProjects> {
                 count: names.length,
                 row: (at) => _SourceRow(
                   key: ValueKey<String>('start-source ${names[at]}'),
-                  id: 'start-project-repository ${names[at]}',
+                  id: Key('start-project-repository ${names[at]}'),
                   title: nameShown(names[at]),
                   comesFrom: null,
                   address: names[at],
@@ -482,7 +482,7 @@ class _SourceRow extends StatefulWidget {
     super.key,
   });
 
-  final String id;
+  final Key id;
   final String title;
   final String? comesFrom;
   final String address;
@@ -550,7 +550,7 @@ class _SourceRowState extends State<_SourceRow> {
     final named = KeyedSubtree(
       key: _named,
       child: InkWell(
-        key: ValueKey<String>(widget.id),
+        key: widget.id,
         onTap: choose == null ? null : () => choose(source == null && !widget.alone),
         child: Row(
           spacing: Space.small,

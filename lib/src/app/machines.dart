@@ -659,7 +659,11 @@ class Machines extends ChangeNotifier {
     Future<DaemonConnection> Function()? open,
   }) async {
     try {
-      await askInfo(await (open ?? backendFor(machine).open)(), within: serviceWait(within, machine: machine.name));
+      await askInfo(
+        await (open ?? backendFor(machine).open)(),
+        within: serviceWait(within, machine: machine.name),
+        machine: machine.name,
+      );
       return true;
     } on Object {
       return false;
@@ -979,7 +983,11 @@ class Machines extends ChangeNotifier {
       await tunnels.dropAndUnpublish(machine);
     } on Object catch (error) {
       // Forgotten all the same: files that cannot be taken stay, and the next setup under its name names them.
-      windowLog.warn('The SSH files of ${machine.name} stay where they are: $error');
+      windowLog.warn(
+        'The SSH files of ${machine.name} stay where they are: $error',
+        sent: 'The SSH files of a forgotten machine could not be taken.',
+        error: error,
+      );
     }
   }
 

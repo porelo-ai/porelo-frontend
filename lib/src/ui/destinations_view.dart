@@ -472,8 +472,8 @@ class _DraftFormState extends State<_DraftForm> {
     final previewed = _previewed;
     // Written only what the machine read back just now, and nothing typed since.
     final current = previewed != null && _previewedFor == draft.typed;
-    Widget field(String key, String label, TextEditingController controller) => TextField(
-      key: Key(key),
+    Widget field(Key key, String label, TextEditingController controller) => TextField(
+      key: key,
       controller: controller,
       decoration: InputDecoration(labelText: label),
       onChanged: (_) => setState(() {}),
@@ -481,12 +481,12 @@ class _DraftFormState extends State<_DraftForm> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        field('destination-name', 'Name', draft.name),
-        field('destination-label', 'What to call it (optional)', draft.label),
-        field('destination-upstream', 'Where requests go, https://…', draft.upstream),
-        field('destination-header', 'The header the key goes in', draft.header),
-        field('destination-prefix', 'Text before the key in it (optional)', draft.prefix),
-        field('destination-query', 'Or the URL parameter it goes in instead (optional)', draft.query),
+        field(const Key('destination-name'), 'Name', draft.name),
+        field(const Key('destination-label'), 'What to call it (optional)', draft.label),
+        field(const Key('destination-upstream'), 'Where requests go, https://…', draft.upstream),
+        field(const Key('destination-header'), 'The header the key goes in', draft.header),
+        field(const Key('destination-prefix'), 'Text before the key in it (optional)', draft.prefix),
+        field(const Key('destination-query'), 'Or the URL parameter it goes in instead (optional)', draft.query),
         const SizedBox(height: Space.small),
         if (_busy) const Text('Asking the machine to check or write this destination… Any failure will appear here.'),
         if (_refused != null)

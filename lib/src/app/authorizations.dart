@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
+import '../telemetry/apart.dart';
 import 'fleet_backend.dart';
 
 /// What a person has to authorize on one machine before work can use it, as the machine streams it.
@@ -31,7 +32,7 @@ class Authorizations extends ChangeNotifier {
       _listening = null;
       return _notify();
     }
-    _listening = backend.authorizations().listen(
+    _listening = backend.authorizations().listenApart(
       (event) {
         if (event.state == 'granted') {
           _open.remove(event.credential);

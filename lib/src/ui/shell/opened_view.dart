@@ -241,7 +241,7 @@ Widget? openedView(ShellServices services, OpenedViewPorts ports, {Machine? on})
         scheduleMicrotask(() => services.operations.see(operation));
       }
       return OperationOutputView(
-        key: ValueKey(operation.id),
+        key: ValueKey('operation ${operation.id}'),
         operation: operation,
         run: ports.runs[id],
         restart: ports.runs[id] == null ? null : ports.restartCommand(ports.runs[id]!),

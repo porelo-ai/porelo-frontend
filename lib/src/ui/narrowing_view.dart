@@ -104,7 +104,7 @@ class _NarrowingDialogState extends State<NarrowingDialog> {
                 ],
                 if (narrowing.problem != null) ...<Widget>[
                   const SizedBox(height: Space.normal),
-                  _Bad(words: narrowing.problem!, id: 'narrow-problem'),
+                  _Bad(words: narrowing.problem!, id: const Key('narrow-problem')),
                 ],
                 if (narrowing.preview != null) ...<Widget>[
                   const SizedBox(height: Space.wide),
@@ -150,7 +150,7 @@ class _WhichScope extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ChoiceField<Scope>(
-    id: 'narrow-scope',
+    id: const Key('narrow-scope'),
     label: 'Taken back from',
     value: narrowing.scope,
     onChanged: (chosen) => chosen == null ? null : narrowing.choose(chosen),
@@ -158,7 +158,7 @@ class _WhichScope extends StatelessWidget {
       Choice(
         Scope.run,
         'Just this run',
-        id: 'narrow-scope-run',
+        id: Key('narrow-scope-run'),
         means:
             'The project file keeps the name, so the next task here starts with it open '
             'again.',
@@ -166,7 +166,7 @@ class _WhichScope extends StatelessWidget {
       Choice(
         Scope.runAndProject,
         'This run and the project',
-        id: 'narrow-scope-project',
+        id: Key('narrow-scope-project'),
         means: 'Taken out of the project file too, so no task here starts with it again.',
       ),
     ],
@@ -219,7 +219,7 @@ class _Bad extends StatelessWidget {
   const _Bad({required this.words, required this.id});
 
   final String words;
-  final String id;
+  final Key id;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -230,6 +230,6 @@ class _Bad extends StatelessWidget {
       color: Theme.of(context).colorScheme.surfaceContainerLow,
       borderRadius: BorderRadius.circular(Radii.small),
     ),
-    child: Text(words, key: Key(id)),
+    child: Text(words, key: id),
   );
 }

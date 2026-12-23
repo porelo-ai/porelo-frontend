@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../client/models.dart' show AdapterInfo, AdapterInstance, CredentialRecord, PoreloFunction;
 import '../client/porelo_client.dart' show FeatureNotSupported;
+import '../telemetry/apart.dart';
 import '../wire/limit_factors.dart';
 import '../wire/daemon_exception.dart';
 import 'fleet_backend.dart' show FleetBackend, offeredBy;
@@ -108,7 +109,7 @@ class ForgeRecords extends ChangeNotifier with QuietAfterDispose {
   /// Sets [machine]'s one retry anew, or takes it away.
   void _retry(String machine, {required bool again}) {
     _retries.remove(machine)?.cancel();
-    if (again) _retries[machine] = Timer(pollEvery(_again), look);
+    if (again) _retries[machine] = Timer(pollEvery(_again), apart('forges', look));
   }
 
   /// The machines a call goes to now, so none is asked twice at once.
@@ -167,7 +168,7 @@ class ForgeRecords extends ChangeNotifier with QuietAfterDispose {
       if (_notDone[machine.name] case final at? when now().difference(at) < pollEvery(_again)) {
         // A clock set back since the failure has its retry come early: it waits for the rest.
         if (!(_retries[machine.name]?.isActive ?? false)) {
-          _retries[machine.name] = Timer(pollEvery(_again) - now().difference(at), look);
+          _retries[machine.name] = Timer(pollEvery(_again) - now().difference(at), apart('forges', look));
         }
         continue;
       }
@@ -223,7 +224,12 @@ class ForgeRecords extends ChangeNotifier with QuietAfterDispose {
       if (_gone) return;
       _notDone[machine] = now();
       _retry(machine, again: true);
-      windowLog.warn('The forges of $machine could not be read: $error', machine: machine);
+      windowLog.warn(
+        'The forges of $machine could not be read: $error',
+        machine: machine,
+        sent: 'The forges of a machine could not be read.',
+        error: error,
+      );
       _keep(machine, KeptForges(KeptStanding.notReached, words: '$machine was not reached: $error'));
     }
   }

@@ -58,7 +58,7 @@ class AgentsView extends StatelessWidget {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(Space.normal),
       child: FilteredListSection(
-        key: ValueKey<String>(head.id),
+        key: ValueKey<String>('list ${head.id}'),
         storageId: head.id,
         title: 'Agents & providers',
         leaf: true,
@@ -312,7 +312,7 @@ class _HostChip extends StatelessWidget {
           Flexible(
             child: Text(
               host,
-              key: Key(refused ? 'agent-refused' : 'agent-host'),
+              key: refused ? const Key('agent-refused') : const Key('agent-host'),
               style: codeText.copyWith(color: scheme.onSurface),
             ),
           ),

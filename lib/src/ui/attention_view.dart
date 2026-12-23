@@ -2142,31 +2142,31 @@ class WorkRow extends StatelessWidget {
     final task = tile.task;
     final session = _command('work.session');
     final canOpen = session != null && session.available;
-    Widget step(String key, String words, VoidCallback? run, {String? why}) {
-      final button = OutlinedButton(key: Key(key), onPressed: run, child: Text(words));
+    Widget step(Key key, String words, VoidCallback? run, {String? why}) {
+      final button = OutlinedButton(key: key, onPressed: run, child: Text(words));
       return why == null ? button : Tooltip(message: why, child: button);
     }
 
-    Widget readLog() => step('tile-read-log', 'Read its log', onReadLog);
+    Widget readLog() => step(const Key('tile-read-log'), 'Read its log', onReadLog);
     return <Widget>[
       if (task != null && task.running) ...<Widget>[
         if (task.mode == Mode.unattended)
-          step('tile-follow', 'Follow its log', onFollow)
+          step(const Key('tile-follow'), 'Follow its log', onFollow)
         else if (terminalEnded)
-          canOpen ? step('tile-new-terminal', 'Open a new terminal', onNewTerminal) : readLog()
+          canOpen ? step(const Key('tile-new-terminal'), 'Open a new terminal', onNewTerminal) : readLog()
         else if (canOpen)
-          step('tile-attach', 'Open its terminal', session.run)
+          step(const Key('tile-attach'), 'Open its terminal', session.run)
         else
           readLog(),
       ],
       if (task != null && onImageSettings != null && hasPart(tile.fleet, MachinePart.imageSettings))
-        step('tile-image-settings', 'Image settings', onImageSettings),
-      if (_needsSomebody) step('tile-see-needs', 'See it in Needs you', onSeeInNeedsYou),
+        step(const Key('tile-image-settings'), 'Image settings', onImageSettings),
+      if (_needsSomebody) step(const Key('tile-see-needs'), 'See it in Needs you', onSeeInNeedsYou),
       if (task != null && !task.running) ...<Widget>[
         readLog(),
         if (_command('work.resume') case final start?)
           if (start.visible)
-            step('tile-start', start.label, start.available ? start.run : null, why: start.unavailable),
+            step(const Key('tile-start'), start.label, start.available ? start.run : null, why: start.unavailable),
       ],
     ];
   }
@@ -2367,10 +2367,10 @@ class _BuildLine extends StatelessWidget {
 
   /// A workflow line's key: its name, and its place among those of the same name after the first, as
   /// two runs of one workflow are two lines.
-  static String _workflowKey(List<WorkflowLine> workflows, int place) {
+  static Key _workflowKey(List<WorkflowLine> workflows, int place) {
     final workflow = workflows[place];
     final before = workflows.take(place).where((each) => each.name == workflow.name).length;
-    return before == 0 ? 'tile-workflow ${workflow.name}' : 'tile-workflow ${workflow.name} #${before + 1}';
+    return Key('tile-workflow ${workflow.name}${before == 0 ? '' : ' #${before + 1}'}');
   }
 
   @override
@@ -2412,7 +2412,7 @@ class _BuildLine extends StatelessWidget {
           if (!folded)
             for (final (place, workflow) in said.workflows.indexed)
               Padding(
-                key: ValueKey<String>(_workflowKey(said.workflows, place)),
+                key: _workflowKey(said.workflows, place),
                 padding: const EdgeInsets.only(top: Space.tight),
                 child: Row(
                   children: <Widget>[

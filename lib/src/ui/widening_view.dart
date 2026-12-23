@@ -102,7 +102,7 @@ class _WideningDialogState extends State<WideningDialog> {
                 ],
                 if (widening.problem != null) ...<Widget>[
                   const SizedBox(height: Space.normal),
-                  _Bad(words: widening.problem!, id: 'widen-problem'),
+                  _Bad(words: widening.problem!, id: const Key('widen-problem')),
                 ],
                 // A preview the machine refused is an answer, not a list of what it would grant:
                 // drawn as the refusal, with nothing left to grant.
@@ -157,7 +157,7 @@ class _WhichScope extends StatelessWidget {
   Widget build(BuildContext context) => ChoiceField<Scope>(
     // Null until somebody chooses — which is the behavior wanted, not a gap to be filled in
     // with a default.
-    id: 'widen-scope',
+    id: const Key('widen-scope'),
     label: 'Let through for',
     value: widening.scope,
     onChanged: (chosen) => chosen == null ? null : widening.choose(chosen),
@@ -165,7 +165,7 @@ class _WhichScope extends StatelessWidget {
       Choice(
         Scope.run,
         'Just this run',
-        id: 'widen-scope-run',
+        id: Key('widen-scope-run'),
         means:
             'Gone when the task is resumed: a resumed container rebuilds its rules from '
             'what is on disk, and this is not written to disk.',
@@ -173,7 +173,7 @@ class _WhichScope extends StatelessWidget {
       Choice(
         Scope.runAndProject,
         'This run and the project file',
-        id: 'widen-scope-project',
+        id: Key('widen-scope-project'),
         means: 'Every task started in this project afterwards has it too.',
       ),
     ],
@@ -329,7 +329,7 @@ class _Bad extends StatelessWidget {
   const _Bad({required this.words, required this.id});
 
   final String words;
-  final String id;
+  final Key id;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -340,6 +340,6 @@ class _Bad extends StatelessWidget {
       color: Theme.of(context).colorScheme.surfaceContainerLow,
       borderRadius: BorderRadius.circular(Radii.small),
     ),
-    child: Text(words, key: Key(id)),
+    child: Text(words, key: id),
   );
 }

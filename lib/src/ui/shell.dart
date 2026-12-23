@@ -155,6 +155,7 @@ import 'shell/rail.dart';
 import 'shell/work_area.dart';
 import '../app/machine_acts.dart';
 import '../app/project_acts.dart';
+import '../telemetry/press_binding.dart';
 import 'shell/about_dialog.dart';
 import 'shell/forge_pages.dart';
 import 'shell/forges_views.dart';
@@ -353,9 +354,12 @@ class _ShellState extends State<Shell> {
   /// This build's version, stamped by the package build; a build from source says so.
   static const _version = windowVersion;
 
+  String _pageKind() => widget.services.shell.place.kind;
+
   @override
   void initState() {
     super.initState();
+    PressBinding.page = _pageKind;
     final services = widget.services;
     _wiring = ShellWiring(
       machines: services.machines,
@@ -1597,7 +1601,7 @@ class _ShellState extends State<Shell> {
           onExit: onExit,
           shown: shown,
           typedIn: typedIn,
-          key: Key(key),
+          key: Key('terminal $key'),
         ),
     askToEnd: _askToEndTheTrial,
     notWatchedYet: _notWatchedYet,
@@ -1808,7 +1812,7 @@ class _ShellState extends State<Shell> {
               }
               for (final command in commands) {
                 if (command.id != intent.id) continue;
-                if (command.available) command.run();
+                if (command.available) onCommand(command.id, command.run);
                 return null;
               }
               return null;
@@ -2794,6 +2798,7 @@ class _ShellState extends State<Shell> {
 
   @override
   void dispose() {
+    if (PressBinding.page == _pageKind) PressBinding.page = null;
     // First: it removes its listeners from what this window holds before that is let go of below.
     _wiring.dispose();
     widget.services.blocks?.levelRefusals.removeListener(_levelRefusalsChanged);

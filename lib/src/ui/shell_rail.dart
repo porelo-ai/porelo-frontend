@@ -175,7 +175,10 @@ class _TreeRow {
 
   /// A short word at the row's end.
   final String? words;
-  final String? countKey, state;
+  final String? state;
+
+  /// What its count is found by.
+  final Key? countKey;
 }
 
 class _ShellRailState extends State<ShellRail> {
@@ -193,7 +196,7 @@ class _ShellRailState extends State<ShellRail> {
       icon: Icons.play_circle_outline,
       selectedIcon: Icons.play_circle,
       count: widget.work,
-      countKey: 'rail-work-count',
+      countKey: const Key('rail-work-count'),
     ),
     _TreeRow(
       const ShellPlace(Section.attention),
@@ -212,7 +215,7 @@ class _ShellRailState extends State<ShellRail> {
       icon: Icons.dns_outlined,
       selectedIcon: Icons.dns,
       count: widget.machines,
-      countKey: 'rail-machines-count',
+      countKey: const Key('rail-machines-count'),
     ),
     if (widget.foldedOpen.contains('machines'))
       for (final entry in widget.machineEntries) ...[
@@ -244,7 +247,7 @@ class _ShellRailState extends State<ShellRail> {
       icon: Icons.hub_outlined,
       selectedIcon: Icons.hub,
       count: widget.forges,
-      countKey: 'rail-forges-count',
+      countKey: const Key('rail-forges-count'),
       alsoUnknown: widget.machinesNotRead,
     ),
     _TreeRow(
@@ -253,7 +256,7 @@ class _ShellRailState extends State<ShellRail> {
       icon: Icons.folder_outlined,
       selectedIcon: Icons.folder,
       count: widget.projects,
-      countKey: 'rail-projects-count',
+      countKey: const Key('rail-projects-count'),
     ),
     const _TreeRow(ShellPlace(Section.cards), 'My cards & keys', icon: Icons.key_outlined, selectedIcon: Icons.key),
     _TreeRow(
@@ -263,7 +266,7 @@ class _ShellRailState extends State<ShellRail> {
       icon: Icons.apartment_outlined,
       selectedIcon: Icons.apartment,
       count: widget.organizationsKnown ? widget.organizations.length : null,
-      countKey: 'rail-organizations-count',
+      countKey: const Key('rail-organizations-count'),
     ),
     if (widget.foldedOpen.contains('organizations'))
       for (final organization in widget.organizations) ...[
@@ -301,7 +304,7 @@ class _ShellRailState extends State<ShellRail> {
         selectedIcon: depth == 0 ? entry.icon : null,
         count: entry.count,
         // An unknown count is none, never 0 and never a mark that one is coming.
-        countKey: entry.count == null ? null : 'rail-count ${place.key}',
+        countKey: entry.count == null ? null : Key('rail-count ${place.key}'),
         countWords: entry.count == null ? null : entry.countWords,
         words: entry.badge,
         parentId: above?.id,
@@ -487,8 +490,8 @@ class _ShellRailState extends State<ShellRail> {
             ? Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(value == null ? '?' : '$value', key: row.countKey == null ? null : Key(row.countKey!)),
-                  Text(' $alsoWords', key: Key('${row.countKey}-machines')),
+                  Text(value == null ? '?' : '$value', key: row.countKey),
+                  Text(' $alsoWords', key: Key('rail-count-machines ${row.place.key}')),
                 ],
               )
             : row.badge && value != null
@@ -497,7 +500,7 @@ class _ShellRailState extends State<ShellRail> {
                 isLabelVisible: value > 0,
                 label: Text(value > 99 ? '99+' : '$value'),
               )
-            : Text(value == null ? '?' : '$value', key: row.countKey == null ? null : Key(row.countKey!)),
+            : Text(value == null ? '?' : '$value', key: row.countKey),
       );
     }
     return KeyedSubtree(

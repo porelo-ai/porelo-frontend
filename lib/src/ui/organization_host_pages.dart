@@ -996,7 +996,7 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
           label: 'Connect',
           detail: 'This window watches it again',
           run: () => _ask(
-            'organization.connectWhy',
+            const Key('organization.connectWhy'),
             'Connecting to ${host.name}…',
             () => _act(() => widget.connections!.connect(host.name), byAButton: true),
           ),
@@ -1012,7 +1012,7 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
       label: 'Disconnect',
       detail: 'This window stops watching it; its work goes on',
       run: () => _ask(
-        'organization.connectWhy',
+        const Key('organization.connectWhy'),
         'Disconnecting from ${host.name}…',
         () => _act(() => connections.disconnect(host.name), byAButton: true),
       ),
@@ -1027,7 +1027,7 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
         ? 'it is not connected'
         : readOrganizationNowCommand(host: host.name, connections: widget.connections).unavailable,
     run: () => _ask(
-      'organization.readNowWhy',
+      const Key('organization.readNowWhy'),
       '${host.name} reads the organization, which can take some minutes…',
       () => _readNow(host.name),
     ),
@@ -1058,7 +1058,7 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
           label: 'Fetch now',
           detail: 'Fetches and applies the organization, and says what came of it',
           run: () => _ask(
-            'organization.refreshWhy',
+            const Key('organization.refreshWhy'),
             '${host.name} fetches and applies the organization…',
             () => _fetchNow(host),
           ),
@@ -1090,10 +1090,10 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
   ];
 
   /// What an action from the menu waits for, or what came of it, where the person looks next.
-  ({String key, String words, bool waiting})? _answer;
+  ({Key key, String words, bool waiting})? _answer;
 
   /// Asks the machine something from the menu, one thing at a time, and says what it waits for and what came of it.
-  void _ask(String key, String waiting, Future<String?> Function() ask) {
+  void _ask(Key key, String waiting, Future<String?> Function() ask) {
     if (_acting) return;
     setState(() => _answer = (key: key, words: waiting, waiting: true));
     unawaited(() async {
@@ -1121,10 +1121,7 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
             const SizedBox(width: Space.small),
           ],
           Expanded(
-            child: Semantics(
-              liveRegion: true,
-              child: Text(answer.words, key: answer.waiting ? null : ValueKey(answer.key)),
-            ),
+            child: Semantics(liveRegion: true, child: Text(answer.words, key: answer.waiting ? null : answer.key)),
           ),
         ],
       ),
@@ -1247,7 +1244,7 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
               onPressed: _acting
                   ? null
                   : () => _ask(
-                      'organization.refreshWhy',
+                      const Key('organization.refreshWhy'),
                       '$name fetches and applies the organization…',
                       () => _fetchNow(host),
                     ),
@@ -1862,12 +1859,12 @@ class _HostAddressDialogState extends State<HostAddressDialog> {
           onChanged: (_) => changed(),
         ),
         for (final (key, label, controller) in [
-          ('organization-host-web-port', 'Forge web port, empty with no forge', _web),
-          ('organization-host-git-port', 'Forge git port, empty with no forge', _git),
-          ('organization-host-matrix-port', 'Matrix port, empty with no homeserver', _matrix),
+          (const Key('organization-host-web-port'), 'Forge web port, empty with no forge', _web),
+          (const Key('organization-host-git-port'), 'Forge git port, empty with no forge', _git),
+          (const Key('organization-host-matrix-port'), 'Matrix port, empty with no homeserver', _matrix),
         ])
           TextField(
-            key: Key(key),
+            key: key,
             controller: controller,
             decoration: InputDecoration(labelText: label),
             onChanged: (_) => changed(),

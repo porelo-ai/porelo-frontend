@@ -1177,7 +1177,7 @@ class _ProposedCardDialogState extends State<_ProposedCardDialog> {
               ),
               for (final field in widget.proposal.missing)
                 TextField(
-                  key: Key('identity-proposal-$field'),
+                  key: Key('identity-proposal $field'),
                   controller: _fields[field],
                   enabled: !_ran && !widget.model.busy,
                   onChanged: (_) => setState(() {}),
@@ -1185,7 +1185,7 @@ class _ProposedCardDialogState extends State<_ProposedCardDialog> {
                 ),
               for (final entry in widget.proposal.ambiguous.entries)
                 DropdownButtonFormField<ProposedIdentityValue>(
-                  key: Key('identity-proposal-${entry.key}'),
+                  key: Key('identity-proposal ${entry.key}'),
                   isExpanded: true,
                   decoration: InputDecoration(labelText: _label(entry.key)),
                   items: [

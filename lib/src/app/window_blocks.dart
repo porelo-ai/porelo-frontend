@@ -17,7 +17,7 @@ const blockCommandsMost = 50000;
 class WindowBlocks {
   /// Takes the blocks; of two with one id, the first stands and the other is logged and left out.
   WindowBlocks(Iterable<Block> blocks, {void Function(String words)? log})
-    : _log = log ?? ((words) => windowLog.error(words)) {
+    : _log = log ?? ((words) => windowLog.error(words, sent: 'A building block failed or was left out.')) {
     for (final block in blocks) {
       final id = ask(block, 'id', '', () => block.id);
       if (id.isEmpty || _all.any((each) => each.id == id)) {

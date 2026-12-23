@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show VoidCallback;
 
+import '../telemetry/apart.dart';
 import 'fleet_model.dart';
 import 'identity.dart';
 import 'machine_tools.dart';
@@ -96,7 +97,10 @@ class WindowRefresh {
     _refreshing?.cancel();
     _refreshing = every <= 0
         ? null
-        : Timer.periodic(Duration(seconds: every), (_) => unawaited(refreshAll(quietly: true)));
+        : Timer.periodic(
+            Duration(seconds: every),
+            (_) => apart('refresh', () => unawaited(refreshAll(quietly: true)))(),
+          );
   }
 
   /// Asks every answering machine again. Only the one open says so, and only when asked by hand.

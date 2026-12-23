@@ -36,7 +36,7 @@ void main() {
     await _show(tester, machine);
     expect(find.byKey(const ValueKey<String>('repositories-refused 0')), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('repository acme/web')), findsNothing);
-    await World.tapInView(tester, 'repositories-more');
+    await World.tapInView(tester, 'list-more repositories');
     expect(find.byKey(const ValueKey<String>('repository acme/web')), findsOneWidget);
   });
 

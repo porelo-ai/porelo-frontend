@@ -278,7 +278,7 @@ void main() {
     expect(find.byType(TextField), findsOneWidget);
     expect(tester.widget<FilledButton>(find.byKey(const Key('identity-proposal-sign'))).onPressed, isNull);
     expect(find.byKey(const Key('identity-proposal-ssh-add')), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('identity-proposal-name')), 'Rowan Example');
+    await tester.enterText(find.byKey(const Key('identity-proposal name')), 'Rowan Example');
     await tester.pump();
     expect(tester.widget<FilledButton>(find.byKey(const Key('identity-proposal-sign'))).onPressed, isNotNull);
     expect(calls.map((call) => call[1]), ['show', 'propose']);

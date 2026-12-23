@@ -8,6 +8,7 @@ import '../host_runs.dart';
 import '../machine_functions.dart';
 import '../machines.dart';
 import '../vault.dart';
+import '../../telemetry/telemetry.dart' show TraceChoice;
 import '../window_log.dart' show LogLevel;
 import 'command.dart';
 import 'hosts.dart';
@@ -44,6 +45,19 @@ List<Command> logCommands({
         run: () => choose(each),
       ),
   ],
+];
+
+/// Whether traces are sent: [choice] is the person's, [choose] makes another.
+List<Command> tracesCommands({required TraceChoice choice, required void Function(TraceChoice choice) choose}) => [
+  for (final each in TraceChoice.values)
+    Command(
+      id: 'traces.${each.word}',
+      label: 'Traces: ${each.word}${each == TraceChoice.automatic ? ' (the usual)' : ''}',
+      group: logsGroup,
+      home: Home.appBar,
+      checked: each == choice,
+      run: () => choose(each),
+    ),
 ];
 
 /// Ends this computer's connection to a machine that stays listed, or brings it back.

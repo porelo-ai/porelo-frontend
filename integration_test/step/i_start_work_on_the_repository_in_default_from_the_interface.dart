@@ -34,7 +34,7 @@ Future<void> openTheDefaultFromWork(WidgetTester tester) async {
   await pumpFor(tester);
   await pumpUntil(
     tester,
-    () => find.byKey(const Key('start-machine-field')).evaluate().isNotEmpty,
+    () => find.byKey(const Key('place-field start-machine')).evaluate().isNotEmpty,
     what: 'the start to open on its machine and its project',
   );
   await _choose(tester, 'start-machine', E2e.name);
@@ -43,14 +43,14 @@ Future<void> openTheDefaultFromWork(WidgetTester tester) async {
   await tester.tap(find.byKey(const Key('wizard-next')));
   await pumpUntil(
     tester,
-    () => find.byKey(const Key('start-way-address')).evaluate().isNotEmpty,
+    () => find.byKey(const Key('start-way address')).evaluate().isNotEmpty,
     what: 'the ways to name a repository of default',
   );
 }
 
 /// Chooses [name] in the list [id] of the start's first step, once it can be opened.
 Future<void> _choose(WidgetTester tester, String id, String name) async {
-  final field = find.byKey(Key('$id-field'));
+  final field = find.byKey(Key('place-field $id'));
   await pumpUntil(
     tester,
     () => field.evaluate().isNotEmpty && tester.widget<InkWell>(field).onTap != null,
@@ -58,13 +58,13 @@ Future<void> _choose(WidgetTester tester, String id, String name) async {
   );
   await tester.tap(field);
   await pumpFor(tester);
-  await tester.tap(find.byKey(ValueKey<String>('$id $name')));
+  await tester.tap(find.byKey(ValueKey<String>('place-choice $id $name')));
   await pumpFor(tester);
 }
 
 /// Names the repository of the test machine by its address, and goes on to the task.
 Future<void> goOnWithItsAddress(WidgetTester tester, String name) async {
-  await tester.tap(find.byKey(const Key('start-way-address')));
+  await tester.tap(find.byKey(const Key('start-way address')));
   await pumpFor(tester);
   await tester.enterText(find.byKey(const Key('default-address')), theRepositoryThere!);
   await pumpFor(tester);

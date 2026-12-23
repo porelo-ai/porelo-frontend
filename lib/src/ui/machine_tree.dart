@@ -571,7 +571,7 @@ class ProjectHeader extends StatelessWidget {
           ])
             if (part.isNotEmpty)
               _Repositories(
-                key: Key(open ? 'project-repositories' : 'project-repositories-not-carried'),
+                key: open ? const Key('project-repositories') : const Key('project-repositories-not-carried'),
                 title: title,
                 initiallyOpen: open,
                 repositories: part,
@@ -777,7 +777,7 @@ class _RepositoryLine extends StatelessWidget {
             // Offered where this repository waits for it, never on one carried or not carried here.
             if (onTheMachine?.carried == null) ?giveToken,
             Command(
-              id: 'sync-$name',
+              id: 'sync $name',
               label: "Ask $name's upstream how far behind it is, now",
               group: 'Repositories',
               home: Home.repositoryRow,
@@ -785,7 +785,7 @@ class _RepositoryLine extends StatelessWidget {
               unavailable: onSync == null ? notHere ?? 'This repository is not on this machine.' : null,
             ),
             Command(
-              id: 'backups-$name',
+              id: 'backups $name',
               label: 'Backups of $name',
               group: 'Repositories',
               home: Home.repositoryRow,
@@ -793,7 +793,7 @@ class _RepositoryLine extends StatelessWidget {
               unavailable: onBackups == null ? notHere ?? 'This repository is not on this machine.' : null,
             ),
             Command(
-              id: 'opens-$name',
+              id: 'opens $name',
               label: 'Show what work in $name would open, creating nothing',
               group: 'Repositories',
               home: Home.repositoryRow,
@@ -801,7 +801,7 @@ class _RepositoryLine extends StatelessWidget {
               unavailable: onOpens == null ? notHere ?? 'This repository is not on this machine.' : null,
             ),
             Command(
-              id: 'reach-$name',
+              id: 'reach $name',
               label: 'What $name may reach, on top of what the project grants',
               group: 'Repositories',
               home: Home.repositoryRow,
@@ -810,7 +810,7 @@ class _RepositoryLine extends StatelessWidget {
             ),
             if (onTakeOut case final takeOut?)
               Command(
-                id: 'take-out-$name',
+                id: 'take-out $name',
                 label: 'Take it out of default',
                 group: 'Repositories',
                 home: Home.repositoryRow,
@@ -819,7 +819,7 @@ class _RepositoryLine extends StatelessWidget {
               ),
             if (repository.limits case final limits?)
               Command(
-                id: 'limits-$name',
+                id: 'limits $name',
                 label: 'Its limits: ${limits.words}',
                 group: 'Repositories',
                 home: Home.repositoryRow,
@@ -829,7 +829,7 @@ class _RepositoryLine extends StatelessWidget {
           ].servedBy(fleet),
         );
         return ListTile(
-          key: Key('repository-$name'),
+          key: Key('repository $name'),
           leading: const Icon(Icons.source_outlined),
           title: Text(name),
           subtitle: chip == null || beside

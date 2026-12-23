@@ -95,10 +95,10 @@ void main() {
         ),
       );
       await World.settle(tester);
-      await tester.enterText(find.byKey(const Key('projects-filter')), 'Default');
+      await tester.enterText(find.byKey(const Key('list-filter projects')), 'Default');
       await World.settle(tester);
       expect(find.byWidgetPredicate((widget) => widget is Text && widget.data == 'Default'), findsNWidgets(2));
-      await tester.enterText(find.byKey(const Key('projects-filter')), 'offline');
+      await tester.enterText(find.byKey(const Key('list-filter projects')), 'offline');
       await World.settle(tester);
       await World.tapInView(tester, 'project offline/default');
       expect(opened, [(machine: second, project: defaultProject)]);

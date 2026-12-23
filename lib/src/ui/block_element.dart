@@ -44,7 +44,7 @@ class _BlockElementState extends State<BlockElement> {
       failed: (error) => widget.blocks.failed(widget.block, widget.what, error),
       // A new key builds the element anew, so nothing of the failed one is kept.
       child: KeyedSubtree(
-        key: ValueKey(_attempt),
+        key: ValueKey<int>(_attempt),
         child: Builder(
           builder: (context) {
             try {

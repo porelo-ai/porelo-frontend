@@ -36,7 +36,7 @@ void main() {
     unawaited(signingIn.signIn());
     await tester.pump();
 
-    final starting = find.byKey(const Key('start-sign-in-starting'));
+    final starting = find.byKey(const Key('sign-in-starting start'));
     expect(find.descendant(of: starting, matching: find.byType(CircularProgressIndicator)), findsOneWidget);
     expect(find.textContaining('gorge is preparing the sign-in to claude'), findsOneWidget);
     expect(find.text('0 s so far.'), findsOneWidget);
@@ -44,7 +44,7 @@ void main() {
     now = now.add(const Duration(minutes: 1, seconds: 5));
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('1 min 5 s so far.'), findsOneWidget, reason: 'the time moves without anything else changing');
-    expect(find.byKey(const Key('start-sign-in-look-further')), findsNothing);
+    expect(find.byKey(const Key('sign-in-look-further start')), findsNothing);
 
     now = now.add(const Duration(seconds: 55));
     await tester.pump(const Duration(seconds: 1));
@@ -69,7 +69,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
 
-    expect(find.byKey(const Key('start-sign-in-starting')), findsNothing);
+    expect(find.byKey(const Key('sign-in-starting start')), findsNothing);
     expect(find.textContaining('so far'), findsNothing);
     expect(find.textContaining('holds a sign-in'), findsWidgets, reason: 'the refusal is said instead');
   });
@@ -79,7 +79,7 @@ void main() {
     final (:machine, :signingIn) = await _shown(tester);
     unawaited(signingIn.signIn());
     await tester.pump();
-    expect(find.byKey(const Key('start-sign-in-starting')), findsOneWidget);
+    expect(find.byKey(const Key('sign-in-starting start')), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 2));

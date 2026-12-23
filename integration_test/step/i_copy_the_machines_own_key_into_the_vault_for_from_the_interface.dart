@@ -8,7 +8,7 @@ import '../support/remote.dart';
 Future<void> iCopyTheMachinesOwnKeyIntoTheVaultForFromTheInterface(WidgetTester tester, String match) async {
   await openTheConnectionWizard(tester);
   await enterTheInstance(tester, match);
-  await choose(tester, 'connection-kind', 'kind-ssh-key');
+  await choose(tester, 'connection-kind', 'kind ssh-key');
   await tester.tap(find.byKey(const Key('wizard-next')));
   await pumpUntilShown(tester, const Key('connection-way'));
   await choose(tester, 'connection-way', 'way-machine');

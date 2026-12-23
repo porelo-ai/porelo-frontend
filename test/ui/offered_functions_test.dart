@@ -235,13 +235,13 @@ void main() {
     await _choose(tester);
     World.shell.goTo(Section.project);
     await World.settle(tester);
-    const rows = {'sync-payments-api', 'backups-payments-api', 'reach-payments-api', 'opens-payments-api'};
-    expect(_menu(tester, 'repository-menu payments-api'), containsAll({...rows, 'start-in-payments-api'}));
+    const rows = {'sync payments-api', 'backups payments-api', 'reach payments-api', 'opens payments-api'};
+    expect(_menu(tester, 'repository-menu payments-api'), containsAll({...rows, 'start-in payments-api'}));
     await _nowOffers(tester, const {});
-    expect(_menu(tester, 'repository-menu payments-api').intersection(rows), {'opens-payments-api'});
+    expect(_menu(tester, 'repository-menu payments-api').intersection(rows), {'opens payments-api'});
     // Without a gate a task takes no repository: started here, it would come up in an empty folder.
-    expect(_menu(tester, 'repository-menu payments-api'), isNot(contains('start-in-payments-api')));
-    expect(tester.widget<ListTile>(find.byKey(const Key('repository-payments-api'))).onTap, isNull);
+    expect(_menu(tester, 'repository-menu payments-api'), isNot(contains('start-in payments-api')));
+    expect(tester.widget<ListTile>(find.byKey(const Key('repository payments-api'))).onTap, isNull);
     expect(_menu(tester, 'project-menu').intersection({for (final each in _gone.values) ...each.actions}), isEmpty);
     final facts = find.byKey(const Key('project-facts'));
     expect(

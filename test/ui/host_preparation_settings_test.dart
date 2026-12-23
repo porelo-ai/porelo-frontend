@@ -23,20 +23,20 @@ void main() {
     await tester.tap(find.text('More settings'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.enterText(find.byKey(const Key('forge_runner_capacity')), '0');
+    await tester.enterText(find.byKey(const Key('host-setting forge_runner_capacity')), '0');
     await tester.ensureVisible(find.text('Use settings'));
     await tester.tap(find.text('Use settings'));
     await tester.pump();
     expect(choices, isEmpty);
-    await tester.enterText(find.byKey(const Key('forge_runner_capacity')), '1');
-    await tester.enterText(find.byKey(const Key('forge_job_cpus')), '1');
-    await tester.enterText(find.byKey(const Key('forge_job_memory')), '768m');
-    await tester.enterText(find.byKey(const Key('matrix_port')), '3000');
+    await tester.enterText(find.byKey(const Key('host-setting forge_runner_capacity')), '1');
+    await tester.enterText(find.byKey(const Key('host-setting forge_job_cpus')), '1');
+    await tester.enterText(find.byKey(const Key('host-setting forge_job_memory')), '768m');
+    await tester.enterText(find.byKey(const Key('host-setting matrix_port')), '3000');
     await tester.ensureVisible(find.text('Use settings'));
     await tester.tap(find.text('Use settings'));
     await tester.pump();
     expect(choices, isEmpty);
-    await tester.enterText(find.byKey(const Key('matrix_port')), '8548');
+    await tester.enterText(find.byKey(const Key('host-setting matrix_port')), '8548');
     await tester.ensureVisible(find.text('Use settings'));
     await tester.tap(find.text('Use settings'));
     await tester.pump();
@@ -85,8 +85,8 @@ void main() {
     await tester.tap(find.text('More settings'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(find.byKey(const Key('matrix_port')), findsNothing);
-    expect(find.byKey(const Key('forge_web_port')), findsOneWidget);
+    expect(find.byKey(const Key('host-setting matrix_port')), findsNothing);
+    expect(find.byKey(const Key('host-setting forge_web_port')), findsOneWidget);
   });
 
   // Harm: a value that stays in a field the forge's going hid refuses the settings with no way to see why.
@@ -107,7 +107,7 @@ void main() {
     await tester.pumpWidget(form(true));
     await tester.tap(find.text('More settings'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('forge_runner_capacity')), '0');
+    await tester.enterText(find.byKey(const Key('host-setting forge_runner_capacity')), '0');
     await tester.pumpWidget(form(false));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Use settings'));
@@ -146,12 +146,12 @@ void main() {
     );
     await tester.tap(find.text('More settings'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('forge_runner_capacity')), '0');
+    await tester.enterText(find.byKey(const Key('host-setting forge_runner_capacity')), '0');
     await tester.ensureVisible(find.text('Use settings'));
     await tester.tap(find.text('Use settings'));
     await tester.pump();
     expect(find.text('Runner capacity and job CPUs must be positive integers.'), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('forge_runner_capacity')), '2');
+    await tester.enterText(find.byKey(const Key('host-setting forge_runner_capacity')), '2');
     await tester.pump();
     expect(find.text('Runner capacity and job CPUs must be positive integers.'), findsNothing);
   });

@@ -223,7 +223,7 @@ void main() {
       ('demo', ['carried', '2 commits ahead of central', '0 of 0 tasks running']),
       ('demo-docs', ['carried', 'at central', '1 of 1 task running: docs']),
     ]) {
-      final row = find.byKey(Key('repository-$repository'));
+      final row = find.byKey(Key('repository $repository'));
       expect(row, findsOneWidget, reason: repository);
       for (final each in words) {
         expect(
@@ -264,7 +264,7 @@ void main() {
     await World.settle(tester);
     await _tap(tester, 'project build/demo');
     await World.showRepository(tester, 'demo-docs');
-    final row = find.byKey(const Key('repository-demo-docs'));
+    final row = find.byKey(const Key('repository demo-docs'));
     expect(find.descendant(of: row, matching: find.textContaining('not carried here')), findsOneWidget);
     expect(find.descendant(of: row, matching: find.textContaining('at central')), findsNothing);
     expect(tester.widget<ListTile>(row).onTap, isNull, reason: 'a tap on it starts work there');
@@ -297,11 +297,11 @@ void main() {
     World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.projects));
     await World.settle(tester);
     await _tap(tester, 'project build/demo');
-    final row = find.byKey(const Key('repository-demo-docs'));
+    final row = find.byKey(const Key('repository demo-docs'));
     expect(find.descendant(of: row, matching: find.textContaining('not carried')), findsOneWidget);
     expect(tester.widget<ListTile>(row).onTap, isNull, reason: 'a tap on it starts work there');
     expect(
-      tester.widget<ListTile>(find.byKey(const Key('repository-demo-api'))).onTap,
+      tester.widget<ListTile>(find.byKey(const Key('repository demo-api'))).onTap,
       isNotNull,
       reason: 'one carried starts',
     );
@@ -326,7 +326,7 @@ void main() {
     World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.projects));
     await World.settle(tester);
     await _tap(tester, 'project build/demo');
-    final row = find.byKey(const Key('repository-demo'));
+    final row = find.byKey(const Key('repository demo'));
     expect(find.descendant(of: row, matching: find.textContaining('carried: not read')), findsOneWidget);
     expect(find.descendant(of: row, matching: find.textContaining('central: not read')), findsOneWidget);
   });
@@ -359,7 +359,7 @@ void main() {
     World.backend.lose();
     await World.settle(tester);
     await World.showRepository(tester, 'demo');
-    final row = find.byKey(const Key('repository-demo'));
+    final row = find.byKey(const Key('repository demo'));
     expect(find.descendant(of: row, matching: find.textContaining('tasks: not read')), findsOneWidget);
     final head = find.byType(PageHead).first;
     expect(
@@ -421,7 +421,7 @@ void main() {
       expect(facts, isNot(contains('carried')), reason: route);
       expect(facts, contains('waits for your'), reason: route);
       await World.showRepository(tester, 'demo-api');
-      final row = find.byKey(const Key('repository-demo-api'));
+      final row = find.byKey(const Key('repository demo-api'));
       expect(
         find.descendant(of: row, matching: find.textContaining('carried')),
         findsNothing,
@@ -498,7 +498,7 @@ void main() {
     await World.settle(tester);
     await _tap(tester, 'project build/demo');
     await World.showRepository(tester, 'demo-api');
-    final row = find.byKey(const Key('repository-demo-api'));
+    final row = find.byKey(const Key('repository demo-api'));
     expect(find.descendant(of: row, matching: find.textContaining('waits for your')), findsNothing);
     expect(find.descendant(of: row, matching: find.textContaining('is taking it')), findsOneWidget);
     expect(tester.widget<ListTile>(row).onTap, isNull, reason: 'nothing of it taken yet');
@@ -540,7 +540,7 @@ void main() {
     await World.settle(tester);
     await _tap(tester, 'project build/demo');
     await World.showRepository(tester, 'demo-api');
-    final taken = find.byKey(const Key('repository-demo-api'));
+    final taken = find.byKey(const Key('repository demo-api'));
     expect(find.descendant(of: taken, matching: find.textContaining('token')), findsNothing);
     expect(
       tester.widget<ListTile>(taken).onTap,
@@ -550,7 +550,7 @@ void main() {
     final commands = tester.widget<ProjectDetailsPage>(find.byType(ProjectDetailsPage)).commands;
     expect(commands.where((each) => each.id == 'work.start').single.available, isTrue);
     await World.showRepository(tester, 'demo-docs');
-    final waiting = find.byKey(const Key('repository-demo-docs'));
+    final waiting = find.byKey(const Key('repository demo-docs'));
     expect(find.descendant(of: waiting, matching: find.textContaining('waits for your')), findsOneWidget);
     expect(tester.widget<ListTile>(waiting).onTap, isNull, reason: 'no work starts in the repository that waits');
     expect(find.byKey(const Key('project-give-token')), findsOneWidget);
@@ -590,7 +590,7 @@ void main() {
     await World.settle(tester);
     await _tap(tester, 'project ${machine.name}/demo');
     expect(tester.takeException(), isNull);
-    expect(find.byKey(const Key('repository-demo')), findsOneWidget);
+    expect(find.byKey(const Key('repository demo')), findsOneWidget);
   });
 
   // Harm: work starts in a project its machine waits for the token for, from *Start work* on the machine's page.
@@ -601,9 +601,9 @@ void main() {
     // Asked of a machine listing other projects too, it is not offered among them.
     await World.tapInView(tester, 'organization.startWork/build');
     await World.settle(tester);
-    await World.tapInView(tester, 'start-project-field');
-    expect(find.byKey(const ValueKey('start-project default')), findsOneWidget);
-    expect(find.byKey(const ValueKey('start-project demo')), findsNothing);
+    await World.tapInView(tester, 'place-field start-project');
+    expect(find.byKey(const ValueKey('place-choice start-project default')), findsOneWidget);
+    expect(find.byKey(const ValueKey('place-choice start-project demo')), findsNothing);
     await World.leaveTheStart(tester);
     // Asked of a machine listing it alone, it is not taken for the one project there.
     World.backend.theProjectsItHas = [
@@ -638,7 +638,7 @@ void main() {
     await World.settle(tester);
     await _tap(tester, 'project build/demo');
     await World.showRepository(tester, 'demo');
-    await tester.tap(find.byKey(const Key('repository-demo')));
+    await tester.tap(find.byKey(const Key('repository demo')));
     await World.settle(tester);
     expect(World.starting.project?.name, 'demo', reason: 'the start form opened');
     expect(connections.asked.where((each) => each.startsWith('progress') || each.startsWith('refresh')), isEmpty);
@@ -705,7 +705,7 @@ void main() {
   void carriedAndNoLongerWaiting(WidgetTester tester) {
     expect(tester.widget<Text>(find.byKey(const Key('project-facts'))).data, isNot(contains('waits for your')));
     expect(find.byKey(const Key('project-give-token')), findsNothing);
-    final row = find.byKey(const Key('repository-demo'));
+    final row = find.byKey(const Key('repository demo'));
     expect(find.descendant(of: row, matching: find.textContaining('carried')), findsOneWidget);
     expect(find.descendant(of: row, matching: find.textContaining('token')), findsNothing);
     final commands = tester.widget<ProjectDetailsPage>(find.byType(ProjectDetailsPage)).commands;
@@ -871,7 +871,7 @@ void main() {
     await World.settle(tester);
     await _tap(tester, 'project build/demo');
     await World.showRepository(tester, 'demo');
-    await tester.tap(find.byKey(const Key('repository-demo')));
+    await tester.tap(find.byKey(const Key('repository demo')));
     await World.settle(tester);
     expect(World.starting.project?.name, 'demo', reason: 'the start form opened');
     expect(connections.asked.where((each) => each == 'progress build'), hasLength(1));

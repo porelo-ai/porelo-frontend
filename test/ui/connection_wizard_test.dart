@@ -75,9 +75,11 @@ Future<void> _open(
 ChoiceField<dynamic> _field(WidgetTester tester, String id) => tester
     .widgetList(find.byWidgetPredicate((each) => each is ChoiceField))
     .map((each) => each as ChoiceField<dynamic>)
-    .firstWhere((each) => each.id == id);
+    .firstWhere((each) => each.id == Key(id));
 
-List<String> _offered(WidgetTester tester, String id) => [for (final each in _field(tester, id).choices) each.id!];
+List<String> _offered(WidgetTester tester, String id) => [
+  for (final each in _field(tester, id).choices) (each.id! as ValueKey<String>).value,
+];
 
 bool _nextOffered(WidgetTester tester) =>
     tester.widget<FilledButton>(find.byKey(const Key('wizard-next'))).onPressed != null;
@@ -102,7 +104,7 @@ void main() {
     await _open(tester, const [_git, _github, registry], forAForge: true);
     expect(_offered(tester, 'connection-instance'), ['instance https://github.com/', 'instance-other']);
     await World.choose(tester, 'connection-instance', 'instance-other');
-    expect(_offered(tester, 'connection-adapter'), ['adapter-github']);
+    expect(_offered(tester, 'connection-adapter'), ['adapter github']);
   });
 
   // Harm: a person is told that several adapters fit where the machine names none for the forge.
@@ -123,7 +125,7 @@ void main() {
     await World.choose(tester, 'connection-instance', 'instance-other');
 
     expect(find.text('broken is not offered: its describe printed nothing'), findsOneWidget);
-    expect(_offered(tester, 'connection-adapter'), ['adapter-git', 'adapter-github']);
+    expect(_offered(tester, 'connection-adapter'), ['adapter git', 'adapter github']);
   });
 
   // Harm: an id the machine would refuse is found out at the last step, far from the field.
@@ -132,7 +134,7 @@ void main() {
   ) async {
     await _open(tester, const [_git, _github]);
     await World.choose(tester, 'connection-instance', 'instance https://github.com/');
-    await World.choose(tester, 'connection-kind', 'kind-token');
+    await World.choose(tester, 'connection-kind', 'kind token');
     expect(_nextOffered(tester), isTrue, reason: 'the suggested id is a good one');
 
     await tester.enterText(find.byKey(const Key('connection-name')), 'Bad.Id');
@@ -158,10 +160,10 @@ void main() {
     await _open(tester, const [_git, _github]);
     await World.choose(tester, 'connection-instance', 'instance https://github.com/');
 
-    expect(_offered(tester, 'connection-kind'), ['kind-token', 'kind-header'], reason: 'review and build together');
+    expect(_offered(tester, 'connection-kind'), ['kind token', 'kind header'], reason: 'review and build together');
 
-    await World.choose(tester, 'connection-services', 'service-review');
-    expect(_offered(tester, 'connection-kind'), ['kind-token'], reason: 'review takes a token and nothing else');
+    await World.choose(tester, 'connection-services', 'service review');
+    expect(_offered(tester, 'connection-kind'), ['kind token'], reason: 'review takes a token and nothing else');
     expect(find.text('An ssh key'), findsNothing);
   });
 
@@ -181,7 +183,7 @@ void main() {
       );
       await _open(tester, [_git, signingIn]);
       await World.choose(tester, 'connection-instance', 'instance https://github.com/');
-      await World.choose(tester, 'connection-kind', 'kind-token');
+      await World.choose(tester, 'connection-kind', 'kind token');
       await tester.tap(find.byKey(const Key('wizard-next')));
       await World.settle(tester);
 
@@ -203,10 +205,10 @@ void main() {
     await _open(tester, const [_git, forge]);
     await World.choose(tester, 'connection-instance', 'instance https://github.com/');
 
-    expect(_offered(tester, 'connection-kind'), containsAll(<String>['kind-token', 'kind-ssh-key']));
-    expect(_offered(tester, 'connection-services'), contains('service-git'));
-    await World.choose(tester, 'connection-services', 'service-git');
-    expect(_offered(tester, 'connection-kind'), contains('kind-ssh-key'));
+    expect(_offered(tester, 'connection-kind'), containsAll(<String>['kind token', 'kind ssh-key']));
+    expect(_offered(tester, 'connection-services'), contains('service git'));
+    await World.choose(tester, 'connection-services', 'service git');
+    expect(_offered(tester, 'connection-kind'), contains('kind ssh-key'));
   });
 
   // Harm: a part below the server is dropped, and the credential covers the whole instance.
@@ -215,7 +217,7 @@ void main() {
   ) async {
     await _open(tester, const [_git, _github]);
     await World.choose(tester, 'connection-instance', 'instance-other');
-    await World.choose(tester, 'connection-adapter', 'adapter-github');
+    await World.choose(tester, 'connection-adapter', 'adapter github');
     await tester.enterText(find.byKey(const Key('connection-address')), 'https://gitlab.example/acme/');
     await World.settle(tester);
 
@@ -234,8 +236,8 @@ void main() {
     );
     await _open(tester, const [_git, signingIn]);
     await World.choose(tester, 'connection-instance', 'instance https://github.com/');
-    await World.choose(tester, 'connection-services', 'service-review');
-    await World.choose(tester, 'connection-kind', 'kind-token');
+    await World.choose(tester, 'connection-services', 'service review');
+    await World.choose(tester, 'connection-kind', 'kind token');
     await tester.tap(find.byKey(const Key('wizard-next')));
     await World.settle(tester);
 
@@ -246,12 +248,12 @@ void main() {
   testWidgets('narrowing to a service that does not take the chosen kind drops the kind and Next', (tester) async {
     await _open(tester, const [_git, _github]);
     await World.choose(tester, 'connection-instance', 'instance https://github.com/');
-    await World.choose(tester, 'connection-kind', 'kind-header');
+    await World.choose(tester, 'connection-kind', 'kind header');
     await tester.enterText(find.byKey(const Key('connection-header')), 'X-Token');
     await World.settle(tester);
     expect(_nextOffered(tester), isTrue);
 
-    await World.choose(tester, 'connection-services', 'service-review');
+    await World.choose(tester, 'connection-services', 'service review');
 
     expect(_field(tester, 'connection-kind').value, isNull);
     expect(_nextOffered(tester), isFalse);
@@ -276,7 +278,7 @@ void main() {
         ),
       );
       await World.choose(tester, 'connection-instance', 'instance https://github.com/');
-      await World.choose(tester, 'connection-kind', 'kind-token');
+      await World.choose(tester, 'connection-kind', 'kind token');
       await tester.tap(find.byKey(const Key('wizard-next')));
       await World.settle(tester);
       await World.choose(tester, 'connection-way', 'way-vault');
@@ -306,7 +308,7 @@ void main() {
       await _open(tester, [_git, other]);
       await World.choose(tester, 'connection-instance', 'instance https://$adapter.example.org/');
 
-      expect(_offered(tester, 'connection-kind'), [for (final each in kinds) 'kind-$each']);
+      expect(_offered(tester, 'connection-kind'), [for (final each in kinds) 'kind $each']);
     });
   }
 
@@ -324,10 +326,10 @@ void main() {
       },
     );
     await World.choose(tester, 'connection-instance', 'instance-other');
-    await World.choose(tester, 'connection-adapter', 'adapter-git');
+    await World.choose(tester, 'connection-adapter', 'adapter git');
     await tester.enterText(find.byKey(const Key('connection-address')), 'https://git.example.org/');
     await World.settle(tester);
-    await World.choose(tester, 'connection-kind', 'kind-basic');
+    await World.choose(tester, 'connection-kind', 'kind basic');
     await tester.enterText(find.byKey(const Key('connection-account')), 'ada');
     await World.settle(tester);
     await tester.tap(find.byKey(const Key('wizard-next')));

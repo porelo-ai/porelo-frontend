@@ -8,7 +8,7 @@ import '../support/world.dart';
 Future<void> theRepositoryIsOfferedToStartIn(WidgetTester tester, String repository) async {
   await World.toStartStep(tester, StartPage.repository);
   if (World.starting.project?.name == defaultProject) {
-    await World.tapInView(tester, 'start-way-before');
+    await World.tapInView(tester, 'start-way before');
     expect(find.byKey(ValueKey<String>('default-repository $repository')), findsOneWidget);
     return;
   }

@@ -8,6 +8,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_block/porelo_block.dart';
+import 'package:porelo_block/testing.dart';
+import 'package:porelo_block/trace.dart';
 import 'package:porelo_frontend/src/app/block_host.dart';
 import 'package:porelo_frontend/src/app/block_socket.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
@@ -92,6 +94,16 @@ void main() {
     final second = await connection.open();
     expect(await line(first), 'hello\n');
     expect(await line(second), 'hello\n');
+  });
+
+  // Harm: a block's trace is sent to a collector though the machine it went to is one the person keeps out of it.
+  test('a block that opens its connection tells the trace which machine it reached', () async {
+    await serve();
+    final kept = KeptSpans.start();
+    addTearDown(kept.stop);
+    final connection = await hostWith().connect(here, _service);
+    await line(await Trace.run('asked', connection.open));
+    expect(kept.named('asked').machines, {here});
   });
 
   // Harm: a service that does not run is answered with a connection, so a block takes it for reached and never offers

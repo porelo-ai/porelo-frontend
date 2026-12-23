@@ -174,7 +174,7 @@ class _KeyRow extends StatelessWidget {
       where,
     ].join(' · ');
     return Padding(
-      key: Key('refused-key-row-$id'),
+      key: Key('refused-key-row $id'),
       padding: const EdgeInsets.symmetric(vertical: Space.tight),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -188,12 +188,12 @@ class _KeyRow extends StatelessWidget {
               SelectableText(sshKey.fingerprint.isEmpty ? sshKey.path : sshKey.fingerprint),
               Text(named, style: Theme.of(context).textTheme.bodySmall),
               OutlinedButton(
-                key: Key('refused-key-try-$id'),
+                key: Key('refused-key-try $id'),
                 onPressed: gate.busy || !_canSign ? null : () => onTry(sshKey),
                 child: const Text('Try'),
               ),
               FilledButton.tonal(
-                key: Key('refused-key-keep-$id'),
+                key: Key('refused-key-keep $id'),
                 onPressed: gate.busy || !_canSign ? null : () => onKeep(sshKey),
                 child: const Text('Keep it and forward again'),
               ),
@@ -212,12 +212,12 @@ class _KeyRow extends StatelessWidget {
               tried.accepted
                   ? 'The forge would take the push with this key. Nothing was pushed.'
                   : 'The forge refused the push with this key too. Nothing was pushed.',
-              key: Key('refused-key-tried-$id'),
+              key: Key('refused-key-tried $id'),
             ),
           // What the forge answered, as only the machine can say it.
           if (tried != null && !tried.accepted && tried.message.isNotEmpty)
             SelectableText(saidShown(tried.message), style: Theme.of(context).textTheme.bodySmall),
-          if (notTried != null) Text(notTried, key: Key('refused-key-not-tried-$id')),
+          if (notTried != null) Text(notTried, key: Key('refused-key-not-tried $id')),
         ],
       ),
     );

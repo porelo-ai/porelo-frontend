@@ -118,7 +118,7 @@ void main() {
     await World.settle(tester);
     await toTheOrganization(tester);
     final people = find.descendant(
-      of: find.byKey(const ValueKey('organization-people-filter')),
+      of: find.byKey(const ValueKey('list-filter organization-people')),
       matching: find.text('Filter people'),
     );
     expect(tester.renderObject<RenderParagraph>(people).didExceedMaxLines, isFalse);
@@ -137,12 +137,12 @@ void main() {
     await World.startApp(tester, organizationSource: FixtureOrganization(organizationFor('olive')));
     await toTheOrganization(tester);
     expect(
-      tester.widget<Text>(find.byKey(const ValueKey('organization-people-subtitle'))).data,
+      tester.widget<Text>(find.byKey(const ValueKey('list-subtitle organization-people'))).data,
       startsWith('6 people · 1 card waits'),
     );
     await toTheOrganization(tester, section: OrganizationSection.owners);
     expect(
-      tester.widget<Text>(find.byKey(const ValueKey('organization-owners-subtitle'))).data,
+      tester.widget<Text>(find.byKey(const ValueKey('list-subtitle organization-owners'))).data,
       startsWith('1 owner · '),
     );
   });
@@ -407,9 +407,9 @@ void main() {
     await World.startApp(tester, organizationSource: FixtureOrganization(organizationFor('olive')));
     await toTheOrganization(tester);
     expect(World.shell.place.organizationSection, OrganizationSection.people);
-    final subtitle = find.byKey(const Key('organization-people-subtitle'));
+    final subtitle = find.byKey(const Key('list-subtitle organization-people'));
     final before = tester.widget<Text>(subtitle).data;
-    final filter = find.byKey(const Key('organization-people-filter'));
+    final filter = find.byKey(const Key('list-filter organization-people'));
     expect(filter, findsOneWidget);
     await tester.enterText(filter, 'olive');
     await World.settle(tester);
@@ -530,7 +530,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.byKey(const Key('failed-read-fold')));
+    await tester.tap(find.byKey(const Key('list-fold failed-read')));
     await tester.pump();
     change(() => problem = 'The forge cannot be reached.');
     await tester.pump();

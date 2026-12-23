@@ -85,7 +85,7 @@ void main() {
       expect(label, findsOneWidget, reason: name);
       expect(tester.widget<Text>(label).style?.color, tones[name], reason: name);
       expect(
-        find.descendant(of: find.byKey(Key('repository-$name')), matching: find.textContaining(central.words)),
+        find.descendant(of: find.byKey(Key('repository $name')), matching: find.textContaining(central.words)),
         findsOneWidget,
         reason: '$name: said once, in the chip, never again in the line',
       );
@@ -161,7 +161,7 @@ void main() {
       size: const Size(390, 800),
     );
     expect(tester.takeException(), isNull);
-    final row = find.byKey(const Key('repository-ahead'));
+    final row = find.byKey(const Key('repository ahead'));
     final line = find.descendant(of: row, matching: find.text('carried · no task running'));
     final chip = find.byKey(const Key('repository-central ahead'));
     expect(chip, findsOneWidget);
