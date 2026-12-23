@@ -392,6 +392,8 @@ unchanged:
   `base` read against.
 - A `paged` whose next does not match what the answer holds is malformed and said as the machine's fault.
 - `ReviewTooLarge(name, bytes, limit, command)` is said with its numbers and command
+- `PushTooLarge(name, commit, limit)`, from `Review`, `ReviewPage`, `Approve` and `PendingBundle`: the push is said to be
+  too large to review, with the limit; `Reject.reviewed` then takes this `commit`, and nothing is forwarded or merged
 
 ### The rest of a review
 

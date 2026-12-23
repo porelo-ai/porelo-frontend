@@ -3,6 +3,7 @@ import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
 import 'fleet_model.dart' show Reachability;
+import 'gate.dart' show PushTooLarge;
 import 'host_token.dart' show httpsAddressOf;
 import 'lost_contact.dart';
 import 'machine_functions.dart';
@@ -504,6 +505,8 @@ class WaitingChanges extends ChangeNotifier with QuietAfterDispose {
     _Said(:final words) => words,
     final SignedMergeRefusal refusal => _refused(refusal, who),
     FeatureNotSupported() => '$who cannot do this: its Porelo is older than that.',
+    final DaemonRefusal refusal when PushTooLarge.of(refusal) != null =>
+      'Nothing was merged. ${PushTooLarge.of(refusal)!.words} It still waits, and its review page offers to reject it.',
     final DaemonRefusal refusal => '$who refused it: ${saidShown(_detailOf(refusal))}',
     final Disconnected lost => lostContact(lost, who),
     FormatException(:final message) => '$who answered what this window cannot read: ${saidShown(message)}',

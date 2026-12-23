@@ -270,6 +270,23 @@ void main() {
     await isByHand('no Porelo here');
   });
 
+  // Harm: a change nobody can review is offered for a merge by hand, or its refusal reads as a bare name.
+  test('a change too large to review says so with the limit, and no way to merge it is offered', () async {
+    vm.bundleFails = const DaemonRefusal('PushTooLarge', <String, dynamic>{'name': 'plan', 'limit': 64 * 1024 * 1024});
+
+    await changes.read(change('plan'));
+
+    expect(
+      changes.step,
+      isA<MergeRefused>().having(
+        (step) => step.said,
+        'said',
+        allOf(contains('too large to review'), contains('64 MiB')),
+      ),
+    );
+    expect(here.mergesAsked, isEmpty);
+  });
+
   // Harm: the person signs with a key they never chose.
   test('a key git does not sign with is chosen by the person where there are several', () async {
     const one = MergeKey(type: 'ssh-ed25519', fingerprint: 'SHA256:one', comment: '', configured: false);

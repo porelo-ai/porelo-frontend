@@ -229,6 +229,28 @@ class Gate extends ChangeNotifier {
   /// that names one is read.
   String? get reviewed => _read?.commit;
 
+  /// Why the push looked at has no review: it is larger than the most Porelo reads for one; null where that was not
+  /// answered.
+  PushTooLarge? tooLarge;
+
+  /// The commit a drop names: the one reviewed, or what waits where the machine reads no review of it for its size. None
+  /// where that is another commit than the push shown was listed with, which the person has not seen.
+  String? get droppable =>
+      reviewed ??
+      switch (tooLarge) {
+        final large? when !_isOfAnotherCommit(large) => large.commit,
+        _ => null,
+      };
+
+  bool _isOfAnotherCommit(PushTooLarge large) =>
+      large.commit != null && looking != null && !large.commit!.startsWith(looking!.commit);
+
+  /// Whether [refusal] says that the push looked at is no longer the commit it was listed with.
+  bool _saysItMoved(DaemonRefusal refusal) => switch (PushTooLarge.of(refusal)) {
+    final large? => _isOfAnotherCommit(large),
+    null => refusal.name == 'MovedSinceReview',
+  };
+
   /// Whether the push's file list and commits were read whole; false while they are read, and where a
   /// page of them could not be read or did not fit what the machine said.
   bool listsWhole = false;
@@ -270,6 +292,7 @@ class Gate extends ChangeNotifier {
   String? get forwardRefused {
     if (looking == null) return 'No push is open.';
     if (approvalOnItsWay) return 'Its approval is already on its way, so it is not sent again.';
+    if (tooLarge != null) return 'It is too large to review, so it is not forwarded from here.';
     final read = _read;
     if (read == null) {
       return busy
@@ -404,6 +427,7 @@ class Gate extends ChangeNotifier {
 
   void _forgetTheReview() {
     _read = null;
+    tooLarge = null;
     diff = '';
     _parsed = null;
     diffNext = null;
@@ -419,6 +443,16 @@ class Gate extends ChangeNotifier {
     commits = null;
     checks = null;
     outsideSources = const <String>[];
+  }
+
+  /// Takes [refusal] as what is known of the push looked at, where it says that the push is too large to review: nothing
+  /// of a review of it is shown any more. Answers whether it said so.
+  bool _tookAsTooLarge(DaemonRefusal refusal) {
+    final large = PushTooLarge.of(refusal);
+    if (large == null) return false;
+    _forgetTheReview();
+    tooLarge = large;
+    return true;
   }
 
   /// Opens one waiting push, so it can be judged before it is forwarded.
@@ -446,13 +480,21 @@ class Gate extends ChangeNotifier {
     problem = null;
     notifyListeners();
     try {
-      final review = await backend.reviewOf(
-        file,
-        push.name,
-        against: against,
-        repository: _where(push),
-        ignoreLineEndings: withoutLineEndings ? true : null,
-      );
+      final PushReview review;
+      try {
+        review = await backend.reviewOf(
+          file,
+          push.name,
+          against: against,
+          repository: _where(push),
+          ignoreLineEndings: withoutLineEndings ? true : null,
+        );
+      } on DaemonRefusal catch (refusal) {
+        if (!current() || afterAMove || PushTooLarge.of(refusal) == null || !_saysItMoved(refusal)) rethrow;
+        // What waits is not what the list named: its row is read again, so that it is what the person decides on.
+        await _readAgainAfterAMove(backend, current);
+        return;
+      }
       if (!current()) return;
       final paged = review.paged;
       final read = _ReviewRead(
@@ -519,8 +561,13 @@ class Gate extends ChangeNotifier {
       listsWhole = true;
       if (afterAMove) problem = _movedWords(push);
     } on DaemonRefusal catch (refusal) {
+      if (!current()) return;
       // A move answered to Review itself is said, never read again from here: that would be a loop.
-      if (current()) problem = _wordsFor(refusal);
+      problem = !_tookAsTooLarge(refusal)
+          ? _wordsFor(refusal)
+          : afterAMove
+          ? _movedWords(push)
+          : null;
     } on UnreadableAnswer catch (ex) {
       if (current()) problem = _machinesFault(ex.message);
     } on Disconnected catch (ex) {
@@ -577,10 +624,11 @@ class Gate extends ChangeNotifier {
         );
       } on DaemonRefusal catch (refusal) {
         if (!current()) return null;
-        if (refusal.name == 'MovedSinceReview' && !read.afterAMove && looking != null) {
-          await _readAgainAfterAMove(backend, read, current);
+        if (_saysItMoved(refusal) && !read.afterAMove && looking != null) {
+          await _readAgainAfterAMove(backend, current);
           return null;
         }
+        if (_tookAsTooLarge(refusal)) return null;
         problem = '$notWholeWords: ${_wordsFor(refusal)}';
         return null;
       } on UnreadableAnswer catch (ex) {
@@ -680,7 +728,7 @@ class Gate extends ChangeNotifier {
       diffNext = after;
     } on DaemonRefusal catch (refusal) {
       if (!current()) return;
-      if (refusal.name == 'MovedSinceReview' && !read.afterAMove && looking != null) {
+      if (_saysItMoved(refusal) && !read.afterAMove && looking != null) {
         // The old review is no longer shown or asked from while the push is read again: no page of its
         // commit can be asked meanwhile, and nothing of it is forwarded.
         _forgetTheReview();
@@ -688,7 +736,7 @@ class Gate extends ChangeNotifier {
         notifyListeners();
         bool still() => read.looks == _looks;
         try {
-          await _readAgainAfterAMove(backend, read, still);
+          await _readAgainAfterAMove(backend, still);
         } on DaemonRefusal catch (again) {
           if (still()) problem = _wordsFor(again);
         } on Disconnected catch (ex) {
@@ -701,6 +749,10 @@ class Gate extends ChangeNotifier {
             notifyListeners();
           }
         }
+        return;
+      }
+      if (_tookAsTooLarge(refusal)) {
+        notifyListeners();
         return;
       }
       // Asked again it would be refused again: said, and not asked any more for this review.
@@ -739,12 +791,12 @@ class Gate extends ChangeNotifier {
     if (read == null) return look(backend, push);
     final round = _round;
     final looks = _looks;
-    await _readAgainAfterAMove(backend, read, () => round == _round && looks == _looks);
+    await _readAgainAfterAMove(backend, () => round == _round && looks == _looks);
   }
 
   /// The push moved since its review was read: what waits is read again from the gate's list and its review
   /// from the top, once, and the person is told.
-  Future<void> _readAgainAfterAMove(FleetBackend backend, _ReviewRead read, bool Function() current) async {
+  Future<void> _readAgainAfterAMove(FleetBackend backend, bool Function() current) async {
     final file = project?.name;
     final push = looking;
     if (file == null || push == null) return;
@@ -831,6 +883,18 @@ class Gate extends ChangeNotifier {
         said = _notEverywhere(push, refusal.sources, directories);
         return;
       } on DaemonRefusal catch (refusal) {
+        if (PushTooLarge.of(refusal) case final large?) {
+          said = '${saidShown(push.subject)} was not forwarded. ${large.words}';
+          // Another push may have been opened meanwhile: its review stays.
+          if (!identical(looking, push)) return;
+          if (_isOfAnotherCommit(large)) {
+            looking = null;
+            await _readAgain(backend, file);
+          } else {
+            _tookAsTooLarge(refusal);
+          }
+          return;
+        }
         // A key is tried and kept for one named branch; without one the machine's words are said.
         if (refusal.name == 'PushRefused' && branch != null) {
           _sourcesHeld = null;
@@ -1033,8 +1097,8 @@ class Gate extends ChangeNotifier {
     final file = project?.name;
     final push = looking;
     if (file == null || push == null) return '';
-    // The machine drops a push only for the commit that was reviewed: without one named, nothing is asked.
-    final commit = reviewed;
+    // The machine drops a push only for the commit named: without one, nothing is asked.
+    final commit = droppable;
     if (commit == null || !isFullCommit(commit)) {
       problem = 'The machine did not name the commit this review is of, so the push cannot be dropped.';
       notifyListeners();
@@ -1336,6 +1400,38 @@ class Gate extends ChangeNotifier {
   static String _command(Object? command) => command is List && command.isNotEmpty && command.every((e) => e is String)
       ? 'On the machine, ${command.cast<String>().map(quoteForAShell).join(' ')} prints the whole review.'
       : 'The machine named no command that prints it.';
+}
+
+/// A waiting push larger than the most Porelo reads for a review, so that no part of it is shown.
+@immutable
+final class PushTooLarge {
+  const PushTooLarge._({required this.commit, required this.limit});
+
+  /// [refusal] as that, where it says so; null for any other.
+  static PushTooLarge? of(DaemonRefusal refusal) => refusal.name != 'PushTooLarge'
+      ? null
+      : PushTooLarge._(
+          commit: switch (refusal.parameters['commit']) {
+            final String said when said.isNotEmpty => said,
+            _ => null,
+          },
+          limit: switch (refusal.parameters['limit']) {
+            final int said => said,
+            _ => null,
+          },
+        );
+
+  /// The commit that waits; null where the machine did not name it.
+  final String? commit;
+
+  /// The most that is read, in bytes; null where the machine did not say.
+  final int? limit;
+
+  /// What the person is told.
+  String get words => switch (limit) {
+    final limit? => 'It is too large to review: at most ${HandingIn.inWords(limit)} of a push are read for a review.',
+    null => 'It is too large to review, and the machine did not say how much of a push it reads.',
+  };
 }
 
 /// One `Review` answer, and what every page of it is asked with: a page is never asked for a review other

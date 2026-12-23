@@ -123,6 +123,25 @@ void main() {
     expect(tester.widget<Text>(find.byKey(const Key('review-forward-refused'))).data, contains(Gate.notWholeWords));
   });
 
+  // Harm: a push nobody can review reads as a failure to try again, and the person finds no way to reject it.
+  for (final width in <double>[1280, 390]) {
+    testWidgets('at $width wide, a push too large to review says so with the limit and offers to reject it', (
+      tester,
+    ) async {
+      final gate = await looking(partly(), on: _RefusedForItsSize(partly(), null));
+      await show(tester, gate, width: width);
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(GateProblem), findsNothing);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('review-not-whole'))).data,
+        allOf(contains('too large to review'), contains('64 MiB')),
+      );
+      expect(tester.widget<OutlinedButton>(find.byKey(const Key('review-drop'))).onPressed, isNotNull);
+      expect(tester.widget<FilledButton>(find.byKey(const Key('review-forward'))).onPressed, isNull);
+    });
+  }
+
   // Harm: a file whose patch the machine cut from its answer reads as a file without a change.
   testWidgets('a file the machine left out of a cut diff is said to be left out, with the command for all of it', (
     tester,
@@ -283,4 +302,22 @@ class _OneReview implements FleetBackend {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A machine that reads no review of the push, since it is too large.
+class _RefusedForItsSize extends _OneReview {
+  _RefusedForItsSize(super.review, super.page);
+
+  @override
+  Future<PushReview> reviewOf(
+    String projectFile,
+    String name, {
+    String? against,
+    String? repository,
+    bool? ignoreLineEndings,
+  }) async => throw const DaemonRefusal('PushTooLarge', <String, dynamic>{
+    'name': 'migrate',
+    'commit': '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d',
+    'limit': 64 * 1024 * 1024,
+  });
 }

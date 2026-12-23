@@ -411,7 +411,10 @@ class ReviewView extends StatelessWidget {
                           Padding(
                             padding: const EdgeInsets.all(Space.normal),
                             child: Text(
-                              gate.reviewHeld
+                              gate.tooLarge != null
+                                  ? '${gate.tooLarge!.words} No part of it is shown. It still waits'
+                                        '${isFullCommit(gate.droppable) ? '; drop the request to reject it.' : ', and the machine did not name the commit shown here, so it cannot be dropped from here.'}'
+                                  : gate.reviewHeld
                                   ? '${Gate.notWholeWords}, so no file and no commit of it is shown.'
                                   : 'What this push changes could not be read.',
                               key: const Key('review-not-whole'),
@@ -1132,10 +1135,10 @@ class _Decision extends StatelessWidget {
                       ? null
                       : onTry,
                 ),
-              // Only once the review names the full commit: the machine drops a push only for the commit reviewed.
+              // Only once the machine names the full commit: it drops a push only for the commit named.
               OutlinedButton(
                 key: const Key('review-drop'),
-                onPressed: gate.looking == null || !isFullCommit(gate.reviewed) ? null : onReject,
+                onPressed: gate.looking == null || !isFullCommit(gate.droppable) ? null : onReject,
                 child: const Text('Drop the request'),
               ),
               FilledButton(

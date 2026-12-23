@@ -115,6 +115,22 @@ void main() {
     expect(World.backend.approvals, hasLength(1));
   });
 
+  // Harm: a push the machine finds too large at the forward closes, and nothing says how to be rid of it.
+  testWidgets('a forward refused for the size stays on the push\'s page, which offers to reject it', (tester) async {
+    await start(tester);
+    World.backend.refuseTheGate = DaemonRefusal('PushTooLarge', {
+      'name': 'migrate',
+      'commit': World.gate.reviewed,
+      'limit': 64 * 1024 * 1024,
+    });
+    await tester.enterText(find.byKey(const Key('forward-new-branch')), 'fix-2');
+    await tester.tap(find.widgetWithText(FilledButton, 'Forward it'));
+    await World.settle(tester);
+
+    expect(tester.widget<Text>(find.byKey(const Key('review-not-whole'))).data, contains('too large to review'));
+    expect(tester.widget<OutlinedButton>(find.byKey(const Key('review-drop'))).onPressed, isNotNull);
+  });
+
   testWidgets('a refused key saves no branch until keeping a key confirms the retry', (tester) async {
     await start(tester);
     await theForgeRefusesThePushForItsDeployKey(tester);

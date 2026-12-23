@@ -45,6 +45,24 @@ void main() {
     },
   };
 
+  // Harm: a refusal the contract names reaches the window as an answer it cannot read, without the limit or the commit.
+  test('a push refused for its size carries its commit and the limit', () async {
+    daemon.method(
+      'Review',
+      (_) => throw MockRefusal('PushTooLarge', <String, dynamic>{'name': 'migrate', 'commit': commit, 'limit': 4096}),
+    );
+
+    await expectLater(
+      (await connect()).review('checkout', 'migrate'),
+      throwsA(
+        isA<DaemonRefusal>()
+            .having((refusal) => refusal.name, 'name', 'PushTooLarge')
+            .having((refusal) => refusal.parameters['commit'], 'commit', commit)
+            .having((refusal) => refusal.parameters['limit'], 'limit', 4096),
+      ),
+    );
+  });
+
   // Harm: a page asked with a default the daemon resolves again, or without the commit, could be of
   // another commit or base than the review shown, and the window would join two reviews into one.
   test('a page is asked with exactly the review commit, its base, the line-end choice, part and position', () async {

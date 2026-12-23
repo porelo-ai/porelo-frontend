@@ -98,7 +98,11 @@ class PushApprovalActs {
     // What an approval still on its way comes back with is said in the review, which stays open for it.
     if (gate().approvalOnItsWay) return;
     // Repositories that could not be read are said in the gate's list, not a reason to stay on a review gone.
-    if (gate().otherProblem == null && gate().keyRefused == null && gate().sourcesHeld == null) {
+    if (gate().otherProblem == null &&
+        gate().keyRefused == null &&
+        gate().sourcesHeld == null &&
+        // Its page says so and offers to reject it.
+        (gate().looking == null || gate().tooLarge == null)) {
       shell().openGate();
     }
     // What waits is read again at once: the project's badge said "1" after the push was through
