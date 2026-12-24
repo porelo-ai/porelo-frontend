@@ -51,3 +51,4 @@ container_gone 69
 record_unreadable 69
 organization_refused 64, 65, 66, 69, 70 or 78
 egress_rules_differ 70
+memory_short 75

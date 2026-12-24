@@ -420,6 +420,7 @@ class Task {
     this.credentials = const <String, String>{},
     this.grants = const <String, Authorization>{},
     this.agentEnded,
+    this.endedBy = '',
     this.ended,
     this.result,
     this.run,
@@ -451,6 +452,50 @@ class Task {
 
   /// How its agent ended, or null while it has not or the machine does not say.
   final AgentEnded? agentEnded;
+
+  /// What ended its latest run, in the machine's word: `memory_limit`, `person_memory_limit`, `machine_memory`, or one
+  /// this build does not know. Empty where the machine names nothing, which says only that it is not known.
+  final String endedBy;
+
+  /// Whether memory ended its latest run: only while that run is over, since a run that goes now has not ended.
+  bool get endedForMemory => runEnded && _memorySentences.containsKey(endedBy);
+
+  /// Its latest run's end as the machine recorded it. Null too where memory ended that run and [agentEnded] tells
+  /// another end: a task a person works in may still carry an earlier run's.
+  AgentEnded? get recordedEnd => switch (agentEnded) {
+    final ended? when endedForMemory && (ended.finished || ended.source != 'porelo') => null,
+    final ended => ended,
+  };
+
+  /// Whether how its latest run ended needs a person to look.
+  bool get endNeedsSomebody => runEnded && (endedForMemory || (agentEnded?.needsSomebody ?? false));
+
+  /// How its latest run ended, in words, for its row and for *Needs you*.
+  String get endWords {
+    if (!endedForMemory) return agentEnded?.words ?? 'Its agent ended';
+    final said = recordedEnd?.error.trim() ?? '';
+    return <String>[
+      _memorySentences[endedBy]!,
+      if (said.isNotEmpty) 'The machine said: $said${said.endsWith('.') ? '' : '.'}',
+      if (agentEnded case AgentEnded(unpushed: > 0, :final filesLeft)) '$filesLeft.',
+    ].join(' ');
+  }
+
+  /// The words of [endedBy] that name a memory bound.
+  static Iterable<String> get memoryBounds => _memorySentences.keys;
+
+  /// What each word of [endedBy] that names a memory bound says, and what gives the task more.
+  static const _memorySentences = <String, String>{
+    'memory_limit':
+        'The task reached its memory limit, so its agent was ended. A higher limits.memory in the project gives it '
+        'more.',
+    'person_memory_limit':
+        "Your memory limit on this machine was reached, so the task's agent was ended. Stop another task before you "
+        'start it again.',
+    'machine_memory':
+        "The machine had no memory left, so the task's agent was ended. Stop other work there before you start it "
+        'again.',
+  };
 
   /// How the task itself said its work ended, else how its run failed; null where Porelo records neither.
   final TaskEnd? ended;
@@ -594,6 +639,7 @@ class Task {
     grants: said.grants.map((name, grant) => MapEntry(name, Authorization.from(grant))),
     result: readOrNull(said.result, TaskResult.from),
     agentEnded: readOrNull(said.agentEnded, AgentEnded.from),
+    endedBy: said.endedBy ?? '',
     ended: readOrNull(said.ended, TaskEnd.from),
     run: said.run,
     place: readOrNull(said.place, (place) => RunPlace.from(place, number: said.pullRequestNumber)),
@@ -1075,13 +1121,14 @@ class AgentEnded {
 
   /// In words, for a tile and for *Needs you*.
   String get words {
-    final files = unpushed == 1
-        ? '1 changed file never reached the gate'
-        : '$unpushed changed files never reached the gate';
-    if (finished) return unpushed > 0 ? 'The agent finished, but $files.' : 'The agent finished.';
+    if (finished) return unpushed > 0 ? 'The agent finished, but $filesLeft.' : 'The agent finished.';
     final said = error.trim().isEmpty ? '' : ': ${error.trim()}';
-    return '$whose$said${unpushed > 0 ? '. $files' : ''}';
+    return '$whose$said${unpushed > 0 ? '. $filesLeft' : ''}';
   }
+
+  /// The changed files that never reached the gate, in words.
+  String get filesLeft =>
+      unpushed == 1 ? '1 changed file never reached the gate' : '$unpushed changed files never reached the gate';
 }
 
 /// What bringing a task up to its source did (`RefreshTask`).

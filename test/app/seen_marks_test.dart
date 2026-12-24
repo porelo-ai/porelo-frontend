@@ -100,6 +100,24 @@ List<Task> _endedAtNoTime(String name, {List<Task>? tasks}) => <Task>[
       ),
 ];
 
+/// Work a person takes part in whose container started at [since]: its agent works, or memory ended it, of which the
+/// machine sends its word alone.
+List<Task> _attended({required String since, required bool ended}) => <Task>[
+  Task(
+    name: 'porelo-checkout-big',
+    task: 'big',
+    project: 'checkout',
+    securityClass: 'guarded',
+    state: 'Up 4 minutes',
+    running: true,
+    helpers: 0,
+    mode: Mode.agent,
+    activity: ended ? Activity.ended : Activity.working,
+    since: since,
+    endedBy: ended ? 'memory_limit' : '',
+  ),
+];
+
 void main() {
   final asked = World.blocked('api.example.test:443');
 
@@ -261,6 +279,34 @@ void main() {
     window.backend.publish(_endedAtNoTime(name));
     await pumpEventQueue();
     expect(ends(), hasLength(1), reason: 'it ended again');
+  });
+
+  // Harm: work memory ended is never noticed, or a new end is hidden by the mark of an old one, also where the agent
+  // was run again in the container that stayed up.
+  test('attended work memory ended needs a person until put away, and again when memory ends it again', () async {
+    const first = '2026-11-10T08:00:00Z';
+    final window = _Window(MemorySettingsStore(), tasks: _attended(since: first, ended: true));
+    await window.open();
+    Iterable<Tile> ends() => window.attention.causes.where((each) => each.demand == Demand.ended);
+    expect(ends(), hasLength(1));
+    window.attention.putAwayTheEnd(ends().single);
+    await pumpEventQueue();
+    expect(ends(), isEmpty, reason: 'put away');
+    window.backend.publish(_attended(since: first, ended: true));
+    await pumpEventQueue();
+    expect(ends(), isEmpty, reason: 'the same end, listed again');
+
+    window.backend.publish(_attended(since: first, ended: false));
+    await pumpEventQueue();
+    window.backend.publish(_attended(since: first, ended: true));
+    await pumpEventQueue();
+    expect(ends(), hasLength(1), reason: 'another end in the same container');
+
+    window.attention.putAwayTheEnd(ends().single);
+    await pumpEventQueue();
+    window.backend.publish(_attended(since: '2026-11-10T12:00:00Z', ended: true));
+    await pumpEventQueue();
+    expect(ends(), hasLength(1), reason: 'another end since a new start');
   });
 
   // Harm: a mark an older build kept for an end with no time hides every end of that work with no time.

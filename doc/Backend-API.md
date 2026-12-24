@@ -244,6 +244,9 @@ The OpenAPI documents carry the detail, a comment per call and per field. The sh
   task works in an empty folder. A task whose `workspace` is `none` is started again with `noGate` on every machine. One
   that is `readOnly` or `allRepositories` has no gate and never carries `noGate`; without `Gate` it is started again with
   that input. Any other task is not recreated there, since the machine could not make it again.
+- Memory: `Task.endedBy` (`memory_limit`, `person_memory_limit`, `machine_memory`) says which bound ended the latest run,
+  read only while that run is over, for a task a person works in too; another word changes nothing. `CanStart`'s
+  `MEMORY_SHORT` holds the start in every mode until it is asked again, and `Start` refuses with `memory_short`.
 - `Tail` follows a log. Every reply's `offset` is the byte position of its first line in the log named by its opaque
   `of`.
 - The first reply fits one encoded message and may hold fewer lines than `last`, which does not mean no earlier lines

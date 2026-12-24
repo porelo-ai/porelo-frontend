@@ -307,7 +307,7 @@ class Attention extends ChangeNotifier {
       questions.firstOrNull?.expiresAt != null
           ? null
           : DateTime.tryParse(questions.isEmpty ? task?.since ?? '' : questions.first.at),
-    Tile(demand: Demand.ended, :final task?) => DateTime.tryParse(task.agentEnded?.at ?? ''),
+    Tile(demand: Demand.ended, :final task?) => DateTime.tryParse(task.recordedEnd?.at ?? ''),
     (machine: Machine _, message: final HeldMessage message) => DateTime.tryParse(message.at),
     (machine: Machine _, needed: final AuthorizationNeeded needed) => DateTime.tryParse(needed.at),
     final Operation operation => operation.finishedAt,
@@ -608,11 +608,7 @@ class Attention extends ChangeNotifier {
       for (final question in tile.questions) cause(Demand.question, <Prompt>[question]),
       if (task != null && tile.questions.isEmpty && task.activity == Activity.waiting && !_answeredSince(tile))
         cause(Demand.question),
-      if (task != null &&
-          task.runEnded &&
-          !_endSeen(tile.machine, task) &&
-          (task.agentEnded?.needsSomebody ?? false) &&
-          !_endReported(tile.machine, task))
+      if (task != null && task.endNeedsSomebody && !_endSeen(tile.machine, task) && !_endReported(tile.machine, task))
         cause(Demand.ended),
       if (task?.hasWorkWaiting ?? false) cause(Demand.gate),
     ];
@@ -1110,8 +1106,7 @@ class Attention extends ChangeNotifier {
   bool Function(String mark) _taskEndGone() {
     final listed = <String>{
       for (final machine in _machines.all)
-        for (final each in _fleet(machine)?.tasks ?? const <Task>[])
-          if (each.agentEnded case final end?) _endKey(machine.name, each, end),
+        for (final each in _fleet(machine)?.tasks ?? const <Task>[]) ?_endKey(machine.name, each),
     };
     final saidItsList = <String>[
       for (final machine in _machines.all)
@@ -1178,6 +1173,14 @@ class Attention extends ChangeNotifier {
       // This window's own marks go as the stored ones do, so a mark with no time hides no later end.
       final taskEndGone = _taskEndGone();
       _endedSession.removeWhere(taskEndGone);
+    }
+    if (settings != null && settings.loaded && settings.endedPutAway.any(_memoryEndsOver().contains)) {
+      // Not now, as below. Another run in a container that stayed up has the same time, so its end would read as seen.
+      scheduleMicrotask(() {
+        final over = _memoryEndsOver();
+        if (_disposed || !settings.endedPutAway.any(over.contains)) return;
+        unawaited(settings.setEndedPutAway({...settings.endedPutAway.where((mark) => !over.contains(mark))}));
+      });
     }
     if (settings != null && settings.loaded && settings.seenSilent.any(gone)) {
       // Not now: this runs while the frame is being drawn, and settings changing would redraw it. Pruned from the
@@ -1276,31 +1279,51 @@ class Attention extends ChangeNotifier {
   /// One end of one task's work. Its time tells ends apart where the machine gives one, and when the
   /// work's state began where it gives none; what the end says tells apart what came to light later.
   /// The error's own words are not kept: they are the agent's and the provider's, in the settings file.
-  static String _endKey(String machine, Task task, AgentEnded ended) =>
-      '$machine/${task.name}/${ended.at.isEmpty ? task.since : ended.at}/${ended.finished}/${ended.status}/${ended.unpushed}';
+  ///
+  /// An end by memory the machine recorded no more of than its word is named by when the state began. Null where there
+  /// is no end.
+  static String? _endKey(String machine, Task task) => switch (task.recordedEnd) {
+    final ended? =>
+      '$machine/${task.name}/${ended.at.isEmpty ? task.since : ended.at}/${ended.finished}/${ended.status}/${ended.unpushed}',
+    null => task.endedForMemory ? _memoryEndKey(machine, task, task.endedBy) : null,
+  };
+
+  static String _memoryEndKey(String machine, Task task, String bound) => '$machine/${task.name}/${task.since}/$bound';
+
+  /// The marks an earlier end by memory of each task that runs now could have: only a task seen to run again says that
+  /// its end is over, never one that is not listed.
+  Set<String> _memoryEndsOver() => <String>{
+    for (final machine in _machines.all)
+      for (final task in _fleet(machine)?.tasks ?? const <Task>[])
+        if (!task.runEnded)
+          for (final bound in Task.memoryBounds) _memoryEndKey(machine.name, task, bound),
+  };
+
+  /// Whether nothing tells the end of [task]'s run from its next one, so that a mark kept for it could hide that one.
+  static bool _endHasNoTime(Task task) => (task.recordedEnd?.at ?? '').isEmpty && task.since.isEmpty;
 
   /// Whether somebody opened or put away how [task] on [machine] ended. The next end is another one, and an end
   /// that left files outside the gate is never seen away, whatever a mark says: those files are still owed.
   ///
   /// An end with no time is seen only by this window's own mark: one an older build kept names no occurrence.
   bool _endSeen(Machine machine, Task task) {
-    final ended = task.agentEnded;
-    if (ended == null || ended.unpushed > 0) return false;
-    final key = _endKey(machine.name, task, ended);
-    return ended.at.isEmpty && task.since.isEmpty ? _endedSession.contains(key) : _endedPutAway.contains(key);
+    final key = _endKey(machine.name, task);
+    if (key == null || (task.agentEnded?.unpushed ?? 0) > 0) return false;
+    return _endHasNoTime(task) ? _endedSession.contains(key) : _endedPutAway.contains(key);
   }
 
   /// Takes how [tile]'s work ended off what needs a person, because it was opened or put away: what
   /// else the work holds, such as a push at the gate, stays. An end that left files outside the gate stays too.
   void putAwayTheEnd(Tile tile) {
     final task = tile.task;
-    final ended = task?.agentEnded;
-    if (task == null || ended == null || ended.unpushed > 0) return;
+    if (task == null || (task.agentEnded?.unpushed ?? 0) > 0) return;
+    final key = _endKey(tile.machine.name, task);
+    if (key == null) return;
     _putAway(causeId(Tile(machine: tile.machine, fleet: tile.fleet, demand: Demand.ended, task: task)));
     final settings = _settings;
-    if (settings == null || !_marksRead || ended.at.isEmpty && task.since.isEmpty) {
+    if (settings == null || !_marksRead || _endHasNoTime(task)) {
       // Without a time, a mark could hide the next end; it lasts as long as this window.
-      _endedSession.add(_endKey(tile.machine.name, task, ended));
+      _endedSession.add(key);
       _changed();
       return;
     }
@@ -1309,7 +1332,7 @@ class Attention extends ChangeNotifier {
     final kept = <String>{
       for (final end in settings.endedPutAway)
         if (!taskEndGone(end)) end,
-      _endKey(tile.machine.name, task, ended),
+      key,
     };
     unawaited(settings.setEndedPutAway(kept));
   }
@@ -1319,7 +1342,7 @@ class Attention extends ChangeNotifier {
     if (questions.isNotEmpty || task.activity == Activity.waiting) return Demand.question;
     // Before the gate and before working: an ended agent's container can still look busy. A run started since
     // replaces it, though the machine keeps the old end on record.
-    if (!endSeen && task.runEnded && (task.agentEnded?.needsSomebody ?? false)) return Demand.ended;
+    if (!endSeen && task.endNeedsSomebody) return Demand.ended;
     if (task.hasWorkWaiting) return Demand.gate;
     // Before stopped and running alike: its own word, which a stopped container and an idle one both keep.
     if (task.activity == Activity.done || task.activity == Activity.ended) return Demand.done;

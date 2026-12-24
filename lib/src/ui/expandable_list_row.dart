@@ -41,6 +41,7 @@ class ExpandableListRow extends StatefulWidget {
     this.lines = const <Widget>[],
     this.trailing,
     this.subtitle,
+    this.subtitleMaxLines = 2,
     this.primaryFilled = false,
     this.wrapTitle = false,
     super.key,
@@ -58,6 +59,9 @@ class ExpandableListRow extends StatefulWidget {
 
   /// The facts of what [title] says, under it, in place of [state].
   final String? subtitle;
+
+  /// The limit of [subtitle]'s lines; null keeps it whole.
+  final int? subtitleMaxLines;
 
   /// Whether the main command is what the row is there for, and so filled.
   final bool primaryFilled;
@@ -144,6 +148,7 @@ class _ExpandableListRowState extends State<ExpandableListRow> {
                             wrapTitle: widget.wrapTitle,
                             titleKey: widget.titleKey,
                             subtitle: (_expanded ? null : why) ?? widget.subtitle ?? '',
+                            subtitleMaxLines: widget.subtitleMaxLines,
                             state: widget.state,
                           ),
                         ),
@@ -343,6 +348,7 @@ class _RowWords extends StatelessWidget {
     required this.title,
     required this.wrapTitle,
     required this.subtitle,
+    required this.subtitleMaxLines,
     required this.state,
     this.titleKey,
   });
@@ -350,6 +356,7 @@ class _RowWords extends StatelessWidget {
   final String title;
   final bool wrapTitle;
   final String subtitle;
+  final int? subtitleMaxLines;
   final String state;
   final Key? titleKey;
 
@@ -375,7 +382,13 @@ class _RowWords extends StatelessWidget {
             ),
           ),
           if (subtitle.isNotEmpty)
-            Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
+            Text(
+              subtitle,
+              maxLines: subtitleMaxLines,
+              // With an ellipsis and no limit, the text is cut to one line.
+              overflow: subtitleMaxLines == null ? null : TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           if (!beside && state.isNotEmpty) StateChip(state),
         ],
       );

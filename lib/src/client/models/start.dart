@@ -568,6 +568,10 @@ class StartOutcome {
   /// host cannot be said; `detail` names the file and why. Nothing starts until it is read again.
   static const hostUnread = StartOutcome('HOST_UNREAD');
 
+  /// Too little of the memory the person may use on this machine is free for one more task; `detail` gives the figures.
+  /// `Start` refuses it in every mode. **Stopping a task**, then asking again.
+  static const memoryShort = StartOutcome('MEMORY_SHORT');
+
   /// The values this build knows.
   static const known = <StartOutcome>[
     ready,
@@ -593,6 +597,7 @@ class StartOutcome {
     settingsNotAllowed,
     settingsUnsigned,
     hostUnread,
+    memoryShort,
   ];
 
   /// Whether this build knows what it means.
@@ -909,6 +914,8 @@ class Readiness {
     'HOST_UNREAD' =>
       'Whether this machine is a host cannot be read, so nothing starts here'
           '${detail.isEmpty ? '.' : ': $detail'}',
+    'MEMORY_SHORT' =>
+      'Too little of your memory on this machine is free for one more task. Stop a task, then try again.',
     // Added after this build shipped: the daemon's own words rather than silence.
     _ => detail.isEmpty ? 'This cannot start, and nothing said why.' : detail,
   };

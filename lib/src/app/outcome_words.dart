@@ -107,6 +107,7 @@ const startReasonSentences = <String, String>{
   'organization_refused': "The organization's project refused the start.",
   'egress_rules_differ':
       'The network rules loaded for the task differ from the ones the start prepared, or could not be checked.',
+  'memory_short': 'Too little of your memory on this machine is free for one more task. Stop a task, then start again.',
 };
 
 /// The cause a start's final reply named, as one sentence; null where it named none. A word this window does not know

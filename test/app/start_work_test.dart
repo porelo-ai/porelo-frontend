@@ -199,6 +199,32 @@ void main() {
     expect(starting.whatItWouldCost, allOf(contains('authenticate'), contains('container')));
   });
 
+  // Harm: a person starts a task the machine refuses, or clears up after a sign-in that was never missing.
+  test('a start for which too little memory is free is offered in no mode', () async {
+    final machine = FakeBackend(const <Task>[])
+      ..nextReadiness = const Readiness(
+        ready: false,
+        outcome: StartOutcome.memoryShort,
+        agent: '',
+        provider: '',
+        credential: '',
+        detail: 'you may use 10 GB, 9.5 GB are in use, 0.5 GB are free',
+      );
+    final starting = StartWork();
+    addTearDown(starting.dispose);
+    await starting.open(machine, machine.theProjectsItHas.first);
+    for (final mode in <Mode>[Mode.agent, Mode.shell, Mode.unattended]) {
+      starting
+        ..mode = mode
+        ..callIt('work')
+        ..prompt = 'Check the change'
+        ..chooseAgent(machine.theAgentsItHas.first.name);
+      await starting.askAgain();
+      expect(starting.ready, isFalse, reason: '$mode');
+      expect(starting.whatItWouldCost, isNull, reason: 'no start is offered in spite of it in $mode');
+    }
+  });
+
   // Harm: a start is offered on a machine whose host settings cannot be read, or refused with no reason given.
   test('a machine whose host settings cannot be read starts nothing, and says why', () async {
     final machine = FakeBackend(const <Task>[])

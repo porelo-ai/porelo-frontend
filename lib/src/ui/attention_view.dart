@@ -732,6 +732,10 @@ extension on _AttentionViewState {
       _ => null,
     };
     final said = !resolved && row.kind == AttentionKind.tile ? TileWords.saidOnItsRow(row.value as Tile) : null;
+    final endedForMemory = switch (row.value) {
+      Tile(demand: Demand.ended, :final task?) => !resolved && task.endedForMemory,
+      _ => false,
+    };
     return ExpandableListRow(
       key: ValueKey('attention-row ${row.id}'),
       leading: row.kind == AttentionKind.tile
@@ -740,6 +744,8 @@ extension on _AttentionViewState {
       title: said?.title ?? NeedsYouTitle.of(row.kind, title, row.machine),
       wrapTitle: row.kind == AttentionKind.forwardMoved,
       subtitle: said?.under ?? subtitle,
+      // Which limit was reached, and on which machine, stand at its end.
+      subtitleMaxLines: endedForMemory ? null : 2,
       primaryFilled: row.kind == AttentionKind.tile,
       state: resolved ? resolvedState : state,
       onOpen: navigation.run,
@@ -1667,28 +1673,33 @@ abstract final class NeedsYouTitle {
 abstract final class TileWords {
   /// What [task]'s unattended run came to, from what the machine says of its end and its gate; nothing of a gate on a
   /// machine without one.
-  static String _cameTo(Task task, AgentEnded ended, {required bool gate}) => !gate
-      ? _endedWithoutAGate(ended)
-      : switch ((ended.finished, task.hasWorkWaiting)) {
-          (true, true) => 'Finished: its work waits at the gate, to be reviewed there.',
-          (false, true) => 'Stopped before its end, and its work waits at the gate: its output above says why.',
-          (true, false) when ended.unpushed > 0 => 'Finished, but ${_unpushed(ended.unpushed)}.',
-          (true, false) when task.online =>
-            'Finished, in an online project, where nothing is reviewed: its output above '
-                'says what it did.',
-          (false, false) when task.online =>
-            'Stopped before its end, in an online project, where nothing is reviewed: '
-                'its output above says why.',
-          (true, false) => 'Finished, and nothing waits at the gate: its output above says what it did.',
-          (false, false) => 'Stopped before its end, and nothing waits at the gate: its output above says why.',
-        };
+  static String _cameTo(Task task, AgentEnded ended, {required bool gate}) {
+    // What it wrote says nothing of memory.
+    final why = task.endedForMemory ? 'memory ended it.' : 'its output above says why.';
+    final finished = ended.finished && !task.endedForMemory;
+    return !gate
+        ? _endedWithoutAGate(ended, finished: finished, why: why)
+        : switch ((finished, task.hasWorkWaiting)) {
+            (true, true) => 'Finished: its work waits at the gate, to be reviewed there.',
+            (false, true) => 'Stopped before its end, and its work waits at the gate: $why',
+            (true, false) when ended.unpushed > 0 => 'Finished, but ${_unpushed(ended.unpushed)}.',
+            (true, false) when task.online =>
+              'Finished, in an online project, where nothing is reviewed: its output above '
+                  'says what it did.',
+            (false, false) when task.online =>
+              'Stopped before its end, in an online project, where nothing is reviewed: $why',
+            (true, false) => 'Finished, and nothing waits at the gate: its output above says what it did.',
+            (false, false) => 'Stopped before its end, and nothing waits at the gate: $why',
+          };
+  }
 
-  static String _endedWithoutAGate(AgentEnded ended) => switch ((ended.finished, ended.unpushed)) {
-    (true, 0) => 'Finished: its output above says what it did.',
-    (true, 1) => 'Finished, but 1 changed file was never pushed.',
-    (true, final files) => 'Finished, but $files changed files were never pushed.',
-    (false, _) => 'Stopped before its end: its output above says why.',
-  };
+  static String _endedWithoutAGate(AgentEnded ended, {required bool finished, required String why}) =>
+      switch ((finished, ended.unpushed)) {
+        (true, 0) => 'Finished: its output above says what it did.',
+        (true, 1) => 'Finished, but 1 changed file was never pushed.',
+        (true, final files) => 'Finished, but $files changed files were never pushed.',
+        (false, _) => 'Stopped before its end: $why',
+      };
 
   /// Files its agent changed that no push carried to the gate, which go with the task when it is removed.
   static String _unpushed(int files) => '$files changed ${files == 1 ? 'file' : 'files'} never reached the gate';
@@ -1715,7 +1726,7 @@ abstract final class TileWords {
         'Waiting on '
             '${(task?.waitingFor ?? '').isEmpty ? 'an answer' : task!.waitingFor}$forHowLong',
       // In the agent's or the provider's own words: what ended it is the one thing to know here.
-      Demand.ended => task?.agentEnded?.words ?? 'Its agent ended',
+      Demand.ended => task?.endWords ?? 'Its agent ended',
       Demand.gate => 'Its work waits for review',
       Demand.working => 'Working$forHowLong',
       // No length: the machine says it rests, never since when, and the task's own age is not its rest's.
@@ -1754,11 +1765,10 @@ abstract final class TileWords {
       );
     }
     if (tile.demand == Demand.ended && task != null) {
-      final ended = task.agentEnded;
-      final unpushed = ended?.unpushed ?? 0;
+      final unpushed = task.agentEnded?.unpushed ?? 0;
       return (
         title: '$name: read how its agent ended',
-        under: <String>[ended?.words ?? 'Its agent ended', if (unpushed > 0) _unpushed(unpushed), where].join(' · '),
+        under: <String>[task.endWords, if (unpushed > 0) _unpushed(unpushed), where].join(' · '),
       );
     }
     if (tile.demand == Demand.gate && task != null) {
@@ -1891,7 +1901,7 @@ class WorkRow extends StatelessWidget {
       : switch (tile.demand) {
           Demand.question when tile.questions.isNotEmpty => 'asks to reach a host',
           Demand.question => 'waits for an answer',
-          Demand.ended => 'its agent ended',
+          Demand.ended => tile.task?.endedForMemory ?? false ? 'ended for memory' : 'its agent ended',
           Demand.gate => 'waits for review',
           Demand.working => 'working',
           Demand.atRest => 'at rest',

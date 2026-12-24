@@ -528,6 +528,7 @@ class _RunState extends StatelessWidget {
       (null, _) => 'Its machine has not reported the task yet.',
       (false, _) || (_, 'DEAD') => 'The run is finished: its task is stopped.',
       (_, 'DONE') => 'The run is finished: its agent said its work is done.',
+      (_, 'ENDED') when task!.endedForMemory => 'The run is finished: memory ended it.',
       (_, 'ENDED') => 'The run is finished: its agent ended.',
       (_, 'WAITING' || 'IDLE' || 'AT_REST') => 'The task runs',
       _ => 'The task runs; the agent works now',

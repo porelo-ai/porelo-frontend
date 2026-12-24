@@ -223,7 +223,7 @@ class WorkDetail extends StatelessWidget {
               // Three answers rather than two: *holds nothing* and *nobody could look* are
               // different, and only one of them makes it safe to remove a task without asking.
               if (held.words(task.name).isNotEmpty) _Field(name: 'Never pushed', value: held.words(task.name)),
-              _Field(name: 'Doing', value: task.activity.label),
+              _Field(name: 'Doing', value: task.endedForMemory ? task.endWords : task.activity.label),
               // Absent from a machine without hand-in, rather than *nothing*: it cannot say.
               if (hasPart(fleet, MachinePart.handedIn) && (task.files != null || _sending(task) != null))
                 _Field(

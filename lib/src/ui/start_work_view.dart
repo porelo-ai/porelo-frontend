@@ -1193,6 +1193,7 @@ class _NotReady extends StatelessWidget {
     final answer = starting.readiness!;
     final upstream = answer.outcome.upstreamCannotBeRead;
     final elsewhere = answer.outcome.answeredAtTheMachine;
+    final memoryShort = answer.outcome == StartOutcome.memoryShort;
 
     return Container(
       width: double.infinity,
@@ -1219,8 +1220,9 @@ class _NotReady extends StatelessWidget {
             else
               Text(answer.detail, key: const Key('not-ready-detail'), style: Theme.of(context).textTheme.bodySmall),
           ],
-          // A refused key is fixed on the machine; any of the four may be fixed elsewhere, or by waiting.
-          if (upstream) ...<Widget>[
+          // A refused key is fixed on the machine; any of the four may be fixed elsewhere, or by waiting. Memory is
+          // free again once a task was stopped, which nothing here sees by itself.
+          if (upstream || memoryShort) ...<Widget>[
             const SizedBox(height: Space.small),
             Wrap(
               spacing: Space.small,
@@ -1339,7 +1341,7 @@ class _NotReady extends StatelessWidget {
               ),
             ),
           ],
-          if (starting.refusedOutright && answer.outcome.name != 'UNKNOWN_HOST_KEY') ...<Widget>[
+          if (starting.refusedOutright && answer.outcome.name != 'UNKNOWN_HOST_KEY' && !memoryShort) ...<Widget>[
             const SizedBox(height: Space.small),
             Text(
               'An unattended run that cannot authenticate is refused before anything is created — '

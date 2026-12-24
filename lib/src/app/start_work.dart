@@ -1031,14 +1031,16 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// So are settings of the repository's `porelo.yml` this machine has not allowed, or that nobody who may sign
   /// signed: the allowance or the signature is the decision, and a start around it would be one nobody made. And so is
   /// a machine whose host settings cannot be read, where `Start` refuses whatever is asked, a repository of the
-  /// checkout that cannot take part, and a project with services of the host where the work has no gate.
+  /// checkout that cannot take part, a project with services of the host where the work has no gate, and too little
+  /// memory free for one more task.
   bool get refusedForADestination => switch (readiness?.outcome) {
     StartOutcome.unknownDestination ||
     StartOutcome.settingsNotAllowed ||
     StartOutcome.settingsUnsigned ||
     StartOutcome.sourcesRefused ||
     StartOutcome.hostServicesNeedAGate ||
-    StartOutcome.hostUnread => true,
+    StartOutcome.hostUnread ||
+    StartOutcome.memoryShort => true,
     _ => false,
   };
 
