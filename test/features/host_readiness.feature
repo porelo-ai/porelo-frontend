@@ -23,10 +23,10 @@ Feature: Checking whether a machine can run work at all
     # DEGRADED and UNKNOWN leave a machine running tasks. Rounding either up to "fine" hides the
     # thing somebody would want to know before wondering why a run behaved oddly.
     Scenario: a machine that runs work with something worth knowing is not called fine
-        Given the machine is degraded at {'rootless network backend'} because {'slirp4netns rather than pasta'}
+        Given the machine is degraded at {'keyring'} because {'no passphrase can be cached'}
         When I check whether this machine can run anything
         Then it says {'This machine runs work. One thing is worth knowing about.'}
-        And it says {'slirp4netns rather than pasta'}
+        And it says {'no passphrase can be cached'}
 
     # Its own answer rather than the good case: a probe that guesses well is indistinguishable from
     # one that works.

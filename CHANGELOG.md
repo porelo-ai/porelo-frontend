@@ -23,6 +23,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Taking a name back from running work says, before and after it, that new connections to the name are refused, unless another granted name covers it, and that running ones go on; it no longer counts addresses, which Porelo's contract `Egress` 2.0 does not answer any more.
+- Letting running work reach something new for this run only says that it stays when the task is resumed and that the next task starts without it, where it said that resuming the task loses it.
+- *Stop asking entirely*, for a blocked connection of running work, says that nobody is asked and that what was not already allowed stays blocked, where it said that nothing is refused.
 - The window asks a forge nothing itself and keeps no forge token. *Central forges* lists every forge your machines' projects name and every account the machine shown holds, and reads repositories, branches and names through that machine; a list that was not read to its end says so, and a forge is connected with the same wizard as any other credential. The window's own list of forges is gone.
 - A forge token is typed only at Porelo's own prompt in a terminal, where the forge offers no sign-in, and goes straight to the machine's vault. The window does not read a token it kept earlier; `porelo-host key forget <host>`, such as `porelo-host key forget github.com`, removes one from this computer's secret store.
 - *Changes waiting* shows what the Porelo on this computer would merge - where it goes, its commits, files and whole diff, the message and the key - and signs and pushes exactly that, without a clone or a token in the window. A change pushed again after it was read is not signed. Where it cannot sign, the git commands to do it by hand are shown.

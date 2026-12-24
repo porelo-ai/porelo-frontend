@@ -3583,9 +3583,6 @@ diff --git a/lib/money.dart b/lib/money.dart
     );
   }
 
-  /// What the next [narrowTask] answers, preview or not. Set by the scenario.
-  Narrowed? nextNarrowing;
-
   /// Every narrowing asked for, and how it was asked.
   final List<({String task, List<String> domains, Scope scope, bool preview})> narrowings =
       <({String task, List<String> domains, Scope scope, bool preview})>[];
@@ -3593,18 +3590,14 @@ diff --git a/lib/money.dart b/lib/money.dart
   @override
   Future<Narrowed> narrowTask(String task, List<String> domains, {required Scope scope, bool? dryRun}) async {
     narrowings.add((task: task, domains: domains, scope: scope, preview: dryRun == true));
-    return nextNarrowing ??
-        Narrowed.from(
-          said(contract.NarrowTaskAnswer.fromJson, <String, dynamic>{
-            'outcome': dryRun == true ? 'PREVIEWED' : 'NARROWED',
-            'closes': domains,
-            // Two addresses per name, which is what a resolved host usually has. A scenario that
-            // wants the zero case says so.
-            'addresses': domains.length * 2,
-            'persisted': dryRun != true && scope == Scope.runAndProject,
-            'detail': '',
-          }),
-        );
+    return Narrowed.from(
+      said(contract.NarrowTaskAnswer.fromJson, <String, dynamic>{
+        'outcome': dryRun == true ? 'PREVIEWED' : 'NARROWED',
+        'closes': domains,
+        'persisted': dryRun != true && scope == Scope.runAndProject,
+        'detail': '',
+      }),
+    );
   }
 
   @override

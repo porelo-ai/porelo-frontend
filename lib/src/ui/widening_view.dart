@@ -162,14 +162,7 @@ class _WhichScope extends StatelessWidget {
     value: widening.scope,
     onChanged: (chosen) => chosen == null ? null : widening.choose(chosen),
     choices: const <Choice<Scope>>[
-      Choice(
-        Scope.run,
-        'Just this run',
-        id: Key('widen-scope-run'),
-        means:
-            'Gone when the task is resumed: a resumed container rebuilds its rules from '
-            'what is on disk, and this is not written to disk.',
-      ),
+      Choice(Scope.run, 'Just this run', id: Key('widen-scope-run'), means: Widening.thisRunOnly),
       Choice(
         Scope.runAndProject,
         'This run and the project file',
@@ -228,7 +221,7 @@ class _WhatItWouldGrant extends StatelessWidget {
           ],
           if (scope == Scope.run) ...<Widget>[
             const SizedBox(height: Space.small),
-            Text('For this run only. Resuming the task loses it.', style: Theme.of(context).textTheme.bodySmall),
+            Text(Widening.thisRunOnly, style: Theme.of(context).textTheme.bodySmall),
           ],
         ],
       ),
@@ -304,7 +297,7 @@ class _WhatItDid extends StatelessWidget {
           ],
           if (outcome.reached && !result.persisted && scope == Scope.run) ...<Widget>[
             const SizedBox(height: Space.tight),
-            Text('This run only. Resuming the task loses it.', style: Theme.of(context).textTheme.bodySmall),
+            Text(Widening.thisRunOnly, style: Theme.of(context).textTheme.bodySmall),
           ],
         ],
       ),

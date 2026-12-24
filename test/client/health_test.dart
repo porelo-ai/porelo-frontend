@@ -44,7 +44,7 @@ void main() {
   });
 
   test('degraded leaves a machine running work', () {
-    final health = healthWith(<Map<String, dynamic>>[probe('rootless network backend', 'DEGRADED')], ready: true);
+    final health = healthWith(<Map<String, dynamic>>[probe('keyring', 'DEGRADED')], ready: true);
 
     expect(health.ready, isTrue);
     expect(health.readyWithCaveats, isTrue);

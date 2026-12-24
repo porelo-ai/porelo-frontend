@@ -9,10 +9,9 @@ import 'dialog_scroll.dart';
 /// Takes a name back from work that is already running.
 ///
 /// **The sentence this screen exists to get right is what it does not do.** Taking a name back
-/// stops new connections; the ruleset accepts established traffic without consulting the set
-/// again, so a transfer already in flight runs to its end. Drawing this as *"the host is now
-/// unreachable"* would be untrue at exactly the moment somebody is relying on it — and the honest
-/// next step, when a transfer really has to stop, is stopping the task.
+/// stops new connections, and a transfer already in flight runs to its end. Drawing this
+/// as *"the host is now unreachable"* would be untrue at exactly the moment somebody is relying on it
+/// — and the honest next step, when a transfer really has to stop, is stopping the task.
 Future<void> openNarrowing(
   BuildContext context, {
   required Narrowing narrowing,
@@ -71,8 +70,7 @@ class _NarrowingDialogState extends State<NarrowingDialog> {
                 // otherwise assume and act on.
                 Text(
                   'It is running, and stays running. This stops new connections — a transfer '
-                  'already in flight runs to its end, because the ruleset lets established '
-                  'traffic through without asking again. If one has to stop now, stopping the '
+                  'already in flight runs to its end. If one has to stop now, stopping the '
                   'task is what does that.',
                   key: const Key('stops-new-connections'),
                   style: Theme.of(context).textTheme.bodySmall,
@@ -199,15 +197,8 @@ class _WhatItWouldTake extends StatelessWidget {
           ),
         const SizedBox(height: Space.tight),
         Text(
-          // Zero is a real state and not a fault: the name was granted and the container
-          // never reached it, so nothing was in the set.
-          preview.addresses == 0
-              ? 'Nothing is in the firewall for it — it was granted and never reached.'
-              : '${preview.addresses} '
-                    '${preview.addresses == 1 ? 'address comes' : 'addresses come'} out of the '
-                    'firewall. They are the ones recorded when it was granted, not what the '
-                    'name resolves to now.',
-          key: const Key('what-comes-out'),
+          Narrowing.effectOn(preview.closes),
+          key: const Key('what-it-stops'),
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],

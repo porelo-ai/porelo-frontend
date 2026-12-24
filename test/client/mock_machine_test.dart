@@ -839,7 +839,20 @@ void main() {
     expect(health.probes, isNotEmpty);
     // Degraded leaves a machine ready — it runs tasks, and the report says how well.
     expect(health.ready, isTrue);
-    expect(health.worthReading, isNotEmpty);
+    expect(health.worthReading.map((each) => (each.name, each.state)), [('keyring', 'DEGRADED')]);
+    // Harm: a picture or a walk shows a check no machine makes, or a network no task runs with.
+    expect(health.probes.map((each) => each.name), [
+      'podman',
+      'hook registration',
+      'rootless network',
+      'pasta',
+      'nft',
+      'git',
+      'nsenter',
+      'SELinux policy',
+      'keyring',
+    ]);
+    expect(health.probes.firstWhere((each) => each.name == 'rootless network').detail, 'pasta');
     // A probe that fails and names nothing to do about it cannot be constructed on the daemon
     // side, so this can be rendered without checking. That is worth holding to.
     for (final probe in health.probes) {

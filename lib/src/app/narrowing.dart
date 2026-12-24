@@ -9,11 +9,10 @@ import 'lost_contact.dart';
 /// The other direction of widening, and a separate flow rather than a switch on the same one,
 /// because what it does is not the mirror image of what widening does.
 ///
-/// **It stops new connections and not the ones already running.** The name stops resolving and its
-/// recorded addresses come out of the firewall, so nothing new can be reached — but the ruleset
-/// accepts established traffic without consulting the set again, so a transfer in progress runs to
-/// its end. Nothing here may say the host is unreachable: it is not, yet, and stopping a transfer
-/// is what stopping the task does.
+/// **It stops new connections and not the ones already running.** A new connection to the name is
+/// refused, unless another granted name covers it, and a transfer in progress runs to its end. Nothing
+/// here may say the host is unreachable: it is not, yet, and stopping a transfer is what stopping the
+/// task does.
 class Narrowing extends ChangeNotifier {
   /// Which task this is about, or null when nothing is being narrowed.
   Task? task;
@@ -116,6 +115,11 @@ class Narrowing extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// What taking [names] back does to connections, said alike before it and after it.
+  static String effectOn(List<String> names) => names.length == 1
+      ? 'New connections to this name are refused, unless another granted name covers it; running ones go on.'
+      : 'New connections to these names are refused, unless another granted name covers them; running ones go on.';
+
   /// What to say about what happened, in one line.
   String get words {
     final said = applied;
@@ -123,16 +127,8 @@ class Narrowing extends ChangeNotifier {
     if (!said.outcome.reached) {
       return '${said.outcome.label}. ${said.detail}'.trim();
     }
-    final names = said.closes.length == 1 ? 'it' : 'them';
-    // **Zero addresses is a real state, not a failure**: the name was granted and the container
-    // never reached it, so nothing was in the set to take out. Saying "0 addresses" as though
-    // something had gone wrong would send somebody looking for a fault that is not there.
-    final removed = said.addresses == 0
-        ? 'Nothing was in the firewall for $names — the name was granted and never reached.'
-        : '${said.addresses} ${said.addresses == 1 ? 'address' : 'addresses'} came out of the '
-              'firewall.';
     final file = said.persisted ? ' The project file is changed too, so the next task starts without them.' : '';
-    return 'Taken back: ${said.closes.join(', ')}. $removed$file';
+    return 'Taken back: ${said.closes.join(', ')}. ${effectOn(said.closes)}$file';
   }
 
   Future<void> _asking(Future<void> Function() ask) async {

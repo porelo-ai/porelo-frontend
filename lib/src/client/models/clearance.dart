@@ -149,8 +149,8 @@ class EgressChange {
 /// answer to omitting it — because "this run needs it" and "this project needs it" are different
 /// intentions and a silent default would make one of them for somebody.
 enum Scope {
-  /// This run only. **It does not outlive the run**: a resumed task rebuilds its ruleset and its
-  /// resolver from what is on disk, and a run-only grant is not on disk.
+  /// The running task, and nothing else. The project file is untouched and the next task starts
+  /// without the change; this one keeps it when it is resumed.
   run('RUN'),
 
   /// This run and the project file, so the next task starts with it too.
@@ -283,7 +283,7 @@ class Widened {
 /// **This never opens a destination by itself.** The ruleset is loaded throughout; what changes is
 /// whether a blocked connection produces a question. And it undoes nothing: turning enforcement
 /// off does not recall a connection that was already refused — the packet was dropped and nothing
-/// retries it — and turning it back on does not recall anything waved through while it was off.
+/// retries it — and turning it back on does not recall anything already let through.
 class ClearanceSet {
   /// `CHANGED`, `UNCHANGED`, `PREVIEWED`, `NO_SUCH_TASK`, `NOT_RUNNING`, `UNKNOWN_MODE`,
   /// `NOT_RECORDED` or `FAILED`.
@@ -317,27 +317,15 @@ class ClearanceSet {
 
 /// What taking names back from a running task did, and how far it went.
 ///
-/// **It stops new connections and not the ones already running.** The name stops resolving and its
-/// recorded addresses come out of the firewall, so nothing new can be reached — but the ruleset
-/// accepts established traffic without consulting the set again, so a transfer in progress runs to
-/// its end. Nothing may render this as *"the host is now unreachable"*: it is not, yet. Stopping a
-/// transfer is what stopping the task does.
+/// **It stops new connections and not the ones already running.** A new connection to the name is
+/// refused, and a transfer in progress runs to its end. Nothing may render this as *"the host is now
+/// unreachable"*: it is not, yet. Stopping a transfer is what stopping the task does.
 class Narrowed {
   /// What happened. The same values as widening, because it is the same kind of change.
   final WidenOutcome outcome;
 
   /// Names taken back, in the order they were asked for.
   final List<String> closes;
-
-  /// How many addresses came out of the firewall.
-  ///
-  /// **Zero with a non-empty [closes] is a real state**, not a failure: the name was granted and
-  /// the container never reached it, so nothing was in the set to remove.
-  ///
-  /// These are the addresses recorded when each grant was applied, **never the answer to
-  /// resolving the name again now** — a CDN answers the daemon and the container differently, and
-  /// the ones that differ are exactly the ones that would be left open.
-  final int addresses;
 
   /// Whether the project file was changed as well.
   final bool persisted;
@@ -346,19 +334,12 @@ class Narrowed {
   final String detail;
 
   /// Constructor taking every field.
-  const Narrowed({
-    required this.outcome,
-    required this.closes,
-    required this.addresses,
-    required this.persisted,
-    required this.detail,
-  });
+  const Narrowed({required this.outcome, required this.closes, required this.persisted, required this.detail});
 
   /// Reads one from a reply.
   factory Narrowed.from(contract.NarrowTaskAnswer said) => Narrowed(
     outcome: WidenOutcome(said.outcome),
     closes: said.closes,
-    addresses: said.addresses,
     persisted: said.persisted,
     detail: said.detail,
   );

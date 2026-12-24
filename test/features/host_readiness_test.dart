@@ -42,10 +42,10 @@ void main() {
     });
     testWidgets('''a machine that runs work with something worth knowing is not called fine''', (tester) async {
       await bddSetUp(tester);
-      await theMachineIsDegradedAtBecause(tester, 'rootless network backend', 'slirp4netns rather than pasta');
+      await theMachineIsDegradedAtBecause(tester, 'keyring', 'no passphrase can be cached');
       await iCheckWhetherThisMachineCanRunAnything(tester);
       await itSays(tester, 'This machine runs work. One thing is worth knowing about.');
-      await itSays(tester, 'slirp4netns rather than pasta');
+      await itSays(tester, 'no passphrase can be cached');
     });
     testWidgets('''a check that could not be established says so rather than passing''', (tester) async {
       await bddSetUp(tester);

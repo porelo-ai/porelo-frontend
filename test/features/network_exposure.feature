@@ -96,10 +96,13 @@ Feature: Answering blocked connections, and widening what work reaches
         And I choose the command {'Let this work reach something new'}
         And I ask it to reach {'files.example.test'}
         And I choose {'Just this run'}
-        And I show what that would grant
-        And I grant it
+        Then it says {'For this run only. It stays when the task is resumed; the next task starts without it.'}
+        When I show what that would grant
+        Then it says {'For this run only. It stays when the task is resumed; the next task starts without it.'}
+        And it does not say {'Resuming the task loses it'}
+        When I grant it
         Then it says {'Reachable from the next attempt'}
-        And it says {'This run only'}
+        And it says {'For this run only. It stays when the task is resumed; the next task starts without it.'}
 
     Scenario: a run widened with no project file to write is a partial success, not a failure
         When the project file cannot be found
@@ -148,11 +151,9 @@ Feature: Answering blocked connections, and widening what work reaches
         And I choose {'Just this run'}
         And I show what that would take back
         Then it says {'files.example.test'}
-        And it says {'2 addresses come out of the firewall'}
         And nothing has been taken back yet
 
-    # The sentence this screen exists to get right: the ruleset lets established traffic through
-    # without asking again, so a transfer in flight runs to its end.
+    # The sentence this screen exists to get right: a transfer in flight runs to its end.
     Scenario: it says that new connections stop, never that the host is unreachable
         When I select the project {'checkout'}
         And I select the work {'porelo-checkout-shell'}
@@ -168,21 +169,10 @@ Feature: Answering blocked connections, and widening what work reaches
         And I say the names {'files.example.test'}
         And I choose {'This run and the project'}
         And I show what that would take back
-        And I take it back
-        Then it says {'Taken back: files.example.test'}
+        Then it says {'New connections to this name are refused, unless another granted name covers it; running ones go on.'}
+        When I take it back
+        Then it says {'Taken back: files.example.test. New connections to this name are refused, unless another granted name covers it; running ones go on.'}
         And it says {'The project file is changed too'}
-
-    # A real state and not a failure: the name was granted and the container never reached it, so
-    # nothing was in the set to remove.
-    Scenario: a name that was never reached takes nothing out of the firewall
-        Given taking back will find nothing in the firewall
-        When I select the project {'checkout'}
-        And I select the work {'porelo-checkout-shell'}
-        And I take something back from this work
-        And I say the names {'files.example.test'}
-        And I choose {'Just this run'}
-        And I show what that would take back
-        Then it says {'it was granted and never reached'}
 
     Scenario: work that is not running is not offered it
         When I select the project {'checkout'}
@@ -208,7 +198,9 @@ Feature: Answering blocked connections, and widening what work reaches
         And I select the work {'porelo-checkout-shell'}
         And I change what this work does with a blocked connection
         Then it says {'a connection that was refused stays refused'}
+        And it says {'anything already let through stays through'}
         And it says {'The ruleset is loaded either way'}
+        And it says {'Nobody is asked, and what was not already allowed stays blocked.'}
 
     # Not a failure: it was already in that mode and nothing was restarted.
     Scenario: asking for the mode it is already in is not reported as a change

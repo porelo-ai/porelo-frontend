@@ -412,7 +412,7 @@ class _Wedged implements FleetBackend {
 
   @override
   Future<Narrowed> narrowTask(String task, List<String> domains, {required Scope scope, bool? dryRun}) async =>
-      const Narrowed(outcome: WidenOutcome.widened, closes: <String>[], addresses: 0, persisted: false, detail: '');
+      const Narrowed(outcome: WidenOutcome.widened, closes: <String>[], persisted: false, detail: '');
 
   @override
   Future<HeldWork> workHeld(String task) async => const HeldWork(readable: true, changedFiles: 0, unpushedCommits: 0);
@@ -981,7 +981,7 @@ class _Machine implements FleetBackend {
 
   @override
   Future<Narrowed> narrowTask(String task, List<String> domains, {required Scope scope, bool? dryRun}) async =>
-      const Narrowed(outcome: WidenOutcome.widened, closes: <String>[], addresses: 0, persisted: false, detail: '');
+      const Narrowed(outcome: WidenOutcome.widened, closes: <String>[], persisted: false, detail: '');
 
   @override
   Future<HeldWork> workHeld(String task) async => const HeldWork(readable: true, changedFiles: 0, unpushedCommits: 0);

@@ -33,6 +33,7 @@ void main() {
       contract.HelperName.broker: ("lends its provider's credentials", 'cannot reach its provider'),
       contract.HelperName.repository: ("lends its package repositories' credentials", 'packages that need those'),
       contract.HelperName.clearance: ('watches its blocked connections', 'nobody is asked about a connection'),
+      contract.HelperName.egress: ('answers its names and carries its web connections', 'the task reaches no name'),
       contract.HelperName.mcp: ('serves its MCP tools', 'cannot use those tools'),
     };
     expect(lost.keys, unorderedEquals(contract.HelperName.values), reason: 'a helper of the contract is left out');

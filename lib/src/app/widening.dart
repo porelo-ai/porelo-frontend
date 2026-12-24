@@ -10,10 +10,11 @@ import 'lost_contact.dart';
 /// lands on work in front of somebody, which makes it the more consequential of the two: it is
 /// previewed every time, and the scope is chosen rather than defaulted.
 ///
-/// What it deliberately cannot do is narrow. Taking a grant back from a container that already has
-/// it is the first thing of its kind in the product and is not decided, so there is no method and
-/// no control.
+/// It does not narrow: taking a name back is a flow of its own, `Narrowing`.
 class Widening extends ChangeNotifier {
+  /// How long a grant for [Scope.run] holds, said alike where it is chosen, before it and after it.
+  static const thisRunOnly = 'For this run only. It stays when the task is resumed; the next task starts without it.';
+
   /// Which task this is about, or null when nothing is being widened.
   Task? task;
 

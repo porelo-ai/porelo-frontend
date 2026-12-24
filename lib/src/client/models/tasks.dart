@@ -177,6 +177,7 @@ class HelperEnded {
     contract.HelperName.broker => "the helper that lends its provider's credentials",
     contract.HelperName.repository => "the helper that lends its package repositories' credentials",
     contract.HelperName.clearance => 'the helper that watches its blocked connections',
+    contract.HelperName.egress => 'the helper that answers its names and carries its web connections',
     contract.HelperName.mcp => 'the helper that serves its MCP tools',
     _ => 'its helper "$name"',
   };
@@ -205,6 +206,7 @@ class HelperEnded {
     contract.HelperName.broker => 'the agent cannot reach its provider',
     contract.HelperName.repository => 'packages that need those credentials cannot be fetched',
     contract.HelperName.clearance => 'nobody is asked about a connection the network block stops',
+    contract.HelperName.egress => 'the task reaches no name',
     contract.HelperName.mcp => 'the agent cannot use those tools',
     _ => null,
   };

@@ -79,15 +79,13 @@ class ClearanceApi {
 
   /// Lets a **running** task reach names it could not reach before.
   ///
-  /// Unlike [setEgress], which edits a file the *next* task reads, this reaches the container in
-  /// front of somebody: the resolver is told without being restarted, and the grant is recorded
-  /// where the clearance watcher reads it.
+  /// Unlike [setEgress], which edits a file the *next* task reads, this reaches the task in
+  /// front of somebody: its next connection to the name goes through.
   ///
   /// [scope] is required and there is no default — the daemon answers `ScopeRequired` to a call
-  /// without one. [Scope.run] does not survive the task being stopped and started again.
+  /// without one. [Scope.run] stays with the task when it is resumed, and the next task starts without it.
   ///
-  /// Names only. Sets are not granted this way, and **nothing narrows a running task**: taking a
-  /// grant back from a container that has it is not decided, so there is no method for it.
+  /// Names only. Sets are not granted this way, and [narrowTask] takes a name back.
   ///
   /// With [dryRun] it answers `PREVIEWED` with exactly the names a real call would grant, having
   /// changed nothing. Worth doing every time: this edit lands on work that is running.
@@ -116,7 +114,7 @@ class ClearanceApi {
   /// Takes names back from a running task, and optionally from its project file.
   ///
   /// **This stops new connections and not the ones already running.** A transfer in progress runs
-  /// to its end, because the ruleset accepts established traffic without consulting the set again.
+  /// to its end.
   ///
   /// [scope] is required and has no default, exactly as for widening: narrowing only the run when
   /// somebody meant the project too leaves the next task starting with the host still open.

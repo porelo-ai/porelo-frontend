@@ -1750,10 +1750,9 @@ class MockMachine {
 
   /// Takes names back from a running task.
   ///
-  /// **It stops new connections and not the ones already running** — the ruleset accepts
-  /// established traffic without consulting the set again. Nothing here models that, because
-  /// nothing here has traffic; the interface says it, and this is where the wording is checked
-  /// against a real reply.
+  /// **It stops new connections and not the ones already running.** Nothing here models that,
+  /// because nothing here has traffic; the interface says it, and this is where the wording is
+  /// checked against a real reply.
   NarrowTaskAnswer _narrowTask(NarrowTaskRequest asked) {
     final name = asked.task;
     final scope = _scope(asked.scope);
@@ -1770,7 +1769,7 @@ class MockMachine {
       return _narrowed('NO_CHANGE', detail: 'none of those is granted to this run');
     }
     if (asked.dryRun == true) {
-      return _narrowed('PREVIEWED', closes: closes, addresses: closes.length * 2);
+      return _narrowed('PREVIEWED', closes: closes);
     }
 
     _granted[name]?.removeAll(closes);
@@ -1779,20 +1778,18 @@ class MockMachine {
       return _narrowed(
         'NO_PROJECT_FILE',
         closes: closes,
-        addresses: closes.length * 2,
         detail: 'taken back from the run; no project file is recorded, so nothing was written',
       );
     }
-    return _narrowed('NARROWED', closes: closes, addresses: closes.length * 2, persisted: scope == 'RUN_AND_PROJECT');
+    return _narrowed('NARROWED', closes: closes, persisted: scope == 'RUN_AND_PROJECT');
   }
 
   static NarrowTaskAnswer _narrowed(
     String outcome, {
     List<String> closes = const [],
-    int addresses = 0,
     bool persisted = false,
     String detail = '',
-  }) => NarrowTaskAnswer(outcome: outcome, closes: closes, addresses: addresses, persisted: persisted, detail: detail);
+  }) => NarrowTaskAnswer(outcome: outcome, closes: closes, persisted: persisted, detail: detail);
 
   /// Turns enforcement on or off on a task that is already running.
   ///
@@ -1892,19 +1889,18 @@ class MockMachine {
     probes: [
       _probe('podman', 'OK', '5.2.1', ''),
       _probe('hook registration', 'OK', 'registered for this user', ''),
-      _probe(
-        'rootless network backend',
-        'DEGRADED',
-        'slirp4netns rather than pasta: the git gate binds every interface and is '
-            "reachable from this machine's network",
-        'install pasta (passt) and restart the daemon',
-      ),
-      _probe('dnsmasq nftset', 'OK', 'built with nftset support', ''),
+      _probe('rootless network', 'OK', 'pasta', ''),
+      _probe('pasta', 'OK', 'pasta knows --map-host-loopback', ''),
       _probe('nft', 'OK', 'v1.0.9', ''),
       _probe('git', 'OK', '2.45.2', ''),
       _probe('nsenter', 'OK', 'util-linux 2.40', ''),
       _probe('SELinux policy', 'OK', 'loaded', ''),
-      _probe('keyring', 'OK', 'libkeyutils present', ''),
+      _probe(
+        'keyring',
+        'DEGRADED',
+        'libkeyutils is not installed, so no passphrase can be cached and every vault command asks again',
+        'install keyutils',
+      ),
     ],
     // DEGRADED leaves it ready: the machine runs tasks, and the report says how well.
     ready: true,

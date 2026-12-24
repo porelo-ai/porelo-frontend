@@ -33,13 +33,12 @@ enum Enforcement {
         'never reaches something it was not already allowed.',
   ),
 
-  /// Nothing asks and nothing is refused.
+  /// Asks nobody, and leaves blocked what was not already allowed.
   off(
     'off',
     'Stop asking entirely',
-    'Nothing is refused and nothing is asked. The ruleset is '
-        'still loaded — this changes whether a blocked connection produces a question, not what '
-        'the container can reach.',
+    'Nobody is asked, and what was not already allowed stays blocked. This changes whether '
+        'a blocked connection raises a question, not what the container can reach.',
   );
 
   const Enforcement(this.name, this.label, this.what);
@@ -58,7 +57,7 @@ enum Enforcement {
 ///
 /// **Two things this screen has to say and nothing else does.** Turning enforcement off does not
 /// recall a connection that was already refused — the packet was dropped and nothing retries it —
-/// and turning it back on does not recall anything waved through while it was off. **The ruleset
+/// and turning it back on does not recall anything already let through. **The ruleset
 /// is loaded throughout**, so none of this opens a destination by itself.
 Future<Enforcement?> askHowToEnforce(BuildContext context, {required String task, required String now}) =>
     showDialog<Enforcement>(
@@ -83,7 +82,7 @@ Future<Enforcement?> askHowToEnforce(BuildContext context, {required String task
                 const SizedBox(height: Space.normal),
                 const Text(
                   'This changes nothing that already happened: a connection that was refused '
-                  'stays refused, and anything let through while it was off stays through. The '
+                  'stays refused, and anything already let through stays through. The '
                   'ruleset is loaded either way — what changes is whether a blocked connection '
                   'produces a question.',
                   key: Key('changes-nothing-past'),

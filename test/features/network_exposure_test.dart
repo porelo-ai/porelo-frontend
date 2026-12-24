@@ -35,9 +35,9 @@ import './step/nothing_has_been_granted_yet.dart';
 import './step/showing_what_it_would_grant_is_not_offered_yet.dart';
 import './step/i_grant_it.dart';
 import './step/the_scope_sent_was.dart';
+import './step/it_does_not_say.dart';
 import './step/the_project_file_cannot_be_found.dart';
 import './step/the_machine_refuses_the_name_on_purpose.dart';
-import './step/it_does_not_say.dart';
 import './step/granting_it_is_not_offered.dart';
 import './step/i_open_the_command_finder.dart';
 import './step/the_command_is_offered_as_unavailable.dart';
@@ -46,7 +46,6 @@ import './step/i_say_the_names.dart';
 import './step/i_show_what_that_would_take_back.dart';
 import './step/nothing_has_been_taken_back_yet.dart';
 import './step/i_take_it_back.dart';
-import './step/taking_back_will_find_nothing_in_the_firewall.dart';
 import './step/i_change_what_this_work_does_with_a_blocked_connection.dart';
 import './step/i_choose_to.dart';
 import './step/the_work_was_set_to.dart';
@@ -161,10 +160,13 @@ void main() {
       await iChooseTheCommand(tester, 'Let this work reach something new');
       await iAskItToReach(tester, 'files.example.test');
       await iChoose(tester, 'Just this run');
+      await itSays(tester, 'For this run only. It stays when the task is resumed; the next task starts without it.');
       await iShowWhatThatWouldGrant(tester);
+      await itSays(tester, 'For this run only. It stays when the task is resumed; the next task starts without it.');
+      await itDoesNotSay(tester, 'Resuming the task loses it');
       await iGrantIt(tester);
       await itSays(tester, 'Reachable from the next attempt');
-      await itSays(tester, 'This run only');
+      await itSays(tester, 'For this run only. It stays when the task is resumed; the next task starts without it.');
     });
     testWidgets('''a run widened with no project file to write is a partial success, not a failure''', (tester) async {
       await bddSetUp(tester);
@@ -216,7 +218,6 @@ void main() {
       await iChoose(tester, 'Just this run');
       await iShowWhatThatWouldTakeBack(tester);
       await itSays(tester, 'files.example.test');
-      await itSays(tester, '2 addresses come out of the firewall');
       await nothingHasBeenTakenBackYet(tester);
     });
     testWidgets('''it says that new connections stop, never that the host is unreachable''', (tester) async {
@@ -236,20 +237,16 @@ void main() {
       await iSayTheNames(tester, 'files.example.test');
       await iChoose(tester, 'This run and the project');
       await iShowWhatThatWouldTakeBack(tester);
+      await itSays(
+        tester,
+        'New connections to this name are refused, unless another granted name covers it; running ones go on.',
+      );
       await iTakeItBack(tester);
-      await itSays(tester, 'Taken back: files.example.test');
+      await itSays(
+        tester,
+        'Taken back: files.example.test. New connections to this name are refused, unless another granted name covers it; running ones go on.',
+      );
       await itSays(tester, 'The project file is changed too');
-    });
-    testWidgets('''a name that was never reached takes nothing out of the firewall''', (tester) async {
-      await bddSetUp(tester);
-      await takingBackWillFindNothingInTheFirewall(tester);
-      await iSelectTheProject(tester, 'checkout');
-      await iSelectTheWork(tester, 'porelo-checkout-shell');
-      await iTakeSomethingBackFromThisWork(tester);
-      await iSayTheNames(tester, 'files.example.test');
-      await iChoose(tester, 'Just this run');
-      await iShowWhatThatWouldTakeBack(tester);
-      await itSays(tester, 'it was granted and never reached');
     });
     testWidgets('''work that is not running is not offered it''', (tester) async {
       await bddSetUp(tester);
@@ -273,7 +270,9 @@ void main() {
       await iSelectTheWork(tester, 'porelo-checkout-shell');
       await iChangeWhatThisWorkDoesWithABlockedConnection(tester);
       await itSays(tester, 'a connection that was refused stays refused');
+      await itSays(tester, 'anything already let through stays through');
       await itSays(tester, 'The ruleset is loaded either way');
+      await itSays(tester, 'Nobody is asked, and what was not already allowed stays blocked.');
     });
     testWidgets('''asking for the mode it is already in is not reported as a change''', (tester) async {
       await bddSetUp(tester);
