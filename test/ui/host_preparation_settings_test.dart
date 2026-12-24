@@ -133,6 +133,45 @@ void main() {
     expect(HostPreparationSettingsForm.whyNot(value, edits), isNull);
   });
 
+  // Harm: a host with neither forge nor Matrix cannot be given its number of people, or a refused one goes along.
+  testWidgets('the number of people is asked for and counts with none of the features', (tester) async {
+    final choices = <HostPreparationSettings>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: HostPreparationSettingsForm(
+              value: const HostPreparationSettings(features: []),
+              onChanged: choices.add,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('More settings'));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const Key('host-setting people'));
+    expect(field, findsOneWidget);
+    for (final (typed, expected) in [('0', null), ('two', null), (' 3 ', 3)]) {
+      await tester.enterText(field, typed);
+      await tester.ensureVisible(find.text('Use settings'));
+      await tester.tap(find.text('Use settings'));
+      await tester.pump();
+      expect(choices.lastOrNull?.people, expected, reason: typed);
+    }
+    expect(choices, hasLength(1));
+  });
+
+  // Harm: a number of people typed and never used is dropped unsaid, and the host is laid out without it.
+  test('a number of people not used yet holds, and one kept fills its field', () {
+    const value = HostPreparationSettings(features: [], people: 3);
+    final texts = HostPreparationSettingsForm.textsOf(value);
+    expect(texts['people'], '3');
+    expect(HostPreparationSettingsForm.whyNot(value, texts), isNull);
+    expect(HostPreparationSettingsForm.whyNot(value, {...texts, 'people': '4'}), contains('not used yet'));
+    expect(HostPreparationSettingsForm.read(value, {...texts, 'people': ''}).people, isNull);
+  });
+
   // Harm: a refusal stays beside a field already put right.
   testWidgets('an edit takes back the refusal of the values before it', (tester) async {
     await tester.pumpWidget(

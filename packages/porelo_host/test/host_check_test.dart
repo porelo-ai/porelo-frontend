@@ -227,6 +227,21 @@ void main() {
       expect(remote.commands.where((each) => each.contains('apt-get')), isEmpty);
     });
 
+    // Harm: a warning on the memory stops a set-up the person may have, or a refused number changes the machine.
+    for (final (id, state, stops) in [('people_memory', 'warn', false), ('people', 'fail', true)]) {
+      test('$id as $state ${stops ? 'copies nothing' : 'stops nothing'}', () async {
+        final (code, remote, output) = await upWith(
+          _answer(
+            ok: !stops,
+            findings: [_finding(state, id: id)],
+          ),
+          stops ? 1 : 0,
+        );
+        expect(remote.commands.any((each) => each.contains('collection.tar.gz')), !stops, reason: output);
+        if (stops) expect(code, Exit.refused);
+      });
+    }
+
     test('a machine that passes goes on', () async {
       final (_, remote, _) = await upWith(_answer(), 0);
       expect(remote.asked, 1);
@@ -259,6 +274,16 @@ void main() {
     final plain = hostCheckChoices(const HostPreparationSettings(features: ['matrix', 'forge', 'kvm', 'filter']));
     expect(plain.containsKey('pool'), isFalse);
     expect(plain['kvm'], isTrue);
+  });
+
+  // Harm: the check splits the memory without the homeserver's part, or for a number nobody gave.
+  test('the check is told of the homeserver always, and of the people only where a number is set', () {
+    final set = hostCheckChoices(const HostPreparationSettings(people: 3));
+    expect(set['people'], 3);
+    expect(set['matrix'], isTrue);
+    final open = hostCheckChoices(const HostPreparationSettings(features: ['forge']));
+    expect(open.containsKey('people'), isFalse);
+    expect(open['matrix'], isFalse);
   });
 
   // Harm: a hostile size repeats one header for ever, on the window's thread.
@@ -505,6 +530,14 @@ void main() {
       expect(printed()['ok'], isTrue);
     });
 
+    // Harm: every check of a server set up for a number of people is refused as wrong use, and none can be set up.
+    test('the number of people goes to the machine, and one that is none is refused before any ssh', () async {
+      expect(await check(['--people', '3']), 0);
+      expect(started.single.last, contains('"people":3'));
+      expect(await check(['--people', '0']), isNot(0));
+      expect(started, hasLength(1));
+    });
+
     // Harm: a machine streaming without end fills this computer's memory before any deadline.
     test('an answer without end is cut off and reads as no answer', () async {
       ssh = _Ssh(out: 'x' * (2 * 1024 * 1024));
@@ -568,6 +601,7 @@ void main() {
         'installation': 'host',
         'forge': true,
         'kvm': true,
+        'matrix': true,
         'jobs': 2,
         'job_cpus': 3,
         'job_memory': '768m',
@@ -581,6 +615,7 @@ void main() {
         'installation': 'host',
         'forge': true,
         'kvm': false,
+        'matrix': true,
       });
     });
 

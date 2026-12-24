@@ -7,12 +7,14 @@ const _usage = '''
 porelo-host [--limits LINE] VERB ...
 porelo-host up|down --host-name NAME --given ADDRESS --host-key "TYPE BASE64"
             [--public-key "TYPE BASE64"]
+            [--people N]
             [--features matrix,forge,kvm,vm-pool,filter] [--vm-pool-systems ubuntu,fedora --vm-pool-accounts 1-8]
             [--distribution snapshots|releases]
             [--memberships | --purge LOGIN ...]
             [--collection FILE --collection-sha256 HEX]
             [--machine-file FILE] [--identity-stdin]
 porelo-host check --given ADDRESS --host-key "TYPE BASE64" --public-key "TYPE BASE64"
+            [--people N]
             [--features LIST] [--vm-pool-systems LIST --vm-pool-accounts N] [--forge-runner-capacity N] [--forge-job-cpus N]
             [--forge-job-memory SIZE] [--collection FILE --collection-sha256 HEX]
 porelo-host check --available [--collection FILE --collection-sha256 HEX]
@@ -37,6 +39,8 @@ One JSON line per step on standard output; the words for a person on standard er
 Exit: 0 done, 64 usage, 65 refused, 69 unreachable, 70 an unforeseen fault, 75 waiting for the person.
 
 --given names the machine you have, with its host key.
+--people, with up and check only, is how many people the host is for, a whole number above 0. Without it the host works
+            it out: 4 GiB of memory for each person.
 --machine-file names the file whose organization part up takes; up refuses without it.
 --identity-stdin, with up only, reads the host's identity kept in the person's Porelo-Vault from standard
             input, at most 256 KiB of JSON: the server is set up with its SSH host keys and read keys, and is pinned by
@@ -136,7 +140,8 @@ Future<int> runHostCommand(
         return wrong(error.message);
       }
       purge.add(login);
-    } else if (const <String>{
+    } else if (<String>{
+          if (verb == 'up') '--people',
           '--host-name',
           '--features',
           '--vm-pool-systems',
@@ -270,6 +275,7 @@ Future<int> _check(
           '--public-key',
           '--collection',
           '--collection-sha256',
+          '--people',
           '--features',
           '--vm-pool-systems',
           '--vm-pool-accounts',

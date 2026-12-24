@@ -168,7 +168,12 @@ class MachinesPage extends StatelessWidget {
           project: machine.hostProject,
           hostRuns: hostRuns!,
           run: () => unawaited(
-            askToRunSetupAgain(context, host: machine.name, run: () => unawaited(hostRuns!.again(machine.hostProject))),
+            askToRunSetupAgain(
+              context,
+              host: machine.name,
+              people: machines.settings.hostUp(machine.hostProject)?.preparationSettings.people,
+              run: (people) => unawaited(hostRuns!.again(machine.hostProject, people: people)),
+            ),
           ),
         ),
       if (watched)

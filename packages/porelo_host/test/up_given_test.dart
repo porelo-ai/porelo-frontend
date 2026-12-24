@@ -139,6 +139,22 @@ void main() {
     });
   });
 
+  // Harm: a host is laid out for a number nobody gave, or not for the one given.
+  for (final (given, expected) in [
+    (['--people', '3'], 3),
+    (<String>[], null),
+  ]) {
+    test('up with ${given.isEmpty ? 'no number of people' : given.join(' ')} hands the host just that', () async {
+      expect(await up(extra: given), Exit.done, reason: '$output $errors');
+      final inventory = jsonDecode(
+        remote.runs.singleWhere((r) => r.command == 'cat > /var/tmp/porelo-host/inventory.yml').input,
+      ) as Map<String, Object?>;
+      final variables = (inventory['all']! as Map<String, Object?>)['vars']! as Map<String, Object?>;
+      expect(variables.containsKey('porelo_host_people'), expected != null);
+      expect(variables['porelo_host_people'], expected);
+    });
+  }
+
   Future<Object?> channelOf({String? version, List<String> extra = const []}) async {
     expect(
       await up(version: version, extra: extra),
@@ -464,6 +480,10 @@ void main() {
   // Harm: invalid settings or endpoint values must not reach privileged commands.
   for (final extra in [
     ['--forge-job-cpus', '0'],
+    ['--people', '0'],
+    ['--people', '-1'],
+    ['--people', '1.5'],
+    ['--people', 'three'],
     ['--forge-job-memory', '768m;id'],
     ['--given', '127.0.0.1'],
     ['--host-key', 'ssh-ed25519 AAAA'],

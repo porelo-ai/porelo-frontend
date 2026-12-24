@@ -650,7 +650,8 @@ class _ShellState extends State<Shell> {
     runSetupAgain: (machine) => askToRunSetupAgain(
       context,
       host: machine.name,
-      run: () => unawaited(_wiring.hostRuns.again(machine.hostProject)),
+      people: widget.services.settings.hostUp(machine.hostProject)?.preparationSettings.people,
+      run: (people) => unawaited(_wiring.hostRuns.again(machine.hostProject, people: people)),
     ),
     openTheTakeDownDialog: _openTheTakeDownDialog,
     actOn: _actOn,

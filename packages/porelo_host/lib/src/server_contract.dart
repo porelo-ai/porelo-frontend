@@ -56,6 +56,7 @@ class VmPool {
 class HostPreparationSettings {
   /// Uses role defaults for omitted runner limits and standard local forwards.
   const HostPreparationSettings({
+    this.people,
     this.forgeRunnerCapacity,
     this.forgeJobCpus,
     this.forgeJobMemory,
@@ -77,6 +78,9 @@ class HostPreparationSettings {
 
   /// Whether [feature] is chosen.
   bool has(String feature) => features.contains(feature);
+
+  /// How many people the host is for, absent where the host works it out itself.
+  final int? people;
 
   /// The runner's concurrent jobs, absent for the role default.
   final int? forgeRunnerCapacity;
@@ -104,17 +108,28 @@ class HostPreparationSettings {
       for (final feature in hostFeatures) ...given.where((each) => each == feature),
       ...given.where((each) => !hostFeatures.contains(each)),
     ]);
-    return HostPreparationSettings(
-      forgeRunnerCapacity: forgeRunnerCapacity,
-      forgeJobCpus: forgeJobCpus,
-      forgeJobMemory: forgeJobMemory,
-      forgeWebPort: forgeWebPort,
-      forgeGitPort: forgeGitPort,
-      matrixPort: matrixPort,
+    return _copy(
+      people: people,
       features: ordered,
       vmPool: ordered.contains('vm-pool') ? vmPool ?? this.vmPool ?? const VmPool() : null,
     );
   }
+
+  /// These settings for [people], or for as many as the host works out where it is null.
+  HostPreparationSettings withPeople(int? people) => _copy(people: people, features: features, vmPool: vmPool);
+
+  HostPreparationSettings _copy({required int? people, required List<String> features, required VmPool? vmPool}) =>
+      HostPreparationSettings(
+        people: people,
+        forgeRunnerCapacity: forgeRunnerCapacity,
+        forgeJobCpus: forgeJobCpus,
+        forgeJobMemory: forgeJobMemory,
+        forgeWebPort: forgeWebPort,
+        forgeGitPort: forgeGitPort,
+        matrixPort: matrixPort,
+        features: features,
+        vmPool: vmPool,
+      );
 
   /// Refuses an unknown or repeated feature, `vm-pool` without `forge` and `kvm`, a bad pool, invalid limits or
   /// colliding local service ports before setup.
@@ -138,6 +153,7 @@ class HostPreparationSettings {
       throw const FormatException('VM pool settings go only with the host feature vm-pool.');
     }
     vmPool?.check();
+    if (people case final number? when number < 1) throw const FormatException(_wrongPeople);
     if ([forgeRunnerCapacity, forgeJobCpus].any((n) => n != null && n <= 0)) {
       throw const FormatException('Runner capacity and job CPUs must be positive integers.');
     }
@@ -150,13 +166,15 @@ class HostPreparationSettings {
     }
   }
 
+  static const _wrongPeople = 'The number of people must be a whole number above 0.';
+
   /// The chosen local ends, never read from the host's service ports.
   Map<String, Map<String, int>> get localServices => {
     'forge': {'web_port': forgeWebPort, 'git_port': forgeGitPort},
     'matrix': {'port': matrixPort},
   };
 
-  /// The role's exact optional inventory variables, omitted for its defaults.
+  /// The forge role's exact optional inventory variables, omitted for its defaults.
   Map<String, Object> get roleSettings => {
     if (has('forge')) ...{
       'forge_runner_capacity': ?forgeRunnerCapacity,
@@ -167,6 +185,7 @@ class HostPreparationSettings {
 
   /// The public preparation choices saved for retries.
   Map<String, Object> get stored => {
+    'people': ?people,
     ...roleSettings,
     'forge_web_port': forgeWebPort,
     'forge_git_port': forgeGitPort,
@@ -201,6 +220,7 @@ class HostPreparationSettings {
   factory HostPreparationSettings.fromArguments(List<String> arguments) {
     final values = <String, Object>{};
     for (final key in [
+      'people',
       'forge_runner_capacity',
       'forge_job_cpus',
       'forge_job_memory',
@@ -240,6 +260,8 @@ class HostPreparationSettings {
       return item as int?;
     }
 
+    final people = value['people'];
+    if (people != null && people is! int) throw const FormatException(_wrongPeople);
     final memory = value['forge_job_memory'];
     if (memory != null && memory is! String) throw const FormatException('Invalid job memory.');
     bool choice(String key, {required bool otherwise}) {
@@ -263,6 +285,7 @@ class HostPreparationSettings {
     final result = HostPreparationSettings(
       features: features,
       vmPool: pool == null ? null : VmPool.read(pool),
+      people: people as int?,
       forgeRunnerCapacity: number('forge_runner_capacity'),
       forgeJobCpus: number('forge_job_cpus'),
       forgeJobMemory: memory as String?,

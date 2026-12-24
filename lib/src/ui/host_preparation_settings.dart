@@ -27,7 +27,13 @@ String hostFeaturesInWords(HostPreparationSettings value) {
   return 'It is set up with ${named.join(', ')}.';
 }
 
-/// Edits public runner limits and the person's local forward ports.
+/// The label and the help of the field for the number of people, wherever it stands.
+const hostPeopleField = (
+  label: 'People this host is for',
+  help: 'Leave empty and the host works it out: 4 GiB of memory for each person.',
+);
+
+/// Edits the number of people, public runner limits and the person's local forward ports.
 class HostPreparationSettingsForm extends StatefulWidget {
   /// Applies checked choices only after the person accepts them.
   const HostPreparationSettingsForm({
@@ -53,6 +59,7 @@ class HostPreparationSettingsForm extends StatefulWidget {
 
   /// The fields' texts that say exactly [value].
   static Map<String, String> textsOf(HostPreparationSettings value) => {
+    'people': value.people?.toString() ?? '',
     'forge_runner_capacity': value.forgeRunnerCapacity?.toString() ?? '',
     'forge_job_cpus': value.forgeJobCpus?.toString() ?? '',
     'forge_job_memory': value.forgeJobMemory ?? '',
@@ -61,6 +68,10 @@ class HostPreparationSettingsForm extends StatefulWidget {
     'matrix_port': '${value.matrixPort}',
   };
 
+  /// Whether [value]'s features give the field [key] something to say; the number of people is every host's.
+  static bool _shows(HostPreparationSettings value, String key) =>
+      key == 'people' || value.has(key.startsWith('forge_') ? 'forge' : 'matrix');
+
   /// The settings [texts] say, with [value]'s features and pool; throws [FormatException] where they are refused.
   static HostPreparationSettings read(HostPreparationSettings value, Map<String, String> texts) {
     // A hidden field neither refuses nor counts: [value]'s own stands in for it, and what it holds is there again with
@@ -68,7 +79,7 @@ class HostPreparationSettingsForm extends StatefulWidget {
     final shown = {
       ...textsOf(value),
       for (final entry in texts.entries)
-        if (value.has(entry.key.startsWith('forge_') ? 'forge' : 'matrix')) entry.key: entry.value,
+        if (_shows(value, entry.key)) entry.key: entry.value,
     };
     return HostPreparationSettings.read({
       'features': value.features,
@@ -135,7 +146,8 @@ class _HostPreparationSettingsFormState extends State<HostPreparationSettingsFor
         child: Column(
           spacing: Space.small,
           children: [
-            for (final entry in const {
+            for (final entry in {
+              'people': (hostPeopleField.label, hostPeopleField.help),
               'forge_runner_capacity': (
                 'Concurrent forge jobs',
                 'How many jobs run at once, each with its CPUs and memory. Leave empty and the machine\'s role '
@@ -150,7 +162,7 @@ class _HostPreparationSettingsFormState extends State<HostPreparationSettingsFor
               'forge_git_port': ('Local forge Git port', 'The SSH forward on this computer.'),
               'matrix_port': ('Local Matrix port', 'The SSH forward on this computer.'),
             }.entries)
-              if (widget.value.has(entry.key.startsWith('forge_') ? 'forge' : 'matrix'))
+              if (HostPreparationSettingsForm._shows(widget.value, entry.key))
                 TextFormField(
                   key: Key('host-setting ${entry.key}'),
                   controller: _fields[entry.key],

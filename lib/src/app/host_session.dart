@@ -147,6 +147,9 @@ class HostSession extends ChangeNotifier {
     _arguments = List.unmodifiable([..._arguments.sublist(0, at + 1), key, ..._arguments.sublist(at + 2)]);
   }
 
+  /// Starts every later command of this session with [arguments], after a choice they were made of changed.
+  void takeArguments(List<String> arguments) => _arguments = List.unmodifiable(arguments);
+
   /// How this session starts its command, for a session of the same run.
   StartHostCommand get start => _start;
 

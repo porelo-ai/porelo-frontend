@@ -394,10 +394,11 @@ void main() {
   });
 
   // Harm: setup run again on a working server stops once and takes everything on it away.
-  test('a stop while setting a ready server up again takes nothing off', () async {
+  test('a stop while setting a ready server up again takes nothing off, and is said', () async {
     final fixture = HostFixture();
     final access = await fixture.access(settings);
-    final owner = HostRuns(machines, hostAccess: access);
+    final said = <String>[];
+    final owner = HostRuns(machines, hostAccess: access, say: said.add);
     addTearDown(owner.dispose);
     var runsOfUp = 0;
     final session = HostSession(
@@ -413,9 +414,85 @@ void main() {
     final run = owner.start(project: 'orchard', record: signedSetup, session: session, settings: settings);
     await run.finished;
     expect(run.ready, isTrue);
-    await owner.again('orchard');
+    said.clear();
+    await owner.again('orchard', people: 2);
     expect(runsOfUp, 2);
     expect(settings.hostUp('orchard'), isNotNull);
+    expect(said, [run.problem], reason: 'a refused number would read as the one the server runs with');
+    expect(run.problem, contains('stopped'));
+  });
+
+  // Harm: a full host stays full though its number was raised, now or when the setup is taken up again after a restart.
+  test('set up again for another number of people, the host is kept with it before up starts, and told it', () async {
+    final owner = HostRuns(machines, hostAccess: await HostFixture().access(settings));
+    addTearDown(owner.dispose);
+    final started = <List<String>>[];
+    final keptAtStart = <int?>[];
+    final run = owner.start(
+      project: 'orchard',
+      record: signedSetup,
+      session: HostSession(
+        executable: 'fake',
+        arguments: signedSetup.arguments(),
+        start: (_, arguments) async {
+          started.add(arguments);
+          keptAtStart.add(settings.hostUp('orchard')!.preparationSettings.people);
+          final process = HostProcess();
+          confirmedUp(process);
+          return process;
+        },
+      ),
+      settings: settings,
+    );
+    await run.finished;
+    expect(run.ready, isTrue, reason: '${run.problem}');
+    await owner.again('orchard', people: 7);
+    expect(keptAtStart, [null, 7]);
+    expect(started.last, containsAllInOrder(['--people', '7']));
+    expect(run.record.preparationSettings.people, 7);
+    await owner.again('orchard', people: null);
+    expect(keptAtStart, [null, 7, null]);
+    expect(started.last, isNot(contains('--people')));
+    expect(settings.hostUp('orchard')!.takeDownArguments(), isNot(contains('--people')));
+  });
+
+  // Harm: the host is laid out for a number this computer does not keep, and the next setup shrinks it again.
+  test('a number of people that cannot be kept starts nothing', () async {
+    final store = _Refusing();
+    final own = Settings(store);
+    final watched = Machines(own, reach: (_) => FakeBackend(const []), tunnels: RecordingTunnels());
+    final said = <String>[];
+    final owner = HostRuns(watched, hostAccess: await HostFixture().access(own), say: said.add);
+    addTearDown(() {
+      owner.dispose();
+      watched.dispose();
+      own.dispose();
+    });
+    var ups = 0;
+    final run = owner.start(
+      project: 'orchard',
+      record: signedSetup,
+      session: HostSession(
+        executable: 'fake',
+        arguments: signedSetup.arguments(),
+        start: (_, _) async {
+          ups++;
+          final process = HostProcess();
+          confirmedUp(process);
+          return process;
+        },
+      ),
+    );
+    await run.finished;
+    await run.saved;
+    expect(owner.againUnavailable('orchard'), isNull);
+    store.refuses = true;
+    await owner.again('orchard', people: 7);
+    expect(ups, 1);
+    expect(run.problem, contains('number of people could not be kept'));
+    expect(said.last, run.problem, reason: 'nothing else shows that a ready server was not set up');
+    expect(run.record.preparationSettings.people, isNull);
+    expect(own.hostUp('orchard')!.preparationSettings.people, isNull);
   });
 
   // Harm: incomplete or refused setup cannot become a usable server or lose recovery.
@@ -534,7 +611,7 @@ void main() {
       final kept = settings.hostUp('orchard')!;
       expect(kept.takeDownArguments(), containsAllInOrder(['--host-key', identityKey]));
       expect(kept.arguments(), containsAllInOrder(['--host-key', identityKey]));
-      await owner.again('orchard');
+      await owner.again('orchard', people: null);
       expect(started, hasLength(2));
       expect(started.last, containsAllInOrder(['--host-key', identityKey]));
       expect(started.last, isNot(contains(hostKey)));
@@ -554,7 +631,7 @@ void main() {
       await run.finished;
       await owner.resume(run);
       expect(run.ready, isTrue, reason: '${run.problem}');
-      await owner.again('orchard');
+      await owner.again('orchard', people: null);
       expect(started, hasLength(3));
       for (final arguments in started) {
         expect(arguments, contains('--identity-stdin'));
@@ -893,6 +970,17 @@ final _identity = HostIdentity.from(
 );
 
 /// This computer's vault, keeping what the test puts in it, or failing as it says.
+/// A settings file that stops taking what is written, as on a full disk.
+class _Refusing extends MemorySettingsStore {
+  bool refuses = false;
+
+  @override
+  Future<void> write(Map<String, Object?> values) async {
+    if (refuses) throw const FileSystemException('No space left on device');
+    await super.write(values);
+  }
+}
+
 class _Identities implements KeepsHostIdentities {
   final kept = <String, HostIdentity>{};
   HostIdentityFailure? failure;

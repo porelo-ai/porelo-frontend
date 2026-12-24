@@ -59,6 +59,7 @@ void main() {
     ['--give-back-anyway'],
     ['--memberships', '--purge', 'alice'],
     ['--purge'],
+    ['--people', '3'],
   ]) {
     test('incompatible or incomplete options $options refuse before any connection', () async {
       final remote = ScriptedRemote([]);

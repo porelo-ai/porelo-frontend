@@ -839,6 +839,7 @@ chmod 0600 "$file"
       'porelo_host_name': plan.hostName,
       'porelo_host_features': List<String>.of(settings.features),
       if (settings.vmPool case final pool?) 'porelo_host_vm_pool': pool.stored,
+      'porelo_host_people': ?settings.people,
       ...settings.roleSettings,
       'porelo_host_distribution': plan.distribution,
     };

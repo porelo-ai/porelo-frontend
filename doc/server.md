@@ -15,6 +15,10 @@ server, and the organization names it with you among its admins.
    card key.
 6. Let it check the server.
 
+*More settings*, among what it will run, takes the number of people the host is for. Leave it empty and the host works
+it out: 4 GiB of memory for each person. To change it later, choose *Run its setup again…* in the machine's menu and
+give the new number there.
+
 The wizard then writes the machine file and files the real address and ports on the machine's card. Its last
 page gives the machine your forge token and says what each source answered.
 

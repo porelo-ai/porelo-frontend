@@ -296,4 +296,38 @@ void main() {
       'filter',
     ]);
   });
+
+  // Harm: a changed feature or a retry drops the number of people, and the next setup shrinks the host.
+  test('the number of people stays with changed features, a saved record and the arguments', () {
+    const chosen = HostPreparationSettings(people: 5);
+    expect(HostPreparationSettings.read(chosen.stored).people, 5);
+    expect(HostPreparationSettings.fromArguments(chosen.arguments).people, 5);
+    expect(chosen.withFeatures(['matrix']).people, 5);
+    expect(chosen.withPeople(7).people, 7);
+    expect(chosen.withPeople(null).people, isNull, reason: 'left out, the host works it out');
+    expect(HostPreparationSettings.read(<String, Object?>{}).people, isNull, reason: 'a record from before');
+  });
+
+  // Harm: taking Porelo off a host fails on an option down does not know, and a forge's role is told of people.
+  test('the number of people reaches neither the take-down nor the forge limits', () {
+    const chosen = HostPreparationSettings(people: 5);
+    expect(chosen.arguments, containsAllInOrder(['--people', '5']));
+    expect(chosen.featureArguments, isNot(contains('--people')));
+    expect(chosen.roleSettings, isEmpty);
+  });
+
+  // Harm: a host is laid out for nobody, or for a number read out of something that is none.
+  test('a number of people that is no whole number above 0 is refused from a record and the arguments', () {
+    for (final refused in <Object>[0, -1, 1.5, 'three', '3', true]) {
+      expect(() => HostPreparationSettings.read({'people': refused}), throwsFormatException, reason: '$refused');
+    }
+    for (final refused in ['0', '-1', '1.5', 'three', '']) {
+      expect(
+        () => HostPreparationSettings.fromArguments(['--people', refused]),
+        throwsFormatException,
+        reason: refused,
+      );
+    }
+    expect(() => const HostPreparationSettings(people: 0).check(), throwsFormatException);
+  });
 }

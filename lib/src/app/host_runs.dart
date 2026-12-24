@@ -517,8 +517,9 @@ class HostRuns extends ChangeNotifier {
     environment: environment,
   );
 
-  /// Re-enters the verified setup flow for this same server.
-  Future<void> again(String project) {
+  /// Re-enters the verified setup flow for this same server, which is for [people] from now on, or for as many as it
+  /// works out itself where that is null.
+  Future<void> again(String project, {required int? people}) {
     if (againUnavailable(project) != null) return _runs[project]?.finished ?? Future.value();
     var run = _runs[project];
     if (run == null) {
@@ -532,7 +533,29 @@ class HostRuns extends ChangeNotifier {
       _runs[project] = run;
       _listen(run);
     }
-    return run.finished = _up(run);
+    final taken = run;
+    return run.finished = _up(run, before: () => _keepPeople(taken, people));
+  }
+
+  /// Keeps [people] as the number [run]'s server is for, and has its command say it from now on.
+  Future<void> _keepPeople(HostPreparation run, int? people) async {
+    // A protocol still being written puts back the record it started from where it fails.
+    await run.saved;
+    final settings = run.settings ?? machines.settings;
+    final kept = settings.hostUp(run.project) ?? run.record;
+    if (kept.preparationSettings.people == people) return;
+    try {
+      await settings.rememberHostUp(
+        run.project,
+        kept.withPreparationSettings(kept.preparationSettings.withPeople(people)),
+      );
+    } on Exception {
+      run.problem =
+          'The number of people could not be kept, so the setup of ${run.name} did not start. Check the settings file.';
+      rethrow;
+    }
+    run.record = run.record.withPreparationSettings(run.record.preparationSettings.withPeople(people));
+    run.session.takeArguments(hostArguments(run.record, run.project));
   }
 
   /// Takes ownership before starting, so no command depends on the setup view's lifetime.
@@ -582,7 +605,13 @@ class HostRuns extends ChangeNotifier {
     return run.finished = _up(run);
   }
 
-  Future<void> _up(HostPreparation run, {bool newPreparation = false, bool organizationRead = false}) async {
+  /// [before] runs once the run is taken, so no second press starts beside it; where it fails, nothing starts.
+  Future<void> _up(
+    HostPreparation run, {
+    bool newPreparation = false,
+    bool organizationRead = false,
+    Future<void> Function()? before,
+  }) async {
     final probe = run._probe;
     run._upActive = true;
     run._attemptsBefore = run.session.attempts.length;
@@ -597,6 +626,8 @@ class HostRuns extends ChangeNotifier {
         return;
       }
       if (run.problem != null) return;
+      await before?.call();
+      if (_disposed || _leaving) return;
       // Each read may wait up to a minute on the forge while the protocol shows nothing, so a read made for this very
       // start stands, and writing the machine file is the check where there is one.
       if (run.record.hostName.isNotEmpty && !organizationRead) {
@@ -642,12 +673,13 @@ class HostRuns extends ChangeNotifier {
       if (_disposed) return;
       if (run.session.state == HostRunState.done && !run.ready) {
         await _addHost(run, carried: identity == null ? null : HostIdentityPublic.from(identity.wire).ed25519);
-      } else if (!run.ready && const [HostRunState.refused, HostRunState.unreachable].contains(run.session.state)) {
+      } else if (const [HostRunState.refused, HostRunState.unreachable].contains(run.session.state)) {
         final said = run.session.fix ?? run.session.stepText;
         final stop = 'Setup of ${run.name} stopped: ${said.endsWith('.') ? said : '$said.'}';
-        // Nothing of a run refused at its first login stands on the machine, so there is no setup to remove.
+        // Nothing of a run refused at its first login stands on the machine, so there is no setup to remove; a ready
+        // server stays listed as ready, so only these words say that its setup did not come through.
         run.problem = stop;
-        if (_stoppedAtItsFirstLogin(run)) {
+        if (run.ready || _stoppedAtItsFirstLogin(run)) {
           say?.call(stop);
         } else {
           _stopped(run, stop);
@@ -662,6 +694,7 @@ class HostRuns extends ChangeNotifier {
       if (!_disposed) {
         run.session.state = HostRunState.refused;
         run.problem ??= 'The machine setup command could not complete. Your machines have been kept.';
+        if (run.ready) say?.call(run.problem!);
       }
     } finally {
       run._upActive = false;

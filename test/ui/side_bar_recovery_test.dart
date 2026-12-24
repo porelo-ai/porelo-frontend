@@ -14,6 +14,7 @@ import 'package:porelo_frontend/src/app/where_you_were.dart';
 import 'package:porelo_frontend/src/ui/agents_view.dart';
 import 'package:porelo_frontend/src/ui/attention_view.dart';
 import 'package:porelo_frontend/src/ui/authentication_view.dart';
+import 'package:porelo_frontend/src/ui/machines_page.dart';
 
 import '../features/support/world.dart';
 import '../features/support/tiles.dart';
@@ -84,6 +85,50 @@ void main() {
     final again = await revealMenuEntry(tester, find.byKey(const Key('host.again')));
     expect(tester.widget<MenuItemButton>(again).enabled, isTrue);
   });
+
+  // Harm: the question opens without the kept number of people, and its answer clears it on the host.
+  for (final place in ['machine menu', 'machines list']) {
+    testWidgets('Run its setup again from the $place asks with the kept number of people', (tester) async {
+      await _start(tester);
+      await World.settings.rememberHostUp(
+        'build',
+        const HostUpRecord(
+          host: 'build',
+          hostName: 'build',
+          givenAddress: '203.0.113.7',
+          givenHostKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
+          publicKey: '/keys/person.pub',
+          preparationSettings: host.HostPreparationSettings(people: 6),
+        ),
+      );
+      await World.machines.add(const Machine(name: 'build', socketPath: '/unused', kind: 'host', hostProject: 'build'));
+      if (place == 'machines list') {
+        final runs = HostRuns(World.machines);
+        addTearDown(runs.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: MachinesPage(
+                machines: World.machines,
+                hostRuns: runs,
+                onAdd: () {},
+                onDetails: (_) {},
+                onForget: (_) {},
+              ),
+            ),
+          ),
+        );
+        await World.settle(tester);
+        await _tap(tester, 'machines-menu build');
+      } else {
+        await toTheMachinesPage(tester, 'build');
+        await _tap(tester, 'machine-menu');
+      }
+      await tester.tap(await revealMenuEntry(tester, find.byKey(const Key('host.again'))));
+      await World.settle(tester);
+      expect(tester.widget<TextField>(find.byKey(const Key('host-setting people'))).controller!.text, '6');
+    });
+  }
 
   // Harm: a stopped preparation loses its recovery and protocol, leaving a half-prepared server behind.
   for (final interrupted in [false, true]) {

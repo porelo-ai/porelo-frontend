@@ -29,6 +29,9 @@ porelo-host up --host-name <name> --given <address> --host-key "<type> <base64>"
 ```
 
 - **The machine file** holds the organization's part the server reads; `up` refuses without it.
+- **`--people <n>`** is how many people the host is for, a whole number above 0. Without it the host works the number
+  out itself: 4 GiB of memory for each person. `check` takes it too, `down` does not. To change it later, run `up`
+  again with another number.
 - **Root through your ssh agent**: it runs as root that way, and receives no password, code or passphrase.
 - **`porelo-host down`**, with the same name and server, takes the setup off.
 - **A failed step** of `down` says what failed and what would be lost, and that Porelo is still on the machine: run

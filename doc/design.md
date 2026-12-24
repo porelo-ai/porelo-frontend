@@ -607,6 +607,10 @@ The wizard asks one question per page, and a page opens only once the one before
 
 - **A ready server's *Run its setup again*** runs `up` once more in the interface's own run, with the arguments its
   setup was made with, so a stop in it is completed from *Needs you* and the server stays listed as ready.
+- **The number of people the host is for is the one choice it can change.** The question before it shows the kept
+  number, and an empty field leaves the number to the host. The answer is kept in the setup's record before `up`
+  starts, so a retry and a later setup send it again; where it cannot be kept, nothing starts. A value that is no
+  whole number above 0 leaves the question open.
 
 ### Collection integrity
 

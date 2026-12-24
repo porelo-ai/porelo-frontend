@@ -83,7 +83,7 @@ void main() {
       ];
       expect(conflicting().map((command) => command.id), ['machine.takeDown', 'machine.forget', 'host.again']);
       expect(conflicting().every((command) => command.available), isTrue);
-      final again = runs.again('demo');
+      final again = runs.again('demo', people: null);
       if (state != 'running') {
         if (state == 'waiting') process.line(const Step('person', StepState.waiting, needs: ['drive']));
         process.end(state == 'waiting' ? 75 : 65);
