@@ -160,6 +160,56 @@ class Activity {
   String toString() => name;
 }
 
+/// A helper of a task that is gone because memory ran out, as Porelo names it.
+class HelperEnded {
+  /// Constructor taking which helper it was and which memory was short, both in Porelo's words.
+  const HelperEnded(this.name, this.endedBy);
+
+  /// Which helper it was; a word this build does not know is shown as it is.
+  final String name;
+
+  /// Which memory was short: a word this build does not know is shown as it is.
+  final String endedBy;
+
+  /// What it is called, after a verb.
+  String get called => switch (name) {
+    contract.HelperName.gate => 'its gate',
+    contract.HelperName.broker => "the helper that lends its provider's credentials",
+    contract.HelperName.repository => "the helper that lends its package repositories' credentials",
+    contract.HelperName.clearance => 'the helper that watches its blocked connections',
+    contract.HelperName.mcp => 'the helper that serves its MCP tools',
+    _ => 'its helper "$name"',
+  };
+
+  /// Which helper it was, why it ended and what does not work without it.
+  String get words {
+    final ended = '${called[0].toUpperCase()}${called.substring(1)} was ended: $_why.';
+    return switch (_without) {
+      final lost? => '$ended Without it, $lost.',
+      null => ended,
+    };
+  }
+
+  /// The bound that was reached, named only where Porelo knows it.
+  String get _why => switch (endedBy) {
+    contract.HelperEndedBy.helperMemoryLimit => 'it reached the memory limit Porelo sets for it',
+    contract.HelperEndedBy.personMemoryLimit => 'your memory limit on this machine was reached',
+    contract.HelperEndedBy.machineMemory => 'the machine had no memory left',
+    contract.HelperEndedBy.memory => 'memory ran out',
+    _ => 'memory ran out ($endedBy)',
+  };
+
+  /// What does not work without it; null for a helper this build does not know.
+  String? get _without => switch (name) {
+    contract.HelperName.gate => 'nothing can be pushed',
+    contract.HelperName.broker => 'the agent cannot reach its provider',
+    contract.HelperName.repository => 'packages that need those credentials cannot be fetched',
+    contract.HelperName.clearance => 'nobody is asked about a connection the network block stops',
+    contract.HelperName.mcp => 'the agent cannot use those tools',
+    _ => null,
+  };
+}
+
 /// One task on the machine, running or not.
 class Task {
   /// Container name, which every other call takes.
@@ -421,6 +471,7 @@ class Task {
     this.grants = const <String, Authorization>{},
     this.agentEnded,
     this.endedBy = '',
+    this.helpersEnded = const <HelperEnded>[],
     this.ended,
     this.result,
     this.run,
@@ -480,6 +531,36 @@ class Task {
       if (agentEnded case AgentEnded(unpushed: > 0, :final filesLeft)) '$filesLeft.',
     ].join(' ');
   }
+
+  /// Its helpers that are gone because memory ran out. Empty where the machine names none, which says only that
+  /// nothing is known, never that all of them are well.
+  final List<HelperEnded> helpersEnded;
+
+  /// What is said of [helpersEnded] on its page: each helper, why it ended and what does not work without it, then
+  /// what brings them back. Null where the machine names none.
+  String? get helpersEndedWords {
+    if (helpersEnded.isEmpty) return null;
+    final them = helpersEnded.length == 1 ? 'it' : 'them';
+    final bounds = helpersEnded.map((each) => each.endedBy).toSet();
+    final first = bounds.contains(contract.HelperEndedBy.machineMemory)
+        ? 'Stop other work on the machine first. '
+        : bounds.contains(contract.HelperEndedBy.personMemoryLimit)
+        ? 'Stop another task first. '
+        : '';
+    return <String>[
+      for (final each in helpersEnded) each.words,
+      running
+          ? '${first}Stopping this task and starting it again brings $them back.'
+          : '${first}Starting this task again brings $them back.',
+    ].join('\n');
+  }
+
+  /// What is said of [helpersEnded] under its row, in short; null where the machine names none.
+  String? get helpersEndedInShort => switch ([for (final each in helpersEnded) each.called]) {
+    [] => null,
+    [final one] => 'Memory ended $one.',
+    [...final others, final last] => 'Memory ended ${others.join(', ')} and $last.',
+  };
 
   /// The words of [endedBy] that name a memory bound.
   static Iterable<String> get memoryBounds => _memorySentences.keys;
@@ -640,6 +721,9 @@ class Task {
     result: readOrNull(said.result, TaskResult.from),
     agentEnded: readOrNull(said.agentEnded, AgentEnded.from),
     endedBy: said.endedBy ?? '',
+    helpersEnded: <HelperEnded>[
+      for (final each in said.helpersEnded ?? const <contract.HelperEnded>[]) HelperEnded(each.name, each.endedBy),
+    ],
     ended: readOrNull(said.ended, TaskEnd.from),
     run: said.run,
     place: readOrNull(said.place, (place) => RunPlace.from(place, number: said.pullRequestNumber)),

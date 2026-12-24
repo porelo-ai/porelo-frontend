@@ -1260,6 +1260,7 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
     grants: task.grants,
     agentEnded: task.agentEnded,
     endedBy: task.endedBy,
+    helpersEnded: task.helpersEnded,
     run: run ?? task.run,
     handInLimit: limit ?? task.handInLimit,
     files: files,

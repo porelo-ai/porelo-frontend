@@ -247,6 +247,8 @@ The OpenAPI documents carry the detail, a comment per call and per field. The sh
 - Memory: `Task.endedBy` (`memory_limit`, `person_memory_limit`, `machine_memory`) says which bound ended the latest run,
   read only while that run is over, for a task a person works in too; another word changes nothing. `CanStart`'s
   `MEMORY_SHORT` holds the start in every mode until it is asked again, and `Start` refuses with `memory_short`.
+- Helpers: `Task.helpersEnded` names each helper that is gone because memory ran out, with the bound where it is known
+  (`memory` where it is not). Absent says only that nothing is known, never that all helpers are well.
 - `Tail` follows a log. Every reply's `offset` is the byte position of its first line in the log named by its opaque
   `of`.
 - The first reply fits one encoded message and may hold fewer lines than `last`, which does not mean no earlier lines

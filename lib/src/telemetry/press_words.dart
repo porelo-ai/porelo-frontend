@@ -1346,6 +1346,7 @@ abstract final class PressWords {
     'tile-fold',
     'tile-follow',
     'tile-headline',
+    'tile-helpers-ended',
     'tile-image-settings',
     'tile-inferred',
     'tile-keep-blocked',

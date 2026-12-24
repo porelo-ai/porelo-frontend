@@ -2038,6 +2038,9 @@ class WorkRow extends StatelessWidget {
                                     // Which run it is and where it works: two runs of one repository look alike otherwise.
                                     if (runOf(task) case final run?)
                                       Text(run, key: const Key('tile-run'), style: text.bodySmall),
+                                    // Its state says nothing of a lost helper, and nothing else on the row would.
+                                    if (task?.helpersEndedInShort case final said?)
+                                      Text(said, key: const Key('tile-helpers-ended'), style: text.bodySmall),
                                     if (!beside) state,
                                   ],
                                 ),

@@ -299,6 +299,7 @@ class WorkDetail extends StatelessWidget {
               _Field(name: 'For', value: howLong(task) ?? 'not recorded'),
               _Field(name: 'Runtime says', value: task.state),
               _Field(name: 'Helpers alive', value: '${task.helpers}'),
+              if (task.helpersEndedWords case final said?) _Field(name: 'Helpers ended', value: said),
               if (task.prompt.isNotEmpty) _Field(name: 'Asked to', value: task.prompt),
               // **Where somebody asks what this agent was told, and the honest answer is "not
               // here".** Standing instructions live in the repository, checked in or not, and
