@@ -407,6 +407,31 @@ List<Map<String, dynamic>> planningMaps(Map<String, dynamic> board, String field
 /// A named planning element, required to exist before reading it.
 Finder planningElement(String key) => find.byKey(Key('planning-$key'));
 
+/// The box a story is dropped on to enter [state]; `Reopen` is the one that takes a closed story back.
+Finder planningBox(String state) => planningElement(state == 'Reopen' ? 'box reopen' : 'box $state');
+
+/// How wide the borders in the box of [state] are drawn: 2 while it takes the card held over it, else 1.
+List<double> planningBoxBorders(WidgetTester tester, String state) => [
+  for (final each in tester.widgetList<DecoratedBox>(
+    find.descendant(of: planningBox(state), matching: find.byType(DecoratedBox)),
+  ))
+    if (each.decoration case BoxDecoration(border: Border(top: final side))) side.width,
+];
+
+/// Where the head pinned at the top of each column stands, a phase's boxes in it; within [column] alone when given.
+Iterable<Rect> planningPinned(WidgetTester tester, {Finder? column}) {
+  final heads = find.byType(PinnedHeaderSliver);
+  final shown = column == null ? heads : find.descendant(of: column, matching: heads);
+  return [
+    for (final head in shown.evaluate()) tester.getRect(find.byWidget((head.widget as PinnedHeaderSliver).child!)),
+  ];
+}
+
+/// The heading [state]'s cards stand under, which has no key of its own: the row its fold button is in.
+Finder planningHeading(String state) => find.byWidgetPredicate(
+  (widget) => widget is Row && widget.children.any((child) => child.key == Key('planning-fold-state $state')),
+);
+
 /// Opens the board's search, which the screen shows only once its search button is pressed.
 Future<void> openPlanningSearch(WidgetTester tester) async {
   if (planningElement('search').evaluate().isNotEmpty) return;

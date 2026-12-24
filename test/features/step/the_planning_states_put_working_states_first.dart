@@ -13,7 +13,7 @@ Future<void> thePlanningStatesPutWorkingStatesFirst(WidgetTester tester) async {
   final offsets = <String, double>{};
   await walkPlanning(tester, only: phase, () {
     for (final name in names) {
-      final heading = planningElement('drop $name');
+      final heading = planningHeading(name);
       if (!offsets.containsKey(name) && heading.evaluate().isNotEmpty) {
         // Where the heading stands in the whole column, whatever the column's scroll.
         offsets[name] = tester.getTopLeft(heading).dy - view.top + phase.position.pixels;

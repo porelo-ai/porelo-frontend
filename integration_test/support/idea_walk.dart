@@ -702,12 +702,12 @@ Future<Finder> theCardOnTheBoard(WidgetTester tester) async {
   return card;
 }
 
-/// Drags the story's card onto [state]'s heading, as the person closes a story whose issues are all done: the planner
+/// Drags the story's card onto [state]'s box, as the person closes a story whose issues are all done: the planner
 /// gives an open story no closed state of its own. Waits until the planner holds the story there.
 Future<void> dropTheStoryOn(WidgetTester tester, String state) async {
   final card = await theCardOnTheBoard(tester);
-  final target = find.byKey(Key('planning-drop $state'));
-  await pumpUntil(tester, () => target.evaluate().isNotEmpty, what: 'the heading of $state on the board');
+  final target = find.byKey(Key('planning-box $state'));
+  await pumpUntil(tester, () => target.evaluate().isNotEmpty, what: 'the box of $state on the board');
   final gesture = await tester.startGesture(tester.getTopLeft(card.first) + const Offset(24, 16));
   await tester.pump(const Duration(milliseconds: 100));
   final to = tester.getCenter(target.first);

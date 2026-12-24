@@ -74,17 +74,18 @@ ScrollableState planningPhaseHolding(WidgetTester tester, Finder finder) {
 ScrollableState planningPhaseScroll(WidgetTester tester, String id) =>
     _phaseScrollable(tester, planningElement('phase-scroll $id'));
 
-/// The scroll of every column on the board, left to right: each phase's, then the column of stories whose state the
-/// workflow does not report, which has no key of its own and is found by its heading.
+/// The scroll of every column on the board, left to right: each phase's, then those of the states no phase shows.
 List<ScrollableState> _columnScrolls(WidgetTester tester) {
   final scrolls = [
     for (final phase in _phaseScrolls.evaluate().toList()) _phaseScrollable(tester, find.byWidget(phase.widget)),
   ];
-  final unplaced = find.text('Stories outside the reported workflow', skipOffstage: false);
-  if (unplaced.evaluate().isNotEmpty) {
-    final scroll = tester.state<ScrollableState>(find.ancestor(of: unplaced, matching: find.byType(Scrollable)).first);
-    expect(scroll.position.axis, Axis.vertical);
-    scrolls.add(scroll);
+  final unplaced = find.byWidgetPredicate((widget) {
+    final key = widget.key;
+    return key is ValueKey<String> &&
+        (key.value == 'planning-no-state' || key.value.startsWith('planning-unknown-state '));
+  }, skipOffstage: false);
+  for (final column in unplaced.evaluate().toList()) {
+    scrolls.add(_phaseScrollable(tester, find.byWidget(column.widget)));
   }
   return scrolls;
 }
@@ -120,19 +121,27 @@ Future<bool> walkPlanning(WidgetTester tester, bool Function() look, {Scrollable
   return false;
 }
 
+/// The part of [phase]'s column in which its cards are seen: below its head and boxes, which stay at its top.
+Rect _cardsView(WidgetTester tester, Finder phase) {
+  final view = tester.getRect(find.byWidget(_phaseScrollable(tester, phase).widget));
+  return Rect.fromLTRB(view.left, planningPinned(tester, column: phase).single.bottom, view.right, view.bottom);
+}
+
 /// Brings [finder] into its phase's view: a phase builds only the cards in its view.
 ///
-/// A box whose middle lies outside its phase's view is scrolled to the view's top, or to its middle when it is taller
-/// than the view; [alignment] gives another place and always scrolls. The column's length is an estimate until its
-/// last cards are built, so one `Scrollable.ensureVisible` can stop short: the test scrolls the phase itself.
+/// What is pinned at a column's top is always in view. A box whose middle lies outside its phase's view is scrolled to
+/// the view's top, or to its middle when it is taller than the view; [alignment] gives another place and scrolls
+/// also what is in view. The column's length is an estimate until its last cards are built, so one `Scrollable.ensureVisible` can
+/// stop short: the test scrolls the phase itself.
 Future<void> revealPlanning(WidgetTester tester, Finder finder, {double? alignment}) async {
   if (finder.evaluate().isEmpty) await walkPlanning(tester, () => finder.evaluate().isNotEmpty);
   final found = finder.evaluate();
   if (found.length != 1 || found.single.renderObject is! RenderBox) return;
   final phase = find.ancestor(of: finder, matching: _phaseScrolls);
   if (phase.evaluate().isEmpty) return;
+  if (find.ancestor(of: finder, matching: find.byType(PinnedHeaderSliver)).evaluate().isNotEmpty) return;
   final scroll = _phaseScrollable(tester, phase);
-  final view = tester.getRect(find.byWidget(scroll.widget));
+  final view = _cardsView(tester, phase);
   final rect = tester.getRect(finder);
   if (alignment == null) {
     if (rect.center.dy >= view.top && rect.center.dy <= view.bottom) return;
@@ -163,7 +172,11 @@ Future<void> expectPlanningNowhere(WidgetTester tester, Finder finder) async {
 Future<void> tapPlanning(WidgetTester tester, Finder finder) async {
   await revealPlanning(tester, finder);
   expect(finder, findsOneWidget);
-  if (finder.hitTestable().evaluate().isEmpty) await tester.ensureVisible(finder);
+  if (finder.hitTestable().evaluate().isEmpty) {
+    // Brings its column into view, and may leave it under what is pinned at the column's top.
+    await tester.ensureVisible(finder);
+    await revealPlanning(tester, finder);
+  }
   expect(finder.hitTestable(), findsOneWidget);
   await tester.tap(finder);
   await World.settle(tester);
