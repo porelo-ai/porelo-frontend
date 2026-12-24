@@ -1,29 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../app/host_keys.dart';
-import '../app/host_session.dart';
-import '../app/machines.dart';
-import '../app/session.dart';
 import 'dialog_scroll.dart';
 import 'tokens.dart';
-import 'unlock_terminal.dart';
-
-/// Sets the provider key in its hidden terminal prompt and retains the acceptance or refusal.
-Future<bool> openHostKeyDialog(BuildContext context, {OpenTerminal? open, Map<String, String>? environment}) async {
-  // The end includes a code that arrived while the terminal closed.
-  final end = await runInATerminal(
-    context,
-    title: 'Set Scaleway key',
-    explanation: 'Enter the Scaleway secret key (a UUID) in the terminal. Scaleway checks it before it is kept in this computer’s system secret store.',
-    machine: Machine.local(),
-    command: poreloHostCommandLine(['key', 'set', 'scaleway'], environment: environment),
-    shownCommand: 'porelo-host key set scaleway',
-    open: open,
-    completed: 'accepted',
-    stillWorking: 'Waiting for the secret key and Scaleway’s answer in this terminal.',
-  );
-  return end.code == 0;
-}
 
 /// Shows a host's keys the first time it is reached and asks whether to trust them.
 ///
@@ -55,8 +34,8 @@ Future<bool> confirmHostKey(BuildContext context, HostKeyCheck check) async {
                 children: <Widget>[
                   if (check.changed)
                     Text(
-                      'A different key is known for this address. On a rented server that is usual when '
-                      'the address was given to a new machine — one you just created, say. Otherwise it '
+                      'A different key is known for this address. That is usual when the '
+                      'address was given to a new machine — one you just created, say. Otherwise it '
                       'can be somebody in the middle. Compare the key below with what the machine itself '
                       'says on its console before replacing the old one: '
                       '`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`.',
@@ -66,7 +45,7 @@ Future<bool> confirmHostKey(BuildContext context, HostKeyCheck check) async {
                   else
                     const Text(
                       'This machine has not been reached from here before. Compare its keys with what '
-                      'the machine itself says — on a rented server, its console: '
+                      'the machine itself says, on its console: '
                       '`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`.',
                     ),
                   const SizedBox(height: Space.normal),

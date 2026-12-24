@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'host_card_ssh.dart';
 import 'ssh_public_key.dart';
 
-/// Checks a server's single DNS label before it names a rental or an inventory.
+/// Checks a server's single DNS label before it names a lock or an inventory.
 void checkHostName(String name) {
   if (!RegExp(r'^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$').hasMatch(name)) {
     throw const FormatException(
@@ -257,7 +257,7 @@ class PreparedHost {
   /// The server's DNS label.
   final String name;
 
-  /// The server's SSH address, including private rental networks.
+  /// The server's SSH address, one in a private network included.
   final String address;
 
   /// The SSH port in the signed host card.

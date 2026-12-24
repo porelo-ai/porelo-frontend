@@ -41,8 +41,8 @@ class HostKeyCheck {
   /// Why nothing could be found, in words, or null.
   final String? problem;
 
-  /// Whether a key *is* known for this host, and it is not one the host now shows: a rented
-  /// server's address given to a new machine, or somebody in the middle. Never decided here.
+  /// Whether a key *is* known for this host, and it is not one the host now shows: an
+  /// address given to a new machine, or somebody in the middle. Never decided here.
   final bool changed;
 
   /// The `known_hosts` files that hold the old key, to take it out of when a person replaces it.
@@ -55,8 +55,8 @@ class HostKeyCheck {
   final bool pinnedByHost;
 }
 
-/// A server's address that the person's own `known_hosts` holds with another key than the one now compared: what a
-/// rented address given again to a new server looks like, and what a man in the middle looks like too.
+/// A server's address that the person's own `known_hosts` holds with another key than the one now compared: what an
+/// address given again to a new server looks like, and what a man in the middle looks like too.
 class KnownWithAnother {
   /// Keeps where and what.
   const KnownWithAnother({required this.host, required this.files, required this.fingerprints});

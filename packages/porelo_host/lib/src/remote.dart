@@ -48,7 +48,7 @@ abstract interface class Remote {
 /// The system's own `ssh` and `scp`, against a `known_hosts` of this package's own.
 ///
 /// **`BatchMode=yes` and `StrictHostKeyChecking=yes`**, so nothing prompts and an unknown or
-/// changed host key is a refusal. The one key accepted is the provider's, written by [trust].
+/// changed host key is a refusal. The one key accepted is the one given, written by [trust].
 /// The person's own `known_hosts` is never read or written.
 class OpenSsh implements Remote {
   /// Constructor taking the `known_hosts` file this package keeps and the private key to log in with.
@@ -91,7 +91,7 @@ class OpenSsh implements Remote {
   final Future<Process> Function(String, List<String>) _start;
   final Future<ProcessResult> Function(String, List<String>) _runProcess;
 
-  /// The `known_hosts` this package writes the provider's key into.
+  /// The `known_hosts` this package writes the given key into.
   final File knownHosts;
 
   /// Whether only keys served by the local agent may authenticate the host command.

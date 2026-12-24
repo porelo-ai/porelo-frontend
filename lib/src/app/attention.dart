@@ -936,7 +936,7 @@ class Attention extends ChangeNotifier {
 
   bool _hostResolved(HostStop stop) {
     final run = _hostRuns?.of(stop.project);
-    return run != null && (run.ready || run.givenBack || stop.interrupted && !run.interrupted);
+    return run != null && (run.ready || run.takenOff || stop.interrupted && !run.interrupted);
   }
 
   Duration get _retention => Duration(minutes: _settings?.keepResolvedMinutes ?? 60);

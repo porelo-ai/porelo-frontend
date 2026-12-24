@@ -62,13 +62,11 @@ class HostPreparation {
   /// The phase confirmed by the server completion.
   HostPreparationPhase phase = HostPreparationPhase.preparing;
 
-  /// Whether only recovery is allowed for this rental.
-
   /// Whether the interface closed before setup could finish.
   bool interrupted;
 
-  /// Whether the provider confirmed that the server was given back.
-  bool givenBack = false;
+  /// Whether Porelo was taken off the server, or the person took it off the lists.
+  bool takenOff = false;
 
   /// Completes once the latest protocol update has reached settings.
   Future<void> get saved => _saved ?? Future.value();
@@ -266,7 +264,7 @@ class HostRuns extends ChangeNotifier {
   }
 
   /// Reads [host]'s identity from the host and keeps it in this computer's vault: after an up, a token's hand-on and
-  /// before a give-back. [replace] alone overwrites another identity kept for it, and only the person asks for it.
+  /// before a take-down. [replace] alone overwrites another identity kept for it, and only the person asks for it.
   ///
   /// Null where this window keeps no identities. One keeping of a host at a time: a second ask gets the running one.
   Future<IdentityKeeping?> keepIdentity(String host, {bool replace = false}) {
@@ -369,7 +367,7 @@ class HostRuns extends ChangeNotifier {
     throw HostIdentityExportRefused('This computer does not reach $host: connect to it first.');
   }
 
-  /// Says what the person must hear with no dialog open: a rental given back after a stop.
+  /// Says what the person must hear with no dialog open: a setup that stopped.
   final void Function(String words)? say;
 
   /// State directory overrides shared with an explicitly configured host command.
@@ -389,26 +387,8 @@ class HostRuns extends ChangeNotifier {
   Future<void> _probe(HostPreparation run) async {
     if (_disposed || _leaving || run._upActive || run.session.state == HostRunState.running) return;
     try {
-      final file = File(_lockPath(run.project, run.record));
-      final held = await _serializeLock(file.path, () async {
-        await file.parent.create(recursive: true);
-        final handle = await openProjectLock(file);
-        var held = false;
-        try {
-          try {
-            await handle.lock(FileLock.exclusive);
-          } on FileSystemException catch (error) {
-            // Only contention proves another command is running; other failures need a refusal.
-            if (![11, 13, 32, 33].contains(error.osError?.errorCode)) rethrow;
-            held = true;
-          }
-        } finally {
-          // Closing any descriptor can release this process's fcntl lock, so close before any action.
-          await handle.close();
-        }
-        return held;
-      });
-      if (_disposed || _leaving || run.givenBack) return;
+      final held = await commandRuns(run.project, run.record);
+      if (_disposed || _leaving || run.takenOff) return;
       run.session.state = held ? HostRunState.busy : HostRunState.idle;
       run.interrupted = !held;
       run.problem = null;
@@ -437,13 +417,13 @@ class HostRuns extends ChangeNotifier {
     run._poll = Timer(
       pollEvery(const Duration(seconds: 1)),
       apart('host-lock', () {
-        if (_disposed || _leaving || run.givenBack || run._upActive || run.session.state != HostRunState.busy) return;
+        if (_disposed || _leaving || run.takenOff || run._upActive || run.session.state != HostRunState.busy) return;
         _check(run);
       }),
     );
   }
 
-  /// Ends only setup attempts that have not finished renting; later work survives the window.
+  /// Ends only setup attempts that have not reached their server; later work survives the window.
   Future<void> leave() async {
     _leaving = true;
     try {
@@ -472,14 +452,14 @@ class HostRuns extends ChangeNotifier {
   bool _disposed = false;
 
   /// Every run still awaiting successful preparation, including refusals.
-  List<HostPreparation> get preparing => _runs.values.where((run) => !run.ready && !run.givenBack).toList();
+  List<HostPreparation> get preparing => _runs.values.where((run) => !run.ready && !run.takenOff).toList();
 
   /// The latest setup of a project, including its completed protocol.
   HostPreparation? of(String project) => _runs[project];
 
   /// Stops and interruptions needing a person, including setup run again on a ready server.
   List<HostPreparation> get needingYou =>
-      _runs.values.where((run) => !run.givenBack && (run.needsYou || run.interrupted)).toList();
+      _runs.values.where((run) => !run.takenOff && (run.needsYou || run.interrupted)).toList();
 
   /// Why a ready server cannot start another setup attempt now.
   String? againUnavailable(String project) {
@@ -489,7 +469,7 @@ class HostRuns extends ChangeNotifier {
     if (run?.lockProblem case final problem?) return problem;
     if (run?.running == true) return 'the machine setup command is still running';
     if (run != null && (run.needsYou || run.interrupted)) return 'setup waits for you under Needs you';
-    if (run != null && (!run.ready || run.givenBack)) return 'the server is not ready';
+    if (run != null && (!run.ready || run.takenOff)) return 'the server is not ready';
     if (record == null) return 'the setup arguments were not kept';
     if (record.preparing || !machines.all.any((machine) => machine.kind == 'host' && machine.hostProject == project)) {
       return 'the server is not ready';
@@ -512,10 +492,32 @@ class HostRuns extends ChangeNotifier {
     }
   }
 
-  String _lockPath(String project, HostUpRecord record) =>
-      poreloHostProjectLock(HostPlan.lockNameForTag(record.rentalTagFor(project)), environment: environment);
+  /// Whether a setup or take-down of [record]'s server runs on this computer now, one started in a terminal too.
+  Future<bool> commandRuns(String project, HostUpRecord record) {
+    final file = File(_lockPath(project, record));
+    return _serializeLock(file.path, () async {
+      await file.parent.create(recursive: true);
+      final handle = await openProjectLock(file);
+      try {
+        await handle.lock(FileLock.exclusive);
+        return false;
+      } on FileSystemException catch (error) {
+        // Only contention proves another command is running; other failures need a refusal.
+        if (![11, 13, 32, 33].contains(error.osError?.errorCode)) rethrow;
+        return true;
+      } finally {
+        // Closing any descriptor can release this process's fcntl lock, so close before any action.
+        await handle.close();
+      }
+    });
+  }
 
-  /// Re-enters the verified setup flow for this same rental.
+  String _lockPath(String project, HostUpRecord record) => poreloHostProjectLock(
+    HostPlan.lockNameFor(record.hostName.isEmpty ? project : record.hostName),
+    environment: environment,
+  );
+
+  /// Re-enters the verified setup flow for this same server.
   Future<void> again(String project) {
     if (againUnavailable(project) != null) return _runs[project]?.finished ?? Future.value();
     var run = _runs[project];
@@ -571,7 +573,7 @@ class HostRuns extends ChangeNotifier {
     if (_disposed ||
         _leaving ||
         run.ready && !run.needsYou && !run.interrupted ||
-        run.givenBack ||
+        run.takenOff ||
         run._upActive ||
         run.session.state == HostRunState.running ||
         run._lockFailed) {
@@ -608,7 +610,7 @@ class HostRuns extends ChangeNotifier {
       }
       // Decided before anything is kept: a start refused here leaves no setup under way to take up again.
       HostIdentity? identity;
-      if (!run.record.isRental && run.record.hostName.isNotEmpty) {
+      if (run.record.hostName.isNotEmpty) {
         try {
           identity = await _identityOf(run.record.hostName);
         } on HostIdentityFailure catch (failure) {
@@ -653,7 +655,7 @@ class HostRuns extends ChangeNotifier {
       }
       if (run.session.state == HostRunState.busy) _poll(run);
       // The server holds its identity now, a new one or the one carried in: the vault keeps it as it stands.
-      if (run.session.state == HostRunState.done && run.ready && !run.record.isRental) {
+      if (run.session.state == HostRunState.done && run.ready) {
         unawaited(keepIdentity(run.record.hostName));
       }
     } on Exception {
@@ -735,10 +737,9 @@ class HostRuns extends ChangeNotifier {
     await onReady?.call(run.record.hostName);
   }
 
-  /// Says a stop. Nothing is given back unasked: this attempt rented nothing, since `up` only takes a server given to it.
+  /// Says a stop. Nothing is taken off unasked.
   void _stopped(HostPreparation run, String why) {
-    final action = run.record.isRental ? 'Return this rental…' : 'Take Porelo off this machine…';
-    final words = '$why The machine stays as it is: "$action" on its row removes its setup.';
+    final words = '$why The machine stays as it is: "Take Porelo off this machine…" on its row removes its setup.';
     run.problem = words;
     say?.call(words);
   }
@@ -748,7 +749,6 @@ class HostRuns extends ChangeNotifier {
   bool mayStartOver(HostPreparation run) => !run.running && _stoppedAtItsFirstLogin(run);
 
   bool _stoppedAtItsFirstLogin(HostPreparation run) =>
-      !run.record.isRental &&
       run.record.preparedHost == null &&
       (run.problem ?? '').contains(hostKeyNotFiled) &&
       !run.session.attempts.any((attempt) => attempt.entries.any(_passedTheLogin));
@@ -768,9 +768,12 @@ class HostRuns extends ChangeNotifier {
     _changed();
   }
 
-  /// Removes recovery only after the provider confirmed give-back and the command succeeded.
-  Future<String?> confirmDown(String project, HostSession session) async {
-    if (!hostGivenBack(session)) return null;
+  /// Forgets the setup once the command confirmed that Porelo is off.
+  Future<String?> confirmDown(String project, HostSession session) async =>
+      hostTakenDown(session) ? takeOffTheLists(project) : null;
+
+  /// Forgets the setup of [project], whatever stands on its server; answers what the organization still says of it.
+  Future<String?> takeOffTheLists(String project) async {
     final pending = _runs[project];
     await pending?.saved;
     final left = hostAccess?.cardLeftBehind(project);
@@ -785,7 +788,7 @@ class HostRuns extends ChangeNotifier {
     final run = _runs[project];
     if (run != null) {
       run._poll?.cancel();
-      run.givenBack = true;
+      run.takenOff = true;
       run.interrupted = false;
       run.problem = left;
     }
@@ -806,11 +809,11 @@ class HostRuns extends ChangeNotifier {
     void changed() {
       final protocol = run.session.keptProtocol;
       final encoded = jsonEncode([for (final entry in protocol) entry.stored]);
-      if (!run.givenBack && run._lastProtocol != encoded) {
+      if (!run.takenOff && run._lastProtocol != encoded) {
         run._lastProtocol = encoded;
         Future<void> keep() async {
           final settings = run.settings;
-          if (settings == null || run.givenBack) return;
+          if (settings == null || run.takenOff) return;
           final kept = settings.hostUp(run.project) ?? run.record;
           await settings.rememberHostUp(run.project, kept.withProtocol(protocol));
           run._saveFailed = false;
@@ -862,7 +865,7 @@ class HostStop {
     : project = run.project,
       interrupted = run.interrupted,
       text = run.interrupted
-          ? 'Setup of ${run.name} was interrupted — the server is rented and billed'
+          ? 'Setup of ${run.name} was interrupted — the machine stays as it is'
           : run.session.stepText,
       needs = List.unmodifiable(run.session.needs);
 
@@ -879,11 +882,11 @@ class HostStop {
   final List<String> needs;
 }
 
-/// Whether teardown confirmed give-back or the absence of a rented project host.
-bool hostGivenBack(HostSession session) =>
+/// Whether the command confirmed that Porelo is off the server.
+bool hostTakenDown(HostSession session) =>
     session.state == HostRunState.done &&
     !session.steps.any((step) => step.state == StepState.refused) &&
-    session.steps.any((step) => step.step == 'give-back' && step.state == StepState.done);
+    session.steps.any((step) => step.step == 'take-off' && step.state == StepState.done);
 
 /// How keeping a host's identity in this computer's vault stands.
 enum IdentityKeepingState {

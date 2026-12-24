@@ -1,5 +1,5 @@
 name: porelo_host
-description: "Puts a project on a server and takes it off again: rent, the playbook on the host, one stop for the person, give back."
+description: "Sets up a server the person has for Porelo, by the playbook on the host, and takes Porelo off it again."
 publish_to: 'none'
 version: 0.5.1-SNAPSHOT
 

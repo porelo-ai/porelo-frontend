@@ -52,12 +52,9 @@ taken, `git log` answers.
 | [The rename to Porelo carries nothing over: the interface is installed afresh](#the-rename-to-porelo-carries-nothing-over) |
 | [A work's terminal keeps the cursor its program sets; the sign-in and passphrase terminals always show one](#a-works-terminal-keeps-the-cursor-its-program-sets) |
 | [The interface takes the website's colours and shapes, not its motion, and keeps a light mode](#the-interface-takes-the-websites-colours-and-shapes-not-its-motion) |
-| [`porelo-host down` keeps a host whose down play did not finish, until told otherwise](#porelo-host-down-keeps-a-host-whose-down-play-did-not-finish) |
+| [`porelo-host down` never says Porelo is off while its down play did not finish](#porelo-host-down-never-says-porelo-is-off-while-its-down-play-did-not-finish) |
 | [`porelo-host` is a command of its own, and the playbook runs on the host itself](#porelo-host-is-a-command-of-its-own-and-the-playbook-runs-on-the-host) |
-| [The person's ssh key is registered once by hand in Scaleway's console; the API key only reads keys](#the-persons-ssh-key-is-registered-once-by-hand-in-scaleways-console) |
-| [The host key is made by `porelo-host`, handed to cloud-init and kept in the server's tag, never scanned](#the-host-key-is-made-by-porelo-host-and-kept-in-the-servers-tag) |
-| [A server without the project's tag is never given back; `down` finds the host by the tag alone](#a-server-without-the-projects-tag-is-never-given-back) |
-| [No Scaleway secret is on GitHub: the Build tests against recorded answers, with one real rent per release](#no-scaleway-secret-is-on-github) |
+| [Porelo rents no server: one is given by its address and host key](#porelo-rents-no-server) |
 | [The interface calls the `porelo-host` its own package ships by path, never by `PATH`](#the-interface-calls-the-porelo-host-its-own-package-ships-by-path) |
 | [An agent on a host is signed in at task start, and every ssh trusts only the key `porelo-host` pinned](#an-agent-on-a-host-is-signed-in-at-task-start-and-every-ssh-trusts-only-the-key-porelo-host-pinned) |
 | [Tresorit's installer runs only when signed under a pinned CA, checked on the machine](#tresorits-installer-runs-only-when-signed-under-a-pinned-ca-checked-on-the-machine) |
@@ -774,22 +771,16 @@ frosted glass laid opaque, and its moving background, glitch and typing effects 
 a blur and motion cost a tool open all day more than they give. The terminal stays dark in both
 modes.
 
-## `porelo-host down` keeps a host whose down play did not finish
+## `porelo-host down` never says Porelo is off while its down play did not finish
 
-The down play copies the host's last state off, the drive's sync and the Matrix chats among it,
-before the host is given back. When every step of it finishes, or `up` never got as far as any
-data, `down` gives the host back. When a step does not finish, or the host cannot be reached, `down`
-keeps the host: the failed step says what failed and what would be lost, and the last line says the
-host is kept and still billed, and names the ways out: `down` again, or `down --give-back-anyway`
-to give it back knowingly. Taking a server down confirms the consequences (giving the server
-back, deletion at the provider, billing stops, server vault and chat history lost) with a red
-*Give the server back* button before running `down`. The test script says a host kept so as plainly.
+The down play copies the host's last state off, the drive's sync and the Matrix chats among it, before it removes
+Porelo. When a step does not finish, or the host cannot be reached, the failed step says what failed and what would be
+lost, and the last line says that Porelo is still on the machine and to run `down` again. The window keeps the machine
+and its recovery record then, and offers *Remove it from the lists only*, which runs nothing on the machine and says
+that Porelo, the accounts and all work stay there.
 
-**What it costs:** a host kept goes on billing until somebody looks, and the person who closed the
-window may not. The other way, giving back whatever the play answered, ends the bill but can take
-the only copy of a project's data with it. The data is kept, with the bill said plainly.
-`down` cannot tell a failed copy from another failed step, so any failure keeps the host; the down
-play itself must finish for what `up` never made.
+**What it costs:** a machine that can no longer be reached keeps whatever stands on it. Saying otherwise would let a
+person take a server for clean that still holds accounts, keys and work.
 
 ## `porelo-host` is a command of its own, and the playbook runs on the host
 
@@ -801,43 +792,15 @@ does not run on the person's computer before the host exists, and does not run o
 while Porelo on the host writes the second play's inventory. The person's computer needs only
 `porelo-host`, `ssh` and `scp` — no Python and no Ansible locally.
 
-## The person's ssh key is registered once by hand in Scaleway's console
+## Porelo rents no server
 
-`porelo-host up` refuses renting until it returns as planned for 0.9, sprint 5; this and the next three decisions hold for then.
+A server is rented outside of Porelo. `porelo-host` and the window set up a server the person gives by its address and
+SSH host key, over ssh, and take Porelo off it again; neither holds a provider's key, creates a server or deletes one.
+The host key comes from the person, since a keyscan trusts whatever answers first on the network, and it is pinned
+before `ssh` connects.
 
-`porelo-host` never registers an ssh key at Scaleway. The API key it uses holds Elastic Metal and
-`SSHKeysReadOnly` only, so the key that rents cannot change who may log in to what it rents.
-Before renting, `up` reads the project's keys and, when the person's public key is
-missing, stops before anything is rented and prints the line to paste and where in Scaleway's
-console it goes.
-
-**What it costs:** a one-time paste in Scaleway's console per ssh key before the first `up`.
-
-## The host key is made by `porelo-host` and kept in the server's tag
-
-Scaleway's Elastic Metal API reports no ssh host key for a server, and a keyscan trusts whatever
-answers first on the network. Before renting, `porelo-host up` makes an ed25519 host key pair with
-`ssh-keygen`, passes the private half to cloud-init in `ssh_keys`, and stores the public half in
-the server's tag `porelo-host-key=<base64>`. Every later `up` and `down`, on any computer, reads
-the public key back from that tag and pins it in a `known_hosts` of its own before `ssh` connects;
-a server that offers another key is refused before any login.
-
-## A server without the project's tag is never given back
-
-`porelo-host` tags the server it rents with `porelo-project=<name>`, and both a second `up` and
-`down` find the host by that tag alone. Before sending `DELETE`, `release` checks that the server
-carries a `porelo-project=` tag and refuses any server without one, so a server in the same
-Scaleway project that `porelo-host` did not rent can never be deleted by it.
-
-## No Scaleway secret is on GitHub
-
-GitHub holds no Scaleway API key: the Build runs the Scaleway adapter against recorded answers and
-the host play flow against a local VM, and one real `up` and `down` at Scaleway is run by hand per
-release of the package. Keeping the key off CI means no workflow can rent bare metal or reach the
-Scaleway project.
-
-**What it costs:** a change in Scaleway's API is caught at the release's real rent rather than in
-the Build.
+**What it costs:** the person rents at the provider, reads the host key there and ends the contract themselves. In
+return any server fits, whoever its provider is, and Porelo holds no credential that can spend money or delete a machine.
 
 ## The interface calls the `porelo-host` its own package ships, by path
 
@@ -915,10 +878,8 @@ signers. Retired VPN, local trust, host-secret and laptop-key setup paths are re
 boundaries fail before an operation starts when their served implementation is unavailable; fakes do not
 establish interoperability.
 
-Legacy rental recovery keeps the validated provider project and original rental identity. An old key is
-never used to resume setup or connect. Give-back requires explicit confirmation and a successful provider
-result before recovery is removed. Existing system trust and network artifacts are not automatically deleted:
-removal needs an ownership check so unrelated configuration is preserved.
+Existing system trust and network artifacts are not automatically deleted: removal needs an ownership check so
+unrelated configuration is preserved.
 
 An ssh to a host that the interface starts takes `IdentityFile=none` and its own configuration, never a forced
 `IdentitiesOnly=yes` without a named identity, which would shut out the agent's key too. A person's own
@@ -934,9 +895,7 @@ ssh's own term a person compares. *Organization* lists every machine of the orga
 prepared and managed. *My machines* is the person's own list, of those they connected to or added, and it is not joined from the
 organization. A server has one page, from either list.
 
-Taking a machine down has two names, as it means two things: *Take Porelo off this machine…* where the machine simply exists,
-and *Return this rental…* only where a saved rental stands. Every machine prepared now simply exists, as `up` rents nothing
-until 0.9.
+Taking a machine down has one name, *Take Porelo off this machine…*, as the machine itself stays the person's.
 
 *Connect* stands on a machine's row in *Organization* and on a project's row, and connects at once. *Disconnect* ends this
 computer's connection and asks nothing, as *Connect* undoes it: the machine stays under *My machines*, and nothing connects

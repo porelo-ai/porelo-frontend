@@ -70,7 +70,13 @@ void main() {
     const machine = Machine(name: 'build', socketPath: '/unused', kind: 'host', hostProject: 'build');
     await World.settings.rememberHostUp(
       'build',
-      const HostUpRecord(scalewayProject: 'provider', host: 'build', hostName: 'build', publicKey: '/keys/person.pub'),
+      const HostUpRecord(
+        host: 'build',
+        hostName: 'build',
+        givenAddress: '203.0.113.7',
+        givenHostKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
+        publicKey: '/keys/person.pub',
+      ),
     );
     await World.machines.add(machine);
     await toTheMachinesPage(tester, machine.name);
@@ -79,7 +85,7 @@ void main() {
     expect(tester.widget<MenuItemButton>(again).enabled, isTrue);
   });
 
-  // Harm: a stopped preparation loses its recovery and protocol, leaving a rented server running.
+  // Harm: a stopped preparation loses its recovery and protocol, leaving a half-prepared server behind.
   for (final interrupted in [false, true]) {
     testWidgets('a ${interrupted ? 'interrupted' : 'failed'} preparation keeps recovery and protocol actions', (
       tester,

@@ -16,6 +16,7 @@ import 'package:porelo_frontend/src/app/vault.dart';
 import 'package:porelo_frontend/src/ui/command_menu.dart';
 
 import '../features/support/world.dart';
+import '../support/host_organization.dart' show hostKey;
 import '../support/said.dart';
 
 void main() {
@@ -142,7 +143,12 @@ void main() {
     final run = HostPreparation(
       project: 'demo',
       session: HostSession(executable: 'unused', arguments: const []),
-      record: const HostUpRecord(scalewayProject: 'provider', hostName: 'demo', publicKey: '/keys/person.pub'),
+      record: const HostUpRecord(
+        hostName: 'demo',
+        givenAddress: '203.0.113.7',
+        givenHostKey: hostKey,
+        publicKey: '/keys/person.pub',
+      ),
     );
     addTearDown(() {
       fleet.dispose();
@@ -215,7 +221,6 @@ void main() {
       runHostSetupAgainCommand(project: 'demo', hostRuns: runs, run: () {}),
       ...hostRecoveryCommands(run: run, goOn: () {}, takeDown: () {}),
       resumeHostPreparationCommand(run: run, resume: () {}),
-      setScalewayKeyCommand(run: () {}),
       projectWorkCommand(open: () {}),
       leaveWorkCommand(() {}),
       restartRunCommand(task: null, again: () {}),
@@ -294,7 +299,6 @@ void main() {
       'host.preparation',
       'host.protocol',
       'host.retry',
-      'host.setScalewayKey',
       'host.takeDown',
       'host.prepare',
       'join-it',

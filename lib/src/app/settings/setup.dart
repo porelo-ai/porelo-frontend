@@ -5,7 +5,7 @@ import 'package:porelo_host/porelo_host.dart' show SecretsFile;
 import 'host_up_record.dart';
 import 'link.dart';
 
-/// What a machine's setup keeps between runs: the user, the unfinished setup, the rentals and backup-key requests.
+/// What a machine's setup keeps between runs: the user, the unfinished setup, the servers set up and backup-key requests.
 class SetupSettings {
   /// Keeps the setup, saving through [_link].
   SetupSettings(this._link);
@@ -84,7 +84,7 @@ class SetupSettings {
   /// The arguments used for the host's last setup, absent when none were kept.
   HostUpRecord? hostUp(String host) => _hostUps[host];
 
-  /// Removes recovery only after provider-confirmed give-back.
+  /// Forgets a kept setup, only once Porelo is off the server or the person takes it off the lists.
   Future<void> forgetHostUp(String host) async {
     final previous = _hostUps.remove(host);
     if (previous == null) return;
@@ -92,7 +92,7 @@ class SetupSettings {
       await _link.write();
       final saved = (await _link.read())['hostUps'];
       if (saved is! Map || saved.containsKey(host)) {
-        throw const FileSystemException('Cannot clear the confirmed rental record.');
+        throw const FileSystemException('Cannot clear the kept machine setup.');
       }
     } on Exception {
       _hostUps[host] = previous;
@@ -101,7 +101,7 @@ class SetupSettings {
     _link.notify();
   }
 
-  /// Persists the setup before a process can rent a host that would otherwise be lost.
+  /// Persists the setup before a process can change a server this window would otherwise know nothing of.
   Future<void> rememberHostUp(String host, HostUpRecord record) async {
     host = record.host ?? host;
     SecretsFile.checkHost(host);

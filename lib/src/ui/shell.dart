@@ -543,7 +543,7 @@ class _ShellState extends State<Shell> {
     open: () => mounted,
   );
 
-  /// Stops setup still renting, preserves remote work, and releases this window's forwards.
+  /// Stops setup not yet at its server, preserves remote work, and releases this window's forwards.
   Future<AppExitResponse> _letGo() async {
     final leaves = await WindowLeaving(widget.services.machines).letGo(
       confirmBlocks: _blockNavigation.confirmBlocks,
@@ -554,7 +554,7 @@ class _ShellState extends State<Shell> {
         preparing: _wiring.hostRuns.preparing.map((run) => run.project).toList(),
         continuingSetup: [
           for (final run in _wiring.hostRuns.preparing)
-            if (run.running && !run.session.renting) run.project,
+            if (run.running && !run.session.notYetAtTheServer) run.project,
         ],
         keepingIdentities: _wiring.hostRuns.keepingIdentities,
         onLeave: _wiring.hostRuns.leave,

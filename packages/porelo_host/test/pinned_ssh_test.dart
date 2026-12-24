@@ -368,7 +368,7 @@ void main() {
   test('a host refusal retains its complete stderr through SSH transport', () async {
     final ssh = OpenSsh(
       knownHosts: File('/trust/host_keys'),
-      identity: '/keys/rental',
+      identity: '/keys/person',
       start: (_, _) =>
           Process.start('/bin/sh', ['-c', "printf 'porelo-host-person: account is locked.\\n' >&2; exit 65"]),
     );

@@ -441,18 +441,20 @@ The wizard asks one question per page, and a page opens only once the one before
 - Where no Porelo here can sign, the dialog gives the steps with git, each value quoted for a POSIX shell, and the person
   says when it is pushed.
 
-### Taking Porelo off and returning rentals
+### Taking Porelo off
 
-- Should `up` stop, or the card be refused, nothing is given back, as `up` rents nothing: it takes only a server given
-  to it, and renting returns as planned for 0.9, sprint 5.
-- The server stays as it is, and that is said in words.
-- On a given server *Take Porelo off this machine…* takes the setup off, and releasing it at the provider is the
-  person's own step; a saved rental from before is released by the provider's confirmation, and a give-back that fails
-  keeps the recovery record.
+- Should `up` stop, or the card be refused, nothing is taken off unasked: the server stays as it is, and that is said
+  in words.
+- *Take Porelo off this machine…* takes the setup off; the machine stays the person's, and ending its contract at a
+  provider is their own step. A take-down that fails keeps the recovery record.
+- *Remove it from the lists only* is offered where repositories hold work not at the central forge, the machine's
+  identity is not kept or a take-down failed. It runs no command on the machine: this window forgets it and the
+  organization's list drops it, and the words say that Porelo, the accounts and all work stay there. It is
+  refused while a setup or take-down of the machine still runs on this computer.
 
 #### Accounts eligible for purge
 
-- Before Porelo is taken off or a rental returned, the dialog reads, by `org status` as root, who still holds machine
+- Before Porelo is taken off, the dialog reads, by `org status` as root, who still holds machine
   administration or a project on the machine, and who is locked with a purge day.
 - The host purges only a person locked, listed in no project, no Machine Admin and past their purge day, so only those
   are offered: the person confirms the removal of exactly those named accounts and all they hold, and every other
@@ -601,23 +603,10 @@ The wizard asks one question per page, and a page opens only once the one before
 - Leaving asks only about what the person gave (`StartWork.givenByThePerson`), never about what the machine's answers
   filled in.
 
-### Saved rentals
-
-- A saved rental made before one-click joining stays visible for give-back or setup again.
-- Its provider project and original rental tag remain readable; retired trust and credential metadata is ignored.
-- An old machine is never connected with its saved private-key path.
-- Failed or unconfirmed give-back retains the rental.
-- Explicitly confirmed legacy give-back does not run obsolete backup or teardown credentials and clears recovery only
-  after the provider confirms removal.
-- Setup again receives that existing rental, without discarding its recovery record while the replacement flow runs.
-
-### Repeating setup and finding servers
+### Repeating setup
 
 - **A ready server's *Run its setup again*** runs `up` once more in the interface's own run, with the arguments its
   setup was made with, so a stop in it is completed from *Needs you* and the server stays listed as ready.
-- **`porelo-host find`** asks the provider which server carries the project's tag and prints one JSON line, or exits
-  69 when none does; it changes nothing. A guide asks it before it uses an address, since neither the window's list nor
-  `known_hosts` tells a given-back server from a live one.
 
 ### Collection integrity
 
@@ -625,11 +614,6 @@ The wizard asks one question per page, and a page opens only once the one before
   given before anything is copied, and the host checks the copy again with `sha256sum -c` right before
   `ansible-galaxy collection install`, so only Porelo's own tarball reaches an installer that resolves member paths
   without following links.
-
-### Server ownership for give-back
-
-- **A server is the package's to give back** when it carries `porelo-project=<project>` or, rented with no project,
-  `porelo-host=<name>`; one with neither is refused.
 
 ### Projects without a Git repository
 

@@ -36,7 +36,7 @@ class HostRepositoryCentral {
   final String? why;
 
   /// Whether returning this machine requires a separate acceptance of possible lost work.
-  bool get blocksGiveBack => state != 'up-to-date' && !(state == 'cannot-say' && why == 'local');
+  bool get blocksTakeDown => state != 'up-to-date' && !(state == 'cannot-say' && why == 'local');
 
   /// The state beside the repository, preserving unknown host words.
   String get words => switch (state) {
@@ -250,7 +250,7 @@ class HostProgress {
     heardAt: instant,
   );
 
-  /// Whether the host supplied enough repository rows to judge the safety of give-back.
+  /// Whether the host supplied enough repository rows to judge whether Porelo may be taken off safely.
   final bool hasRepositoryStatus;
 
   /// The projects the host says anything of.

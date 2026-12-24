@@ -43,7 +43,7 @@ class Step {
   /// The run ahead, only on a plan line.
   final List<PlannedStep> steps;
 
-  /// Which step: `rent`, `ssh`, `copy`, `ansible`, `play`, `person`, `up`, `give-back` and the play's own.
+  /// Which step: `given`, `ssh`, `copy`, `ansible`, `play`, `person`, `up`, `take-off` and the play's own.
   final String step;
 
   /// Where it is.
@@ -55,7 +55,7 @@ class Step {
   /// While waiting for the person, what they must give: `drive`, `vault` or `vault-new`.
   final List<String> needs;
 
-  /// The host at the person stop or completed up, or the address actually given back by down.
+  /// The host at the person stop or completed up, or the one Porelo was taken off by down.
   final String? address;
 
   /// The account at the person stop or after a successful up.
@@ -249,7 +249,7 @@ abstract final class Exit {
   /// Refused, with what fixes it in the last line.
   static const refused = 65;
 
-  /// The provider or the host could not be reached.
+  /// The host could not be reached.
   static const unreachable = 69;
 
   /// Waiting for the person: run `up` again after completing the stop on the host.

@@ -13,7 +13,12 @@ import '../support/host_process.dart';
 import '../support/host_organization.dart';
 import '../support/host_admin.dart';
 
-const _record = HostUpRecord(scalewayProject: 'provider', hostName: 'demo', publicKey: '/keys/person.pub');
+const _record = HostUpRecord(
+  hostName: 'demo',
+  givenAddress: '203.0.113.7',
+  givenHostKey: hostKey,
+  publicKey: '/keys/person.pub',
+);
 const _done = Step(
   'up',
   StepState.done,

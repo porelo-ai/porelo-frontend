@@ -145,7 +145,7 @@ class OrganizationPage extends StatefulWidget {
   /// Opens a running preparation's protocol.
   final void Function(HostPreparation run)? onProtocol;
 
-  /// Taking Porelo off a machine, or returning its rental, as its row offers it to who may.
+  /// Taking Porelo off a machine, as its row offers it to who may.
   final Command Function(OrganizationHost host)? takeOff;
 
   /// Runs the person's key commands in a terminal, absent where this computer offers none.

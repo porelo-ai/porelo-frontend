@@ -20,7 +20,7 @@ import 'package:porelo_host/porelo_host.dart' as host;
 
 import '../features/support/world.dart' show FakeBackend, World;
 import '../support/host_process.dart';
-import '../support/host_rental.dart';
+import '../support/kept_host.dart';
 import '../support/host_organization.dart';
 import '../support/signed_host.dart';
 import '../features/support/credentials.dart' show checkingAmong;
@@ -566,7 +566,7 @@ void main() {
     held.complete(process);
     await World.settle(tester);
     process
-      ..line(const host.Step('rent', host.StepState.started, text: 'Take the server as given'))
+      ..line(const host.Step('given', host.StepState.started, text: 'Take the server as given'))
       ..end(65);
     await run.finished;
     await World.settle(tester);
@@ -616,7 +616,7 @@ void main() {
     held.complete(process);
     await World.settle(tester);
     expect(find.text('Waiting for the first line'), findsOneWidget, reason: 'a started command has said nothing yet');
-    process.line(const host.Step('rent', host.StepState.started, text: 'Take the server as given'));
+    process.line(const host.Step('given', host.StepState.started, text: 'Take the server as given'));
     await World.settle(tester);
     expect(find.text('Waiting for the first line'), findsNothing);
     expect(find.textContaining('Take the server as given'), findsOneWidget);

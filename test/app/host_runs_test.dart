@@ -26,16 +26,17 @@ import 'package:porelo_host/porelo_host.dart';
 import '../features/support/world.dart' show FakeBackend;
 import '../support/host_admin.dart';
 import '../support/host_process.dart';
-import '../support/host_rental.dart';
+import '../support/kept_host.dart';
 import '../support/host_organization.dart';
 import '../support/signed_host.dart';
 import '../support/said.dart' as wire;
 
 /// A setup whose `up` is handed the organization's machine file.
 const _withMachineFile = HostUpRecord(
-  scalewayProject: 'provider',
   host: 'orchard',
   hostName: 'orchard',
+  givenAddress: '203.0.113.7',
+  givenHostKey: hostKey,
   publicKey: '/keys/person.pub',
   machineFile: '/kept/orchard.yml',
 );
@@ -210,11 +211,11 @@ void main() {
     expect(machines.tunnels.awaitsAdmission('orchard'), isTrue, reason: 'a machine just prepared is waited for');
   });
 
-  /// A run whose `up` ends as [up] says and whose give-back ends as [givenBack] says.
+  /// A run whose `up` ends as [up] says and whose take-down ends as [takenOff] says.
   Future<(HostPreparation, List<List<String>>, List<String>)> stopped(
     HostFixture fixture, {
     required void Function(HostProcess process) up,
-    bool givenBack = true,
+    bool takenOff = true,
     HostUpRecord? record,
   }) async {
     final access = await fixture.access(settings);
@@ -229,8 +230,8 @@ void main() {
         started.add(arguments);
         final process = HostProcess();
         if (arguments.first == 'down') {
-          if (givenBack) process.line(const Step('give-back', StepState.done, address: '203.0.113.7'));
-          process.end(givenBack ? 0 : 65);
+          if (takenOff) process.line(const Step('take-off', StepState.done, address: '203.0.113.7'));
+          process.end(takenOff ? 0 : 65);
         } else {
           up(process);
         }
@@ -276,32 +277,12 @@ void main() {
     expect((await store.read())['machines'], isEmpty);
   });
 
-  // Harm: a stopped setup leaves a billed server nobody was told of.
-  test("up's stop keeps the server, and it is said", () async {
-    final (run, started, said) = await stopped(
-      HostFixture(),
-      up: (process) => process
-        ..line(const Step('forge', StepState.refused, fix: 'the forge did not start'))
-        ..end(65),
-    );
-    expect(started.map((arguments) => arguments.first), ['up'], reason: 'nothing is given back unasked');
-    expect(run.ready, isFalse);
-    expect(settings.hostUp('orchard'), isNotNull);
-    expect(said.single, allOf(contains('the forge did not start'), isNot(contains('was given back'))));
-  });
-
   // Harm: a setup taken up again hands the host a pin from before, with a removed admin's key among those it trusts.
   test('a setup taken up again hands on the pin of that moment', () async {
     final fixture = HostFixture()..keys = const [HostAdminKey(login: 'alice', key: backupKey)];
     await stopped(
       fixture,
-      record: const HostUpRecord(
-        scalewayProject: 'provider',
-        host: 'orchard',
-        hostName: 'orchard',
-        publicKey: '/keys/person.pub',
-        machineFile: '/kept/orchard.yml',
-      ),
+      record: _withMachineFile,
       up: (process) {
         expect(fixture.machineFiles.values.single, contains(backupKey), reason: 'written before up reads it');
         process
@@ -354,7 +335,7 @@ void main() {
     started.complete(process);
     await Future<void>.delayed(Duration.zero);
     expect(run.waitsForFirstLine, isTrue, reason: 'a started command that said nothing has no line yet');
-    process.line(const Step('rent', StepState.started, text: 'Take the server as given'));
+    process.line(const Step('given', StepState.started, text: 'Take the server as given'));
     await Future<void>.delayed(Duration.zero);
     expect(run.waitsForFirstLine, isFalse);
     process.end(65);
@@ -399,21 +380,21 @@ void main() {
     );
     expect(started.map((arguments) => arguments.first), ['up']);
     expect(run.ready, isFalse);
-    expect(said.single, allOf(contains('the forge did not start'), isNot(contains('given back'))));
+    expect(said.single, allOf(contains('the forge did not start'), isNot(contains('was taken off'))));
   });
 
   // Harm: a server runs on with a card that does not name it, so nobody can ever connect to it.
   test('a card that cannot be written keeps the server, with the words why', () async {
     final fixture = HostFixture()..writeRefusal = 'the organization moved on';
     final (run, started, said) = await stopped(fixture, up: confirmedUp);
-    expect(started.map((arguments) => arguments.first), ['up'], reason: 'nothing is given back unasked');
+    expect(started.map((arguments) => arguments.first), ['up'], reason: 'nothing is taken off unasked');
     expect(run.ready, isFalse);
     expect(settings.hostUp('orchard'), isNotNull);
-    expect(said.single, allOf(contains('the organization moved on'), isNot(contains('was given back'))));
+    expect(said.single, allOf(contains('the organization moved on'), isNot(contains('was taken off'))));
   });
 
   // Harm: setup run again on a working server stops once and takes everything on it away.
-  test('a stop while setting a ready server up again gives nothing back', () async {
+  test('a stop while setting a ready server up again takes nothing off', () async {
     final fixture = HostFixture();
     final access = await fixture.access(settings);
     final owner = HostRuns(machines, hostAccess: access);
@@ -451,7 +432,7 @@ void main() {
             expect(
               settings.hostUp('orchard')?.preparing,
               isTrue,
-              reason: 'recovery must be durable before a command can rent',
+              reason: 'recovery must be durable before a command can change the server',
             );
             return process;
           },
@@ -511,9 +492,9 @@ void main() {
 
     void refused(HostProcess process) => (process..line(const Step('forge', StepState.refused, fix: 'stop'))).end(65);
 
-    // Harm: the next setup or give-back pins the key given for the first login, which the server no longer answers
+    // Harm: the next setup or take-down pins the key given for the first login, which the server no longer answers
     // with, and every later login to it is refused, or goes to a machine that took its old key.
-    test("a server set up with its identity is set up again and given back by the identity's key", () async {
+    test("a server set up with its identity is set up again and taken down by the identity's key", () async {
       const identityKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';
       keeper.kept['orchard'] = HostIdentity.from(
         wire.said(contract.HostIdentity.fromJson, <String, dynamic>{
@@ -528,7 +509,7 @@ void main() {
         record: given,
         session: HostSession(
           executable: 'fake',
-          arguments: given.arguments('orchard'),
+          arguments: given.arguments(),
           start: (_, arguments) async {
             started.add(arguments);
             final process = _Taking(handed);
@@ -551,8 +532,8 @@ void main() {
       expect(run.ready, isTrue, reason: '${run.problem}');
       await owner.keepingSettled;
       final kept = settings.hostUp('orchard')!;
-      expect(kept.giveBackArguments('orchard'), containsAllInOrder(['--host-key', identityKey]));
-      expect(kept.arguments('orchard'), containsAllInOrder(['--host-key', identityKey]));
+      expect(kept.takeDownArguments(), containsAllInOrder(['--host-key', identityKey]));
+      expect(kept.arguments(), containsAllInOrder(['--host-key', identityKey]));
       await owner.again('orchard');
       expect(started, hasLength(2));
       expect(started.last, containsAllInOrder(['--host-key', identityKey]));
@@ -717,16 +698,16 @@ void main() {
       expect(keeper.keeps, [('orchard', false), ('orchard', true)]);
     });
 
-    // Harm: a server given back keeps its row in Needs you, which offers to keep an identity that is gone.
-    test('a server given back leaves no keeping row', () async {
+    // Harm: a server taken down keeps its row in Needs you, which offers to keep an identity that is gone.
+    test('a server taken down leaves no keeping row', () async {
       await setUpDone();
       keeper.keepFailure = const HostIdentityVaultShut();
       await owner.keepIdentity('orchard');
       expect(owner.identitiesNotKept, isNotEmpty);
-      final givenBack = HostProcess()
-        ..line(const Step('give-back', StepState.done))
+      final takenOff = HostProcess()
+        ..line(const Step('take-off', StepState.done))
         ..end(0);
-      final session = HostSession(executable: 'fake', arguments: const [], start: (_, _) async => givenBack);
+      final session = HostSession(executable: 'fake', arguments: const [], start: (_, _) async => takenOff);
       addTearDown(session.dispose);
       await session.down();
       await owner.confirmDown('orchard', session);

@@ -40,6 +40,6 @@ exit 70''';
 /// The line that makes [machine]'s vault in a terminal — a passphrase chosen and typed twice there,
 /// never here — or null where nothing here can reach that machine's own `porelo`. Porelo leaves a
 /// vault it has just made open, so a device can be enrolled straight afterwards.
-/// A rented server's vault is made by its setup, from the secrets file, never here.
+/// The vault of a server this window set up is made by its setup, from the secrets file, never here.
 List<String>? makeCommandFor(Machine machine) =>
     machine.kind == 'host' ? null : onTheMachine(machine, const <String>['porelo', 'vault', 'init'], terminal: true);

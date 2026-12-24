@@ -359,10 +359,10 @@ class Settings extends ChangeNotifier {
   /// The arguments used for the host's last setup, absent when none were kept.
   HostUpRecord? hostUp(String host) => _setup.hostUp(host);
 
-  /// Removes recovery only after provider-confirmed give-back.
+  /// Forgets a kept setup, only once Porelo is off the server or the person takes it off the lists.
   Future<void> forgetHostUp(String host) => _setup.forgetHostUp(host);
 
-  /// Persists the setup before a process can rent a host that would otherwise be lost.
+  /// Persists the setup before a process can change a server this window would otherwise know nothing of.
   Future<void> rememberHostUp(String host, HostUpRecord record) => _setup.rememberHostUp(host, record);
 
   /// The locally synced Tresorit folder chosen for this project.

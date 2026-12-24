@@ -1136,7 +1136,7 @@ extension on _AttentionViewState {
         final keeping = row.value as IdentityKeeping;
         return Text(
           '${keeping.why ?? 'It could not be kept.'} Until it is kept, its keys live only on ${keeping.host}: '
-          'given back, they are lost, and those the central forge knows stay there until removed by hand.',
+          'with Porelo taken off, they are lost, and those the central forge knows stay there until removed by hand.',
           key: ValueKey('identity-details ${keeping.host}'),
         );
       case AttentionKind.ranOut:

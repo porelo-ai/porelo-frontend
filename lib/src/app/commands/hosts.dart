@@ -7,7 +7,7 @@ import '../machines.dart';
 import '../settings.dart';
 import 'command.dart';
 
-/// The host's confirmed rental lifecycle.
+/// Taking Porelo off a host, and giving the host up.
 List<Command> hostMachineCommands({
   required Machine machine,
   required Settings settings,
@@ -19,9 +19,7 @@ List<Command> hostMachineCommands({
   if (machine.kind == 'host') ...[
     Command(
       id: 'machine.takeDown',
-      label: settings.hostUp(machine.hostProject)?.isRental == true
-          ? 'Return this rental…'
-          : 'Take Porelo off this machine…',
+      label: 'Take Porelo off this machine…',
       group: 'Machine',
       home: Home.machineTitle,
       danger: true,
@@ -135,7 +133,7 @@ Command copyHostProtocolCommand({required String project, required VoidCallback 
   run: copy,
 );
 
-/// Continues an interrupted setup from the row that names its billing server.
+/// Continues an interrupted setup from the row that names its server.
 Command continueHostPreparationCommand({required String project, required VoidCallback goOn, bool resolved = false}) =>
     Command(
       id: 'host.goOn',
@@ -165,7 +163,7 @@ Command runHostSetupAgainCommand({required String project, required HostRuns hos
       unavailable: _setupAgainUnavailable(hostRuns, project) ?? hostRuns.againUnavailable(project),
     );
 
-/// Continues or gives back a retained server only after its previous command ended.
+/// Continues the setup of a server, or takes Porelo off it, only after its previous command ended.
 List<Command> hostRecoveryCommands({
   required HostPreparation run,
   required VoidCallback goOn,
@@ -177,7 +175,7 @@ List<Command> hostRecoveryCommands({
     resume,
     Command(
       id: 'host.takeDown',
-      label: run.record.isRental ? 'Return this rental…' : 'Take Porelo off this machine…',
+      label: 'Take Porelo off this machine…',
       group: run.name,
       home: Home.machineRow,
       run: takeDown,
@@ -201,17 +199,7 @@ Command resumeHostPreparationCommand({
       run.lockProblem ??
       (run.running
           ? 'the machine setup command is still running'
-          : run.ready && !run.needsYou && !run.interrupted || run.givenBack
+          : run.ready && !run.needsYou && !run.interrupted || run.takenOff
           ? 'preparation has ended'
           : null),
-);
-
-/// Opens the provider's hidden terminal prompt before host setup continues.
-Command setScalewayKeyCommand({required VoidCallback run, bool checking = false}) => Command(
-  id: 'host.setScalewayKey',
-  label: 'Set Scaleway key',
-  group: 'Server setup',
-  home: Home.openedView,
-  run: run,
-  unavailable: checking ? 'wait for the Scaleway key check to answer' : null,
 );

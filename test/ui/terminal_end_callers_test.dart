@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/pty.dart';
-import 'package:porelo_frontend/src/ui/host_key_dialog.dart';
 import 'package:porelo_frontend/src/ui/unlock_terminal.dart';
 
 import '../features/support/world.dart' show World;
@@ -50,38 +49,6 @@ Future<void> _putAway(WidgetTester tester) async {
 }
 
 void main() {
-  // Harm: a Scaleway key Scaleway accepted and kept as its terminal closed taken as refused, so the host setup asks for
-  // it again although it is kept; or one refused, or put away unseen, taken as kept.
-  for (final (code, kept) in [(0, true), (1, false), (null, false)]) {
-    testWidgets('a provider key ending with $code while its terminal closes is taken as accepted: $kept', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(1280, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      bool? accepted;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(
-            builder: (context) => TextButton(
-              onPressed: () async => accepted = await openHostKeyDialog(
-                context,
-                open: (executable, arguments, {columns = 80, rows = 24}) => _EndsOnClose(code),
-              ),
-              child: const Text('Open'),
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.text('Open'));
-      await World.settle(tester);
-
-      await _putAway(tester);
-
-      expect(accepted, kept, reason: 'the program ended with $code while its terminal closed');
-    });
-  }
-
   // Harm: a terminal whose navigator went away while it was open never returning to its caller, so whatever the caller
   // holds for it, a running mark or a card copy, stays held for good.
   testWidgets('a terminal whose navigator goes away returns to its caller with its end', (tester) async {

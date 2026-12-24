@@ -64,32 +64,19 @@ void main() {
     expect(asked.single, ['--limits', line, 'check', '--available']);
   });
 
-  test('checking the provider key passes the line before its verb', () async {
-    givenHere();
-    final started = <List<String>>[];
-    await checkHostScalewayKey(
-      start: (_, arguments) async {
-        started.add(arguments);
-        return HostProcess()..end(0);
-      },
-    );
-    expect(started.single, ['--limits', line, 'key', 'check', 'scaleway']);
-  });
-
-  test('a key set in a terminal is given the line before its verb', () {
-    givenHere();
-    expect(poreloHostCommandLine(['key', 'set', 'scaleway']).skip(1), ['--limits', line, 'key', 'set', 'scaleway']);
-  });
-
   // Harm: a machine that gave no line is started with one made up here.
   test('without a line of its own machine, porelo-host is given none', () async {
     final started = <List<String>>[];
-    await checkHostScalewayKey(
+    final session = HostSession(
+      executable: 'fake',
+      arguments: const ['--host-name', 'orchard'],
       start: (_, arguments) async {
         started.add(arguments);
         return HostProcess()..end(0);
       },
     );
-    expect(started.single, ['key', 'check', 'scaleway']);
+    addTearDown(session.dispose);
+    await session.up();
+    expect(started.single, ['up', '--host-name', 'orchard']);
   });
 }

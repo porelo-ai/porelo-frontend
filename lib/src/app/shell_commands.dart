@@ -279,7 +279,7 @@ class ShellCommands {
   /// Whether the current machine's own `porelo` can be reached for a terminal.
   bool get _canUnlockHere => unlockCommandFor(machines.current) != null;
 
-  /// Whether the current machine's vault can be made here: never a rented server's, which its setup makes.
+  /// Whether the current machine's vault can be made here: never a server's this window set up, whose setup makes it.
   bool get _canMakeHere => makeCommandFor(machines.current) != null;
 
   /// What is on the machine called [name]; null while it is not watched.
@@ -451,7 +451,7 @@ class ShellCommands {
     final kept = settings.hostUp(host.name);
     return organizationCommand(
       id: 'takeOff/${host.name}',
-      label: kept?.isRental == true ? 'Return this rental…' : 'Take Porelo off this machine…',
+      label: 'Take Porelo off this machine…',
       danger: true,
       unavailable: access.whyNotTakeDown(host.name) ?? (kept == null ? access.whatTakingOffLacks(host) : null),
       run: () => unawaited(

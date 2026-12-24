@@ -4,7 +4,7 @@ import 'package:porelo_host/porelo_host.dart';
 import 'package:test/test.dart';
 
 void main() {
-  // Harm: losing timestamps across the host protocol corrupts a rented run's step history.
+  // Harm: losing timestamps across the host protocol corrupts a run's step history.
   // Harm: a machine's note forges a line of the command's words, and hides a real one of the same text.
   test('a note says one line on standard error', () {
     const note = Step('note', StepState.note, words: 'stays\r\nPermission denied');
@@ -14,8 +14,8 @@ void main() {
   test('host step timestamps survive writing and reading alongside older lines', () {
     const instant = '2000-02-29T12:34:56.123456Z';
     for (final step in [
-      const Step('plan', StepState.plan, steps: [PlannedStep('rent', 'Rent the server', seconds: 300)]),
-      const Step('rent', StepState.started),
+      const Step('plan', StepState.plan, steps: [PlannedStep('ssh', 'Reach the server over SSH', seconds: 300)]),
+      const Step('ssh', StepState.started),
       const Step('prepare-account', StepState.done, text: 'Prepare the account'),
     ]) {
       final output = StringBuffer();
@@ -31,7 +31,7 @@ void main() {
       expect(older!.state, step.state);
       expect((jsonDecode(older.toLine()) as Map<String, Object?>)['at'], isNull);
     }
-    final offset = Step.fromLine('{"step":"rent","state":"started","at":"2000-02-29T14:34:56.123456+02:00"}');
+    final offset = Step.fromLine('{"step":"ssh","state":"started","at":"2000-02-29T14:34:56.123456+02:00"}');
     expect((jsonDecode(offset!.toLine()) as Map<String, Object?>)['at'], instant);
   });
 
@@ -57,14 +57,14 @@ void main() {
       '2000-02-29T12:34:56+02:60',
     ]) {
       for (final fields in [
-        {'step': 'rent', 'state': 'started', 'at': at},
+        {'step': 'ssh', 'state': 'started', 'at': at},
         {'v': 1, 'state': 'plan', 'steps': <Object>[], 'at': at},
       ]) {
         if (Step.fromLine(jsonEncode(fields)) != null) accepted.add(fields);
       }
     }
     expect(accepted, isEmpty, reason: 'a malformed known field invalidates the entire line');
-    expect(Step.fromLine('{"step":"rent","state":"done"}')?.state, StepState.done);
+    expect(Step.fromLine('{"step":"ssh","state":"done"}')?.state, StepState.done);
   });
 
   // Harm: losing the stop destination sends a terminal to the wrong host.

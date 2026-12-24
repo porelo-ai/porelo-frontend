@@ -2,7 +2,7 @@ import 'ssh.dart' show quoteForAShell;
 import 'host_file_name.dart' show HostFilesRefused;
 
 /// The person's `secrets.kdbx`, opened only by `keepassxc-cli` in a terminal on this desktop, and the validation
-/// shared by encrypted-storage references and legacy rental recovery.
+/// shared by encrypted-storage references and the kept setups of servers.
 ///
 /// This builds the script that runs there and holds no secret itself: the master password is typed into that
 /// terminal once and reaches `keepassxc-cli` on standard input only, and every entry stays inside the script's
@@ -23,7 +23,7 @@ class SecretsFile implements CentralToken {
   /// The `keepassxc-cli` that opens it.
   final String cli;
 
-  /// Refuses unsafe legacy rental identifiers.
+  /// Refuses a name that could not stand safely in a path or a shell word.
   static void checkHost(String host) {
     if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*$').hasMatch(host) || host == '.' || host == '..') {
       throw const HostFilesRefused('A project name holds only letters, digits, ".", "_" and "-".');

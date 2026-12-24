@@ -3,10 +3,9 @@ import 'dart:io';
 import 'secret_store_linux.dart';
 import 'secret_store_windows.dart';
 
-/// A provider's key, kept by the system's own store and nowhere else.
+/// The system's own store of secrets, the only place one is kept.
 ///
-/// **Never a file, a log or a command line**: the value goes from the terminal prompt
-/// into the store, and from the store into the provider's request.
+/// **Never a file, a log or a command line.**
 abstract interface class SecretStore {
   /// The value kept under [name], or null when none is.
   Future<String?> read(String name);
@@ -40,11 +39,8 @@ class SecretStoreFailed implements Exception {
   String toString() => message;
 }
 
-/// The name a provider's key is kept under, the same for the interface and the command.
-String providerKeyName(String provider) {
-  if (provider == 'scaleway') return 'porelo-host/scaleway';
-  return 'porelo-forge-token:${forgeAddress(provider)}';
-}
+/// The name a forge's token is kept under.
+String forgeTokenName(String forge) => 'porelo-forge-token:${forgeAddress(forge)}';
 
 /// A plain DNS host name, normalized for the store and passed as one terminal argument.
 String forgeAddress(String address) {

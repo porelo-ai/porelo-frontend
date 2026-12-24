@@ -53,10 +53,10 @@ void main() {
   test('key forget removes the entry of the forge it names from this store, and no other', () async {
     final provider = 'test-$pid.example.org';
     final beside = 'other-$pid.example.org';
-    addTearDown(() => store.remove(providerKeyName(provider)));
-    addTearDown(() => store.remove(providerKeyName(beside)));
-    await store.write(providerKeyName(provider), 'kept-before');
-    await store.write(providerKeyName(beside), 'kept-beside');
+    addTearDown(() => store.remove(forgeTokenName(provider)));
+    addTearDown(() => store.remove(forgeTokenName(beside)));
+    await store.write(forgeTokenName(provider), 'kept-before');
+    await store.write(forgeTokenName(beside), 'kept-beside');
 
     final forgetting = await Process.run(Platform.resolvedExecutable, <String>[
       'run',
@@ -66,7 +66,7 @@ void main() {
       provider,
     ]);
     expect(forgetting.exitCode, 0, reason: '${forgetting.stderr}');
-    expect(await store.read(providerKeyName(provider)), isNull);
-    expect(await store.read(providerKeyName(beside)), 'kept-beside');
+    expect(await store.read(forgeTokenName(provider)), isNull);
+    expect(await store.read(forgeTokenName(beside)), 'kept-beside');
   }, timeout: const Timeout(Duration(minutes: 3)));
 }

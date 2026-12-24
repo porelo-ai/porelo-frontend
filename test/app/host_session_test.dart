@@ -208,9 +208,9 @@ void main() {
       executable: 'porelo-host',
       arguments: const <String>['--project', 'demo'],
       start: saying(<String>[
-        const Step('rent', StepState.started).toLine(),
+        const Step('given', StepState.started).toLine(),
         const Step('ssh', StepState.started).toLine(),
-        const Step('rent', StepState.done).toLine(),
+        const Step('given', StepState.done).toLine(),
         const Step('ssh', StepState.done).toLine(),
       ]),
     );
@@ -218,7 +218,7 @@ void main() {
     await session.up();
 
     expect(session.state, HostRunState.done);
-    expect(session.steps.map((s) => '${s.step}:${s.state.name}'), <String>['rent:done', 'ssh:done']);
+    expect(session.steps.map((s) => '${s.step}:${s.state.name}'), <String>['given:done', 'ssh:done']);
     expect(kept('arguments'), 'up\n--project\ndemo\n');
   });
 

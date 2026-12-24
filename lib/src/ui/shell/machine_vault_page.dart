@@ -115,7 +115,7 @@ class MachineVaultPage extends StatelessWidget {
       notes: [
         if (primary?.unavailable case final reason?) Text(reason),
         const Text('No value is shown, copied or logged.'),
-        // Only this computer's vault keeps hosts' identities; a host given back already is given up from here.
+        // Only this computer's vault keeps hosts' identities; a host Porelo was taken off already is given up from here.
         if (machine.isThisComputer)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: Space.small),

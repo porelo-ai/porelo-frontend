@@ -261,7 +261,7 @@ class HostAccess extends ChangeNotifier {
 
   /// Writes what `up` hands [host] of the organization, from a fresh read, and answers its path.
   ///
-  /// Refuses in words before anything is rented: a host that could not trust the forge or its admins is worth nothing.
+  /// Refuses in words before anything is set up: a host that could not trust the forge or its admins is worth nothing.
   Future<String> machineFile(String host) async {
     await check(host);
     final view = _view!;
@@ -323,7 +323,7 @@ class HostAccess extends ChangeNotifier {
     }
   }
 
-  /// What is said after [host] was given back while its card still names it; null where no card does.
+  /// What is said after [host] was taken down while its card still names it; null where no card does.
   String? cardLeftBehind(String host) {
     final named = _view?.hosts.where((each) => each.name == host).firstOrNull;
     if (named?.address == null) return null;

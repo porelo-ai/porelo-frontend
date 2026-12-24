@@ -13,8 +13,8 @@ Map<String, Object?> hostValues() => {
   },
 };
 void main() {
-  // Harm: a private rental cannot finish when the reader demands retired host fields.
-  test('Machines completion accepts a private rental without retired fields', () {
+  // Harm: a server in a private network cannot finish when the reader demands retired host fields.
+  test('Machines completion accepts a private address without retired fields', () {
     final host = PreparedHost.read({
       'address': '192.0.2.24',
       'ssh_host_key': sshKey,
@@ -268,7 +268,7 @@ void main() {
     expect(carried.keys, isNot(anyOf(contains('forge'), contains('kvm'))), reason: 'never both forms written');
   });
 
-  // Harm: a retried setup or a give-back installs other features than the person chose.
+  // Harm: a retried setup installs other features than the person chose.
   test('the features and the pool round trip through the saved record and the arguments', () {
     const chosen = HostPreparationSettings(
       features: ['matrix', 'forge', 'kvm', 'vm-pool', 'filter'],

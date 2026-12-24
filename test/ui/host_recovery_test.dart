@@ -35,7 +35,7 @@ class _RestoredRuns extends HostRuns {
   @override
   HostSession sessionFor(String project, HostUpRecord record) => HostSession(
     executable: 'fake',
-    arguments: record.giveBackArguments(project),
+    arguments: record.takeDownArguments(),
     start: (_, arguments) async {
       commands.add(arguments);
       final process = HostProcess();
@@ -50,9 +50,10 @@ Future<({Settings settings, Machines machines, HostRuns runs, _Tunnels tunnels})
     MemorySettingsStore({
       'hostUps': {
         'demo': HostUpRecord(
-          scalewayProject: 'provider',
           host: 'demo',
           hostName: 'orchard',
+          givenAddress: '203.0.113.7',
+          givenHostKey: hostKey,
           publicKey: '/keys/person.pub',
           preparedHost: host.PreparedHost.read(hostValues()),
         ).stored,
@@ -128,67 +129,14 @@ void main() {
     final words = tester.widget<Text>(find.byKey(const Key('host-projects-left'))).data!;
     expect(words, allOf(contains('demo'), contains('central forge')));
     expect(tester.widget<FilledButton>(find.byKey(const Key('host-confirm-down'))).onPressed, isNull);
-    await tester.tap(find.byKey(const Key('host-give-back-anyway')));
-    await World.settle(tester);
-    expect(commands.single, containsAllInOrder(['--given', '203.0.113.7', '--host-key', hostKey]));
-    expect(commands.single, contains('--give-back-anyway'));
+    expect(find.byKey(const Key('host-lists-only')), findsOneWidget);
+    expect(commands, isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  // Harm: a failed signed-state teardown must leave a deliberate route to stop provider billing.
-  testWidgets('signed-state give-back offers an explicit loss-confirmed retry', (tester) async {
-    final settings = Settings(MemorySettingsStore());
-    await settings.rememberHostUp(
-      'orchard',
-      const HostUpRecord(scalewayProject: 'provider', publicKey: personKey, hostName: 'orchard'),
-    );
-    final machines = Machines(settings, reach: (_) => FakeBackend(const []), tunnels: _Tunnels());
-    addTearDown(machines.dispose);
-    addTearDown(settings.dispose);
-    final commands = <List<String>>[];
-    final processes = <HostProcess>[];
-    tester.view.physicalSize = const Size(1280, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: HostDialog(
-          project: 'orchard',
-          machines: machines,
-          settings: settings,
-          takeDownOnly: true,
-          readHostProgress: (_) async => const HostProgress(),
-          start: (_, arguments) async {
-            if (arguments.contains('--memberships')) return _emptyMemberships();
-            commands.add(arguments);
-            final process = HostProcess();
-            processes.add(process);
-            return process;
-          },
-        ),
-      ),
-    );
-    await World.settle(tester);
-    await tester.tap(find.byKey(const Key('host-confirm-down')));
-    await World.settle(tester);
-    processes.single.line(const host.Step('give-back', host.StepState.refused));
-    processes.single.end(65);
-    await World.settle(tester);
-    expect(settings.hostUp('orchard'), isNotNull);
-    expect(find.byKey(const Key('host-force-down')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('host-force-down')));
-    await World.settle(tester);
-    expect(commands.last, contains('--give-back-anyway'));
-    processes.last.line(const host.Step('give-back', host.StepState.done));
-    processes.last.end(0);
-    await World.settle(tester);
-    expect(settings.hostUp('orchard'), isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
-  // Harm: failed or interrupted give-back must not lose the only record of a billed server.
+  // Harm: a failed or interrupted take-down loses the only record that takes Porelo off the server.
   for (final confirmed in [false, true]) {
-    testWidgets('${confirmed ? 'confirmed' : 'refused'} give-back ${confirmed ? 'clears' : 'keeps'} the rental', (
+    testWidgets('${confirmed ? 'confirmed' : 'refused'} take-down ${confirmed ? 'clears' : 'keeps'} the kept setup', (
       tester,
     ) async {
       final state = (await tester.runAsync(_restore))!;
@@ -217,10 +165,10 @@ void main() {
         ),
       );
       await World.settle(tester);
-      expect(commands, isEmpty, reason: 'opening give-back cannot delete a rental');
+      expect(commands, isEmpty, reason: 'opening the dialog takes nothing down');
       await tester.tap(find.byKey(const Key('host-confirm-down')));
       await World.settle(tester);
-      process.line(host.Step('give-back', confirmed ? host.StepState.done : host.StepState.refused));
+      process.line(host.Step('take-off', confirmed ? host.StepState.done : host.StepState.refused));
       process.end(confirmed ? 0 : 65);
       await World.settle(tester);
       // The restored machine queue belongs to runAsync; its mutation then returns to the widget clock.
@@ -239,8 +187,8 @@ void main() {
     });
   }
 
-  // Harm: an unconfirmed command exit must not be interpreted as provider deletion.
-  test('exit zero without the provider give-back line retains recovery', () async {
+  // Harm: a command that merely ended reads as Porelo being off the server.
+  test('exit zero without the confirming line retains recovery', () async {
     final state = await _restore();
     addTearDown(() => dispose(state));
     final process = HostProcess();

@@ -1,28 +1,10 @@
 import 'host_record.dart';
-import 'remote.dart';
 
 /// Checks an account or project name before it reaches a host operation.
 void checkAdminName(String value) {
   if (!RegExp(r'^[a-z][a-z0-9_-]{0,31}$').hasMatch(value)) {
     throw const FormatException('Use a lower-case login or project name, at most 32 characters.');
   }
-}
-
-/// The agreed server-setup boundary, implemented when the host serves its final contract.
-abstract interface class ServerPreparation {
-  /// Prepares this existing SSH host for the proven admin.
-  ///
-  /// It accepts no root needs. The person's bootstrap of root's authorized keys happens in a separate terminal.
-  Future<PreparedHost> prepare({
-    required Remote remote,
-    required String name,
-    required String address,
-    required List<String> adminSigners,
-    required String adminLogin,
-    required String adminKey,
-    Map<String, Object> inventory = const {},
-    HostPreparationSettings settings = const HostPreparationSettings(),
-  });
 }
 
 /// The features a host can be set up with, in the order its inventory names them.

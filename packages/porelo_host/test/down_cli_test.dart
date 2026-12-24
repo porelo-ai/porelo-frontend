@@ -53,11 +53,11 @@ void main() {
     });
   }
 
-  // Harm: incompatible read-only, purge and loss-confirmed modes must not bypass one another's checks.
+  // Harm: incompatible read-only and purge modes must not bypass one another's checks, and a down that would leave
+  // Porelo on the machine must not pass for one that took it off.
   for (final options in [
-    ['--purge', 'alice', '--give-back-anyway'],
+    ['--give-back-anyway'],
     ['--memberships', '--purge', 'alice'],
-    ['--memberships', '--give-back-anyway'],
     ['--purge'],
   ]) {
     test('incompatible or incomplete options $options refuse before any connection', () async {
@@ -85,7 +85,7 @@ void main() {
     );
   });
 
-  // Harm: a status-only option must never fall through to teardown or a forced release.
+  // Harm: a status-only option must never fall through to teardown.
   test('memberships reads through the CLI without starting a down play', () async {
     final remote = ScriptedRemote([]);
     final output = StringBuffer();
@@ -96,7 +96,7 @@ void main() {
     expect(LineSplitter.split(output.toString()).map(Step.fromLine).last!.step, 'org-status');
   });
 
-  Future<ProcessResult> down(String name, {bool force = false, bool configured = true}) => Process.run(
+  Future<ProcessResult> down(String name, {bool configured = true}) => Process.run(
     Platform.resolvedExecutable,
     [
       'bin/porelo_host.dart',
@@ -107,7 +107,6 @@ void main() {
       '192.0.2.7',
       '--host-key',
       'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc',
-      if (force) '--give-back-anyway',
     ],
     includeParentEnvironment: false,
     environment: {
@@ -129,16 +128,7 @@ void main() {
     expect(steps.last!.state, StepState.refused);
   });
 
-  // Harm: losing the local config folder must not prevent explicit release of a billed rental.
-  test('forced give-back needs no SSH config directory or SSH process', () async {
-    final result = await down('orchard', force: true, configured: false);
-    expect(result.exitCode, Exit.done, reason: '${result.stderr}');
-    final steps = LineSplitter.split(result.stdout.toString()).map(Step.fromLine).toList();
-    expect(steps.last!.step, 'give-back');
-    expect(steps.last!.state, StepState.done);
-  });
-
-  // Harm: an unavailable config directory must refuse safely while keeping the rental.
+  // Harm: an unavailable config directory must refuse safely, with nothing reached.
   test('ordinary teardown without a config directory yields a structured refusal', () async {
     final result = await down('orchard', configured: false);
     expect(result.exitCode, Exit.refused, reason: '${result.stderr}');

@@ -143,12 +143,13 @@ void main() {
     }
   });
 
-  // Harm: a record of the removed form runs a command with a flag the host's program no longer takes.
-  test('a stored rental without the current form is not read', () {
-    expect(HostUpRecord.fromStored({'scalewayProject': 'provider', 'account': 'worker'}), isNull);
+  // Harm: a kept setup that names no server, or no key to know it by, is set up or taken down somewhere.
+  test('a kept setup without its address or host key is not read', () {
+    expect(HostUpRecord.fromStored({'hostName': 'orchard', 'publicKey': '/keys/person.pub'}), isNull);
+    expect(HostUpRecord.fromStored({'hostName': 'orchard', 'givenAddress': '203.0.113.7'}), isNull);
   });
 
-  // Harm: a host saved by name or IPv6 address is dropped at the next start, and with it the way to give it back.
+  // Harm: a host saved by name or IPv6 address is dropped at the next start, and with it the way to take Porelo off it.
   for (final address in ['orchard.example.org', '2001:db8::7']) {
     test('a host given and prepared at $address survives a restart', () async {
       final record = HostUpRecord(

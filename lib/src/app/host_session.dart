@@ -16,7 +16,7 @@ import '../wire/limit_factors.dart';
 /// Uses the chosen, digest-checked collection when supplied. A window that takes snapshots asks for `snapshots`,
 /// whatever channel the installed `porelo-host` was built for; a release window leaves it to that porelo-host.
 List<String> hostArguments(HostUpRecord record, String project, {bool? snapshots}) => [
-  ...record.arguments(project),
+  ...record.arguments(),
   if (snapshots ?? windowTakesSnapshots()) ...['--distribution', 'snapshots'],
   if (record.collection.isNotEmpty && record.collectionSha256.isNotEmpty) ...[
     '--collection',
@@ -46,47 +46,12 @@ enum HostRunState {
   /// Refused, with [HostSession.fix] saying what fixes it.
   refused,
 
-  /// The provider or the host could not be reached.
+  /// The host could not be reached.
   unreachable,
 }
 
 /// Starts a program; injectable, so the session is proven without one.
 typedef StartHostCommand = Future<Process> Function(String executable, List<String> arguments);
-
-/// Checks the kept provider key with the same executable used for host setup.
-Future<({int code, String message})> checkHostScalewayKey({
-  StartHostCommand? start,
-  Map<String, String>? environment,
-}) async {
-  Process? process;
-  try {
-    process = await (start ?? Process.start)(poreloHost(environment: environment), [
-      ...limitsArgumentsHere(),
-      'key',
-      'check',
-      'scaleway',
-    ]);
-    await process.stdin.close();
-    final result = await Future.wait<Object>([
-      process.exitCode,
-      process.stdout.transform(utf8.decoder).join(),
-      process.stderr.transform(utf8.decoder).join(),
-    ]).timeout(serviceWait(const Duration(seconds: 35)));
-    final code = result[0] as int;
-    final errors = (result[2] as String).trim();
-    return (
-      code: code,
-      message: code == 0
-          ? 'accepted'
-          : errors.isEmpty
-          ? 'Scaleway key check ended with $code.'
-          : errors,
-    );
-  } on Exception {
-    process?.kill();
-    return (code: 69, message: 'The Scaleway key check could not complete.');
-  }
-}
 
 /// One step's progress and emission times within a single attempt.
 class HostStepRecord {
@@ -193,14 +158,15 @@ class HostSession extends ChangeNotifier {
   bool _upCommand = false;
 
   /// Whether leaving can still stop setup without interrupting work on the server.
-  bool get renting => _upCommand && !steps.any((step) => step.step == 'rent' && step.state == StepState.done);
+  bool get notYetAtTheServer =>
+      _upCommand && !steps.any((step) => step.step == 'given' && step.state == StepState.done);
 
-  /// Stops only an up still before its completed rent step and waits briefly for its exit.
+  /// Stops only an up still before it goes to the server and waits briefly for its exit.
   Future<void> leave() async {
     final starting = _starting;
-    if (!renting || starting == null) return;
+    if (!notYetAtTheServer || starting == null) return;
     final process = await starting;
-    if (!renting || !identical(process, _process)) return;
+    if (!notYetAtTheServer || !identical(process, _process)) return;
     process.kill(ProcessSignal.sigterm);
     try {
       await process.exitCode.timeout(machineWait(const Duration(seconds: 2)));
@@ -441,7 +407,7 @@ class HostSession extends ChangeNotifier {
   /// Where the stopped or completed host can be reached.
   String? address;
 
-  /// The address actually given back by the completed down command, absent if none was found.
+  /// The address the completed down command took Porelo off at.
   String? releasedAddress;
 
   /// The account named by the person or completed up line.
@@ -472,17 +438,16 @@ class HostSession extends ChangeNotifier {
       _run(<String>['up', ...arguments, if (identity != null) '--identity-stdin'], input: identity?.json);
 
   /// Takes the host down, purging only the [purge] logins explicitly confirmed by the person.
-  Future<void> down({bool giveBackAnyway = false, List<String> purge = const []}) => _run(<String>[
+  Future<void> down({List<String> purge = const []}) => _run(<String>[
     'down',
     ...arguments,
     for (final login in purge) ...['--purge', login],
-    if (giveBackAnyway) '--give-back-anyway',
   ]);
 
-  /// Reads the pinned rental's holders; an incomplete command answer is a refusal, never an empty list.
+  /// Reads the machine's holders over its pinned key; an incomplete command answer is a refusal, never an empty list.
   ///
-  /// A host that connects and then says nothing, as behind a stalled helper's lock, must not hold the person's way out
-  /// of a billed server, so the read ends after [within].
+  /// A host that connects and then says nothing, as behind a stalled helper's lock, must not hold the person's way out,
+  /// so the read ends after [within].
   Future<List<HostMembership>> readMemberships({Duration within = const Duration(seconds: 30)}) async {
     within = serviceWait(within);
     final read = _run(['down', ...arguments, '--memberships']);
@@ -680,7 +645,7 @@ class HostSession extends ChangeNotifier {
       account = step.account;
       socket = step.socket;
     }
-    if (step.step == 'give-back' && step.state == StepState.done) releasedAddress = step.address;
+    if (step.step == 'take-off' && step.state == StepState.done) releasedAddress = step.address;
     if (step.state == StepState.refused) fix = step.fix ?? step.words;
     _changed();
   }

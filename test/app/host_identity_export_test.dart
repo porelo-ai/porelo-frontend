@@ -57,7 +57,7 @@ void main() {
     expect(command.join(' '), isNot(contains('SECRET')));
   });
 
-  // Harm: a host that prints without end fills this computer's memory, or one that hangs holds a give-back for ever.
+  // Harm: a host that prints without end fills this computer's memory, or one that hangs holds a take-down for ever.
   test('more than 256 KiB, or more than its limit, ends the read and refuses it', () async {
     final big = export();
     process.raw('x' * (256 * 1024 + 1));

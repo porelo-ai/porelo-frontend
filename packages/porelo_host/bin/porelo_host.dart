@@ -5,13 +5,10 @@ import 'package:porelo_host/porelo_host.dart';
 
 const _usage = '''
 porelo-host [--limits LINE] VERB ...
-porelo-host up|down (--host-name NAME | --project NAME --account NAME)
+porelo-host up|down --host-name NAME --given ADDRESS --host-key "TYPE BASE64"
             [--public-key "TYPE BASE64"]
             [--features matrix,forge,kvm,vm-pool,filter] [--vm-pool-systems ubuntu,fedora --vm-pool-accounts 1-8]
-            (--scaleway-project ID [--zone fr-par-1] [--offer EM-I220E-NVME] | --given ADDRESS --host-key "TYPE BASE64")
-            [--login-user NAME] [--distribution snapshots|releases]
-            [--rental-tag TAG]
-            [--give-back-anyway]
+            [--distribution snapshots|releases]
             [--memberships | --purge LOGIN ...]
             [--collection FILE --collection-sha256 HEX]
             [--machine-file FILE] [--identity-stdin]
@@ -19,25 +16,18 @@ porelo-host check --given ADDRESS --host-key "TYPE BASE64" --public-key "TYPE BA
             [--features LIST] [--vm-pool-systems LIST --vm-pool-accounts N] [--forge-runner-capacity N] [--forge-job-cpus N]
             [--forge-job-memory SIZE] [--collection FILE --collection-sha256 HEX]
 porelo-host check --available [--collection FILE --collection-sha256 HEX]
-porelo-host find --project NAME --scaleway-project ID [--zone fr-par-1]
-porelo-host key set scaleway [--from-file FILE]
-porelo-host key check scaleway
-porelo-host key forget scaleway|FORGE
+porelo-host key forget FORGE
 porelo-host --version
 porelo-host --collection-info
 
-  up      prepares an existing --given host as root using only --public-key from the local SSH agent; renting remains refused
-  down    gives back the tagged rental after its down play; a failed play keeps the host
+  up      prepares the server given as root using only --public-key from the local SSH agent
+  down    takes Porelo off the server given by its down play; a play that fails leaves Porelo on it, and the server
+          itself always stays yours
   check   reads whether a given machine can carry what is chosen, by the carried collection's own check, as root over
           ssh with only --public-key from the local SSH agent; it changes nothing on the machine. One JSON object on
           standard output. Exit: 0 passed, 1 has findings, 2 the check gave no answer. --available exits 0 when the
           carried collection holds a check, and 4 when not, printing why in one line.
-  find    names the server rented for the project now, as one JSON line with its id, address and
-          whether it is ready, or exits 69 when none is; it changes nothing
-  key     checks and keeps Scaleway's secret key, or forgets it;
-          set reads from a terminal without echo, or from an owner-only regular file
-          check scaleway checks the stored secret without prompting or changing it;
-          forget FORGE, a host name such as git.example.org, removes the token kept here for that forge
+  key     forget FORGE, a host name such as git.example.org, removes the token kept here for that forge
 
 --limits LINE, before the verb, is this computer's limits line as its Porelo gives it
             (services=F,machines=F,polling=F,retries=F, each 0.1 to 100): how long ssh, a host's command, the
@@ -46,19 +36,15 @@ porelo-host --collection-info
 One JSON line per step on standard output; the words for a person on standard error.
 Exit: 0 done, 64 usage, 65 refused, 69 unreachable, 70 an unforeseen fault, 75 waiting for the person.
 
---scaleway-project rents from Scaleway Elastic Metal, with the key `key set scaleway` kept; --offer names
-            another Elastic Metal offer than EM-I220E-NVME.
---given names a machine that exists already, with its host key; nothing is rented or given back.
---machine-file names the file whose organization part a server's up takes; up of a server refuses without it.
---identity-stdin, with up --given only, reads the host's identity kept in the person's Porelo-Vault from standard
+--given names the machine you have, with its host key.
+--machine-file names the file whose organization part up takes; up refuses without it.
+--identity-stdin, with up only, reads the host's identity kept in the person's Porelo-Vault from standard
             input, at most 256 KiB of JSON: the server is set up with its SSH host keys and read keys, and is pinned by
             its ed25519 host key once set up.
---memberships reads down's membership holders through the pinned rental login, changing nothing.
---purge LOGIN removes only that person's server account as root before down's play; repeat for each confirmed login.
---give-back-anyway gives the host back after a down play that did not finish; what it held is gone.''';
+--memberships reads down's membership holders over the pinned host key, changing nothing.
+--purge LOGIN removes only that person's server account as root before down's play; repeat for each confirmed login.''';
 
-// Ends with the run's code at once: an HTTPS connection to the provider, kept for reuse, would hold
-// the program open for its idle time otherwise.
+// Ends with the run's code at once, whatever is still open.
 Future<void> main(List<String> arguments) async {
   try {
     final code = await runHostCommand(arguments);
@@ -118,9 +104,8 @@ Future<int> runHostCommand(
     return Exit.done;
   }
   if (arguments.isNotEmpty && arguments.first == 'key') {
-    return runKeyCommand(arguments.sublist(1), output: out, errors: err);
+    return runKeyCommand(arguments.sublist(1), errors: err);
   }
-  if (arguments.isNotEmpty && arguments.first == 'find') return _find(arguments.sublist(1), output: out, errors: err);
   if (arguments.isNotEmpty && arguments.first == 'check') {
     return _check(
       arguments.sublist(1),
@@ -134,15 +119,12 @@ Future<int> runHostCommand(
   if (arguments.isEmpty || !<String>{'up', 'down'}.contains(arguments.first)) return wrong('up or down first');
   final verb = arguments.first;
   final options = <String, String>{};
-  var giveBackAnyway = false;
   var memberships = false;
   var identityStdin = false;
   final purge = <String>[];
   for (var i = 1; i < arguments.length; i++) {
     final name = arguments[i];
-    if (name == '--give-back-anyway' && verb == 'down') {
-      giveBackAnyway = true;
-    } else if (name == '--memberships' && verb == 'down') {
+    if (name == '--memberships' && verb == 'down') {
       memberships = true;
     } else if (name == '--identity-stdin') {
       identityStdin = true;
@@ -156,7 +138,6 @@ Future<int> runHostCommand(
       purge.add(login);
     } else if (const <String>{
           '--host-name',
-          '--rental-tag',
           '--features',
           '--vm-pool-systems',
           '--vm-pool-accounts',
@@ -166,20 +147,13 @@ Future<int> runHostCommand(
           '--forge-web-port',
           '--forge-git-port',
           '--matrix-port',
-          '--project',
-          '--account',
           '--public-key',
           '--collection',
           '--collection-sha256',
-          '--scaleway-project',
-          '--zone',
-          '--offer',
           '--given',
           '--host-key',
-          '--login-user',
           '--distribution',
           '--machine-file',
-          '--bundle',
         }.contains(name) &&
         i + 1 < arguments.length) {
       options[name.substring(2)] = arguments[++i];
@@ -187,14 +161,7 @@ Future<int> runHostCommand(
       return wrong('unknown or incomplete option');
     }
   }
-  if (giveBackAnyway && purge.isNotEmpty) return wrong('--purge cannot be combined with --give-back-anyway');
-  if (memberships && (giveBackAnyway || purge.isNotEmpty)) {
-    return wrong('--memberships cannot be combined with --purge or --give-back-anyway');
-  }
-  if (!options.containsKey('host-name') && options.containsKey('machine-file') != options.containsKey('bundle')) {
-    err.writeln('porelo-host: --machine-file needs --bundle and vice versa');
-    return Exit.refused;
-  }
+  if (memberships && purge.isNotEmpty) return wrong('--memberships cannot be combined with --purge');
   if (options.containsKey('collection') != options.containsKey('collection-sha256')) {
     err.writeln('porelo-host: --collection needs --collection-sha256 and vice versa');
     return Exit.refused;
@@ -203,31 +170,13 @@ Future<int> runHostCommand(
     err.writeln('porelo-host: --collection-sha256 must contain 64 hexadecimal digits');
     return Exit.refused;
   }
-  final serverOnly = options.containsKey('host-name');
-  final needed = <String>[
-    if (serverOnly) 'host-name' else ...['project', 'account'],
-    if (verb == 'up') 'public-key',
-  ];
-  if (serverOnly &&
-      (options.containsKey('project') || options.containsKey('account') || options.containsKey('bundle'))) {
-    return wrong('a server takes no project, account or bundle');
-  }
+  final needed = ['host-name', 'given', 'host-key', if (verb == 'up') 'public-key'];
   if (options['distribution'] != null && !const ['snapshots', 'releases'].contains(options['distribution'])) {
     return wrong('--distribution needs snapshots or releases');
   }
   final missing = needed.where((n) => !options.containsKey(n)).toList();
   if (missing.isNotEmpty) return wrong('missing ${missing.map((n) => '--$n').join(', ')}');
-  final given = options.containsKey('given');
-  if (given == options.containsKey('scaleway-project')) return wrong('either --scaleway-project or --given');
-  if (given && !options.containsKey('host-key')) return wrong('--given needs --host-key');
-  if (identityStdin && !(verb == 'up' && given)) return wrong('--identity-stdin goes with up --given alone');
-  if (options['offer'] case final String offer when given || !RegExp(r'^[A-Z0-9][A-Z0-9-]*$').hasMatch(offer)) {
-    return wrong('--offer takes an Elastic Metal offer name such as EM-I220E-NVME, with --scaleway-project');
-  }
-  if (verb == 'up' && (!given || !serverOnly)) {
-    err.writeln('Verified SSH-only preparation requires the served Core and host setup contracts.');
-    return Exit.refused;
-  }
+  if (identityStdin && verb != 'up') return wrong('--identity-stdin goes with up alone');
   if (verb == 'up' && !options.containsKey('machine-file')) return wrong('a server needs --machine-file');
   final HostPreparationSettings choices;
   try {
@@ -243,23 +192,18 @@ Future<int> runHostCommand(
     return Exit.refused;
   }
   final plan = HostPlan(
-    project: options['project'] ?? '',
-    account: options['account'] ?? '',
-    hostName: options['host-name'],
-    existingRentalTag: options['rental-tag'],
+    hostName: options['host-name']!,
     publicKey: options['public-key'] ?? '',
     preparationSettings: choices,
     collection: options['collection'],
     collectionSha256: options['collection-sha256'],
-    loginUser: options['login-user'] ?? (serverOnly ? 'root' : 'ubuntu'),
     distribution: options['distribution'] ?? channelOf(version),
     machineFile: options['machine-file'],
-    bundle: options['bundle'],
   );
   final String knownHosts;
   CarriedIdentity? identity;
   try {
-    plan.check(forSetup: false);
+    plan.check();
     if (verb == 'up') {
       try {
         HostFiles.signingFingerprint(plan.publicKey);
@@ -268,35 +212,24 @@ Future<int> runHostCommand(
       }
     }
     if (verb == 'up') plan.preparationSettings.check();
-    if (given) {
-      PreparedHost.read({
-        'name': plan.hostName ?? 'given',
-        'address': options['given'],
-        'ssh_port': 22,
-        'ssh_host_key': options['host-key'],
-        'services': choices.localServices,
-      });
-    }
-    knownHosts = '${poreloHostProjectLock(HostPlan.lockNameForTag(plan.tag), environment: environment)}.known_hosts';
+    PreparedHost.read({
+      'name': plan.hostName,
+      'address': options['given'],
+      'ssh_port': 22,
+      'ssh_host_key': options['host-key'],
+      'services': choices.localServices,
+    });
+    knownHosts = '${poreloHostProjectLock(HostPlan.lockNameFor(plan.hostName), environment: environment)}.known_hosts';
     // Read and checked whole before any connection: a refused identity changes nothing anywhere.
-    if (identityStdin) identity = await CarriedIdentity.readFrom(identityInput ?? stdin, host: plan.hostName!);
+    if (identityStdin) identity = await CarriedIdentity.readFrom(identityInput ?? stdin, host: plan.hostName);
   } on FormatException catch (error) {
     writeHostStep(
-      Step(verb == 'up' ? 'up' : 'give-back', StepState.refused, fix: error.message),
+      Step(verb == 'up' ? 'up' : 'take-off', StepState.refused, fix: error.message),
       output: out,
       errors: err,
     );
     return Exit.refused;
   }
-  final HostProvider provider;
-  if (given) {
-    provider = GivenMachine(address: options['given']!, hostKey: options['host-key']!);
-  } else {
-    final (key, failed) = await _scalewayKey(errors: err);
-    if (key == null) return failed!;
-    provider = scalewayFor(options, scalewayOverHttps(key));
-  }
-
   final ssh = OpenSsh(
     knownHosts: File(knownHosts),
     identity: '',
@@ -305,14 +238,14 @@ Future<int> runHostCommand(
     start: startSsh,
   );
   final run = HostRun(
-    provider: provider,
+    server: GivenServer(address: options['given']!, hostKey: options['host-key']!),
     remote: remote ?? ssh,
     trust: remote == null ? ssh.trust : trust,
     environment: environment,
     emit: (step) => writeHostStep(step, output: out, errors: err),
   );
   if (memberships) return run.memberships(plan);
-  return verb == 'up' ? run.up(plan, identity: identity) : run.down(plan, giveBackAnyway: giveBackAnyway, purge: purge);
+  return verb == 'up' ? run.up(plan, identity: identity) : run.down(plan, purge: purge);
 }
 
 /// `check`: what the carried collection's check answers of a given machine, as one JSON object.
@@ -424,188 +357,30 @@ Future<int> _check(
   }
 }
 
-/// `find`: the server rented for `--project` now, asked of the provider alone.
-Future<int> _find(List<String> arguments, {required StringSink output, required StringSink errors}) async {
-  final err = errors;
-  int wrong(String why) => _wrong(why, errors: err);
-  final options = <String, String>{};
-  for (var i = 0; i < arguments.length; i++) {
-    final name = arguments[i];
-    if (!const <String>{'--project', '--scaleway-project', '--zone'}.contains(name) || i + 1 >= arguments.length) {
-      return wrong('$name is not an option of find');
-    }
-    final value = arguments[++i];
-    if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*$').hasMatch(value)) return wrong('$name takes a name, not "$value"');
-    options[name.substring(2)] = value;
-  }
-  final missing = const <String>['project', 'scaleway-project'].where((n) => !options.containsKey(n)).toList();
-  if (missing.isNotEmpty) return wrong('missing ${missing.map((n) => '--$n').join(', ')}');
-  final (key, failed) = await _scalewayKey(errors: err);
-  if (key == null) return failed!;
-  return findRented(scalewayFor(options, scalewayOverHttps(key)), options['project']!, out: output, err: err);
-}
-
-/// Prints the server [provider] lists for [project] as one JSON line to [out] and returns 0, or says to [err] that
-/// none is rented and returns 69, or 65 where the provider fails. Asks [provider] for its list once and nothing else.
-Future<int> findRented(
-  HostProvider provider,
-  String project, {
-  required StringSink out,
-  required StringSink err,
-}) async {
-  final RentedHost? host;
-  try {
-    host = await provider.find(HostPlan.tagFor(project));
-  } on ProviderFailed catch (e) {
-    // As up and down say it: the provider refused or could not be asked, which is no answer about the server.
-    err.writeln('porelo-host: $e');
-    return Exit.refused;
-  }
-  if (host == null) {
-    err.writeln('porelo-host: no server of $project is rented');
-    return Exit.unreachable;
-  }
-  out.writeln(jsonEncode({'id': host.id, 'address': host.address, 'ready': host.ready}));
-  return Exit.done;
-}
-
-/// Scaleway's secret key from the secret store, or null and the code to end with.
-Future<(String?, int?)> _scalewayKey({required StringSink errors}) async {
-  final err = errors;
-  final store = SecretStore.forThisSystem();
-  final String? key;
-  try {
-    key = await store.read(providerKeyName('scaleway'));
-  } on SecretStoreFailed {
-    err.writeln('porelo-host: the operation could not be confirmed');
-    return (null, Exit.refused);
-  } finally {
-    await store.close();
-  }
-  if (key == null) {
-    return (null, _wrong('no key for scaleway is kept: run `porelo-host key set scaleway` first', errors: err));
-  }
-  return (key, null);
-}
-
-/// The Elastic Metal host [options] name: their project, zone and offer, each with its default.
-ScalewayElasticMetal scalewayFor(Map<String, String> options, ScalewayApi api) => ScalewayElasticMetal(
-  api: api,
-  projectId: options['scaleway-project']!,
-  zone: options['zone'] ?? 'fr-par-1',
-  offer: options['offer'] ?? 'EM-I220E-NVME',
-);
-
-/// Runs key commands with replaceable storage, terminal input, and provider requests.
-Future<int> runKeyCommand(
-  List<String> arguments, {
-  SecretStore Function()? openStore,
-  ScalewayApi Function(String)? exchange,
-  String? Function()? readKey,
-  StringSink? output,
-  StringSink? errors,
-}) async {
+/// `key forget FORGE`: removes the token kept here for one forge, with replaceable storage.
+Future<int> runKeyCommand(List<String> arguments, {SecretStore Function()? openStore, StringSink? errors}) async {
   final err = errors ?? stderr;
-  int wrong(String reason) {
-    err.writeln('porelo-host: $reason\n\n$_usage');
-    return Exit.usage;
-  }
-
-  int refused(String reason) {
-    err.writeln('porelo-host: $reason');
-    return Exit.refused;
-  }
-
-  if (arguments.length < 2 || !<String>{'set', 'forget', 'check'}.contains(arguments.first)) {
-    return wrong('key set scaleway, key check scaleway, or key forget scaleway|FORGE');
-  }
-  final verb = arguments.first;
-  final scaleway = arguments[1] == 'scaleway';
-  final fromFile = verb == 'set' && scaleway && arguments.length == 4 && arguments[2] == '--from-file';
   // No forge's token is taken in here: only one kept earlier is removed.
-  if ((!fromFile && arguments.length != 2) || (verb != 'forget' && !scaleway)) {
-    return wrong('key set scaleway [--from-file FILE], key check scaleway, or key forget scaleway|FORGE');
-  }
+  if (arguments.length != 2 || arguments.first != 'forget') return _wrong('key forget FORGE', errors: err);
   final String name;
   try {
-    name = providerKeyName(arguments[1]);
+    name = forgeTokenName(arguments[1]);
   } on FormatException catch (error) {
-    return wrong(error.message);
-  }
-  if (verb == 'set' && !fromFile && readKey == null && !stdin.hasTerminal) {
-    return wrong('key set needs a terminal for its prompt');
+    return _wrong(error.message, errors: err);
   }
   SecretStore? store;
-  Future<int> execute() async {
-    if (verb == 'forget') {
-      store = (openStore ?? SecretStore.forThisSystem)();
-      await store!.remove(name);
-      err.writeln('porelo-host: the key for ${arguments[1]} is forgotten');
-      return Exit.done;
-    }
-    final String? line;
-    if (verb == 'check') {
-      store = (openStore ?? SecretStore.forThisSystem)();
-      line = await store!.read(name);
-      if (line == null) return refused('no key for scaleway is kept: run `porelo-host key set scaleway` first');
-    } else if (fromFile) {
-      final file = File(arguments[3]);
-      if (await FileSystemEntity.type(file.path, followLinks: false) != FileSystemEntityType.file) {
-        return refused('--from-file needs a regular file, not a symlink');
-      }
-      if ((Platform.isLinux || Platform.isMacOS) && ((await file.stat()).mode & 0x3f) != 0) {
-        return refused('--from-file needs an owner-only file (mode 0600)');
-      }
-      final content = await file.readAsString();
-      if (content.contains('=')) {
-        final values = const LineSplitter().convert(content).where((line) {
-          final equals = line.indexOf('=');
-          return equals >= 0 && line.substring(0, equals).trim() == 'SECRET_KEY';
-        }).toList();
-        if (values.length != 1) return refused('the file must contain exactly one SECRET_KEY assignment');
-        final value = values.single.substring(values.single.indexOf('=') + 1).trim();
-        final quoted =
-            value.length >= 2 &&
-            ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")));
-        line = quoted ? value.substring(1, value.length - 1) : value;
-      } else {
-        line = content;
-      }
-    } else if (readKey != null) {
-      line = readKey();
-    } else {
-      final echo = stdin.echoMode;
-      try {
-        stdin.echoMode = false;
-        err.write('Token for scaleway: ');
-        line = stdin.readLineSync(encoding: utf8);
-      } finally {
-        stdin.echoMode = echo;
-        err.writeln();
-      }
-    }
-    final key = line?.trim() ?? '';
-    final answer = await checkScalewayKey(key, exchange: exchange ?? scalewayOverHttps);
-    if (answer.code != Exit.done) {
-      err.writeln(answer.message);
-      return answer.code;
-    }
-    if (verb == 'set') {
-      store ??= (openStore ?? SecretStore.forThisSystem)();
-      await store!.write(name, key);
-    }
-    (output ?? stdout).writeln('accepted');
-    return Exit.done;
-  }
-
   try {
     try {
-      return await execute();
+      store = (openStore ?? SecretStore.forThisSystem)();
+      await store.remove(name);
+      err.writeln('porelo-host: the key for ${arguments[1]} is forgotten');
+      return Exit.done;
     } finally {
       await store?.close();
     }
   } on Exception {
-    return refused('the key could not be read or kept; check the input and the system secret store');
+    err.writeln('porelo-host: the key could not be forgotten; check the system secret store');
+    return Exit.refused;
   }
 }
 

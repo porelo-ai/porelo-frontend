@@ -8,8 +8,8 @@ import 'package:porelo_frontend/src/app/organization_source.dart';
 import '../support/said.dart' as answers;
 
 void main() {
-  // Harm: an incomplete repository list hides the work that would be destroyed by an ordinary give-back.
-  test('only a complete host repository list can establish that give-back is safe', () {
+  // Harm: an incomplete repository list hides the work that would be destroyed by an ordinary take-down.
+  test('only a complete host repository list can establish that a take-down is safe', () {
     for (final answer in [
       '{}',
       '{"projects":null}',
@@ -78,7 +78,7 @@ void main() {
     expect(rows[10].central!.state, 'cannot-say');
     expect(rows[11].central!.state, 'cannot-say');
     expect(rows.last.central, isNull);
-    expect(rows.where((row) => row.central?.blocksGiveBack == false).map((row) => row.repository), ['safe', 'local']);
+    expect(rows.where((row) => row.central?.blocksTakeDown == false).map((row) => row.repository), ['safe', 'local']);
     expect(read.withNoAddress({'demo'}).of('demo')!.repositories.first.central!.commits, 2);
   });
 
@@ -302,7 +302,7 @@ void main() {
   });
 
   // Harm: a row that says nothing, ahead by none or with an empty reason, reads as a state, and its blank words stand
-  // in the give-back where the loss should be named.
+  // in the take-down where the loss should be named.
   test('ahead by none, an empty reason and an empty state read as cannot say', () {
     for (final central in <Map<String, Object?>>[
       {'state': 'ahead', 'commits': 0},
@@ -312,7 +312,7 @@ void main() {
       final read = HostRepositoryCentral.read(central);
       expect(read.state, 'cannot-say', reason: '$central');
       expect(read.why, isNull, reason: '$central');
-      expect(read.blocksGiveBack, isTrue, reason: '$central');
+      expect(read.blocksTakeDown, isTrue, reason: '$central');
     }
   });
 

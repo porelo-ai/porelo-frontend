@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/src/app/host_give_up.dart';
 import 'package:porelo_frontend/src/app/host_protocol.dart';
 import 'package:porelo_frontend/src/app/host_runs.dart';
 import 'package:porelo_frontend/src/app/host_session.dart';
@@ -18,7 +19,12 @@ import '../features/support/world.dart';
 import '../support/host_process.dart';
 import '../support/host_organization.dart';
 
-const _record = HostUpRecord(scalewayProject: 'provider', hostName: 'demo', publicKey: '/keys/person.pub');
+const _record = HostUpRecord(
+  hostName: 'demo',
+  givenAddress: '203.0.113.7',
+  givenHostKey: hostKey,
+  publicKey: '/keys/person.pub',
+);
 
 void main() {
   // Harm: a window run from source prepares a host from the channel of whatever porelo-host is installed beside it.
@@ -34,42 +40,46 @@ void main() {
   });
 
   // Harm: an older record's forge off turns on at a retry, or a host is taken down with choices other than its own.
-  test('an older record\'s own forge off is carried into its features, said once, also to give the host back', () {
-    final older = HostUpRecord.fromStored({
-      ..._record.stored,
-      'forge': false,
-      'preparationSettings': {'kvm': true},
-    })!;
-    expect(older.preparationSettings.features, ['matrix', 'filter']);
-    expect(older.stored.containsKey('forge'), isFalse, reason: 'never both forms written');
-    final up = older.arguments('p');
-    expect(up.where((each) => each == '--features'), hasLength(1));
-    expect(up[up.indexOf('--features') + 1], 'matrix,filter');
-    expect(up, isNot(anyOf(contains('--forge'), contains('--kvm'))));
-    final off = older.giveBackArguments('p');
-    expect(off[off.indexOf('--features') + 1], 'matrix,filter');
+  test(
+    'an older record\'s own forge off is carried into its features, said once, also to take Porelo off the host',
+    () {
+      final older = HostUpRecord.fromStored({
+        ..._record.stored,
+        'forge': false,
+        'preparationSettings': {'kvm': true},
+      })!;
+      expect(older.preparationSettings.features, ['matrix', 'filter']);
+      expect(older.stored.containsKey('forge'), isFalse, reason: 'never both forms written');
+      final up = older.arguments();
+      expect(up.where((each) => each == '--features'), hasLength(1));
+      expect(up[up.indexOf('--features') + 1], 'matrix,filter');
+      expect(up, isNot(anyOf(contains('--forge'), contains('--kvm'))));
+      final off = older.takeDownArguments();
+      expect(off[off.indexOf('--features') + 1], 'matrix,filter');
 
-    const pooled = HostUpRecord(
-      scalewayProject: 'provider',
-      hostName: 'demo',
-      publicKey: '/keys/person.pub',
-      preparationSettings: HostPreparationSettings(
-        features: ['matrix', 'forge', 'kvm', 'vm-pool', 'filter'],
-        vmPool: VmPool(systems: ['fedora'], accounts: 3),
-      ),
-    );
-    expect(
-      pooled.giveBackArguments('p'),
-      containsAllInOrder([
-        '--features',
-        'matrix,forge,kvm,vm-pool,filter',
-        '--vm-pool-systems',
-        'fedora',
-        '--vm-pool-accounts',
-        '3',
-      ]),
-    );
-  });
+      const pooled = HostUpRecord(
+        hostName: 'demo',
+        givenAddress: '203.0.113.7',
+        givenHostKey: hostKey,
+        publicKey: '/keys/person.pub',
+        preparationSettings: HostPreparationSettings(
+          features: ['matrix', 'forge', 'kvm', 'vm-pool', 'filter'],
+          vmPool: VmPool(systems: ['fedora'], accounts: 3),
+        ),
+      );
+      expect(
+        pooled.takeDownArguments(),
+        containsAllInOrder([
+          '--features',
+          'matrix,forge,kvm,vm-pool,filter',
+          '--vm-pool-systems',
+          'fedora',
+          '--vm-pool-accounts',
+          '3',
+        ]),
+      );
+    },
+  );
 
   late Directory scratch;
   late FileSettingsStore store;
@@ -96,8 +106,49 @@ void main() {
     await scratch.delete(recursive: true);
   });
 
-  // Harm: losing a completed rent hides a billed server; stale protocol after give-back describes a destroyed server.
-  test('live protocol survives a file restart and is cleared only after confirmed give-back', () async {
+  // Harm: a machine whose setup runs in a terminal is forgotten, and the setup goes on with nothing here knowing of it.
+  test('the lists only: a machine another command works on stays on both lists until that ended', () async {
+    final sdk = Platform.resolvedExecutable.split('/bin/cache/').first;
+    final other = await Process.start('$sdk/bin/cache/dart-sdk/bin/dart', [
+      'test/support/locked_host.dart',
+      'hold',
+      poreloHostProjectLock(HostPlan.lockNameFor('demo'), environment: {'XDG_STATE_HOME': scratch.path}),
+    ]);
+    addTearDown(other.kill);
+    expect(await other.stdout.transform(utf8.decoder).transform(const LineSplitter()).first, 'locked');
+    await settings.rememberHostUp('demo', _record);
+    final removed = <String>[];
+    Future<HostTakeDownAnswer> listsOnly() => const HostTakeDown().takeDown(
+      project: 'demo',
+      record: _record,
+      machines: machines,
+      settings: settings,
+      owner: runs,
+      stillThere: () => true,
+      showSession: (_) {},
+      answered: (_) {},
+      readHolders: () async {},
+      readCentral: () async {},
+      listsOnly: true,
+      removeFromOrganization: (host) async {
+        removed.add(host);
+        return null;
+      },
+    );
+    final held = await listsOnly();
+    expect((held.confirmed, held.takenOff), (false, false));
+    expect(held.problem, isNotNull);
+    expect(settings.hostUp('demo'), isNotNull);
+    expect(removed, isEmpty);
+    await other.stdin.close();
+    expect(await other.exitCode, 0);
+    expect((await listsOnly()).takenOff, isTrue);
+    expect(settings.hostUp('demo'), isNull);
+    expect(removed, ['demo']);
+  });
+
+  // Harm: losing a completed step hides how far a server came; stale protocol after a take-down describes one Porelo is off.
+  test('live protocol survives a file restart and is cleared only after a confirmed take-down', () async {
     final process = HostProcess();
     final start = DateTime.utc(2000);
     final session = HostSession(
@@ -110,16 +161,16 @@ void main() {
     final delivered = Completer<void>();
     session.addListener(() {
       if (session.said.contains('Public setup diagnostic') &&
-          session.steps.any((step) => step.step == 'rent' && step.state == StepState.done) &&
+          session.steps.any((step) => step.step == 'given' && step.state == StepState.done) &&
           !delivered.isCompleted) {
         delivered.complete();
       }
     });
     process.line(Step('check', StepState.started, text: 'Check the project', at: start, seconds: 5));
     process.line(Step('check', StepState.done, at: start.add(const Duration(seconds: 2))));
-    process.line(Step('rent', StepState.started, text: 'Rent the project server', at: start, seconds: 300));
-    process.line(Step('rent', StepState.done, words: 'Server created', at: start.add(const Duration(seconds: 8))));
-    process.words('rent done — Server created');
+    process.line(Step('given', StepState.started, text: 'Take the server as given', at: start, seconds: 300));
+    process.line(Step('given', StepState.done, words: '203.0.113.7', at: start.add(const Duration(seconds: 8))));
+    process.words('given done — 203.0.113.7');
     process.words('Public setup diagnostic');
     await delivered.future;
     await Future.wait([run.saved, settings.setWorkUser('another'), settings.setRefreshSeconds(15)]);
@@ -147,8 +198,8 @@ void main() {
     await recovered.checked;
     expect(recovered.session.steps.map((step) => step.step), [
       'check',
-      'rent',
-    ], reason: 'the billed rent must survive an actual JSON file round trip');
+      'given',
+    ], reason: 'the completed step must survive an actual JSON file round trip');
     expect(
       recovered.session.protocol.take(before.length),
       before,
@@ -187,7 +238,7 @@ void main() {
     expect(
       recovered.session.protocol.take(priorProtocol.length),
       priorProtocol,
-      reason: 'resuming must retain the earlier rent and interruption',
+      reason: 'resuming must retain the earlier step and interruption',
     );
     expect(recovered.session.steps.map((step) => step.step), [
       'check',
@@ -208,7 +259,7 @@ void main() {
     process.end(75);
     await run.finished;
     final failedDown = HostProcess()
-      ..line(const Step('give-back', StepState.done))
+      ..line(const Step('take-off', StepState.done))
       ..end(69);
     final down = HostSession(executable: 'fake', arguments: const [], start: (_, _) async => failedDown);
     addTearDown(down.dispose);
@@ -218,17 +269,17 @@ void main() {
     expect(
       reopened.hostUp('demo')!.protocol,
       isNotEmpty,
-      reason: 'a progress event without successful exit must retain billing evidence',
+      reason: 'a progress event without successful exit must retain the recovery',
     );
-    final givenBack = HostProcess()
-      ..line(const Step('give-back', StepState.done))
+    final takenOff = HostProcess()
+      ..line(const Step('take-off', StepState.done))
       ..end(0);
-    final confirmed = HostSession(executable: 'fake', arguments: const [], start: (_, _) async => givenBack);
+    final confirmed = HostSession(executable: 'fake', arguments: const [], start: (_, _) async => takenOff);
     addTearDown(confirmed.dispose);
     await confirmed.down();
     await restored.confirmDown('demo', confirmed);
     await reopened.load();
-    expect(reopened.hostUp('demo'), isNull, reason: 'confirmed give-back removes recovery and protocol together');
+    expect(reopened.hostUp('demo'), isNull, reason: 'a confirmed take-down removes recovery and protocol together');
   });
 
   // Harm: copying unrecognized wire fields to disk could retain a credential or once-shown password.
@@ -243,10 +294,10 @@ void main() {
     final run = runs.start(project: 'demo', session: session, record: _record);
     process.raw(
       jsonEncode({
-        'step': 'rent',
+        'step': 'given',
         'state': 'done',
-        'text': 'Rent the project server',
-        'words': 'Server created',
+        'text': 'Take the server as given',
+        'words': '203.0.113.7',
         'password': 'synthetic-sensitive-field',
         'credentials': {'token': 'synthetic-sensitive-field'},
       }),
@@ -280,12 +331,12 @@ void main() {
     }, reason: 'an exact allowlist prevents raw wire fields from being retained');
     expect(
       entry.stored['words'],
-      'Server created',
-      reason: 'the allowlist must still retain the public result of renting',
+      '203.0.113.7',
+      reason: 'the allowlist must still retain the public result of the step',
     );
   });
 
-  // Harm: a failed settings write silently loses billing evidence while the interface permits leaving.
+  // Harm: a failed settings write silently loses progress while the interface permits leaving.
   test('protocol write failure keeps recovery and refuses leaving', () async {
     final failing = Settings(_RefusingProtocolStore());
     final fleet = Machines(failing, reach: (_) => FakeBackend(const []), tunnels: FakeTunnels());
@@ -300,7 +351,7 @@ void main() {
     final process = HostProcess();
     final session = HostSession(executable: 'fake', arguments: const [], start: (_, _) async => process);
     final run = preparing.start(project: 'demo', session: session, record: _record);
-    process.line(const Step('rent', StepState.done));
+    process.line(const Step('given', StepState.done));
     process.end(75);
     await run.finished;
     expect(run.problem, isNotNull, reason: 'losing progress persistence must be reported to the person');
@@ -312,11 +363,11 @@ void main() {
     await expectLater(
       preparing.leave(),
       throwsA(isA<FileSystemException>()),
-      reason: 'leaving must not silently discard unsaved billing evidence',
+      reason: 'leaving must not silently discard unsaved progress',
     );
   });
 
-  // Harm: dropping teardown answers over unreadable progress strands a server that is still billed.
+  // Harm: dropping teardown answers over unreadable progress strands a server with Porelo on it.
   test('an unreadable protocol preserves the stored teardown record with empty progress', () async {
     final teardown = _record.withPreparation(DateTime.utc(2000));
     for (final invalid in <Object?>[
@@ -324,7 +375,7 @@ void main() {
       false,
       [null],
       [
-        {'kind': 'step', 'name': 'rent', 'state': 'done', 'text': false},
+        {'kind': 'step', 'name': 'given', 'state': 'done', 'text': false},
       ],
       [
         HostProtocolLine('Public setup diagnostic').stored,
@@ -341,23 +392,19 @@ void main() {
       addTearDown(loaded.dispose);
       await loaded.load();
       final kept = loaded.hostUp('demo');
-      expect(kept, isNotNull, reason: 'unreadable protocol must not remove access to a billed server');
+      expect(kept, isNotNull, reason: 'unreadable protocol must not remove access to the server');
       expect(kept!.stored, teardown.stored, reason: 'every teardown and preparation field must survive unchanged');
-      expect(
-        kept.arguments('demo'),
-        teardown.arguments('demo'),
-        reason: 'give-back must still target the original server',
-      );
+      expect(kept.arguments(), teardown.arguments(), reason: 'a take-down must still target the original server');
       expect(kept.protocol, isEmpty, reason: 'an unreadable protocol must be discarded in full');
     }
   });
 
-  // Harm: malformed saved progress can crash recovery or fabricate a completed rent.
+  // Harm: malformed saved progress can crash recovery or fabricate a completed step.
   test('invalid stored protocol fields are rejected without casting', () {
     final valid = HostProtocolStep(
-      name: 'rent',
+      name: 'given',
       state: StepState.done,
-      text: 'Rent the project server',
+      text: 'Take the server as given',
       startedAt: DateTime.utc(2000),
       current: true,
       seconds: 300,

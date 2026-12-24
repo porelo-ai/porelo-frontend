@@ -195,9 +195,9 @@ void main() {
         project: 'spare',
         session: HostSession(executable: 'unused', arguments: const []),
         record: const HostUpRecord(
-          scalewayProject: '',
           hostName: 'spare',
           givenAddress: '192.0.2.41',
+          givenHostKey: 'ssh-ed25519 AAAA',
           publicKey: '/keys/person.pub',
         ),
       );
@@ -256,9 +256,9 @@ void main() {
         project: 'spare',
         session: HostSession(executable: 'unused', arguments: const [])..state = HostRunState.running,
         record: const HostUpRecord(
-          scalewayProject: '',
           hostName: 'spare',
           givenAddress: '192.0.2.41',
+          givenHostKey: 'ssh-ed25519 AAAA',
           publicKey: '/keys/person.pub',
         ),
       );

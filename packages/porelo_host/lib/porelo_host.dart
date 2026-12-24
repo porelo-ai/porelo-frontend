@@ -1,14 +1,13 @@
-/// Puts a project on a server and takes it off again.
+/// Sets a server up for Porelo and takes Porelo off it again.
 library;
 
 export 'src/carried_identity.dart';
 export 'src/collection.dart';
 export 'src/host_check.dart';
+export 'src/given_server.dart';
 export 'src/limit_factors.dart';
 export 'src/host_run.dart';
-export 'src/provider.dart';
 export 'src/remote.dart';
-export 'src/scaleway.dart';
 export 'src/secret_store.dart';
 export 'src/secrets_file.dart';
 export 'src/steps.dart';

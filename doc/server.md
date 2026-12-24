@@ -25,11 +25,15 @@ still to go. If you close the interface, *Go on* picks it up after the next star
 
 You want a server back without Porelo on it.
 
-1. Choose *Take Porelo off this machine…*, or *Return this rental…* where a saved rental stands.
+1. Choose *Take Porelo off this machine…*.
 2. Read the consequences: who still holds an account on the machine.
 3. Confirm the accounts to delete. Only those you confirm go.
 
 It then takes the setup off, from the kept record.
+
+Where work has not reached the central forge, the machine does not answer or taking it off failed, *Remove it from
+the lists only* takes the machine off your list and the organization's. Porelo, the accounts and all work stay on the
+machine.
 
 ## Renewing your card
 

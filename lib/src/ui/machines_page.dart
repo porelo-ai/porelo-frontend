@@ -73,7 +73,7 @@ class MachinesPage extends StatelessWidget {
   /// The server preparation command and its refusal.
   final Command? prepareServer;
 
-  /// The function that reads a connected host's organization status before giving it back.
+  /// The function that reads a connected host's organization status before Porelo is taken off it.
   final Future<HostProgress> Function(String host)? readHostProgress;
 
   /// Takes a machine confirmed down off the organization's list; answers a refusal's words, or null.

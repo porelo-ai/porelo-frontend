@@ -178,28 +178,30 @@ Uri? offeredLink(String? link, String? central) {
   return at.port == (forge.scheme == 'https' ? forge.port : 443) ? at : null;
 }
 
-/// What a give-back confirmed and what this computer managed to forget.
-final class HostGiveBackAnswer {
-  /// Keeps confirmation separate from local cleanup, which can fail after billing ended.
-  const HostGiveBackAnswer({required this.confirmed, required this.givenBack, required this.rental, this.problem});
+/// What a take-down confirmed and what this computer managed to forget.
+final class HostTakeDownAnswer {
+  /// Keeps confirmation separate from local cleanup, which can fail after Porelo is off.
+  const HostTakeDownAnswer({required this.confirmed, required this.takenOff, this.problem});
 
-  /// Whether the host confirmed it was taken down.
+  /// Whether the host confirmed that Porelo is off, or the person asked for the lists alone.
   final bool confirmed;
 
-  /// Whether every matching machine was forgotten after confirmation.
-  final bool givenBack;
-
-  /// Whether the machine was rented.
-  final bool rental;
+  /// Whether every matching machine was forgotten after that.
+  final bool takenOff;
 
   /// What remains unresolved, or null.
   final String? problem;
 }
 
-/// What a confirmed take-down has done, whatever this computer then manages to forget.
-String hostGiveBackWords({required bool rental}) => rental
-    ? 'The provider confirmed the rental return. Billing has ended.'
-    : 'Porelo was taken off. The machine itself stays yours.';
+const _allStays = 'Porelo, the accounts and all work stay on the machine.';
+
+/// What a take-down has done, with [listsOnly] nothing to the machine; [everywhere] is false where the organization
+/// may still list it.
+String hostTakeDownWords({required bool listsOnly, bool everywhere = true}) => switch ((listsOnly, everywhere)) {
+  (false, _) => 'Porelo was taken off. The machine itself stays yours.',
+  (true, true) => 'It was removed from the lists only. $_allStays',
+  (true, false) => 'This window forgot it. $_allStays',
+};
 
 /// The holders whose state and purge day allow the confirmed deletion.
 List<HostMembership> hostHoldersToPurge(List<HostMembership> holders, {required String today}) => [
@@ -207,10 +209,10 @@ List<HostMembership> hostHoldersToPurge(List<HostMembership> holders, {required 
     if (holder.whyNotPurged(today) == null) holder,
 ];
 
-/// Gives a host back before removing its organization entry and local recovery records.
-final class HostGiveBack {
+/// Takes Porelo off a host before removing its organization entry and local recovery records.
+final class HostTakeDown {
   /// Uses the host's purge day against [clock], with no mutable state between calls.
-  const HostGiveBack({this.clock = DateTime.now});
+  const HostTakeDown({this.clock = DateTime.now});
 
   /// The clock whose UTC calendar day judges the holders' purge days.
   final DateTime Function() clock;
@@ -223,43 +225,55 @@ final class HostGiveBack {
   /// [onConfirmed], [answered] and the reads again are left out once [stillThere] says no. [showSession] is told of the
   /// session before it starts. A down that is not confirmed keeps the record and the machines, and starts
   /// [readHolders] and [readCentral] again only after [answered], so a stalled read cannot hold Close.
-  Future<HostGiveBackAnswer> giveBack({
+  ///
+  /// With [listsOnly] no command runs and nothing changes on the machine: only this window and the organization's list
+  /// forget it, the way out for a machine that can no longer be reached or taken down safely. It is refused while a
+  /// setup or take-down of the machine runs on this computer. [alreadyOff] says an earlier take-down was confirmed.
+  Future<HostTakeDownAnswer> takeDown({
     required String project,
     required HostUpRecord record,
     required Machines machines,
     required Settings settings,
     required bool Function() stillThere,
-    required void Function(HostSession session) showSession,
-    required void Function(HostGiveBackAnswer answer) answered,
+    required void Function(HostSession? session) showSession,
+    required void Function(HostTakeDownAnswer answer) answered,
     required Future<void> Function() readHolders,
     required Future<void> Function() readCentral,
     void Function()? onConfirmed,
     HostRuns? owner,
     HostAccess? access,
     StartHostCommand? start,
-    bool anyway = false,
+    bool listsOnly = false,
+    bool alreadyOff = false,
     List<HostMembership> holders = const [],
     Future<String?> Function(String host)? removeFromOrganization,
     Duration? removalLimit,
   }) async {
     var confirmed = false;
-    var givenBack = false;
+    var takenOff = false;
     String? problem;
-    HostGiveBackAnswer answer() =>
-        HostGiveBackAnswer(confirmed: confirmed, givenBack: givenBack, rental: record.isRental, problem: problem);
-    final session = HostSession(executable: poreloHost(), arguments: record.giveBackArguments(project), start: start);
+    String? stays;
+    HostTakeDownAnswer answer() => HostTakeDownAnswer(confirmed: confirmed, takenOff: takenOff, problem: problem);
+    final session = listsOnly
+        ? null
+        : HostSession(executable: poreloHost(), arguments: record.takeDownArguments(), start: start);
     showSession(session);
     try {
-      final today = clock().toUtc().toIso8601String().substring(0, 10);
-      await session.down(
-        giveBackAnyway: anyway,
-        purge: anyway ? const [] : [for (final holder in hostHoldersToPurge(holders, today: today)) holder.login],
-      );
-      if (!hostGivenBack(session)) throw StateError('The take-down was not confirmed.');
+      if (session != null) {
+        final today = clock().toUtc().toIso8601String().substring(0, 10);
+        await session.down(purge: [for (final holder in hostHoldersToPurge(holders, today: today)) holder.login]);
+        if (!hostTakenDown(session)) throw StateError('The take-down was not confirmed.');
+      } else if (owner != null) {
+        stays = 'Whether a command still works on this machine could not be read, so it stays on the lists.';
+        if (await owner.commandRuns(project, record)) {
+          stays = 'A command on this computer still works on this machine, so it stays on the lists until that ended.';
+          throw StateError(stays);
+        }
+      }
       confirmed = true;
       if (stillThere()) onConfirmed?.call();
       if (owner != null) {
-        problem = await owner.confirmDown(project, session);
+        problem = session == null ? await owner.takeOffTheLists(project) : await owner.confirmDown(project, session);
       } else {
         problem = access?.cardLeftBehind(project);
         await settings.forgetHostUp(project);
@@ -290,20 +304,20 @@ final class HostGiveBack {
       for (final machine in machines.all.where((m) => m.kind == 'host' && m.hostProject == project).toList()) {
         await machines.forget(machine);
       }
-      givenBack = true;
+      takenOff = true;
     } catch (_) {
       problem = confirmed
-          ? '${hostGiveBackWords(rental: record.isRental)} This window could not forget it, and shows it until it can.'
-          : session.protocolText.contains('Permission denied')
-          ? notTheAdminsKey(record.hostName)
-          : record.isRental
-          ? 'The rental return was not confirmed. It stays billed, and its recovery data were kept.'
-          : 'Taking Porelo off was not confirmed. The machine and recovery data were kept.';
+          ? '${listsOnly && !alreadyOff ? _allStays : hostTakeDownWords(listsOnly: false)} This window could not '
+                'forget it, and shows it until it can.'
+          : stays ??
+                (session != null && session.protocolText.contains('Permission denied')
+                    ? notTheAdminsKey(record.hostName)
+                    : 'Taking Porelo off was not confirmed. The machine and recovery data were kept.');
     }
     if (!stillThere()) return answer();
     answered(answer());
     // Reads must not hold Close while a host stalls; loss still needs its own decision.
-    if (!confirmed && stillThere()) {
+    if (!confirmed && !listsOnly && stillThere()) {
       unawaited(readHolders());
       unawaited(readCentral());
     }

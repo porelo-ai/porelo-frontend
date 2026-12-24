@@ -76,7 +76,7 @@ enum MachineKind {
   /// This interface raises the forward.
   raiseIt,
 
-  /// A machine just rented, prepared by the wizard.
+  /// A server the person has, prepared by the wizard.
   newMachine,
 
   /// Another user that runs work, on a machine the wizard prepared before.
@@ -597,7 +597,7 @@ class _AskForAMachineState extends State<_AskForAMachine> {
                 'A new machine',
                 id: Key('machine-new'),
                 means:
-                    'Just rented. The wizard makes a key, then logs in as root once to '
+                    'A server you have, not prepared yet. The wizard makes a key, then logs in as root once to '
                     'prepare it, showing every command before it runs.',
               ),
             if (_admin == true)

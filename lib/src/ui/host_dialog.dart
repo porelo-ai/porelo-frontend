@@ -21,7 +21,7 @@ import 'dialog_scroll.dart';
 import 'machine_tree.dart' show centralWords;
 import '../wire/limit_factors.dart';
 
-/// Opens confirmed give-back of the existing rental.
+/// Opens the dialog that takes Porelo off a machine.
 Future<void> openHostTakeDownDialog(
   BuildContext context, {
   required String project,
@@ -75,9 +75,9 @@ Future<void> openHostRunDialog(
   ),
 );
 
-/// A preparation's protocol, opened from its row, or a machine's explicit give-back.
+/// A preparation's protocol, opened from its row, or a machine's explicit take-down.
 class HostDialog extends StatefulWidget {
-  /// Uses the owner of setup and an injectable host process for give-back tests.
+  /// Uses the owner of setup and an injectable host process for take-down tests.
   const HostDialog({
     required this.project,
     required this.machines,
@@ -98,13 +98,13 @@ class HostDialog extends StatefulWidget {
   /// Opens the setup wizard at the key for a run refused for its key; this dialog closes first. Null offers nothing.
   final void Function(HostPreparation run)? onEnterKeyAgain;
 
-  /// The existing rental's stable identity.
+  /// The key the machine's setup is kept under.
   final String project;
 
   /// The watched machine list.
   final Machines machines;
 
-  /// The rental recovery store.
+  /// The store of kept setups.
   final Settings? settings;
 
   /// The setup owner, retained when this dialog closes.
@@ -119,7 +119,7 @@ class HostDialog extends StatefulWidget {
   /// The host process boundary.
   final StartHostCommand? start;
 
-  /// Whether the dialog confirms give-back.
+  /// Whether the dialog confirms a take-down.
   final bool takeDownOnly;
 
   /// Removes the machine from the organization's list once it is confirmed down; answers a refusal's words, or null.
@@ -128,10 +128,10 @@ class HostDialog extends StatefulWidget {
   /// What to take down with on a computer that kept nothing from setting it up.
   final HostUpRecord? fromTheCard;
 
-  /// The function that reads the connected host's organization status afresh before give-back.
+  /// The function that reads the connected host's organization status afresh before a take-down.
   final Future<HostProgress> Function(String host)? readHostProgress;
 
-  /// Keeps the server's identity in this computer's vault before give-back; by default through [hostRuns]. Null, or an
+  /// Keeps the server's identity in this computer's vault before a take-down; by default through [hostRuns]. Null, or an
   /// answer of null, where this window keeps no identities.
   final Future<IdentityKeeping?> Function(String host)? keepIdentity;
 
@@ -153,8 +153,19 @@ class _HostDialogState extends State<HostDialog> {
   bool get _centralReady => _centralBlockers?.isEmpty == true;
   final _scroll = ScrollController();
   bool _busy = false;
-  bool _givenBack = false;
-  bool _returnedRental = false;
+  bool _off = false;
+
+  /// Whether a take-down here was confirmed: Porelo is off, whatever this window then managed to forget.
+  bool _poreloIsOff = false;
+
+  /// Whether the organization let go of the machine: a second try does not ask it again.
+  bool _offTheOrganization = false;
+
+  /// What the last try went with: forgetting the machine can be tried again once its setup is forgotten.
+  HostUpRecord? _tried;
+
+  /// Whether the dialog still asks to take Porelo off.
+  bool get _asksToTakeDown => widget.takeDownOnly && !_off && !_poreloIsOff;
   String? _problem;
   final _problemShown = GlobalKey();
   String? _problemBroughtIntoView;
@@ -212,11 +223,7 @@ class _HostDialogState extends State<HostDialog> {
   Future<void> _readHolders() async {
     final record = _record;
     if (record == null || _checkingMemberships) return;
-    final session = HostSession(
-      executable: poreloHost(),
-      arguments: record.giveBackArguments(widget.project),
-      start: widget.start,
-    );
+    final session = HostSession(executable: poreloHost(), arguments: record.takeDownArguments(), start: widget.start);
     setState(() {
       _holders = null;
       _membershipProblem = null;
@@ -234,7 +241,7 @@ class _HostDialogState extends State<HostDialog> {
         _ => error.toString(),
       };
       // Nothing is purged then, and the play's own check still refuses while anyone holds a membership: a server
-      // whose setup stopped early has nobody to read and still goes back as before.
+      // whose setup stopped early has nobody to read and Porelo still goes off it as before.
       if (mounted) {
         setState(() {
           _holders = const [];
@@ -260,7 +267,7 @@ class _HostDialogState extends State<HostDialog> {
             if (repository.carriedHere != false &&
                 repository.central != null &&
                 ((repository.ahead ?? 0) > 0 ||
-                    HostRepositoryCentral(state: repository.central!, why: repository.centralWhy).blocksGiveBack))
+                    HostRepositoryCentral(state: repository.central!, why: repository.centralWhy).blocksTakeDown))
               (
                 project: project.name,
                 repository: repository.name,
@@ -289,7 +296,7 @@ class _HostDialogState extends State<HostDialog> {
               '${project.project}: cannot say: the machine says "${project.state}"',
           for (final project in progress.projects)
             for (final row in project.repositories)
-              if (row.state == 'taken' && (row.central ?? const HostRepositoryCentral()).blocksGiveBack)
+              if (row.state == 'taken' && (row.central ?? const HostRepositoryCentral()).blocksTakeDown)
                 '${project.project}/${row.repository}: ${(row.central ?? const HostRepositoryCentral()).words}',
           // What the machine's own Porelo last said blocks too: one of the two may be older, and up to date from one
           // never lets the other's loss through.
@@ -301,7 +308,7 @@ class _HostDialogState extends State<HostDialog> {
                     (row) =>
                         row.repository == repository &&
                         row.state == 'taken' &&
-                        (row.central ?? const HostRepositoryCentral()).blocksGiveBack,
+                        (row.central ?? const HostRepositoryCentral()).blocksTakeDown,
                   ),
             ))
               '$project/$repository: $words',
@@ -324,7 +331,7 @@ class _HostDialogState extends State<HostDialog> {
   bool _keepingIdentity = false;
   IdentityKeeping? _identity;
 
-  /// Whether the ordinary give-back may go as far as the server's identity goes: kept, or kept by no vault here.
+  /// Whether the ordinary take-down may go as far as the server's identity goes: kept, or kept by no vault here.
   bool get _identityReady => !_keepingIdentity && (_identity == null || _identity!.state == IdentityKeepingState.kept);
 
   /// Why the server's identity is not kept, where it is not.
@@ -365,18 +372,17 @@ class _HostDialogState extends State<HostDialog> {
     if (!holder.hostAdmin && holder.projects.isEmpty) holder.state,
   ].join(', ');
 
-  Future<void> _giveBack({
-    bool anyway = false,
-    bool centralLossConfirmed = false,
-    List<HostMembership>? holders,
-  }) async {
-    if (_busy || _givenBack || _record == null) return;
-    if (!_centralReady && !(anyway && centralLossConfirmed && _centralBlockers?.isNotEmpty == true)) return;
-    if (!anyway && (holders == null || !identical(holders, _holders) || _checkingMemberships)) return;
-    if (!anyway && !_identityReady || _keepingIdentity) return;
+  Future<void> _takeDown({bool listsOnly = false, List<HostMembership>? holders}) async {
+    final record = _record ?? _tried;
+    if (_busy || _off || record == null || _keepingIdentity) return;
+    if (!listsOnly) {
+      if (_poreloIsOff || !_centralReady || !_identityReady) return;
+      if (holders == null || !identical(holders, _holders) || _checkingMemberships) return;
+    }
     if (widget.hostRuns?.of(widget.project)?.running == true) return;
-    final record = _record!;
-    await const HostGiveBack().giveBack(
+    _tried = record;
+    final remove = widget.removeFromOrganization;
+    await const HostTakeDown().takeDown(
       project: widget.project,
       record: record,
       machines: widget.machines,
@@ -384,9 +390,17 @@ class _HostDialogState extends State<HostDialog> {
       owner: widget.hostRuns,
       access: widget.hostAccess,
       start: widget.start,
-      anyway: anyway,
+      listsOnly: listsOnly,
+      alreadyOff: _poreloIsOff,
       holders: holders ?? const [],
-      removeFromOrganization: widget.removeFromOrganization,
+      removeFromOrganization: remove == null
+          ? null
+          : (host) async {
+              if (_offTheOrganization) return null;
+              final refused = await remove(host);
+              if (refused == null) _offTheOrganization = true;
+              return refused;
+            },
       stillThere: () => mounted,
       showSession: (session) => setState(() {
         _busy = true;
@@ -395,10 +409,12 @@ class _HostDialogState extends State<HostDialog> {
         _down?.dispose();
         _down = session;
       }),
-      onConfirmed: () => _returnedRental = record.isRental,
+      onConfirmed: () {
+        if (!listsOnly) _poreloIsOff = true;
+      },
       answered: (answer) => setState(() {
         _busy = false;
-        if (answer.givenBack) _givenBack = true;
+        if (answer.takenOff) _off = true;
         _problem = answer.problem;
       }),
       readHolders: _readHolders,
@@ -433,18 +449,16 @@ class _HostDialogState extends State<HostDialog> {
     final record = _record ?? (run == null ? null : _settings.hostUp(run.project)) ?? run?.record;
     final access = widget.hostAccess ?? widget.hostRuns?.hostAccess;
     final holders = _holders;
-    final rental = _givenBack ? _returnedRental : record != null && record.isRental;
+    // A machine that cannot be reached or taken down safely must still have a way off the lists.
+    final offersListsOnly =
+        widget.takeDownOnly &&
+        !_off &&
+        (_centralBlockers?.isNotEmpty == true || _identityProblem != null || _problem != null);
     _bringProblemIntoView();
     return AlertDialog(
       // Anchored above, so a form or a list growing below moves nothing a person is reading or about to click.
       alignment: Alignment.topCenter,
-      title: Text(
-        widget.takeDownOnly
-            ? rental
-                  ? 'Return this rental…'
-                  : 'Take Porelo off this machine…'
-            : run!.name,
-      ),
+      title: Text(widget.takeDownOnly ? 'Take Porelo off this machine…' : run!.name),
       content: SizedBox(
         width: Sizes.dialog,
         // A long list of holders or blockers scrolls, with a sign that more stands below, in a short window.
@@ -454,7 +468,7 @@ class _HostDialogState extends State<HostDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (widget.takeDownOnly && !_givenBack)
+              if (_asksToTakeDown)
                 if (access?.projectsOn(record?.hostName.isNotEmpty == true ? record!.hostName : widget.project)
                     case final projects? when projects.isNotEmpty)
                   Padding(
@@ -466,11 +480,10 @@ class _HostDialogState extends State<HostDialog> {
                       style: TextStyle(color: Theme.of(context).colorScheme.error),
                     ),
                   ),
-              if (widget.takeDownOnly && !_givenBack)
-                Text(
-                  rental
-                      ? 'Delete the accounts named below and everything they hold here, and remove this machine from the organization’s list? The provider then removes the machine, ending its billing once the provider confirms.'
-                      : 'Delete the accounts named below and everything they hold here, and remove this machine from the organization’s list? The machine itself stays yours. End any contract with its provider yourself.',
+              if (_asksToTakeDown)
+                const Text(
+                  'Delete the accounts named below and everything they hold here, and remove this machine from the '
+                  'organization’s list? The machine itself stays yours. End any contract with its provider yourself.',
                 ),
               // A host set up already: what it was set to, which this dialog changes no more.
               if (record?.preparedHost case final _?) Text(key: const Key('host-choices'), _setTo(record!)),
@@ -492,25 +505,25 @@ class _HostDialogState extends State<HostDialog> {
                   _rootCommandAgain(access, run) == null &&
                   !(widget.hostRuns?.mayStartOver(run) ?? false))
                 Text(run.problem!, key: const Key('preparation-problem')),
-              if (widget.takeDownOnly && !_givenBack) ...[
+              if (_asksToTakeDown) ...[
                 if (_keepingIdentity) Text('Keeping the identity of $_hostName in your Porelo-Vault…'),
                 if (_identityProblem ?? (_keepingIdentity ? '${identityNotKeptWords(_hostName)} yet.' : null)
                     case final problem?)
                   Text(
-                    '$problem Giving it back anyway loses its keys with it: those the central forge knows stay at '
-                    'the central forge until they are removed there by hand.',
+                    '$problem Porelo is taken off only once it is kept: its keys go with it, and those the central '
+                    'forge knows stay there until they are removed by hand.',
                     key: const Key('host-identity-not-kept'),
                     style: TextStyle(color: Theme.of(context).colorScheme.error),
                   ),
                 if (_checkingCentral) const Text('Checking the repositories against central…'),
                 if (_centralBlockers case final blockers? when blockers.isNotEmpty) ...[
-                  const Text('This machine cannot be given back safely:'),
+                  const Text('Porelo cannot be taken off safely:'),
                   for (final blocker in blockers) Text(blocker),
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: Space.small),
                     child: Text(
-                      'Giving it back anyway means work that has not reached the central forge will be lost, '
-                      'including work in the repositories named above. This cannot be undone.',
+                      'Taking it off would lose work that has not reached the central forge, including work in the '
+                      'repositories named above.',
                     ),
                   ),
                 ],
@@ -534,13 +547,15 @@ class _HostDialogState extends State<HostDialog> {
                     ),
                 ],
               ],
-              if (_problem != null && !_givenBack && widget.takeDownOnly && _centralBlockers?.isNotEmpty != true)
+              if (offersListsOnly && !_poreloIsOff)
                 const Text(
-                  'Going on without a backup deletes everything still in these accounts. Confirm only when their contents are no longer needed.',
+                  'Remove it from the lists only takes this machine off your list and the organization’s. Porelo, '
+                  'the accounts and all work stay on the machine.',
+                  key: Key('host-lists-only-words'),
                 ),
               if (!widget.takeDownOnly)
                 if (record?.preparedHost != null) const PreparedHostPanel(),
-              if (_givenBack) Text(hostGiveBackWords(rental: rental)),
+              if (_off) Text(hostTakeDownWords(listsOnly: !_poreloIsOff, everywhere: _problem == null)),
               if (run != null)
                 ListenableBuilder(
                   listenable: widget.hostRuns ?? run.session,
@@ -559,7 +574,7 @@ class _HostDialogState extends State<HostDialog> {
                     ],
                   ),
                 ),
-              if (_down case final session? when !_returnedRental)
+              if (_down case final session?)
                 ListenableBuilder(
                   listenable: session,
                   builder: (_, _) => Column(
@@ -570,13 +585,9 @@ class _HostDialogState extends State<HostDialog> {
                           padding: const EdgeInsets.only(bottom: Space.small),
                           child: SelectableText('The machine says: $note'),
                         ),
+                      FollowingOutput(text: session.protocolText),
                     ],
                   ),
-                ),
-              if (_down case final session?)
-                ListenableBuilder(
-                  listenable: session,
-                  builder: (_, _) => FollowingOutput(text: session.protocolText),
                 ),
             ],
           ),
@@ -608,7 +619,7 @@ class _HostDialogState extends State<HostDialog> {
             },
             child: const Text('Prepare the machine again'),
           ),
-        if (widget.takeDownOnly && !_givenBack)
+        if (_asksToTakeDown)
           FilledButton(
             key: const Key('host-confirm-down'),
             onPressed:
@@ -621,37 +632,27 @@ class _HostDialogState extends State<HostDialog> {
                     !_identityReady ||
                     widget.hostRuns?.of(widget.project)?.running == true
                 ? null
-                : () => _giveBack(holders: holders),
+                : () => _takeDown(holders: holders),
             child: Text(
               holders != null && _purged(holders).isNotEmpty
-                  ? rental
-                        ? 'Delete these accounts and return it'
-                        : 'Delete these accounts and take Porelo off'
-                  : rental
-                  ? 'Return it'
+                  ? 'Delete these accounts and take Porelo off'
                   : 'Take Porelo off',
             ),
           ),
-        if (widget.takeDownOnly && !_givenBack && _identityProblem != null)
+        if (_asksToTakeDown && _identityProblem != null)
           TextButton(
             key: const Key('host-keep-identity-again'),
             onPressed: _busy || _keepingIdentity ? null : () => unawaited(_keepIdentity()),
             child: const Text('Keep it again'),
           ),
-        if (widget.takeDownOnly &&
-            !_givenBack &&
-            (_centralBlockers?.isNotEmpty == true || (_identityProblem != null && _centralReady)))
+        if (offersListsOnly)
           OutlinedButton(
-            key: const Key('host-give-back-anyway'),
-            // Not while the identity is being kept: the give-back would cut the keeping off.
-            onPressed: _busy || _keepingIdentity ? null : () => _giveBack(anyway: true, centralLossConfirmed: true),
-            child: const Text('Give it back anyway'),
-          ),
-        if (widget.takeDownOnly && !_givenBack && _problem != null && _centralBlockers?.isNotEmpty != true)
-          OutlinedButton(
-            key: const Key('host-force-down'),
-            onPressed: _busy || !_centralReady ? null : () => _giveBack(anyway: true),
-            child: const Text('Go on without a backup'),
+            key: const Key('host-lists-only'),
+            // Not while the identity is being kept or its setup runs: forgetting the machine would cut either off.
+            onPressed: _busy || _keepingIdentity || widget.hostRuns?.of(widget.project)?.running == true
+                ? null
+                : () => _takeDown(listsOnly: true),
+            child: const Text('Remove it from the lists only'),
           ),
       ],
     );

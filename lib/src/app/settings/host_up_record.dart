@@ -1,27 +1,20 @@
 import 'package:flutter/foundation.dart' show immutable;
-import 'package:path/path.dart' as path;
-import 'package:porelo_host/porelo_host.dart'
-    show HostPlan, HostPreparationSettings, PreparedHost, SecretsFile, checkHostName;
+import 'package:porelo_host/porelo_host.dart' show HostPreparationSettings, PreparedHost, SecretsFile, checkHostName;
 
 import '../host_protocol.dart';
-import 'setup.dart' show SetupSettings;
 
-/// A validated rental identity and optional signed-state setup progress.
+/// The kept setup of one given server, and how far it came.
 @immutable
 class HostUpRecord {
   /// Keeps public setup references.
   const HostUpRecord({
-    this.scalewayProject = '',
-    this.givenAddress = '',
-    this.givenHostKey = '',
+    required this.givenAddress,
+    required this.givenHostKey,
     this.host,
     this.hostName = '',
-    this.account = '',
     this.publicKey = '',
     this.preparationSettings = const HostPreparationSettings(),
     this.preparedHost,
-    this.rentalTag,
-    this.setupFolder,
     this.collection = '',
     this.collectionSha256 = '',
     this.machineFile = '',
@@ -30,35 +23,17 @@ class HostUpRecord {
     this.protocol = const [],
   });
 
-  /// The explanation shown wherever an older rental is recovered.
-
-  /// The provider project that owns the billed server.
-  final String scalewayProject;
-
-  /// The existing server's address, empty for provider rentals.
+  /// The server's address.
   final String givenAddress;
 
-  /// Whether a rental stands behind it, rather than a machine that simply exists.
-  bool get isRental => givenAddress.isEmpty && scalewayProject.isNotEmpty;
-
-  /// The existing server's independently supplied SSH host key.
+  /// Its independently supplied SSH host key.
   final String givenHostKey;
 
-  /// The settings key, including migrated project-mode rentals.
+  /// The settings key, where it differs from the server's name.
   final String? host;
 
-  /// The server tag's name.
+  /// The server's name.
   final String hostName;
-
-  /// The legacy project account, used only to identify its rental.
-  final String account;
-
-  /// The original provider tag retained when a legacy rental is set up again.
-  final String? rentalTag;
-
-  /// The original provider identity, independent of a replacement host card's name.
-  String rentalTagFor(String project) =>
-      rentalTag ?? (hostName.isEmpty ? HostPlan.tagFor(project) : HostPlan.serverTagFor(hostName));
 
   /// The person's public identity reference for new setup.
   final String publicKey;
@@ -68,9 +43,6 @@ class HostUpRecord {
 
   /// The checked SSH completion, absent until confirmed.
   final PreparedHost? preparedHost;
-
-  /// The old setup location, retained only to identify a migrated rental.
-  final String? setupFolder;
 
   /// The debug collection reference, never a credential.
   final String collection;
@@ -90,10 +62,10 @@ class HostUpRecord {
   /// The retained public protocol.
   final List<HostProtocolEntry> protocol;
 
-  /// Keeps recovery and its original rental identity throughout setup.
+  /// Keeps the setup recoverable while it runs.
   HostUpRecord withPreparation(DateTime? instant) => _copy(preparing: instant != null, startedAt: instant);
 
-  /// Replaces the public protocol without changing the rental identity.
+  /// Replaces the public protocol without changing anything else.
   HostUpRecord withProtocol(List<HostProtocolEntry> entries) => _copy(protocol: List.unmodifiable(entries));
 
   /// Keeps only a checked SSH completion from the new setup flow.
@@ -105,10 +77,10 @@ class HostUpRecord {
   }
 
   /// The same server, answering with [key] now: a given server set up with its kept identity takes the identity's
-  /// host key, and every later setup and give-back pins that one, never the key given for the first login.
+  /// host key, and every later setup and take-down pins that one, never the key given for the first login.
   HostUpRecord withGivenHostKey(String key) => _copy(givenHostKey: key);
 
-  /// Retains validated preparation choices without losing rental recovery.
+  /// Retains validated preparation choices.
   HostUpRecord withPreparationSettings(HostPreparationSettings value) {
     value.check();
     return HostUpRecord.fromStored({...stored, 'preparationSettings': value.stored})!;
@@ -120,20 +92,15 @@ class HostUpRecord {
     List<HostProtocolEntry>? protocol,
     PreparedHost? preparedHost,
     String? host,
-    String? rentalTag,
     String? givenHostKey,
   }) => HostUpRecord(
-    scalewayProject: scalewayProject,
     givenAddress: givenAddress,
     givenHostKey: givenHostKey ?? this.givenHostKey,
     host: host ?? this.host,
     hostName: hostName,
-    account: account,
-    rentalTag: rentalTag ?? this.rentalTag,
     publicKey: publicKey,
     preparationSettings: preparationSettings,
     preparedHost: preparedHost ?? this.preparedHost,
-    setupFolder: setupFolder,
     collection: collection,
     collectionSha256: collectionSha256,
     machineFile: machineFile,
@@ -142,34 +109,17 @@ class HostUpRecord {
     protocol: protocol ?? this.protocol,
   );
 
-  /// Reads the minimum recovery identity before interpreting any optional setup state.
-  ///
-  /// Retired trust and credential metadata in old records is deliberately ignored. Corrupt
-  /// progress cannot erase the provider identity needed to give a paid server back.
+  /// Reads a kept setup, or null where it names no server with its host key.
   static HostUpRecord? fromStored(Object? value) {
     if (value is! Map) return null;
-    final provider = value['scalewayProject'];
-    final givenAddress = value['givenAddress'] ?? '';
-    final givenHostKey = value['givenHostKey'] ?? '';
-    if (givenAddress is! String || givenHostKey is! String || provider is! String) return null;
-    final given = givenAddress.isNotEmpty;
-    if (given ? provider.isNotEmpty : !RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*$').hasMatch(provider)) return null;
-    if (!given && givenHostKey.isNotEmpty) return null;
-    final tag = value['rentalTag'];
-    if (tag != null) {
-      if (tag is! String) return null;
-      try {
-        HostPlan.lockNameForTag(tag);
-      } on FormatException {
-        return null;
-      }
-    }
+    final givenAddress = value['givenAddress'];
+    final givenHostKey = value['givenHostKey'];
+    if (givenAddress is! String || givenAddress.isEmpty || givenHostKey is! String) return null;
     final marker = value['oneClick'];
     if (marker != true) return null;
     final host = value['host'];
     final name = value['hostName'] ?? '';
-    final account = value['account'] ?? '';
-    if (host != null && host is! String || name is! String || account is! String) return null;
+    if (host != null && host is! String || name is! String) return null;
     try {
       if (host is String) {
         SecretsFile.checkHost(host);
@@ -177,14 +127,9 @@ class HostUpRecord {
       if (name.isNotEmpty) {
         checkHostName(name);
       }
-      if (account.isNotEmpty && !SetupSettings.isUserName(account)) return null;
     } on FormatException {
       return null;
     }
-    final folder = value['setupFolder'];
-    final setupFolder = folder is String && path.isAbsolute(folder) && !RegExp(r'[\x00\r\n]').hasMatch(folder)
-        ? folder
-        : null;
     final preparing = value['preparing'] == true;
     final start = value['startedAt'];
     final instant = start is String ? DateTime.tryParse(start) : null;
@@ -196,7 +141,6 @@ class HostUpRecord {
     final machineFile = value['machineFile'] ?? '';
     if (name.isEmpty ||
         publicKey is! String ||
-        !given && publicKey.isEmpty ||
         RegExp(r'[\x00\r\n]').hasMatch(publicKey) ||
         forge is! bool ||
         collection is! String ||
@@ -214,15 +158,13 @@ class HostUpRecord {
       choices = HostPreparationSettings.read(value['preparationSettings'] ?? <String, Object?>{});
       // An older record held its forge beside the settings; without it, nothing that needs the forge stays.
       if (!forge) choices = choices.withFeatures(choices.features.where((each) => !_needForge.contains(each)));
-      if (given) {
-        PreparedHost.read({
-          'name': name,
-          'address': givenAddress,
-          'ssh_port': 22,
-          'ssh_host_key': givenHostKey,
-          'services': choices.localServices,
-        });
-      }
+      PreparedHost.read({
+        'name': name,
+        'address': givenAddress,
+        'ssh_port': 22,
+        'ssh_host_key': givenHostKey,
+        'services': choices.localServices,
+      });
       if (value['preparedHost'] != null) {
         prepared = PreparedHost.read(value['preparedHost']);
         if (prepared.name != name) return null;
@@ -231,16 +173,13 @@ class HostUpRecord {
       return null;
     }
     return HostUpRecord(
-      scalewayProject: provider,
       givenAddress: givenAddress,
       givenHostKey: givenHostKey,
       host: host as String?,
       hostName: name,
       publicKey: publicKey,
-      rentalTag: tag as String?,
       preparationSettings: choices,
       preparedHost: prepared,
-      setupFolder: setupFolder,
       collection: collection,
       collectionSha256: digest,
       machineFile: machineFile,
@@ -250,15 +189,12 @@ class HostUpRecord {
     );
   }
 
-  /// The minimum recovery data or the new flow's public setup state.
+  /// The public setup state.
   Map<String, Object?> get stored => {
-    'scalewayProject': scalewayProject,
-    if (givenAddress.isNotEmpty) ...{'givenAddress': givenAddress, 'givenHostKey': givenHostKey},
+    'givenAddress': givenAddress,
+    'givenHostKey': givenHostKey,
     if (host != null) 'host': host,
     if (hostName.isNotEmpty) 'hostName': hostName,
-    if (account.isNotEmpty) 'account': account,
-    if (rentalTag != null) 'rentalTag': rentalTag,
-    if (setupFolder != null) 'setupFolder': setupFolder,
     if (preparing) 'preparing': true,
     if (startedAt != null) 'startedAt': startedAt!.toUtc().toIso8601String(),
     ...{
@@ -273,44 +209,33 @@ class HostUpRecord {
     },
   };
 
-  /// Builds setup arguments only for signed-state records.
-  List<String> arguments(String project) {
+  /// What `porelo-host up` sets the server up with.
+  List<String> arguments() {
     preparationSettings.check();
     return [
       '--host-name',
       hostName,
       '--public-key',
       publicKey,
-      if (givenAddress.isNotEmpty) ...[
-        '--given',
-        givenAddress,
-        '--host-key',
-        givenHostKey,
-      ] else ...[
-        '--scaleway-project',
-        scalewayProject,
-      ],
-      if (machineFile.isNotEmpty) ...['--machine-file', machineFile],
-      ...preparationSettings.arguments,
-      if (rentalTag != null) ...['--rental-tag', rentalTag!],
-    ];
-  }
-
-  /// Identifies give-back without opening an obsolete SSH connection.
-  List<String> giveBackArguments(String project) => [
-    if (hostName.isEmpty) ...['--project', project, '--account', account] else ...['--host-name', hostName],
-    if (publicKey.isNotEmpty) ...['--public-key', publicKey],
-    if (givenAddress.isNotEmpty) ...[
       '--given',
       givenAddress,
       '--host-key',
       givenHostKey,
-    ] else ...[
-      '--scaleway-project',
-      scalewayProject,
-    ],
+      if (machineFile.isNotEmpty) ...['--machine-file', machineFile],
+      ...preparationSettings.arguments,
+    ];
+  }
+
+  /// What `porelo-host down` reaches the server with.
+  List<String> takeDownArguments() => [
+    '--host-name',
+    hostName,
+    if (publicKey.isNotEmpty) ...['--public-key', publicKey],
+    '--given',
+    givenAddress,
+    '--host-key',
+    givenHostKey,
     ...preparationSettings.featureArguments,
-    if (rentalTag != null) ...['--rental-tag', rentalTag!],
   ];
 
   /// The features an older record's own `forge: false` takes out.

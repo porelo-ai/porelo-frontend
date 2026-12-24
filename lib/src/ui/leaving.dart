@@ -59,7 +59,7 @@ Future<bool> confirmQuit(
                           child: Text(
                             continuingSetup.contains(project)
                                 ? '$project server: Setup runs on without the interface; it shows again when you start it'
-                                : '$project server: Setup stops if it is still renting; the server stays rented and billed. Go on from Needs you.',
+                                : '$project server: Setup stops if it has not reached the server yet. Go on from Needs you.',
                             key: ValueKey('leaving-host $project'),
                           ),
                         ),

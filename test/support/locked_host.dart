@@ -5,7 +5,7 @@ import 'package:porelo_host/src/steps.dart';
 
 /// Holds a real process lock so tests exercise contention across process boundaries.
 Future<void> main(List<String> arguments) async {
-  if (arguments.length != 2 || !['hold', 'rent', 'play'].contains(arguments[0]) || !File(arguments[1]).isAbsolute) {
+  if (arguments.length != 2 || !['hold', 'given', 'play'].contains(arguments[0]) || !File(arguments[1]).isAbsolute) {
     throw const FormatException('Expected a phase and an absolute lock path');
   }
   final file = File(arguments[1]);
@@ -25,7 +25,7 @@ Future<void> main(List<String> arguments) async {
       await stdin.drain<void>();
     } else {
       final stopped = ProcessSignal.sigterm.watch().first;
-      stdout.writeln(Step('rent', arguments[0] == 'rent' ? StepState.started : StepState.done).toLine());
+      stdout.writeln(Step('given', arguments[0] == 'given' ? StepState.started : StepState.done).toLine());
       if (arguments[0] == 'play') stdout.writeln(const Step('play', StepState.started).toLine());
       await stdout.flush();
       await stopped;

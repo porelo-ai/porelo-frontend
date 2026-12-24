@@ -417,14 +417,14 @@ void main() {
     expect(shown.join(' '), isNot(contains(_machine.socketPath)));
   });
 
-  // Harm: a setup that stopped reads as still going on, so nobody moves it on; or its server cannot be given back.
-  test('a setup that goes on is watched, and one that stopped is moved on or given back', () async {
+  // Harm: a setup that stopped reads as still going on, so nobody moves it on; or Porelo cannot be taken off its server.
+  test('a setup that goes on is watched, and one that stopped is moved on or taken down', () async {
     final process = HostProcess();
     final session = HostSession(executable: 'fake', arguments: const [], start: (_, _) async => process);
     final run = HostPreparation(
       project: 'demo',
       session: session,
-      record: const HostUpRecord(hostName: 'bench'),
+      record: const HostUpRecord(hostName: 'bench', givenAddress: '203.0.113.7', givenHostKey: 'ssh-ed25519 AAAA'),
     );
     addTearDown(session.dispose);
     final commands = [_command('host.protocol'), _command('host.retry'), _command('host.takeDown')];

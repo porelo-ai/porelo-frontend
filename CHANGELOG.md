@@ -67,7 +67,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A machine has one page for everything: what waits for you there first, such as work a restart stopped or a token a host needs, then how the machine stands with the one thing to do about it and its tasks, projects and vault, then *Start work…*, and apart what takes something away. *Managing this machine* is gone; a host keeps its *Machine Admins*. Where the machine is reached, its socket and when it was read stand behind the information button, an action that cannot be taken is left out of the page and still named in the command finder, *Check again* reads health, work and vault together, and *Run its setup again…* asks first. The question before *Clear…* names every task, project and image that goes and who holds commits nobody has reviewed, and a machine's row in the side bar says *Held*, *Not answering* or *In preparation* in words. *Stop everything* for every machine stands in the title bar alone, no longer in the side bar too.
 - *My forges* is now *Central forges* and lists and counts only the forges work is brought to, such as GitHub; a host's forge reached through a tunnel is no longer listed or counted there beside them.
 - A machine's *Installation* entry installs each absent feature and takes out each installed one itself, whatever is set up there: the first install that needs it sets the machine up for the person's own login in the same run, and taking out the last feature that needed the set-up asks whether that goes too, naming its packages and the console line that takes it out later; on a host it asks nothing. It shows the steps the run will take first, then runs Porelo's installation as root (through the system's password dialog on this computer, `sudo` with the password the person types for a host, root in a WSL distribution), keeps the whole list of steps with each one done, running with its time or still to come and the time left, opens a step on a click to its inner tasks and the packages it changes, and shows how it ended and the new state of the features by itself, also after Porelo was restarted by the change. A run that was going when the window closed, or whose connection was lost, is followed again with the same list and title; while how it ended is not known no other change is offered, until it is read again or the person leaves it. A feature another program holds is shown with each holder and why; a run that ended, failed, was refused or whose record was lost says so, with what the run noted beside its steps. Taking out the message filter asks first, naming what it no longer guards. After a run that touched the set-up a WSL distribution offers to be restarted. A machine reached over ssh says before its first install that it becomes a computer of the person's own, not a host, and a login of root or another system account is refused with why.
-- Setting up a host chooses its features one by one - the Matrix homeserver, the forge, KVM, the VM pool with its systems and accounts, and the message filter - where it chose the forge and KVM; the VM pool takes the forge and KVM along, and leaving out the filter asks first. `porelo-host up`, `down` and `check` take `--features` and the pool's settings in place of `--forge` and `--kvm`, `porelo-host up` refuses a run without a host name before anything is rented or changed, and the host is set up with inventory version 3. A host set up earlier is read with the features it was given.
+- Setting up a host chooses its features one by one - the Matrix homeserver, the forge, KVM, the VM pool with its systems and accounts, and the message filter - where it chose the forge and KVM; the VM pool takes the forge and KVM along, and leaving out the filter asks first. `porelo-host up`, `down` and `check` take `--features` and the pool's settings in place of `--forge` and `--kvm`, `porelo-host up` refuses a run without a host name before anything is changed, and the host is set up with inventory version 3. A host set up earlier is read with the features it was given.
 - On a machine whose host settings Porelo cannot read, the start form offers no start in any mode and says why, as Porelo refuses every start there.
 - The planning screen keeps plans only on a computer with the Matrix homeserver, says so where it is missing with a way to the machine's *Installation* entry, and names the issue a refused new story met and the issues it took.
 - Each machine in the tree has an *Installation* entry: each feature (the Matrix homeserver, the forge, KVM, the VM pool and the message filter) as installed, already there before Porelo, absent, being changed, stopped halfway, there in part with what is missing, or not read, with the reason, every program that holds it and why, and the console line that installs or takes it out. A feature that stood there before Porelo is never offered to be taken out. A block's screen can open a machine's *Installation* entry (`openMachine` with the section `installation`). What porelo could not say is shown as not read, never as absent.
@@ -114,7 +114,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A task's page lists what the task was started with, as its machine recorded it: its workspace (its own work, another task's work with the push or pull request it reads, read only, or none) and the tasks whose landed work it reads, whether it holds the project's services, and its rights in plain words. Where the machine did not say one of them, the page says "not said", never none or a default; a task holding no right says "none". *At the gate* and the build line follow the right to push, no longer a read-only mark. A task a planner started through this window also shows its role, by the name its project gave it.
 - A push that waited at a project's gate and that a task holding the right to reject rejected is said so above the list when the gate is opened or read again: which task rejected it, and on which day and at what time where the machine says. The line stays until it is dismissed. A push the person dropped themselves, and one the machine does not say a task rejected, get no such line.
 - A task a planner orders is started with exactly the parts its order names: its workspace (read only, every repository, none, or the push or pull request of another task it reads), the tasks whose landed work it reads, whether it gets the project's services, and its rights, an order naming no right as none at all, never Porelo's default set. The window adds, drops and derives none of them, and reads no decision from a role's name: a role a project defines in its own words is started and shown by that name, a discussion and the task whose terminal opens are what the order marks, and "Reading" follows how the role ends. A discussion ordered with the right to push, or not over every repository, is refused before its form opens. A machine whose Porelo does not take these parts is not asked to start the task and is said to need a newer Porelo.
-- A server is prepared only in the *Set up a machine* wizard: *Enter the key again* on a run the machine refused for its key opens the wizard at the key, with the machine and its address given, and the stopped run is let go only once the new one starts. A preparation that stops in the wizard offers *Prepare again*, *Enter the key again* or root's line once more, an edit under *More settings* holds *Next* until it is used, and the give-back of a machine scrolls in a short window.
+- A server is prepared only in the *Set up a machine* wizard: *Enter the key again* on a run the machine refused for its key opens the wizard at the key, with the machine and its address given, and the stopped run is let go only once the new one starts. A preparation that stops in the wizard offers *Prepare again*, *Enter the key again* or root's line once more, an edit under *More settings* holds *Next* until it is used, and the dialog that takes Porelo off a machine scrolls in a short window.
 - A project's menu shows starting an agent for each repository, the gate and building the environment at its top, the rest in the submenus *Upstream and forge*, *Messages* and *Look*, and clearing and removing the project last in their warning color, on *Projects*, on a machine's page and on an organization's project pages.
 - A machine's menu shows starting or stopping Porelo, the check, refreshing and reconnecting at its top, the rest in the submenus *Vault*, *What it connects to*, *Users and agents* and, for a prepared host, *Server*, and clearing and forgetting the machine last in their warning color; it is the same menu on the machine's page, in the side bar and on an organization's machine pages.
 - A task's menu shows the actions reached for most at its top, *Remove it* last in its warning color, and the rest in the submenus *Run*, *Write and hand over*, *What it may reach* and *Name*; a right click on the task opens the same menu. A submenu none of whose actions can run now is still opened, grey, with each reason inside, and the command finder opens the submenu holding the action it goes to.
@@ -250,7 +250,6 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A log level a building block refuses when the application starts is shown in *Options*, *Log level*, with the block's words until a later level is taken, once however many windows open, and covers nothing else the window says at its start.
 - Opening Needs you from a building block or a notice moves the keyboard focus into that row, so Tab goes on from there; where the row is gone, the focus lands on the page's filter.
 - An opened Work row whose task has no terminal open says so once, not twice.
-- A rental's own waits follow the limits line given to porelo-host: how long it waits for the server and for ssh by the machines factor, how often it asks by the polling factor, and the Scaleway key check by the services factor.
 - A saved machine list of a version this window does not know (`machinesVersion` other than 1) is no longer read as this version's and saved back in its form: the window leaves the list and its version as they are in `frontend.json`, shows only this computer's own machine, and says under *Needs you* why, and to update Porelo or edit the file.
 - `tool/e2e.sh` gets a tree's dependencies itself where nobody got them yet, as in a fresh clone or a copied tree, and leaves a package configuration the build got as it is.
 - A machine whose adapters could not be read, because it was not reached or refused, is read again by itself a minute later, so the forges it serves show without a refresh.
@@ -259,14 +258,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A joined homeserver whose forward resets the connection while the window tries it counts as not answering and is raised again; the reset no longer escapes the window's periodic look as an error.
 - Work whose agent has ended reads as done, not "running" or "Running for …", also while its container is still up. A task started again no longer shows its previous run's end or last answer, and reads as running.
 - On Windows, a server's identity is read over the key its record pins, also where this computer has no ssh configuration folder. Wherever ssh must ignore the person's configuration, it is given an empty configuration file of its own, since Windows has no `/dev/null`.
-- A rented server whose image closes root, as Scaleway's Ubuntu does, gives root the person's key, so preparing no longer waits twenty minutes for SSH. A server that still answers root with "Please login as the user …" stops the wait at once, saying which login its image offers, that nothing is changed on it, and that the rental is kept and billed until `down` gives it back. Only a login as root stops this way, and only on the provider's whole sentence offering another login.
+- A server that still answers root with "Please login as the user …" stops the setup at once with those words, and that nothing is changed on it. Only a login as root stops this way, and only on the provider's whole sentence offering another login.
 - Where the window started the planner because none was serving, *Planning* says so in its page's info rather than in a line that stood above every planning page: each start by the window opens that info once more, also for a person who saw it before, and closed it stays closed until the next start.
 - A server prepared with no project is no longer raised under *Needs you* as not answering, nor tried as a machine: its row in *Machines*, its page and its mark say *No project yet*, its status line says *No project yet*, *Refresh* and *Reconnect* are unavailable there, and it no longer keeps the Work and *Needs you* counts unread; it counts as any other machine once a project put on it gives it a socket.
 - A machine set up again that stops on this computer's SSH files of its earlier setup no longer has its token step say it could not be reached: the step says the files of an earlier setup are in the way, and names them.
 - A machine handed the token for a project is no longer said to wait for it while it takes the project's repositories: its page shows the project as *Token given, being taken*, with how long ago and how many repositories it took where the machine lists them all, and offers the token again only where the machine still waits five minutes after, saying so. Closing *Putting <project> on <machine>* reads the machine once, so its page follows at once.
 - A task the planner ordered at another task's end, such as a reader, is no longer lost when the window closes before Porelo makes it: the window tells the end again after it opens, and starts the order where its machine lists no task for it. While that machine's tasks are not known yet, the order waits, and the window says so once.
 - A program the window runs in a terminal on this computer that cannot start no longer gets a refusal saying that a session lives in a container; one that is missing or cannot be run is named.
-- A host set up again under its name, as once rebuilt or rented anew, is no longer refused for the SSH files of its earlier setup. Forgetting a host, giving its rental back included, now takes along its files that still hold exactly what the window wrote; anything else stays. A setup that finds files in the way names all of them at once.
+- A host set up again under its name, as once rebuilt, is no longer refused for the SSH files of its earlier setup. Forgetting a host now takes along its files that still hold exactly what the window wrote; anything else stays. A setup that finds files in the way names all of them at once.
 - A porelo-planner that restarts at once keeps its new address file: the window, taking away the file of the planner that ended, no longer deletes the one the new planner wrote between its read and its delete, which left *Planning* out of reach.
 - The *Planning* board takes back the line that the planner has no access to a forge, and its offer to hand on the token, as soon as the planner reports a new read of the board, not only once the whole board has come; a Reload of a project whose first board is still being read is answered at once.
 - An address file a porelo-planner left when it ended no longer keeps *Planning* out of reach: the window takes a dead planner's file away (by its process id, or where it names none, by a port nothing listens on) and starts its own planner, also when the planner dies while the window runs. A start that fails offers *Start the planner* on the *Planning* page, and the window gives a planner it ends 3 s after SIGTERM, so the planner takes its file away itself.
@@ -358,7 +357,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A reviewer the planner orders starts under a task name of its own, `<repository>-reviewer`, or the first of `-2` to `-9` no task of the project holds, stopped tasks included, so it is never the push it reviews and never an earlier round's reviewer taken up again; where every name is held, the start is refused in words before anything is handed to Start.
 - A forge's page names each watched machine whose adapters serve no review instance at its host, so its tasks cannot reach it: a project file on the machine names the forges its tasks reach and whether they trust their comments, and the window writes neither.
 - A waiting push's page shows, at its head, its open findings and open review threads and each check run with its completeness in the machine's word and its findings, and each waiting push's line in the gate's list shows the two counts and how many checks are not complete, both read at the commit the push names. Only a complete check that found nothing reads "no findings": a check that is partial, failed, unknown or in a word this build does not know reads that word and "0 findings so far", a push no check ran on says so, a Porelo older than the summary reads "Checks: not reported", and a refusal is said in its words, never as zeros. The window never reads or writes the comments themselves: the page names the IntelliJ plugin and shows `porelo gate comments` with the push, project and repository, quoted for the shell, to copy.
-- A server given again under a host name whose identity this computer's Porelo-Vault keeps is set up with that identity: its SSH host keys, the organization's read key and each project's repository key reach `porelo-host up --given` on its standard input alone, are checked there before any connection (at most 256 KiB, the same host, one valid ed25519 host key, no control character), written on the host into a folder of root's alone and checked by SHA-256, and removed again where the setup stops; once set up the server is pinned by the identity's host key. A vault that is shut, a Porelo that cannot keep identities yet, or one that does not answer keeps the setup from starting, with the reason, and is never taken for a vault that keeps none. The window keeps a server's identity in this computer's vault after a setup ends done, after a token is handed on and before a give-back, read as root over the pinned connection in memory, within 30 seconds and 256 KiB; one not kept is a row in *Needs you* with *Keep it again*, and, where the vault keeps another, *Replace the stored identity…*, which asks first. A give-back waits for the keeping: one not kept leaves only *Give it back anyway*, which says that the keys the central forge knows stay there until removed by hand. Closing the window waits for a keeping that runs, and says so. *Give this host up for good…*, in a server's *Server* submenu, in the finder and in the Vault page's list of hosts whose identity this computer's vault keeps (a host given back already among them), asks first, then runs `porelo host give-up` in a terminal, where a token the vault does not keep is typed unseen, and says each key removed and each kept with why; a kept key's link is a button only on the organization's own central forge, read afresh, and shown as text otherwise. It is unavailable, with why, while a setup or a keeping of the host runs, while the vault is shut, and where the vault keeps no identity of the host. A give-up cancelled, one that left keys, or one whose identity changed meanwhile says that give-up may be run again.
+- A server given again under a host name whose identity this computer's Porelo-Vault keeps is set up with that identity: its SSH host keys, the organization's read key and each project's repository key reach `porelo-host up --given` on its standard input alone, are checked there before any connection (at most 256 KiB, the same host, one valid ed25519 host key, no control character), written on the host into a folder of root's alone and checked by SHA-256, and removed again where the setup stops; once set up the server is pinned by the identity's host key. A vault that is shut, a Porelo that cannot keep identities yet, or one that does not answer keeps the setup from starting, with the reason, and is never taken for a vault that keeps none. The window keeps a server's identity in this computer's vault after a setup ends done, after a token is handed on and before Porelo is taken off, read as root over the pinned connection in memory, within 30 seconds and 256 KiB; one not kept is a row in *Needs you* with *Keep it again*, and, where the vault keeps another, *Replace the stored identity…*, which asks first. A give-back waits for the keeping: one not kept leaves only *Give it back anyway*, which says that the keys the central forge knows stay there until removed by hand. Closing the window waits for a keeping that runs, and says so. *Give this host up for good…*, in a server's *Server* submenu, in the finder and in the Vault page's list of hosts whose identity this computer's vault keeps (a host given back already among them), asks first, then runs `porelo host give-up` in a terminal, where a token the vault does not keep is typed unseen, and says each key removed and each kept with why; a kept key's link is a button only on the organization's own central forge, read afresh, and shown as text otherwise. It is unavailable, with why, while a setup or a keeping of the host runs, while the vault is shut, and where the vault keeps no identity of the host. A give-up cancelled, one that left keys, or one whose identity changed meanwhile says that give-up may be run again.
 - A task's terminal no longer loses what lies past its 10,000 lines: scrolling the wheel up at the terminal's oldest line, or *Earlier output* at its top, opens a read-only pane above it that fetches the session's earlier output from the machine's own `porelod` in pages of at most 1,000 lines, newest first, until the machine says nothing older is kept; the live terminal is not written to, and the terminal's own lines are matched against the recording's newest backward, across pages, and the matching ones are left out; where not all of them match, a divider beside the terminal says the lines may overlap. Ctrl+C and Ctrl+Shift+C copy what is selected in the pane and never reach the program in the session. A session the machine keeps no recording of says its earlier output is not kept, and a refusal, a call the machine does not serve included, is said as the machine's own answer with *Try again*, never as the session's start. The window holds at most 50,000 earlier lines and says so when it stops there.
 - A task's log no longer drops its lines past 5000: scrolling to its top reads the lines before the oldest shown from the machine, a page of a thousand at a time, until the log's start, which is then said. The window holds at most 5000 lines, letting go of the newest while earlier ones are read, then offering *Show the newest*, and of the oldest while a log is followed, which scrolling up reads again (while reading back, lines past the window are not taken in at all, so what is read never moves, and turning *Follow* on reads the log from its end); what is read stays where it was when earlier lines arrive above it, and scrolling to the top lets go of following. A refusal, one of a missing `LogBefore` included, is said with *Try again* and is never shown as the log's start, and a log a new run replaced is read again from its end, saying so.
 - The window's time limits for a machine follow the factors its Porelo sets: every wait for an answer from outside (`services`) and for a program, container or machine (`machines`) is its default times that machine's factor, read from its daemon once per connection; the limits tied to no machine follow this computer's. A machine whose Porelo does not give them is said in its details, and its waits stay at what it last gave, 1.0 before the first read; factors other than 1.0 are named there too.
@@ -457,7 +456,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Where a setting can come from a repository's own `porelo.yml`, the window names it beside `project.yml`: an image setting's source, what a project may reach and what one repository adds to it or takes away, the credentials a start is given, and Default on another machine.
 - Adding, changing or removing a project's repository, changing its review policy and filling a project from a checkout no longer sign a change: Porelo changes no project file that exists, so the dialog shows the entry it says to write, the file it goes in, and a button to copy it, and a project admin commits it.
 - The waits-on-you note under *Running* shows a question's time left, updates while it counts down, and says when time is up or the machine gives no deadline.
-- Taking Porelo off a machine says what the machine says stays on it, such as the firewall and the command that takes it off, whole and copyable. A rental given back says nothing of a machine now gone.
+- Taking Porelo off a machine says what the machine says stays on it, such as the firewall and the command that takes it off, whole and copyable.
 - *Work* keeps only the *List*/*Running* switch at its top: *New work* stands in the card's title row, and its search opens from a magnifier, as on the other pages. *Needs you* has no title or rule of its own. A row of work says its state in a few words, with the sentence when opened.
 - Rows of a list stand on white in the light theme, under a paler head. The *Follow* switch is smaller, a terminal's text stands further from its edges, and only `✻ Finished` is green among an agent's star lines.
 - *My projects* lists only the organization's projects the person holds a role in, and the side bar counts the same; *Default* and a project a start in a checkout copied stand under *All projects on your machines*.
@@ -517,7 +516,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - *Set up a machine…* follows the organization: an Organization Admin or a Machine Admin sees it, as does a person with no
   organization yet, and `--roles` is gone. The dialog no longer asks the collection, which the build knows.
 - *Create another Porelo organization…* stands beside *Choose another Porelo organization…*, and says the first stays on its forge.
-- Interface wording uses machines and named admin roles, distinguishes taking Porelo off from returning a saved rental, and explains SSH connections in plain words.
+- Interface wording uses machines and named admin roles, and explains SSH connections in plain words.
 - Project rows offer a direct connection to their machine and say where to work; the machines link includes all projects.
 - Machine setup explains which forge token it needs, its one-time use, required repository rights, and that it is not kept.
 - Clearer words: a command's refusal in a terminal, a file in the way at *Connect*, a wrong *SSH host key* paste, a busy
@@ -534,8 +533,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   again before anything happens, and a `stale` answer prepares nothing. `up` takes a machine file whose `organization`
   part holds the settings, the central forge's own keys from the person's `known_hosts` and a pin of every admin key,
   backup keys included; no forge key or a row with no key stops before a server is touched. A host's real address, port,
-  key and services go on its card with `porelo org host change`, and an `up` that stops or a card refused gives back
-  what was rented and says so. It takes the key on the accepted card, not the login alone, and hands the pin of that
+  key and services go on its card with `porelo org host change`, and an `up` that stops or a card refused leaves
+  the server as it is and says so. It takes the key on the accepted card, not the login alone, and hands the pin of that
   moment to a setup taken up again; a forge key your `known_hosts` revokes, by wildcard too, stops it. A host admin
   whose card is not trusted yet stops it by name, until it is asked again. A first card with a new key says before it starts that the key must
   reach the forge first, and that the first run makes no card.
@@ -551,6 +550,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- Porelo rents no server any more: a server is rented outside of Porelo, and given by its address and SSH host key. *Return this rental…* is gone, and so are `porelo-host`'s `--scaleway-project`, `--project`, `--account`, `--zone`, `--offer`, `--rental-tag` and `--give-back-anyway`, its verb `find` and its `key set` and `key check`. A provider's key kept in the system's secret store by an earlier version is no longer used: remove it there. A server set up earlier as a rental is no longer listed.
+- *Give it back anyway* and *Go on without a backup* are gone. Where Porelo cannot be taken off a machine safely, or taking it off failed, *Remove it from the lists only* takes the machine off your list and the organization's, runs nothing on it, and says that Porelo, the accounts and all work stay there; the window said before that Porelo was taken off.
 - A project has no room of its own any more: *Messages and the project’s room*, *Open its project’s room*, the button on the project's page and the *Messages* dialog with its members and new passwords are gone, as is the note that work of one project on two machines cannot talk. *Needs you* says *Chat paused* once for each machine, where its vault is locked and work there has a conversation, and offers no removal of a project there any more.
 - *Continue this work with a new prompt* is gone, as it made a new task instead of going on with the one chosen: write to the agent of a finished run and start it again. With it goes *Make the checkout anew*.
 - Saved jobs are gone: *More options* no longer offers *Keep it to start again*, a project's page lists no *Saved jobs*, and neither the finder nor a menu runs one. Those an earlier version kept in the window's settings, their prompts included, are no longer read and leave the file the next time the window saves a setting.
@@ -644,8 +645,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   unseen until a write was refused. A person's or project's count reads the same everywhere, admins included.
 
 - *Prepare a server…* keeps its fields where they are as the words about the name change, with room for a floating
-  label, and its list of steps stays at its newest unless the person scrolled up. A machine the person gave no longer
-  reads as being rented.
+  label, and its list of steps stays at its newest unless the person scrolled up.
 
 - A host nobody has connected to yet reads *Not connected yet* under *Needs you* and *Machines*, not *Not answering*.
   A refused connection says that a host makes the account only after reading the organization. Putting a project on a
@@ -659,9 +659,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - *Needs you* finds a message held for a person even when the machine's stream of events has ended or says nothing: the
   list is asked for when the page opens and at each refresh, and a stream that ended is listened to again.
 
-- Giving a server back shows its membership holders before confirmation and purges only their named accounts
+- Taking Porelo off a server shows its membership holders before confirmation and purges only their named accounts
   before the down play. A failed purge keeps the server; a refused play reads the holders again for a new
-  confirmation. With an unreadable status nothing is purged, and the ordinary give-back stays.
+  confirmation. With an unreadable status nothing is purged, and the ordinary take-down stays.
 
 - A server can be given by host name or IPv6 address, as a host card allows, and not only by IPv4: *Prepare a server…*
   takes it, its pinned host key says it is that machine, the card keeps the address given, and it reads back after a
@@ -817,12 +817,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   socket races or failed starts. Scoped IPv6 addresses retain their literal zone, and reached hosts
   keep daemon failures separate from key availability.
 - Host account commands enforce the card pin even outside its SSH alias. Teardown keeps the provider's
-  pinned endpoint and requested login; forced give-back works without local SSH configuration.
-- Provider terminals refuse unreachable accounts and use the desktop's OpenSSH. Rental migration keeps
-  original provider tags for already-named hosts and preserves malformed legacy recovery records.
+  pinned endpoint and requested login.
+- Provider terminals refuse unreachable accounts and use the desktop's OpenSSH.
 
-- Legacy rental migration keeps the original provider tag and recovery explanation. One-click SSH uses
-  the host configuration without an empty identity, and failed teardown offers a loss-confirmed give-back.
+- One-click SSH uses the host configuration without an empty identity.
 - Supported provider sign-ins retain their terminal flow. Following can resolve verified project-admin
   signers after edits and discards stale answers; project take-off explains its pending registry support.
 
@@ -843,8 +841,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   added on the organization's page and a person on the project's page.
 - A project's *Join*: a person who belongs to a project finds it ready on a connected host.
 - Retired VPN and local trust installers, host-secret stops, copied laptop keys, project-key setup inputs,
-  and the associated walks. Old rentals remain visible for confirmed give-back or setup again without
-  reusing obsolete credentials. Signed-state setup and joining require the served replacement adapters.
+  and the associated walks. Signed-state setup and joining require the served replacement adapters.
 
 ### Added
 
@@ -926,7 +923,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   secret store, and a confirmed join retains the access commit for the next verification.
 
 - Project admins can bring a followed project onto a prepared server through their own pinned SSH account,
-  without renting or host-admin setup. Private access settings preserve YAML comments, use the person's configured
+  without host-admin setup. Private access settings preserve YAML comments, use the person's configured
   Git signing and credentials, and are pushed before both bundles are uploaded. Migration URLs are checked before
   upload. Matrix access uses the fixed room alias, the host-local admission token path, and this host's retained
   CA checked against its fingerprint, with no other Matrix keys. The bring makes the room and shows its final
@@ -972,8 +969,6 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Project joins supply an explicit local Ansible inventory and disable its localhost warning while retaining
   real warnings and failures in the join log.
-- Servers rented without a project can be given back using their existing ownership tag. A refused
-  give-back preserves the local VPN and reports the continuing rental; unfinished VPN cleanup stays pending.
 - VPN setup makes Firefox's policy folders readable under a private umask, repairs existing restricted
   folders, and refuses linked folders or folders another account owns before copying the CA. Existing
   CA copies must be regular files owned by root and readable by Firefox; only owned regular CA files
@@ -1036,9 +1031,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with a copy button, to run as it is in a terminal of your own; it adds the line only where it is missing.
 - A refused passphrase in the vault's unlock terminal, or a mistyped master password of the secrets file, is asked
   again in the same terminal, three attempts at most, instead of ending it at the first refusal.
-- Unlocking a rented server's vault asks the master password of the secrets file once, in its terminal, and feeds
+- Unlocking the vault of a server set up here asks the master password of the secrets file once, in its terminal, and feeds
   the vault passphrase its setup kept there to the server's `porelo vault unlock --passphrase-stdin`; nobody copies it
-  by hand. A rented server's vault is no longer offered to be made here: its setup makes it, from the file.
+  by hand. Such a server's vault is no longer offered to be made here: its setup makes it, from the file.
 - Putting a project on a server checks first that KeePassXC's command line is installed: without it the
   command says so with the line that installs it, the secrets step shows that line once with an error
   mark and a copy button, and its button says Make it now (try again) and looks again on each press.
@@ -1046,8 +1041,6 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   tooltip says it.
 - A server's protocol shows its current attempt, and earlier attempts are chosen in a list above it, one at a time,
   instead of stacked below a protocol that scrolls them away while it grows.
-- Renting a server is expected to take 15 minutes, as Elastic Metal does, so its protocol no longer says it takes
-  longer than usual after 5.
 - Bringing a server's VPN up is refused before sudo, with how to start the interface outside it, where the
   interface runs confined by a snap (as under `flutter run` of the flutter snap), in which wg-quick cannot run. Where
   the VPN step fails, its line, with wg-quick's own last words, is kept in the server's protocol.
@@ -1064,7 +1057,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Each server offers one VPN action that follows the local tunnel state, and skips the sudo
   password prompt when the requested state already holds.
-- Interrupted server setups appear in Needs you with Go on. Closing stops setup still renting,
+- Interrupted server setups appear in Needs you with Go on. Closing stops setup that has not reached the server,
   keeps later setup running, and finds it again when the interface reopens.
 - Host setup and teardown hold one project lock across processes, refuse overlapping commands,
   and show lock contention separately from a host login stop.
@@ -1072,11 +1065,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   row, and work matching the selected filters.
 - Bringing up the VPN leaves its tunnel unmanaged by NetworkManager, preventing desktop
   connection failure notifications when the tunnel is renewed or taken down.
-- Scaleway secret keys are checked before being stored and before server setup continues;
-  keys can also be imported from a private file, and refused keys leave the earlier key intact.
-  Unexpected replies are refused without accepting the key or crashing server setup.
-- Server preparations survive restarting the interface with recovery actions in Machines and a
-  warning that closing keeps the server rented and billed.
+- Server preparations survive restarting the interface with recovery actions in Machines.
 - A server's menu offers Save the VPN connection… after closing its setup dialog or restarting
   the app, using public tunnel settings kept when the host becomes Ready. Saving again keeps the
   newly chosen path and preserves the setup collection's verification digest.
@@ -1103,7 +1092,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
 - Server setup checks the project's verified commit against the public key for signing commits on
-  The drive, before anything is rented: a key that did not sign it is refused with both keys'
+  The drive, before anything is changed: a key that did not sign it is refused with both keys'
   fingerprints, and named as the server login key when the two key fields look swapped. The field
   opens on a key in the SSH folder that the project's machine already trusts, and checks a key as soon as
   it is chosen or typed, with a check mark or an error icon beside it.
@@ -1121,7 +1110,6 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Creating an organization on a forge whose token is not where `credentials.yml` says now names the
   entry, its address and where the token should come from, says what to do, and offers to take it
   from the vault instead. A forge on its own port says which address needs a token of its own.
-- A redirect from Scaleway is named as one and is not followed.
 - Server setup shows one protocol with earlier attempts grouped below it, copies its public text
   in one click, and keeps the view and buttons still while you read earlier entries.
 - Needs you keeps explanations and further actions in expandable rows; Recently resolved stays
@@ -1159,7 +1147,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stay readable with disabled actions for a configurable time, one hour by default.
 
 - Putting a project on a server asks one step at a time, keeps answers when going back, and
-  reviews them before renting; missing files and a public ssh key chosen as the private one are
+  reviews them before the start; missing files and a public ssh key chosen as the private one are
   refused in their own step. The local folder appears beside its picker and suggests an editable
   tresor name. Preparation refusals name the input and step, and corrected answers can be retried.
   The host walk uses invented SSH keys kept inside its walk folder.
@@ -1168,14 +1156,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Prepare a server under Machines without creating a project or project account. Its public connection values
   can be copied for project admins; its menu registers and removes projects and admits, locks, or purges admins
-  using checked public keys and the rental SSH identity.
+  using checked public keys.
 
-- A ready rented server offers Run its setup again in its menu in Machines: `porelo-host up` runs with the arguments
+- A ready server offers Run its setup again in its menu in Machines: `porelo-host up` runs with the arguments
   and files of its setup, as a new attempt in its protocol, a stop in it is completed from Needs you, and the server
   stays in Machines meanwhile. While a setup of the project runs or waits, the action says why it is unavailable.
-- `porelo-host find --project NAME --scaleway-project ID [--zone Z]` names the server rented for a project now, as
-  one JSON line with its id, address and whether it is ready, or exits 69 when none is; it rents, reaches and writes
-  nothing.
 - A server that asks for its token for this computer's homeserver gets it at its stop: this computer lets the
   server into the project's conversation and sends the token on standard input, without a master password.
 - A server set up from here runs a forge of its own: its first inventory says `porelo_host_forge: true`.
@@ -1253,11 +1238,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `porelo-host`, beside the interface in the deb, the rpm, the ZIP and the MSIX: `porelo-host up` and
   `down` put a project on a server and take it off again, with the playbook running on the host
-  itself, so this computer needs only ssh. It rents from Scaleway Elastic Metal, or works on a
+  itself, so this computer needs only ssh. It works on a
   machine named by `--given`, and reports the collection's stops. Drive and vault answers reach
-  a second `up` on its standard input; unsupported needs are shown without an automatic retry. A `down` whose copy fails keeps the host and
-  says so, until `down --give-back-anyway`. `porelo-host key set scaleway` keeps the
-  provider's key in the system's own secret store, never in a file. Each step is one JSON line.
+  a second `up` on its standard input; unsupported needs are shown without an automatic retry. A `down` whose copy fails
+  says that Porelo is still on the host. Each step is one JSON line.
   In the interface, a project's *Put this project on a server…* runs it, shows each step as it
   comes and asks at its drive and vault stop, sending the answers to its standard input only.
 - A start whose repository's upstream cannot be read says why before anything is made: a key the

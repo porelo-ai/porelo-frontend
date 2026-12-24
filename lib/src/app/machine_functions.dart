@@ -261,7 +261,6 @@ const functionsOfCommands = <String, Set<String>>{
   'host.prepare': {},
   'host.protocol': {},
   'host.retry': {},
-  'host.setScalewayKey': {},
   'host.takeDown': {},
   'identity.changeKey': {},
   'identity.open': {},

@@ -252,7 +252,7 @@ class Machine {
   /// The legacy private key path retained only to recognize obsolete host entries.
   final String identity;
 
-  /// The project whose kept host setup rented this machine, empty for older entries.
+  /// The project whose kept host setup made this machine, empty for older entries.
   final String hostProject;
 
   /// The verified public card and admitted account transport values, when imported.
@@ -1028,11 +1028,22 @@ class Machines extends ChangeNotifier {
       if (machine.kind != 'host') return false;
       await _add(Machine.local());
     }
-    _machines.remove(machine);
+    final at = _machines.indexOf(machine);
+    final selected = _selected;
+    _machines.removeAt(at);
     _watching.remove(machine.name)?.dispose();
     unawaited(tunnels.dropFor(machine));
     if (_selected == machine.name) _selected = _machines.first.name;
-    await _remember();
+    try {
+      await _remember();
+    } on Object {
+      // Still stored, so still listed and watched: gone from here alone, it would be back at the next start.
+      _machines.insert(at, machine);
+      _selected = selected;
+      _open(machine);
+      _notify();
+      rethrow;
+    }
     _notify();
     // Another machine may be listed under the name later: neither this one's port nor the person's name there is its.
     await _settings.forgetHomeserver(machine.name);

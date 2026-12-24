@@ -9,8 +9,8 @@ import 'package:porelo_host/porelo_host.dart';
 import 'package:test/test.dart';
 
 void main() {
-  // Harm: a concurrent teardown can delete a server while another command owns its rental.
-  test('the rental lock prevents a competing process and is released when its owner exits', () async {
+  // Harm: a concurrent teardown can run while another command works on the same server.
+  test('the server lock prevents a competing process and is released when its owner exits', () async {
     final scratch = await Directory.systemTemp.createTemp('host-lock-');
     final children = <Process>[];
     addTearDown(() async {
@@ -35,7 +35,7 @@ void main() {
     final ownerErr = owner.stderr.transform(utf8.decoder).join();
     await Future.any([
       (() async {
-        while (!await File('${scratch.path}/owner-find').exists()) {
+        while (!await File('${scratch.path}/owner-ssh').exists()) {
           await Future<void>.delayed(const Duration(milliseconds: 10));
         }
       })(),
@@ -46,9 +46,9 @@ void main() {
     final errors = contender.stderr.transform(utf8.decoder).join();
     expect(await contender.exitCode.timeout(const Duration(seconds: 45)), Exit.waiting, reason: await errors);
     expect(
-      File('${scratch.path}/contender-find').existsSync(),
+      File('${scratch.path}/contender-ssh').existsSync(),
       isFalse,
-      reason: 'the losing process must never reach the provider',
+      reason: 'the losing process must never reach the server',
     );
     expect(const LineSplitter().convert(await output).map(Step.fromLine).single?.step, 'lock');
     owner.kill();
@@ -61,6 +61,6 @@ void main() {
     expect(await after.exitCode.timeout(const Duration(seconds: 45)), Exit.done);
     await afterOutput;
     await afterErrors;
-    expect(File('${scratch.path}/after-find').existsSync(), isTrue);
+    expect(File('${scratch.path}/after-ssh').existsSync(), isTrue);
   }, timeout: const Timeout(Duration(minutes: 3)));
 }

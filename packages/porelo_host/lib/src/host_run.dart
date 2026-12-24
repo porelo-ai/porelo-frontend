@@ -11,91 +11,34 @@ import 'package:path/path.dart' as path;
 import 'collection.dart';
 import 'carried_identity.dart';
 import 'host_check.dart';
-import 'limit_factors.dart';
-import 'provider.dart';
+import 'given_server.dart';
 import 'remote.dart';
 import 'steps.dart';
 import 'state.dart';
 import 'host_record.dart';
-import 'host_files.dart';
 import 'server_contract.dart';
 
-/// What one host of one project is made from.
+/// What one given server is set up from, or taken down by.
 class HostPlan {
-  /// Constructor taking the project, the account and the files that go up.
+  /// Constructor taking the server's name, its choices and the files that go up.
   const HostPlan({
-    this.project = '',
-    this.account = '',
-    this.hostName,
-    this.adminLogin,
-    this.preparationSettings = const HostPreparationSettings(),
-    this.existingRentalTag,
-    this.adminSigners = const [],
+    required this.hostName,
     required this.publicKey,
+    this.preparationSettings = const HostPreparationSettings(),
     this.collection,
     this.collectionSha256,
-    this.loginUser = 'ubuntu',
     this.distribution = 'snapshots',
     this.machineFile,
-    this.bundle,
   });
 
-  /// Whether this host has a forge: where its chosen features name one.
-  bool get hasForge => preparationSettings.has('forge');
+  /// The server's name, by which this computer locks its setup too.
+  final String hostName;
 
-  /// The name for a server prepared independently of a project.
-  final String? hostName;
-
-  /// Core's proven login whose card key is pinned after preparation.
-  final String? adminLogin;
-
-  /// The runner limits and local forwarding choices supplied to preparation.
-  final HostPreparationSettings preparationSettings;
-
-  /// The existing provider tag; a missing match must never create a second rental.
-  final String? existingRentalTag;
-
-  /// Core's verified host-admin public signers.
-  final List<String> adminSigners;
-
-  /// The rental and lock identity, shared by up and down.
-  String get name => hostName ?? project;
-
-  /// The separate lock namespace for servers prepared without a project.
-  static String serverLockName(String name) => 'host-$name';
-
-  /// Checks server-only inputs before anything is rented or released.
-  void check({bool forSetup = true}) {
-    lockNameForTag(tag);
-    if (!const ['snapshots', 'releases'].contains(distribution)) {
-      throw const FormatException('Unknown host distribution.');
-    }
-    if (hostName == null) return;
-    checkHostName(hostName!);
-    if (project.isNotEmpty || account.isNotEmpty || bundle != null) {
-      throw const FormatException('A server prepared without a project takes no account, project or bundle.');
-    }
-    if (loginUser != 'root') throw const FormatException('A prepared server uses root with the rental key.');
-    if (forSetup) {
-      preparationSettings.check();
-      if (adminLogin == null) throw const FormatException('The verified host admin login is required.');
-      checkAdminName(adminLogin!);
-      try {
-        HostFiles.signingFingerprint(publicKey);
-      } on HostFilesRefused {
-        throw const FormatException('The person identity must be a valid public key.');
-      }
-    }
-  }
-
-  /// The project's name: the host's name, and the tag it is found by.
-  final String project;
-
-  /// The account the first play makes, which runs Porelo.
-  final String account;
-
-  /// The person's public key, which logs in as [loginUser] and then as [account].
+  /// The person's public key, which logs in as root.
   final String publicKey;
+
+  /// The features, runner limits and local forwarding choices supplied to preparation.
+  final HostPreparationSettings preparationSettings;
 
   /// A test collection's tarball; absent to use the carried collection.
   final String? collection;
@@ -103,61 +46,23 @@ class HostPlan {
   /// The expected digest, required with a test collection.
   final String? collectionSha256;
 
-  /// The image's own user with sudo, which the first steps run as.
-  final String loginUser;
-
   /// Where Porelo's package comes from: `releases` or `snapshots`, and `snapshots` unless given. The command
   /// passes the channel it was built for, so a released `porelo-host` needs a released Porelo that carries what
   /// the host's plays ask.
   final String distribution;
 
-  /// This desktop's `machine.yml`, uploaded into the setup's place on the host; a server's holds its organization part.
+  /// This desktop's `machine.yml`, uploaded into the setup's place on the host; it holds the organization's part.
   final String? machineFile;
 
-  /// The project's bundle, uploaded beside it as `<project>.bundle`.
-  final String? bundle;
+  /// The name of the lock that keeps two commands off the server called [hostName].
+  static String lockNameFor(String hostName) => 'host-$hostName';
 
-  /// The tag the host carries.
-  String get tag => existingRentalTag ?? (hostName == null ? tagFor(project) : serverTagFor(hostName!));
-
-  /// The tag the host of [project] carries.
-  static String tagFor(String project) => 'porelo-project=$project';
-
-  /// The provider tag of a server prepared independently of a project.
-  static String serverTagFor(String host) => 'porelo-host=$host';
-
-  /// Derives the lock from the original rental tag, including after setup again.
-  static String lockNameForTag(String tag) {
-    final match = RegExp(r'^porelo-(host|project)=([A-Za-z0-9][A-Za-z0-9._-]*)$').firstMatch(tag);
-    if (match == null) throw const FormatException('The rental tag is invalid.');
-    return match[1] == 'host' ? serverLockName(match[2]!) : match[2]!;
-  }
-}
-
-/// The tag a rented host's public ssh host key is kept in, after the key's type `ssh-ed25519`.
-const hostKeyTag = 'porelo-host-key=';
-
-/// A new ed25519 key pair from the system's own `ssh-keygen`, in a directory removed straight after.
-Future<(String, String)> sshKeygenEd25519() async {
-  final directory = await Directory.systemTemp.createTemp('porelo-host-key-');
-  try {
-    final file = '${directory.path}${Platform.pathSeparator}host';
-    final made = await Process.run('ssh-keygen', <String>[
-      '-q',
-      '-t',
-      'ed25519',
-      '-N',
-      '',
-      '-C',
-      'porelo-host',
-      '-f',
-      file,
-    ]);
-    if (made.exitCode != 0) throw StateError('ssh-keygen could not make a host key: ${made.stderr}');
-    final public = (await File('$file.pub').readAsString()).trim().split(' ').take(2).join(' ');
-    return (await File(file).readAsString(), public);
-  } finally {
-    await directory.delete(recursive: true);
+  /// Checks the name and the channel before anything is reached.
+  void check() {
+    checkHostName(hostName);
+    if (!const ['snapshots', 'releases'].contains(distribution)) {
+      throw const FormatException('Unknown host distribution.');
+    }
   }
 }
 
@@ -174,9 +79,6 @@ String _collectionCheck(String expected) =>
     'fi\n';
 
 const _collections = '/usr/share/ansible/collections';
-
-// The helper takes `org` only from root itself, never through sudo; a rental that logs in as anyone else has no people.
-const _rootAlone = 'Only a server reached as root has people to read or purge.';
 
 /// Rejects shell input and service accounts before a purge can reach the host.
 void checkPurgeLogin(String login) {
@@ -272,35 +174,22 @@ const rootStillClosed = 'root is still closed: run the command above.';
 
 /// `up` and `down`, in their order.
 ///
-/// **This does no step of the playbook.** It rents, copies, starts `ansible-playbook` on the host
-/// and relays what the collection's callback says; the plays do the work.
+/// **This does no step of the playbook.** It copies, starts `ansible-playbook` on the host and relays what the
+/// collection's callback says; the plays do the work.
 class HostRun {
-  /// Constructor taking the provider, the way to the host, and where the lines go. A wait not given follows the
-  /// limits line: how often by the polling factor, how long by the machines factor.
+  /// Constructor taking the server, the way to it, and where the lines go.
   HostRun({
-    required this.provider,
+    required this.server,
     required this.remote,
     required this.emit,
     this.trust,
-    this.hostKeys = sshKeygenEd25519,
-    Duration? pollEvery,
-    Duration? readyWithin,
-    Duration? sshWithin,
-    Duration? sshEvery,
     this.collectionRelease = hostCollection,
     this.resolvedExecutable,
     this.environment,
-    this.preparation,
-  }) : pollEvery = pollEvery ?? hostLimits.poll(const Duration(seconds: 15)),
-       readyWithin = readyWithin ?? hostMachineWait(const Duration(minutes: 40)),
-       sshWithin = sshWithin ?? hostMachineWait(const Duration(minutes: 20)),
-       sshEvery = sshEvery ?? hostLimits.poll(const Duration(seconds: 10));
+  });
 
-  /// The typed replacement setup protocol; absent until its dependency is available.
-  final ServerPreparation? preparation;
-
-  /// Who rents the host.
-  final HostProvider provider;
+  /// The server the person gave.
+  final GivenServer server;
 
   /// How commands reach it.
   final Remote remote;
@@ -310,22 +199,14 @@ class HostRun {
 
   /// This command's steps, before the collection can announce its own.
   static const upSteps = [
-    PlannedStep('rent', 'Rent the server', seconds: 900),
-    PlannedStep('ssh', 'Wait for the server to accept SSH', seconds: 780),
-    PlannedStep('copy', 'Copy the server setup files', seconds: 30),
-    PlannedStep('ansible', 'Install the server setup tools', seconds: 120),
-  ];
-
-  /// The same steps on a machine the person gave: nothing is rented there.
-  static const givenUpSteps = [
-    PlannedStep('rent', 'Take the server as given', seconds: 5),
+    PlannedStep('given', 'Take the server as given', seconds: 5),
     PlannedStep('ssh', 'Reach the server over SSH', seconds: 780),
     PlannedStep('copy', 'Copy the server setup files', seconds: 30),
     PlannedStep('ansible', 'Install the server setup tools', seconds: 120),
   ];
 
-  /// Giving the server back follows the collection's teardown.
-  static const downSteps = [PlannedStep('give-back', 'Give the server back', seconds: 30)];
+  /// Said once the collection's own teardown has finished.
+  static const downSteps = [PlannedStep('take-off', 'Confirm that Porelo is off', seconds: 5)];
   List<PlannedStep> _ownSteps = const [];
 
   /// Writes this command's own words on its own steps; collection words remain verbatim.
@@ -355,23 +236,6 @@ class HostRun {
   /// Makes a host key the one a host is trusted by, before the first login.
   final Future<void> Function(String address, String hostKey)? trust;
 
-  /// Makes a new ssh host key pair: the private key in OpenSSH's form, and the public line.
-  final Future<(String, String)> Function() hostKeys;
-
-  /// How often the provider is asked while a host is being made.
-  final Duration pollEvery;
-
-  /// How long a host may take to be ready.
-  final Duration readyWithin;
-
-  /// How long ssh is asked again on a host the provider calls ready, before it counts as
-  /// unreachable. Scaleway's Elastic Metal installs its system after it reports ready, and answered
-  /// ssh about 13 minutes later (measured 2026-10-19).
-  final Duration sshWithin;
-
-  /// How long between two tries.
-  final Duration sshEvery;
-
   /// The carried release's identity, replaceable with a fixture in tests.
   final ({String version, String fileName, String sha256}) collectionRelease;
 
@@ -383,16 +247,15 @@ class HostRun {
 
   /// Brings [plan]'s host up; run again after the person has completed the stop on the host.
   ///
-  /// [identity], on a given server alone, is the host's identity the person's vault kept: the server is set up with
-  /// its keys, and once set up is pinned by its ed25519 host key instead of the one given for the first login.
-  Future<int> up(HostPlan plan, {CarriedIdentity? identity}) =>
-      _withProjectLock(plan, () => _up(plan, identity), forSetup: preparation != null || provider is! GivenMachine);
+  /// [identity] is the host's identity the person's vault kept: the server is set up with its keys, and once set up is
+  /// pinned by its ed25519 host key instead of the one given for the first login.
+  Future<int> up(HostPlan plan, {CarriedIdentity? identity}) => _withLock(plan, () => _up(plan, identity));
 
-  Future<int> _withProjectLock(HostPlan plan, Future<int> Function() run, {bool forSetup = true}) async {
+  Future<int> _withLock(HostPlan plan, Future<int> Function() run) async {
     final File file;
     try {
-      plan.check(forSetup: forSetup);
-      file = File(poreloHostProjectLock(HostPlan.lockNameForTag(plan.tag), environment: environment));
+      plan.check();
+      file = File(poreloHostProjectLock(HostPlan.lockNameFor(plan.hostName), environment: environment));
     } on FormatException catch (error) {
       _write(Step('lock', StepState.refused, fix: error.message));
       return Exit.refused;
@@ -413,7 +276,7 @@ class HostRun {
           Step(
             'lock',
             StepState.refused,
-            words: 'setup of ${plan.project} is still running from before',
+            words: 'setup of ${plan.hostName} is still running from before',
             fix: 'wait for it, or end it',
           ),
         );
@@ -427,82 +290,19 @@ class HostRun {
   }
 
   Future<int> _up(HostPlan plan, CarriedIdentity? identity) async {
-    if (plan.hostName == null) {
-      _write(
-        const Step(
-          'up',
-          StepState.refused,
-          fix: 'A host name is needed: the host setup takes no project without one. Nothing was copied or run.',
-        ),
-      );
-      return Exit.refused;
-    }
-    final setup = preparation;
-    if (setup == null && provider is GivenMachine && plan.hostName != null) {
-      return _upGiven(plan, identity);
-    }
-    if (identity != null) {
-      _write(const Step('up', StepState.refused, fix: 'A host identity is carried into a given server alone.'));
-      return Exit.refused;
-    }
-    if (setup == null || plan.hostName == null || plan.adminSigners.isEmpty) {
-      _write(
-        const Step(
-          'up',
-          StepState.refused,
-          fix: 'Verified SSH-only server preparation is not available. The existing rental was kept.',
-        ),
-      );
-      return Exit.refused;
-    }
-    try {
-      for (final signer in plan.adminSigners) {
-        checkedEd25519(signer);
-      }
-      if (!plan.adminSigners.contains(plan.publicKey)) {
-        throw const FormatException('The current person is not a verified host-admin signer.');
-      }
-      final host = await _rented(plan);
-      if (host == null) return Exit.unreachable;
-      final result = await setup.prepare(
-        remote: remote,
-        name: plan.hostName!,
-        address: host.address!,
-        adminSigners: List.unmodifiable(plan.adminSigners),
-        adminLogin: plan.adminLogin!,
-        adminKey: plan.publicKey,
-        inventory: Map.unmodifiable(_inventoryVariables(plan)),
-        settings: plan.preparationSettings,
-      );
-      if (result.name != plan.hostName || result.address != host.address || result.sshHostKey != host.hostKey) {
-        throw const FormatException('The setup completion differs from the pinned rental.');
-      }
-      _write(Step('up', StepState.done, address: result.address, admin: 'root'));
-      _write(Step('host', StepState.host, host: result));
-      return Exit.done;
-    } on Exception {
-      _write(
-        const Step('up', StepState.refused, fix: 'Server preparation could not be confirmed; the rental was kept.'),
-      );
-      return Exit.refused;
-    }
-  }
-
-  Future<int> _upGiven(HostPlan plan, CarriedIdentity? identity) async {
     Directory? checkedCollection;
     // Where the identity may lie on the host until the play took it, or this run removed it.
     String? identityAt;
-    _ownSteps = provider is GivenMachine ? givenUpSteps : upSteps;
+    _ownSteps = upSteps;
     _write(Step('plan', StepState.plan, steps: _ownSteps));
     try {
       plan.preparationSettings.check();
-      final given = provider as GivenMachine;
       // Validate the endpoint before it reaches SSH, not only after setup has changed it.
       PreparedHost.read({
         'name': plan.hostName,
-        'address': given.address,
+        'address': server.address,
         'ssh_port': 22,
-        'ssh_host_key': given.hostKey,
+        'ssh_host_key': server.hostKey,
         'services': plan.preparationSettings.localServices,
       });
       final source =
@@ -526,9 +326,8 @@ class HostRun {
       checkedCollection = await Directory.systemTemp.createTemp('porelo-collection-');
       final checkedSource = File(path.join(checkedCollection.path, 'collection.tar.gz'));
       await checkedSource.writeAsBytes(bytes);
-      final host = await _rented(plan);
-      if (host == null) return Exit.unreachable;
-      final address = host.address!;
+      if (!await _reach()) return Exit.unreachable;
+      final address = server.address;
       // The check, where the collection holds one: before this run's first change, and so on any way in.
       if (readHostCheckFiles(bytes) case final check?) {
         final answer = await askHostCheck(
@@ -619,7 +418,7 @@ done''',
       if (played.code != Exit.done) return played.code;
       final completed = played.host;
       // Set up with an identity, the host answers with the identity's host key now, and only with that one.
-      final pinned = identity?.ed25519 ?? host.hostKey;
+      final pinned = identity?.ed25519 ?? server.hostKey;
       if (completed == null || completed.sshHostKey != pinned) {
         throw FormatException(
           identity == null
@@ -702,63 +501,32 @@ chmod 0600 "$file"
     );
   }
 
-  /// Takes [plan]'s host down: the down play, then the host given back. Nothing happens when none is rented.
+  /// Takes Porelo off [plan]'s server by the collection's down play. The server itself stays the person's.
   ///
-  /// **A host whose down play did not finish is kept**: a
-  /// copy that failed may have left the only copy of its data there. The play's own line says what
-  /// failed, and the last step says the host is kept and names the ways out. [giveBackAnyway] gives
-  /// it back all the same, for a person who has read that. [purge] removes only the named accounts
-  /// before the play and cannot be combined with [giveBackAnyway].
-  Future<int> down(HostPlan plan, {bool giveBackAnyway = false, List<String> purge = const []}) async {
+  /// **Nothing is said to be off before that play finished**: a copy that failed may have left the only copy of its
+  /// data there. The play's own line says what failed. [purge] removes only the named accounts, before the play.
+  Future<int> down(HostPlan plan, {List<String> purge = const []}) async {
     try {
       for (final login in purge) {
         checkPurgeLogin(login);
       }
-      if (giveBackAnyway && purge.isNotEmpty) {
-        throw const FormatException('--purge cannot be combined with --give-back-anyway.');
-      }
-      if (purge.isNotEmpty && plan.loginUser != 'root') throw const FormatException(_rootAlone);
     } on FormatException catch (error) {
       _write(Step('purge', StepState.refused, fix: error.message));
       return Exit.usage;
     }
-    return _withProjectLock(plan, () async {
-      try {
-        return await _down(plan, giveBackAnyway, purge.toSet());
-      } on ProviderFailed catch (e) {
-        _write(Step('give-back', StepState.refused, fix: e.message));
-        return Exit.refused;
-      }
-    }, forSetup: false);
+    return _withLock(plan, () => _down(plan, purge.toSet()));
   }
 
-  /// Reads memberships using the rental's login and host pin, without running a play or changing the host.
+  /// Reads memberships as root over the pinned host key, without running a play or changing the host.
   Future<int> memberships(HostPlan plan) async {
     const step = 'org-status';
     try {
-      plan.check(forSetup: false);
-      if (plan.loginUser != 'root') throw const FormatException(_rootAlone);
+      plan.check();
       _write(const Step(step, StepState.started));
-      final host = await provider.find(plan.tag);
-      if (host == null) return _unreachable(step, 'No host carries the rental tag.');
-      final address = host.address;
-      if (address == null) return _unreachable(step, 'The provider names no address for ${host.id}.');
-      if (trust != null) {
-        if (host.hostKey == null) {
-          _write(
-            const Step(step, StepState.refused, fix: 'The provider named no SSH host key for the membership read.'),
-          );
-          return Exit.refused;
-        }
-        await trust!(address, host.hostKey!);
-      }
+      final address = server.address;
+      await trust?.call(address, server.hostKey);
       final answer = StringBuffer();
-      final result = await remote.run(
-        address,
-        plan.loginUser,
-        poreloHostCommand('org status --json'),
-        onLine: answer.writeln,
-      );
+      final result = await remote.run(address, 'root', poreloHostCommand('org status --json'), onLine: answer.writeln);
       final words = [result.stderr, answer.toString()].where((part) => part.isNotEmpty).join('\n');
       if (result.exitCode == 255) return _unreachable(step, words);
       if (result.exitCode != 0) {
@@ -774,155 +542,69 @@ chmod 0600 "$file"
     } on FormatException catch (error) {
       _write(Step(step, StepState.refused, fix: error.message));
       return Exit.refused;
-    } on ProviderFailed catch (error) {
-      _write(Step(step, StepState.refused, fix: error.message));
-      return Exit.refused;
     } on Exception {
       _write(const Step(step, StepState.refused, fix: 'The membership read could not complete.'));
       return Exit.refused;
     }
   }
 
-  Future<int> _down(HostPlan plan, bool giveBackAnyway, Set<String> purge) async {
+  Future<int> _down(HostPlan plan, Set<String> purge) async {
     _ownSteps = downSteps;
     _write(Step('plan', StepState.plan, steps: _ownSteps));
-    final host = await provider.find(plan.tag);
-    if (host == null) {
-      _write(const Step('give-back', StepState.done, words: 'no host carries the project tag'));
-      return Exit.done;
-    }
-    if (giveBackAnyway) {
-      await provider.release(host.id);
-      _write(
-        const Step(
-          'give-back',
-          StepState.done,
-          words: 'Given back without a backup or teardown after explicit loss confirmation.',
-        ),
-      );
-      return Exit.done;
-    }
-    final address = host.address;
-    if (address != null && trust != null) {
-      if (host.hostKey == null) {
-        _write(const Step('copy', StepState.refused, fix: 'The provider named no SSH host key for teardown.'));
-        return Exit.refused;
-      }
-      await trust!(address, host.hostKey!);
-    }
+    final address = server.address;
+    await trust?.call(address, server.hostKey);
     for (final login in purge) {
       final step = 'purge-$login';
-      if (address == null) return _unreachable(step, 'the provider names no address for ${host.id}');
       _write(Step(step, StepState.started));
       final output = StringBuffer();
       final result = await remote.run(
         address,
-        plan.loginUser,
+        'root',
         poreloHostCommand('person purge $login'),
         onLine: output.writeln,
       );
       final words = [result.stderr, output.toString()].where((part) => part.isNotEmpty).join('\n');
       if (result.exitCode == 255) return _unreachable(step, words);
       if (result.exitCode != 0) {
-        return _refused(step, RemoteResult(result.exitCode, words), 'The purge failed; the host was kept.');
+        return _refused(step, RemoteResult(result.exitCode, words), 'The purge failed; the machine stays as it is.');
       }
       _write(Step(step, StepState.done));
     }
-    if (plan.hostName != null && address != null) {
-      final copied = await remote.run(
-        address,
-        plan.loginUser,
-        'mkdir -p $_workdir && cat > $_workdir/inventory.yml',
-        input: _inventory(plan),
-      );
-      if (copied.exitCode != 0) return _refused('copy', copied, 'the host refused the teardown inventory');
-    }
-    final played = address == null
-        ? _unreachable('play', 'the provider names no address for ${host.id}')
-        : (await _play(address, plan, 'porelo.host.down')).code;
-    if (played != Exit.done && !giveBackAnyway) {
+    final copied = await remote.run(
+      address,
+      'root',
+      'mkdir -p $_workdir && cat > $_workdir/inventory.yml',
+      input: _inventory(plan),
+    );
+    if (copied.exitCode != 0) return _refused('copy', copied, 'the host refused the teardown inventory');
+    final played = (await _play(address, plan, 'porelo.host.down')).code;
+    if (played != Exit.done) {
       _write(
-        Step(
-          'give-back',
+        const Step(
+          'take-off',
           StepState.refused,
-          words: '${host.id} is kept and still billed, since its down play did not finish',
-          fix: "run 'down' again, or 'down --give-back-anyway' to give it back knowingly",
+          words: 'Porelo is still on the machine, since its down play did not finish',
+          fix: "run 'down' again",
         ),
       );
       return played;
     }
-    _write(const Step('give-back', StepState.started));
-    await provider.release(host.id);
-    _write(
-      played == Exit.done
-          ? Step('give-back', StepState.done, address: address)
-          : Step(
-              'give-back',
-              StepState.done,
-              address: address,
-              words: 'given back knowingly although its down play did not finish: what it held is gone',
-            ),
-    );
-    return played;
+    _write(const Step('take-off', StepState.started));
+    _write(Step('take-off', StepState.done, address: address));
+    return Exit.done;
   }
 
-  Future<RentedHost?> _rented(HostPlan plan) async {
-    _write(const Step('rent', StepState.started));
-    final found = await provider.find(plan.tag);
-    if (found == null && plan.existingRentalTag != null) {
-      throw const FormatException('The existing rental was not found. No second server was rented.');
-    }
-    var host = found ?? await _create(plan);
-    final until = DateTime.now().add(readyWithin);
-    while (!host.ready || host.address == null || host.hostKey == null) {
-      if (DateTime.now().isAfter(until)) {
-        _unreachable('rent', '${host.id} was not ready within ${readyWithin.inMinutes} minutes');
-        return null;
-      }
-      await Future<void>.delayed(pollEvery);
-      host = await provider.state(host.id);
-    }
-    _write(const Step('rent', StepState.done));
-
+  /// Pins the server's key and logs in as root once; false with the reason said where that fails.
+  ///
+  /// It is never asked again: a login refused once would only be refused more often, and could lock the person out.
+  Future<bool> _reach() async {
+    _write(const Step('given', StepState.started));
+    _write(const Step('given', StepState.done));
     _write(const Step('ssh', StepState.started));
-    await trust?.call(host.address!, host.hostKey!);
-    // A host the provider calls ready may still be starting its sshd, or cloud-init may not have
-    // put the login in yet: asked again for a while, and only ssh's own last words reported.
+    await trust?.call(server.address, server.hostKey);
     final answered = StringBuffer();
-    Future<RemoteResult> login() {
-      answered.clear();
-      return remote.run(host.address!, plan.loginUser, 'true', onLine: answered.writeln);
-    }
-
-    var reached = await login();
-    // A host key that is not the provider's is never asked again: that is the one answer waiting
-    // cannot change, and the refusal comes at once. So is a login closed by the image, which names the one it
-    // offers: cloud-init has run by then, and asking again only waits out the time.
-    final sshUntil = DateTime.now().add(sshWithin);
-    while (provider is! GivenMachine &&
-        reached.exitCode != 0 &&
-        !_keyRefused(reached) &&
-        _rootClosedFor(plan, answered.toString()) == null &&
-        DateTime.now().isBefore(sshUntil)) {
-      await Future<void>.delayed(sshEvery);
-      reached = await login();
-    }
-    if (provider is! GivenMachine && reached.exitCode != 0) {
-      if (_rootClosedFor(plan, answered.toString()) case final offered?) {
-        _write(
-          Step(
-            'ssh',
-            StepState.refused,
-            fix:
-                'The server refuses root; its image offers $offered. Nothing was changed on it, and ${host.id} is '
-                "kept and still billed: run 'down' to give it back.",
-            words: [reached.stderr.trim(), answered.toString().trim()].where((part) => part.isNotEmpty).join('\n'),
-          ),
-        );
-        return null;
-      }
-    }
-    if (provider is GivenMachine && _keyRefused(reached)) {
+    final reached = await remote.run(server.address, 'root', 'true', onLine: answered.writeln);
+    if (_keyRefused(reached)) {
       _write(
         Step(
           'ssh',
@@ -933,11 +615,11 @@ chmod 0600 "$file"
           words: [reached.stderr, answered.toString()].where((part) => part.isNotEmpty).join('\n'),
         ),
       );
-      return null;
+      return false;
     }
     if (reached.exitCode == 255) {
       _unreachable('ssh', [reached.stderr, answered.toString()].where((part) => part.isNotEmpty).join('\n'));
-      return null;
+      return false;
     }
     if (reached.exitCode != 0) {
       // ssh's own failure is 255: anything else means the host was reached, and answered.
@@ -957,37 +639,10 @@ chmod 0600 "$file"
           words: words,
         ),
       );
-      return null;
+      return false;
     }
     _write(const Step('ssh', StepState.done));
-    return host;
-  }
-
-  /// Rents a host whose ssh host key is made here: its private half goes to the host in cloud-init's
-  /// data only, its public half into a tag, so any later `up` or `down` trusts exactly that key.
-  Future<RentedHost> _create(HostPlan plan) async {
-    final (private, public) = await hostKeys();
-    final data = StringBuffer()
-      ..writeln('#cloud-config')
-      // An image may close root in its own cloud.cfg.d, as Scaleway's Ubuntu does; this data outranks it, so root gets
-      // the person's key.
-      ..writeln('disable_root: false')
-      ..writeln('ssh_deletekeys: true')
-      ..writeln('ssh_genkeytypes: [ed25519]')
-      ..writeln('ssh_keys:')
-      ..writeln('  ed25519_private: |');
-    for (final line in const LineSplitter().convert(private.trim())) {
-      data.writeln('    $line');
-    }
-    data.writeln('  ed25519_public: $public');
-    return provider.create(
-      HostRequest(
-        name: plan.name,
-        tags: <String>[plan.tag, '$hostKeyTag${public.split(' ')[1]}'],
-        sshPublicKey: plan.publicKey,
-        userData: data.toString(),
-      ),
-    );
+    return true;
   }
 
   /// Runs [playbook] on the host and relays the callback's lines; the stop is said by its line.
@@ -1005,15 +660,14 @@ chmod 0600 "$file"
 
     final ran = await remote.run(
       address,
-      plan.loginUser,
-      // Through `env`, not `sudo -E`: Ubuntu 26.04's sudo (sudo-rs) ignores -E and says so.
-      '${plan.loginUser == 'root' ? '' : 'sudo '}env LC_ALL=C.UTF-8 LANG=C.UTF-8 ANSIBLE_COLLECTIONS_PATH=$_collections '
-      'ANSIBLE_STDOUT_CALLBACK=porelo.host.lines ansible-playbook -c local -i $_workdir/inventory.yml $playbook',
+      'root',
+      'env LC_ALL=C.UTF-8 LANG=C.UTF-8 ANSIBLE_COLLECTIONS_PATH=$_collections '
+          'ANSIBLE_STDOUT_CALLBACK=porelo.host.lines ansible-playbook -c local -i $_workdir/inventory.yml $playbook',
       onLine: (line) {
         final over = hostProblem != null || failed != null || waiting != null;
         Step? step;
         try {
-          step = _relayed(line, address, plan.account, plan.loginUser, plan: plan);
+          step = _relayed(line, address, plan);
         } on FormatException catch (error) {
           if (!over) refuseHost(error.message);
           return;
@@ -1035,8 +689,8 @@ chmod 0600 "$file"
               // A machine reports its own IPv4 address. Reached by name or IPv6 address, it has nothing to compare
               // with here: its pinned host key, checked by the caller and by every ssh, says it is that machine.
               : isIpv4Address(address) && values.values['address'] != address
-              ? 'host.json: address differs from the rental.'
-              : plan.hostName != null && values.name != plan.hostName
+              ? 'host.json: address differs from the one given.'
+              : values.name != plan.hostName
               ? 'The completion names another server.'
               : null;
           if (problem != null) {
@@ -1081,7 +735,7 @@ chmod 0600 "$file"
   }
 
   /// One line of the collection's callback as a step, or null for one that is not its.
-  Step? _relayed(String line, String address, String account, String admin, {HostPlan? plan}) {
+  Step? _relayed(String line, String address, HostPlan plan) {
     final Object? decoded;
     try {
       decoded = jsonDecode(line);
@@ -1097,12 +751,12 @@ chmod 0600 "$file"
       return null;
     }
     if (state == 'host') {
-      return Step.fromLine(line, hostName: plan?.hostName, localServices: plan?.preparationSettings.localServices);
+      return Step.fromLine(line, hostName: plan.hostName, localServices: plan.preparationSettings.localServices);
     }
     if (state == 'plan') {
       final steps = PlannedStep.readMany(decoded['steps']);
       if (steps == null || steps.any((step) => _ownSteps.any((own) => own.task == step.task))) return null;
-      // Teardown's release follows the collection; provisioning precedes it.
+      // The last word on a teardown follows the collection's steps; this command's own setup steps precede them.
       return Step(
         'plan',
         StepState.plan,
@@ -1122,8 +776,7 @@ chmod 0600 "$file"
         text: text,
         seconds: seconds,
         address: address,
-        account: account,
-        admin: admin,
+        admin: 'root',
       );
     }
     final name = decoded['task'] as String? ?? decoded['play'] as String? ?? 'play';
@@ -1140,7 +793,7 @@ chmod 0600 "$file"
         text: text,
         seconds: seconds,
         address: address,
-        admin: admin,
+        admin: 'root',
       ),
       _ => null,
     };
@@ -1159,21 +812,13 @@ chmod 0600 "$file"
 
   static bool _keyRefused(RemoteResult result) => result.stderr.contains('Host key verification failed');
 
-  /// The other login an image offers where it closes root, in the provider's own sentence; null for any other answer.
-  /// Only root is closed this way, and an answer offering the login asked is no reason to stop asking.
-  static String? _rootClosedFor(HostPlan plan, String answer) {
-    if (plan.loginUser != 'root') return null;
-    final offered = providersOfferedLogin(answer);
-    return offered == 'root' ? null : offered;
-  }
-
   int _refused(String step, RemoteResult result, String fix) {
     _write(Step(step, StepState.refused, fix: fix, words: result.stderr.isEmpty ? null : result.stderr));
     return Exit.refused;
   }
 
   int _unreachable(String step, String words) {
-    _write(Step(step, StepState.refused, fix: 'the provider or the host could not be reached', words: words));
+    _write(Step(step, StepState.refused, fix: 'the host could not be reached', words: words));
     return Exit.unreachable;
   }
 
@@ -1185,15 +830,13 @@ chmod 0600 "$file"
     },
   });
 
-  /// The collection's inventory version 3, which sets up hosts alone: a plan without a host name has none.
+  /// The collection's inventory version 3, which sets up hosts alone.
   Map<String, Object> _inventoryVariables(HostPlan plan) {
-    final name = plan.hostName;
-    if (name == null) throw const FormatException('A host name is needed for the host setup inventory.');
     final settings = plan.preparationSettings;
     return {
       'porelo_host_inventory_version': 3,
       'porelo_host_installation': 'host',
-      'porelo_host_name': name,
+      'porelo_host_name': plan.hostName,
       'porelo_host_features': List<String>.of(settings.features),
       if (settings.vmPool case final pool?) 'porelo_host_vm_pool': pool.stored,
       ...settings.roleSettings,

@@ -106,48 +106,45 @@ void main() {
   });
   tearDown(() => scratch.delete(recursive: true));
 
-  Future<int> up(
-    ScriptedRemote remote, {
-    List<String> verb = const ['up'],
-    String? identity,
-    bool given = true,
-    bool flag = true,
-  }) async => runHostCommand(
-    [
-      ...verb,
-      '--public-key',
-      sshKey,
-      if (given) ...['--given', '192.0.2.7', '--host-key', sshKey] else ...['--scaleway-project', 'p'],
-      '--host-name',
-      'orchard',
-      '--forge-runner-capacity',
-      '1',
-      '--forge-job-cpus',
-      '1',
-      '--forge-job-memory',
-      '768m',
-      '--collection',
-      collection.path,
-      '--collection-sha256',
-      sha256.convert(await collection.readAsBytes()).toString(),
-      '--machine-file',
-      machineFile.path,
-      if (flag) '--identity-stdin',
-    ],
-    remote: remote,
-    trust: (address, key) async => pins.add((address, key)),
-    identityInput: Stream.value(utf8.encode(identity ?? jsonEncode(_identity()))),
-    output: output,
-    errors: errors,
-    environment: {'XDG_STATE_HOME': scratch.path, 'LOCALAPPDATA': scratch.path},
-  );
+  Future<int> up(ScriptedRemote remote, {List<String> verb = const ['up'], String? identity, bool flag = true}) async =>
+      runHostCommand(
+        [
+          ...verb,
+          '--public-key',
+          sshKey,
+          '--given',
+          '192.0.2.7',
+          '--host-key',
+          sshKey,
+          '--host-name',
+          'orchard',
+          '--forge-runner-capacity',
+          '1',
+          '--forge-job-cpus',
+          '1',
+          '--forge-job-memory',
+          '768m',
+          '--collection',
+          collection.path,
+          '--collection-sha256',
+          sha256.convert(await collection.readAsBytes()).toString(),
+          '--machine-file',
+          machineFile.path,
+          if (flag) '--identity-stdin',
+        ],
+        remote: remote,
+        trust: (address, key) async => pins.add((address, key)),
+        identityInput: Stream.value(utf8.encode(identity ?? jsonEncode(_identity()))),
+        output: output,
+        errors: errors,
+        environment: {'XDG_STATE_HOME': scratch.path, 'LOCALAPPDATA': scratch.path},
+      );
 
   List<Step> steps() => LineSplitter.split('$output').map(Step.fromLine).whereType<Step>().toList();
 
-  // Harm: an identity piped into a run that never reads it, or into one that gives a server back, is lost or misread.
-  test('--identity-stdin is refused outside up --given', () async {
+  // Harm: an identity piped into a run that never reads it, or into a down, is lost or misread.
+  test('--identity-stdin is refused outside up', () async {
     final remote = ScriptedRemote(record(_identityKey));
-    expect(await up(remote, given: false), Exit.usage);
     expect(await up(remote, verb: const ['down']), Exit.usage);
     expect(remote.commands, isEmpty);
   });

@@ -303,7 +303,15 @@ void main() {
     }
   }
   // Harm: changed or incomplete host records must not redirect a signed card.
-  for (final mode in ['missing', 'wrong-key', 'wrong-address', 'repeated', 'trailing', 'failed-process']) {
+  for (final mode in [
+    'missing',
+    'wrong-key',
+    'wrong-address',
+    'wrong-name',
+    'repeated',
+    'trailing',
+    'failed-process',
+  ]) {
     test('a $mode completion never records a ready host', () async {
       final host = jsonDecode(remote.lines.last) as Map<String, dynamic>;
       switch (mode) {
@@ -315,6 +323,9 @@ void main() {
           remote.lines[1] = jsonEncode(host);
         case 'wrong-address':
           host['host']['address'] = '192.0.2.8';
+          remote.lines[1] = jsonEncode(host);
+        case 'wrong-name':
+          host['host']['name'] = 'elsewhere';
           remote.lines[1] = jsonEncode(host);
         case 'repeated':
           remote.lines.add(remote.lines.last);
@@ -473,20 +484,6 @@ void main() {
       'porelo_host_distribution',
     });
     expect(Step.fromLine(LineSplitter.split(output.toString()).last)!.host!.services['forge']!['web_port'], 3100);
-  });
-  // Harm: renting must remain unavailable until the verified Core adapter is bound.
-  test('Scaleway preparation still refuses without opening SSH', () async {
-    expect(
-      await runHostCommand(
-        ['up', '--host-name', 'orchard', '--public-key', sshKey, '--scaleway-project', 'fixture-project'],
-        remote: remote,
-        output: output,
-        errors: errors,
-      ),
-      Exit.refused,
-    );
-    expect(remote.commands, isEmpty);
-    expect(errors.toString(), contains('Core'));
   });
   // Harm: changing the chosen file after validation must not execute an unchecked collection as root.
   test('preparation uploads the checked bytes when the source changes during SSH', () async {

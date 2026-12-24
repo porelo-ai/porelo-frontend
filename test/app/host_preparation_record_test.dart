@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 
-import '../support/host_rental.dart';
+import '../support/kept_host.dart';
 
 import 'package:porelo_host/porelo_host.dart';
 
@@ -21,10 +21,10 @@ void main() {
     final saved = restored.hostUp('orchard')!;
     expect(saved.preparationSettings.stored, record.preparationSettings.stored);
     expect(
-      saved.arguments('orchard'),
+      saved.arguments(),
       containsAllInOrder(['--forge-runner-capacity', '1', '--forge-job-cpus', '1', '--forge-job-memory', '768m']),
     );
-    expect(saved.arguments('orchard'), containsAllInOrder(['--matrix-port', '8548']));
+    expect(saved.arguments(), containsAllInOrder(['--matrix-port', '8548']));
     for (final invalid in [0, '1']) {
       expect(
         HostUpRecord.fromStored({
@@ -36,7 +36,7 @@ void main() {
     }
   });
 
-  // Harm: an unrelated settings write must not hide a newly rented server during preparation.
+  // Harm: an unrelated settings write must not hide a server during preparation.
   test('signed-state preparation and its original start survive reload and record updates', () async {
     final record = signedSetup.withPreparation(DateTime.utc(2000));
     final store = MemorySettingsStore();
@@ -48,7 +48,7 @@ void main() {
     await again.load();
     expect(again.hostUp('orchard')?.preparing, isTrue);
     expect(again.hostUp('orchard')?.startedAt, DateTime.utc(2000));
-    expect(again.hostUp('orchard')?.arguments('orchard'), isNot(contains('--identity')));
+    expect(again.hostUp('orchard')?.arguments(), isNot(contains('--identity')));
   });
   // Harm: malformed new progress must not be promoted as a completed server.
   test('new preparation requires a valid UTC start', () {

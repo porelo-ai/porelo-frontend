@@ -43,12 +43,12 @@ void main() {
     expect(output.toString(), '0.5.1\n');
   });
 
-  // Harm: a mistyped channel is found only after work started, or never when a host is given back by project.
+  // Harm: a mistyped channel is found only after work started, or never.
   test('porelo-host refuses an unknown --distribution as a usage error', () async {
     final errors = StringBuffer();
     expect(
       await cli.runHostCommand(
-        ['down', '--project', 'p', '--account', 'a', '--distribution', 'nightly'],
+        ['down', '--host-name', 'h', '--given', '192.0.2.7', '--host-key', 'k', '--distribution', 'nightly'],
         output: StringBuffer(),
         errors: errors,
       ),
@@ -57,13 +57,8 @@ void main() {
     expect(errors.toString(), contains('--distribution needs snapshots or releases'));
   });
 
-  // Harm: a plan for a project's host goes ahead with a channel no host can install from.
-  test('a host plan refuses an unknown distribution with or without a server name', () {
-    for (final plan in [
-      const HostPlan(project: 'p', account: 'a', publicKey: '', distribution: 'nightly'),
-      const HostPlan(hostName: 'h', loginUser: 'root', publicKey: '', distribution: 'nightly'),
-    ]) {
-      expect(() => plan.check(forSetup: false), throwsFormatException, reason: 'host ${plan.hostName}');
-    }
+  // Harm: a plan goes ahead with a channel no host can install from.
+  test('a host plan refuses an unknown distribution', () {
+    expect(() => const HostPlan(hostName: 'h', publicKey: '', distribution: 'nightly').check(), throwsFormatException);
   });
 }

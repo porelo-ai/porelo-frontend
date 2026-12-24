@@ -50,10 +50,7 @@ void main() {
       const set = OrganizationHost(name: 'orchard', admins: ['alice'], address: '203.0.113.7', hostKey: hostKey);
       expect(access.whatTakingOffLacks(set), isNull);
       final record = access.takingOffRecord(set)!;
-      expect(
-        record.giveBackArguments('orchard'),
-        containsAllInOrder(['--given', '203.0.113.7', '--host-key', hostKey]),
-      );
+      expect(record.takeDownArguments(), containsAllInOrder(['--given', '203.0.113.7', '--host-key', hostKey]));
       expect(record.publicKey, isNotEmpty);
       const unset = OrganizationHost(name: 'orchard', admins: ['alice']);
       expect(access.whatTakingOffLacks(unset), contains('never set up'));

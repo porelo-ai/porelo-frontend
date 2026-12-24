@@ -42,9 +42,7 @@ class ForgetDialogs implements ForgetAsks {
               children: [
                 const Text(MachineActions.forgetting),
                 const SizedBox(height: Space.normal),
-                const Text(
-                  'It keeps running, and stands on under Organization. A rented one goes on billing at its provider.',
-                ),
+                const Text('It keeps running, and stands on under Organization.'),
                 if (takeDown.unavailable != null) Text('This action is unavailable: ${takeDown.unavailable}'),
               ],
             ),

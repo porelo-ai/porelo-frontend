@@ -249,7 +249,7 @@ class CardHostConnections extends HostConnections {
       card,
       // On Windows the daemon goes through the relay: there is no local socket, nor a runtime folder for one.
       socketPath: desk.isWindows ? '' : _endpoint(card.name),
-      // A server this computer prepared stays one it can give back.
+      // A server this computer prepared stays one it can take Porelo off.
       hostProject: machines.settings.hostUp(card.name) == null ? '' : card.name,
       sshConfig: card.configPath(
         environment: machines.tunnels.configEnvironment ?? desk.environment,

@@ -496,14 +496,12 @@ MachineDanger _danger(Command command, String name) => switch (command.id) {
     words: "Removes its keys from the central forge, and its identity from this computer's vault.",
     button: 'Give it up…',
   ),
-  // Taking Porelo off a server or returning a rented one, from a setup that ended or one that did not.
+  // Taking Porelo off a server, from a setup that ended or one that did not.
   _ => (
     command: command,
     title: command.label.replaceAll('…', ''),
-    words: command.label.startsWith('Return')
-        ? 'Asks what is still on it, then gives the server back to its provider.'
-        : 'Asks what is still on it, then removes what the setup put there.',
-    button: command.label.startsWith('Return') ? 'Return it…' : 'Take Porelo off…',
+    words: 'Asks what is still on it, then removes what the setup put there.',
+    button: 'Take Porelo off…',
   ),
 };
 
