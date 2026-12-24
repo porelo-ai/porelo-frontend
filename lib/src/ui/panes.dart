@@ -235,7 +235,8 @@ class WorkDetail extends StatelessWidget {
                       if (files.isEmpty)
                         'nothing, under /porelo/files'
                       else
-                        for (final file in files) '${file.name}, ${HandingIn.inWords(file.bytes)}, by ${file.from}',
+                        for (final file in files)
+                          '${file.name}, ${HandingIn.inWords(file.bytes)}, ${handedInHow(file)}',
                   ].join('\n'),
                 ),
               if (TaskSourcesView.shows(task))

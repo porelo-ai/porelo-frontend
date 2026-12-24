@@ -72,3 +72,12 @@ Feature: Handing a file to running work, taking it back, and its record
         Given the work {'porelo-checkout-shell'} was handed {'verdict.json'} by Porelo
         When I open the selection
         Then it says {'verdict.json, 120 bytes, by Porelo'}
+
+    Scenario: a file the task fetched names its address, never the person
+        Given the work {'porelo-checkout-shell'} fetched {'logo.png'} from {'https://forge.example/a/logo.png'}
+        When I open the selection
+        Then it says {'logo.png, 120 bytes, fetched from https://forge.example/a/logo.png'}
+        And it says {'logo.png given, fetched from https://forge.example/a/logo.png'}
+        When I choose {'Take back a file it was handed'} from the menu of the tile {'porelo-checkout-shell'}
+        And I choose {'logo.png, 120 bytes, fetched from https://forge.example/a/logo.png'}
+        Then the status line mentions {'logo.png is out of porelo-checkout-shell again'}

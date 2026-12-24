@@ -12,12 +12,12 @@ dependencies:
     porelo_contracts_daemon:
         git:
             url: https://github.com/porelo-ai/porelo-contracts.git
-            ref: d582f08fe82509ecf85cab9a02e6fc23614241d4
+            ref: 752542eb314763a4746fccd6f8a2bed414909444
             path: generated/dart/porelo_contracts_daemon
     porelo_contracts_wire:
         git:
             url: https://github.com/porelo-ai/porelo-contracts.git
-            ref: d582f08fe82509ecf85cab9a02e6fc23614241d4
+            ref: 752542eb314763a4746fccd6f8a2bed414909444
             path: generated/dart/porelo_contracts_wire
 
 dev_dependencies:

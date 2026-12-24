@@ -8,6 +8,16 @@ import 'package:porelo_frontend/client.dart';
 import 'fleet_backend.dart';
 import '../wire/limit_factors.dart';
 import 'lost_contact.dart';
+import 'shown_address.dart';
+
+/// How [file] came into its task: fetched from an address, or by whom. The account of a fetched one is only the one
+/// the task runs as, so it is never named as if the person had given it.
+String handedInHow(HandedFile file) => switch (file.fetchedFrom) {
+  null => 'by ${file.from}',
+  // The contract gives an https address alone; a path, which is shown as it stands, could carry a secret.
+  final from when from.startsWith('https://') => 'fetched from ${addressShown(from) ?? addressNotShown}',
+  _ => 'fetched from $addressNotShown',
+};
 
 /// Handing a file on this computer to a running task, and taking one back.
 ///
@@ -314,11 +324,18 @@ class HandInRecord extends ChangeNotifier {
     final runs = said.map((each) => each.file.run).toSet();
     return [
       for (final each in said)
-        '${each.file.name} ${each.event} by ${each.file.from}'
+        '${each.file.name} ${_eventShown(each)}'
             '${each.file.at.isEmpty ? '' : ', ${each.file.at}'}'
             '${runs.length > 1 && each.file.run.isNotEmpty ? ' (run ${_short(each.file.run)})' : ''}',
     ];
   }
+
+  /// Who took a file back is a person also where the file was fetched, so both are named then.
+  static String _eventShown(HandInEvent each) => switch ((each.event, each.file.fetchedFrom)) {
+    ('taken back', String()) => 'taken back by ${each.file.from}, ${handedInHow(each.file)}',
+    (final event, String()) => '$event, ${handedInHow(each.file)}',
+    (final event, null) => '$event ${handedInHow(each.file)}',
+  };
 
   static String _short(String run) => run.length > 12 ? run.substring(0, 12) : run;
 }

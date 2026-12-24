@@ -626,6 +626,9 @@ Worth knowing before designing around them:
   answer carries `file`.
 - The task's `handInLimit` is read first, and a larger file is refused here before a byte of it is read.
 - `files` lists what the task was handed; `by` is `"porelo"` for what Porelo hands in itself.
+- `from` on a file is the https address the task's own MCP server said it fetched it from, never checked; it is absent
+  for what a person or Porelo handed in. `by` names only the account the task runs as then, so the window says *fetched
+  from* the address, without its user information, query and fragment, and never that the person gave the file.
 
 ### Output age and inbox count
 

@@ -17,7 +17,7 @@ Future<String?> askWhichFileToTakeBack(BuildContext context, Task task, List<Han
         SimpleDialogOption(
           key: Key('take back ${file.name}'),
           onPressed: () => Navigator.of(asked).pop(file.name),
-          child: Text('${file.name}, ${HandingIn.inWords(file.bytes)}, by ${file.from}'),
+          child: Text('${file.name}, ${HandingIn.inWords(file.bytes)}, ${handedInHow(file)}'),
         ),
     ],
   ),

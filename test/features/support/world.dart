@@ -1110,6 +1110,12 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
 
   final Map<String, List<HandInEvent>> _handInRecord = <String, List<HandInEvent>>{};
 
+  /// Has [file] come into [task] as one its own MCP server fetched.
+  void placeFetched(String task, HandedFile file) {
+    _withFiles(task, [file]);
+    (_handInRecord[task] ??= <HandInEvent>[]).add(HandInEvent(event: 'given', file: file));
+  }
+
   /// What arrived in a task, by file name, for a scenario to compare with what was read here.
   final Map<String, List<int>> arrived = <String, List<int>>{};
 

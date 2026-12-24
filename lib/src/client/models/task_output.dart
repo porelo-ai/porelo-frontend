@@ -27,6 +27,10 @@ class HandedFile {
   /// The task's run it went to.
   final String run;
 
+  /// The address the task's own MCP server said it fetched it from, never checked; null for what a person or Porelo
+  /// handed in.
+  final String? fetchedFrom;
+
   /// Constructor taking every field.
   const HandedFile({
     required this.name,
@@ -35,11 +39,19 @@ class HandedFile {
     this.at = '',
     this.by = '',
     this.run = '',
+    this.fetchedFrom,
   });
 
   /// Reads one from a reply.
-  factory HandedFile.from(contract.HandedFile said) =>
-      HandedFile(name: said.name, bytes: said.bytes, sha256: said.sha256, at: said.at, by: said.by, run: said.run);
+  factory HandedFile.from(contract.HandedFile said) => HandedFile(
+    name: said.name,
+    bytes: said.bytes,
+    sha256: said.sha256,
+    at: said.at,
+    by: said.by,
+    run: said.run,
+    fetchedFrom: said.from,
+  );
 
   /// Whether Porelo handed it in rather than a person; compared, never guessed from the name.
   bool get byPorelo => by == porelo;

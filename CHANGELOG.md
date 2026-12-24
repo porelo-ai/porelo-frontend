@@ -331,6 +331,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A file a task had fetched from an address says so, *fetched from* with the address, among what the task was handed, in its record and where a file is taken back, and no longer reads as given by you.
+- The planning screen shows the files attached to a story or an issue, and attaches, saves and removes them.
 - A building block, such as the planning screen, can ask for a file to open and for a place to save one through the desktop's own dialogs, while its page is on screen. A suggested name that holds a path or hides what it says is refused, a file that is there already is replaced only on your word, and the window opens one file dialog at a time.
 - A server's set-up takes the number of people the host is for: under *More settings* in the wizard, in the question before *Run its setup again…*, which shows the kept number, and as `--people <n>` of `porelo-host up` and `check`. Left out, the host works it out itself, 4 GiB of memory for each person.
 - A task whose agent was ended because memory ran out says so, with which bound was reached - the task's own limit, the person's on that machine, or the machine's memory - and what the machine said of it, under *Needs you*, in *Work*, on its own page and under its output; a task a person works in then stands under *Needs you* too. Where too little of the person's memory is free for one more task, the start form says so with the machine's figures, offers no start in any mode and has *Ask again*; a start refused for it names that cause.

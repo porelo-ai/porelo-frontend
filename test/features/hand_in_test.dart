@@ -25,6 +25,7 @@ import './step/the_file_arrived_whole.dart';
 import './step/the_machine_will_refuse_the_next_file_with.dart';
 import './step/i_choose.dart';
 import './step/the_work_was_handed_by_porelo.dart';
+import './step/the_work_fetched_from.dart';
 
 void main() {
   group('''Handing a file to running work, taking it back, and its record''', () {
@@ -135,6 +136,16 @@ void main() {
       await theWorkWasHandedByPorelo(tester, 'porelo-checkout-shell', 'verdict.json');
       await iOpenTheSelection(tester);
       await itSays(tester, 'verdict.json, 120 bytes, by Porelo');
+    });
+    testWidgets('''a file the task fetched names its address, never the person''', (tester) async {
+      await bddSetUp(tester);
+      await theWorkFetchedFrom(tester, 'porelo-checkout-shell', 'logo.png', 'https://forge.example/a/logo.png');
+      await iOpenTheSelection(tester);
+      await itSays(tester, 'logo.png, 120 bytes, fetched from https://forge.example/a/logo.png');
+      await itSays(tester, 'logo.png given, fetched from https://forge.example/a/logo.png');
+      await iChooseFromTheMenuOfTheTile(tester, 'Take back a file it was handed', 'porelo-checkout-shell');
+      await iChoose(tester, 'logo.png, 120 bytes, fetched from https://forge.example/a/logo.png');
+      await theStatusLineMentions(tester, 'logo.png is out of porelo-checkout-shell again');
     });
   });
 }
