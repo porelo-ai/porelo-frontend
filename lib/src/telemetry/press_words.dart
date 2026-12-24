@@ -1016,6 +1016,7 @@ abstract final class PressWords {
     'remove-destination',
     'remove-the-backup',
     'remove-what-was-built',
+    'replace-file',
     'replace-lost-key',
     'repositories-close',
     'repositories-count',

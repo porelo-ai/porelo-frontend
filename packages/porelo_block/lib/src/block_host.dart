@@ -131,7 +131,19 @@ abstract interface class BlockHost implements Listenable {
   Future<void> get limitsAsked;
 
   /// Asks the person for a directory of this computer, starting at [initial]; null where they chose none.
+  /// Throws a [BlockRefusal] while another file dialog of the window is open.
   Future<String?> chooseDirectory({String? initial});
+
+  /// Asks the person for a file of this computer to open; its absolute path, or null where they chose none or left the
+  /// block's page meanwhile. Nothing of the file is read. Throws a [BlockRefusal] where this block's page is not on
+  /// screen, another file dialog of the window is open or what was chosen is no file, and one whose
+  /// [BlockRefusal.notOffered] is true where this window cannot ask at all.
+  Future<String?> chooseFile();
+
+  /// Asks the person where a new file called [suggestedName] goes; the absolute path they chose, or null as
+  /// [chooseFile] answers it. Nothing is written. Where a file stands there already, the window has asked whether to
+  /// replace it. Throws as [chooseFile] does, and before any dialog where `whyNotFileName` refuses the name.
+  Future<String?> chooseSaveLocation(String suggestedName);
 
   /// Opens a web address in the person's browser.
   Future<void> openLink(Uri address);

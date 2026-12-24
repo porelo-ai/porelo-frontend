@@ -37,6 +37,12 @@ import 'pick_a_file.dart';
 /// What a building block's directory is chosen with: the desktop's folder dialog, stood in for in tests.
 PickAFolder pickABlocksDirectory = pickFolderWithTheDesktop;
 
+/// What a building block's file to open is chosen with: the desktop's dialog, stood in for in tests.
+Future<String?> Function() openABlocksFile = openWithoutGuard;
+
+/// What the place of a building block's new file is chosen with: the desktop's dialog, stood in for in tests.
+Future<String?> Function({String? suggestedName}) placeABlocksFile = saveWithoutGuard;
+
 /// What the frame renders and acts on, handed to the shell as one object.
 class ShellServices {
   /// Constructor taking everything the frame renders and acts on.

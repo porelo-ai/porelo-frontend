@@ -742,6 +742,15 @@ interfaces, plain types and stand-ins;
 - **The host** (`lib/src/app/block_host.dart`) names a machine in every call and never takes another in its place: one
   no longer listed is refused. The vault and a forge token are reached on this computer alone. A value a block keeps is
   at most 4 MiB, and its write ends once it is on disk.
+- **A file to open and a place to save one** (`chooseFile`, `chooseSaveLocation`): the window asks with the desktop's own
+  dialog and answers a path or none; it reads and writes nothing, and nothing else of the person's disk is open to a
+  block. The block's page has to be on screen, and an answer that comes after it was left is dropped. One file dialog
+  of the window stands at a time, a block's or the window's own: a block's ask beside another is refused, the window's
+  own opens nothing. A suggested name follows one rule, `whyNotFileName` of `porelo_block`, held by the window and by
+  `FakeBlockHost` before any dialog: no path, no leading dot, no character that is not shown or turns text around, at
+  most 255 bytes. What is chosen to open has to be a file. Where something stands at the chosen place, a link
+  included, the window asks *Replace it?* with the path's hidden characters written out; a folder or device there is
+  refused.
 - **A service, certified keys, commands and terminals on a machine** are named in `porelo_block` without a transport:
   the window chooses how it reaches the machine, and a block never learns it. `connect` names a machine and a service, a
   socket path relative to the account's runtime directory there and, where one is needed, the command that joins

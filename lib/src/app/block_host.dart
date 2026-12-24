@@ -93,6 +93,13 @@ abstract interface class BlockFrame {
   /// Asks for a directory.
   Future<String?> chooseDirectory(String? initial);
 
+  /// Asks for a file to open.
+  Future<String?> chooseFile();
+
+  /// Asks where a new file called [suggestedName] goes, and whether to replace one that stands there while [wanted]
+  /// still says that somebody waits for the answer.
+  Future<String?> chooseSaveLocation(String suggestedName, {required bool Function() wanted});
+
   /// Opens a web address.
   Future<void> openLink(Uri address);
 
@@ -875,6 +882,38 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   Future<String?> chooseDirectory({String? initial}) async => _frame('choose a directory').chooseDirectory(initial);
 
   @override
+  Future<String?> chooseFile() async {
+    final frame = _frame('choose a file');
+    return _onPage((_) => frame.chooseFile());
+  }
+
+  @override
+  Future<String?> chooseSaveLocation(String suggestedName) async {
+    if (whyNotFileName(suggestedName) case final why?) throw BlockRefusal('FileName', why);
+    final frame = _frame('choose where a file goes');
+    return _onPage((wanted) => frame.chooseSaveLocation(suggestedName, wanted: wanted));
+  }
+
+  var _choosing = false;
+  var _left = 0;
+
+  /// The answer of [ask] while this block's page stays on screen, one ask at a time. A page left and opened again is
+  /// another visit: what was chosen for the first is dropped.
+  Future<String?> _onPage(Future<String?> Function(bool Function() wanted) ask) async {
+    if (place == null) throw const BlockRefusal('NotShown', 'The page that asks for a file is not on screen.');
+    if (_choosing) throw const BlockRefusal('DialogOpen', 'Another file dialog is open.');
+    _choosing = true;
+    final visit = _left;
+    bool wanted() => !_ended && place != null && _left == visit;
+    try {
+      final chosen = await ask(wanted);
+      return wanted() ? chosen : null;
+    } finally {
+      _choosing = false;
+    }
+  }
+
+  @override
   Future<void> openLink(Uri address) async => _frame('open a link').openLink(address);
 
   @override
@@ -884,6 +923,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   void _moved() {
     if (place == _place) return;
     _place = place;
+    if (_place == null) _left++;
     notifyListeners();
   }
 

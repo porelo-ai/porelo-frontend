@@ -6,17 +6,21 @@ import 'package:porelo_frontend/client.dart';
 
 import '../../app/block_host.dart' show BlockFrame;
 import '../../app/block_panels.dart';
+import '../../app/chosen_path.dart';
 import '../../app/fleet_model.dart';
 import '../../app/links.dart' as links;
 import '../../app/machines.dart';
 import '../../app/organization_source.dart';
 import '../../app/shell_model.dart';
+import '../../app/shown_text.dart' show lineWhole;
 import '../../app/this_computer.dart';
 import '../../app/window_log.dart' show windowLog;
 import '../block_shell.dart';
 import '../organization_access_dialogs.dart';
+import '../pick_a_file.dart' show fileDialogStands, oneFileDialog;
 import '../shell_services.dart';
 import '../unlock_terminal.dart';
+import '../tokens.dart' show Sizes;
 import '../work_page.dart';
 
 /// What this frame does for the building blocks.
@@ -288,7 +292,68 @@ class ShellBlockFrame implements BlockFrame {
   }
 
   @override
-  Future<String?> chooseDirectory(String? initial) => pickABlocksDirectory(initialDirectory: initial);
+  Future<String?> chooseDirectory(String? initial) async {
+    _refuseBesideAnother();
+    return pickABlocksDirectory(initialDirectory: initial);
+  }
+
+  @override
+  Future<String?> chooseFile() => _asked(() async {
+    final path = await openABlocksFile();
+    if (path == null) return null;
+    refuseUnlessAFile(path);
+    return path;
+  });
+
+  @override
+  Future<String?> chooseSaveLocation(String suggestedName, {required bool Function() wanted}) => _asked(() async {
+    final path = await placeABlocksFile(suggestedName: suggestedName);
+    if (path == null) return null;
+    if (!wouldReplaceAFile(path)) return path;
+    if (!wanted() || !mounted()) return null;
+    return await _replaces(path) ? path : null;
+  });
+
+  static void _refuseBesideAnother() {
+    if (fileDialogStands) throw const BlockRefusal('DialogOpen', 'Another file dialog is open.');
+  }
+
+  /// Runs [ask] as the window's one file dialog, its question about a file that stands there included; a dialog the
+  /// desktop could not open is said to the block in words.
+  Future<String?> _asked(Future<String?> Function() ask) async {
+    _refuseBesideAnother();
+    try {
+      return await oneFileDialog(ask);
+    } on BlockRefusal {
+      rethrow;
+    } on Exception catch (error) {
+      windowLog.warn('The file dialog failed: $error', sent: 'A file dialog failed.', error: error);
+      throw BlockRefusal('DialogFailed', 'The file dialog failed: $error');
+    }
+  }
+
+  /// Whether the person has the file at [path] replaced; Cancel holds the focus first.
+  Future<bool> _replaces(String path) async =>
+      await showDialog<bool>(
+        context: context(),
+        builder: (context) => AlertDialog(
+          title: const Text('Replace it?'),
+          content: SizedBox(
+            width: Sizes.dialogSmall,
+            child: Text('${lineWhole(path)} is there already. Replacing it loses what it holds now.'),
+          ),
+          actions: [
+            TextButton(autofocus: true, onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            TextButton(
+              key: const Key('replace-file'),
+              style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Replace it'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
 
   @override
   Future<void> openLink(Uri address) => links.openLink(address);

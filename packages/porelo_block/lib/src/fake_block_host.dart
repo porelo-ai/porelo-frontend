@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import 'block_host.dart';
 import 'block_types.dart';
+import 'file_names.dart';
 
 /// A window that keeps what a block asked of it and answers through the functions its test gave; a function not given
 /// is refused as not offered.
@@ -248,7 +249,47 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
   Future<String?> Function(String? initial)? choosing;
 
   @override
-  Future<String?> chooseDirectory({String? initial}) async => _offered(choosing, 'chooseDirectory')(initial);
+  Future<String?> chooseDirectory({String? initial}) async {
+    final choose = _offered(choosing, 'chooseDirectory');
+    if (_choosing) throw const BlockRefusal('DialogOpen', 'Another file dialog is open.');
+    return choose(initial);
+  }
+
+  /// Chooses the files to open.
+  Future<String?> Function()? choosingFile;
+
+  /// Chooses where a new file goes, by the name suggested for it.
+  Future<String?> Function(String suggestedName)? choosingSaveLocation;
+
+  var _choosing = false;
+
+  @override
+  Future<String?> chooseFile() async => _onPage(_offered(choosingFile, 'chooseFile'));
+
+  @override
+  Future<String?> chooseSaveLocation(String suggestedName) async {
+    if (whyNotFileName(suggestedName) case final why?) throw BlockRefusal('FileName', why);
+    final choose = _offered(choosingSaveLocation, 'chooseSaveLocation');
+    return _onPage(() => choose(suggestedName));
+  }
+
+  /// Refuses as the window does: without a page on screen, and while an earlier ask stands.
+  Future<String?> _onPage(Future<String?> Function() ask) async {
+    if (place == null) throw const BlockRefusal('NotShown', 'The page that asks for a file is not on screen.');
+    if (_choosing) throw const BlockRefusal('DialogOpen', 'Another file dialog is open.');
+    _choosing = true;
+    var left = false;
+    void look() => left = left || place == null;
+    addListener(look);
+    try {
+      final chosen = await ask();
+      look();
+      return left ? null : chosen;
+    } finally {
+      removeListener(look);
+      _choosing = false;
+    }
+  }
 
   /// The addresses opened.
   final links = <Uri>[];
