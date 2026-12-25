@@ -134,6 +134,7 @@ class OperationOutputView extends StatefulWidget {
     this.restart,
     this.signIn,
     this.chooseAgain,
+    this.tryAgain,
     super.key,
   });
 
@@ -142,6 +143,9 @@ class OperationOutputView extends StatefulWidget {
 
   /// Opens the choices of a start again whose repositories the machine refused, or null where it refused none.
   final VoidCallback? chooseAgain;
+
+  /// Opens the choices of a start that failed for any other reason, to be started again as they are, or null.
+  final VoidCallback? tryAgain;
 
   /// The unattended task this operation started, when it is a task start.
   final UnattendedRun? run;
@@ -307,6 +311,18 @@ class _OperationOutputViewState extends State<OperationOutputView> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.normal),
             child: signIn,
+          ),
+        if (widget.tryAgain case final tryAgain?)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.normal),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton(
+                key: const Key('operation-try-again'),
+                onPressed: tryAgain,
+                child: const Text('Try again'),
+              ),
+            ),
           ),
         if (widget.chooseAgain case final chooseAgain?)
           Padding(

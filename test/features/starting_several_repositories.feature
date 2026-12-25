@@ -114,6 +114,7 @@ Feature: Starting work on several repositories in a new checkout
         And I start it
         And the start is refused as the repository {'shop'} holds a submodule
         And I leave without starting
-        And I press {'Change the repositories'}
+        Then it does not say {'Try again'}
+        When I press {'Change the repositories'}
         Then the new checkout is called {'shop'}
         And I cannot go on

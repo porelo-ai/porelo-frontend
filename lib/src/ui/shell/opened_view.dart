@@ -36,6 +36,7 @@ class OpenedViewPorts {
     required this.runs,
     required this.signInsAfterAFailedStart,
     required this.chooseAgain,
+    required this.tryAgain,
     required this.notWatchedYet,
     required this.storeOnTheHost,
     required this.restoreTheMirror,
@@ -74,6 +75,9 @@ class OpenedViewPorts {
 
   /// Opens the choices again of a start whose repositories the machine refused, by operation; null for any other.
   final VoidCallback? Function(String operation) chooseAgain;
+
+  /// Opens the start form on the choices of a start that failed for another reason, by operation; null for any other.
+  final VoidCallback? Function(String operation) tryAgain;
 
   /// Says that nothing was done on a machine, as it is listed and not watched yet.
   final void Function(Machine machine) notWatchedYet;
@@ -249,6 +253,7 @@ Widget? openedView(ShellServices services, OpenedViewPorts ports, {Machine? on})
             ? null
             : SignInPanel(signingIn: ports.signInsAfterAFailedStart[id]!, keyed: 'operation'),
         chooseAgain: ports.chooseAgain(operation.id),
+        tryAgain: ports.tryAgain(operation.id),
         onBack: services.shell.openOperations,
         onClose: services.shell.close,
       );

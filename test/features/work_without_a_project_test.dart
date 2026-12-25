@@ -25,6 +25,9 @@ import './step/i_choose_the_checkout_there.dart';
 import './step/i_call_it.dart';
 import './step/i_start_it.dart';
 import './step/the_work_starts_on_from_the_branch.dart';
+import './step/the_start_on_fails.dart';
+import './step/i_press.dart';
+import './step/the_same_start_was_sent_to_twice.dart';
 import './step/default_holds_at_already.dart';
 import './step/i_start_work_in_this_project.dart';
 import './step/i_start_work_in_default_on_the_one_called.dart';
@@ -115,6 +118,30 @@ void main() {
         await iCallIt(tester, 'tools-work');
         await iStartIt(tester);
         await theWorkStartsOnFromTheBranch(tester, 'elsewhere', 'feature/x');
+      },
+    );
+    testWidgets(
+      '''a start from a checkout on another machine that failed is tried again there from the same branch''',
+      (tester) async {
+        await bddSetUp(tester);
+        await theMachineHasTheCheckoutOnOf(
+          tester,
+          'elsewhere',
+          '/home/me/src/tools',
+          'feature/x',
+          'git@example.org:acme/tools.git',
+        );
+        await iWatchAnotherMachineCalled(tester, 'elsewhere');
+        await iStartNewWork(tester);
+        await iChooseTheMachineForIt(tester, 'elsewhere');
+        await iChooseTheProjectForIt(tester, 'default');
+        await iChooseTheCheckoutThere(tester, '/home/me/src/tools');
+        await iCallIt(tester, 'tools-work');
+        await iStartIt(tester);
+        await theStartOnFails(tester, 'elsewhere');
+        await iPress(tester, 'Try again');
+        await iStartIt(tester);
+        await theSameStartWasSentToTwice(tester, 'elsewhere');
       },
     );
     testWidgets('''a repository worked on before in default is started on again without naming it''', (tester) async {

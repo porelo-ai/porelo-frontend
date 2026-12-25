@@ -36,6 +36,21 @@ Feature: Work on a repository without writing a project first
         And I start it
         Then the work starts on {'elsewhere'} from the branch {'feature/x'}
 
+    # Harm: tried again, the work starts from another branch than the checkout's.
+    Scenario: a start from a checkout on another machine that failed is tried again there from the same branch
+        Given the machine {'elsewhere'} has the checkout {'/home/me/src/tools'} on {'feature/x'} of {'git@example.org:acme/tools.git'}
+        When I watch another machine called {'elsewhere'}
+        And I start new work
+        And I choose the machine {'elsewhere'} for it
+        And I choose the project {'default'} for it
+        And I choose the checkout {'/home/me/src/tools'} there
+        And I call it {'tools-work'}
+        And I start it
+        And the start on {'elsewhere'} fails
+        And I press {'Try again'}
+        And I start it
+        Then the same start was sent to {'elsewhere'} twice
+
     Scenario: a repository worked on before in default is started on again without naming it
         Given default holds {'tools'} at {'git@example.org:acme/tools.git'} already
         When I select the project {'default'}

@@ -735,6 +735,7 @@ abstract final class PressWords {
     'opens',
     'operation',
     'operation-choose-again',
+    'operation-try-again',
     'operation.open',
     'operation.seen',
     'operations-file',

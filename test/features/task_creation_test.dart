@@ -105,6 +105,8 @@ import './step/fixing_it_in_a_terminal_is_not_offered.dart';
 import './step/i_ask_again_from_the_start.dart';
 import './step/the_start_brings_up_in_running.dart';
 import './step/the_session_on_screen_is.dart';
+import './step/the_operation_fails.dart';
+import './step/the_start_brings_up_in_and_its_run_fails.dart';
 import './step/the_terminal_session_of_has_ended.dart';
 import './step/no_session_was_opened.dart';
 import './step/opening_it_with_this_device_is_not_offered.dart';
@@ -727,6 +729,45 @@ void main() {
       await iStartIt(tester);
       await theStartBringsUpInRunning(tester, 'porelo-checkout-schema-work', 'checkout', 'SHELL');
       await theSessionOnScreenIs(tester, 'porelo-checkout-schema-work');
+    });
+    testWidgets('''a start that failed is tried again with what was chosen, and leads into the work''', (tester) async {
+      await bddSetUp(tester);
+      await iStartWorkInThisProject(tester);
+      await iCallIt(tester, 'schema-work');
+      await iChooseTheAgent(tester, 'An Agent');
+      await iStartIt(tester);
+      await theOperationFails(tester);
+      await iPress(tester, 'Try again');
+      await iStartIt(tester);
+      await theLaunchWasCalled(tester, 'schema-work');
+      await theStartBringsUpInRunning(tester, 'porelo-checkout-schema-work', 'checkout', 'SHELL');
+      await theSessionOnScreenIs(tester, 'porelo-checkout-schema-work');
+    });
+    testWidgets('''an unattended start that failed is tried again with its prompt''', (tester) async {
+      await bddSetUp(tester);
+      await iStartWorkInThisProject(tester);
+      await iCallIt(tester, 'nightly');
+      await iChooseTheAgent(tester, 'An Agent');
+      await iChoose(tester, 'Unattended, against a prompt');
+      await iAskItTo(tester, 'run the tests');
+      await iStartIt(tester);
+      await theOperationFails(tester);
+      await iPress(tester, 'Try again');
+      await iStartIt(tester);
+      await theLaunchWasCalled(tester, 'nightly');
+      await theLaunchAskedForTheMode(tester, 'UNATTENDED');
+      await theLaunchAskedItTo(tester, 'run the tests');
+    });
+    testWidgets('''an unattended run that failed in its task is not offered to be tried again''', (tester) async {
+      await bddSetUp(tester);
+      await iStartWorkInThisProject(tester);
+      await iCallIt(tester, 'nightly');
+      await iChooseTheAgent(tester, 'An Agent');
+      await iChoose(tester, 'Unattended, against a prompt');
+      await iAskItTo(tester, 'run the tests');
+      await iStartIt(tester);
+      await theStartBringsUpInAndItsRunFails(tester, 'porelo-checkout-nightly', 'checkout');
+      await itDoesNotSay(tester, 'Try again');
     });
     testWidgets('''work started by hand opens a new terminal where the start's own has ended''', (tester) async {
       await bddSetUp(tester);

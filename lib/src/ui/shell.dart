@@ -1440,10 +1440,10 @@ class _ShellState extends State<Shell> {
     open: () => mounted,
   );
 
-  /// Opens the choices again of the start an operation ran, which the machine refused once it fetched them.
+  /// Opens the choices again of the start an operation ran, which failed.
   void _chooseAgain(String operation) {
-    if (_wiring.starts.refusedStarts[operation] case final refused?) {
-      unawaited(_startForm.openAgain(refused.machine, refused.pressed, refused.refusal));
+    if (_wiring.starts.failedStarts[operation] case final failed?) {
+      unawaited(_startForm.openAgain(failed.machine, failed.pressed, failed.refusal));
     }
   }
 
@@ -2765,7 +2765,8 @@ class _ShellState extends State<Shell> {
       focusNode: _openedFocus,
       runs: _wiring.starts.runs,
       signInsAfterAFailedStart: _wiring.starts.signInsAfterAFailedStart,
-      chooseAgain: (id) => _wiring.starts.refusedStarts.containsKey(id) ? () => _chooseAgain(id) : null,
+      chooseAgain: (id) => _wiring.starts.wasRefused(id) ? () => _chooseAgain(id) : null,
+      tryAgain: (id) => _wiring.starts.canTryAgain(id) ? () => _chooseAgain(id) : null,
       notWatchedYet: _notWatchedYet,
       storeOnTheHost: (machine, missing) => _startTerminals.storeOnTheHost(machine, missing),
       restoreTheMirror: _restoreTheMirror,

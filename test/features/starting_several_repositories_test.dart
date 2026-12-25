@@ -171,6 +171,7 @@ void main() {
       await iStartIt(tester);
       await theStartIsRefusedAsTheRepositoryHoldsASubmodule(tester, 'shop');
       await iLeaveWithoutStarting(tester);
+      await itDoesNotSay(tester, 'Try again');
       await iPress(tester, 'Change the repositories');
       await theNewCheckoutIsCalled(tester, 'shop');
       await iCannotGoOn(tester);

@@ -279,8 +279,9 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     if (machine != null) unawaited(_askWhetherItCanStart(machine));
   }
 
-  /// Opens it again on [choices], which [refusal] refused once the form had closed, asking [backend] everything anew.
-  Future<void> openAgain(FleetBackend backend, Project project, StartChoices choices, Object refusal) async {
+  /// Opens it again on [choices], whose start failed once the form had closed, asking [backend] everything anew.
+  /// [refusal] is what the machine refused of them, null where it was not for them that the start failed.
+  Future<void> openAgain(FleetBackend backend, Project project, StartChoices choices, Object? refusal) async {
     _takeWhatItOffers(backend);
     this.project = project;
     namesFirst = false;
@@ -307,7 +308,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       _modelFor = choices._modelFor;
     }
     _forgetReadiness();
-    _refusal = _Refusal(refusal, choices);
+    _refusal = refusal == null ? null : _Refusal(refusal, choices);
     final reading = _reading(backend);
     // An opening empties these two, which belong to this very start.
     credentials = choices._credentials;

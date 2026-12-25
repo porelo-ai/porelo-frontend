@@ -221,9 +221,10 @@ class StartForm {
     return fleet == null ? null : MachineActions.takeIfCarried(fleet, name);
   }
 
-  /// Opens the form again on the choices of a start the machine refused once it fetched them, on the machine that
-  /// refused it; does nothing while another start is being chosen, or where that machine is not watched now.
-  Future<void> openAgain(Machine machine, StartPress pressed, Object refusal) async {
+  /// Opens the form again on the choices of a start that failed, on the machine it ran on, with what that machine
+  /// refused of them once it fetched them, if it did. Does nothing while another start is being chosen or once that
+  /// machine is forgotten; one not watched now is said.
+  Future<void> openAgain(Machine machine, StartPress pressed, Object? refusal) async {
     if (!open() || starting.beingChosen || starting.project != null || !machines.all.contains(machine)) return;
     final fleet = machines.watching(machine);
     if (fleet == null) return notWatchedYet(machine);

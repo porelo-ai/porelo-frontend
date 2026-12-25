@@ -534,6 +534,44 @@ Feature: Starting work with an agent, a mode and a credential
         And the start brings up {'porelo-checkout-schema-work'} in {'checkout'}, running {'SHELL'}
         Then the session on screen is {'porelo-checkout-schema-work'}
 
+    # Harm: a start that failed for something put right since has to be typed in again from the beginning.
+    Scenario: a start that failed is tried again with what was chosen, and leads into the work
+        When I start work in this project
+        And I call it {'schema-work'}
+        And I choose the agent {'An Agent'}
+        And I start it
+        And the operation fails
+        And I press {'Try again'}
+        And I start it
+        Then the launch was called {'schema-work'}
+        When the start brings up {'porelo-checkout-schema-work'} in {'checkout'}, running {'SHELL'}
+        Then the session on screen is {'porelo-checkout-schema-work'}
+
+    Scenario: an unattended start that failed is tried again with its prompt
+        When I start work in this project
+        And I call it {'nightly'}
+        And I choose the agent {'An Agent'}
+        And I choose {'Unattended, against a prompt'}
+        And I ask it to {'run the tests'}
+        And I start it
+        And the operation fails
+        And I press {'Try again'}
+        And I start it
+        Then the launch was called {'nightly'}
+        And the launch asked for the mode {'UNATTENDED'}
+        And the launch asked it to {'run the tests'}
+
+    # The name is that task's, so the same start could only be refused.
+    Scenario: an unattended run that failed in its task is not offered to be tried again
+        When I start work in this project
+        And I call it {'nightly'}
+        And I choose the agent {'An Agent'}
+        And I choose {'Unattended, against a prompt'}
+        And I ask it to {'run the tests'}
+        And I start it
+        And the start brings up {'porelo-checkout-nightly'} in {'checkout'}, and its run fails
+        Then it does not say {'Try again'}
+
     # The start's own terminal may have ended with it: the person is met by a new one, as if they
     # had asked for it, not by a page saying none is open.
     Scenario: work started by hand opens a new terminal where the start's own has ended
