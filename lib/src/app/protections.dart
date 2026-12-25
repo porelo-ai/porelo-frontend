@@ -1,6 +1,7 @@
 import 'package:porelo_frontend/client.dart' show ContractCapabilities;
 
-/// What it means for a task that its machine lacks a protection, one plain sentence for each word `Describe` can name.
+/// What it means for a task that its machine lacks a protection, one plain sentence for each word a machine's sign goes
+/// over.
 ///
 /// Each says no more than its contract does: what is not kept, never that something has happened.
 const protectionSentences = <String, String>{
@@ -17,6 +18,13 @@ const protectionSentences = <String, String>{
   'gate': "A task's work cannot be held at the git gate for a person.",
 };
 
+/// What a task's own details say of a protection it lacks: each sentence of a machine's, and the one of the security
+/// label, which a machine's sign leaves out, since tasks start without it too and a machine from before never names it.
+const taskProtectionSentences = <String, String>{
+  ...protectionSentences,
+  'security_label': "The machine's SELinux or AppArmor does not confine this task.",
+};
+
 /// The sentences of the protections [said] does not name, in the contract's order; none where the machine never said,
 /// since nothing is known of it then.
 List<String> missingProtections(ContractCapabilities? said) => [
@@ -27,7 +35,7 @@ List<String> missingProtections(ContractCapabilities? said) => [
 
 /// The words [said] names that this window has no sentence for, as the machine gave them.
 List<String> unknownProtections(ContractCapabilities? said) => [
-  ...?said?.protections.where((word) => !protectionSentences.containsKey(word)),
+  ...?said?.protections.where((word) => !taskProtectionSentences.containsKey(word)),
 ];
 
 /// What a person reads first where a protection is missing on [machine].

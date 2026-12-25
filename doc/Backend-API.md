@@ -104,9 +104,10 @@ the types the window shows.
   by its name, and the protections it keeps for a task. `TaskControl` is the core and always offered. A call of a
   function `Describe` does not name is never sent, and its pages, rows and actions are not shown for that machine. A
   daemon without `Describe` is one this window cannot use, and is shown so.
-- **A protection it does not name counts as missing** and is said on the machine's page and at each of its tasks; a
-  word this window does not know is shown as it is. The machine's page asks `Describe` anew when it is opened and at
-  *Check again*, since a protection the machine could not check in time is left out of that answer too.
+- **A protection it does not name counts as missing** and is said on the machine's page and at each of its tasks, but
+  for `security_label`, without which tasks start too: a task that lacks it says so itself. A word this window does not
+  know is shown as it is. The machine's page asks `Describe` anew when it is opened and at *Check again*, since a
+  protection the machine could not check in time is left out of that answer too.
 - **A call a daemon lacks although it offers its function costs one feature, not the connection**: it answers
   `MethodNotFound`, and the window turns that feature off and keeps the rest.
 - **A value not known here is shown, never thrown on**: `Outcome` and the other closed lists arrive as plain text, and
@@ -247,6 +248,9 @@ The OpenAPI documents carry the detail, a comment per call and per field. The sh
 - Memory: `Task.endedBy` (`memory_limit`, `person_memory_limit`, `machine_memory`) says which bound ended the latest run,
   read only while that run is over, for a task a person works in too; another word changes nothing. `CanStart`'s
   `MEMORY_SHORT` holds the start in every mode until it is asked again, and `Start` refuses with `memory_short`.
+- Runtime: `Task.runtime` and `Task.lacks` say what the task's container runs under and which protections it is without,
+  shown in its details for every runtime but `standard`. Both absent says only that nothing is known. `CanStart`'s
+  `RUNTIME_UNAVAILABLE` holds the start in every mode, and `Start` refuses with `machine_unsupported` or `gvisor_being_taken_out`.
 - Helpers: `Task.helpersEnded` names each helper that is gone because memory ran out, with the bound where it is known
   (`memory` where it is not). Absent says only that nothing is known, never that all helpers are well.
 - `Tail` follows a log. Every reply's `offset` is the byte position of its first line in the log named by its opaque

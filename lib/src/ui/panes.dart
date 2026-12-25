@@ -184,6 +184,8 @@ class WorkDetail extends StatelessWidget {
               _Field(name: 'Project', value: task.project.isEmpty ? '—' : task.project),
               if (repository != null) _Field(name: 'Repository', value: repository!),
               _Field(name: 'Security class', value: task.securityClass.isEmpty ? '—' : task.securityClass),
+              if (runtimeWords(task) case final words?)
+                _Field(key: const Key('task-runtime'), name: 'Container runtime', value: words),
               _Field(name: 'Agent', value: task.agent.isEmpty ? '—' : task.agent),
               // Where its model traffic went, from the task's own record: what a person asks
               // afterwards, and the machine answers once rather than this end guessing.

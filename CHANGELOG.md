@@ -350,6 +350,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The details of a task that runs under gVisor name its *Container runtime* and say in a sentence each which protection it lacks. A start refused because the project's runtime cannot run on the machine, or is being taken out of it, says so and offers no way around it.
 - Setting up a host offers gVisor among the features, off at first: a kernel of its own for the tasks of projects that ask for it. The check of the server before the setup then also asks what gVisor needs. A machine's *Installation* entry lists gVisor too, with the same install and removal as the other features.
 - At the log level DEBUG the window's log tells each request to a machine's `porelod` where it starts and where it ends, with a number that joins both, how it ended and how long it took, whether traces are on or not.
 - A file a task had fetched from an address says so, *fetched from* with the address, among what the task was handed, in its record and where a file is taken back, and no longer reads as given by you.

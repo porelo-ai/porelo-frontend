@@ -572,6 +572,10 @@ class StartOutcome {
   /// `Start` refuses it in every mode. **Stopping a task**, then asking again.
   static const memoryShort = StartOutcome('MEMORY_SHORT');
 
+  /// The runtime the project asks for cannot run a task on this machine; `detail` says why and names the command that
+  /// mends it. `Start` refuses it in every mode.
+  static const runtimeUnavailable = StartOutcome('RUNTIME_UNAVAILABLE');
+
   /// The values this build knows.
   static const known = <StartOutcome>[
     ready,
@@ -598,6 +602,7 @@ class StartOutcome {
     settingsUnsigned,
     hostUnread,
     memoryShort,
+    runtimeUnavailable,
   ];
 
   /// Whether this build knows what it means.
@@ -916,7 +921,8 @@ class Readiness {
           '${detail.isEmpty ? '.' : ': $detail'}',
     'MEMORY_SHORT' =>
       'Too little of your memory on this machine is free for one more task. Stop a task, then try again.',
-    // Added after this build shipped: the daemon's own words rather than silence.
+    // The daemon's own words rather than silence: a runtime that cannot run says there what mends it, and so does what
+    // was added after this build shipped.
     _ => detail.isEmpty ? 'This cannot start, and nothing said why.' : detail,
   };
 }

@@ -1,5 +1,7 @@
 import 'package:porelo_frontend/client.dart';
 
+import 'protections.dart' show taskProtectionSentences;
+import 'shown_text.dart' show lineShownWithin;
 import 'start_refusals.dart' show rightLabel, shownName;
 
 /// What stands where the machine did not say a part of a task's start: never *none*, the default set or own work.
@@ -49,6 +51,22 @@ String rightsWords(Task task) => switch (task.rights) {
   [] => 'none',
   final rights => rights.map((right) => shownName(right).isEmpty ? _unnamedRight : rightLabel(right)).join('\n'),
 };
+
+/// The runtime [task]'s container runs under and, one line each, the protections it is without; null for the standard
+/// runtime and where the machine did not say one. A word this build does not know stands there as the machine gave it.
+String? runtimeWords(Task task) => switch (task.runtime) {
+  null || 'standard' => null,
+  final runtime => [
+    runtime == 'gvisor' ? 'gVisor' : _word(runtime, 'a runtime the machine did not name'),
+    if (task.lacks case final lacks?)
+      for (final word in lacks) taskProtectionSentences[word] ?? _word(word, 'a protection the machine did not name')
+    else
+      'protections it lacks: $notSaid',
+  ].join('\n'),
+};
+
+/// [word] as the machine gave it, on one line, or [unnamed] where it holds nothing.
+String _word(String word, String unnamed) => word.trim().isEmpty ? unnamed : lineShownWithin(word, 64);
 
 const _unnamedRight = 'a right the machine did not name';
 

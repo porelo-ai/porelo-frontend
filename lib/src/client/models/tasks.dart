@@ -245,6 +245,14 @@ class Task {
   /// `offline`, `guarded`, `online`, or empty.
   final String securityClass;
 
+  /// The runtime its container runs under, as its last start recorded it: `standard`, `gvisor` or a word this build
+  /// does not know; null where the machine did not say, and then nothing is known of [lacks] either.
+  final String? runtime;
+
+  /// The protections it is without, in the words `Describe` explains. **Null says that nothing is known, which is
+  /// never that it lacks none**: that is the empty list.
+  final List<String>? lacks;
+
   /// The container runtime's own words. **Free text for a person; never parse it.**
   final String state;
 
@@ -455,6 +463,8 @@ class Task {
     this.certifiedUntil,
     required this.project,
     required this.securityClass,
+    this.runtime,
+    this.lacks,
     required this.state,
     required this.running,
     required this.helpers,
@@ -702,6 +712,8 @@ class Task {
     certifiedUntil: DateTime.tryParse(said.certifiedUntil)?.toUtc(),
     project: said.project,
     securityClass: said.securityClass,
+    runtime: said.runtime,
+    lacks: said.lacks,
     state: said.state,
     running: said.running,
     helpers: said.helpers,

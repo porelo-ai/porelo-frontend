@@ -1410,7 +1410,8 @@ class _NotReady extends StatelessWidget {
           if (starting.takesAPrompt &&
               starting.refusedOutright &&
               answer.outcome.name != 'UNKNOWN_HOST_KEY' &&
-              !memoryShort) ...<Widget>[
+              !memoryShort &&
+              answer.outcome != StartOutcome.runtimeUnavailable) ...<Widget>[
             const SizedBox(height: Space.small),
             Text(
               'An unattended run that cannot authenticate is refused before anything is created — '

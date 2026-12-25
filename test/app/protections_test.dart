@@ -6,6 +6,9 @@ import 'package:porelo_frontend/src/app/protections.dart';
 /// Every protection the contract names.
 const _ofTheContract = Protection.values;
 
+/// Those a machine's sign goes over: all but the security label, without which tasks start too.
+final _ofTheSign = _ofTheContract.where((word) => word != 'security_label');
+
 ContractCapabilities _keeping(Iterable<String> words) =>
     ContractCapabilities(functions: const {'TaskControl'}, protections: {...words});
 
@@ -13,8 +16,8 @@ ContractCapabilities _keeping(Iterable<String> words) =>
 void main() {
   // Harm: the contract names a protection this window has no sentence for, so a machine without it looks protected.
   test('every protection of the contract has a sentence of its own, and no other word has one', () {
-    expect(protectionSentences.keys, unorderedEquals(_ofTheContract));
-    expect(protectionSentences.values.toSet(), hasLength(_ofTheContract.length));
+    expect(taskProtectionSentences.keys, unorderedEquals(_ofTheContract));
+    expect(taskProtectionSentences.values.toSet(), hasLength(_ofTheContract.length));
   });
 
   // Harm: only the first of two missing protections is named, and the second is never learned of.
@@ -24,7 +27,18 @@ void main() {
       protectionSentences['memory_limit'],
       protectionSentences['gate'],
     ]);
-    expect(missingProtections(_keeping(const [])), hasLength(_ofTheContract.length));
+    expect(missingProtections(_keeping(const [])), hasLength(_ofTheSign.length));
+  });
+
+  // Harm: every machine without a label, and every one from before the word, is shown as missing a protection.
+  test("the security label changes nothing about a machine's sign, named or not", () {
+    for (final said in [
+      _keeping(_ofTheSign),
+      _keeping([..._ofTheSign, 'security_label']),
+    ]) {
+      expect(missingProtections(said), isEmpty);
+      expect(unknownProtections(said), isEmpty);
+    }
   });
 
   // Harm: a machine nobody asked yet is said to lack every protection.

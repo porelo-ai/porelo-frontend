@@ -59,7 +59,9 @@ const startReasonSentences = <String, String>{
   'central_behind': "A task given work needs central's newest main, and this copy is behind.",
   'settings_refused': "The repository's own settings or its image cannot be used.",
   'agent_refused': 'The agent or provider asked for cannot run this start.',
-  'machine_unsupported': 'Podman, OpenSSH or the commit hooks are below what a task needs.',
+  'machine_unsupported':
+      'Podman, OpenSSH or the commit hooks are below what a task needs, or the runtime its project asks for cannot '
+      'run here.',
   'tool_settings_refused': 'The tool repositories cannot be matched to a credential or set up.',
   'name_taken': "Another task already holds the container's name.",
   'leftover_not_deleted': 'What an earlier start left under the name could not be deleted.',
@@ -87,6 +89,7 @@ const startReasonSentences = <String, String>{
   'gate_not_open': 'The task needs its gate, and the gate did not open.',
   'conversations_unreachable': "The task cannot take part in its project's conversations.",
   'nothing_to_read': 'No repository the task was to read could be read.',
+  'gvisor_being_taken_out': 'gVisor, which the project asks for, is being taken out of this machine.',
   'host_refused': 'The Porelo host refused the task.',
   'host_unreachable': "The Porelo host's helper could not be run.",
   'certification_refused': 'The task would run without a certificate, and that is not allowed.',
