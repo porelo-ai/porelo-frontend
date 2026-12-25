@@ -84,8 +84,8 @@ class Vault extends ChangeNotifier {
     if (state.readable) return 'The vault is open. Shut it.';
     if (devices.enrolledHere) return 'The vault is shut. Open it with this device.';
     return devices.canEnroll
-        ? 'The vault is shut, and this device is not enrolled. Unlock it at the machine with '
-              '`porelo vault unlock`, then enroll this device.'
+        ? '${devices.keyGone == null ? 'The vault is shut, and this device is not enrolled.' : 'The vault is shut. ${devices.keyGone}'} '
+              'Unlock it at the machine with `porelo vault unlock`, then enroll this device.'
         : 'The vault is shut. Unlock it at the machine with `porelo vault unlock`.';
   }
 

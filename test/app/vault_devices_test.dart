@@ -312,6 +312,24 @@ void main() {
       expect(cost.words, contains('only the passphrase opens it'));
     });
   });
+
+  // Harm: a person whose computer lost its key takes it for one never enrolled and searches the machine for the fault,
+  // or a computer that was never enrolled is told that it lost one.
+  test('a device called like this computer without a key here is said, and nothing else is', () async {
+    final here = VaultDevices(store, name: 'laptop');
+    await here.enroll(node, 'other');
+    await store.delete('node-a');
+    await here.look(node);
+    expect(here.keyGone, isNull, reason: 'the entry is called otherwise');
+
+    await here.enroll(node, 'laptop');
+    expect(here.keyGone, isNull, reason: 'its key is here');
+
+    await store.delete('node-a');
+    await here.look(node);
+    expect(here.keyGone, contains('"laptop"'));
+    expect(here.enrolledHere, isFalse);
+  });
 }
 
 class _Refusing extends MemoryDeviceKeyStore {

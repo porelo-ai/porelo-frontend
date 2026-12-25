@@ -5,7 +5,6 @@ library;
 import 'dart:io';
 
 import 'package:porelo_host/porelo_host.dart';
-import 'package:porelo_host/src/secret_store_linux.dart';
 import 'package:test/test.dart';
 
 import '../bin/porelo_host.dart' as cli;

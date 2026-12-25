@@ -196,6 +196,7 @@ abstract final class PressWords {
     'destinations-said',
     'detail.close',
     'detail.open',
+    'device-key-gone',
     'device-name',
     'devices-problem',
     'devices-said',

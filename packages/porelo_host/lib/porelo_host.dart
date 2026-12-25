@@ -9,6 +9,7 @@ export 'src/limit_factors.dart';
 export 'src/host_run.dart';
 export 'src/remote.dart';
 export 'src/secret_store.dart';
+export 'src/secret_store_linux.dart' show SecretServiceStore;
 export 'src/secrets_file.dart';
 export 'src/steps.dart';
 export 'src/state.dart';

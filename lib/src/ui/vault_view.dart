@@ -172,6 +172,11 @@ class VaultView extends StatelessWidget {
                     style: small?.copyWith(color: scheme.error),
                   ),
                 ),
+              if (devices.keyGone case final words? when devices.problem == null)
+                Padding(
+                  padding: const EdgeInsets.only(top: Space.wide),
+                  child: Text(words, key: const Key('device-key-gone')),
+                ),
               if (devices.said != null)
                 Padding(
                   padding: const EdgeInsets.only(top: Space.small),

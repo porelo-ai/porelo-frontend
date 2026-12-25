@@ -18,15 +18,20 @@ const _prefix = 'org.freedesktop.Secret';
 class SecretServiceStore implements SecretStore {
   /// Constructor taking the bus, so a test can use one of its own.
   ///
-  /// The keyring's prompt is an answer from outside this program, so its wait follows the services factor.
-  SecretServiceStore({this.bus, Duration? promptWithin})
-    : promptWithin = promptWithin ?? hostServiceWait(const Duration(minutes: 2));
+  /// The keyring's answers and its prompt come from outside this program, so their waits follow the services factor.
+  SecretServiceStore({this.bus, Duration? promptWithin, Duration? answerWithin})
+    : promptWithin = promptWithin ?? hostServiceWait(const Duration(minutes: 2)),
+      answerWithin = answerWithin ?? hostServiceWait(const Duration(seconds: 10));
 
   /// The bus to reach the keyring on; the session's own when null.
   final DBusClient? bus;
 
   /// How long a locked keyring's prompt may stand at the desktop before this gives up.
   final Duration promptWithin;
+
+  /// How long the keyring may take for one answer before it counts as not answering: a bus that starts none leaves the
+  /// question open.
+  final Duration answerWithin;
 
   late final DBusClient _client = bus ?? DBusClient.session();
 
@@ -170,7 +175,11 @@ class SecretServiceStore implements SecretStore {
     List<DBusValue> values,
   ) async {
     try {
-      return await on.callMethod('$_prefix.$face', method, values);
+      return await on.callMethod('$_prefix.$face', method, values).timeout(answerWithin);
+    } on TimeoutException {
+      throw const SecretStoreFailed('the keyring does not answer');
+    } on DBusClosedException {
+      throw const SecretStoreFailed('the session bus is gone');
     } on DBusServiceUnknownException {
       throw const SecretStoreFailed('no Secret Service runs on this session bus: no keyring is open');
     } on DBusMethodResponseException catch (e) {

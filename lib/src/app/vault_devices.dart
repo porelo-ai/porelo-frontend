@@ -5,6 +5,7 @@ import 'device_key.dart';
 import 'fleet_backend.dart';
 import 'lost_contact.dart';
 import 'machines.dart' show Machine;
+import 'this_computer.dart' show localHostname;
 
 /// The devices that open a machine's vault, and this device among them: Porelo's keyslots.
 ///
@@ -15,11 +16,15 @@ import 'machines.dart' show Machine;
 /// kept in [store] — the platform's keystore — and sent in the two calls that need it. Nothing here
 /// logs it, shows it or puts it in an operation record.
 class VaultDevices extends ChangeNotifier {
-  /// Constructor taking where this device keeps its keys.
-  VaultDevices(this.store);
+  /// Constructor taking where this device keeps its keys, and [name], what it is called unless the person says
+  /// otherwise: this computer's own name when null.
+  VaultDevices(this.store, {String? name}) : name = name ?? localHostname();
 
   /// Where this device keeps its keys.
   final DeviceKeyStore store;
+
+  /// What this device is enrolled as unless the person gives another name.
+  final String name;
 
   /// Every credential that can open the vault, as the machine last said.
   List<Keyslot> slots = const <Keyslot>[];
@@ -47,6 +52,13 @@ class VaultDevices extends ChangeNotifier {
   /// slot for**. A vault made again keeps the node and loses every device, so a key kept here can
   /// outlive the slot it opened — and sending it only earns a refusal nobody can act on.
   bool get enrolledHere => mine != null && slots.any((each) => each.id == mine!.slot);
+
+  /// Says that the machine lists a device of this computer's name while no key for it is kept here, or null. **The name
+  /// is all there is to go by**: another computer may carry it too, so the words leave that open.
+  String? get keyGone => enrolledHere || name.isEmpty || !slots.any((each) => !each.recovery && each.name == name)
+      ? null
+      : 'The machine lists a device called "$name", as this computer is called, but no key for it was found here. If '
+            'it is this computer, enroll it again, then revoke the old entry.';
 
   /// Reads the machine's keyslots and this device's key for it.
   Future<void> look(HoldsKeyslots backend) => _ask((mine) async {
