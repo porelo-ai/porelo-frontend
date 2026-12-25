@@ -362,7 +362,8 @@ class _WizardState extends State<Wizard> {
   }
 
   void _go(int index) {
-    FocusManager.instance.primaryFocus?.unfocus();
+    // Only what holds the focus inside: taken from the dialog itself, it would go to the window behind.
+    FocusScope.of(context).focusedChild?.unfocus();
     setState(() {
       _index = index;
       _failed = null;

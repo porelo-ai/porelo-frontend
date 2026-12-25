@@ -59,4 +59,19 @@ void main() {
     await World.backend.launch.close();
     await World.settle(tester);
   });
+
+  // Harm: after a step the keys reach the window behind the dialog, so Escape does nothing here and others act there.
+  testWidgets('the keyboard stays in the dialog from step to step, so Escape still asks to leave', (tester) async {
+    await World.startBackend([]);
+    await World.startApp(tester);
+    World.machines.fleet.selectProject('checkout');
+    await iStartWorkInThisProject(tester);
+    await World.toStartStep(tester, StartPage.repository);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await World.settle(tester);
+
+    await World.confirmLeaving(tester);
+    expect(find.byType(StartWorkDialog), findsNothing, reason: 'Escape leaves from the second step too');
+  });
 }
