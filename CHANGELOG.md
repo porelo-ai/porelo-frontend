@@ -211,6 +211,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A repository chosen from *From my forges* keeps its name, its forge and its full name when the search no longer finds it, also once it is reached over SSH, where it turned into its bare address.
 - A screen reader or a test tool that asks where a control stands gets the right place at once on Linux, where each such question froze the window for 25 seconds and the place came back one pixel off or without the window's header bar.
 - The dialog that starts work keeps its place and size: its search, fields and buttons no longer move under the pointer when a list or an answer of the machine arrives, and *Cancel* stands on every step. What the machine lacks for a start is told between the fields and the buttons.
 - On Linux the window no longer stands still for up to 25 seconds where the keyring does not answer: it goes on, and says after ten seconds that the keyring does not answer. Keys of devices are kept under a new entry of the keyring, so each device is enrolled once more; where the machine lists a device called like this computer and no key is found, the window says so.

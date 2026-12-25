@@ -338,11 +338,18 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// and opened again.
   final Map<String, String> sshOf = <String, String>{};
 
+  /// What a forge's list said of each repository chosen from it, by the address it is reached at; kept as [sshOf] is, so
+  /// that it is called the same once the list no longer shows it.
+  final Map<String, ReachedRepository> listedAs = <String, ReachedRepository>{};
+
   /// Reaches each repository of [addresses] at the address named there instead, with the branch and the directory it
   /// had, and asks the machine again.
   void reachOver(Map<String, String> addresses) {
     if (!inANewCheckout) return;
     givenByThePerson = true;
+    for (final MapEntry(key: https, value: over) in addresses.entries) {
+      if (listedAs[https] case final listed?) listedAs[over] = listed;
+    }
     sources = List<ChosenSource>.unmodifiable(<ChosenSource>[
       for (final each in sources)
         ChosenSource(addresses[each.address] ?? each.address, branch: each.branch, directory: each.directory),

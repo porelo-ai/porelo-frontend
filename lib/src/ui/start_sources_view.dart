@@ -297,19 +297,31 @@ class _FromMyForgesState extends State<_FromMyForges> {
 
   ChosenSource? _chosen(String address) => widget.starting.sources.where((each) => each.address == address).firstOrNull;
 
-  Widget _apartRow(ChosenSource source) => _SourceRow(
-    key: ValueKey<String>('start-source ${source.address}'),
-    id: Key('start-source-chosen ${source.address}'),
-    title: sourceShown(source),
-    comesFrom: null,
-    address: source.address,
-    source: source,
-    starting: widget.starting,
-    sources: widget.sources,
-    machine: widget.machine,
-    onStoreTheMissing: widget.onStoreTheMissing,
-    onChosen: (_) => widget.starting.takeOut(source.address),
-  );
+  String _titleOf(ReachedRepository each) => nameShown(each.fullName.split('/').last);
+
+  String _comesFrom(ReachedRepository each) => <String>[
+    forgeShown(each.instance, widget.sources.forgeNames.value),
+    nameShown(each.fullName),
+    if (each.defaultBranch == null) 'empty, so nothing can start from it',
+    if (each.push == false) 'you may not push there',
+  ].join(' · ');
+
+  Widget _apartRow(ChosenSource source) {
+    final listed = widget.starting.listedAs[source.address];
+    return _SourceRow(
+      key: ValueKey<String>('start-source ${source.address}'),
+      id: Key('start-source-chosen ${source.address}'),
+      title: listed == null ? sourceShown(source) : _titleOf(listed),
+      comesFrom: listed == null ? null : _comesFrom(listed),
+      address: source.address,
+      source: source,
+      starting: widget.starting,
+      sources: widget.sources,
+      machine: widget.machine,
+      onStoreTheMissing: widget.onStoreTheMissing,
+      onChosen: (_) => widget.starting.takeOut(source.address),
+    );
+  }
 
   Widget _reachedRow(ReachedRepository each) {
     final source = _chosen(each.https) ?? (each.ssh == null ? null : _chosen(each.ssh!));
@@ -317,13 +329,8 @@ class _FromMyForgesState extends State<_FromMyForges> {
     return _SourceRow(
       key: ValueKey<String>('start-source ${each.https}'),
       id: Key('start-forge-repository ${each.fullName}'),
-      title: nameShown(each.fullName.split('/').last),
-      comesFrom: <String>[
-        forgeShown(each.instance, widget.sources.forgeNames.value),
-        nameShown(each.fullName),
-        if (empty) 'empty, so nothing can start from it',
-        if (each.push == false) 'you may not push there',
-      ].join(' · '),
+      title: _titleOf(each),
+      comesFrom: _comesFrom(each),
       address: source?.address ?? each.https,
       source: source,
       starting: widget.starting,
@@ -336,6 +343,7 @@ class _FromMyForgesState extends State<_FromMyForges> {
               if (!wanted) return widget.starting.takeOut(source?.address ?? each.https);
               widget.sources.defaults[each.https] = each.defaultBranch!;
               if (each.ssh case final ssh?) widget.starting.sshOf[each.https] = ssh;
+              widget.starting.listedAs[each.https] = each;
               widget.starting.putIn(ChosenSource(each.https));
             },
     );

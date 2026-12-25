@@ -126,6 +126,41 @@ void main() {
     expect(starting.sources.single.takes, 'utils4j', reason: 'its row still takes it out');
   });
 
+  // Harm: a person cannot recognize what they chose, and starts work in the wrong repository.
+  testWidgets('a chosen repository is called the same once the search no longer finds it', (tester) async {
+    final (_, starting) = await overHttps(tester, const [key]);
+    await World.tapInView(tester, 'start-forge-repository fuinorg/units4j');
+    await tester.pumpAndSettle();
+    List<String?> said(String row) => tester
+        .widgetList<Text>(find.descendant(of: find.byKey(Key(row)), matching: find.byType(Text)))
+        .map((each) => each.data)
+        .toList();
+    final listed = said('start-forge-repository fuinorg/units4j');
+    expect(listed, ['units4j', contains('fuinorg/units4j')]);
+
+    await tester.enterText(find.byKey(const Key('start-forges-search')), 'shop');
+    await tester.pumpAndSettle();
+    expect(said('start-source-chosen https://github.com/fuinorg/units4j.git'), listed);
+
+    await World.tapInView(tester, 'start-over-ssh');
+    await tester.pumpAndSettle();
+    const overSsh = 'start-source-chosen git@github.com:fuinorg/units4j.git';
+    expect(said(overSsh), listed, reason: 'its address over SSH is the same repository');
+
+    await World.toStartStep(tester, StartPage.task);
+    await World.toStartStep(tester, StartPage.repository);
+    expect(said(overSsh), listed, reason: 'the step was left and entered again');
+
+    starting
+      ..takeOut('git@github.com:fuinorg/units4j.git')
+      ..putIn(const ChosenSource('https://github.com/fuinorg/other.git'));
+    await tester.pumpAndSettle();
+    expect(
+      said('start-source-chosen https://github.com/fuinorg/other.git').first,
+      contains('github.com/fuinorg/other'),
+    );
+  });
+
   // Harm: the line under the buttons sends a person away from the way the step offers right above it.
   testWidgets('the step of the task names SSH where it offers it', (tester) async {
     final (machine, starting) = await overHttps(tester, const [key]);
