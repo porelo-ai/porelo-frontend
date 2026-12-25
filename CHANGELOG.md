@@ -211,6 +211,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A save on the *Planning* pages of a project kept in a local directory, of which nothing failed but which the disk did not confirm, is told in the planner's own words alone, without *Pushed* and *Moved* added to them.
 - *Start work* *With you* on the planning board starts in a repository that project.yml names otherwise than the forge does: its key is certified for the repository's key in project.yml, where the machine refused the forge's name. Where project.yml names no such repository, the board says so and nothing is certified.
 - The *Log level* submenu keeps the width of its levels where a planning page says at length why it keeps a level of its own: the reason wraps and is read whole.
 - On a narrow window, a repository chosen under *From my forges* in the start's *Repositories* step keeps its name readable, with its branch below it, and the forges searched stand below the search field. The name was squeezed to one letter per line, and the forges hid what the field is for.
