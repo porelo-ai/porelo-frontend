@@ -5,6 +5,7 @@
 #include <gdk/gdkx.h>
 #endif
 
+#include "accessible_place.h"
 #include "flutter/generated_plugin_registrant.h"
 
 struct _MyApplication {
@@ -78,6 +79,7 @@ static void my_application_activate(GApplication* application) {
       project, self->dart_entrypoint_arguments);
 
   FlView* view = fl_view_new(project);
+  accessible_place_answer_from(GTK_WIDGET(view));
   GdkRGBA background_color;
   // Background defaults to black, override it here if necessary, e.g. #00000000
   // for transparent.
