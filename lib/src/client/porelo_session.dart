@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
-import 'package:porelo_block/trace.dart';
 import 'package:porelo_contracts_wire/wire.dart';
 
 import '../wire/backend.dart';
@@ -73,7 +72,7 @@ class PoreloSession {
     final transport = _Named(traced, offered);
     final told = follow(transport)
         .handleError((Object error, StackTrace trace) => Error.throwWithStackTrace(transport.said(error), trace));
-    return Trace.sink == null ? told : _heard(told, traced);
+    return _heard(told, traced);
   }
 
   /// [told] as it comes, telling [traced] how the stream went, also where it is left before its end.

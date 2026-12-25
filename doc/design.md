@@ -888,9 +888,25 @@ interfaces, plain types and stand-ins;
 - **Its words stay on this computer.** Each place that logs names a sentence of its own with nothing put into it, and
   that alone goes to a collector (*Traces*); a line written while a trace runs ends with the trace's id, which leads
   from the collector to the line.
+- **At DEBUG the log tells each request to a machine's `porelod`**, with a line where it starts and one where it ends,
+  written at once and with nothing of what was asked or answered. Other programs may read them, so their form stays:
+
+      2026-11-11T09:30:05.120Z DEBUG [orchard] step=17 TaskControl/List start
+      2026-11-11T09:30:05.164Z DEBUG [orchard] step=17 TaskControl/List end result=ok ms=44
+      2026-11-11T09:30:05.170Z DEBUG [orchard] step=18 TaskControl/Watch start stream
+
+  `step` joins the two lines. `result` is `ok`, `failed` or `canceled`, the last where nobody waited any more. `stream`
+  marks one without an end of its own, which ends when it is closed. ` trace=<id>` follows where a trace runs. The numbers
+  begin at 1 again with each start of the window, whose line is `The window started.`: a request that started before
+  that line and has no end was cut off with the window. A change of the level while a request runs leaves one line of
+  the two.
 - **What only informs goes to the log, not to *Needs you***: a row put away or resolved is written there at INFO.
 - **The log level**, ERROR, WARN, INFO or DEBUG, is chosen under *Options* → *Logs*, INFO where none was, and holds
-  from the next entry. Each building block is told it on each change; what one that keeps another level answers is said.
+  from the next entry. To have it before the window starts, `"logLevel": "DEBUG"` is written into its settings,
+  `$XDG_CONFIG_HOME/porelo/frontend.json` on Linux (the person's usual folder for settings where that variable is not
+  set) and `%APPDATA%\porelo\frontend.json` on Windows, while no window runs; a file made anew reads
+  `{"form": 2, "logLevel": "DEBUG"}`. Each building block is told the level on each change; what one that keeps another
+  level answers is said.
 - **Each log opens from *Logs*** with the desktop's opener, a building block's at the path the block names. Only a file of its own directly in the `logs` folder is opened, never a link or a path
   elsewhere, since the opener runs whatever lies at a path; a file not there yet is said with its path. On Windows
   `rundll32 url.dll,FileProtocolHandler` ends with 0 whether or not a program took the file, so a failure to open is

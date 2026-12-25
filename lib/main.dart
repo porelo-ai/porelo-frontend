@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:guided_walk/guided_walk.dart';
 import 'package:porelo_block/trace.dart';
 
+import 'src/app/call_log.dart';
 import 'src/app/egress.dart';
 import 'src/app/ending_signals.dart';
 import 'src/app/forward_records.dart';
@@ -152,6 +153,7 @@ Future<PoreloApp> _compose() async {
   windowLog.onward = telemetry.line;
   final hostCollectors = HostCollectors(machines, telemetry, settings.traces);
   windowLog.info('The window started.', sent: 'The window started.');
+  logCalls();
   // Only once in charge: a launch about to be turned away records and ends nothing.
   forwardRecords = ForwardRecords.inRuntime(setIn('XDG_RUNTIME_DIR'))
     ?..removeStale()
