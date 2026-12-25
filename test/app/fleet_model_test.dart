@@ -513,6 +513,7 @@ class _Wedged implements FleetBackend {
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
     bool noGate = false,
+    Future<void>? abandoned,
   }) async =>
       const Readiness(ready: true, outcome: StartOutcome.ready, agent: '', provider: '', credential: '', detail: '');
 
@@ -1082,6 +1083,7 @@ class _Machine implements FleetBackend {
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
     bool noGate = false,
+    Future<void>? abandoned,
   }) async =>
       const Readiness(ready: true, outcome: StartOutcome.ready, agent: '', provider: '', credential: '', detail: '');
 

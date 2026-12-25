@@ -305,6 +305,7 @@ abstract interface class StartsWork {
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
     bool noGate = false,
+    Future<void>? abandoned,
   });
 
   /// What a start of several repositories is chosen from.
@@ -1498,6 +1499,7 @@ class PoreloBackend
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
     bool noGate = false,
+    Future<void>? abandoned,
   }) => _opened().canStart(
     project: project,
     agent: agent,
@@ -1507,6 +1509,7 @@ class PoreloBackend
     sources: sources,
     checkout: newCheckout,
     noGate: noGate ? true : null,
+    abandoned: abandoned,
   );
 
   @override

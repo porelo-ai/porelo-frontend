@@ -509,6 +509,7 @@ class TasksApi {
     bool? noGate,
     List<ChosenSource>? sources,
     NewCheckout? checkout,
+    Future<void>? abandoned,
   }) async {
     _onlyWholeSources(sources, checkout, repository);
     final request = _asOffered(
@@ -531,6 +532,7 @@ class TasksApi {
     return Readiness.from(
       await _session.call(
         (transport) => contract.TaskControlClient(transport).canStart(request),
+        abandoned: abandoned,
         // Each source is asked at its forge before the machine answers.
         within: sources == null ? null : SourcesApi.asksOutside,
       ),

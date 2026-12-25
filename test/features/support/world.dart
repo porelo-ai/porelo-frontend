@@ -1870,6 +1870,9 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
   /// What `CanStart` throws in place of an answer; null while it answers.
   Object? readinessFails;
 
+  /// How many `CanStart` nobody waited for any more; one that was held still answers, as an answer under way does.
+  int checksEnded = 0;
+
   /// Holds each `CanStart` asked while it is set, until the test completes it.
   Completer<void>? heldReadiness;
 
@@ -1883,12 +1886,14 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
     bool noGate = false,
+    Future<void>? abandoned,
   }) async {
     if ((sources == null) != (newCheckout == null)) throw StateError('sources and their checkout go together');
     if (sources != null && repository != null) throw StateError('one repository beside several');
     _onlyOneOf(noGate, repository);
     askedNoGate.add(noGate);
     askedAboutSources.add(sources == null ? null : (sources: sources, checkout: newCheckout!));
+    unawaited(abandoned?.then((_) => checksEnded++));
     await heldReadiness?.future;
     if (readinessFails case final failure?) throw failure;
     final answer = await _canStartInOne(

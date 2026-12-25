@@ -413,6 +413,7 @@ class PoreloClient {
     bool? noGate,
     List<ChosenSource>? sources,
     NewCheckout? checkout,
+    Future<void>? abandoned,
   }) => _tasks.canStart(
     noGate: noGate,
     sources: sources,
@@ -425,6 +426,7 @@ class PoreloClient {
     repository: repository,
     credentials: credentials,
     allRepositories: allRepositories,
+    abandoned: abandoned,
   );
 
   /// See [TasksApi.result].

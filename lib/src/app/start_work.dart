@@ -72,7 +72,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   void dispose() {
     _typing?.cancel();
     // An answer still out is about nothing any more, and must not ask on.
-    _asked++;
+    _dropTheQuestion();
     signIn
       ..removeListener(notifyListeners)
       ..dispose();
@@ -395,7 +395,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   void _theRepositoriesChanged() {
     _typing?.cancel();
     _typing = null;
-    _asked++;
+    _dropTheQuestion();
     _modelsAsked++;
     readiness = null;
     _models = null;
@@ -470,7 +470,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// Drops what the machine said, an answer still out included: the checkout it is about changed since.
   void dropTheAnswer() {
-    _asked++;
+    _dropTheQuestion();
     readiness = null;
     // What was refused on starting was about the checkout before the change.
     _refusal = null;
@@ -501,8 +501,9 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     notOfferedWords = words;
     if (openedForRepository != null && !taken.contains(openedForRepository)) openedForRepository = null;
     if (repository != null && !taken.contains(repository)) {
-      // Unchosen as a choice is: its name and its answer went with it.
+      // Unchosen as a choice is: its name and its answer, one still out too, went with it.
       repository = null;
+      _dropTheQuestion();
       readiness = null;
       _suggestAName();
     }
@@ -1434,7 +1435,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     readiness = null;
     _readinessName = null;
     _canStartFailed = false;
-    _asked++;
+    _dropTheQuestion();
     _modelsAsked++;
     _models = null;
     // A sign-in of the start before goes on on its machine; only its wait is dropped.
@@ -1443,6 +1444,17 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// Counts the questions, so an answer to an earlier one never overwrites a later one.
   int _asked = 0;
+
+  /// Completes once nobody waits for the answer to the last question any more.
+  Completer<void>? _left;
+
+  /// Drops the answer to the last question and ends it on the machine, which would go on asking the forges beside the
+  /// next one. Answers the number of the next.
+  int _dropTheQuestion() {
+    if (_left case final left? when !left.isCompleted) left.complete();
+    _left = null;
+    return ++_asked;
+  }
 
   /// Counts the openings and closings, so an answer for a form opened earlier lands nowhere.
   int _opening = 0;
@@ -1537,7 +1549,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     if (where == null || (!where.canStartWork && way != StartWay.myForges)) return _Asked.failed;
     // Nothing is asked about a checkout still to be named: no answer could be about it.
     if (inANewCheckout && _sourcesProblem != null) return _Asked.failed;
-    final asking = ++_asked;
+    final asking = _dropTheQuestion();
+    final left = _left = Completer<void>();
     final about = name.isEmpty || _localNameProblem != null ? null : name;
     _questionsOut++;
     try {
@@ -1550,7 +1563,10 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
         sources: inANewCheckout ? sources : null,
         newCheckout: newCheckout,
         noGate: withoutAGate,
+        abandoned: left.future,
       );
+      // It is over, so there is nothing to end.
+      if (identical(_left, left)) _left = null;
       // Typing moves faster than a machine answers.
       if (asking != _asked) return _Asked.superseded;
       // Refused for an agent the machine lists as installed: measured on the test machine while another task

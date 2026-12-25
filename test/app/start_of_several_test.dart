@@ -345,6 +345,68 @@ void main() {
     expect(machine.askedAboutSources.length, asked);
   });
 
+  // Harm: checks nobody waits for any more run on beside the one that counts, and a start waits seconds longer.
+  test('a check is ended once another one replaces it, and only then', () async {
+    await choose(StartWay.myForges, const [_utils]);
+    expect(machine.checksEnded, 0);
+    final early = machine.heldReadiness = Completer<void>();
+    starting.putIn(_shop);
+    await pumpEventQueue();
+    expect(machine.checksEnded, 0, reason: 'its answer is waited for');
+    machine.heldReadiness = null;
+    starting.putIn(const ChosenSource('https://forge.example.org/me/web.git'));
+    await pumpEventQueue();
+    expect(machine.checksEnded, 1);
+    expect(starting.ready, isFalse, reason: 'a question is still out');
+    machine.readinessFails = const Disconnected('nobody waits', reason: DisconnectionReason.noLongerWanted);
+    early.complete();
+    await pumpEventQueue();
+    machine.readinessFails = null;
+    expect(starting.ready, isTrue, reason: '${starting.repositoryProblem} ${starting.taskProblem}');
+    expect(starting.problem, isNull, reason: 'the ended one says nothing');
+    expect(starting.mayAskWhetherAgain, isFalse);
+    expect(machine.checksEnded, 1);
+  });
+
+  for (final (what, end) in <(String, void Function(StartWork))>[
+    ('closing the form', (starting) => starting.close()),
+    ('its end', (starting) => starting.dispose()),
+    ('a checkout changed', (starting) => starting.dropTheAnswer()),
+  ]) {
+    test('$what ends the check that runs', () async {
+      final form = StartWork();
+      await form.open(machine, machine.theProjectsItHas.first);
+      await form.chooseWay(StartWay.myForges);
+      final held = machine.heldReadiness = Completer<void>();
+      form.putIn(_utils);
+      await pumpEventQueue();
+      final before = machine.checksEnded;
+      end(form);
+      await pumpEventQueue();
+      expect(machine.checksEnded, before + 1);
+      held.complete();
+      await pumpEventQueue();
+      expect(form.readiness, isNull);
+    });
+  }
+
+  // Harm: the answer about a repository the machine does not have is taken for one about what is chosen now.
+  test('a repository no longer offered takes the check about it along', () async {
+    final form = StartWork();
+    addTearDown(form.dispose);
+    await form.open(machine, machine.theProjectsItHas.first);
+    final held = machine.heldReadiness = Completer<void>();
+    form.chooseRepository('api');
+    await pumpEventQueue();
+    final before = machine.checksEnded;
+    form.offerOnly(const {}, null);
+    await pumpEventQueue();
+    expect(machine.checksEnded, before + 1);
+    held.complete();
+    await pumpEventQueue();
+    expect(form.readiness, isNull);
+  });
+
   test('a place the machine refuses holds the start and says why', () async {
     machine.checkoutRefusedAs = 'NAME_TAKEN';
     await choose(StartWay.myForges, const [_utils]);

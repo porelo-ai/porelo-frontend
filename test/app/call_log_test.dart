@@ -133,6 +133,27 @@ void main() {
     expect(lines(), ['1 TaskControl/List start', '1 TaskControl/List end result=canceled']);
   });
 
+  // Harm: a check of a start that was replaced holds the machine and its forges until its own end.
+  test('a check whether work can start ends once nobody waits for it', () async {
+    final asked = Completer<void>();
+    final never = Completer<Map<String, dynamic>>();
+    daemon.method('CanStart', (_) {
+      asked.complete();
+      return never.future;
+    });
+    final client = await connect();
+    final leave = Completer<void>();
+    final waiting = expectLater(
+      client.canStart(project: 'demo', abandoned: leave.future),
+      throwsA(isA<Disconnected>().having((lost) => lost.reason, 'reason', DisconnectionReason.noLongerWanted)),
+    );
+    await asked.future;
+    leave.complete();
+    await waiting;
+    expect(lines().last, endsWith('TaskControl/CanStart end result=canceled'));
+    never.complete(const <String, dynamic>{});
+  });
+
   // Harm: a watch counts as a request still running, so the window never looks done; or its end is told while it runs.
   for (final traced in [false, true]) {
     test('a watch is marked and ends when it is closed, ${traced ? 'with' : 'without'} traces', () async {

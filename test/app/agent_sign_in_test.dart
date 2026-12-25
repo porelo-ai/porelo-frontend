@@ -24,6 +24,7 @@ class _Older extends FakeBackend {
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
     bool noGate = false,
+    Future<void>? abandoned,
   }) async => throw const FeatureNotSupported('CanStart');
 }
 
