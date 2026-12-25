@@ -11,6 +11,9 @@ import 'package:porelo_frontend/src/ui/work_page.dart';
 
 Matcher _refused(String name) => throwsA(isA<BlockRefusal>().having((each) => each.name, 'name', name));
 
+/// What this system opens as a device.
+final _device = Platform.isWindows ? 'NUL' : '/dev/null';
+
 void main() {
   late Directory folder;
 
@@ -60,7 +63,7 @@ void main() {
     expect(await made.chooseFile(), isNull);
     openABlocksFile = () async => folder.path;
     await expectLater(made.chooseFile(), _refused('NotAFile'));
-    openABlocksFile = () async => '/dev/null';
+    openABlocksFile = () async => _device;
     await expectLater(made.chooseFile(), _refused('NotAFile'));
   });
 
@@ -87,7 +90,7 @@ void main() {
 
     placeABlocksFile = ({suggestedName}) async => folder.path;
     await expectLater(made.chooseSaveLocation('new.png', wanted: () => true), _refused('NotAFile'));
-    placeABlocksFile = ({suggestedName}) async => '/dev/null';
+    placeABlocksFile = ({suggestedName}) async => _device;
     await expectLater(made.chooseSaveLocation('new.png', wanted: () => true), _refused('NotAFile'));
     final dangling = Link('${folder.path}/link.png')..createSync('${folder.path}/nowhere');
     placeABlocksFile = ({suggestedName}) async => dangling.path;
