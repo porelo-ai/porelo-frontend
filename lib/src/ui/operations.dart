@@ -520,6 +520,7 @@ class _RunState extends StatelessWidget {
       'DONE' => 'Done',
       'ENDED' => 'Ended',
       'DEAD' => 'Stopped',
+      'WAITING' when !task!.waitsForAnAnswer => 'Its work waits at the gate',
       'WAITING' => 'Waiting for clearance${task!.waitingFor.isEmpty ? '' : ': ${task.waitingFor}'}',
       '' || null => 'The agent state has not been reported',
       final other => other,

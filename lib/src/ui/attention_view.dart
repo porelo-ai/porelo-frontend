@@ -1632,7 +1632,7 @@ abstract final class TileSaid {
       // Said here as well: the status line is easy to miss from a tile.
       if (task != null && tile.fleet.saidAbout(task.name) != null)
         Text(tile.fleet.saidAbout(task.name)!, key: const Key('tile-said'), style: text.bodySmall),
-      if (first == null && task != null && task.activity == Activity.waiting && task.waitingFor.isNotEmpty)
+      if (first == null && task != null && task.waitsForAnAnswer && task.waitingFor.isNotEmpty)
         Text(
           'waiting on ${task.waitingFor}',
           key: const Key('waiting-for'),

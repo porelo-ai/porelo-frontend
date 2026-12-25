@@ -606,7 +606,7 @@ class Attention extends ChangeNotifier {
     );
     return <Tile>[
       for (final question in tile.questions) cause(Demand.question, <Prompt>[question]),
-      if (task != null && tile.questions.isEmpty && task.activity == Activity.waiting && !_answeredSince(tile))
+      if (task != null && tile.questions.isEmpty && task.waitsForAnAnswer && !_answeredSince(tile))
         cause(Demand.question),
       if (task != null && task.endNeedsSomebody && !_endSeen(tile.machine, task) && !_endReported(tile.machine, task))
         cause(Demand.ended),
@@ -1339,7 +1339,7 @@ class Attention extends ChangeNotifier {
 
   /// Why one piece of work sits where it does. With [endSeen], how it ended is known to somebody.
   static Demand demandOf(Task task, List<Prompt> questions, {bool endSeen = false}) {
-    if (questions.isNotEmpty || task.activity == Activity.waiting) return Demand.question;
+    if (questions.isNotEmpty || task.waitsForAnAnswer) return Demand.question;
     // Before the gate and before working: an ended agent's container can still look busy. A run started since
     // replaces it, though the machine keeps the old end on record.
     if (!endSeen && task.endNeedsSomebody) return Demand.ended;

@@ -329,6 +329,14 @@ class Task {
   /// its gate's `Pending` still lists is said from that, not from here.
   bool get hasWorkWaiting => waiting > 0 && !online;
 
+  /// Whether it waits to be told something other than its review: a machine answers [Activity.waiting] also while the
+  /// work waits at the gate, which is decided there and asks for no answer. A question put while a commit waits is
+  /// told apart by [waitingFor] alone; any words but the review's count as a question, so that none is hidden.
+  bool get waitsForAnAnswer => activity == Activity.waiting && !(hasWorkWaiting && waitingFor == _waitsForReview);
+
+  /// What a machine says in [waitingFor] where only the review is waited for.
+  static const _waitsForReview = 'its commit waits at the gate';
+
   /// Whether its latest run is over, by the machine's word: a restarted task keeps its old [agentEnded], so that
   /// alone says nothing of the run now.
   bool get runEnded => activity == Activity.ended || activity == Activity.done || activity == Activity.dead || !running;

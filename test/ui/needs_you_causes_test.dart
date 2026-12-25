@@ -78,6 +78,41 @@ void main() {
     expect(_in(find.byKey(const ValueKey<String>('needs-group reviews')), gate), findsOneWidget);
   });
 
+  // Harm: a person counts two decisions where there is one, and looks in the terminal for a question nobody asked.
+  testWidgets('work whose commit waits at the gate is one row and asks for no answer', (tester) async {
+    await World.startBackend([World.work.firstWhere((task) => task.name == 'porelo-checkout-shell')]);
+    await World.startApp(tester);
+    World.theWorkIs(
+      'porelo-checkout-shell',
+      activity: 'WAITING',
+      waitingFor: 'its commit waits at the gate',
+      waiting: 1,
+    );
+    await _toNeedsYou(tester);
+
+    expect(_rows('gate $_here/porelo-checkout-shell'), findsOneWidget);
+    expect(_rows('waits $_here/porelo-checkout-shell'), findsNothing);
+    final badge = tester.widget<Badge>(find.byKey(const Key('needing-count-badge')));
+    expect((badge.label! as Text).data, '1');
+
+    World.shell.goTo(Section.work);
+    await World.settle(tester);
+    expect(find.textContaining('waits for an answer'), findsNothing);
+    expect(find.textContaining('waits for review'), findsWidgets);
+  });
+
+  // Harm: work stands still on a question the window has not read, and only its older commit is shown.
+  testWidgets('work that waits for an answer says so also while a commit of it waits at the gate', (tester) async {
+    await World.startBackend([World.work.firstWhere((task) => task.name == 'porelo-checkout-shell')]);
+    await World.startApp(tester);
+    World.theWorkIs('porelo-checkout-shell', activity: 'WAITING', waitingFor: 'api.example.test:443', waiting: 1);
+    await _toNeedsYou(tester);
+
+    expect(_rows('waits $_here/porelo-checkout-shell'), findsOneWidget);
+    expect(_rows('gate $_here/porelo-checkout-shell'), findsOneWidget);
+    expect(find.textContaining('api.example.test:443'), findsWidgets);
+  });
+
   // Harm: a decision offered with one answer only, so blocking needs a detour or letting through is forced.
   testWidgets('a decision row offers both answers, and each reaches the machine', (tester) async {
     await World.startBackend(World.work);

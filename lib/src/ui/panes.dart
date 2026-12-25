@@ -294,7 +294,7 @@ class WorkDetail extends StatelessWidget {
                     _ => 'not recorded',
                   },
                 ),
-              if (task.activity == Activity.waiting && task.waitingFor.isNotEmpty)
+              if (task.waitsForAnAnswer && task.waitingFor.isNotEmpty)
                 _Field(name: 'Waiting on', value: task.waitingFor),
               _Field(name: 'For', value: howLong(task) ?? 'not recorded'),
               _Field(name: 'Runtime says', value: task.state),
