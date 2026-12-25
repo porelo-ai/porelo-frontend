@@ -6,6 +6,9 @@ import 'package:porelo_frontend/client.dart' show Backend;
 import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/person_only_relay.dart';
 import 'package:porelo_frontend/src/telemetry/press_binding.dart';
+import 'package:porelo_frontend/src/ui/button_names.dart';
+
+import 'support/sent_semantics.dart';
 
 /// Every test runs as on Linux, wherever the suite runs: on GitHub's Windows runner a test must
 /// never start `wsl.exe`, `icacls` or a pseudoconsole because the interface believed it was on
@@ -26,8 +29,9 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   await testMain();
 }
 
-/// The tests' binding with the window's own way of telling a press, so that a press in a test runs as one in the window.
-class _TestBinding extends AutomatedTestWidgetsFlutterBinding with PressBinding {
+/// The tests' binding with the window's own way of telling a press and of naming its buttons, so that both are in a test
+/// as in the window.
+class _TestBinding extends AutomatedTestWidgetsFlutterBinding with PressBinding, SentSemantics, ButtonNames {
   static void make() {
     final binding = _TestBinding();
     // The binding answers every HTTP request with 400. Made here it would do so in a plain test too, which has a real

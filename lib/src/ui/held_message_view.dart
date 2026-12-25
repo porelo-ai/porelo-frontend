@@ -107,14 +107,19 @@ class HeldMessageRow extends StatelessWidget {
       ),
     );
     return resolved
-        ? InkWell(
-            onTap: () => unawaited(
-              showDialog<void>(
-                context: context,
-                builder: (_) => HeldMessageDialog(fleet: fleet, message: message, readOnly: true, initialRead: read),
+        // The card's words are a node of their own to a screen reader, so the press says what it opens.
+        ? Semantics(
+            container: true,
+            label: headline(message),
+            child: InkWell(
+              onTap: () => unawaited(
+                showDialog<void>(
+                  context: context,
+                  builder: (_) => HeldMessageDialog(fleet: fleet, message: message, readOnly: true, initialRead: read),
+                ),
               ),
+              child: card,
             ),
-            child: card,
           )
         : card;
   }

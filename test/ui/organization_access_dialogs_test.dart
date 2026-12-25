@@ -11,6 +11,7 @@ import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/ui/organization_access_dialogs.dart';
 
 import '../features/support/world.dart' show FakeBackend, FakeTerminal, World;
+import '../support/sent_semantics.dart';
 
 void main() {
   Future<BuildContext> page(WidgetTester tester) async {
@@ -152,6 +153,7 @@ void main() {
     );
     await World.settle(tester);
     expect(find.byKey(const Key('vault-act')), findsOneWidget);
+    expect(tester.namelessButtons, isEmpty, reason: 'a screen reader says the lock by its name');
     await tester.tap(find.text('Cancel'));
     await World.settle(tester);
     expect(failure, isA<OrganizationRefused>());

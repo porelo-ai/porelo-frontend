@@ -11,6 +11,7 @@ import 'package:porelo_frontend/src/ui/start_sources_view.dart';
 import '../features/support/world.dart';
 import '../support/forge_accounts.dart';
 import '../support/real_letters.dart';
+import '../support/sent_semantics.dart';
 
 void main() {
   late StartWork starting;
@@ -73,6 +74,13 @@ void main() {
       expect(starting.checkoutFolder, '/home/me/work');
       expect(find.text('/home/me/work'), findsOneWidget);
     }
+  });
+
+  // Harm: a person with a screen reader cannot tell which repository a box takes into the work.
+  testWidgets('the box of each repository is sent with its name', (tester) async {
+    await open(tester, thisComputer: false);
+    expect(find.byType(Checkbox), findsWidgets);
+    expect(tester.namelessButtons, isEmpty);
   });
 
   // Harm: a branch nobody could read passes as known, or a forge that does not answer once keeps the work from starting.

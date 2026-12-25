@@ -570,6 +570,7 @@ class _SourceRowState extends State<_SourceRow> {
           spacing: Space.small,
           children: <Widget>[
             Checkbox(
+              semanticLabel: widget.title,
               value: source != null || widget.alone,
               onChanged: choose == null ? null : (wanted) => choose(wanted ?? false),
             ),

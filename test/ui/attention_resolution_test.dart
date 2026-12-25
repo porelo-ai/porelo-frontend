@@ -11,6 +11,7 @@ import 'package:porelo_frontend/src/ui/attention_view.dart';
 import '../features/support/world.dart';
 import '../support/expand_list_rows.dart';
 import '../support/said.dart';
+import '../support/sent_semantics.dart';
 
 const _openStore = VaultState(vault: '/v/vault.bin', exists: true, credentials: <Credential>[], readable: true);
 
@@ -291,6 +292,7 @@ void main() {
         isNull,
         reason: 'retained message actions must not decide the message again',
       );
+      expect(tester.namelessButtons, isEmpty, reason: 'a screen reader says which message the row opens');
       final row = find.descendant(
         of: resolved,
         matching: find.byKey(ValueKey('held-message ${machine.name}/alpha/held.json')),

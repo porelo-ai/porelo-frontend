@@ -68,6 +68,8 @@ class _CommandMenuAreaState extends State<CommandMenuArea> {
 
   @override
   Widget build(BuildContext context) => GestureDetector(
+    // A screen reader has no right click, and would be told of a press here that does nothing.
+    excludeFromSemantics: true,
     onSecondaryTapDown: widget.enabled ? (details) => _menu?._openAt(details.globalPosition) : null,
     child: widget.child,
   );

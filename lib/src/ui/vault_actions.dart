@@ -44,27 +44,25 @@ class VaultButtons extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Tooltip(
-          message: make != null
+        IconButton(
+          key: const Key('vault-act'),
+          tooltip: make != null
               ? 'There is no vault here yet. Make one, with a passphrase, in a terminal '
                     'on the machine'
               : byPassphrase != null
               ? 'Shut. Open it with its passphrase, in a terminal on the machine'
               : vault.lockSays,
-          child: IconButton(
-            key: const Key('vault-act'),
-            onPressed: make ?? (vault.lockWorks ? onLock : byPassphrase),
-            // No store answers readable, and an open lock over nothing would claim one is open.
-            icon: Icon(
-              vault.missing
-                  ? Icons.enhanced_encryption_outlined
-                  : open
-                  ? Icons.lock_open_outlined
-                  : Icons.lock_outline,
-              size: Sizes.rowIcon,
-            ),
-            visualDensity: VisualDensity.compact,
+          onPressed: make ?? (vault.lockWorks ? onLock : byPassphrase),
+          // No store answers readable, and an open lock over nothing would claim one is open.
+          icon: Icon(
+            vault.missing
+                ? Icons.enhanced_encryption_outlined
+                : open
+                ? Icons.lock_open_outlined
+                : Icons.lock_outline,
+            size: Sizes.rowIcon,
           ),
+          visualDensity: VisualDensity.compact,
         ),
       ],
     );

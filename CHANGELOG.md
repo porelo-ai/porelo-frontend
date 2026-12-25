@@ -211,6 +211,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Buttons that show only an icon, the menus, folds and filters among them, say their name to a screen reader on Linux, where they were read out as buttons without one; so do the boxes that take a repository into the work.
 - The list of agents in *Start work* says each agent's sign-in whole, on a line of its own, where it was cut off. It no longer says that this cannot be told of an agent the start found signed in. A machine with several agents asks to choose one without naming an option of the `porelo` command.
 - A repository chosen from *From my forges* keeps its name, its forge and its full name when the search no longer finds it, also once it is reached over SSH, where it turned into its bare address.
 - A screen reader or a test tool that asks where a control stands gets the right place at once on Linux, where each such question froze the window for 25 seconds and the place came back one pixel off or without the window's header bar.

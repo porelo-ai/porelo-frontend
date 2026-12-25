@@ -174,19 +174,21 @@ class _TerminalDiagnosisState extends State<TerminalDiagnosis> {
             spacing: Space.wide,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: <Widget>[
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Switch(
-                    key: const Key('diagnose-key-events-only'),
-                    value: _keyEventsOnly,
-                    onChanged: (on) {
-                      setState(() => _keyEventsOnly = on);
-                      _say('input path: ${on ? 'key events alone' : 'text input, as on Linux'}');
-                    },
-                  ),
-                  const Text('Key events alone'),
-                ],
+              MergeSemantics(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Switch(
+                      key: const Key('diagnose-key-events-only'),
+                      value: _keyEventsOnly,
+                      onChanged: (on) {
+                        setState(() => _keyEventsOnly = on);
+                        _say('input path: ${on ? 'key events alone' : 'text input, as on Linux'}');
+                      },
+                    ),
+                    const Text('Key events alone'),
+                  ],
+                ),
               ),
               DropdownButton<String>(
                 key: const Key('diagnose-distribution'),

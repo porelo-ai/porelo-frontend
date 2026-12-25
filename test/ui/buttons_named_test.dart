@@ -1,0 +1,114 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/src/app/desk.dart';
+import 'package:porelo_frontend/src/app/shell_model.dart';
+
+import '../features/step/i_open_the_command_finder.dart';
+import '../features/support/world.dart';
+import '../support/forge_accounts.dart';
+import '../support/organization_fixtures.dart';
+import '../support/sent_semantics.dart';
+
+void main() {
+  // Harm: a person with a screen reader cannot tell the window's buttons apart, the one that stops everything among
+  // them.
+  testWidgets('every button of the window is sent with its name', (tester) async {
+    await World.startBackend(World.work);
+    World.backend.theRecords = [accountAt('https://github.com/')];
+    final view = organizationFor('olive');
+    await World.startApp(tester, organizationSource: FixtureOrganization(view));
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await World.settle(tester);
+    final machine = World.machines.current;
+    final wrong = <String>[];
+
+    void look(String place) => wrong.addAll([for (final each in tester.namelessButtons) '$place: $each']);
+    Future<void> visit(String place, void Function() go) async {
+      World.shell.close();
+      go();
+      await World.settle(tester);
+      look(place);
+    }
+
+    look('the first page');
+    expect(
+      tester.sentNames,
+      containsAll([
+        'Stop everything on every machine',
+        'Find a command (Ctrl+K)',
+        'Watch another machine…',
+        'Options',
+        'About Porelo',
+      ]),
+    );
+
+    for (final section in Section.values.where((each) => each != Section.block && each != Section.project)) {
+      await visit('section ${section.name}', () => World.shell.goTo(section));
+    }
+    for (final section in MachineSection.values) {
+      await visit(
+        'machine ${section.name}',
+        () => World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: section)),
+      );
+    }
+    for (final section in OrganizationSection.values) {
+      await visit(
+        'organization ${section.name}',
+        () => World.shell.choosePlace(
+          ShellPlace(Section.organization, organization: view.name, organizationSection: section),
+        ),
+      );
+    }
+    await visit('a project', () {
+      World.fleet.selectProject('checkout');
+      World.shell.openProject(machine, 'checkout');
+    });
+    final task = World.fleet.tasks.first.name;
+    World.fleet.selectTask(task);
+    await World.gate.lookAt(World.backend, World.fleet.projects.first.project);
+    await World.gate.look(World.backend, World.gate.waiting.first);
+    World.logs.open(World.fleet.backend, task, 'agent');
+    for (final (place, open) in [
+      ('a task', World.shell.openDetail),
+      ('the gate', World.shell.openGate),
+      ('a review', World.shell.openReview),
+      ('what may be reached', World.shell.openEgress),
+      ('the backups', World.shell.openBackups),
+      ('the operations', World.shell.openOperations),
+      ('a log', () => World.shell.openLog(task, 'agent')),
+    ]) {
+      await visit(place, () {
+        World.shell.goTo(Section.work);
+        open();
+      });
+    }
+
+    await visit('the work', () => World.shell.goTo(Section.work));
+    await World.tapInView(tester, 'options-menu');
+    expect(find.byKey(const Key('zoom-in')), findsOneWidget);
+    look('the options menu');
+    await World.tapInView(tester, 'options-menu');
+    await iOpenTheCommandFinder(tester);
+    expect(find.byKey(const Key('command-query')), findsOneWidget);
+    look('the command finder');
+
+    expect(wrong, isEmpty);
+  });
+
+  // Harm: on Windows, whose engine hands on the tooltip itself, every icon button is read out twice.
+  testWidgets('on Windows a tooltip is not sent as the name too', (tester) async {
+    final before = desk;
+    desk = Desk.of('windows', const {});
+    addTearDown(() => desk = before);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: IconButton(tooltip: 'Options', icon: const Icon(Icons.tune), onPressed: () {}),
+        ),
+      ),
+    );
+    expect(tester.namelessButtons.single.tooltip, 'Options');
+  });
+}
