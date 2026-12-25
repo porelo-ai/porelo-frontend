@@ -1843,6 +1843,12 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
   final List<({List<ChosenSource> sources, NewCheckout checkout})?> startedSources =
       <({List<ChosenSource> sources, NewCheckout checkout})?>[];
 
+  /// Whether the person’s access takes no push over HTTPS, as a token without the right to.
+  bool refusesPushOverHttps = false;
+
+  /// How it says so: refused by the forge, or no credential held for it.
+  SourceOutcome saysOfPushOverHttps = SourceOutcome.pushRefused;
+
   /// What the machine finds of a source, by its directory; ready where none is named.
   final Map<String, SourceOutcome> sourceOutcomes = <String, SourceOutcome>{};
 
@@ -1902,7 +1908,11 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
           directory: source.takes,
           address: source.address,
           branch: source.branch,
-          outcome: sourceOutcomes[source.takes] ?? SourceOutcome.ready,
+          outcome:
+              sourceOutcomes[source.takes] ??
+              (refusesPushOverHttps && source.address.startsWith('https://')
+                  ? saysOfPushOverHttps
+                  : SourceOutcome.ready),
           pushChecked: !pushNotAsked.contains(source.takes),
           detail: 'said of ${source.takes}',
         ),

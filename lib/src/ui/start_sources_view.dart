@@ -8,12 +8,13 @@ import '../app/folder_choice.dart' show folderShown;
 import '../app/shown_address.dart';
 import '../app/shown_text.dart';
 import '../app/forge_names.dart' show forgeNameKey;
+import '../app/source_problems.dart';
 import '../app/start_sources.dart';
 import '../app/start_work.dart';
 import 'default_start_view.dart';
-import 'missing_credentials_view.dart';
 import 'choose_folder_dialog.dart';
 import 'reading.dart';
+import 'source_problems_view.dart';
 import 'start_parts.dart';
 import 'tokens.dart';
 
@@ -122,6 +123,10 @@ class StartSourcesPanel extends StatelessWidget {
 
   List<Widget> _made() => <Widget>[
     if (starting.sources.isNotEmpty) ...<Widget>[
+      if (sourceProblems(starting.sources, starting.checkOf).isNotEmpty) ...<Widget>[
+        const SizedBox(height: Space.normal),
+        SourceProblemsView(starting: starting, sources: sources, missing: (machine: machine, store: onStoreTheMissing)),
+      ],
       const SizedBox(height: Space.normal),
       _TheNewCheckout(starting: starting, sources: sources, machine: machine, thisComputer: thisComputer),
     ],
@@ -184,7 +189,9 @@ class _FromMyForgesState extends State<_FromMyForges> {
       final reached = widget.sources.reached;
       final text = Theme.of(context).textTheme;
       final refused = reached.answer?.refused ?? const <ForgeRefusal>[];
-      final shown = <String>{for (final each in reached.rows) each.https};
+      final shown = <String>{
+        for (final each in reached.rows) ...<String>[each.https, ?each.ssh],
+      };
       // One chosen stays in sight, whatever is looked for after.
       final apart = <ChosenSource>[
         for (final each in widget.starting.sources)
@@ -305,7 +312,7 @@ class _FromMyForgesState extends State<_FromMyForges> {
   );
 
   Widget _reachedRow(ReachedRepository each) {
-    final source = _chosen(each.https);
+    final source = _chosen(each.https) ?? (each.ssh == null ? null : _chosen(each.ssh!));
     final empty = each.defaultBranch == null;
     return _SourceRow(
       key: ValueKey<String>('start-source ${each.https}'),
@@ -317,7 +324,7 @@ class _FromMyForgesState extends State<_FromMyForges> {
         if (empty) 'empty, so nothing can start from it',
         if (each.push == false) 'you may not push there',
       ].join(' · '),
-      address: each.https,
+      address: source?.address ?? each.https,
       source: source,
       starting: widget.starting,
       sources: widget.sources,
@@ -326,8 +333,9 @@ class _FromMyForgesState extends State<_FromMyForges> {
       onChosen: empty && source == null
           ? null
           : (wanted) {
-              if (!wanted) return widget.starting.takeOut(each.https);
+              if (!wanted) return widget.starting.takeOut(source?.address ?? each.https);
               widget.sources.defaults[each.https] = each.defaultBranch!;
+              if (each.ssh case final ssh?) widget.starting.sshOf[each.https] = ssh;
               widget.starting.putIn(ChosenSource(each.https));
             },
     );
@@ -540,8 +548,6 @@ class _SourceRowState extends State<_SourceRow> {
     final source = widget.source;
     final at = source == null ? -1 : widget.starting.sources.indexOf(source);
     final check = at < 0 ? null : widget.starting.checkOf(at);
-    final words = check == null ? null : sourceCheckWords(check);
-    final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final choose = widget.onChosen;
     final says = <String>[?widget.comesFrom, if (source != null) '→ ${saidShown(source.takes)}/'].join(' ');
@@ -628,18 +634,6 @@ class _SourceRowState extends State<_SourceRow> {
                 ),
                 _ => const SizedBox.shrink(),
               },
-            ),
-          if (words != null)
-            Text(
-              words,
-              key: ValueKey<String>('start-source-said ${widget.address}'),
-              style: TextStyle(color: check!.ready ? scheme.tertiary : scheme.error),
-            ),
-          if (check?.missing case final missing? when !check!.ready)
-            MissingCredentials(
-              missing: <MissingCredential>[missing],
-              machine: widget.machine,
-              onStore: widget.onStoreTheMissing,
             ),
         ],
       ),

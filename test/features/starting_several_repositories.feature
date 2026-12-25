@@ -65,12 +65,12 @@ Feature: Starting work on several repositories in a new checkout
         Then the launch was in {'checkout'} with the checkout {'payments-api-billing'} of {'payments-api, billing'}
 
     # Harm: the work is done and then cannot be handed back.
-    Scenario: a repository that cannot take the work holds the start and says so on its row
+    Scenario: a repository that cannot take the work holds the start and says why
         Given the machine finds the repository {'utils4j'} as {'PUSH_REFUSED'}
         When I start work in this project
         And I let the repositories come from {'From my forges'}
         And I put {'fuinorg/utils4j'} into the new checkout
-        Then it says {'Your credential may not push there'}
+        Then it says {'utils4j can be read, but takes no push over HTTPS'}
         And I cannot go on
 
     Scenario: a repository whose push nobody could check is warned about and starts
@@ -78,9 +78,9 @@ Feature: Starting work on several repositories in a new checkout
         When I start work in this project
         And I let the repositories come from {'From my forges'}
         And I put {'fuinorg/utils4j'} into the new checkout
-        Then it says {'Nobody could check whether it takes the branch of this work'}
+        Then it says {'Nobody could check whether utils4j takes the branch of this work'}
         When I go on to the review
-        Then it says {'Nobody could check whether it takes the branch of this work'}
+        Then it says {'Nobody could check whether utils4j takes the branch of this work'}
         When I start it
         Then the launch was in {'default'} with the checkout {'utils4j'} of {'fuinorg/utils4j'}
 

@@ -5,6 +5,7 @@ import 'package:porelo_frontend/client.dart';
 
 import '../app/checkout_subtrees.dart';
 import '../app/default_sources.dart';
+import '../app/source_problems.dart';
 import '../app/start_place.dart';
 import '../app/start_sources.dart';
 import '../app/shown_address.dart' show saidShown;
@@ -14,6 +15,7 @@ import 'choice_field.dart';
 import 'choose_folder_dialog.dart';
 import 'first_start_view.dart';
 import 'reading.dart';
+import 'source_problems_view.dart';
 import 'tokens.dart';
 import 'missing_credentials_view.dart';
 import 'sign_in_panel.dart';
@@ -128,7 +130,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
   /// [_default] while the start is one in Default whose repository is named here.
   DefaultSources? get _inDefault => widget.starting.namesFirst ? _default : null;
 
-  late final Listenable _changes = Listenable.merge(<Listenable?>[widget.starting, _subtrees]);
+  late final Listenable _changes = Listenable.merge(<Listenable?>[widget.starting, _subtrees, _sources?.keys]);
 
   void _nameInDefault() {
     final window = widget.inDefault;
@@ -162,6 +164,18 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     return inDefault == null
         ? widget.starting.repositoryProblem
         : inDefault.whyNot ?? (_fromACheckoutInDefault ? widget.starting.subtreesProblem?.call() : null);
+  }
+
+  /// Why the task's step holds the start, naming the way over SSH where the step offers it; null where nothing does.
+  String? get _taskProblem {
+    final starting = widget.starting;
+    final problem = starting.taskProblem;
+    if (problem != StartWork.changeTheRepositories) return problem;
+    final offered = sourceProblems(
+      starting.sources,
+      starting.checkOf,
+    ).any((each) => _sources?.overSshFor(each, starting.sshOf)?.served.isNotEmpty ?? false);
+    return offered ? 'A repository cannot take part as chosen; use SSH above, or go back to Repositories.' : problem;
   }
 
   /// Puts the repository named for Default where the start can use it; a checkout found to hold subtrees keeps the
@@ -331,7 +345,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             words: '',
             // With a credential given, what the machine holds may be that one: its step stays within reach to take it
             // back, and holds the start itself.
-            check: () => starting.credentials.isEmpty ? starting.taskProblem : starting.givenProblem,
+            check: () => starting.credentials.isEmpty ? _taskProblem : starting.givenProblem,
             summary: () => const <String>[],
             panel: (context) => _onLightFields(context, _taskPanel),
           ),
@@ -443,9 +457,8 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       if (starting.withoutAGate)
         'The agent works in an empty folder. Nothing it makes is committed, and it is gone when the task is removed.',
       if (starting.inANewCheckout)
-        for (final (at, source) in starting.sources.indexed)
-          if (starting.checkOf(at) case final check? when check.ready)
-            if (sourceCheckWords(check) case final words?) '${saidShown(source.takes)}: $words',
+        for (final each in sourceProblems(starting.sources, starting.checkOf))
+          if (each.check.ready) each.words,
       if (!starting.inANewCheckout)
         for (final row in _subtrees?.rows ?? const <SubtreeRow>[])
           for (final check in row.checks)
@@ -580,6 +593,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
                 starting.readiness!.outcome == StartOutcome.sourcesRefused)) ...<Widget>[
           _NotReady(
             starting: starting,
+            sources: _sources,
             onStoreTheCredential: widget.onStoreTheCredential,
             onImportTheSignIn: widget.onImportTheSignIn,
             onGrant: widget.onGrant,
@@ -1164,6 +1178,7 @@ class _RefusedOnStarting extends StatelessWidget {
 class _NotReady extends StatelessWidget {
   const _NotReady({
     required this.starting,
+    required this.sources,
     this.onStoreTheCredential,
     this.onImportTheSignIn,
     this.onGrant,
@@ -1173,6 +1188,7 @@ class _NotReady extends StatelessWidget {
   });
 
   final StartWork starting;
+  final StartSources? sources;
   final Future<void> Function()? onStoreTheCredential;
   final Future<void> Function()? onImportTheSignIn;
   final Future<void> Function(String entry)? onGrant;
@@ -1194,6 +1210,10 @@ class _NotReady extends StatelessWidget {
     final upstream = answer.outcome.upstreamCannotBeRead;
     final elsewhere = answer.outcome.answeredAtTheMachine;
     final memoryShort = answer.outcome == StartOutcome.memoryShort;
+    // Which repository lacks what is told by the machine's answer for each; its one text says it line by line.
+    final onTheRepositories =
+        answer.outcome == StartOutcome.sourcesRefused &&
+        sourceProblems(starting.sources, starting.checkOf).any((each) => !each.check.ready);
 
     return Container(
       width: double.infinity,
@@ -1206,9 +1226,12 @@ class _NotReady extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(answer.whatToDo, key: const Key('not-ready')),
-          // The daemon's own words, under ours. Never parsed, only shown.
-          if (answer.detail.isNotEmpty) ...<Widget>[
+          if (onTheRepositories)
+            SourceProblemsView(key: const Key('not-ready'), starting: starting, sources: sources)
+          else
+            Text(answer.whatToDo, key: const Key('not-ready')),
+          // The daemon's own words, under ours where we have some. Never parsed, only shown.
+          if (!onTheRepositories && answer.detail.isNotEmpty && answer.detail != answer.whatToDo) ...<Widget>[
             const SizedBox(height: Space.tight),
             // An unreadable upstream's ends with the command that fixes it, to be copied.
             if (upstream)
@@ -1341,7 +1364,10 @@ class _NotReady extends StatelessWidget {
               ),
             ),
           ],
-          if (starting.refusedOutright && answer.outcome.name != 'UNKNOWN_HOST_KEY' && !memoryShort) ...<Widget>[
+          if (starting.takesAPrompt &&
+              starting.refusedOutright &&
+              answer.outcome.name != 'UNKNOWN_HOST_KEY' &&
+              !memoryShort) ...<Widget>[
             const SizedBox(height: Space.small),
             Text(
               'An unattended run that cannot authenticate is refused before anything is created — '

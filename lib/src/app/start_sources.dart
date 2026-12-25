@@ -8,6 +8,7 @@ import 'forge_names.dart';
 import 'quiet_after_dispose.dart';
 import 'shown_address.dart';
 import 'shown_text.dart';
+import 'source_problems.dart';
 import 'start_refusals.dart';
 
 /// The first rows of a list: them, the name of the whole reading, how to read on, and whether a source of theirs did
@@ -182,6 +183,45 @@ class StartSources {
   /// The default branch of each repository chosen from a forge's list, by its address.
   final Map<String, String> defaults = <String, String>{};
 
+  /// The credentials the machine names, a key's among them; null until they were read, and where they could not be.
+  final ValueNotifier<List<CredentialRecord>?> keys = ValueNotifier<List<CredentialRecord>?>(null);
+
+  /// Reads [keys] anew: one may have been stored since.
+  Future<void> readTheKeys() async {
+    try {
+      final records = (await _machine.credentials()).records;
+      if (!_gone) keys.value = records;
+    } on Exception {
+      // Without them no way over SSH is offered, and none is said to be missing.
+    }
+  }
+
+  /// The way over SSH for the repositories of [problem], whose SSH addresses [ssh] names by their https ones: those a
+  /// key of the machine serves, and the place of each it holds no key for. Null where none can be offered, or the keys are not known.
+  ({Map<String, String> served, List<String> lacking})? overSshFor(SourceProblem problem, Map<String, String> ssh) {
+    final held = keys.value;
+    if (held == null || !problem.takesNoPushOverTheWeb) return null;
+    final served = <String, String>{};
+    final lacking = <String>[];
+    for (final each in problem.of) {
+      final over = ssh[each.address];
+      if (over == null) continue;
+      if (held.any((record) => servesOverSsh(record, over))) {
+        served[each.address] = over;
+      } else {
+        lacking.add(keyPlaceOf(over));
+      }
+    }
+    return (served: served, lacking: lacking);
+  }
+
+  /// Knows the repositories of [addresses], each SSH one by its https one, by what was read of them before.
+  void reachOver(Map<String, String> addresses) {
+    for (final MapEntry(key: https, value: over) in addresses.entries) {
+      if (defaults[https] case final branch?) defaults[over] = branch;
+    }
+  }
+
   final _branches = <BranchesOf, SearchedRows<BranchListing, BranchRow>>{};
 
   /// The repositories the person's forge credentials on the machine reach.
@@ -248,6 +288,7 @@ class StartSources {
     _gone = true;
     place.dispose();
     forgeNames.dispose();
+    keys.dispose();
     reached.dispose();
     for (final each in _branches.values) {
       each.dispose();

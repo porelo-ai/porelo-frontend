@@ -255,7 +255,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
             : null;
       case SourcesRefused(:final checks) when inANewCheckout:
         if (sources.any((each) => _refusedOnStarting(each) != null)) {
-          return 'A repository could not take part when the work was started; its row says why.';
+          return 'A repository could not take part when the work was started; the reason stands below.';
         }
         final onARow = checks.any(
           (check) => !check.ready && choices._sources.any((each) => each.takes == check.directory),
@@ -332,6 +332,23 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     );
     _theRepositoriesChanged();
     _askAboutTheSources(typed: typed);
+  }
+
+  /// The SSH address of each repository chosen from a forge's list, by its https one; kept over a start that is refused
+  /// and opened again.
+  final Map<String, String> sshOf = <String, String>{};
+
+  /// Reaches each repository of [addresses] at the address named there instead, with the branch and the directory it
+  /// had, and asks the machine again.
+  void reachOver(Map<String, String> addresses) {
+    if (!inANewCheckout) return;
+    givenByThePerson = true;
+    sources = List<ChosenSource>.unmodifiable(<ChosenSource>[
+      for (final each in sources)
+        ChosenSource(addresses[each.address] ?? each.address, branch: each.branch, directory: each.directory),
+    ]);
+    _theRepositoriesChanged();
+    _askAboutTheSources();
   }
 
   /// Takes the repository at [address] out of the new checkout.
@@ -452,11 +469,17 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     notifyListeners();
   }
 
+  /// Said on the steps after the one a refused repository is changed on.
+  static const changeTheRepositories = 'A repository cannot take part as chosen; go back to Repositories to change it.';
+
+  static const _onItsRow = 'A repository cannot take part as chosen; its row says why.';
+  static const _saidAbove = 'A repository cannot take part as chosen; the reason stands above.';
+
   /// What the machine refuses of the repositories or the place of the new checkout, or null when nothing of them.
   String? get _refusedSources => switch (readiness?.outcome) {
     // Only where each has a row to say why on.
     StartOutcome.sourcesRefused when inANewCheckout || subtreesProblem?.call() != null =>
-      'A repository cannot take part as chosen; its row says why.',
+      inANewCheckout ? _saidAbove : _onItsRow,
     StartOutcome.checkoutRefused =>
       'The new checkout cannot be made: '
           '${checkoutRefusedWords(readiness!.checkoutReason, saidShown(readiness!.detail))}',
@@ -892,7 +915,12 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     if (agentToRun == null) {
       return agents.isEmpty ? 'No agent is known on this machine to run it.' : 'Choose the agent that runs it.';
     }
-    if (refusedOutright) return _refusedSources ?? readiness!.whatToDo;
+    if (refusedOutright) {
+      // Said on the steps after the one that holds the rows.
+      return const <String>{_onItsRow, _saidAbove}.contains(_refusedSources)
+          ? changeTheRepositories
+          : _refusedSources ?? readiness!.whatToDo;
+    }
     // Nothing is asked of the machine yet, which the repositories' own step says.
     if (inANewCheckout && _sourcesProblem != null) return null;
     if (inANewCheckout && !(readiness?.readyFor(sources) ?? false)) {

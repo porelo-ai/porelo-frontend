@@ -115,13 +115,13 @@ void main() {
       await iStartIt(tester);
       await theLaunchWasInWithTheCheckoutOf(tester, 'checkout', 'payments-api-billing', 'payments-api, billing');
     });
-    testWidgets('''a repository that cannot take the work holds the start and says so on its row''', (tester) async {
+    testWidgets('''a repository that cannot take the work holds the start and says why''', (tester) async {
       await bddSetUp(tester);
       await theMachineFindsTheRepositoryAs(tester, 'utils4j', 'PUSH_REFUSED');
       await iStartWorkInThisProject(tester);
       await iLetTheRepositoriesComeFrom(tester, 'From my forges');
       await iPutIntoTheNewCheckout(tester, 'fuinorg/utils4j');
-      await itSays(tester, 'Your credential may not push there');
+      await itSays(tester, 'utils4j can be read, but takes no push over HTTPS');
       await iCannotGoOn(tester);
     });
     testWidgets('''a repository whose push nobody could check is warned about and starts''', (tester) async {
@@ -130,9 +130,9 @@ void main() {
       await iStartWorkInThisProject(tester);
       await iLetTheRepositoriesComeFrom(tester, 'From my forges');
       await iPutIntoTheNewCheckout(tester, 'fuinorg/utils4j');
-      await itSays(tester, 'Nobody could check whether it takes the branch of this work');
+      await itSays(tester, 'Nobody could check whether utils4j takes the branch of this work');
       await iGoOnToTheReview(tester);
-      await itSays(tester, 'Nobody could check whether it takes the branch of this work');
+      await itSays(tester, 'Nobody could check whether utils4j takes the branch of this work');
       await iStartIt(tester);
       await theLaunchWasInWithTheCheckoutOf(tester, 'default', 'utils4j', 'fuinorg/utils4j');
     });

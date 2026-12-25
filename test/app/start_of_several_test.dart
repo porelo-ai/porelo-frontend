@@ -187,7 +187,7 @@ void main() {
       await pumpEventQueue();
       expect(starting.ready, isFalse);
       expect(starting.whatItWouldCost, isNull);
-      expect(starting.repositoryProblem, contains('its row says why'));
+      expect(starting.repositoryProblem, contains('the reason stands above'));
       expect(starting.sourceChecks.map((each) => each.ready), [true, false]);
     });
   }
