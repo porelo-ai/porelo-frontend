@@ -11,8 +11,8 @@ import '../support/sent_semantics.dart';
 
 void main() {
   // Harm: a person with a screen reader cannot tell the window's buttons apart, the one that stops everything among
-  // them.
-  testWidgets('every button of the window is sent with its name', (tester) async {
+  // them, or is told that a control can be used while it cannot.
+  testWidgets('every button of the window is sent with its name and whether it can be used', (tester) async {
     await World.startBackend(World.work);
     World.backend.theRecords = [accountAt('https://github.com/')];
     final view = organizationFor('olive');
@@ -24,7 +24,10 @@ void main() {
     final machine = World.machines.current;
     final wrong = <String>[];
 
-    void look(String place) => wrong.addAll([for (final each in tester.namelessButtons) '$place: $each']);
+    void look(String place) => wrong.addAll([
+      for (final each in tester.namelessButtons) '$place, without a name: $each',
+      for (final each in tester.wronglyUsable) '$place, usable or not told wrongly: $each',
+    ]);
     Future<void> visit(String place, void Function() go) async {
       World.shell.close();
       go();
@@ -95,6 +98,40 @@ void main() {
     look('the command finder');
 
     expect(wrong, isEmpty);
+  });
+
+  // Harm: a page kept gray while its machine is away offers a screen reader each of its buttons and fields.
+  testWidgets('what lies under a page that takes no press is sent as not usable, and an edge to drag as usable', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              AbsorbPointer(
+                child: Column(
+                  children: [
+                    FilledButton(onPressed: () {}, child: const Text('Under it')),
+                    const TextField(decoration: InputDecoration(labelText: 'Field under it')),
+                  ],
+                ),
+              ),
+              FilledButton(onPressed: () {}, child: const Text('Beside it')),
+              Semantics(
+                slider: true,
+                label: 'Edge',
+                child: GestureDetector(onHorizontalDragUpdate: (_) {}, child: const SizedBox(width: 9, height: 40)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(tester.sentAsUsable('Under it'), isFalse);
+    expect(tester.sentAsUsable('Field under it'), isFalse);
+    expect(tester.sentAsUsable('Beside it'), isTrue);
+    expect(tester.sentAsUsable('Edge'), isTrue);
   });
 
   // Harm: on Windows, whose engine hands on the tooltip itself, every icon button is read out twice.

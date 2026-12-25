@@ -32,6 +32,27 @@ mixin SentSemantics on SemanticsBinding {
           (node.flags.isButton || node.actions & SemanticsAction.tap.index != 0))
         node,
   ];
+
+  /// What Flutter's bridge on Linux reports otherwise than it is: it calls a control `sensitive` as soon as anything is
+  /// said of its being enabled, also that it is not, and one of which nothing is said it does not.
+  List<SentNode> get wronglyUsable => [
+    for (final node in sentNodes)
+      if (node.flags.isEnabled != (node.canBeUsed ? Tristate.isTrue : Tristate.none)) node,
+  ];
+}
+
+/// What a person can do with a node.
+extension UsedBy on SentNode {
+  /// Whether it can be pressed, raised, lowered, dragged or typed into.
+  bool get canBeUsed =>
+      actions &
+              (SemanticsAction.tap.index |
+                  SemanticsAction.longPress.index |
+                  SemanticsAction.increase.index |
+                  SemanticsAction.decrease.index |
+                  SemanticsAction.setText.index) !=
+          0 ||
+      flags.isSlider && actions & (SemanticsAction.scrollLeft.index | SemanticsAction.scrollUp.index) != 0;
 }
 
 class _KeepingBuilder implements SemanticsUpdateBuilder {
@@ -67,6 +88,13 @@ class _KeepingBuilder implements SemanticsUpdateBuilder {
 extension SentToTheEngine on WidgetTester {
   /// The buttons sent without a name.
   List<SentNode> get namelessButtons => (binding as SentSemantics).namelessButtons;
+
+  /// The controls sent so that Linux reports them as usable while they are not, or the other way round.
+  List<SentNode> get wronglyUsable => (binding as SentSemantics).wronglyUsable;
+
+  /// Whether Linux reports the control named [label] as usable.
+  bool sentAsUsable(String label) =>
+      (binding as SentSemantics).sentNodes.singleWhere((node) => node.label == label).flags.isEnabled != Tristate.none;
 
   /// Every name sent.
   Iterable<String> get sentNames => (binding as SentSemantics).sentNodes.map((node) => node.label);

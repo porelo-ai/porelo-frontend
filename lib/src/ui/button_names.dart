@@ -8,6 +8,10 @@ import '../app/desk.dart';
 /// Names each button that has only a tooltip by that tooltip, for a screen reader on Linux: Flutter's engine there hands
 /// on a node's label and never its tooltip. On Windows the engine hands on the tooltip too, which would be read twice.
 ///
+/// On Linux it also says of each control whether it can be used in the words that engine reads: it reports one as
+/// usable as soon as anything is said of its being enabled, also that it is not, and one that says nothing of it, such
+/// as a tab or a list to choose from, as not usable. One that nobody can do anything with is not usable either.
+///
 /// It stands where the window's whole semantics leave for the engine, so it holds for every button, also one of a
 /// package or in a dialog, and nothing on screen changes.
 mixin ButtonNames on SemanticsBinding {
@@ -22,6 +26,17 @@ class _NamingBuilder implements SemanticsUpdateBuilder {
   _NamingBuilder(this._engine);
 
   final SemanticsUpdateBuilder _engine;
+
+  /// What a person does with a control: presses it, raises or lowers it, or types into it.
+  static final _uses =
+      SemanticsAction.tap.index |
+      SemanticsAction.longPress.index |
+      SemanticsAction.increase.index |
+      SemanticsAction.decrease.index |
+      SemanticsAction.setText.index;
+
+  /// How an edge that is dragged, said to be a slider, is moved.
+  static final _drags = SemanticsAction.scrollLeft.index | SemanticsAction.scrollUp.index;
 
   @override
   void updateNode({
@@ -71,9 +86,14 @@ class _NamingBuilder implements SemanticsUpdateBuilder {
   }) {
     final pressed = flags.isButton || actions & SemanticsAction.tap.index != 0;
     final name = label.isEmpty && pressed ? tooltip : label;
+    // What lies under a page that takes no press still says that it is enabled, but keeps none of its actions.
+    final usable =
+        flags.isEnabled != Tristate.isFalse && (actions & _uses != 0 || flags.isSlider && actions & _drags != 0)
+        ? Tristate.isTrue
+        : Tristate.none;
     _engine.updateNode(
       id: id,
-      flags: flags,
+      flags: usable == flags.isEnabled ? flags : flags.copyWith(isEnabled: usable),
       actions: actions,
       maxValueLength: maxValueLength,
       currentValueLength: currentValueLength,
