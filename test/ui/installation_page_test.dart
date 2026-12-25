@@ -106,6 +106,26 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  // Harm: gVisor of an old release reads as fit for a task, or a machine whose porelo knows none as one without it.
+  for (final (feature, said) in const <(Feature, List<String>)>[
+    (Feature(name: 'gvisor', state: FeatureState.installed), ['gVisor', 'installed']),
+    (Feature(name: 'gvisor', state: FeatureState.absent), ['gVisor', 'absent']),
+    (
+      Feature(name: 'gvisor', state: FeatureState.partial, missing: ['the release 20261201.0']),
+      ['gVisor', 'Missing: the release 20261201.0'],
+    ),
+    (Feature(name: 'matrix', state: FeatureState.installed), ['gVisor', 'could not read', 'Porelo did not name it']),
+  ]) {
+    testWidgets('gVisor is listed where porelo says ${feature.name} is ${feature.state.name}', (tester) async {
+      await _openInstallation(
+        tester,
+        (backend) => backend.theInstallationItReports = Installation(kind: InstallationKind.host, features: [feature]),
+      );
+      expect(_state(tester, 'gvisor'), allOf(said.map(contains).toList()));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   // Harm: a removal refused by a holder comes as a surprise, or a holder's lock with no record is hidden.
   testWidgets('a held feature names each holder, and each change shows its console line', (tester) async {
     final before = desk;

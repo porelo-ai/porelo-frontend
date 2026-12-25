@@ -1188,6 +1188,24 @@ void main() {
     expect(walk.setup.chosen.vmPool, isNull);
   });
 
+  // Harm: a person cannot ask for gVisor, or gets it unasked; a feature stands there under a bare word.
+  testWidgets('gVisor is off at first, and chosen it is asked for last', (tester) async {
+    final walk = await _open(tester);
+    await _toTheChoices(tester);
+    for (final feature in host.hostFeatures) {
+      final box = tester.widget<CheckboxListTile>(find.byKey(Key('host-feature $feature')));
+      expect((box.title! as Text).data, isNot(feature));
+      expect((box.subtitle! as Text).data, isNotEmpty, reason: feature);
+    }
+    expect(ticked(tester, 'gvisor'), isFalse);
+    expect(walk.setup.chosen.features, ['matrix', 'forge', 'filter']);
+    await _tap(tester, find.byKey(const Key('host-feature gvisor')));
+    expect(ticked(tester, 'gvisor'), isTrue);
+    expect(walk.setup.chosen.features, ['matrix', 'forge', 'filter', 'gvisor']);
+    await _tap(tester, find.byKey(const Key('host-feature gvisor')));
+    expect(walk.setup.chosen.features, ['matrix', 'forge', 'filter']);
+  });
+
   // Harm: one click lets messages from outside reach the agents unscreened, with nothing said of what that means.
   testWidgets('unticking the message filter asks first, and Keep the filter keeps it', (tester) async {
     final walk = await _open(tester);

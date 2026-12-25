@@ -350,6 +350,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Setting up a host offers gVisor among the features, off at first: a kernel of its own for the tasks of projects that ask for it. The check of the server before the setup then also asks what gVisor needs. A machine's *Installation* entry lists gVisor too, with the same install and removal as the other features.
 - At the log level DEBUG the window's log tells each request to a machine's `porelod` where it starts and where it ends, with a number that joins both, how it ended and how long it took, whether traces are on or not.
 - A file a task had fetched from an address says so, *fetched from* with the address, among what the task was handed, in its record and where a file is taken back, and no longer reads as given by you.
 - The planning screen shows the files attached to a story or an issue, and attaches, saves and removes them.

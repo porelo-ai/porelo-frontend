@@ -4,7 +4,7 @@ import 'machines.dart';
 const String installationEntry = '/usr/libexec/porelo-host/installation';
 
 /// The features in the order the entry installs them, and the reverse of the order it takes them out.
-const List<String> featureOrder = ['matrix', 'forge', 'kvm', 'vm-pool', 'filter'];
+const List<String> featureOrder = ['matrix', 'forge', 'kvm', 'vm-pool', 'filter', 'gvisor'];
 
 /// [login] where it can name the person a machine is set up for: a plain login name of no system account, never root.
 String? plainLogin(String? login) =>
@@ -17,6 +17,7 @@ String featureTitle(String feature) => switch (feature) {
   'kvm' => 'KVM',
   'vm-pool' => 'VM pool',
   'filter' => 'Message filter',
+  'gvisor' => 'gVisor',
   _ => feature,
 };
 

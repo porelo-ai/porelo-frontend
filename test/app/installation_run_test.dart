@@ -343,6 +343,7 @@ void main() {
         true,
         InstallationRunPhase.planned,
       ),
+      (const RemoveFeature('gvisor'), InstallationKind.local, true, InstallationRunPhase.planned),
     ]) {
       final it = _runOn(_wsl, (entry, index) {
         entry.line(_plan);

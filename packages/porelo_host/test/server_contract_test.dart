@@ -268,6 +268,17 @@ void main() {
     expect(carried.keys, isNot(anyOf(contains('forge'), contains('kvm'))), reason: 'never both forms written');
   });
 
+  // Harm: a host asked for gVisor never gets it, or one set up as before asks for something new.
+  test('gvisor stands last where it is chosen, alone too, and is off unless chosen', () {
+    final chosen = const HostPreparationSettings().withFeatures(['gvisor', 'filter', 'matrix']);
+    expect(chosen.features, ['matrix', 'filter', 'gvisor']);
+    expect(chosen.check, returnsNormally);
+    expect(const HostPreparationSettings(features: ['gvisor']).check, returnsNormally);
+    expect(HostPreparationSettings.read(chosen.stored).stored, chosen.stored);
+    expect(chosen.arguments, containsAllInOrder(['--features', 'matrix,filter,gvisor']));
+    expect(const HostPreparationSettings().features, ['matrix', 'forge', 'filter']);
+  });
+
   // Harm: a retried setup installs other features than the person chose.
   test('the features and the pool round trip through the saved record and the arguments', () {
     const chosen = HostPreparationSettings(

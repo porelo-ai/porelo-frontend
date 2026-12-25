@@ -8,7 +8,7 @@ porelo-host [--limits LINE] VERB ...
 porelo-host up|down --host-name NAME --given ADDRESS --host-key "TYPE BASE64"
             [--public-key "TYPE BASE64"]
             [--people N]
-            [--features matrix,forge,kvm,vm-pool,filter] [--vm-pool-systems ubuntu,fedora --vm-pool-accounts 1-8]
+            [--features matrix,forge,kvm,vm-pool,filter,gvisor] [--vm-pool-systems ubuntu,fedora --vm-pool-accounts 1-8]
             [--distribution snapshots|releases]
             [--memberships | --purge LOGIN ...]
             [--collection FILE --collection-sha256 HEX]

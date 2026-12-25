@@ -286,6 +286,14 @@ void main() {
     expect(open['matrix'], isFalse);
   });
 
+  // Harm: a machine gVisor cannot run on, or without room for it, is found only when up is halfway.
+  test('the check is told of gVisor where it is chosen, and nothing of it where it is not', () {
+    final chosen = hostCheckChoices(const HostPreparationSettings(features: ['matrix', 'filter', 'gvisor']));
+    expect(chosen['gvisor'], isTrue);
+    final plain = hostCheckChoices(const HostPreparationSettings(features: ['matrix', 'filter']));
+    expect(plain.containsKey('gvisor'), isFalse);
+  });
+
   // Harm: a hostile size repeats one header for ever, on the window's thread.
   test('a tar entry with a size below nothing is refused rather than read again and again', () {
     final tar = gzip.decode(_collection({'a': 'b'}));

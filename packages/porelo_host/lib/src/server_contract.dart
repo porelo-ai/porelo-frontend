@@ -8,7 +8,7 @@ void checkAdminName(String value) {
 }
 
 /// The features a host can be set up with, in the order its inventory names them.
-const hostFeatures = ['matrix', 'forge', 'kvm', 'vm-pool', 'filter'];
+const hostFeatures = ['matrix', 'forge', 'kvm', 'vm-pool', 'filter', 'gvisor'];
 
 /// The systems a VM pool can hold.
 const vmPoolSystems = ['ubuntu', 'fedora'];

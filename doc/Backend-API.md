@@ -138,7 +138,7 @@ The OpenAPI documents carry the detail, a comment per call and per field. The sh
 ### What a machine has installed
 
 - `Installation()`, read when the machine's *Installation* entry opens and again on its *Read again*: `kind` (`minimal`,
-  `local` or `host`) and each of the five features (`matrix`, `forge`, `kvm`, `vm-pool`, `filter`) with its `state`
+  `local` or `host`) and each of the features (`matrix`, `forge`, `kvm`, `vm-pool`, `filter`, `gvisor`) with its `state`
   (`installed`, `absent`, `installing`, `removing`, `partial` with the run that `stopped`, or with none
   where Porelo set nothing up in it yet, or `unread` with its `reason`), `before` (every part stood there before
   Porelo), `missing` (the parts a partial one lacks, in words to show) and its `holders`, each as

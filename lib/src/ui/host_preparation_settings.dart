@@ -11,6 +11,7 @@ const hostFeatureNames = {
   'kvm': 'KVM',
   'vm-pool': 'the VM pool',
   'filter': 'the message filter',
+  'gvisor': 'gVisor',
 };
 
 /// What [value] sets a host up with, in one sentence.

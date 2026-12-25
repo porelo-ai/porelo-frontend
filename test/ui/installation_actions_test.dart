@@ -232,6 +232,7 @@ void main() {
           Feature(name: 'kvm', state: FeatureState.absent),
           Feature(name: 'vm-pool', state: FeatureState.absent),
           Feature(name: 'filter', state: FeatureState.absent),
+          Feature(name: 'gvisor', state: FeatureState.absent),
         ],
       ),
     );

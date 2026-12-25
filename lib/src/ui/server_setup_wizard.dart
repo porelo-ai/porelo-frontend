@@ -334,6 +334,7 @@ class _ServerSetupWizardState extends State<ServerSetupWizard> {
     'kvm': ('KVM', 'Needs a CPU with virtualization; for a job that makes a VM.'),
     'vm-pool': ('The VM pool', 'VMs for the forge\'s jobs; needs the forge and KVM.'),
     'filter': ('The message filter', 'Screens messages from outside before they reach an agent.'),
+    'gvisor': ('gVisor', 'A kernel of its own for the tasks of projects that ask for it.'),
   };
 
   static const _systemNames = {'ubuntu': 'Ubuntu', 'fedora': 'Fedora'};

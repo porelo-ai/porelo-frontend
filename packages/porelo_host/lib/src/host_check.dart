@@ -336,12 +336,14 @@ Future<CarriedHostCheck> readCarriedHostCheck({
 /// The ports are left out: those in [settings] are this computer's forwards, which the machine is never told.
 /// The check asks of a machine by whether it gets a forge and KVM, so those two features go as they are chosen, and
 /// with the VM pool it counts the pool's memory and reaches each system's image before the forge's jobs. Whether it
-/// gets the homeserver always goes along, since that one's memory is taken off before the people's is divided.
+/// gets the homeserver always goes along, since that one's memory is taken off before the people's is divided. gVisor
+/// goes along only where it is chosen: the check then asks for its processor, its room and the way to its download.
 Map<String, Object> hostCheckChoices(HostPreparationSettings settings) => {
   'installation': 'host',
   'forge': settings.has('forge'),
   'kvm': settings.has('kvm'),
   'matrix': settings.has('matrix'),
+  if (settings.has('gvisor')) 'gvisor': true,
   'people': ?settings.people,
   if (settings.vmPool case final pool? when settings.has('vm-pool'))
     'pool': {'systems': List<String>.of(pool.systems), 'accounts': pool.accounts, 'memory': vmPoolMemory},

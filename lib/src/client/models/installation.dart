@@ -80,7 +80,7 @@ class FeatureHolder {
   }
 }
 
-/// One feature of a machine: the Matrix homeserver, the forge, KVM, the VM pool or the message filter.
+/// One feature of a machine: the Matrix homeserver, the forge, KVM, the VM pool, the message filter or gVisor.
 class Feature {
   /// Constructor taking every field.
   const Feature({
@@ -118,7 +118,8 @@ class Feature {
     );
   }
 
-  /// The feature's name as the installation entry takes it: `matrix`, `forge`, `kvm`, `vm-pool` or `filter`.
+  /// The feature's name as the installation entry takes it: `matrix`, `forge`, `kvm`, `vm-pool`, `filter` or
+  /// `gvisor`.
   final String name;
 
   /// How it stands.

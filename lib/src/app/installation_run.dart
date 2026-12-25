@@ -662,9 +662,12 @@ class InstallationRun extends ChangeNotifier {
     if (_ended(result.code)) return;
     // Nothing runs as root on a plan that was not read: an answer without one is no plan.
     if (!read) return _broken('The installation of ${way.machine.name} gave no plan it could read.');
-    // A host's set-up goes only with the host, and the filter never needed one.
+    // A host's set-up goes only with the host, and neither the filter nor gVisor ever needed one.
     final asks =
-        asked is RemoveFeature && !asked.withSetup && asked.feature != 'filter' && _kind != InstallationKind.host;
+        asked is RemoveFeature &&
+        !asked.withSetup &&
+        !const {'filter', 'gvisor'}.contains(asked.feature) &&
+        _kind != InstallationKind.host;
     if (!asks) unneeded = null;
     _set(unneeded == null ? InstallationRunPhase.planned : InstallationRunPhase.asking);
   }
