@@ -10,6 +10,8 @@ import '../support/said.dart';
 
 const _path = '/home/person/.agent/auth.json';
 
+late FakeBackend _machine;
+
 Future<StartWork> _open(
   WidgetTester tester,
   Readiness answer, {
@@ -21,7 +23,7 @@ Future<StartWork> _open(
   tester.view.physicalSize = const Size(1400, 1200);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final machine = FakeBackend(const <Task>[])..nextReadiness = answer;
+  final machine = _machine = FakeBackend(const <Task>[])..nextReadiness = answer;
   if (agents != null) {
     machine.theAgentsItHas = agents.map((each) => Agent.from(said(contract.Agent.fromJson, each))).toList();
   }
@@ -77,6 +79,28 @@ void main() {
     // Harm: work runs with an agent nobody saw named, on a sign-in nobody knows the place of.
     await _open(tester, _chosen('SIGNED_IN'));
     expect(_said(tester).data, allOf(contains('An Agent'), contains(_path), contains('a-provider')));
+  });
+
+  testWidgets("the field below stays where it is when the machine's choice is told", (tester) async {
+    // Harm: the answer comes while the person moves to click, and the click meets another field.
+    final starting = await _open(
+      tester,
+      const Readiness(
+        ready: false,
+        outcome: StartOutcome.memoryShort,
+        agent: '',
+        provider: '',
+        credential: '',
+        detail: '',
+      ),
+    );
+    Offset place() => tester.getTopLeft(find.byKey(const Key('start-mode')));
+    final before = place();
+    _machine.nextReadiness = _chosen('SIGNED_IN');
+    await starting.askAgain();
+    await tester.pumpAndSettle();
+    expect(_said(tester).data, contains('An Agent'));
+    expect(place(), before);
   });
 
   testWidgets('a source this build does not know is said as it comes', (tester) async {
@@ -270,5 +294,57 @@ void main() {
       onStore: () async {},
     );
     expect(find.byKey(const Key('start-import')), findsNothing);
+  });
+
+  testWidgets('an agent the start found signed in is never listed as one nothing can be said of', (tester) async {
+    // Harm: a person signs in again for nothing, or passes over the agent that could run at once.
+    final starting = await _open(
+      tester,
+      const Readiness(
+        ready: false,
+        outcome: StartOutcome.severalAgents,
+        agent: '',
+        provider: '',
+        credential: '',
+        detail: '',
+        signedIn: <String>['found'],
+      ),
+      agents: <Map<String, dynamic>>[
+        <String, dynamic>{'name': 'unsure', 'label': 'Unsure', 'found': 'CANNOT_SAY'},
+        <String, dynamic>{'name': 'found', 'label': 'Found', 'found': 'CANNOT_SAY'},
+      ],
+    );
+    Finder says(String name, String words) => find.descendant(
+      of: find.byKey(ValueKey<String>('start-agent-choice $name')),
+      matching: find.textContaining(words),
+    );
+    await tester.tap(find.byKey(const Key('start-agent')));
+    await tester.pumpAndSettle();
+    expect(says('found', 'cannot say'), findsNothing);
+    expect(says('unsure', 'cannot say'), findsOneWidget, reason: 'nothing found it signed in');
+
+    await tester.tap(find.byKey(const ValueKey<String>('start-agent-choice found')));
+    await tester.pumpAndSettle();
+    expect(starting.agent, 'found');
+    await tester.tap(find.byKey(const Key('start-agent')));
+    await tester.pumpAndSettle();
+    expect(says('found', 'cannot say'), findsNothing, reason: 'the answer after the choice names none any more');
+
+    _machine.nextReadiness = const Readiness(
+      ready: false,
+      outcome: StartOutcome.severalAgents,
+      agent: '',
+      provider: '',
+      credential: '',
+      detail: '',
+      signedIn: <String>['unsure'],
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('start-agent-choice found')));
+    await tester.pumpAndSettle();
+    await starting.askAgain();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('start-agent')));
+    await tester.pumpAndSettle();
+    expect(says('found', 'cannot say'), findsOneWidget, reason: 'signed out since, so nothing found it any more');
   });
 }

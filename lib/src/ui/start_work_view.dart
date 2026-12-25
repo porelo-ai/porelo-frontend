@@ -607,6 +607,17 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
           ),
           const SizedBox(height: Space.normal),
         ],
+        // Last, so that what a start needs is seen without scrolling.
+        if (starting.machineChoice case final words?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Space.normal),
+            child: Text(words, key: const Key('start-machine-chose')),
+          ),
+        if (starting.modelWords case final words?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Space.normal),
+            child: Text(words, key: const Key('start-model-words')),
+          ),
       ],
     );
   }
@@ -678,7 +689,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
                     for (final agent in starting.agentsInOrder)
                       DropdownMenuItem<String>(
                         value: agent.name,
-                        child: StartAgentChoice(agent: agent),
+                        child: StartAgentChoice(agent: agent, foundSignedIn: starting.foundSignedIn(agent)),
                       ),
                   ],
                   onChanged: starting.chooseAgent,
@@ -689,11 +700,6 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             onChanged: starting.chooseModel,
           ),
         ),
-        if (starting.machineChoice case final words?)
-          Padding(
-            padding: const EdgeInsets.only(top: Space.tight),
-            child: Text(words, key: const Key('start-machine-chose')),
-          ),
         // Shown, never dropped: an agent missing from a list looks exactly like one
         // that was never installed, and only one of those is worth fixing.
         for (final failure in starting.failures.entries)
@@ -709,17 +715,25 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
         // when it holds one.
         Padding(
           padding: const EdgeInsets.only(top: Space.tight),
-          child: Text(
-            starting.modelHelp,
-            key: const Key('start-model-help'),
-            style: Theme.of(context).textTheme.bodySmall,
+          child: Stack(
+            children: <Widget>[
+              // Keeps the room of the longest words, which stand here until the machine has answered: the fields below
+              // stay where they are when shorter ones take their place.
+              Visibility(
+                visible: false,
+                maintainState: true,
+                maintainAnimation: true,
+                maintainSize: true,
+                child: Text(StartWork.modelHelpBefore, style: Theme.of(context).textTheme.bodySmall),
+              ),
+              Text(
+                starting.modelHelp,
+                key: const Key('start-model-help'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
           ),
         ),
-        if (starting.modelWords case final words?)
-          Padding(
-            padding: const EdgeInsets.only(top: Space.tight),
-            child: Text(words, key: const Key('start-model-words')),
-          ),
         const SizedBox(height: Space.wide),
         Text('How you are involved', style: Theme.of(context).textTheme.titleSmall),
         _WhichMode(starting: starting),
@@ -780,10 +794,13 @@ String _nameOf(Agent agent) => agent.version.isEmpty ? agent.label : '${agent.la
 /// One agent of the list, with what it finds of itself on the machine.
 class StartAgentChoice extends StatelessWidget {
   /// Shows the installed agent's identity and availability.
-  const StartAgentChoice({required this.agent, super.key});
+  const StartAgentChoice({required this.agent, this.foundSignedIn = false, super.key});
 
   /// The agent reported by the selected machine.
   final Agent agent;
+
+  /// Whether a start found it signed in, where the machine's list cannot say.
+  final bool foundSignedIn;
 
   /// **Cannot say never reads as signed out**: an agent that could not be asked may well be signed in.
   String? get _mark => switch (agent.found) {
@@ -795,25 +812,34 @@ class StartAgentChoice extends StatelessWidget {
           : 'signed in through the Porelo-Vault to ${agent.foundProvider}',
     'SIGNED_IN' => agent.foundProvider.isEmpty ? 'signed in here' : 'signed in here to ${agent.foundProvider}',
     'NOT_SIGNED_IN' => 'not signed in here',
+    'CANNOT_SAY' when foundSignedIn => 'found signed in',
     'CANNOT_SAY' => 'cannot say whether it is signed in here',
     final other => other,
   };
 
   @override
-  Widget build(BuildContext context) => Column(
-    key: ValueKey<String>('start-agent-choice ${agent.name}'),
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: <Widget>[
-      Text(_mark == null ? _nameOf(agent) : '${_nameOf(agent)} · $_mark', overflow: TextOverflow.ellipsis),
-      if (agent.foundPaths.isNotEmpty)
-        Text(
-          agent.foundPaths.join(', '),
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final small = Theme.of(context).textTheme.bodySmall;
+    // The list gives a row any height; a closed field that shows the row has room for one line.
+    return LayoutBuilder(
+      builder: (context, room) => Column(
+        key: ValueKey<String>('start-agent-choice ${agent.name}'),
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            _mark == null || !room.hasBoundedHeight ? _nameOf(agent) : '${_nameOf(agent)} · $_mark',
+            overflow: TextOverflow.ellipsis,
+          ),
+          if (!room.hasBoundedHeight) ...<Widget>[
+            if (_mark case final mark?) Text(mark, style: small),
+            if (agent.foundPaths.isNotEmpty)
+              Text(agent.foundPaths.join(', '), overflow: TextOverflow.ellipsis, style: small),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 /// What the task works on, only shown: it is changed on the first step.
@@ -1243,8 +1269,12 @@ class _NotReady extends StatelessWidget {
             SourceProblemsView(key: const Key('not-ready'), starting: starting, sources: sources)
           else
             Text(answer.whatToDo, key: const Key('not-ready')),
-          // The daemon's own words, under ours where we have some. Never parsed, only shown.
-          if (!onTheRepositories && answer.detail.isNotEmpty && answer.detail != answer.whatToDo) ...<Widget>[
+          // The daemon's own words, under ours where we have some. Never parsed, only shown. Those on several agents
+          // name an option of its command, and the list of agents says the rest.
+          if (!onTheRepositories &&
+              answer.outcome != StartOutcome.severalAgents &&
+              answer.detail.isNotEmpty &&
+              answer.detail != answer.whatToDo) ...<Widget>[
             const SizedBox(height: Space.tight),
             // An unreadable upstream's ends with the command that fixes it, to be copied.
             if (upstream)

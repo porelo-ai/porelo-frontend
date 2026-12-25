@@ -642,14 +642,18 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     }
   }
 
+  /// What [modelHelp] says until the machine named its provider.
+  static const modelHelpBefore =
+      'Left empty, the machine takes the default model of the provider it uses, else the agent’s own. '
+      'It has not said which provider that is yet.';
+
   /// What the model field says of what it holds, for a person.
   String get modelHelp {
     final provider = readiness?.provider ?? '';
     final fallback = defaultModel;
     if (model.isEmpty) {
       if (provider.isEmpty) {
-        return 'Left empty, the machine takes the default model of the provider it uses, else the agent’s own. '
-            'It has not said which provider that is yet.';
+        return modelHelpBefore;
       }
       if (fallback == null) {
         return 'Left empty, the machine takes the default model of $provider, else the agent’s own; it did not say '
@@ -1473,10 +1477,26 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// The agent that would run: the one picked, else the one the machine chose, else none yet.
   String? get agentToRun => agent ?? (machineChose ? readiness!.agent : null);
 
+  /// The agents a start found signed in on this machine. It names them only while several could run, so they are kept
+  /// once one of them is chosen.
+  final Set<String> _foundSignedIn = <String>{};
+
+  /// Whether a start found [each] signed in, which holds over what the machine's list says of it: the list asks after
+  /// less than the start does.
+  bool foundSignedIn(Agent each) => _foundSignedIn.contains(each.name);
+
+  void _keepWhoIsSignedIn(Readiness answer) {
+    if (answer.outcome == StartOutcome.severalAgents) {
+      _foundSignedIn
+        ..clear()
+        ..addAll(answer.signedIn);
+    }
+    if (answer.outcome == StartOutcome.credentialMissing) _foundSignedIn.remove(answer.agent);
+  }
+
   /// The agents to pick from, the ones found signed in first and otherwise in the machine's order.
   List<Agent> get agentsInOrder {
-    final signedIn = readiness?.signedIn ?? const <String>[];
-    bool first(Agent each) => each.found == 'SIGNED_IN' || signedIn.contains(each.name);
+    bool first(Agent each) => each.found == 'SIGNED_IN' || foundSignedIn(each);
     return <Agent>[...agents.where(first), ...agents.where((each) => !first(each))];
   }
 
@@ -1543,6 +1563,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       _askedAgain = false;
       if (_numbersTheNameOn(answer)) return _Asked.superseded;
       readiness = answer.naming(agent);
+      _keepWhoIsSignedIn(answer);
       _readinessName = about;
       _canStartFailed = false;
       _takeBackTheAskProblem();
@@ -1667,6 +1688,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       // `DropdownButtonFormField` asserts on two items sharing a value, which would take the
       // whole dialog down rather than shorten a list.
       final seen = <String>{};
+      _foundSignedIn.clear();
       agents = <Agent>[
         for (final agent in installed)
           if (seen.add(agent.name)) agent,
