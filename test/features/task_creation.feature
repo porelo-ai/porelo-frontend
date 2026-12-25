@@ -230,7 +230,7 @@ Feature: Starting work with an agent, a mode and a credential
     Scenario: a start works through the agent's session unless somebody chooses otherwise
         When I start work in this project
         And I choose the agent {'An Agent'}
-        Then the way of taking part chosen is {'A shell, driven by hand'}
+        Then the way of taking part chosen is {'You work with An Agent in its console'}
 
     Scenario: an unattended run is not started without being told what to do
         When I start work in this project
@@ -273,7 +273,7 @@ Feature: Starting work with an agent, a mode and a credential
         And I choose the agent {'An Agent'}
         And I choose {'Unattended, against a prompt'}
         And I ask it to {'Fix the rounding and add a test'}
-        And I choose {'A shell, driven by hand'}
+        And I choose {'You work with An Agent in its console'}
         And I start it
         Then the launch asked for the mode {'AGENT'}
         And the launch was asked for nothing in particular

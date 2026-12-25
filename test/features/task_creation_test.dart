@@ -397,7 +397,7 @@ void main() {
       await bddSetUp(tester);
       await iStartWorkInThisProject(tester);
       await iChooseTheAgent(tester, 'An Agent');
-      await theWayOfTakingPartChosenIs(tester, 'A shell, driven by hand');
+      await theWayOfTakingPartChosenIs(tester, 'You work with An Agent in its console');
     });
     testWidgets('''an unattended run is not started without being told what to do''', (tester) async {
       await bddSetUp(tester);
@@ -448,7 +448,7 @@ void main() {
       await iChooseTheAgent(tester, 'An Agent');
       await iChoose(tester, 'Unattended, against a prompt');
       await iAskItTo(tester, 'Fix the rounding and add a test');
-      await iChoose(tester, 'A shell, driven by hand');
+      await iChoose(tester, 'You work with An Agent in its console');
       await iStartIt(tester);
       await theLaunchAskedForTheMode(tester, 'AGENT');
       await theLaunchWasAskedForNothingInParticular(tester);

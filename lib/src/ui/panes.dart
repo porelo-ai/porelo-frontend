@@ -193,12 +193,12 @@ class WorkDetail extends StatelessWidget {
                 _Field(
                   name: 'Model',
                   value: model.isEmpty
-                      ? 'its agent’s own default'
+                      ? 'its own default model'
                       : (task.modelLabel?.isNotEmpty ?? false)
                       ? '${task.modelLabel} ($model)'
                       : model,
                 ),
-              _Field(name: 'Mode', value: task.mode.label),
+              _Field(name: 'Mode', value: task.mode.wordsWith(task.agent.isEmpty ? 'the agent' : task.agent)),
               _Field(name: 'Branch', value: task.branch.isEmpty ? '—' : task.branch),
               // **Answered by the task, never joined.** `Task.name` is a container name and a
               // pending push carries a task name, and several containers over time share one

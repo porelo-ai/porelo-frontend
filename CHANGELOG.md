@@ -23,6 +23,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- *Start work* and a task's details name the agent a person works with (*You work with … in its console*), where they spoke of a shell driven by hand, and a bare shell is called one without an agent. Where no model is named, the last step says that the agent runs its own default model, and in a narrow window these lines wrap until they are whole.
 - Taking a name back from running work says, before and after it, that new connections to the name are refused, unless another granted name covers it, and that running ones go on; it no longer counts addresses, which Porelo's contract `Egress` 2.0 does not answer any more.
 - Letting running work reach something new for this run only says that it stays when the task is resumed and that the next task starts without it, where it said that resuming the task loses it.
 - *Stop asking entirely*, for a blocked connection of running work, says that nobody is asked and that what was not already allowed stays blocked, where it said that nothing is refused.

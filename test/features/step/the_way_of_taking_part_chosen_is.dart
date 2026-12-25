@@ -5,7 +5,7 @@ import '../support/world.dart';
 
 import 'package:porelo_frontend/src/ui/choice_field.dart';
 
-/// Usage: the way of taking part chosen is {'A shell, driven by hand'}
+/// Usage: the way of taking part chosen is {'You work with An Agent in its console'}
 Future<void> theWayOfTakingPartChosenIs(WidgetTester tester, String label) async {
   await World.toStartStep(tester, StartPage.task);
   final field = tester

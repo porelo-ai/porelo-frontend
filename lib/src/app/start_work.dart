@@ -937,17 +937,18 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     if (inANewCheckout && !(readiness?.readyFor(sources) ?? false)) {
       return 'The machine did not check every repository chosen, so nothing starts. Ask it again.';
     }
-    if (needsASignIn) return 'Sign in to $_agentShown first.';
+    if (needsASignIn) return 'Sign in to $agentShown first.';
     if (signIn.holdsTheStart) {
-      if (signIn.asking) return 'Wait for the machine to say whether $_agentShown is signed in.';
+      if (signIn.asking) return 'Wait for the machine to say whether $agentShown is signed in.';
       return signIn.state == 'NOT_SIGNED_IN' || signIn.heldByCanStart
-          ? 'Sign in to $_agentShown first.'
-          : 'The machine does not say that $_agentShown is signed in, and nothing starts before it does.';
+          ? 'Sign in to $agentShown first.'
+          : 'The machine does not say that $agentShown is signed in, and nothing starts before it does.';
     }
     return mayAskWhetherAgain ? 'The machine did not say whether work can start. Ask it again.' : null;
   }
 
-  String get _agentShown => chosenAgent?.label.isNotEmpty ?? false ? chosenAgent!.label : agentToRun ?? 'the agent';
+  /// What the agent that would run is called for a person, *the agent* while none is known.
+  String get agentShown => chosenAgent?.label.isNotEmpty ?? false ? chosenAgent!.label : agentToRun ?? 'the agent';
 
   /// Whether the machine failed to say whether work can start, and that holds the start until it is asked again.
   bool get mayAskWhetherAgain =>

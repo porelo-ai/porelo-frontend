@@ -380,7 +380,11 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
         spacing: Space.normal,
         children: <Widget>[
           ReviewedStep(answers: _whereAnswers(), notes: _whereNotes()),
-          ReviewedStep(answers: _taskAnswers(), notes: <String>[?starting.whatItWouldCost]),
+          ReviewedStep(
+            answers: _taskAnswers(),
+            notes: <String>[?starting.whatItWouldCost],
+            whole: const <String>{'Agent', 'How you are involved'},
+          ),
           if (starting.givesCredentials)
             ReviewedStep(
               answers: <Answer>[
@@ -469,17 +473,22 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
 
   List<Answer> _taskAnswers() {
     final starting = widget.starting;
-    final agent = starting.chosenAgent?.label ?? starting.agentToRun;
+    final agent = starting.agentToRun == null ? 'None yet' : starting.agentShown;
+    // An emptied field runs the default the machine named, which is the agent's own only where nothing names one.
+    final fallback = starting.defaultModel;
+    final model = starting.model.isNotEmpty
+        ? saidShown(starting.model)
+        : (fallback?.model.isNotEmpty ?? false)
+        ? saidShown(fallback!.shown)
+        : 'its own default model';
     return <Answer>[
       (asked: 'Name', answer: starting.name),
-      (
-        asked: 'Agent',
-        answer: '${agent ?? 'None yet'} · ${starting.model.isEmpty ? 'the default model' : saidShown(starting.model)}',
-      ),
+      (asked: 'Agent', answer: '$agent · $model'),
       if (starting.mode case final mode?)
         (
           asked: 'How you are involved',
-          answer: '${_modeWords(mode)}${starting.takesAPrompt ? ' · at most ${starting.minutesText} minutes' : ''}',
+          answer:
+              '${mode.wordsWith(starting.agentShown)}${starting.takesAPrompt ? ' · at most ${starting.minutesText} minutes' : ''}',
         ),
       if (starting.takesAPrompt) (asked: 'Prompt', answer: starting.prompt.trim()),
     ];
@@ -1122,14 +1131,6 @@ class _MoreCredentialsState extends State<_MoreCredentials> {
   }
 }
 
-/// What a way of taking part is called, in its choice and in the review.
-String _modeWords(Mode mode) => switch (mode) {
-  Mode.agent => 'A shell, driven by hand',
-  Mode.unattended => 'Unattended, against a prompt',
-  Mode.shell => 'A bare shell, without the agent',
-  _ => mode.name,
-};
-
 /// The ways of being involved: with the agent, by default, or leaving it to run on its own.
 class _WhichMode extends StatelessWidget {
   const _WhichMode({required this.starting});
@@ -1150,18 +1151,17 @@ class _WhichMode extends StatelessWidget {
     // shell when the agent is left, so a start into a bare shell was a third way to the same
     // place. A shell is offered only to work that was started as one before.
     choices: <Choice<Mode>>[
-      // Called a shell, as a person reads it, and the agent is started in it.
       Choice(
         Mode.agent,
-        _modeWords(Mode.agent),
+        Mode.agent.wordsWith(starting.agentShown),
         id: const Key('start-mode-agent'),
         means:
-            'A terminal in the container with the agent already started in it. Leaving the '
-            'agent (/exit) leaves you in the shell. No time limit: it runs until it is stopped.',
+            'The agent starts at once and you talk to it. Leaving it (/exit) leaves you in a shell of the container. '
+            'No time limit: it runs until it is stopped.',
       ),
       Choice(
         Mode.unattended,
-        _modeWords(Mode.unattended),
+        Mode.unattended.wordsWith(starting.agentShown),
         id: const Key('start-mode-unattended'),
         means:
             'It runs on its own, at most for the minutes below. A run still going then is ended, and what it made '
@@ -1170,7 +1170,7 @@ class _WhichMode extends StatelessWidget {
       if (starting.mode == Mode.shell)
         Choice(
           Mode.shell,
-          _modeWords(Mode.shell),
+          Mode.shell.wordsWith(starting.agentShown),
           id: const Key('start-mode-shell'),
           means:
               'A terminal in the container. The agent does not start: nothing runs until you run it. '

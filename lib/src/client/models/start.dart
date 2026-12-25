@@ -216,7 +216,7 @@ class Mode {
   /// The value as it came.
   final String name;
 
-  /// A terminal in the container, driven by hand.
+  /// A terminal in the container, with no agent started in it.
   static const shell = Mode('SHELL');
 
   /// The agent's own session, attached, with a person working through it.
@@ -231,11 +231,11 @@ class Mode {
   /// Whether this build knows what it means.
   bool get recognized => known.any((value) => value.name == name);
 
-  /// Words for a person.
-  String get label => switch (name) {
-    'SHELL' => 'a shell, driven by hand',
-    'AGENT' => 'an agent session, worked through',
-    'UNATTENDED' => 'unattended, against a prompt',
+  /// How the person is involved, in words, with [agent] as the agent is called.
+  String wordsWith(String agent) => switch (name) {
+    'SHELL' => 'You work in a shell, no agent',
+    'AGENT' => 'You work with $agent in its console',
+    'UNATTENDED' => 'Unattended, against a prompt',
     '' => 'not recorded',
     _ => name.toLowerCase().replaceAll('_', ' '),
   };

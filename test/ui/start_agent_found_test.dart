@@ -16,6 +16,7 @@ Future<StartWork> _open(
   WidgetTester tester,
   Readiness answer, {
   List<Map<String, dynamic>>? agents,
+  List<ProviderModel>? models,
   Future<void> Function()? onImport,
   Future<void> Function()? onStore,
   Future<void> Function(Agent agent)? onLogIn,
@@ -27,6 +28,7 @@ Future<StartWork> _open(
   if (agents != null) {
     machine.theAgentsItHas = agents.map((each) => Agent.from(said(contract.Agent.fromJson, each))).toList();
   }
+  if (models != null) machine.modelsOf = <String, List<ProviderModel>>{machine.theProjectsItHas.first.name: models};
   final starting = StartWork();
   addTearDown(starting.dispose);
   await starting.open(machine, machine.theProjectsItHas.first);
@@ -294,6 +296,23 @@ void main() {
       onStore: () async {},
     );
     expect(find.byKey(const Key('start-import')), findsNothing);
+  });
+
+  testWidgets('the last step names the model that runs also once its field was emptied', (tester) async {
+    // Harm: a person starts a dearer model than the one they believe runs.
+    final starting = await _open(
+      tester,
+      _chosen('SIGNED_IN'),
+      models: const <ProviderModel>[
+        ProviderModel(provider: 'a-provider', model: 'the-big-one', label: 'The Big One', from: 'project'),
+      ],
+    );
+    starting.chooseModel('');
+    await World.toStartStep(tester, StartPage.review);
+    final shown = tester.widget<Text>(find.byKey(const ValueKey<String>('start-answer Agent'))).data;
+    expect(starting.model, isEmpty);
+    expect(shown, contains('The Big One'));
+    expect(shown, isNot(contains('its own default')));
   });
 
   testWidgets('an agent the start found signed in is never listed as one nothing can be said of', (tester) async {

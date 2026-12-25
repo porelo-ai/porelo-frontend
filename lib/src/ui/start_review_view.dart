@@ -9,13 +9,16 @@ typedef Answer = ({String asked, String answer});
 /// The answers of one step on the start's review: a card of rows, with what the person has to know before the start.
 class ReviewedStep extends StatelessWidget {
   /// Constructor taking the answers and what is to be known of them.
-  const ReviewedStep({required this.answers, this.notes = const <String>[], super.key});
+  const ReviewedStep({required this.answers, this.notes = const <String>[], this.whole = const <String>{}, super.key});
 
   /// The answers, in the order they were asked.
   final List<Answer> answers;
 
   /// What holds nothing but is read before the start, such as what it costs.
   final List<String> notes;
+
+  /// What was asked of the answers that wrap until they are whole, where another ends after two lines.
+  final Set<String> whole;
 
   @override
   Widget build(BuildContext context) {
@@ -49,8 +52,8 @@ class ReviewedStep extends StatelessWidget {
                             each.answer,
                             key: ValueKey<String>('start-answer ${each.asked}'),
                             // A prompt of any length leaves the start on the screen; it is read whole in its step.
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+                            maxLines: whole.contains(each.asked) ? null : 2,
+                            overflow: whole.contains(each.asked) ? null : TextOverflow.ellipsis,
                             style: text.bodyLarge,
                           ),
                         ),
