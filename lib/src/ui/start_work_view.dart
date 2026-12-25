@@ -348,6 +348,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             check: () => starting.credentials.isEmpty ? _taskProblem : starting.givenProblem,
             summary: () => const <String>[],
             panel: (context) => _onLightFields(context, _taskPanel),
+            foot: (context) => _onLightFields(context, _taskMessages),
           ),
           if (starting.givesCredentials)
             WizardStep(
@@ -528,20 +529,14 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     _ => null,
   };
 
-  Widget _taskPanel(BuildContext context) {
+  /// What the machine's answers say about the start. They come late, so they stand apart from the fields, which would
+  /// move under the pointer.
+  Widget _taskMessages(BuildContext context) {
     final starting = widget.starting;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        if (!starting.withoutAGate) ...<Widget>[
-          _ChosenRepositories(
-            starting: starting,
-            sources: _sources,
-            machine: widget.machine.isEmpty ? 'the machine' : widget.machine,
-          ),
-          const SizedBox(height: Space.normal),
-        ],
         if (starting.problem != null)
           Padding(
             padding: const EdgeInsets.only(bottom: Space.normal),
@@ -609,6 +604,24 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             missing: missing,
             machine: widget.machine.isEmpty ? 'The machine' : widget.machine,
             onStore: widget.onStoreTheMissing,
+          ),
+          const SizedBox(height: Space.normal),
+        ],
+      ],
+    );
+  }
+
+  Widget _taskPanel(BuildContext context) {
+    final starting = widget.starting;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        if (!starting.withoutAGate) ...<Widget>[
+          _ChosenRepositories(
+            starting: starting,
+            sources: _sources,
+            machine: widget.machine.isEmpty ? 'the machine' : widget.machine,
           ),
           const SizedBox(height: Space.normal),
         ],

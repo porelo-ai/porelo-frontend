@@ -82,7 +82,7 @@ import './step/the_first_link_offered_says_and_opens.dart';
 import './step/the_machine_has_claude_code_installed_too.dart';
 import './step/no_agent_is_picked_yet.dart';
 import './step/the_form_says_which_agent_the_machine_chose.dart';
-import './step/the_form_asks_to_sign_in_to_first_above_everything_else.dart';
+import './step/the_form_asks_to_sign_in_to_first_without_scrolling_to_it.dart';
 import './step/it_offers_instead_of_starting.dart';
 import './step/the_login_stores_what_it_signed_in_with.dart';
 import './step/the_unlock_terminal_ends.dart';
@@ -585,7 +585,7 @@ void main() {
       await theAgentLogsInByItsOwnLogin(tester, 'an-agent');
       await iStartWorkInThisProject(tester);
       await iChooseTheAgent(tester, 'An Agent');
-      await theFormAsksToSignInToFirstAboveEverythingElse(tester, 'An Agent');
+      await theFormAsksToSignInToFirstWithoutScrollingToIt(tester, 'An Agent');
       await itOffersInsteadOfStarting(tester, 'Sign in to An Agent');
       await iPress(tester, 'Sign in to An Agent');
       await aTerminalRunsOnTheMachine(tester, 'porelo vault login --agent an-agent');
@@ -667,7 +667,7 @@ void main() {
       await theTerminalEndsSaying(tester, 'Nothing was stored for An Agent');
       await theSigninTerminalStillShows(tester, 'a loopback sign-in cannot run in a host account');
       await iPress(tester, 'Done');
-      await theFormAsksToSignInToFirstAboveEverythingElse(tester, 'An Agent');
+      await theFormAsksToSignInToFirstWithoutScrollingToIt(tester, 'An Agent');
       await nothingWasStarted(tester);
     });
     testWidgets('''an agent that declares no login is not offered one''', (tester) async {

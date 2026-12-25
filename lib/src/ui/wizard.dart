@@ -22,7 +22,12 @@ class WizardStep {
     this.next,
     this.mayBeLast = false,
     this.saysWhyItself = false,
+    this.foot,
   });
+
+  /// Builds what stands between the fields and the buttons, for what arrives while the fields are used: it takes its
+  /// room from their lower end, so none of them moves. Null for nothing.
+  final WidgetBuilder? foot;
 
   /// Whether its fields say themselves what is still missing, so the reason is not said once more under *Next*.
   final bool saysWhyItself;
@@ -219,6 +224,9 @@ class Wizard extends StatefulWidget {
 }
 
 class _WizardState extends State<Wizard> {
+  /// How much of the dialog's height [WizardStep.foot] takes at most, and scrolls beyond: the fields keep the larger part.
+  static const _footShare = 0.3;
+
   int _index = 0;
   bool _executing = false;
   final _startedActions = <int>{};
@@ -638,9 +646,7 @@ class _WizardState extends State<Wizard> {
       runSpacing: Space.small,
       children: [
         if (widget.actions case final actions?) actions(context, _run),
-        // A marked wizard is left from its first step; every other leads back there.
-        if (_mayLeave && !(widget.marksSteps && back != null))
-          TextButton(key: const Key('wizard-leave'), onPressed: _leave, child: Text(widget.leaveWords)),
+        if (_mayLeave) TextButton(key: const Key('wizard-leave'), onPressed: _leave, child: Text(widget.leaveWords)),
         if (!widget.marksSteps) ?back,
         if (toReview)
           OutlinedButton(
@@ -675,6 +681,8 @@ class _WizardState extends State<Wizard> {
       },
       child: AlertDialog(
         insetPadding: const EdgeInsets.all(Space.wide),
+        // One height for every step, or each answer that arrives would move what the person is about to click.
+        constraints: widget.marksSteps ? const BoxConstraints(maxHeight: Sizes.startWizardHeight) : null,
         title: widget.ofABlock
             ? _BlockTitle(title: '${widget.title} — $title', step: 'Step ${_index + 1} of $steps', head: _head())
             : Text(widget.titleAt?.call(_index) ?? widget.title),
@@ -685,7 +693,7 @@ class _WizardState extends State<Wizard> {
         content: SizedBox(
           width: widget.marksSteps ? width + Space.normal : width,
           child: Column(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: widget.marksSteps ? MainAxisSize.max : MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: Space.normal,
             children: [
@@ -705,6 +713,7 @@ class _WizardState extends State<Wizard> {
               else if (!widget.ofABlock)
                 Text('Step ${_index + 1} of $steps — $title'),
               Flexible(
+                fit: widget.marksSteps ? FlexFit.tight : FlexFit.loose,
                 child: DialogScroll(
                   key: ValueKey<int>(_index),
                   controller: widget.scrollController,
@@ -752,6 +761,17 @@ class _WizardState extends State<Wizard> {
                   ),
                 ),
               ),
+              if (question?.foot case final foot?)
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: math.min(Sizes.startWizardHeight, MediaQuery.sizeOf(context).height) * _footShare,
+                  ),
+                  // As wide as the fields, which keep clear of their scrollbar.
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.only(right: Space.normal),
+                    child: foot(context),
+                  ),
+                ),
             ],
           ),
         ),
@@ -762,17 +782,23 @@ class _WizardState extends State<Wizard> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                if (widget.marksSteps)
+                if (widget.marksSteps) ...[
+                  // Above the buttons, which then stay at the dialog's foot when it comes or goes.
+                  if (said != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: Space.small),
+                      child: Text(said, textAlign: TextAlign.end),
+                    ),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       back ?? const SizedBox.shrink(),
                       Flexible(child: buttons),
                     ],
-                  )
-                else
+                  ),
+                ] else
                   buttons,
-                if (said != null)
+                if (said != null && !widget.marksSteps)
                   Padding(
                     padding: const EdgeInsets.only(top: Space.small),
                     child: Text(said, textAlign: TextAlign.end),

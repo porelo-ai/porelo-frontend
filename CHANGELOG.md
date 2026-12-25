@@ -211,6 +211,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The dialog that starts work keeps its place and size: its search, fields and buttons no longer move under the pointer when a list or an answer of the machine arrives, and *Cancel* stands on every step. What the machine lacks for a start is told between the fields and the buttons.
 - *Escape* leaves a dialog of several steps from each of them, after its question, where after a step with no text field the keys went to the window behind the dialog.
 - Repositories of *From my forges* that take no push over HTTPS can be reached over SSH with one press, *Use SSH for these repositories*, where the machine holds a key for them; where it holds none, the start says for which place one is missing.
 - A problem several repositories of a start share is told once, with all of them named, where each row and the card repeated it.

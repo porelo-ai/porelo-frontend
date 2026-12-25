@@ -559,6 +559,9 @@ abstract final class Sizes {
   /// The body of the wizard that starts work: a repository's row keeps its branch beside its name.
   static const startWizard = 716.0;
 
+  /// How tall the dialog that starts work stands, in every step and whatever arrives; less where the window is lower.
+  static const startWizardHeight = 880.0;
+
   /// The content of a block's wizard, in a card 900 wide.
   static const blockWizard = 852.0;
 

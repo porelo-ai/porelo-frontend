@@ -196,4 +196,56 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('start-over-ssh')), findsOneWidget);
   });
+
+  // Harm: the list arrives while the person moves to click, the dialog shifts, and the click chooses a repository
+  // nobody meant.
+  testWidgets('nothing the person is about to click moves when the list arrives', (tester) async {
+    await overHttps(tester, const [key]);
+    Offset of(String key) => tester.getTopLeft(find.byKey(Key(key)));
+    Future<void> lookFor(String typed) async {
+      await tester.enterText(find.byKey(const Key('start-forges-search')), typed);
+      await tester.pumpAndSettle();
+    }
+
+    await lookFor('found nowhere');
+    final (search, leave, next) = (of('start-forges-search'), of('wizard-leave'), of('wizard-next'));
+
+    await lookFor('');
+
+    expect(find.byKey(const Key('start-forge-repository fuinorg/utils4j')), findsOneWidget);
+    expect(of('start-forges-search'), search, reason: 'the search stays under the pointer');
+    expect((of('wizard-leave'), of('wizard-next')), (leave, next), reason: 'the ways on and out stay too');
+  });
+
+  // Harm: the machine's answer comes seconds later and pushes the fields away, so the person types or clicks into
+  // another one.
+  testWidgets('no field moves when what the machine lacks is told late', (tester) async {
+    final (machine, starting) = await overHttps(tester, const [key]);
+    await World.tapInView(tester, 'start-forge-repository fuinorg/utils4j');
+    await tester.pumpAndSettle();
+    await World.tapInView(tester, 'start-over-ssh');
+    await tester.pumpAndSettle();
+    await World.tapInView(tester, 'wizard-next');
+    await tester.pumpAndSettle();
+    List<Offset> places() => [
+      for (final key in const ['start-name', 'start-agent', 'start-model', 'wizard-leave'])
+        tester.getTopLeft(find.byKey(Key(key))),
+    ];
+    final before = places();
+    expect(find.byKey(const Key('not-ready')), findsNothing);
+
+    machine.nextReadiness = const Readiness(
+      ready: false,
+      outcome: StartOutcome.memoryShort,
+      agent: 'an-agent',
+      provider: '',
+      credential: '',
+      detail: 'Porelo waits, since the machine is short of memory.',
+    );
+    await starting.askAgain();
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('not-ready')), findsOneWidget);
+    expect(places(), before);
+  });
 }

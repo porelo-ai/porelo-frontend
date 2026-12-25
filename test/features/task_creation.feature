@@ -398,7 +398,7 @@ Feature: Starting work with an agent, a mode and a credential
         And the agent {'an-agent'} logs in by its own login
         When I start work in this project
         And I choose the agent {'An Agent'}
-        Then the form asks to sign in to {'An Agent'} first, above everything else
+        Then the form asks to sign in to {'An Agent'} first, without scrolling to it
         And it offers {'Sign in to An Agent'} instead of starting
         When I press {'Sign in to An Agent'}
         Then a terminal runs {'porelo vault login --agent an-agent'} on the machine
@@ -477,7 +477,7 @@ Feature: Starting work with an agent, a mode and a credential
         Then the terminal ends saying {'Nothing was stored for An Agent'}
         And the sign-in terminal still shows {'a loopback sign-in cannot run in a host account'}
         When I press {'Done'}
-        Then the form asks to sign in to {'An Agent'} first, above everything else
+        Then the form asks to sign in to {'An Agent'} first, without scrolling to it
         And nothing was started
 
     Scenario: an agent that declares no login is not offered one
