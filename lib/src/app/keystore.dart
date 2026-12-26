@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:porelo_frontend/client.dart';
@@ -9,7 +10,7 @@ import 'package:porelo_host/porelo_host.dart' show SecretServiceStore, SecretSto
 import 'device_key.dart';
 
 /// This device's keys in the platform's keystore: on Linux the Secret Service's default collection, which unlocks at
-/// login.
+/// login, on macOS the login keychain.
 ///
 /// One entry per node, holding the keyslot id and the share. **Nothing else keeps the share**: not
 /// the settings, not a file, not an operation record.
@@ -20,8 +21,13 @@ class PlatformDeviceKeyStore implements DeviceKeyStore {
   /// Constructor, optionally with the storage to use instead of the platform's, and the way to [keyring], opened anew
   /// for each use, instead of the one Linux has; null where the platform is asked through [FlutterSecureStorage].
   PlatformDeviceKeyStore({FlutterSecureStorage? storage, SecretStore Function()? keyring})
-    : _storage = storage ?? const FlutterSecureStorage(),
+    : _storage = storage ?? platformStorage,
       _keyring = keyring ?? (storage == null && Platform.isLinux ? SecretServiceStore.new : null);
+
+  /// The platform's own storage. On macOS the login keychain: the data protection keychain, the plugin's default,
+  /// needs an entitlement only a developer account gives.
+  @visibleForTesting
+  static const platformStorage = FlutterSecureStorage(mOptions: MacOsOptions(usesDataProtectionKeychain: false));
 
   final FlutterSecureStorage _storage;
   final SecretStore Function()? _keyring;

@@ -123,6 +123,31 @@ Future<void> main(List<String> arguments) async {
     expect(await temporaries(), isEmpty);
   }, skip: Platform.isLinux ? false : 'Linux mode checks require Linux.');
 
+  // Harm: on a Mac no server is set up, no first login made and no identity exported, since every private folder and
+  // file is refused there: by its system's name, or because its chmod takes a `--` behind the mode for a file.
+  test('a Mac keeps a private folder at 0700 and a private file at 0600, and replaces no other file', () async {
+    final writer = HostFileWriter(
+      operatingSystem: 'macos',
+      run: (program, args) async {
+        final operands = args.first == '--' ? args.skip(1) : args;
+        return operands.contains('--') ? ProcessResult(0, 1, '', '--: No such file') : Process.run(program, args);
+      },
+    );
+    final folder = await writer.createPrivateTemporary(scratch, prefix: 'porelo-first-login-');
+    expect((await folder.stat()).mode & 0x1ff, 0x1c0);
+
+    final own = await Directory(path.join(scratch.path, 'own')).create();
+    await Process.run('chmod', ['755', own.path]);
+    await writer.protectDirectory(own);
+    expect((await own.stat()).mode & 0x1ff, 0x1c0);
+
+    final file = File(path.join(own.path, 'machine.yml'));
+    await writer.write(file, [1, 2, 3]);
+    expect((await file.stat()).mode & 0x1ff, 0x180);
+    await expectLater(writer.write(file, [4]), throwsA(isA<HostFilesRefused>()));
+    expect(await file.readAsBytes(), [1, 2, 3]);
+  }, skip: Platform.isLinux ? false : 'Linux mode checks require Linux.');
+
   // Harm: a writer wins the check-to-rename race and its file is silently overwritten.
   // Red: publish with ordinary File.rename instead of atomic no-replace rename.
   test('a destination appearing immediately before rename is never replaced', () async {
@@ -142,7 +167,7 @@ Future<void> main(List<String> arguments) async {
         operatingSystem: 'linux',
         run: (program, args) async {
           expect(program, 'chmod');
-          expect(args.take(2), ['600', '--']);
+          expect(args.take(2), ['--', '600']);
           final mode = code == 0 ? '644' : '600';
           final changed = await Process.run('chmod', [mode, '--', args.last]);
           expect(changed.exitCode, 0, reason: 'the seam must establish its mode regardless of umask');

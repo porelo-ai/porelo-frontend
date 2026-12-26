@@ -1,0 +1,6 @@
+#include "../../Flutter/Flutter-Release.xcconfig"
+#include "Warnings.xcconfig"
+
+// Apple silicon alone. The Swift packages do not follow ARCHS; Flutter passes EXCLUDED_ARCHS on to them.
+ARCHS = arm64
+EXCLUDED_ARCHS = x86_64

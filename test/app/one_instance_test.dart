@@ -1,13 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/one_instance.dart';
 
 import '../support/other_sockets.dart';
 
 /// Two interfaces running is not untidy, it is wrong: each watches every configured machine, so a
 /// clearance question is raised twice and answered by whichever window somebody happened to see.
-/// The tests at a unix socket are Linux's; the loopback way below is Windows', and runs on both.
+/// The tests at a unix socket are Linux's; the loopback way below is Windows' and macOS', and runs on each.
 void main() {
   late Directory runtime;
   late String path;
@@ -222,4 +223,36 @@ void main() {
       await taking.release();
     });
   });
+
+  // Harm: on a Mac, whose system lacks the calls a unix socket is proven with, no window starts at all; or another
+  // account of the same Mac reads the port, also only while the file is made.
+  test('on macOS the window is held over the loopback address, its port file its owner\'s from the start', () async {
+    final folder = Directory.systemTemp.createTempSync('porelo-one-mac-');
+    final linux = desk;
+    final ran = <String>[];
+    desk = Desk.of(
+      'macos',
+      {'HOME': folder.path},
+      run: (executable, arguments) {
+        ran.add(executable);
+        return Process.run(executable, arguments);
+      },
+    );
+    addTearDown(() {
+      desk = linux;
+      folder.deleteSync(recursive: true);
+    });
+
+    final first = await OneInstance.take(comeForward: () {});
+    addTearDown(first.release);
+    final second = await OneInstance.take(comeForward: () {});
+
+    expect(first.inCharge, isTrue, reason: first.unsure);
+    expect(second.inCharge, isFalse, reason: 'two would raise everything twice');
+    final file = File('${folder.path}/.local/state/porelo/frontend.port');
+    expect(int.tryParse(file.readAsStringSync()), isNotNull);
+    expect(file.statSync().mode & 0x1ff, 0x180);
+    expect(ran, ['mktemp'], reason: 'its rights are those it was made with, not set afterwards');
+    expect(file.parent.listSync(), hasLength(1), reason: 'nothing it was made with stays');
+  }, testOn: '!windows');
 }

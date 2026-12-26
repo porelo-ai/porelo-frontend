@@ -33,6 +33,9 @@ class HostFileWriter {
   /// Whether Windows destination naming rules apply.
   bool get isWindows => operatingSystem == 'windows';
 
+  /// Whether a mode keeps a file or folder to its owner, as on Linux and macOS.
+  bool get _hasModes => operatingSystem == 'linux' || operatingSystem == 'macos';
+
   static Future<void> _bytes(File file, RandomAccessFile handle, List<int> bytes) async => handle.writeFrom(bytes);
 
   /// Refuses a nonregular file or different content; accepts identical bytes.
@@ -86,7 +89,8 @@ class HostFileWriter {
     }
     ProcessResult result;
     try {
-      result = await run('chmod', ['700', '--', directory.absolute.path]);
+      // The options end before the mode: macOS' chmod takes a `--` behind it for a file's name.
+      result = await run('chmod', ['--', '700', directory.absolute.path]);
     } on Exception {
       throw HostFilesRefused('Cannot keep ${directory.path} private (0700).');
     }
@@ -99,10 +103,10 @@ class HostFileWriter {
   Future<void> protect(File file) async {
     if (isWindows) {
       await _windowsPrivate(file.absolute.path);
-    } else if (operatingSystem == 'linux') {
+    } else if (_hasModes) {
       ProcessResult result;
       try {
-        result = await run('chmod', ['600', '--', file.absolute.path]);
+        result = await run('chmod', ['--', '600', file.absolute.path]);
       } on Exception {
         throw HostFilesRefused('Cannot keep ${file.path} private (0600).');
       }
@@ -110,13 +114,13 @@ class HostFileWriter {
         throw HostFilesRefused('Cannot keep ${file.path} private (0600).');
       }
     } else {
-      throw const HostFilesRefused('Private host files require Linux or Windows.');
+      throw const HostFilesRefused('Private host files require Linux, macOS or Windows.');
     }
   }
 
   /// Creates a staging directory on the destination filesystem, its name starting with [prefix].
   Future<Directory> createTemporary(Directory parent, {String prefix = '.porelo-writing-'}) async {
-    if (!Platform.isLinux) return parent.createTemp(prefix);
+    if (Platform.isWindows) return parent.createTemp(prefix);
     // Dart createTemp uses the process umask; mkdtemp makes the directory private at creation.
     return using((arena) {
       final make = DynamicLibrary.process()
@@ -134,7 +138,7 @@ class HostFileWriter {
     try {
       if (isWindows) {
         await _windowsPrivate(temporary.absolute.path, directory: true);
-      } else if (operatingSystem != 'linux' || ((await temporary.stat()).mode & 0x1ff) != 0x1c0) {
+      } else if (!_hasModes || ((await temporary.stat()).mode & 0x1ff) != 0x1c0) {
         throw HostFilesRefused('Cannot keep ${temporary.path} private (0700).');
       }
       return temporary;
@@ -173,7 +177,21 @@ class HostFileWriter {
           throw const HostFilesRefused('The system does not support publishing host files without replacement.');
         }
       }
-      throw const HostFilesRefused('Private host files require Linux or Windows.');
+      if (Platform.isMacOS) {
+        final rename = DynamicLibrary.process()
+            .lookupFunction<
+              Int32 Function(Pointer<Utf8>, Pointer<Utf8>, Uint32),
+              int Function(Pointer<Utf8>, Pointer<Utf8>, int)
+            >('renamex_np');
+        // RENAME_EXCL, macOS' own word for the same refusal.
+        return rename(
+              prepared.absolute.path.toNativeUtf8(allocator: arena),
+              destination.absolute.path.toNativeUtf8(allocator: arena),
+              4,
+            ) ==
+            0;
+      }
+      throw const HostFilesRefused('Private host files require Linux, macOS or Windows.');
     });
     if (!moved) {
       if (await FileSystemEntity.type(destination.path, followLinks: false) != FileSystemEntityType.notFound) {
@@ -191,26 +209,29 @@ class HostFileWriter {
     }
     final temporary = await createTemporary(file.parent);
     try {
-      if (operatingSystem == 'linux') {
+      if (_hasModes) {
         if (((await temporary.stat()).mode & 0x1ff) != 0x1c0) {
           throw HostFilesRefused('Cannot keep ${temporary.path} private (0700).');
         }
       } else if (isWindows) {
         await _windowsPrivate(temporary.absolute.path, directory: true);
       } else {
-        throw const HostFilesRefused('Private host files require Linux or Windows.');
+        throw const HostFilesRefused('Private host files require Linux, macOS or Windows.');
       }
       final prepared = File(path.join(temporary.path, 'contents'));
-      if (operatingSystem == 'linux') {
+      if (_hasModes) {
         using((arena) {
           final libc = DynamicLibrary.process();
           final open = libc
-              .lookupFunction<Int32 Function(Pointer<Utf8>, Int32, Uint32), int Function(Pointer<Utf8>, int, int)>(
-                'open',
-              );
+              .lookupFunction<
+                Int32 Function(Pointer<Utf8>, Int32, VarArgs<(Uint32,)>),
+                int Function(Pointer<Utf8>, int, int)
+              >('open');
           final close = libc.lookupFunction<Int32 Function(Int32), int Function(int)>('close');
-          // O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW: the key is private from creation.
-          final descriptor = open(prepared.path.toNativeUtf8(allocator: arena), 1 | 64 | 128 | 131072, 0x180);
+          // O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, each system's own numbers: the key is private from creation. The
+          // mode is a variadic argument, which Apple silicon passes elsewhere than a fixed one.
+          final flags = Platform.isMacOS ? 1 | 0x200 | 0x800 | 0x100 : 1 | 64 | 128 | 131072;
+          final descriptor = open(prepared.path.toNativeUtf8(allocator: arena), flags, 0x180);
           if (descriptor < 0) throw const HostFilesRefused('Cannot create the private host file exclusively.');
           if (close(descriptor) != 0) throw const HostFilesRefused('Cannot close the private host file.');
         });

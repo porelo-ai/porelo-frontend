@@ -29,14 +29,12 @@ case "$(uname -s)" in
 MINGW* | MSYS* | CYGWIN*) windows=yes ;;
 esac
 
-# In a session of its own where that exists, so the whole tree can be ended together.
-if [ "$windows" = no ] && command -v setsid >/dev/null; then
-    setsid "$@" >>"$log" 2>&1 &
-else
-    "$@" >>"$log" 2>&1 &
-fi
+# In a process group of its own, which job control gives it, so the whole tree can be ended together; macOS has no setsid.
+[ "$windows" = yes ] || set -m
+"$@" >>"$log" 2>&1 </dev/null &
 run=$!
-tail -n +1 -f --pid="$run" -- "$log" &
+set +m
+tail -n +1 -f -- "$log" &
 shown=$!
 
 # Ends the command and every process it started: on Windows through the Windows process tree, which ends
@@ -57,7 +55,7 @@ still=0
 silent=no
 while kill -0 "$run" 2>/dev/null; do
     sleep "$every"
-    size=$(wc -c <"$log")
+    size=$(($(wc -c <"$log")))
     if [ "$size" -eq "$last" ]; then
         still=$((still + every))
     else
@@ -72,6 +70,8 @@ while kill -0 "$run" 2>/dev/null; do
 done
 wait "$run"
 status=$?
+# A tail that polls shows the last lines within a second; macOS' has no --pid to end by itself.
+sleep 2
 kill "$shown" 2>/dev/null || true
 wait "$shown" 2>/dev/null || true
 if [ "$silent" = yes ]; then

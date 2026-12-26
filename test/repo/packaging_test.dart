@@ -59,6 +59,7 @@ void main() {
     expect(desktopField('Name'), productName);
     final runners = <String, String>{
       'linux/runner/my_application.cc': '"$productName"',
+      'macos/Runner/Info.plist': '<string>$productName</string>',
       'windows/runner/main.cpp': 'L"$productName"',
       'windows/runner/Runner.rc': 'VALUE "ProductName", "$productName"',
       'packaging/windows/AppxManifest.xml.in': '<DisplayName>$productName</DisplayName>',
@@ -76,6 +77,17 @@ void main() {
       isNot(contains('L"porelo_frontend"')),
       reason: 'the Windows window still takes its title from the binary',
     );
+  });
+
+  // Harm: on one system the window opens so narrow that its title bar hides the buttons behind a menu.
+  test('the window opens as large on every system', () {
+    for (final MapEntry(key: path, value: size) in const <String, String>{
+      'linux/runner/my_application.cc': 'gtk_window_set_default_size(window, 1280, 720)',
+      'macos/Runner/Base.lproj/MainMenu.xib': '<rect key="contentRect" x="335" y="390" width="1280" height="720"/>',
+      'windows/runner/main.cpp': 'Win32Window::Size size(1280, 720)',
+    }.entries) {
+      expect(File(path).readAsStringSync(), contains(size), reason: path);
+    }
   });
 
   test('dependencies are not written down anywhere', () {

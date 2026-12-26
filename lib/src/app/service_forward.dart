@@ -10,7 +10,7 @@ import 'package:porelo_host/porelo_host.dart' show HostCardSsh, HostFilesRefused
 import 'forward_records.dart' show HeldSocket, removeSocketIfStill;
 import 'login_forward.dart' show StartLoginForward, cardMaster, startLoginForward;
 import 'machines.dart';
-import 'own_sockets.dart' show madeBy, removeLeftover;
+import 'own_sockets.dart' show madeBy, removeLeftover, whyNoSshForwardHere;
 import '../wire/limit_factors.dart';
 
 /// Runs one command to its end within [limit], ending it and throwing a [TimeoutException] past it. Injectable, so a
@@ -136,6 +136,7 @@ int _masterFor(Machine machine) {
       notOffered: true,
     );
   }
+  if (whyNoSshForwardHere() case final why?) throw _unreachable(why);
   final master = cardMaster(card.controlSocket(machine.sshConfig));
   if (master == null) throw _unreachable('${machine.name} is not connected in this window.');
   return master;

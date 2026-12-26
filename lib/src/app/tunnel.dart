@@ -231,6 +231,11 @@ class Tunnel {
 
   /// Raises it, and waits until the socket is there or the transport says why not.
   Future<void> raise() async {
+    if (whyNoSshForwardHere() case final why?) {
+      state = TunnelState.down;
+      problem = why;
+      return;
+    }
     if (machine.hostCard != null) return _raiseCard();
     // Before any folder check or ssh: an empty path is no endpoint, and its folder would be read as nonsense.
     if (machine.socketPath.isEmpty) {

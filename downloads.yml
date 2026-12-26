@@ -18,6 +18,8 @@ hosts:
     mechanism: pinned_fetch
     pins:
       - file: tool/pins/flutter-linux
+      # Unpacked by the Build's macOS job itself.
+      - file: tool/pins/flutter-macos
 
   # The machine list's schema and cases, which the contract test holds the window to.
   - host: raw.githubusercontent.com

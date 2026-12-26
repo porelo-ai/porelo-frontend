@@ -210,21 +210,25 @@ class Backend {
   /// The daemon on this machine.
   factory Backend.local() => Backend(socketPath: _localSocket, label: 'this machine');
 
-  /// On Windows there is no local daemon: Porelo runs in a WSL distribution, a machine of its own.
+  /// On Windows there is no local daemon: Porelo runs in a WSL distribution, a machine of its own. Nor is there one on
+  /// macOS.
   static String get _localSocket => runtimeDirectory == null ? '' : '$runtimeDirectory/porelo/porelod.sock';
 
-  /// This account's runtime directory, its own one under `/run/user` where none is set; null on Windows.
+  /// This account's runtime directory, its own one under `/run/user` where none is set; null on Windows and
+  /// macOS, which have none.
   ///
   /// Worked out once: the local socket is compared against every machine, and asking `id` each time ran a
-  /// process on the interface's own thread. On Windows `id` is not asked. Only the tests set it, as they set the desk.
-  static String? runtimeDirectory = runtimeDirectoryIn(Platform.environment, onWindows: Platform.isWindows);
+  /// process on the interface's own thread. Where there is none, `id` is not asked. Only the tests set it, as they set the desk.
+  static String? runtimeDirectory = runtimeDirectoryIn(Platform.environment, Platform.operatingSystem);
 
-  /// [runtimeDirectory] as [environment] names it, [uid] asked only where it names none.
+  /// [runtimeDirectory] on [operatingSystem], as [environment] names it, [uid] asked only where it names none.
   static String? runtimeDirectoryIn(
-    Map<String, String> environment, {
-    required bool onWindows,
+    Map<String, String> environment,
+    String operatingSystem, {
     String Function() uid = _uid,
-  }) => onWindows ? null : setIn('XDG_RUNTIME_DIR', environment) ?? '/run/user/${uid()}';
+  }) => operatingSystem == 'windows' || operatingSystem == 'macos'
+      ? null
+      : setIn('XDG_RUNTIME_DIR', environment) ?? '/run/user/${uid()}';
 
   static String _uid() => Process.runSync('id', const ['-u']).stdout.toString().trim();
 }

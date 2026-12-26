@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:porelo_block/porelo_block.dart' show BlockUrgency;
 import 'package:porelo_frontend/client.dart';
 
@@ -73,7 +74,8 @@ abstract class Notifier {
   String? get problem;
 }
 
-/// The desktop's own notifications, through `notify-send`.
+/// The desktop's own notifications, through `notify-send`, and on macOS through the runner, which asks the system's
+/// notification center: that shows the app's name and says when a person clicked.
 ///
 /// Running `notify-send` is not a breach of the rule against shelling out: that rule is about
 /// never building a second implementation of the *domain* by parsing the `porelo` CLI. This is the
@@ -84,9 +86,43 @@ abstract class Notifier {
 /// with the MSIX.
 class DesktopNotifier implements Notifier {
   /// Constructor, optionally told it runs on Windows.
-  DesktopNotifier({bool? onWindows}) : _onWindows = onWindows ?? desk.isWindows;
+  DesktopNotifier({bool? onWindows}) : _onWindows = onWindows ?? desk.isWindows, _onMac = desk.isMac {
+    if (_onMac) _mac.setMethodCallHandler(_clickedOnMac);
+  }
+
+  static const _mac = MethodChannel('porelo/notifications');
 
   final bool _onWindows;
+  final bool _onMac;
+
+  /// What a click opens on macOS, by the announcement's id: a notification stays to be clicked while the window runs.
+  final _opens = <String, VoidCallback>{};
+
+  Future<void> _clickedOnMac(MethodCall call) async {
+    if (call.method == 'opened') _opens[call.arguments]?.call();
+  }
+
+  Future<void> _raiseOnMac(Announcement note, VoidCallback onOpened) async {
+    _opens[note.id] = onOpened;
+    try {
+      await _mac.invokeMethod<void>('raise', <String, String>{
+        'id': note.id,
+        'title': note.title,
+        'body': note.body,
+        'urgency': note.urgency.name,
+      });
+      problem = null;
+    } on PlatformException catch (refused) {
+      _opens.remove(note.id);
+      problem = refused.code == 'refused'
+          ? 'Nothing could be notified: macOS does not let Porelo notify (${refused.message}). It is allowed under '
+                'System Settings, Notifications.'
+          : 'Nothing could be notified: macOS said ${refused.message}.';
+    } on MissingPluginException {
+      _opens.remove(note.id);
+      problem = 'Nothing could be notified: this build has no way to the notifications of macOS.';
+    }
+  }
 
   @override
   String? problem;
@@ -97,6 +133,7 @@ class DesktopNotifier implements Notifier {
       problem = 'Nothing could be notified: this build raises no notifications on Windows yet.';
       return;
     }
+    if (_onMac) return _raiseOnMac(note, onOpened);
     try {
       final process = await Process.start('notify-send', <String>[
         '--app-name=Porelo',

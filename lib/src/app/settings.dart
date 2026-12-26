@@ -51,8 +51,8 @@ class FileSettingsStore implements SettingsStore, SurelyWritten {
   final File _file;
 
   /// Where it is kept unless told otherwise, read from [environment] or this process's.
-  /// On Linux `$XDG_CONFIG_HOME/porelo/frontend.json`, on Windows `%APPDATA%\porelo\frontend.json`:
-  /// the IntelliJ plugin reads the same file. [operatingSystem] is `Platform.operatingSystem`'s word.
+  /// On Linux and macOS `$XDG_CONFIG_HOME/porelo/frontend.json`, on Windows `%APPDATA%\porelo\frontend.json`, beside
+  /// what else Porelo keeps of its configuration. [operatingSystem] is `Platform.operatingSystem`'s word.
   static File defaultFile([Map<String, String>? environment, String? operatingSystem]) {
     final here = Desk.of(operatingSystem ?? Platform.operatingSystem, environment ?? Platform.environment);
     return File(here.join(<String>[here.configuration, 'frontend.json']));

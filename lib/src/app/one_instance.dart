@@ -22,8 +22,8 @@ import '../wire/limit_factors.dart';
 /// A unix socket rather than a lock file, because a lock file cannot be talked to: the second
 /// launch has something to say, and "come forward" is the whole of it.
 ///
-/// **On Windows, a port on the loopback address**, named in a file beside the operations record:
-/// `dart:io` has no unix socket there. The running interface greets whoever connects, so a port
+/// **On Windows and macOS, a port on the loopback address**, named in a file beside the operations record:
+/// `dart:io` has no unix socket on Windows, and macOS lacks the calls that prove whose a socket is. The running interface greets whoever connects, so a port
 /// that some other program took over after a crash is told from this interface's own.
 class OneInstance {
   OneInstance._(this._listening, this.socketPath, {this.unsure}) : _unix = null, _held = null;
@@ -61,7 +61,7 @@ class OneInstance {
     @visibleForTesting Future<void> Function(String private)? afterBind,
     @visibleForTesting Future<void> Function(String private)? afterLink,
   }) async {
-    if (overLoopback ?? desk.isWindows) {
+    if (overLoopback ?? (desk.isWindows || desk.isMac)) {
       return _takeOverLoopback(comeForward, at ?? desk.join(<String>[desk.state, 'frontend.port']));
     }
     final path = at ?? _besideTheRuntime();
@@ -165,8 +165,30 @@ class OneInstance {
     });
     final file = File(portFile);
     await file.parent.create(recursive: true);
-    await file.writeAsString('${listening.port}', flush: true);
+    if (desk.isMac) {
+      await _writePrivately(file, '${listening.port}');
+    } else {
+      await file.writeAsString('${listening.port}', flush: true);
+    }
     return OneInstance._(listening, portFile);
+  }
+
+  /// Puts [text] at [file], readable by its owner alone from its creation on: `mktemp` makes a file with those rights,
+  /// where `dart:io` could only narrow them afterwards, and it is renamed into place once written.
+  static Future<void> _writePrivately(File file, String text) async {
+    final template = '${file.path}.XXXXXX';
+    final made = await desk.run('mktemp', <String>[template]);
+    if (made.exitCode != 0) {
+      throw ProcessException('mktemp', <String>[template], '${made.stderr}'.trim(), made.exitCode);
+    }
+    final own = File('${made.stdout}'.trim());
+    try {
+      await own.writeAsString(text, flush: true);
+      await own.rename(file.path);
+    } on FileSystemException {
+      if (await own.exists()) await own.delete();
+      rethrow;
+    }
   }
 
   /// Whether this interface answers on the port [portFile] names. A missing file, a port nobody

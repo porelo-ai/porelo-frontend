@@ -25,7 +25,7 @@ void main() {
   Future<Uint8List> installer(String key, List<String> chain) => fixture.installer(key, chain);
 
   /// Puts what the machine is sent into a folder and runs its script there, as the machine would: true when the
-  /// installer ran.
+  /// installer ran. Its tests are Linux's alone, as the machine is: the script names Linux's own `/usr/bin/rm`.
   Future<({bool installed, String said})> check(TresoritInstaller read) async {
     final folder = await Directory(path.join(scratch.path, 'sent')).create();
     await File(path.join(folder.path, 'installer.run')).writeAsBytes(read.bytes);
@@ -42,18 +42,23 @@ void main() {
   }
 
   // Harm: an installer that is not Tresorit's runs as the user, or one that is runs without its check.
-  test('an installer signed under the pinned CA runs, as it is, and only then', () async {
-    final good = await certificates('tresorit');
-    final read = TresoritInstaller.read(
-      await installer('tresorit', [good.signing, good.ca]),
-      pinned: fingerprint(good.ca),
-    );
-    expect(fingerprint(read.ca), fingerprint(good.ca), reason: 'exactly the CA with the pin');
-    expect(fingerprint(read.signing), fingerprint(good.signing), reason: 'and the chain\'s first, the signer');
-    final ran = await check(read);
-    expect(ran.installed, isTrue, reason: ran.said);
-    expect(ran.said, contains(TresoritInstaller.installingLine), reason: 'the step says it installs, once checked');
-  }, skip: skip);
+  test(
+    'an installer signed under the pinned CA runs, as it is, and only then',
+    () async {
+      final good = await certificates('tresorit');
+      final read = TresoritInstaller.read(
+        await installer('tresorit', [good.signing, good.ca]),
+        pinned: fingerprint(good.ca),
+      );
+      expect(fingerprint(read.ca), fingerprint(good.ca), reason: 'exactly the CA with the pin');
+      expect(fingerprint(read.signing), fingerprint(good.signing), reason: 'and the chain\'s first, the signer');
+      final ran = await check(read);
+      expect(ran.installed, isTrue, reason: ran.said);
+      expect(ran.said, contains(TresoritInstaller.installingLine), reason: 'the step says it installs, once checked');
+    },
+    skip: skip,
+    tags: 'linux',
+  );
 
   test('the chain without the pinned CA is refused before anything is sent', () async {
     final good = await certificates('tresorit');
@@ -116,5 +121,6 @@ void main() {
       expect((await check(notForCode)).installed, isFalse, reason: 'not made for code signing');
     },
     skip: skip,
+    tags: 'linux',
   );
 }

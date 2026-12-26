@@ -22,7 +22,8 @@ typedef OpenAndWait = Future<ProcessResult> Function(String executable, List<Str
 /// **One place for it, so the rest of the interface never asks which system it is on.** On Linux
 /// the folders are the XDG ones and the opener is `xdg-open`. On Windows the folders are under the
 /// user's profile, read from `APPDATA` and `LOCALAPPDATA`, and a file is opened through the shell's
-/// own file association, never through a command line that a shell would read.
+/// own file association, never through a command line that a shell would read. On macOS the folders are
+/// Linux's, where Porelo keeps its configuration on a Mac too, and the opener is `open`.
 ///
 /// The paths that name the far side of a connection, `/run/user/…` on a Linux machine, are not
 /// here: they are the machine's, whatever this computer is.
@@ -40,9 +41,11 @@ abstract class Desk {
     RunProgram? run,
     StartDetached? startDetached,
     OpenAndWait? openAndWait,
-  }) => operatingSystem == 'windows'
-      ? WindowsDesk(environment, run: run, startDetached: startDetached, openAndWait: openAndWait)
-      : LinuxDesk(environment, run: run, startDetached: startDetached, openAndWait: openAndWait);
+  }) => switch (operatingSystem) {
+    'windows' => WindowsDesk(environment, run: run, startDetached: startDetached, openAndWait: openAndWait),
+    'macos' => MacDesk(environment, run: run, startDetached: startDetached, openAndWait: openAndWait),
+    _ => LinuxDesk(environment, run: run, startDetached: startDetached, openAndWait: openAndWait),
+  };
 
   /// The environment the folders are read from.
   final Map<String, String> environment;
@@ -59,7 +62,10 @@ abstract class Desk {
   /// Whether this is Windows.
   bool get isWindows;
 
-  /// The user's home, where `.ssh` is: `HOME` on Linux, the profile folder on Windows.
+  /// Whether this is macOS.
+  bool get isMac => false;
+
+  /// The user's home, where `.ssh` is: `HOME` on Linux and macOS, the profile folder on Windows.
   String get home;
 
   /// Where the interface keeps what a person configured, `frontend.json` among it: the folder
@@ -178,6 +184,18 @@ class LinuxDesk extends Desk {
 
   @override
   List<String> openCommand(String target) => <String>['xdg-open', target];
+}
+
+/// macOS: the folders and `chmod` as on Linux, and `open`.
+class MacDesk extends LinuxDesk {
+  /// Constructor taking the environment and, for a test, how programs are run.
+  MacDesk(super.environment, {super.run, super.startDetached, super.openAndWait});
+
+  @override
+  bool get isMac => true;
+
+  @override
+  List<String> openCommand(String target) => <String>['open', target];
 }
 
 /// Windows: the folders under the user's profile, `icacls`, and the shell's file association.

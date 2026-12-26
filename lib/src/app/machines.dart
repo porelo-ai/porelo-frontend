@@ -442,8 +442,9 @@ class Machine {
   ///
   /// Under the runtime directory, which is the one place already owner-only — the criterion that
   /// the endpoint is readable by nobody else is answered by where it is put, not by what is done
-  /// to it afterwards.
+  /// to it afterwards. Empty on macOS, which has no such directory and where nothing is forwarded yet.
   static String endpointFor(String name, {Map<String, String>? environment}) {
+    if (desk.isMac) return '';
     final env = environment ?? Platform.environment;
     final runtime =
         env['XDG_RUNTIME_DIR'] ?? '/run/user/${Process.runSync('id', const <String>['-u']).stdout.toString().trim()}';

@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 ///
 /// One method, and it exists for one reason: a second launch asks the interface already running to
 /// come forward. Presenting a window is the desktop's own business, which Dart has no way to ask
-/// for, so the Linux runner carries the smallest bridge to it.
+/// for, so the Linux and the macOS runner carry the smallest bridge to it.
 class Window {
   static const _channel = MethodChannel('porelo/window');
 

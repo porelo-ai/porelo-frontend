@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -148,5 +149,29 @@ void main() {
 
   test('on Linux it claims user scope, never more', () {
     expect(PlatformDeviceKeyStore().storage, storageHere);
+  });
+
+  // Harm: on a Mac no key could ever be written: the data protection keychain, the plugin's default, refuses an app
+  // without the entitlement a developer account gives.
+  test('on macOS a key goes to the login keychain', () async {
+    const channel = MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    MethodCall? asked;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      asked = call;
+      return null;
+    });
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+
+    await PlatformDeviceKeyStore(storage: PlatformDeviceKeyStore.platformStorage)
+        .write('node-a', const DeviceKey(slot: 'slot-1', share: 'c2hhcmU='));
+
+    expect(asked?.method, 'write');
+    final options = (asked!.arguments as Map<Object?, Object?>)['options']! as Map<Object?, Object?>;
+    expect(options['usesDataProtectionKeychain'], 'false');
   });
 }

@@ -8,10 +8,11 @@ without one gets re-argued every time somebody new reads it.
 
 - **Language:** Dart 3.13, Flutter 3.47 stable, pinned in `pubspec.yaml`.
 - **UI:** Flutter, one codebase for desktop and tablet. **Linux and Windows desktop are the targets
-  that work today** — the backend is a unix socket, so a client has to be able to open one or relay
-  to it (Windows reaches it through WSL and ssh, below), and a phone cannot without a tunnel it has
-  no way to raise. Phone is not designed out; it is simply not reachable until there is a way for a
-  device without a shell to get a socket, and the layouts do not assume it never will.
+  that work today**, and macOS is built and tested (below) — the backend is a unix socket, so a client
+  has to be able to open one or relay to it (Windows reaches it through WSL and ssh, below), and a
+  phone cannot without a tunnel it has no way to raise. Phone is not designed out; it is simply not
+  reachable until there is a way for a device without a shell to get a socket, and the layouts do not
+  assume it never will.
 - **Contract:** the daemon's OpenAPI documents in `porelo-contracts`, spoken as HTTP/1.1 over one
   unix socket. **No open port, and no code of the backend**: only the contracts cross the
   boundary. See [Backend API](Backend-API.md) before writing a call.
@@ -289,8 +290,8 @@ The packaging requirement is met and retired; this is what it is made of.
 
 ### Where it lives
 
-**`lib/` at the root, one package named `porelo_frontend`**, organization `org.fuin`, Linux and
-Windows the enabled platforms. A `packages/` split pays for itself only once something is shared, and nothing
+**`lib/` at the root, one package named `porelo_frontend`**, organization `org.fuin`, Linux,
+Windows and macOS the enabled platforms. A `packages/` split pays for itself only once something is shared, and nothing
 is; a second consumer of the client code is what would change that.
 
 ## Projects on prepared hosts
@@ -930,8 +931,8 @@ interfaces, plain types and stand-ins;
 - **What only informs goes to the log, not to *Needs you***: a row put away or resolved is written there at INFO.
 - **The log level**, ERROR, WARN, INFO or DEBUG, is chosen under *Options* → *Logs*, INFO where none was, and holds
   from the next entry. To have it before the window starts, `"logLevel": "DEBUG"` is written into its settings,
-  `$XDG_CONFIG_HOME/porelo/frontend.json` on Linux (the person's usual folder for settings where that variable is not
-  set) and `%APPDATA%\porelo\frontend.json` on Windows, while no window runs; a file made anew reads
+  `$XDG_CONFIG_HOME/porelo/frontend.json` on Linux and macOS (the person's usual folder for settings
+  where that variable is not set) and `%APPDATA%\porelo\frontend.json` on Windows, while no window runs; a file made anew reads
   `{"form": 2, "logLevel": "DEBUG"}`. Each building block is told the level on each change; what one that keeps another
   level answers is said.
 - **Each log opens from *Logs*** with the desktop's opener, a building block's at the path the block names. Only a file of its own directly in the `logs` folder is opened, never a link or a path
@@ -960,6 +961,31 @@ answer (`lib/src/telemetry/`).
   a host's records go to this computer's collector alone.
 - **The window never waits for a collector.** What waits to be sent is bounded for each one, the oldest going first, and
   is dropped when the window closes. A collector that does not answer is looked for again every minute.
+
+## macOS
+
+The interface is built for Macs with Apple silicon. It knows no Porelo on the Mac itself: the entry of this computer
+is there and names no socket.
+
+- **No machine over ssh yet.** On Linux the kernel names who opened a connection to a loopback port and which process
+  made a socket; on macOS the window has no such proof yet. A forward would let every account of the Mac in, so a
+  tunnel, a sign-in's forward and a service's forward are each refused in words before any ssh starts
+  (`whyNoSshForwardHere`), and a stored machine gets no local endpoint.
+- **The files** lie where they lie on Linux: `$XDG_CONFIG_HOME/porelo` (the usual folder for settings where that variable is not set), where Porelo keeps its
+  configuration on a Mac too, and state, data and cache likewise. A file is kept to its owner with `chmod`, and `open`
+  opens a file or an address.
+- **One window over a loopback port**, as on Windows, named in `frontend.port` under `$XDG_STATE_HOME/porelo`, a file its owner
+  alone reads from its creation on. Another account of the same Mac can still find the port and bring the window
+  forward, or hold a stale one and keep the window from starting; it reads and changes nothing.
+- **Notifications** go through the runner (`macos/Runner/DesktopNotifications.swift`) to `UNUserNotificationCenter`. A
+  click brings the window forward and, on a waiting decision, opens *Needs you*; on an operation's it opens nothing
+  further, as on Linux. A refused permission is said once.
+- **A device key** lies in the login keychain. The data protection keychain needs an entitlement only a developer
+  account gives.
+- **The app is signed ad hoc**, without which Apple silicon starts no app, and its App Sandbox is off, since the window
+  starts `ssh` and terminals.
+- **The Build's job `macos`** analyzes, runs the unit tests not tagged `linux`, builds, and checks the packed app's
+  architecture and signature. No job waits for it.
 
 ## Windows
 

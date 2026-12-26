@@ -35,7 +35,8 @@ count=$2
 # Listed in a command substitution, whose failure stops the script, where a process substitution's would not.
 listed=$(find test -name '*_test.dart' -type f | LC_ALL=C sort)
 every=()
-[ -z "$listed" ] || mapfile -t every <<<"$listed"
+# Read line by line: macOS' Bash 3.2 has no mapfile.
+[ -z "$listed" ] || while IFS= read -r file; do every+=("$file"); done <<<"$listed"
 files=()
 for ((i = index; i < ${#every[@]}; i += count)); do files+=("${every[i]}"); done
 # Given no file, flutter test runs them all, and a share would be every share.
@@ -113,7 +114,8 @@ ended=0
 number=0
 for listed in "${batches[@]}"; do
     number=$((number + 1))
-    mapfile -t batch <<<"$listed"
+    batch=()
+    while IFS= read -r file; do batch+=("$file"); done <<<"$listed"
     echo "batch $number of ${#batches[@]}: ${#batch[@]} test files"
     status=0
     flutter test --no-pub "${options[@]}" "${batch[@]}" || status=$?

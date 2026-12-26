@@ -27,3 +27,4 @@ test/ui/planning_menu_test.dart
 test/ui/planning_finder_test.dart
 test/app/start_ordered_test.dart
 test/ui/planned_task_line_test.dart
+macos/Runner/Base.lproj/MainMenu.xib

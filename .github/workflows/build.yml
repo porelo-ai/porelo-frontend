@@ -430,6 +430,117 @@ jobs:
                       build/test-results.xml
                       build/test-report.html
 
+    # The interface on macOS, for Apple silicon: analyzed, tested and built. No job needs it, so a slow or red one holds
+    # back no Linux package, while the Build is red with it. The app is signed ad hoc and kept, not published.
+    # The unit tests in shares, since one of these runners needs an hour for them all; the first share's job also builds
+    # the app.
+    macos:
+        name: macOS ${{ matrix.shard }}
+        # Only where the build goes out: a host has no macOS runner, so a job there would wait for ever.
+        if: ${{ vars.PORELO_PUBLISH == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main') }}
+        runs-on: macos-15
+        # A bound for a hung job; its steps' own limits bound each step.
+        timeout-minutes: 90
+        strategy:
+            # A red share ends no other: each says what is red in it.
+            fail-fast: false
+            matrix:
+                shard: [0, 1, 2]
+        steps:
+            # Without the job's token in .git/config: nothing here pushes with git.
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            # Fetched here, since the flutter-sdk action knows Linux and Windows alone. The archive is cached as it came,
+            # so its digest is checked after a cache hit too.
+            - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.cache/porelo-pinned/flutter-macos
+                  key: pinned-flutter-macos-${{ hashFiles('tool/pins/flutter-macos') }}
+
+            - name: The pinned Flutter SDK
+              timeout-minutes: 25
+              run: |
+                  . .github/actions/porelo-fetch/pinned.sh
+                  read -r url sha256 <tool/pins/flutter-macos
+                  archive="$HOME/.cache/porelo-pinned/flutter-macos/${url##*/}"
+                  pinned_fetch "$url" "$sha256" "$archive"
+                  unzip -q "$archive" -d "$RUNNER_TEMP"
+                  sdk="$RUNNER_TEMP/flutter"
+                  pinned_retry --attempt 600 "flutter precache" "$sdk/bin/flutter" --suppress-analytics precache \
+                      --macos --no-linux --no-windows --no-android --no-ios --no-web --no-fuchsia
+                  echo "FLUTTER_ROOT=$sdk" >> "$GITHUB_ENV"
+                  echo "$sdk/bin" >> "$GITHUB_PATH"
+
+            # What the lock files name, the git pins among it, so a warm run asks pub.dev nothing.
+            - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.pub-cache
+                  key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'packages/porelo_host/pubspec.lock', 'packages/porelo_mock/pubspec.lock', 'packages/porelo_block/pubspec.lock') }}
+
+            - name: Get dependencies
+              timeout-minutes: 20
+              run: bash tool/pub_get.sh
+
+            - name: Analyze
+              if: ${{ matrix.shard == 0 }}
+              run: dart analyze --fatal-infos
+
+            # A test marked `linux` needs what only Linux has; the repository's own checks are the Linux job's. Each
+            # test has a minute, and a run whose output stops for five is ended, naming where it stood.
+            - name: Test
+              timeout-minutes: 45
+              env:
+                  # The count is the matrix's own, so a share added or taken away there is never a file left out.
+                  SHARD: ${{ matrix.shard }}
+                  SHARES: ${{ strategy.job-total }}
+              run: |
+                  bash tool/watched.sh build/macos-test.log 300 -- bash tool/unit_tests.sh "$SHARD" "$SHARES" -- \
+                      --exclude-tags "linux || repo" --timeout 60s --reporter expanded
+
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: ${{ !cancelled() }}
+              with:
+                  name: macos-test-output-${{ matrix.shard }}
+                  path: build/macos-test.log
+                  if-no-files-found: warn
+
+            # Stamped as the Linux packages are: only its version tells the window to set machines up from snapshots.
+            - name: Build
+              if: ${{ matrix.shard == 0 }}
+              timeout-minutes: 20
+              run: |
+                  version=$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | sed 's/[[:space:]]*$//; s/-SNAPSHOT$//')
+                  case "$GITHUB_REF" in
+                      refs/tags/v*) ;;
+                      *) version="$version~snapshot.$GITHUB_RUN_NUMBER" ;;
+                  esac
+                  flutter build macos --release "--dart-define=PORELO_VERSION=$version"
+
+            # Packed first and checked as unpacked: an uploaded folder loses the executable bit and the links a
+            # signature covers.
+            - name: Pack the app, and check it as a person unpacks it
+              if: ${{ matrix.shard == 0 }}
+              timeout-minutes: 5
+              run: |
+                  ditto -c -k --keepParent build/macos/Build/Products/Release/porelo_frontend.app build/porelo-frontend-macos.zip
+                  unpacked=$(mktemp -d "$RUNNER_TEMP/unpacked.XXXXXX")
+                  ditto -x -k build/porelo-frontend-macos.zip "$unpacked"
+                  app="$unpacked/porelo_frontend.app"
+                  for binary in "$app/Contents/MacOS/porelo_frontend" "$app/Contents/Frameworks/App.framework/App"; do
+                      archs=$(lipo -archs "$binary")
+                      [ "$archs" = arm64 ] || { echo "::error::$binary is built for '$archs', not for arm64 alone"; exit 1; }
+                  done
+                  codesign --verify --deep --strict --verbose=2 "$app"
+
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: ${{ matrix.shard == 0 }}
+              with:
+                  name: macos-app
+                  path: build/porelo-frontend-macos.zip
+                  if-no-files-found: error
+
     # Whether a run of this repository already proved this very tree with the leased leg green, from a
     # push, a dispatch or a schedule within a day: then that leg is not rented again, and the summary
     # names the run it was taken from. Asked on a push to a branch only: a tag and a dispatch, which is

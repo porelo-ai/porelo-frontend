@@ -262,7 +262,7 @@ class HostRun {
     }
     await file.parent.create(recursive: true);
     if (!Platform.isWindows) {
-      final permissions = await Process.run('chmod', ['700', '--', file.parent.path]);
+      final permissions = await Process.run('chmod', ['--', '700', file.parent.path]);
       if (permissions.exitCode != 0 || ((await file.parent.stat()).mode & 0x1ff) != 0x1c0) {
         throw FileSystemException('Cannot keep the host state directory private (0700)', file.parent.path);
       }

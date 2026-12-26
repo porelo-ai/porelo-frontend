@@ -2,8 +2,18 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import 'desk.dart';
 import 'forward_records.dart';
 import 'tunnel.dart' show ConnectToSocket, SocketProbe, connectToSocket, probeSocket;
+
+/// Why nothing may be forwarded over ssh on this computer, or null where it may.
+///
+/// On macOS this window cannot tell yet who opened a connection to a loopback port, nor which process made a socket: a
+/// forward would let every account of the Mac in, and one nobody proved would read as up.
+String? whyNoSshForwardHere() => desk.isMac
+    ? 'Porelo does not connect to a machine over ssh on macOS yet: it cannot tell there that nobody but you uses the '
+          'connection.'
+    : null;
 
 /// The socket file at [path], held, when [pid] holds a listening socket bound to that very file: the proof that the
 /// process made the socket now there, rather than only that it was started or that something is at the path. The

@@ -99,14 +99,17 @@ void main() {
     machines.select(machines.all.firstWhere((each) => each.name != second.name));
   });
 
-  // Harm: where no runtime directory is set, a service running for the account is not found.
-  test('an unset or blank runtime directory is the account\'s own, and Windows has none', () {
-    String? of(Map<String, String> environment, {bool onWindows = false}) =>
-        Backend.runtimeDirectoryIn(environment, onWindows: onWindows, uid: () => '1006');
+  // Harm: where no runtime directory is set, a service running for the account is not found; on a Mac the window looks
+  // for a daemon of this computer and proves its socket through Linux calls, which throws there.
+  test('an unset or blank runtime directory is the account\'s own, and Windows and macOS have none', () {
+    String? of(Map<String, String> environment, {String on = 'linux'}) =>
+        Backend.runtimeDirectoryIn(environment, on, uid: () => '1006');
     expect(of({'XDG_RUNTIME_DIR': '/run/own'}), '/run/own');
     expect(of({'XDG_RUNTIME_DIR': ''}), '/run/user/1006');
     expect(of(const {}), '/run/user/1006');
-    expect(of({'XDG_RUNTIME_DIR': '/run/own'}, onWindows: true), isNull);
+    expect(of({'XDG_RUNTIME_DIR': '/run/own'}, on: 'windows'), isNull);
+    expect(of({'XDG_RUNTIME_DIR': '/run/own'}, on: 'macos'), isNull);
+    expect(of(const {}, on: 'macos'), isNull);
     expect(host.runtimeDirectory, Backend.runtimeDirectory);
   });
 

@@ -157,7 +157,11 @@ void main() {
     before = desk;
     // Windows' temporary folder may be named by its short form (C:\Users\RUNNER~1\...), which an SSH path refuses for
     // its ~: there the test's folder lies in the checkout's own tool folder, named in full.
-    folder = (Platform.isWindows ? Directory('.dart_tool') : Directory.systemTemp).absolute.createTempSync('w-');
+    // The temporary folder of macOS lies behind a link, which an SSH path refuses too: there it is named as it is.
+    final temporary = Platform.isWindows
+        ? Directory('.dart_tool').absolute
+        : Directory(Directory.systemTemp.resolveSymbolicLinksSync());
+    folder = temporary.createTempSync('w-');
     // An APPDATA Windows' path rules and this test's file system both take: the stand-in writer keeps the files.
     environment = {'SystemRoot': r'C:\Windows', 'APPDATA': folder.path};
     desk = Desk.of('windows', environment);

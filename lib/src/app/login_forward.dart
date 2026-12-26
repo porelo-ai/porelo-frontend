@@ -139,6 +139,7 @@ class _Tracked implements HeldForward {
 Future<HeldForward> _withSsh(Machine machine, int port, {int? here}) async {
   if (machine.host.startsWith('-')) throw const ForwardRefused('A machine’s ssh address must not start with a dash.');
   if (machine.host.isEmpty) return const _Nothing();
+  if (whyNoSshForwardHere() case final why?) throw ForwardRefused(why);
   final local = here ?? port;
   if (!PersonOnlyRelay.here) return _bySshAlone(machine, port, local);
   // The window holds the port and lets only the person in; ssh forwards a socket in a folder of the person's alone.

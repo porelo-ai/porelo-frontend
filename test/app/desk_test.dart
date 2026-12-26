@@ -6,7 +6,7 @@ import 'package:porelo_frontend/src/app/operations.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 
 /// Where the interface keeps its files, how it keeps them to their owner, and how it opens a file
-/// or an address, on Linux and on Windows, without either system under the test.
+/// or an address, on Linux, on Windows and on macOS, without the system under the test.
 void main() {
   const windows = <String, String>{
     'USERPROFILE': r'C:\Users\somebody',
@@ -175,6 +175,37 @@ void main() {
       );
 
       await here.open('/x/operations.json');
+    });
+  });
+
+  group('on macOS', () {
+    // Harm: the machine list is read from another place than Porelo keeps it on a Mac, and every machine seems lost.
+    test('the folders are the XDG ones, as on Linux', () {
+      final here = Desk.of('macos', const {'HOME': '/Users/somebody'});
+
+      expect(
+        FileSettingsStore.defaultFile(const {'HOME': '/Users/somebody'}, 'macos').path,
+        '/Users/somebody/.config/porelo/frontend.json',
+      );
+      expect(here.state, '/Users/somebody/.local/state/porelo');
+      expect(here.data, '/Users/somebody/.local/share/porelo-frontend');
+      expect(here.cache, '/Users/somebody/.cache/porelo');
+      expect(Desk.of('macos', const {'HOME': '/x', 'XDG_CONFIG_HOME': '/own'}).configuration, '/own/porelo');
+    });
+
+    // Harm: a sign-in's address or a log is never opened, since a Mac has no xdg-open, and nothing says so.
+    test('a file or an address is opened with open, and a file kept to its owner with chmod', () async {
+      final started = <List<String>>[];
+      final here = Desk.of('macos', const {
+        'HOME': '/Users/somebody',
+      }, startDetached: (executable, arguments) async => started.add([executable, ...arguments]));
+
+      await here.open('https://example.org/');
+
+      expect(started, [
+        ['open', 'https://example.org/'],
+      ]);
+      expect(here.privateCommand('/x/file'), ['chmod', '600', '/x/file']);
     });
   });
 }
