@@ -273,7 +273,7 @@ void main() {
         ..cardAddress = '203.0.113.7'
         ..cardPort = 22
         ..cardHostKey = hostKey
-        ..cardWebPort = 3000;
+        ..cardServices = const [HostService('forge-web', 3000, 'browser')];
       final withForge = PreparedHost.read(
         sshCompletion()
           ..['services'] = [
@@ -283,7 +283,86 @@ void main() {
         hostName: 'orchard',
       );
       expect(await (await forge.access(settings)).writeCard(withForge), isNull);
-      expect(forge.writes, hasLength(1));
+      expect(forge.writes.single.input['services'], 'forge-web=3100:browser,forge-git=3001:git');
+    });
+
+    PreparedHost withForge({int web = 3000, int git = 3001}) => PreparedHost.read(
+      sshCompletion()
+        ..['services'] = [
+          {'name': 'forge-web', 'port': web, 'opens': 'browser', 'socket': '/run/porelo-forge/web.sock'},
+          {'name': 'forge-git', 'port': git, 'opens': 'git', 'socket': '/run/porelo-forge/git.sock'},
+        ],
+      hostName: 'orchard',
+    );
+    HostFixture filed(List<HostService> services) => HostFixture()
+      ..cardAddress = '203.0.113.7'
+      ..cardPort = 22
+      ..cardHostKey = hostKey
+      ..cardServices = services;
+    const telemetry = HostService('telemetry', 3310, 'browser');
+    const dashboard = HostService('dashboard', 9000, 'browser');
+    const forgeWeb = HostService('forge-web', 3000, 'browser');
+    const forgeGit = HostService('forge-git', 3001, 'git');
+
+    // Harm: setting up a server puts its forge in the place of a service the person listed, or loses one.
+    test("what the server serves is merged by its own names, and the card's other services stay", () async {
+      Future<Object?> written(List<HostService> services, {int web = 3000, int git = 3001}) async {
+        final fixture = filed(services);
+        expect(await (await fixture.access(settings)).writeCard(withForge(web: web, git: git)), isNull);
+        return fixture.writes.singleOrNull?.input['services'];
+      }
+
+      expect(
+        await written(const [telemetry, dashboard, HostService('backup', 3201, 'git')]),
+        'telemetry=3310:browser,dashboard=9000:browser,backup=3201:git,forge-web=3000:browser,forge-git=3001:git',
+      );
+      expect(
+        await written(const [dashboard, forgeWeb, forgeGit], web: 3100),
+        'dashboard=9000:browser,forge-web=3100:browser,forge-git=3001:git',
+      );
+      // The same port for the same use is the same service, under the name the host gives it.
+      expect(
+        await written(const [HostService('web', 3000, 'browser'), forgeGit]),
+        'forge-web=3000:browser,forge-git=3001:git',
+      );
+      expect(
+        await written(const [forgeWeb, forgeGit], web: 3001, git: 3000),
+        'forge-web=3001:browser,forge-git=3000:git',
+      );
+      expect(await written(const [dashboard, forgeWeb, forgeGit]), isNull);
+    });
+
+    // Harm: a card porelo refuses is asked for, and nobody is told which of its services are in the way.
+    test('a list no card can hold is not written, and the words name the conflict', () async {
+      Future<String?> refused(List<HostService> services, {int web = 3000}) async {
+        final fixture = filed(services);
+        final words = await (await fixture.access(settings)).writeCard(withForge(web: web));
+        expect(fixture.writes, isEmpty);
+        return words;
+      }
+
+      expect(
+        await refused(const [HostService('otlp', 3000, 'telemetry')]),
+        'On the card of orchard the services otlp and forge-web would both have port 3000, and each needs its own.',
+      );
+      expect(
+        await refused(const [forgeWeb, forgeGit, dashboard], web: 9000),
+        'On the card of orchard the services forge-web and dashboard would both have port 9000, and each needs its own.',
+      );
+      expect(
+        await refused([for (var i = 0; i < 15; i++) HostService('page-$i', 9000 + i, 'browser')]),
+        'The card of orchard would list 17 services, and it holds 16 at most.',
+      );
+      final sixteen = filed([for (var i = 0; i < 14; i++) HostService('page-$i', 9000 + i, 'browser')]);
+      expect(await (await sixteen.access(settings)).writeCard(withForge()), isNull);
+      expect(sixteen.writes, hasLength(1));
+    });
+
+    // Harm: a service the window cannot read is dropped from the card by setting the server up again.
+    test('a card with an unread service is not written with other ports', () async {
+      final unread = filed(const [telemetry])..cardServicesUnread = true;
+      expect(await (await unread.access(settings)).writeCard(withForge()), contains('cannot read'));
+      expect(unread.writes, isEmpty);
     });
 
     // Harm: a refusal is lost and the host taken for named.

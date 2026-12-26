@@ -58,7 +58,8 @@ class HostFixture implements OrganizationSource {
   String? cardAddress;
   int? cardPort;
   String? cardHostKey;
-  int? cardWebPort;
+  List<HostService> cardServices = const [];
+  bool cardServicesUnread = false;
 
   /// The other persons the organization answers, beside [card].
   List<OrganizationPerson> others = const [];
@@ -119,7 +120,8 @@ class HostFixture implements OrganizationSource {
             address: host == 'orchard' ? cardAddress : null,
             port: host == 'orchard' ? cardPort : null,
             hostKey: host == 'orchard' ? cardHostKey : null,
-            webPort: host == 'orchard' ? cardWebPort : null,
+            services: host == 'orchard' ? cardServices : const [],
+            servicesUnread: host == 'orchard' && cardServicesUnread,
             admins: admin && adminHosts.contains(host) ? const ['alice'] : const ['hank'],
             adminKeys: keys,
           ),

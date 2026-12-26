@@ -215,6 +215,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The organization can be read again once a machine's card lists its services, and a machine's address and ports can be changed: the window reads and writes the services as Porelo names them, and keeps those it has no use for.
 - The board, the plans and the analysis open for a project whose tracker names its stories and issues in a form of its own, such as `NOMBA-123456`, and sort them in the tracker's order.
 - On Linux a screen reader or a test tool is told that a control can be used exactly while it can: a gray button was reported as usable, and a tab or a list to choose from as not.
 - On Windows, a block's file dialogs refuse a name Windows keeps for a device, such as `NUL` or `COM1`: a file saved there would be gone.

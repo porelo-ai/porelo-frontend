@@ -1801,9 +1801,19 @@ class _HostAddressDialogState extends State<HostAddressDialog> {
     super.dispose();
   }
 
-  // Emptied, a service the card names comes off it; left empty, there is nothing to say of it.
-  static String _portWord(TextEditingController field, int? onTheCard) =>
-      field.text.trim().isEmpty && onTheCard != null ? 'none' : field.text.trim();
+  /// The card's services with the ports entered here, or null where no port was changed; an emptied one comes off.
+  List<HostService>? get _services {
+    var services = widget.host.services;
+    for (final (field, opens, onTheCard) in [
+      (_web, HostService.browser, widget.host.webPort),
+      (_git, HostService.git, widget.host.gitPort),
+      (_matrix, HostService.messaging, widget.host.matrixPort),
+    ]) {
+      final port = int.tryParse(field.text.trim());
+      if (port != onTheCard) services = HostService.changed(services, opens, port);
+    }
+    return identical(services, widget.host.services) ? null : services;
+  }
 
   String? _invalid() {
     if (!isUsableHostAddress(_address.text.trim())) {
@@ -1815,8 +1825,15 @@ class _HostAddressDialogState extends State<HostAddressDialog> {
       final number = int.tryParse(port.text.trim());
       if (number == null || number < 1 || number > 65535) return 'A port is a number from 1 to 65535.';
     }
-    if (_web.text.trim().isEmpty != _git.text.trim().isEmpty) {
+    // The card may list one of the two alone, and that never holds up a change of the address or the key.
+    final forgeChanged =
+        int.tryParse(_web.text.trim()) != widget.host.webPort || int.tryParse(_git.text.trim()) != widget.host.gitPort;
+    if (forgeChanged && _web.text.trim().isEmpty != _git.text.trim().isEmpty) {
       return 'A forge has both a web port and a git port; leave both empty on a machine with no forge.';
+    }
+    if (_services case final services?) {
+      final why = widget.host.whyServicesStay ?? HostService.whyNotListed(widget.host.name, services);
+      if (why != null) return why;
     }
     try {
       checkedEd25519(_key.text.trim());
@@ -1883,9 +1900,7 @@ class _HostAddressDialogState extends State<HostAddressDialog> {
               'address': _address.text.trim(),
               'port': _port.text.trim(),
               'hostKey': _key.text.trim(),
-              'webPort': _portWord(_web, widget.host.webPort),
-              'gitPort': _portWord(_git, widget.host.gitPort),
-              'matrixPort': _portWord(_matrix, widget.host.matrixPort),
+              if (_services case final services?) 'services': HostService.written(services),
             },
           ),
   );

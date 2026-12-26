@@ -255,9 +255,11 @@ const buildHost = OrganizationHost(
   address: '203.0.113.7',
   port: 22,
   hostKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
-  webPort: 8081,
-  gitPort: 8082,
-  matrixPort: 8083,
+  services: [
+    HostService('forge-web', 8081, 'browser'),
+    HostService('forge-git', 8082, 'git'),
+    HostService('transport', 8083, 'messaging'),
+  ],
   admins: ['hana'],
   projects: ['demo'],
 );

@@ -289,17 +289,14 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
   }
 
   OrganizationHost _host(Map<String, Object?> host) {
-    final services = _maybeMap(host, 'services');
-    final forge = services == null ? null : _maybeMap(services, 'forge');
-    final matrix = services == null ? null : _maybeMap(services, 'matrix');
+    final (services, servicesUnread) = _services(host);
     return OrganizationHost(
       name: _text(host, 'host'),
       address: _maybeText(host, 'address'),
       port: _maybeInt(host, 'ssh_port'),
       hostKey: _maybeText(host, 'ssh_host_key'),
-      webPort: forge == null ? null : _maybeInt(forge, 'web_port'),
-      gitPort: forge == null ? null : _maybeInt(forge, 'git_port'),
-      matrixPort: matrix == null ? null : _maybeInt(matrix, 'port'),
+      services: services,
+      servicesUnread: servicesUnread,
       admins: _holders(_maps(host, 'admins')),
       adminKeys: [
         for (final row in _maps(host, 'admins'))
@@ -317,11 +314,22 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
     );
   }
 
+  /// A card's services, and whether any of them could not be read: that one alone is left out, never the organization.
+  static (List<HostService>, bool) _services(Map<String, Object?> host) {
+    final listed = host['services'];
+    if (listed == null) return (const [], false);
+    if (listed is! List) return (const [], true);
+    final read = [for (final row in listed) HostService.read(row)];
+    return (read.nonNulls.toList(), read.contains(null));
+  }
+
   List<String> _notes(Map<String, Object?> answer) => [
     for (final warning in answer['warnings'] is List ? answer['warnings']! as List<Object?> : const <Object?>[])
       if (warning is String) warning,
     for (final refused in _maps(answer, 'refusals'))
       'A change was refused at ${_text(refused, 'path')}: ${_text(refused, 'why')}.',
+    for (final host in _maps(answer, 'hosts'))
+      if (_services(host).$2) 'The card of ${_text(host, 'host')} lists a service that this window cannot read.',
     for (final sole in _maps(answer, 'sole_without_backup'))
       '${_text(sole, 'login')} is the only ${_text(sole, 'role')}'
           '${_maybeText(sole, 'host') == null ? '' : ' of ${_text(sole, 'host')}'} and has no backup key.',
@@ -771,9 +779,12 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
         if (input['address'] case final address? when address.isNotEmpty) ...['--address', address],
         if (input['port'] case final port? when port.isNotEmpty) ...['--ssh-port', port],
         if (input['hostKey'] case final key? when key.isNotEmpty) ...['--host-key', key],
-        if (input['webPort'] case final port? when port.isNotEmpty) ...['--forge-web-port', port],
-        if (input['gitPort'] case final port? when port.isNotEmpty) ...['--forge-git-port', port],
-        if (input['matrixPort'] case final port? when port.isNotEmpty) ...['--matrix-port', port],
+        // The services named replace the card's whole list, so a change names them all.
+        if (input['services'] case final services?)
+          if (services.isEmpty)
+            '--no-services'
+          else
+            for (final service in services.split(',')) ...['--service', service],
       ],
       OrganizationChange.addHostAdmin => ['org', 'host', 'admin', 'add', given('host'), given('login')],
       OrganizationChange.removeHostAdmin => ['org', 'host', 'admin', 'remove', given('host'), given('login')],

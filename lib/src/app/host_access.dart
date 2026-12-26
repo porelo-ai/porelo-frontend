@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart' show ChangeNotifier, Listenable;
+import 'package:flutter/foundation.dart' show ChangeNotifier, Listenable, listEquals;
 import 'package:path/path.dart' as path;
 import 'package:porelo_host/porelo_host.dart';
 
@@ -286,13 +286,24 @@ class HostAccess extends ChangeNotifier {
       final matrix = prepared.hostServices['matrix'];
       // `up` run again finds the card filed: the store refuses a write that changes nothing, and nothing is amiss.
       final card = view.hosts.where((each) => each.name == prepared.name).firstOrNull;
+      final held = card?.services ?? const <HostService>[];
+      var services = held;
+      for (final (port, opens, name) in [
+        (forge?['web_port'], HostService.browser, HostService.forgeWeb),
+        (forge?['git_port'], HostService.git, HostService.forgeGit),
+        (matrix?['port'], HostService.messaging, HostService.transport),
+      ]) {
+        if (port != null) services = HostService.merged(services, HostService(name, port, opens));
+      }
+      final sameServices = listEquals(services, held);
+      if (!sameServices) {
+        if (card?.whyServicesStay ?? HostService.whyNotListed(prepared.name, services) case final why?) return why;
+      }
       if (card != null &&
           card.address == prepared.address &&
           card.port == prepared.sshPort &&
           card.hostKey == prepared.sshHostKey &&
-          (forge?['web_port'] ?? card.webPort) == card.webPort &&
-          (forge?['git_port'] ?? card.gitPort) == card.gitPort &&
-          (matrix?['port'] ?? card.matrixPort) == card.matrixPort) {
+          sameServices) {
         return null;
       }
       await source.apply(
@@ -303,9 +314,7 @@ class HostAccess extends ChangeNotifier {
             'address': prepared.address,
             'port': '${prepared.sshPort}',
             'hostKey': prepared.sshHostKey,
-            if (forge?['web_port'] case final port?) 'webPort': '$port',
-            if (forge?['git_port'] case final port?) 'gitPort': '$port',
-            if (matrix?['port'] case final port?) 'matrixPort': '$port',
+            if (!sameServices) 'services': HostService.written(services),
           },
           person: view.me,
           base: view.revision,

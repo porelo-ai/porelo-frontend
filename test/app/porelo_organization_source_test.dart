@@ -61,10 +61,11 @@ const _org = {
       'address': 'build.example.org',
       'ssh_port': 22,
       'ssh_host_key': 'ssh-ed25519 AAAA',
-      'services': {
-        'forge': {'web_port': 3000, 'git_port': 2222},
-        'matrix': {'port': 8448},
-      },
+      'services': [
+        {'name': 'forge', 'port': 3000, 'opens': 'browser'},
+        {'name': 'forge-git', 'port': 2222, 'opens': 'git'},
+        {'name': 'chat', 'port': 8448, 'opens': 'messaging'},
+      ],
       'admins': [
         {'login': 'hank', 'key': 'ssh-ed25519 AAAA', 'fingerprint': 'SHA256:h', 'backup': false},
       ],
@@ -550,6 +551,52 @@ void main() {
       expect(build.admins, ['hank']);
       final fresh = view.hosts.last;
       expect((fresh.address, fresh.port, fresh.hostKey, fresh.webPort), (null, null, null, null));
+    });
+
+    // Harm: one service of a newer Porelo makes the whole organization unreadable, or is lost without a word.
+    test('a service that cannot be read leaves out itself alone, and is said', () async {
+      final build = (_org['hosts']! as List<Object?>).first! as Map<String, Object?>;
+      const git = {'name': 'forge-git', 'port': 2222, 'opens': 'git'};
+      for (final (services, gitPort) in <(Object, int?)>[
+        (
+          [
+            {'name': 'desk', 'port': 5900, 'opens': 'screen'},
+            git,
+          ],
+          2222,
+        ),
+        (
+          [
+            {'name': 'desk', 'port': '5900', 'opens': 'browser'},
+            git,
+          ],
+          2222,
+        ),
+        (
+          [
+            {'name': 'a,b=1:git', 'port': 5900, 'opens': 'browser'},
+            git,
+          ],
+          2222,
+        ),
+        (['desk', git], 2222),
+        (
+          {
+            'forge': {'web_port': 3000, 'git_port': 2222},
+          },
+          null,
+        ),
+      ]) {
+        answer = (_) => says({
+          ..._org,
+          'hosts': [
+            {...build, 'services': services},
+          ],
+        });
+        final view = await source.read();
+        expect((view.hosts.single.webPort, view.hosts.single.gitPort), (null, gitPort), reason: '$services');
+        expect(view.notes, contains('The card of build lists a service that this window cannot read.'));
+      }
     });
 
     // Harm: a person with no card is offered nothing, or is named someone.
@@ -1349,7 +1396,7 @@ void main() {
       (OrganizationChange.removeHost, {'host': 'h'}, ['org', 'host', 'remove', 'h']),
       (
         OrganizationChange.changeHost,
-        {'host': 'h', 'address': 'x', 'port': '22', 'hostKey': 'k', 'webPort': '1', 'gitPort': '2', 'matrixPort': '3'},
+        {'host': 'h', 'address': 'x', 'port': '22', 'hostKey': 'k', 'services': 'a=1:browser,b=2:git'},
         [
           'org',
           'host',
@@ -1361,12 +1408,10 @@ void main() {
           '22',
           '--host-key',
           'k',
-          '--forge-web-port',
-          '1',
-          '--forge-git-port',
-          '2',
-          '--matrix-port',
-          '3',
+          '--service',
+          'a=1:browser',
+          '--service',
+          'b=2:git',
         ],
       ),
       (OrganizationChange.addHostAdmin, {'host': 'h', 'login': 'a'}, ['org', 'host', 'admin', 'add', 'h', 'a']),
@@ -1414,26 +1459,13 @@ void main() {
       ),
       (
         OrganizationChange.changeHost,
-        {'host': 'h', 'address': 'x', 'port': '22', 'hostKey': 'k', 'webPort': '', 'gitPort': '', 'matrixPort': ''},
+        {'host': 'h', 'address': 'x', 'port': '22', 'hostKey': 'k'},
         ['org', 'host', 'change', 'h', '--address', 'x', '--ssh-port', '22', '--host-key', 'k'],
       ),
       (
         OrganizationChange.changeHost,
-        {'host': 'h', 'address': 'x', 'port': '22', 'hostKey': 'k', 'matrixPort': 'none'},
-        [
-          'org',
-          'host',
-          'change',
-          'h',
-          '--address',
-          'x',
-          '--ssh-port',
-          '22',
-          '--host-key',
-          'k',
-          '--matrix-port',
-          'none',
-        ],
+        {'host': 'h', 'address': 'x', 'port': '22', 'hostKey': 'k', 'services': ''},
+        ['org', 'host', 'change', 'h', '--address', 'x', '--ssh-port', '22', '--host-key', 'k', '--no-services'],
       ),
       (OrganizationChange.changeCard, {'key': 'SHA256:k'}, ['identity', 'rotate', '--key', 'SHA256:k']),
       (

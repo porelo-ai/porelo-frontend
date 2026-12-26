@@ -775,7 +775,7 @@ void main() {
         address: buildHost.address,
         port: buildHost.port,
         hostKey: buildHost.hostKey,
-        webPort: buildHost.webPort,
+        services: buildHost.services,
         admins: const ['pat'],
         projects: const ['demo'],
       ),

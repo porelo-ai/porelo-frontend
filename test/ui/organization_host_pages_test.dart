@@ -1003,7 +1003,7 @@ void main() {
     });
 
     // Harm: a loopback address or an invalid key is signed into the organization, and everyone is pinned to it.
-    testWidgets('changing address and host key checks them and writes all of them', (tester) async {
+    testWidgets('changing address and host key checks them and leaves the services alone', (tester) async {
       final made = await page(tester, 'hana');
       await pressOrganizationAction(tester, 'changeHost');
       await tester.enterText(find.byKey(const Key('organization-host-address')), 'localhost');
@@ -1026,14 +1026,11 @@ void main() {
         'address': 'build.example.org',
         'port': '2200',
         'hostKey': buildHost.hostKey,
-        'webPort': '8081',
-        'gitPort': '8082',
-        'matrixPort': '8083',
       });
     });
 
     // Harm: a host with no forge or homeserver can never have its address changed; or half a forge is written.
-    testWidgets('a service taken off the host is written as none, and half a forge is refused', (tester) async {
+    testWidgets('services taken off the host leave none, and half a forge is refused', (tester) async {
       final made = await page(tester, 'hana');
       await pressOrganizationAction(tester, 'changeHost');
       await tester.enterText(find.byKey(const Key('organization-host-matrix-port')), '');
@@ -1049,10 +1046,124 @@ void main() {
         'address': buildHost.address,
         'port': '${buildHost.port}',
         'hostKey': buildHost.hostKey,
-        'webPort': 'none',
-        'gitPort': 'none',
-        'matrixPort': 'none',
+        'services': '',
       });
+    });
+
+    // Harm: a changed port takes the services this page does not show off the card, or gives the changed one another
+    // name than the host's.
+    testWidgets('a changed port is written with every other service of the card', (tester) async {
+      const telemetry = [HostService('telemetry', 3310, 'browser'), HostService('otlp', 3311, 'telemetry')];
+      final made = await page(
+        tester,
+        'hana',
+        shown: OrganizationHost(
+          name: 'build',
+          address: buildHost.address,
+          port: buildHost.port,
+          hostKey: buildHost.hostKey,
+          services: [...telemetry, const HostService('web', 8081, 'browser'), const HostService('code', 8082, 'git')],
+          admins: const ['hana'],
+          projects: const ['demo'],
+        ),
+      );
+      await pressOrganizationAction(tester, 'changeHost');
+      await tester.enterText(find.byKey(const Key('organization-host-git-port')), '8092');
+      await tester.enterText(find.byKey(const Key('organization-host-matrix-port')), '8448');
+      await tester.pumpAndSettle();
+      await _tap(tester, _confirm());
+      expect(
+        made.source.writes.single.input['services'],
+        'telemetry=3310:browser,otlp=3311:telemetry,web=8081:browser,code=8092:git,transport=8448:messaging',
+      );
+    });
+
+    OrganizationHost listing(List<HostService> services) => OrganizationHost(
+      name: 'build',
+      address: buildHost.address,
+      port: buildHost.port,
+      hostKey: buildHost.hostKey,
+      services: services,
+      admins: const ['hana'],
+      projects: const ['demo'],
+    );
+
+    // Harm: a port or a name taken by a service this page does not show is asked for, and the refusal names neither.
+    testWidgets('a list no card can hold is not asked for, and the words name the conflict', (tester) async {
+      final made = await page(
+        tester,
+        'hana',
+        shown: listing(const [
+          HostService('otlp', 3311, 'telemetry'),
+          HostService('transport', 3312, 'telemetry'),
+          HostService('forge-web', 3000, 'browser'),
+          HostService('forge-git', 3001, 'git'),
+        ]),
+      );
+      await pressOrganizationAction(tester, 'changeHost');
+      await tester.enterText(find.byKey(const Key('organization-host-web-port')), '3311');
+      await tester.pumpAndSettle();
+      await _tap(tester, _confirm());
+      expect(
+        find.text(
+          'On the card of build the services otlp and forge-web would both have port 3311, and each needs its own.',
+        ),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byKey(const Key('organization-host-web-port')), '3000');
+      await tester.enterText(find.byKey(const Key('organization-host-matrix-port')), '8448');
+      await tester.pumpAndSettle();
+      await _tap(tester, _confirm());
+      expect(
+        find.text('On the card of build two services would be named transport, and each needs its own name.'),
+        findsOneWidget,
+      );
+      expect(made.source.writes, isEmpty);
+    });
+
+    // Harm: a machine listing a page and no git can never have its address changed.
+    testWidgets('half a forge the card already lists does not hold up its address', (tester) async {
+      final made = await page(tester, 'hana', shown: listing(const [HostService('dashboard', 9000, 'browser')]));
+      await pressOrganizationAction(tester, 'changeHost');
+      await tester.enterText(find.byKey(const Key('organization-host-web-port')), '9001');
+      await tester.pumpAndSettle();
+      await _tap(tester, _confirm());
+      expect(made.source.writes, isEmpty);
+      await tester.enterText(find.byKey(const Key('organization-host-web-port')), '9000');
+      await tester.enterText(find.byKey(const Key('organization-host-port')), '2200');
+      await tester.pumpAndSettle();
+      await _tap(tester, _confirm());
+      final input = made.source.writes.single.input;
+      expect((input['port'], input.containsKey('services')), ('2200', false));
+    });
+
+    // Harm: a service this window cannot read is taken off the card by a change of another one's port.
+    testWidgets('a card with an unread service keeps its ports, and its address can change', (tester) async {
+      final made = await page(
+        tester,
+        'hana',
+        shown: OrganizationHost(
+          name: 'build',
+          address: buildHost.address,
+          port: buildHost.port,
+          hostKey: buildHost.hostKey,
+          services: buildHost.services,
+          servicesUnread: true,
+          admins: const ['hana'],
+          projects: const ['demo'],
+        ),
+      );
+      await pressOrganizationAction(tester, 'changeHost');
+      await tester.enterText(find.byKey(const Key('organization-host-matrix-port')), '8448');
+      await tester.pumpAndSettle();
+      await _tap(tester, _confirm());
+      expect(made.source.writes, isEmpty);
+      expect(find.textContaining('lists a service that this window cannot read'), findsWidgets);
+      await tester.enterText(find.byKey(const Key('organization-host-matrix-port')), '8083');
+      await tester.enterText(find.byKey(const Key('organization-host-port')), '2200');
+      await tester.pumpAndSettle();
+      await _tap(tester, _confirm());
+      expect(made.source.writes.single.input.containsKey('services'), isFalse);
     });
 
     // Harm: a host admin reads a project as there when the host holds it back, or an account goes with nobody told.

@@ -202,8 +202,7 @@ void main() {
       'address': '203.0.113.7',
       'port': '22',
       'hostKey': hostKey,
-      'webPort': '3100',
-      'gitPort': '2222',
+      'services': 'forge-web=3100:browser,forge-git=2222:git',
     });
     expect(readied, ['orchard'], reason: 'the token goes right after up, once');
     // Harm: the machine makes the person's account only on its first follow, within five minutes, and until then a

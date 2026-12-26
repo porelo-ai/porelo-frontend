@@ -205,46 +205,6 @@ class PreparedHost {
     return Map.unmodifiable(kept);
   }
 
-  /// Reads a host card as the organization answers it: `host`, `address`, `ssh_port`, `ssh_host_key`, `services` and
-  /// `signed_by`, with the address in any form Core's card takes (a host name, an IPv4 or an IPv6 address).
-  factory PreparedHost.card(Object? json) {
-    if (json is! Map<String, Object?>) throw const FormatException('The host card needs an object.');
-    final name = json['host'];
-    final address = json['address'];
-    final port = json['ssh_port'];
-    final key = json['ssh_host_key'];
-    if (name is! String) throw const FormatException('The host card needs its host.');
-    checkHostName(name);
-    if (address is! String || !isCardAddress(address)) {
-      throw const FormatException('The host card needs a host name or an IP address.');
-    }
-    if (port is! int || port < 1 || port > 65535 || key is! String) {
-      throw const FormatException('The host card needs valid ssh_port and ssh_host_key.');
-    }
-    checkedEd25519(key);
-    final services = json['services'];
-    final forge = services is Map<String, Object?> ? services['forge'] : null;
-    final matrix = services is Map<String, Object?> ? services['matrix'] : null;
-    if (forge is! Map<String, Object?> || matrix is! Map<String, Object?>) {
-      throw const FormatException('The host card needs forge and matrix service ports.');
-    }
-    final ports = [forge['web_port'], forge['git_port'], matrix['port']];
-    if (ports.any((p) => p is! int || p < 1 || p > 65535) || ports.toSet().length != ports.length) {
-      throw const FormatException('The host card needs three distinct valid service ports.');
-    }
-    return PreparedHost._(
-      name,
-      address,
-      port,
-      key,
-      Map.unmodifiable({
-        'forge': Map<String, int>.unmodifiable({'web_port': ports[0] as int, 'git_port': ports[1] as int}),
-        'matrix': Map<String, int>.unmodifiable({'port': ports[2] as int}),
-      }),
-      const {},
-    );
-  }
-
   /// This completion for a server this computer reaches at [address], as a server given by name or IPv6 address is:
   /// the machine itself reports only its own IPv4 address.
   PreparedHost reachedAt(String address) {

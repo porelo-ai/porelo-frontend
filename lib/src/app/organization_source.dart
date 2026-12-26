@@ -102,6 +102,123 @@ class HostAdminKey {
   final bool backup;
 }
 
+/// One service a host's card lists: a port a person's machine forwards, and what it does with it.
+@immutable
+class HostService {
+  /// Keeps the row as the card names it.
+  const HostService(this.name, this.port, this.opens);
+
+  /// The name of a host's forge page, as the host itself gives it.
+  static const forgeWeb = 'forge-web';
+
+  /// The name of a host's forge for git, as the host itself gives it.
+  static const forgeGit = 'forge-git';
+
+  /// The name of a host's messaging server, as the host itself gives it.
+  static const transport = 'transport';
+
+  /// What a page in the person's browser opens.
+  static const browser = 'browser';
+
+  /// What git connects to.
+  static const git = 'git';
+
+  /// What the person's messaging connects to.
+  static const messaging = 'messaging';
+
+  static const _telemetryPage = 'telemetry';
+
+  static const _namedByTheHost = {browser: forgeWeb, git: forgeGit, messaging: transport};
+
+  /// The most services porelo takes on one card.
+  static const most = 16;
+
+  static final _name = RegExp(r'^[a-z0-9][a-z0-9-]{0,31}$');
+
+  /// Its name, unique on the card.
+  final String name;
+
+  /// Its local port.
+  final int port;
+
+  /// What a person's machine does with it: [browser], [git], [messaging] or `telemetry`.
+  final String opens;
+
+  /// Reads a row of the organization's answer; null where it is not of the card's form.
+  static HostService? read(Object? row) => switch (row) {
+    {'name': final String name, 'port': final int port, 'opens': final String opens}
+        when _name.hasMatch(name) &&
+            port >= 1 &&
+            port <= 65535 &&
+            (opens == 'telemetry' || _namedByTheHost.containsKey(opens)) =>
+      HostService(name, port, opens),
+    _ => null,
+  };
+
+  /// Which of [services] the window uses for [opens], or -1: the one under the host's own name, else the first. A host's
+  /// telemetry page is a browser's too, and never its forge.
+  static int _used(List<HostService> services, String opens) {
+    final own = services.indexWhere((each) => each.name == _namedByTheHost[opens] && each.opens == opens);
+    return own >= 0
+        ? own
+        : services.indexWhere((each) => each.opens == opens && !(opens == browser && each.name == _telemetryPage));
+  }
+
+  /// [services] with the one used for [opens] at [port], or without it where [port] is null; every other one stays. It
+  /// keeps its name, and a new one takes the name a host gives it.
+  static List<HostService> changed(List<HostService> services, String opens, int? port) {
+    final at = _used(services, opens);
+    final next = [...services];
+    if (port == null) {
+      if (at >= 0) next.removeAt(at);
+    } else if (at < 0) {
+      next.add(HostService(_namedByTheHost[opens]!, port, opens));
+    } else {
+      next[at] = HostService(next[at].name, port, opens);
+    }
+    return next;
+  }
+
+  /// [services] with [served], which the host itself serves: in the place of the one of its name, else of the one with
+  /// its port and use, which is the same under another name, else added. Every other one stays.
+  static List<HostService> merged(List<HostService> services, HostService served) {
+    var at = services.indexWhere((each) => each.name == served.name);
+    if (at < 0) at = services.indexWhere((each) => each.port == served.port && each.opens == served.opens);
+    return at < 0 ? [...services, served] : ([...services]..[at] = served);
+  }
+
+  /// Why the card of [host] cannot list [services], as porelo refuses them, or null where it can.
+  static String? whyNotListed(String host, List<HostService> services) {
+    for (final (at, each) in services.indexed) {
+      for (final other in services.take(at)) {
+        if (other.name == each.name) {
+          return 'On the card of $host two services would be named ${each.name}, and each needs its own name.';
+        }
+        if (other.port == each.port) {
+          return 'On the card of $host the services ${other.name} and ${each.name} would both have port ${each.port}, '
+              'and each needs its own.';
+        }
+      }
+    }
+    return services.length > most
+        ? 'The card of $host would list ${services.length} services, and it holds $most at most.'
+        : null;
+  }
+
+  /// [services] as a change names them, each `NAME=PORT:OPENS`: the whole list, empty for none.
+  static String written(List<HostService> services) => services.map((each) => '$each').join(',');
+
+  @override
+  bool operator ==(Object other) =>
+      other is HostService && other.name == name && other.port == port && other.opens == opens;
+
+  @override
+  int get hashCode => Object.hash(name, port, opens);
+
+  @override
+  String toString() => '$name=$port:$opens';
+}
+
 /// One host of the organization.
 @immutable
 class OrganizationHost {
@@ -111,9 +228,8 @@ class OrganizationHost {
     this.address,
     this.port,
     this.hostKey,
-    this.webPort,
-    this.gitPort,
-    this.matrixPort,
+    this.services = const [],
+    this.servicesUnread = false,
     this.admins = const [],
     this.adminKeys = const [],
     this.projects = const [],
@@ -135,14 +251,30 @@ class OrganizationHost {
   /// Its host key, absent until its host admin entered it.
   final String? hostKey;
 
+  /// The services its card lists, those the window has no use for among them.
+  final List<HostService> services;
+
+  /// Whether its card lists a service that could not be read: a change of the list would drop it.
+  final bool servicesUnread;
+
   /// The local forge's web port on it, from its card.
-  final int? webPort;
+  int? get webPort => _port(HostService.browser);
 
   /// The local forge's git port on it, from its card.
-  final int? gitPort;
+  int? get gitPort => _port(HostService.git);
 
   /// The homeserver's port on it, from its card.
-  final int? matrixPort;
+  int? get matrixPort => _port(HostService.messaging);
+
+  int? _port(String opens) {
+    final at = HostService._used(services, opens);
+    return at < 0 ? null : services[at].port;
+  }
+
+  /// Why its services cannot be changed from here, or null where they can.
+  String? get whyServicesStay => servicesUnread
+      ? 'The card of $name lists a service that this window cannot read, so its ports cannot be changed here.'
+      : null;
 
   /// The logins of its host admins; a backup key is no admin of its own.
   final List<String> admins;
