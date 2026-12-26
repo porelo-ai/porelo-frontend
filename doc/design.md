@@ -249,6 +249,9 @@ The packaging requirement is met and retired; this is what it is made of.
   Windows archive and standalone `porelo-host` binary is uploaded to Artifactory by `curl` with its
   SHA-1 and SHA-256 checksums and the token passed on standard input, with no client downloaded in
   the job that holds the token.
+- **A release whose upload broke off** is finished by *Re-run failed jobs* of the same run on GitHub: `porelo-release
+  artifactory left` names the files not published yet, and only those are uploaded. *Re-run all jobs* builds other
+  packages and is refused, since a published file is never replaced; so is a version published whole.
 - **Build machine:** Ubuntu, never Fedora, because the bundle links glibc dynamically — the
   backend's own rule. Flutter adds one the CLI never had: the bundle links the GTK3 stack too,
   so the build machine's GTK is the oldest GTK the package can run against, and the build runs on

@@ -49,7 +49,7 @@ void main() {
   });
 
   // Each workflow that runs Maven with this settings.xml, which the pinned-jdk action does in every job that uses it.
-  for (final name in ['build.yml', 'shared-rules.yml', 'workflows.yml']) {
+  for (final name in ['build.yml', 'shared-rules.yml', 'windows.yml', 'workflows.yml']) {
     test('$name hands MAVEN_SNAPSHOTS_URL to every job', () {
       final lines = File('.github/workflows/$name').readAsLinesSync();
       final env = lines.indexOf('env:');
@@ -83,6 +83,6 @@ void main() {
       for (final file in Directory('.github/workflows').listSync().whereType<File>())
         if (RegExp(r'pinned-jdk|mvnw').hasMatch(file.readAsStringSync())) file.uri.pathSegments.last,
     ];
-    expect(maven..sort(), ['build.yml', 'shared-rules.yml', 'workflows.yml']);
+    expect(maven..sort(), ['build.yml', 'shared-rules.yml', 'windows.yml', 'workflows.yml']);
   });
 }

@@ -709,6 +709,11 @@ jobs:
                   name: packages
                   path: packages
 
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: host-linux
+                  path: host
+
             # The manifest is checked rather than trusted: the file list lives in one place, and this is
             # where it is proven to still describe what arrived.
             - name: Check everything the build said it made is here
@@ -734,38 +739,48 @@ jobs:
                   case "$base" in https://?*) ;; *) echo "::error::vars.JF_URL is no https address" >&2; exit 1 ;; esac
                   echo "ART_BASE=$base/artifactory" >> "$GITHUB_ENV"
 
+            # A release is published once, and one whose upload broke off is finished by "Re-run failed jobs": what is
+            # published with the same bytes is left as it is, and other bytes are refused, never replaced. Every file is
+            # asked for before the first upload, and without the token.
+            - name: What is left to upload
+              run: |
+                  set -eu
+                  version="$(dpkg-deb -f packages/*.deb Version)"
+                  test -n "$version" || { echo "::error::could not read the built version" >&2; exit 1; }
+                  host_target="porelo-dist-host/${CHANNEL}/${version}/"
+                  echo "HOST_TARGET=$host_target" >> "$GITHUB_ENV"
+                  (cd host && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
+                  if [ "$CHANNEL" = releases ]; then
+                    files=(packages/*.deb porelo-dist-deb/pool/main/p/porelo-frontend/ packages/*.rpm porelo-dist-rpm/releases/)
+                    for file in host/*; do files+=("$file" "$host_target"); done
+                    JF_URL="${ART_BASE%/artifactory}" java -cp "$(cat build/jdk-cp.txt)" \
+                      org.fuin.porelo.release.Main artifactory left "${files[@]}" > "$RUNNER_TEMP/left"
+                  else
+                    printf '%s\n' packages/*.deb packages/*.rpm host/* > "$RUNNER_TEMP/left"
+                  fi
+                  cat "$RUNNER_TEMP/left"
+
             # The properties on the deb's path are not optional. Without them Artifactory **stores the
             # file and never indexes it**: apt sees nothing and no error appears anywhere. Setting
             # properties needs Annotate permission as well as Deploy — and without Annotate the upload
             # still succeeds and the properties are silently dropped, which is why
             # `artifactory-probe.yml` exists. Both checksums go with each file, so Artifactory refuses
             # bytes that are not the ones sent.
-            # A release is published once: the same version uploaded again would replace what people
-            # installed, under the same name.
-            - name: Refuse a release that is there already
-              if: env.CHANNEL == 'releases'
-              run: |
-                  set -eu
-                  . tool/artifactory.sh
-                  # The files themselves, not the index, which is built later and may be empty or late.
-                  for path in "porelo-dist-deb/pool/main/p/porelo-frontend/$(basename packages/*.deb)" \
-                      "porelo-dist-rpm/${CHANNEL}/$(basename packages/*.rpm)"; do
-                    if art_there "$path"; then
-                      echo "::error::$path is released already" >&2
-                      exit 1
-                    fi
-                  done
-
             - name: Upload the deb and the rpm
               env:
                   JF_ACCESS_TOKEN: ${{ secrets.JF_ACCESS_TOKEN }}
               run: |
                   set -eu
                   . tool/artifactory.sh
-                  deb="$(ls packages/*.deb)"
-                  rpm="$(ls packages/*.rpm)"
-                  art_put "$deb" "porelo-dist-deb/pool/main/p/porelo-frontend/$(basename "$deb");deb.distribution=${CHANNEL};deb.component=main;deb.architecture=amd64"
-                  art_put "$rpm" "porelo-dist-rpm/${CHANNEL}/$(basename "$rpm")"
+                  mapfile -t left < "$RUNNER_TEMP/left"
+                  for file in "${left[@]}"; do
+                    case $file in
+                      *.deb) art_put "$file" "porelo-dist-deb/pool/main/p/porelo-frontend/$(basename "$file");deb.distribution=${CHANNEL};deb.component=main;deb.architecture=amd64" ;;
+                      *.rpm) art_put "$file" "porelo-dist-rpm/${CHANNEL}/$(basename "$file")" ;;
+                      host/*) ;;
+                      *) echo "::error::$file has no place in Artifactory" >&2; exit 1 ;;
+                    esac
+                  done
 
             # An upload that succeeded is not a package anybody can install. Artifactory indexes
             # asynchronously, and **a missing index, an empty index and a late index look identical from
@@ -837,32 +852,22 @@ jobs:
             # porelo-host on its own, for a person who wants the command without the interface:
             # `porelo-dist-host/<channel>/<version>/` with one `SHA256SUMS` for what is there. The Windows
             # one and its `SHA256SUMS.windows` come from the workflow `Windows`.
-            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-              with:
-                  name: host-linux
-                  path: host
-
             - name: Upload porelo-host on its own
               env:
                   JF_ACCESS_TOKEN: ${{ secrets.JF_ACCESS_TOKEN }}
               run: |
                   set -eu
                   . tool/artifactory.sh
-                  version="$(dpkg-deb -f packages/*.deb Version)"
-                  test -n "$version" || { echo "::error::could not read the built version" >&2; exit 1; }
-                  target="porelo-dist-host/${CHANNEL}/${version}/"
-                  if [ "$CHANNEL" = releases ] && art_there "${target}porelo-host"; then
-                    echo "::error::porelo-host $version is released already" >&2
-                    exit 1
-                  fi
-                  (cd host && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
-                  for file in $(cd host && ls); do art_put "host/$file" "${target}${file}"; done
+                  mapfile -t left < "$RUNNER_TEMP/left"
+                  for file in "${left[@]}"; do
+                    case $file in host/*) art_put "$file" "${HOST_TARGET}${file#host/}" ;; esac
+                  done
                   # Read back as a person would fetch it, with no token: each file sent.
                   for file in $(cd host && ls); do
-                    art_there "${target}${file}" \
-                      || { echo "::error::$target$file cannot be fetched after the upload" >&2; exit 1; }
+                    art_there "${HOST_TARGET}${file}" \
+                      || { echo "::error::$HOST_TARGET$file cannot be fetched after the upload" >&2; exit 1; }
                   done
-                  echo "$ART_BASE/${target}"
+                  echo "$ART_BASE/$HOST_TARGET"
 
             # The pins downloads.yml names, copied to porelo-files by their digests; what is there is left.
             - name: The second copies of what is pinned
