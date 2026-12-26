@@ -60,6 +60,12 @@ List<Command> organizationAddressCommands(BuildContext context, Organization? or
     ),
 ];
 
+/// Asks which organization this computer reads, in the same dialog as everywhere; ends once it is put away.
+Future<void> chooseOrganizationAddress(BuildContext context, Organization organization) => showDialog<void>(
+  context: context,
+  builder: (_) => _AddressDialog(organization, replacing: organization.view != null),
+);
+
 /// Opens the existing card dialog before an organization has been chosen.
 Command makeMyCardCommand(BuildContext context, Organization? organization) => Command(
   id: 'makeCard',
@@ -1421,11 +1427,11 @@ class _AddressDialogState extends State<_AddressDialog> {
         else if (widget.replacing)
           const Text(
             'This computer reads one Porelo organization, so it will read that one instead of this one. An empty repository '
-            'cannot be chosen here: it is filled by Create another Porelo organization….',
+            'cannot be chosen here: it is filled by Create another Porelo organization…',
           )
         else
           const Text(
-            'An empty repository is not chosen but filled: cancel this and use Create the Porelo organization….',
+            'An empty repository is not chosen but filled: cancel this and use Create the Porelo organization…',
           ),
         const SizedBox(height: Space.small),
         Text(

@@ -8,6 +8,7 @@ import 'theme.dart';
 import 'missing_collectors_said.dart';
 import 'shell.dart';
 import 'zoom.dart';
+import '../app/run_porelo.dart' show runPorelo;
 import '../app/egress.dart';
 import '../app/product.dart';
 import '../app/agent_inventory.dart';
@@ -77,6 +78,7 @@ class PoreloApp extends StatelessWidget {
     this.pickAFolder = pickFolderWithTheDesktop,
     this.runGitHere = runHere,
     this.thisComputer = thisComputersPorelo,
+    this.poreloHere = runPorelo,
     required this.backups,
     required this.narrowing,
     required this.held,
@@ -181,6 +183,9 @@ class PoreloApp extends StatelessWidget {
   /// This computer's own Porelo, not yet opened, for a carry to a host. Replaced in tests, which have no socket.
   final CarryingBackend Function() thisComputer;
 
+  /// Runs this computer's `porelo`, on Windows in the WSL distribution that is this computer.
+  final RunHere poreloHere;
+
   /// What has been backed up of the project being looked at.
   final Backups backups;
 
@@ -282,6 +287,7 @@ class PoreloApp extends StatelessWidget {
               pickAFolder: pickAFolder,
               runGitHere: runGitHere,
               thisComputer: thisComputer,
+              poreloHere: poreloHere,
               backups: backups,
               narrowing: narrowing,
               held: held,

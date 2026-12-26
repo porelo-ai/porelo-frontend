@@ -5,6 +5,9 @@ import 'package:flutter/foundation.dart';
 mixin QuietAfterDispose on ChangeNotifier {
   bool _disposed = false;
 
+  /// Whether what showed it is gone.
+  bool get isDisposed => _disposed;
+
   @override
   void notifyListeners() {
     if (!_disposed) super.notifyListeners();

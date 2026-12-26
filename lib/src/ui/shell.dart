@@ -13,7 +13,10 @@ import '../app/daemon_life.dart';
 import '../app/forge_tokens.dart';
 import '../app/vault_acts.dart';
 import '../app/push_trials.dart';
+import '../app/card_in_wsl.dart';
 import '../app/central_release.dart';
+import '../app/run_here.dart' show WorkspaceRefused;
+import '../app/identity.dart' show Identity, IdentityModel;
 import '../app/desk.dart';
 import '../app/installation_run.dart' show EntryWay;
 import '../app/wsl.dart' show Wsl;
@@ -155,6 +158,7 @@ import 'shell/rail.dart';
 import 'shell/work_area.dart';
 import '../app/machine_acts.dart';
 import '../app/project_acts.dart';
+import '../app/run_porelo.dart' show PoreloNotStarted;
 import '../telemetry/press_binding.dart';
 import 'shell/about_dialog.dart';
 import 'shell/forge_pages.dart';
@@ -1985,10 +1989,66 @@ class _ShellState extends State<Shell> {
       _blocks?.page(widget.services.shell.place) ?? const Center(child: Text('This window has no such page.'));
 
   Widget _cardsPage() => switch (widget.services.identity) {
-    final identity? => IdentityPage(model: identity),
+    final identity? => ListenableBuilder(
+      listenable: widget.services.machines,
+      builder: (context, _) {
+        final organization = _organization;
+        final lacksPorelo = widget.services.machines.all.any(widget.services.machines.lacksPorelo);
+        return IdentityPage(
+          model: identity,
+          cardInWsl: !desk.isWindows || organization == null || (Machine.thisComputersDistribution ?? '').isEmpty
+              ? null
+              : () => _cardInWsl(Machine.thisComputersDistribution!, identity.core, organization),
+          // On Windows the window reads its organization itself, whether or not the distribution has a Porelo.
+          chooseOrganization: organization == null || !(lacksPorelo || desk.isWindows)
+              ? null
+              : () => unawaited(_chooseMyOrganization(identity, organization)),
+        );
+      },
+    ),
     // Only a window built without one, as in a test of another page: nothing here can read the key then.
     null => const Center(child: Text('Your key and card cannot be read in this window.')),
   };
+
+  CardInWsl _cardInWsl(String distribution, Identity identity, Organization organization) => CardInWsl(
+    distribution: distribution,
+    there: (program, arguments, {inDirectory, environment = const {}, input}) {
+      // Every answer of one press is the same distribution's.
+      if (Machine.thisComputersDistribution != distribution) {
+        throw const PoreloNotStarted('Another WSL distribution is this computer now. Open this page again.');
+      }
+      return widget.services.poreloHere(
+        program,
+        arguments,
+        inDirectory: inDirectory,
+        environment: environment,
+        input: input,
+      );
+    },
+    here: identity,
+    organizationHere: () async {
+      await askingForNoToken(organization.refresh);
+      await organization.newestRead();
+      if (organization.noOrganization) return null;
+      if (organization.problem case final problem?) throw WorkspaceRefused(problem);
+      return organization.view?.address ??
+          (throw const WorkspaceRefused('Porelo cannot say which organization Windows reads.'));
+    },
+    choose: (address, {forgeAdapter}) async {
+      var several = false;
+      final words = await organization.write(OrganizationChange.chooseOrganization, {
+        'address': address,
+        'forgeAdapter': ?forgeAdapter,
+      }, onRefused: (refused) => several = refused.reason == severalForgeAdapters);
+      return words == null ? null : (words: words, severalAdapters: several);
+    },
+  );
+
+  /// Has the person choose their organization, which takes their card over where their agent serves its key.
+  Future<void> _chooseMyOrganization(IdentityModel identity, Organization organization) async {
+    await chooseOrganizationAddress(context, organization);
+    if (mounted && !identity.busy) await identity.load();
+  }
 
   /// What moves the window to a place of the tree or to a section of a machine.
   late final TreePlace _treePlace = TreePlace(

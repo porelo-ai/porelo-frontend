@@ -1348,6 +1348,7 @@ void main() {
       expect(find.text('Choose the Porelo organization'), findsOneWidget);
       expect(find.text("The Porelo organization's repository address"), findsOneWidget);
       expect(find.textContaining('use Create the Porelo organization…'), findsOneWidget);
+      expect(find.textContaining('….'), findsNothing, reason: 'a name that ends in three dots takes no fourth');
       expect(find.textContaining('*'), findsNothing, reason: 'a command is named as its button names it');
       expect(find.textContaining('GitHub'), findsNothing, reason: 'no address is known, so no forge is named');
       expect(find.textContaining("your forge's organization"), findsWidgets);

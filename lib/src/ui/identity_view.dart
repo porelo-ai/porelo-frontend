@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/this_computer.dart';
+import '../app/card_in_wsl.dart';
 import '../app/commands.dart';
 import '../app/identity.dart';
 import '../app/key_recovery.dart' show BackupScope;
@@ -57,6 +58,8 @@ class IdentityPage extends StatefulWidget {
     this.open,
     this.chooseNewFile = chooseWithTheDesktop,
     this.writeCard = writeCardFile,
+    this.cardInWsl,
+    this.chooseOrganization,
     super.key,
   });
 
@@ -71,6 +74,12 @@ class IdentityPage extends StatefulWidget {
 
   /// Writes a lost key's new card.
   final WriteCard writeCard;
+
+  /// The card of the WSL distribution that is this computer, held by the page alone; null where there is none.
+  final CardInWsl Function()? cardInWsl;
+
+  /// Opens the choice of an organization, for a person whose card is there already; null on a computer with a Porelo.
+  final VoidCallback? chooseOrganization;
 
   @override
   State<IdentityPage> createState() => _IdentityPageState();
@@ -92,11 +101,29 @@ class _IdentityPageState extends State<IdentityPage> {
   @override
   void initState() {
     super.initState();
+    _model.addListener(_lookInWsl);
     if (!_model.busy) unawaited(_model.load());
+  }
+
+  late final CardInWsl? _inWsl = widget.cardInWsl?.call();
+
+  /// Asks the distribution for its card once this account is known to have none.
+  void _lookInWsl() {
+    final inWsl = _inWsl;
+    if (inWsl == null || !_model.firstStart || inWsl.looked || inWsl.busy) return;
+    unawaited(inWsl.look());
+  }
+
+  Future<void> _useMyCard(CardInWsl inWsl) async {
+    await inWsl.use();
+    // Whatever came of it, the page shows what is kept here now.
+    if (mounted) await _model.load();
   }
 
   @override
   void dispose() {
+    _model.removeListener(_lookInWsl);
+    _inWsl?.dispose();
     for (final field in [_database, _entry]) {
       field.dispose();
     }
@@ -202,16 +229,28 @@ class _IdentityPageState extends State<IdentityPage> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: Sizes.cardsPage),
         child: ListenableBuilder(
-          listenable: _model,
+          listenable: Listenable.merge([_model, _inWsl]),
           builder: (context, _) => Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (_model.busy) const LinearProgressIndicator(),
+              if (_model.busy || (_inWsl?.busy ?? false)) const LinearProgressIndicator(),
               if (_model.problem case final problem?)
                 _Problem(problem, reason: _model.problemReason, reread: _model.load),
               if (_model.firstStart) ..._firstStart(context),
-              if (_model.card case final card?) ..._card(context, card),
+              if (_model.card case final card?) ...[
+                if (_inWsl case final inWsl? when inWsl.worksWith(card))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: Space.normal),
+                    child: Text('You work here as ${card.login}, with the same card as in ${inWsl.distribution}.'),
+                  )
+                else if (_inWsl case final inWsl? when inWsl.problem != null) ...[
+                  ..._problemOf(context, inWsl),
+                  _useMyCardButton(inWsl),
+                  const SizedBox(height: Space.normal),
+                ],
+                ..._card(context, card),
+              ],
               if (_model.card == null && _model.operation?.action == 'renew') IdentityRenewal(model: _model),
               if (_model.unfinishedId case final id?) _Unfinished(id: id, model: _model, open: widget.open),
               if (_model.operation case final operation? when operation.action != 'renew')
@@ -247,7 +286,57 @@ class _IdentityPageState extends State<IdentityPage> {
     ),
   );
 
-  List<Widget> _firstStart(BuildContext context) => [
+  List<Widget> _firstStart(BuildContext context) => switch (_inWsl) {
+    // Known only once the distribution answered: until then neither way is offered.
+    final inWsl? when !inWsl.looked => const [],
+    final inWsl? when inWsl.card != null => _offer(context, inWsl),
+    // It may keep the person's card, so making another is not offered until it answered.
+    final inWsl? when inWsl.problem != null => [
+      ..._problemOf(context, inWsl),
+      _lookAgain(inWsl),
+      // It answered that it keeps none, so a new one is offered as where there never was one.
+      if (inWsl.gone) ...[const SizedBox(height: Space.loose), ..._noCard(context)] else ..._haveACard(),
+    ],
+    _ => _noCard(context),
+  };
+
+  /// The card is in the distribution already: a person has one card and one key, so making another is not offered.
+  List<Widget> _offer(BuildContext context, CardInWsl inWsl) => [
+    Text('You already have a card in ${inWsl.distribution}.', style: Theme.of(context).textTheme.titleMedium),
+    Text('Use it on Windows too. Your key and your work in ${inWsl.distribution} stay as they are.'),
+    const SizedBox(height: Space.small),
+    ..._problemOf(context, inWsl),
+    _useMyCardButton(inWsl),
+  ];
+
+  List<Widget> _problemOf(BuildContext context, CardInWsl inWsl) => [
+    if (inWsl.problem case final problem?) ...[
+      Text(
+        problem,
+        key: const Key('identity-wsl-problem'),
+        style: TextStyle(color: Theme.of(context).colorScheme.error),
+      ),
+      const SizedBox(height: Space.small),
+    ],
+  ];
+
+  /// Outlined where making a card is offered below it, which is the likelier way there.
+  Widget _lookAgain(CardInWsl inWsl) {
+    const key = Key('identity-look-again');
+    const words = Text('Try again');
+    final press = inWsl.busy ? null : () => unawaited(inWsl.look());
+    return inWsl.gone
+        ? OutlinedButton(key: key, onPressed: press, child: words)
+        : FilledButton(key: key, onPressed: press, child: words);
+  }
+
+  Widget _useMyCardButton(CardInWsl inWsl) => FilledButton(
+    key: const Key('identity-use-my-card'),
+    onPressed: inWsl.busy || _model.busy ? null : () => unawaited(_useMyCard(inWsl)),
+    child: Text(inWsl.problem == null ? 'Use my card here' : 'Try again'),
+  );
+
+  List<Widget> _noCard(BuildContext context) => [
     const Text('You have no card yet. Your card names you and your one SSH key, which KeePassXC keeps.'),
     const SizedBox(height: Space.small),
     FilledButton(
@@ -255,6 +344,24 @@ class _IdentityPageState extends State<IdentityPage> {
       onPressed: _model.busy || _proposing ? null : () => unawaited(_makeMyCard()),
       child: const Text('Make my card…'),
     ),
+    ..._haveACard(),
+  ];
+
+  /// The way of a person whose card the organization has already.
+  List<Widget> _haveACard() => [
+    if (widget.chooseOrganization case final choose?) ...[
+      const SizedBox(height: Space.loose),
+      const Text(
+        'You have a card already? Open the KeePassXC database that holds its key, then choose your Porelo '
+        'organization.',
+      ),
+      const SizedBox(height: Space.small),
+      OutlinedButton(
+        key: const Key('identity-choose-organization'),
+        onPressed: choose,
+        child: const Text('Choose my organization…'),
+      ),
+    ],
   ];
 
   List<Widget> _card(BuildContext context, IdentityCard card) {

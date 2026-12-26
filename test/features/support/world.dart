@@ -36,7 +36,7 @@ import 'package:porelo_frontend/src/app/emergency_stop.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
 import 'package:porelo_frontend/src/app/project_deletion.dart';
 import 'package:porelo_frontend/src/app/pty.dart';
-import 'package:porelo_frontend/src/app/run_here.dart' show Ran;
+import 'package:porelo_frontend/src/app/run_here.dart' show Ran, RunHere;
 import 'package:porelo_frontend/src/app/session.dart';
 import 'package:porelo_frontend/src/app/vault.dart';
 import 'package:porelo_frontend/src/app/device_key.dart';
@@ -62,6 +62,7 @@ import 'package:porelo_frontend/src/app/host_access.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/identity.dart' show IdentityModel;
+import 'package:porelo_frontend/src/app/run_porelo.dart' show runPorelo;
 import 'package:porelo_frontend/src/ui/porelo_app.dart';
 import 'package:porelo_frontend/src/ui/start_work_view.dart' show StartWorkDialog;
 
@@ -4519,6 +4520,9 @@ class World {
   /// The WSL distribution that is this computer, on a Windows; null for none.
   static String? distribution;
 
+  /// What `porelo` answers in it; the real one where null, which no test reaches.
+  static RunHere? poreloHere;
+
   /// Every login whose uid the interface asked, by where it is.
   static final List<String> uidsAsked = <String>[];
 
@@ -4929,6 +4933,7 @@ class World {
     IdentityModel? identity,
     bool poreloInstalled = true,
     String? distribution,
+    RunHere? poreloHere,
   }) async {
     // The view rather than the surface, at a pixel ratio of one: the surface is set in *physical*
     // pixels, so a default ratio quietly turns a desktop window into a narrow one and every
@@ -4968,6 +4973,7 @@ class World {
     uidsAsked.clear();
     poreloIsInstalledHere = poreloInstalled;
     World.distribution = distribution;
+    World.poreloHere = poreloHere;
     stopping = EmergencyStop();
     vault = Vault(keys: keys = MemoryDeviceKeyStore());
     newerVersion = NewerVersion(what: File('/tmp/porelo-not-a-build'));
@@ -5091,6 +5097,7 @@ class World {
           pickAFolder: pickAFolder,
           runGitHere: gitHere,
           thisComputer: () => here,
+          poreloHere: poreloHere ?? runPorelo,
           backups: backups,
           narrowing: narrowing,
           held: held,
@@ -5171,6 +5178,7 @@ class World {
           pickAFolder: pickAFolder,
           runGitHere: gitHere,
           thisComputer: () => here,
+          poreloHere: poreloHere ?? runPorelo,
           backups: backups,
           narrowing: narrowing,
           held: held,
@@ -5210,6 +5218,7 @@ class World {
           pickAFolder: pickAFolder,
           runGitHere: gitHere,
           thisComputer: () => here,
+          poreloHere: poreloHere ?? runPorelo,
           backups: backups,
           narrowing: narrowing,
           held: held,

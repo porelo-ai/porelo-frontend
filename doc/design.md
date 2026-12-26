@@ -1042,6 +1042,11 @@ distribution.
   and offered no work (`Machines.lacksPorelo`). There the window reads the account's settings from
   `porelo-client settings --json`, opens a host's vault itself, over `SSH_AUTH_SOCK`'s agent on Linux and macOS, and
   treats a host's identity as kept nowhere.
+- **A card in the distribution is used on Windows by one press** (`CardInWsl`): the login, the key's fingerprint and
+  the organization's address are read there with `porelo`, the Windows agent must serve that key, `porelo-client setup`
+  takes the card over, and it is shown as done only where `identity show` on Windows answers the same login and key, in
+  good order and served. Nothing is written in the distribution, a stopped one is not started, and an organization
+  chosen on Windows is never replaced.
 - **Setting up Porelo in a distribution that lacks it** checks, in order, the Windows build, WSL
   installed, WSL2 and not WSL1, a supported distribution from `/etc/os-release`, systemd, and Porelo
   and its daemon, and says in words where it stops. Then it offers the lines Porelo's

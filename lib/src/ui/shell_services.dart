@@ -1,5 +1,6 @@
 import 'package:guided_walk/guided_walk.dart';
 
+import '../app/run_porelo.dart' show runPorelo;
 import '../app/identity.dart';
 import '../app/host_access.dart';
 import '../app/forge_key_check.dart';
@@ -77,6 +78,7 @@ class ShellServices {
     this.pickAFolder = pickFolderWithTheDesktop,
     this.runGitHere = runHere,
     this.thisComputer = thisComputersPorelo,
+    this.poreloHere = runPorelo,
     required this.backups,
     required this.narrowing,
     required this.held,
@@ -181,6 +183,9 @@ class ShellServices {
 
   /// This computer's own Porelo, not yet opened, for a carry to a host. Replaced in tests, which have no socket.
   final CarryingBackend Function() thisComputer;
+
+  /// Runs this computer's `porelo`, on Windows in the WSL distribution that is this computer.
+  final RunHere poreloHere;
 
   /// What has been backed up of the project being looked at.
   final Backups backups;

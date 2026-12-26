@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/client.dart';
+import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/identity.dart';
 import 'package:porelo_frontend/src/app/run_here.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
@@ -9,6 +11,7 @@ import 'package:porelo_frontend/src/app/shell_model.dart';
 import '../features/step/i_open_the_command_finder.dart';
 import '../features/step/i_pick_in_the_finder.dart';
 import '../features/support/world.dart';
+import '../support/organization_fixtures.dart';
 
 /// The person's key and card as Core shows them: one key the agent holds, filed in one organization.
 const _card = {
@@ -77,5 +80,35 @@ void main() {
     expect(find.byType(Dialog), findsNothing);
     expect(World.shell.section, Section.cards);
     expect(find.text('SHA256:CardOnThePageCardOnThePageCardOnThePage'), findsOneWidget);
+  });
+
+  // Harm: a person whose distribution has a Porelo and no card is led to make a second one, though theirs is in KeePassXC.
+  testWidgets('on Windows with a Porelo in WSL and no card both ways to one stand', (tester) async {
+    final (before, runtime) = (desk, Backend.runtimeDirectory);
+    addTearDown(() {
+      desk = before;
+      Backend.runtimeDirectory = runtime;
+    });
+    desk = Desk.of('windows', const {'USERPROFILE': r'C:\Users\alice', 'LOCALAPPDATA': r'C:\Users\alice\Local'});
+    Backend.runtimeDirectory = null;
+    Future<Ran> none(
+      String program,
+      List<String> arguments, {
+      String? inDirectory,
+      Map<String, String> environment = const {},
+      String? input,
+    }) async => (code: 65, out: '{"reason":"no-identity","words":"no card is kept"}', err: '');
+    await World.startBackend([]);
+    await World.startApp(
+      tester,
+      identity: IdentityModel(Identity(run: none)),
+      organizationSource: FixtureOrganization(organizationFor('mia')),
+      distribution: 'Ubuntu',
+      poreloHere: none,
+    );
+    World.shell.goTo(Section.cards);
+    await World.settle(tester);
+    expect(find.text('Make my card…'), findsOneWidget);
+    expect(find.text('Choose my organization…'), findsOneWidget);
   });
 }

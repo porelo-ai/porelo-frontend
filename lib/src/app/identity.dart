@@ -638,10 +638,11 @@ class Identity implements AgentKeyList {
   Future<IdentityOperation> renew({required String id, String? base}) async =>
       _operation(await _writing(['identity', 'renew', ..._write(id, base)]), 'renew');
 
-  /// Makes the card for an existing key the agent serves, named by its fingerprint.
+  /// Makes the card for an existing key the agent serves, named by its fingerprint; without a [name], keeps the card
+  /// the organization has accepted for that key.
   Future<IdentityCreated> createWithKey({
     required String login,
-    required String name,
+    String? name,
     String? email,
     required String fingerprint,
   }) async {
@@ -650,8 +651,7 @@ class Identity implements AgentKeyList {
       'create',
       '--login',
       login,
-      '--name',
-      name,
+      if (name != null) ...['--name', name],
       if (email != null && email.isNotEmpty) ...['--email', email],
       '--key',
       _fingerprint(fingerprint),
