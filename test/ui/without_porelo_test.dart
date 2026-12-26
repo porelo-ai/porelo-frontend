@@ -8,6 +8,7 @@ import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
+import 'package:porelo_frontend/src/ui/lima_machine.dart';
 
 import '../features/support/tiles.dart';
 import '../features/support/world.dart';
@@ -111,19 +112,31 @@ void main() {
       World.shell.openMachine(here);
       await World.settle(tester);
       expect(find.text('This computer has no Porelo'), findsOneWidget);
+      // The menu, the path and the heading name one and the same.
+      expect(find.text('this machine'), findsNothing);
+      expect(find.text('this computer'), findsAtLeast(3));
       expect(find.textContaining('Work runs on the machines you add.'), findsOneWidget);
       expect(
         find.descendant(of: find.byKey(const Key('machine-menu')), matching: find.byType(IconButton)),
         findsNothing,
       );
-      final toWsl = find.text('Set it up in WSL…');
-      expect(toWsl, system == 'windows' ? findsOneWidget : findsNothing);
-      if (system != 'windows') return;
-      await tester.tap(toWsl);
+      const ways = {'windows': 'Set it up in WSL…', 'macos': 'Set it up in a Lima VM…'};
+      for (final MapEntry(key: on, value: way) in ways.entries) {
+        expect(find.text(way), on == system ? findsOneWidget : findsNothing);
+      }
+      await tester.tap(find.text(ways[system]!));
       await World.settle(tester);
       final dialog = find.byType(AlertDialog);
-      expect(find.descendant(of: dialog, matching: find.text('Set it up in WSL')), findsOneWidget);
+      final title = ways[system]!.replaceFirst('…', '');
+      expect(find.descendant(of: dialog, matching: find.text(title)), findsOneWidget);
       expect(find.descendant(of: dialog, matching: find.text('Watch another machine')), findsNothing);
+      if (system != 'macos') return;
+      // Beyond the first page: that of this very way, and not that of a server over ssh.
+      await tester.enterText(find.byKey(const Key('machine-name')), 'my VM');
+      await World.settle(tester);
+      await tester.tap(find.byKey(const Key('wizard-next')));
+      await World.settle(tester);
+      expect(find.byType(LimaSteps), findsOneWidget);
     });
   }
 

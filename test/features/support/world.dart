@@ -4524,6 +4524,9 @@ class World {
   /// The Lima VMs of a scenario's Mac; null for a computer without Lima, whatever stands on this one.
   static Lima? lima;
 
+  /// Whether the VM of a machine that is watched says that no daemon serves in it.
+  static bool daemonIsMissing = false;
+
   /// What `porelo` answers in it; the real one where null, which no test reaches.
   static RunHere? poreloHere;
 
@@ -5042,7 +5045,7 @@ class World {
     machines = Machines(
       settings,
       reach: (machine) => machine.name == 'elsewhere' ? elsewhere : backend,
-      tunnels: FakeTunnels(),
+      tunnels: FakeTunnels(lima: World.lima),
       hostKeys: hostKeys,
       setup: setup,
       poreloIsInstalledHere: () => World.poreloIsInstalledHere,
@@ -5142,7 +5145,7 @@ class World {
     machines = Machines(
       settings,
       reach: (machine) => machine.name == 'elsewhere' ? elsewhere : backend,
-      tunnels: FakeTunnels(),
+      tunnels: FakeTunnels(lima: World.lima),
       hostKeys: hostKeys,
       poreloIsInstalledHere: () => World.poreloIsInstalledHere,
       thisComputersDistribution: () async => World.distribution,
@@ -5826,6 +5829,9 @@ class FakeMachineSetup extends MachineSetup {
 }
 
 class FakeTunnels extends Tunnels {
+  /// Constructor taking the Lima of the scenario's Mac.
+  FakeTunnels({super.lima});
+
   final Map<String, Tunnel> _mine = <String, Tunnel>{};
 
   String _sshConfigFor(String host) {
@@ -5891,6 +5897,11 @@ class FakeTunnels extends Tunnels {
     if (backend is FakeBackend) backend.absent = const Disconnected('Connection refused');
     return const Started(went: true, words: 'stopped by systemd');
   }
+
+  // Asked over a try's own connection, the VM says what the scenario made of its daemon.
+  @override
+  Future<bool> daemonIsMissing(Machine machine, {required Tunnel over, String? socket}) async =>
+      over is _TrialTunnel ? World.backend.absent != null : World.daemonIsMissing;
 
   @override
   Future<Tunnel> trial(Machine machine) async {

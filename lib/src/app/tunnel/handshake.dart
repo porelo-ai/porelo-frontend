@@ -1,5 +1,3 @@
-import 'dart:io' show File, FileSystemException;
-
 import '../host_keys.dart' show hostKeyPinRefusal;
 import '../ssh_words.dart';
 
@@ -18,13 +16,4 @@ String cardStopped(List<String> said, int code) {
           final reason? => 'The SSH connection stopped: $reason',
           null => 'The SSH connection stopped (exit $code).',
         };
-}
-
-/// Whether the card configuration at [config] names [login] as its `User`.
-bool namesLogin(String config, String login) {
-  try {
-    return File(config).readAsLinesSync().any((line) => line.trim() == 'User $login');
-  } on FileSystemException {
-    return false;
-  }
 }

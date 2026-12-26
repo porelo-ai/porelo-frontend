@@ -78,6 +78,28 @@ List<String> limaCommand(Machine machine, String config) => <String>[
   machine.host,
 ];
 
+/// Whether [arguments], a running process's, are those of the ssh this window keeps the connection to [machine] with:
+/// its configuration, for a Lima VM the [limaConfig] Lima wrote, its sockets here and its destination.
+bool isMasterOf(Machine machine, List<String> arguments, {String? limaConfig}) {
+  final config = machine.isLima ? limaConfig : machine.sshConfig;
+  bool has(String option, String value) {
+    for (var i = 0; i + 1 < arguments.length; i++) {
+      if (arguments[i] == option && arguments[i + 1] == value) return true;
+    }
+    return false;
+  }
+
+  return arguments.length > 4 &&
+      arguments.first.split('/').last == 'ssh' &&
+      config != null &&
+      has('-F', config) &&
+      arguments.contains('-M') &&
+      (machine.isLima
+          ? has('-o', sshPath('ControlPath', machine.controlSocket!))
+          : has('-L', '${machine.socketPath}:${machine.hostCard!.daemonSocket}')) &&
+      arguments.last == machine.host;
+}
+
 /// Where Porelo's daemon listens in a Lima VM for the account with [uid].
 String limaDaemonSocket(int uid) => '/run/user/$uid/porelo/porelod.sock';
 

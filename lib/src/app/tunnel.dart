@@ -67,8 +67,10 @@ class Tunnel {
     CarrierBudget? budget,
     this.bindLoopback,
     Lima? lima,
+    ProcessTable? processes,
   }) : _settings = settings ?? Settings(MemorySettingsStore()),
        _lima = lima ?? Lima(),
+       _processes = processes ?? ProcessTable.of(Platform.operatingSystem),
        _ownRecords = records,
        _connect = connect ?? connectToSocket,
        _launch = start ?? _runIt,
@@ -80,6 +82,7 @@ class Tunnel {
 
   final Settings _settings;
   final Lima _lima;
+  final ProcessTable _processes;
 
   /// Why a Lima VM is not to be reached now, as the last raise found it; null for any other end.
   NotNow? get notNow => _notNow;
@@ -540,15 +543,27 @@ class Tunnel {
     }
   }
 
-  /// Ends the connection an earlier run of this window left at [control] when it ended without asking. No other program
-  /// makes one there, and Lima's own lies in Lima's folder.
+  /// Ends the connection an earlier run of this window left at [control] when it ended without asking, and no other.
   Future<void> _endOrphanedLima(String control) async {
     if (FileSystemEntity.typeSync(control, followLinks: false) != FileSystemEntityType.unixDomainSock) return;
-    if (_mastersHere.containsKey(control)) return;
+    if (_mastersHere.containsKey(control) || !_leftByUs(control)) return;
     await _tighten([openSsh('ssh'), ...machine.loginSshOptions, '-O', 'exit', machine.host]).timeout(_untilExplained);
     for (var wait = 0; wait < 20 && await probeSocket(control, _connect) != SocketProbe.nobody; wait++) {
       await Future<void>.delayed(pollEvery(const Duration(milliseconds: 100)));
     }
+  }
+
+  /// Whether what listens at [control] is an ssh of this account that an earlier run of this window started for this
+  /// very machine, with its configuration and its sockets: only such a one is ever asked to end. Another program's, or
+  /// one whose arguments cannot be read, is left alone, and the raise then says that something is there.
+  bool _leftByUs(String control) {
+    final held = HeldSocket.at(control);
+    final pid = held?.listenerPid();
+    held?.release();
+    final me = _processes.myUid;
+    if (pid == null || me == null || _processes.ownerOf(pid) != me) return false;
+    final arguments = _processes.argumentsOf(pid);
+    return arguments != null && isMasterOf(machine, arguments, limaConfig: _limaConfig);
   }
 
   // A direct ssh bind can lose the preflight race. Keep the whole attempt inside the shared chooser so its own bind
@@ -1001,19 +1016,12 @@ class Tunnel {
     }
   }
 
-  /// Ends a master of this card that no tunnel of this program started, and the endpoints it left: its control socket
-  /// lies where only this desktop's card puts one. One whose configuration is gone is no tunnel anybody can use or
-  /// raise again; one whose configuration names this card's own login was left by an earlier run of this interface for
-  /// the same person, such as before a restart. A master whose configuration names another login is another instance's
-  /// live tunnel and is left alone, as is one a tunnel here runs.
+  /// Ends a master of this card an earlier run of this window left, such as before a restart, and the endpoints it left.
+  /// Any other at its place is left alone, as one of another login's, as is one a tunnel here runs.
   Future<void> _endOrphanedMaster(HostCardSsh card) async {
     final control = card.controlSocket(machine.sshConfig);
     if (FileSystemEntity.typeSync(control, followLinks: false) != FileSystemEntityType.unixDomainSock) return;
-    if (_mastersHere.containsKey(control)) return;
-    if (FileSystemEntity.typeSync(machine.sshConfig, followLinks: false) != FileSystemEntityType.notFound &&
-        !namesLogin(machine.sshConfig, card.login)) {
-      return;
-    }
+    if (_mastersHere.containsKey(control) || !_leftByUs(control)) return;
     await withEmptySshConfig(
       prefix: 'porelo-control-',
       (config) =>
@@ -1252,8 +1260,10 @@ class Tunnels extends ChangeNotifier {
     this.configEnvironment,
     CarrierBudget? carrierBudget,
     this.carrierBind,
-    this.lima,
-  }) : _settings = settings ?? Settings(MemorySettingsStore()),
+    Lima? lima,
+    this._processes,
+  }) : lima = lima ?? Lima(),
+       _settings = settings ?? Settings(MemorySettingsStore()),
        _ownsSettings = settings == null,
        _budget = carrierBudget ?? CarrierBudget(),
        _launch = start,
@@ -1264,8 +1274,9 @@ class Tunnels extends ChangeNotifier {
   final Settings _settings;
   final bool _ownsSettings;
 
-  /// The Lima VMs of this Mac; null asks `limactl` itself.
-  final Lima? lima;
+  /// The Lima VMs of this Mac.
+  final Lima lima;
+  final ProcessTable? _processes;
 
   /// Selects a free Matrix endpoint with the shared bounded chooser; injectable for tests.
   final Future<int> Function()? freeMatrixPort;
@@ -1550,6 +1561,7 @@ class Tunnels extends ChangeNotifier {
     bindLoopback: carrierBind,
     configEnvironment: configEnvironment,
     lima: lima,
+    processes: _processes,
     awaitsAdmission: () => machine.hostCard != null && awaitsAdmission(machine.hostCard!.name),
     onTurnedAway: () {
       if (machine.hostCard case final card?) _turnedAwayWhileAdmitting(card.name);
@@ -1563,7 +1575,14 @@ class Tunnels extends ChangeNotifier {
     if (machine.hostCard != null) {
       throw const HostFilesRefused('Use the shared machine connection for machines with a card.');
     }
-    final tunnel = Tunnel(machine, start: _launch, run: _run, appears: _untilItBinds, lima: lima);
+    final tunnel = Tunnel(
+      machine,
+      start: _launch,
+      run: _run,
+      appears: _untilItBinds,
+      lima: lima,
+      processes: _processes,
+    );
     await tunnel.raise();
     return tunnel;
   }
@@ -1696,11 +1715,29 @@ class Tunnels extends ChangeNotifier {
   }
 
   /// Throws a [NotNow] in words where no Porelo answers in the Lima VM of [machine], whose connection is up: ssh takes
-  /// a connection to a socket that is not there and only then closes it, which tells nobody why.
-  Future<void> refuseWithoutDaemon(Machine machine) async {
-    final uid = of(machine)?.limaUid;
-    if (uid == null || await daemonAnswersIn(machine, limaDaemonSocket(uid))) return;
-    throw NotNow(Lima.withoutDaemonWords(machine.vm));
+  /// a connection to a socket that is not there and only then closes it, which tells nobody why. [socket] is another
+  /// place of the daemon's socket, for a test.
+  Future<void> refuseWithoutDaemon(Machine machine, {String? socket}) async {
+    final over = of(machine);
+    if (over == null || !await daemonIsMissing(machine, over: over, socket: socket)) return;
+    PoreloInVm? has;
+    try {
+      has = await lima.poreloIn(machine.vm);
+    } on LimaRefused {
+      // Not known, so nothing is said of a setup, which would run over the Porelo that may be there.
+    }
+    throw switch (has) {
+      PoreloInVm.none => const NotNow(Lima.notInstalledWords, neverSetUp: true),
+      PoreloInVm.installed => const NotNow(Lima.notSetUpWords, neverSetUp: true),
+      PoreloInVm.setUp || null => NotNow(Lima.withoutDaemonWords(machine.vm)),
+    };
+  }
+
+  /// Whether the Lima VM of [machine] said, asked [over] its connection, that its daemon's socket is not there or
+  /// refuses. False where it could not be asked: a connection that broke says nothing about the daemon.
+  Future<bool> daemonIsMissing(Machine machine, {required Tunnel over, String? socket}) async {
+    final uid = over.limaUid;
+    return uid != null && !await daemonAnswersIn(machine, socket ?? limaDaemonSocket(uid));
   }
 
   /// Why the last login [loginUidAt] tried was refused, in words a person can act on; null where it
@@ -1807,6 +1844,8 @@ class Tunnels extends ChangeNotifier {
   /// not in this map and is therefore untouchable, which is the whole of that criterion.
   Future<void> dropEverything() async {
     _closing = true;
+    // A raise that waits for Lima would hold the end as long as Lima takes.
+    await lima.endPending();
     Object? failure;
     StackTrace? trace;
     Future<void> attempt(Future<void> Function() work) async {

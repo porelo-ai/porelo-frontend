@@ -367,6 +367,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - On Windows, the planner's page works for a connected host, over ssh connections of its own. Some connections wait ready for each service, so a press need not wait for a login. *Connections held ready* in the Options menu sets how many wait for each service, from 0 to 4; a change holds at once.
 - On Windows without WSL and on a Mac the window sets up a new server, gives it its token and takes Porelo off it again, over the system's own ssh.
 - Terminals open on macOS, with the window's size from the first line on.
+- On a Mac, a Porelo in a Lima VM is this computer's own: the window finds the VM by itself and reaches it over its own ssh connection, so no port of the VM opens on the Mac.
+- On a Mac, the window makes a Lima VM for Porelo and sets Porelo up in it, each after a yes to the lines shown; the vault's passphrase goes over a connection that checked the VM's own key. The page of a VM whose Porelo is missing or was never set up says so and offers it there.
 - On a Mac the interface reaches machines and hosts over ssh as on Linux: the daemon and a host's services come through sockets that no other account of the Mac can open.
 - The interface can be built for Macs with Apple silicon, and its unit tests run there in the Build.
 - The interface for Macs with Apple silicon comes as a disk image with its checksum and the Build's attestation; the download page says how to check it and how to open it past Gatekeeper.

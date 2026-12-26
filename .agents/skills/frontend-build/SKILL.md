@@ -28,3 +28,5 @@ description: porelo-frontend build and publishing rules. Use when building or pu
   each kind per ref. Packages come through `.github/actions/porelo-fetch/packages` by the pinned lists in
   `tool/packages/`, moved by `tool/move_packages.sh`; the install proof's images through `.github/actions/porelo-fetch/image`
   by `tool/pins/image-*`. `delete-runs.yml` leaves the entries of these two actions to GitHub's own age limit.
+- **A release that brings the Mac's window comes after porelo's own arm64 packages are in `releases`**: a released window
+  sets Porelo up in a Lima VM from that channel alone, and on Apple silicon it finds nothing there before.

@@ -110,10 +110,22 @@ class Machine {
     vm: vm,
     hostKey: hostKey,
     host: vm.isEmpty ? '' : 'lima-$vm',
-    socketPath: name.isEmpty ? '' : endpointFor(name, environment: environment),
+    socketPath: name.isEmpty ? '' : _limaEndpoint(name, vm, '', environment),
     disconnected: disconnected,
     unknownFields: unknownFields,
   );
+
+  // Named by the whole of what tells the VM's entry from another: `build.1` and `build-1` are two machines, and a
+  // command over the other one's connection would run in the wrong VM.
+  static String _limaEndpoint(String name, String vm, String use, [Map<String, String>? environment]) {
+    if (desk.isMac && desk.home.isEmpty) return '';
+    final folder = desk.isMac ? socketFolderOnMac : File(endpointFor(name, environment: environment)).parent.path;
+    return '$folder/m-${sha256.convert(utf8.encode(jsonEncode([name, vm, use]))).toString().substring(0, 16)}';
+  }
+
+  /// This machine with a local endpoint of its own for one [use] beside its watching, as a trial.
+  Machine withEndpointFor(String use) =>
+      withSocketPath(isLima ? _limaEndpoint(name, vm, use) : endpointFor('$name $use'));
 
   /// Uses another local socket endpoint without changing the destination or its trust policy.
   Machine withSocketPath(String path) => Machine(
@@ -174,7 +186,7 @@ class Machine {
     final socket = (environment ?? Platform.environment)['PORELO_SOCKET'];
     if (socket == null || socket.isEmpty) {
       if (thisComputersVm case final vm? when desk.isMac) return vm;
-      return Machine(name: 'this machine', socketPath: Backend.local().socketPath);
+      return Machine(name: desk.isMac ? 'this computer' : 'this machine', socketPath: Backend.local().socketPath);
     }
     return Machine(name: socket.split('/').last, socketPath: socket);
   }
@@ -226,7 +238,7 @@ class Machine {
         hostKey: _text(stored['hostKey']),
         disconnected: stored['disconnected'] == true,
         environment: environment,
-        unknownFields: _unknownIn(stored),
+        unknownFields: {..._unknownIn(stored)}..removeWhere((field, _) => field == 'vm' || field == 'hostKey'),
       );
     }
     final kind = card != null && _text(stored['kind']).isEmpty ? 'host' : _text(stored['kind']);
@@ -259,6 +271,7 @@ class Machine {
     );
   }
 
+  // The VM and its key are a Lima entry's alone; any other kind keeps what it holds under those names as it stands.
   static Map<String, Object?> _unknownIn(Map<String, Object?> stored) => <String, Object?>{
     for (final entry in stored.entries)
       if (!_knownFields.contains(entry.key)) entry.key: entry.value,
@@ -275,8 +288,6 @@ class Machine {
     'hostProject',
     'hostCard',
     'sshConfig',
-    'vm',
-    'hostKey',
     'disconnected', //
   };
 
@@ -734,14 +745,23 @@ class Machines extends ChangeNotifier {
       _poreloHere() ||
       _machines.any((machine) {
         final fleet = machine.isHere ? watching(machine) : null;
-        return fleet != null && (fleet.answered || fleet.notNow != null);
+        // The entry of a Mac itself stands only while no VM was found: its words are about the look for one.
+        return fleet != null &&
+            (fleet.answered || fleet.notNow != null && !(_vmIsThisComputer && _isTheMacItself(machine)));
       });
 
   /// Whether [machine] is this computer and has no Porelo of its own: nothing will ever answer there, so it is never
   /// called silent, counted or offered for work.
   bool lacksPorelo(Machine machine) =>
       // Which distribution is this computer is known only once the list was read.
-      machine.isHere && !((desk.isWindows || desk.isMac) && !_read) && !poreloIsInstalledHere;
+      machine.isHere &&
+      !((desk.isWindows || desk.isMac) && !_read) &&
+      !poreloIsInstalledHere &&
+      !(_lookProblem != null && _isTheMacItself(machine));
+
+  /// Why the last look for the Lima VM that is this computer came to no answer, or null where it came to one: a failed
+  /// look is never shown as a Mac without a Porelo.
+  String? _lookProblem;
 
   /// Looks again for the distribution or the Lima VM that is this computer, where none was found: a Porelo may have
   /// been installed in one since.
@@ -1123,21 +1143,40 @@ class Machines extends ChangeNotifier {
     final String key;
     try {
       final found = lima.limactl == null ? null : await lima.withPorelo();
-      if (found == null) return;
+      if (found == null) {
+        final failedBefore = _lookProblem != null;
+        _lookProblem = null;
+        if (failedBefore) _notify();
+        return;
+      }
       vm = found;
       key = await lima.hostKey(found);
     } on Object catch (error) {
+      _lookProblem = switch (error) {
+        WorkspaceRefused(:final words) => words,
+        NotNow(:final message) => message,
+        _ => 'Lima listed its VMs in a form this window does not read.',
+      };
       windowLog.warn(
         'No Lima VM was taken as this computer: $error',
         sent: 'No Lima VM was taken as this computer.',
         error: error,
       );
+      _notify();
       return;
     }
+    _lookProblem = null;
     if (_disposed || Machine.thisComputersVm != null) return;
-    // A machine of another kind may carry the VM's name; names tell machines apart.
-    final taken = _machines.any((each) => each.name == vm.name && !_isTheMacItself(each));
-    final machine = Machine.lima(name: taken ? 'Lima ${vm.name}' : vm.name, vm: vm.name, hostKey: key);
+    // Another machine may carry the VM's name, and the next one too; names tell machines apart.
+    final taken = {
+      for (final each in _machines)
+        if (!_isTheMacItself(each)) each.name,
+    };
+    var name = vm.name;
+    for (var next = 1; taken.contains(name); next++) {
+      name = next == 1 ? 'Lima ${vm.name}' : 'Lima ${vm.name} $next';
+    }
+    final machine = Machine.lima(name: name, vm: vm.name, hostKey: key);
     _beThisComputer(machine);
     _machines.insert(0, machine);
     _open(machine);
@@ -1460,6 +1499,18 @@ class Machines extends ChangeNotifier {
     stopped ? _localStopped.complete() : _localStopped = Completer<void>();
   }
 
+  // What the entry of a Mac itself says at each try: why no VM was found, looked for anew from the second try on, since
+  // the look that opened it just failed.
+  Future<String?> Function() _lookedForTheVm() {
+    var first = true;
+    return () async {
+      if (_lookProblem != null && !first) await lookForThisComputer();
+      first = false;
+      if (_lookProblem case final problem?) throw NotNow(problem);
+      return null;
+    };
+  }
+
   void _open(Machine machine) {
     // This computer's own machine gives the factors of every limit tied to no machine.
     if (machine.isAlwaysListed) machineLimits.local = machine.name;
@@ -1480,7 +1531,9 @@ class Machines extends ChangeNotifier {
         if (held == null && relay) _raiseEnded(machine, up: false);
         return held;
       },
-      prepareConnection: !machine.keepsOneConnection
+      prepareConnection: _vmIsThisComputer && _isTheMacItself(machine)
+          ? _lookedForTheVm()
+          : !machine.keepsOneConnection
           ? null
           : () async {
               final up = await tunnels.raiseFor(machine);
@@ -1611,7 +1664,10 @@ class Machines extends ChangeNotifier {
   ///
   /// Closing the window leaves nothing running and no socket behind — and touches nothing
   /// somebody else raised, because nothing of theirs is in [tunnels].
-  Future<void> letGoOfTheTunnels() => tunnels.dropEverything();
+  Future<void> letGoOfTheTunnels() async {
+    await lima.endPending();
+    await tunnels.dropEverything();
+  }
 
   Future<void> _remember() => _settings.rememberMachines(<Machine>[
     for (final machine in _machines)
@@ -1627,6 +1683,7 @@ class Machines extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    unawaited(lima.endPending());
     if (!_localLimits.isCompleted) _localLimits.complete();
     for (final fleet in _watching.values) {
       fleet.dispose();

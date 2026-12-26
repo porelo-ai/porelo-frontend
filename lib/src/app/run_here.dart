@@ -20,7 +20,8 @@ typedef RunHere = Future<Ran> Function(
 /// How long one local command may run before it is ended and refused as [WorkspaceRefused].
 Duration runHereLimit = const Duration(minutes: 5);
 
-/// Runs a process with this computer's environment plus [environment], reading and writing it in [encoding].
+/// Runs a process with this computer's environment plus [environment], reading and writing it in [encoding]. [started]
+/// is told of it at once, for a caller that may end it before it answered.
 Future<Ran> runHere(
   String program,
   List<String> arguments, {
@@ -28,8 +29,10 @@ Future<Ran> runHere(
   Map<String, String> environment = const <String, String>{},
   String? input,
   Encoding encoding = systemEncoding,
+  void Function(Process process)? started,
 }) async {
   final process = await Process.start(program, arguments, workingDirectory: inDirectory, environment: environment);
+  started?.call(process);
   final out = _Gathered(process.stdout.transform(encoding.decoder));
   final err = _Gathered(process.stderr.transform(encoding.decoder));
   _feed(process, (stdin) {

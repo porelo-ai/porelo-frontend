@@ -44,6 +44,7 @@ class MachineFacts extends StatefulWidget {
     required this.onMyMachines,
     required this.onSetUpInWsl,
     required this.onLookAtItsKey,
+    required this.onSetUpInLima,
     required this.onOpen,
     required this.onOpenTask,
     required this.onStartWork,
@@ -101,6 +102,9 @@ class MachineFacts extends StatefulWidget {
 
   /// Sets Porelo up in a WSL distribution of this computer.
   final VoidCallback onSetUpInWsl;
+
+  /// Sets Porelo up in a Lima VM of this Mac.
+  final void Function(Machine? kept) onSetUpInLima;
 
   /// Opens one of the machine's sections.
   final void Function(Machine machine, MachineSection section) onOpen;
@@ -204,7 +208,11 @@ class _MachineFactsState extends State<MachineFacts> {
     final services = widget.services;
     if (services.machines.lacksPorelo(machine)) {
       return MachinePage(
-        page: pageWithoutPorelo(machine.name, setUpInWsl: desk.isWindows ? widget.onSetUpInWsl : null),
+        page: pageWithoutPorelo(
+          machine.name,
+          setUpInWsl: desk.isWindows ? widget.onSetUpInWsl : null,
+          setUpInLima: desk.isMac ? () => widget.onSetUpInLima(null) : null,
+        ),
         path: path,
         settings: services.settings,
         onOpen: (_) {},
@@ -224,6 +232,7 @@ class _MachineFactsState extends State<MachineFacts> {
         openProjects: widget.onProjects,
         openMachines: widget.onMyMachines,
         lookAtItsKey: machine.isLima ? () => widget.onLookAtItsKey(machine) : null,
+        setUpInLima: machine.isLima ? () => widget.onSetUpInLima(machine) : null,
       ),
       listed: services.machines.all.contains(machine),
       projects: projects.length,

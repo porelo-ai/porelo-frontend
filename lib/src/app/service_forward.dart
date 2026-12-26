@@ -67,6 +67,13 @@ Future<T> _inTurn<T>(String local, Future<T> Function() work) {
   return mine;
 }
 
+/// Lets go of every forward to a service this window holds or is raising, and ends once their sockets here are gone:
+/// a window that exits right after its connections must not leave them.
+Future<void> letGoOfTheServiceForwards() => Future.wait<void>([
+  for (final local in {..._forwards.keys, ..._turns.keys})
+    _inTurn<void>(local, () async => _forwards[local]?.endNow()).catchError((Object _) {}),
+]);
+
 /// Holds a way from this computer to [service] on [machine], a machine of a host card or a Lima VM: one more forward on
 /// its master, `-L` from a socket in the account's runtime directory here to the service's socket in the runtime
 /// directory of the account with [uid] there, shared by every connection to that service and let go with the last. The

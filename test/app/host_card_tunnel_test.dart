@@ -13,6 +13,7 @@ import 'package:porelo_frontend/src/app/connection_trial.dart';
 import 'package:porelo_frontend/src/app/connections.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/fleet_model.dart';
+import 'package:porelo_frontend/src/app/forward_records.dart';
 import 'package:porelo_frontend/src/app/homeserver_forwards.dart';
 import 'package:porelo_frontend/src/app/login_forward.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
@@ -41,8 +42,21 @@ void main() {
   late _Process Function() nextProcess;
   Future<ProcessResult> Function()? checkControl;
   late int keyChecks;
+  // What this very process, which stands for a master an earlier run left, is said to run.
+  late List<String>? runningAs;
+  List<String> itsMaster() => [
+    'ssh',
+    '-F',
+    host.sshConfig,
+    '-M',
+    '-N',
+    '-L',
+    '${host.socketPath}:${host.hostCard!.daemonSocket}',
+    'alpha',
+  ];
 
   setUp(() {
+    runningAs = null;
     folder = Directory.systemTemp.createTempSync('h-');
     // This account's alone, as the runtime directory is: the one place a socket the window made is later removed.
     Process.runSync('chmod', <String>['700', folder.path]);
@@ -88,6 +102,7 @@ void main() {
       },
       portsAvailable: (_) async {},
       unlocker: unlock,
+      processes: _RunsAs(() => runningAs),
       messengerSocket: '${folder.path}/m',
     );
     addTearDown(() async {
@@ -538,6 +553,7 @@ void main() {
   test('a master left without its configuration is ended, and the host is raised again', () async {
     final card = host.hostCard!;
     final control = card.controlSocket(host.sshConfig);
+    runningAs = itsMaster();
     Directory(File(control).parent.path).createSync(recursive: true);
     final orphan = await ServerSocket.bind(InternetAddress(control, type: InternetAddressType.unix), 0);
     final forward = await ServerSocket.bind(InternetAddress(host.socketPath, type: InternetAddressType.unix), 0);
@@ -562,17 +578,22 @@ void main() {
   });
 
   // Harm: after a restart of the interface, its own earlier master refuses the host until it is ended by hand.
-  for (final same in [true, false]) {
-    test('a master no tunnel here started, configured for ${same ? 'this' : 'another'} login, is '
+  // Harm the other way: a connection of another login, configuration or program is ended for being at that place.
+  for (final (whose, wrong) in <(String, List<String>? Function(List<String>))>[
+    ('this window', (own) => own),
+    ('another login', (own) => [for (final each in own) each.replaceFirst('/people/alice/', '/people/someone-else/')]),
+    ('another configuration', (own) => [for (final each in own) each == host.sshConfig ? '/etc/other' : each]),
+    ('another program', (own) => ['proxy', ...own.skip(1)]),
+    ('one whose arguments cannot be read', (_) => null),
+  ]) {
+    final same = whose == 'this window';
+    test('a master of $whose that no tunnel here started is '
         '${same ? 'ended and the host raised' : 'left alone'}', () async {
+      runningAs = wrong(itsMaster());
       final card = host.hostCard!;
       final control = card.controlSocket(host.sshConfig);
       Directory(File(control).parent.path).createSync(recursive: true);
-      // The configuration as the earlier run published it, for this card's login or another's.
-      await (same ? card : HostCardSsh.fromStored({...card.stored, 'login': 'someone-else'})).publish(
-        host.sshConfig,
-        environment: {'XDG_CONFIG_HOME': folder.path},
-      );
+      await card.publish(host.sshConfig, environment: {'XDG_CONFIG_HOME': folder.path});
       final left = await ServerSocket.bind(InternetAddress(control, type: InternetAddressType.unix), 0);
       addTearDown(() => left.close());
       checkControl = () async {
@@ -2472,4 +2493,32 @@ class _GatedStore extends MemorySettingsStore {
     }
     await super.write(values);
   }
+}
+
+/// Processes of this account that all run what a test says; nothing else of them is known.
+class _RunsAs implements ProcessTable {
+  const _RunsAs(this.arguments);
+
+  final List<String>? Function() arguments;
+
+  @override
+  int? get myUid => 7;
+
+  @override
+  int? ownerOf(int pid) => 7;
+
+  @override
+  List<String>? argumentsOf(int pid) => arguments();
+
+  @override
+  String? get bootId => null;
+
+  @override
+  String? startTimeOf(int pid) => null;
+
+  @override
+  PinnedProcess? pin(int pid) => null;
+
+  @override
+  bool isGone(int pid) => false;
 }

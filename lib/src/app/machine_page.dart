@@ -298,7 +298,11 @@ class MachinePageActs {
     required this.openProjects,
     required this.openMachines,
     this.lookAtItsKey,
+    this.setUpInLima,
   });
+
+  /// Sets Porelo up in the Lima VM the machine is; null where nothing here can.
+  final VoidCallback? setUpInLima;
 
   /// Shows the other host key the machine answers with beside the one kept for it; null where nothing here can.
   final VoidCallback? lookAtItsKey;
@@ -315,6 +319,8 @@ class MachinePageActs {
   /// Opens the list of machines.
   final VoidCallback openMachines;
 }
+
+Command _setUpInLima(VoidCallback run) => _signalCommand('lima', 'Set it up in a Lima VM…', run);
 
 Command _signalCommand(String id, String label, VoidCallback run) =>
     Command(id: 'signal.$id', label: label, group: 'Machine', run: run);
@@ -556,12 +562,12 @@ MachineSignal _signal({
   if (fleet == null) return _notRead(again('Ask again'));
   switch (fleet.reachability) {
     case Reachability.unreachable:
-      return _notAnswering(again('Try again'), fleet.notNow, acts.lookAtItsKey);
+      return _notAnswering(again('Try again'), fleet.notNow, acts);
     case Reachability.connecting:
       // Asked again after it went away: it stays away until it answers, rather than changing its words at each try.
       return fleet.lastAnswered == null && fleet.notNow == null
           ? _notRead(again('Ask again'))
-          : _notAnswering(again('Try again'), fleet.notNow, acts.lookAtItsKey);
+          : _notAnswering(again('Try again'), fleet.notNow, acts);
     case Reachability.incompatible:
       return MachineSignal(
         MachineStanding.incompatible,
@@ -678,7 +684,7 @@ MachineSignal _notRead(Command ask) => MachineSignal(
   action: ask,
 );
 
-MachineSignal _notAnswering(Command again, NotNow? notNow, VoidCallback? lookAtItsKey) => MachineSignal(
+MachineSignal _notAnswering(Command again, NotNow? notNow, MachinePageActs acts) => MachineSignal(
   MachineStanding.notAnswering,
   title: switch (notNow) {
     NotNow(stopped: true) => 'Stopped',
@@ -686,9 +692,11 @@ MachineSignal _notAnswering(Command again, NotNow? notNow, VoidCallback? lookAtI
     _ => 'Not answering',
   },
   words: notNow?.message ?? 'This window cannot reach it. Whether its work goes on is not known.',
-  action: lookAtItsKey != null && (notNow?.anotherKey ?? false)
-      ? _signalCommand('key', 'Look at the new key…', lookAtItsKey)
-      : again,
+  action: switch ((notNow, acts.lookAtItsKey, acts.setUpInLima)) {
+    (NotNow(anotherKey: true), final look?, _) => _signalCommand('key', 'Look at the new key…', look),
+    (NotNow(neverSetUp: true), _, final setUp?) => _setUpInLima(setUp),
+    _ => again,
+  },
   filled: true,
 );
 
@@ -792,17 +800,26 @@ List<MachineStep> preparationSteps(HostSession session) {
   ];
 }
 
-/// The page of this computer where it has no Porelo of its own: what it is, and with [setUpInWsl], on Windows, the way
-/// to one.
-MachinePageModel pageWithoutPorelo(String name, {void Function()? setUpInWsl}) => MachinePageModel(
-  name: name,
-  kind: 'This computer',
-  signal: MachineSignal(
-    MachineStanding.noPorelo,
-    title: 'This computer has no Porelo',
-    words: 'Work runs on the machines you add.${setUpInWsl == null ? '' : '\nPorelo can run here in WSL.'}',
-    action: setUpInWsl == null
-        ? null
-        : Command(id: 'signal.wsl', label: 'Set it up in WSL…', group: 'Machine', run: setUpInWsl),
-  ),
-);
+/// The page of this computer where it has no Porelo of its own: what it is, and with [setUpInWsl] on Windows or
+/// [setUpInLima] on a Mac the way to one.
+MachinePageModel pageWithoutPorelo(String name, {void Function()? setUpInWsl, void Function()? setUpInLima}) =>
+    MachinePageModel(
+      name: name,
+      kind: 'This computer',
+      signal: MachineSignal(
+        MachineStanding.noPorelo,
+        title: 'This computer has no Porelo',
+        words:
+            'Work runs on the machines you add.'
+            '${setUpInWsl != null
+                ? '\nPorelo can run here in WSL.'
+                : setUpInLima != null
+                ? '\nPorelo can run here in a Lima VM.'
+                : ''}',
+        action: setUpInWsl != null
+            ? Command(id: 'signal.wsl', label: 'Set it up in WSL…', group: 'Machine', run: setUpInWsl)
+            : setUpInLima != null
+            ? _setUpInLima(setUpInLima)
+            : null,
+      ),
+    );

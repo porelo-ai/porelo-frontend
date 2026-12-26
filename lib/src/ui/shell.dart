@@ -161,6 +161,7 @@ import 'shell/work_area.dart';
 import '../app/machine_acts.dart';
 import '../app/project_acts.dart';
 import '../app/run_porelo.dart' show PoreloNotStarted;
+import '../app/service_forward.dart' show letGoOfTheServiceForwards;
 import '../telemetry/press_binding.dart';
 import 'shell/about_dialog.dart';
 import 'shell/forge_pages.dart';
@@ -584,6 +585,7 @@ class _ShellState extends State<Shell> {
         onLeave: _wiring.hostRuns.leave,
       ),
       letGoOfTheForwards: letGoOfTheForwards,
+      letGoOfTheServiceForwards: letGoOfTheServiceForwards,
       stillThere: () => mounted,
     );
     return leaves ? AppExitResponse.exit : AppExitResponse.cancel;
@@ -1744,6 +1746,20 @@ class _ShellState extends State<Shell> {
     say: (machine, words) => _say(words, on: machine),
   );
 
+  /// Has Porelo set up in the Lima VM of [machine], which is on the list already, and connects to it again.
+  Future<void> _setUpTheVmOf(Machine machine) async {
+    await askForAMachineWatchedBy(
+      context,
+      widget.services,
+      only: MachineKind.lima,
+      kept: machine,
+      starting: _daemonLife.startAskedInTheDialog,
+      thenConnections: () {},
+    );
+    // Also after a dialog put away: what ran in it may have set Porelo up.
+    await _checkAgain(machine);
+  }
+
   /// Starts Porelo where it is not answering, then checks the machine once it answers.
   Future<void> _startThenCheck({Machine? on}) async {
     final machine = on ?? widget.services.machines.current;
@@ -2329,6 +2345,7 @@ class _ShellState extends State<Shell> {
     onMyMachines: () => _treePlace.choose(const ShellPlace(Section.machines), true),
     onSetUpInWsl: () => unawaited(_addAMachine(only: MachineKind.wsl)),
     onLookAtItsKey: (machine) => unawaited(_lookAtItsKey(machine)),
+    onSetUpInLima: (kept) => unawaited(kept == null ? _addAMachine(only: MachineKind.lima) : _setUpTheVmOf(kept)),
     onOpen: (machine, section) => _treePlace.goToMachineSection(section, on: machine),
     onOpenTask: _openTaskOf,
     onStartWork: (machine) => unawaited(_newWork(on: machine)),

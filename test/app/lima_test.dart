@@ -15,7 +15,9 @@ import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/run_here.dart';
 import 'package:porelo_frontend/src/app/run_porelo.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
+import 'package:porelo_frontend/src/app/tunnel.dart';
 import 'package:porelo_frontend/src/app/tunnel/ssh_command.dart';
+import 'package:porelo_frontend/src/app/windows_vault_unlock.dart';
 
 import '../features/support/world.dart';
 import '../support/lima.dart';
@@ -86,6 +88,51 @@ void main() {
       await expectLater(mac.lima.withPorelo(), throwsA(isA<LimaRefused>()));
     });
 
+    // Harm: a setup broken off after the install leaves a machine that never answers, is told to start a daemon nobody
+    // set up, and has no way back to the setup; or a VM in use is lost since its daemon does not run.
+    test('whether Porelo was set up is told by what setup leaves, and a folder it cannot look into is no answer', () {
+      final where = Directory.systemTemp.createTempSync('lima-s-');
+      addTearDown(() {
+        Process.runSync('chmod', ['-R', 'u+rwx', where.path]);
+        where.deleteSync(recursive: true);
+      });
+      final home = '${where.path}/home';
+      Directory(home).createSync();
+      ProcessResult asked([Map<String, String> more = const {}]) => Process.runSync(
+        '/bin/sh',
+        ['-c', Lima.whetherSetUp],
+        environment: {'HOME': home, 'PATH': '${where.path}/bin:/usr/bin:/bin', ...more},
+        includeParentEnvironment: false,
+      );
+      if (!File('/usr/bin/porelo').existsSync()) expect(asked().stdout, 'none\n');
+      File('${where.path}/bin/porelo')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('#!/bin/sh\n');
+      Process.runSync('chmod', ['755', '${where.path}/bin/porelo']);
+      expect(asked().stdout, 'installed\n');
+      Directory('$home/.local/share/porelo').createSync(recursive: true);
+      expect(asked().stdout, 'installed\n', reason: 'a folder any command of Porelo may make');
+
+      final vault = File('$home/.local/share/porelo/vault.bin')..createSync();
+      expect(asked().stdout, 'set up\n');
+      vault.deleteSync();
+      File('${where.path}/data/porelo/vault.bin').createSync(recursive: true);
+      expect(asked({'XDG_DATA_HOME': '${where.path}/data'}).stdout, 'set up\n');
+
+      // The unit it points at is gone, as while the package is being replaced.
+      final start = Link('$home/.config/systemd/user/default.target.wants/porelod.service')
+        ..createSync('/nowhere/porelod.service', recursive: true);
+      expect(asked().stdout, 'set up\n');
+      start.deleteSync();
+      expect(asked().stdout, 'installed\n');
+
+      Process.runSync('chmod', ['000', '$home/.local/share']);
+      final shut = asked();
+      expect((shut.exitCode, shut.stdout), (1, ''));
+      expect(shut.stderr, contains('cannot be looked into'));
+      expect(asked({'HOME': ''}).exitCode, 1);
+    });
+
     // Harm: another account of the Mac holds the port of a VM and gives its own key, which is then trusted for good.
     test('under a Lima that checks no key, one is taken only while this account listens on the port', () async {
       mac.vms = {'work': 'Running'};
@@ -94,12 +141,95 @@ void main() {
       expect(await mac.lima.hostKey(vm), FakeLima.key);
       mac.listeners = [''];
       await expectLater(mac.lima.hostKey(vm), throwsA(isA<LimaRefused>()));
-      mac.listeners = ['p41\n', 'p42\n'];
+      mac.listeners = [FakeLima.ownListener, FakeLima.ownListener.replaceFirst('41', '42')];
       await expectLater(mac.lima.hostKey(vm), throwsA(isA<LimaRefused>()), reason: 'it changed while the key was read');
+      for (final (own, all, why) in [
+        ('p41\nf9\nn[::1]:52700\n', ['::1.52700', '127.0.0.1.52700'], 'its own is at another address'),
+        ('p41\nf9\nn*:52700\n', ['*.52700'], 'its own is at every address, not the one Lima names'),
+        (FakeLima.ownListener, ['127.0.0.1.52700', '*.52700'], "another account's is at every address"),
+        (FakeLima.ownListener, ['127.0.0.1.52700', '::1.52700'], "another account's is at the other loopback"),
+        (FakeLima.ownListener, ['127.0.0.1.52700', '2001:db8:1:2:3:4'], 'one is named without its port'),
+        (FakeLima.ownListener, ['*.22'], 'netstat does not name what lsof does'),
+      ]) {
+        mac
+          ..listeners = [own]
+          ..allListeners = FakeLima.listening(all);
+        await expectLater(mac.lima.hostKey(vm), throwsA(isA<LimaRefused>()), reason: why);
+      }
       mac
         ..config = lima231
         ..listeners = [''];
       expect(await mac.lima.hostKey(vm), FakeLima.key, reason: "Lima's own ssh refuses another key there");
+    });
+  });
+
+  // Harm: a limactl that hangs, and the ssh under it, stay behind each time somebody asks, until the Mac is full of them.
+  group('a limactl that does not answer', () {
+    late Directory where;
+    late File started;
+    setUp(() {
+      where = Directory.systemTemp.createTempSync('lima-h-');
+      addTearDown(() => where.deleteSync(recursive: true));
+      started = File('${where.path}/pids');
+      // Under it a second process, as limactl has an ssh.
+      File('${where.path}/limactl').writeAsStringSync(
+        '#!/bin/sh\nsleep 97 &\necho "\$\$ \$!" > "${started.path}.new"\nmv "${started.path}.new" "${started.path}"\nwait\n',
+      );
+      Process.runSync('chmod', ['700', '${where.path}/limactl']);
+    });
+
+    Future<List<int>> pids() async {
+      while (!started.existsSync()) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      return [for (final each in started.readAsStringSync().trim().split(' ')) int.parse(each)];
+    }
+
+    // One that ended and was not collected yet is gone too.
+    Future<bool> gone(int pid) async {
+      for (var tries = 0; tries < 100; tries++) {
+        final said = '${Process.runSync('ps', ['-o', 'stat=', '-p', '$pid']).stdout}'.trim();
+        if (said.isEmpty || said.startsWith('Z')) return true;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      return false;
+    }
+
+    Future<void> allGone() async {
+      for (final pid in await pids()) {
+        expect(await gone(pid), isTrue, reason: '$pid still runs');
+      }
+    }
+
+    test('is ended with what it started once its time is over', () async {
+      final lima = _At('${where.path}/limactl', answersWithin: const Duration(seconds: 1));
+      await expectLater(lima.list(), throwsA(isA<LimaRefused>()));
+      await allGone();
+    });
+
+    test('is ended by the checks that asked, and by nobody else', () async {
+      final lima = _At('${where.path}/limactl');
+      final checks = LimaChecks(
+        lima: lima,
+        trying: (_) async => const Trial(reached: false, words: ''),
+      )..choose('work');
+      unawaited(checks.check());
+      final running = await pids();
+      await lima.own().endPending();
+      expect(Directory('/proc/${running.first}').existsSync(), isTrue, reason: "another asker's end");
+      checks.dispose();
+      await allGone();
+    }, skip: Platform.isLinux ? false : 'reads /proc');
+
+    test('is ended with the window', () async {
+      final lima = _At('${where.path}/limactl');
+      final machines = Machines(Settings(MemorySettingsStore()), tunnels: FakeTunnels(), lima: lima);
+      final loading = machines.load();
+      await pids();
+      await machines.letGoOfTheTunnels();
+      await allGone();
+      await loading;
+      machines.dispose();
     });
   });
 
@@ -115,6 +245,42 @@ void main() {
       }
       expect(work, isNot(Machine.lima(name: 'build', vm: 'work', hostKey: FakeLima.otherKey)));
       expect(work, isNot(Machine.lima(name: 'build', vm: 'other', hostKey: FakeLima.key)));
+    });
+
+    // Harm: a command for one VM goes over the connection of another whose name differs in a dot, and runs there.
+    test('two names that read alike in a path share neither endpoint, connection nor key', () {
+      final other = Machine.lima(name: 'build.1', vm: 'work', hostKey: FakeLima.key);
+      final all = [
+        other,
+        Machine.lima(name: 'build-1', vm: 'work', hostKey: FakeLima.key),
+        Machine.lima(name: 'build-1', vm: 'other', hostKey: FakeLima.key),
+        other.withEndpointFor('trial'),
+        Machine.lima(name: 'build.1 trial', vm: 'work', hostKey: FakeLima.key),
+      ];
+      for (final of in <String? Function(Machine)>[
+        (each) => each.socketPath,
+        (each) => each.controlSocket,
+        (each) => each.limaKnownHosts,
+      ]) {
+        expect(all.map(of).toSet(), hasLength(all.length));
+      }
+      expect(Machine.fromStored(other.stored).socketPath, other.socketPath, reason: 'the same after a restart');
+    });
+
+    // Harm: an entry a later version wrote loses its fields at the next save of this one.
+    test('an entry of a kind not known keeps what it holds as vm and hostKey, whatever it is', () {
+      for (final held in <Map<String, Object?>>[
+        {'vm': 'box', 'hostKey': 'ssh-ed25519 AAAA'},
+        {
+          'vm': {'id': 7},
+          'hostKey': ['a', 'b'],
+        },
+      ]) {
+        final stored = <String, Object?>{'name': 'later', 'kind': 'cloud', ...held};
+        final read = Machine.fromStored(stored);
+        expect(read.stored, stored);
+        expect(read.withDisconnected(true).stored, {...stored, 'disconnected': true});
+      }
     });
 
     // Harm: a name in frontend.json reaches limactl or ssh as an option, or a VM is reached without its key.
@@ -229,6 +395,87 @@ void main() {
       expect(machines.all, hasLength(1), reason: 'a VM is one machine');
     });
 
+    // Harm: the VM is listed under a name that is taken, and what is done on one machine's page lands on the other.
+    test('the VM found has a name of its own, however many carry it', () async {
+      mac.vms = {'work': 'Running'};
+      mac.withPorelo = {'work'};
+      final store = MemorySettingsStore();
+      await store.write({
+        'machines': [
+          for (final name in ['work', 'Lima work']) {'name': name, 'socket': '/tmp/$name.sock'},
+        ],
+      });
+      final machines = machinesOver(store);
+      await machines.load();
+      expect(machines.all.map((each) => each.name), ['Lima work 2', 'work', 'Lima work']);
+      final watched = [for (final each in machines.all) machines.watching(each)];
+      expect(watched.toSet(), hasLength(3));
+    });
+
+    // Harm: Lima fails once, and the person is told that this Mac has no Porelo and sets up a second one.
+    test('a look that failed says why, and is made again by the next try', () async {
+      mac
+        ..vms = {'work': 'Running'}
+        ..withPorelo = {'work'}
+        ..listAnswer = ranWith(1, '', 'level=fatal msg="no such folder"');
+      final machines = machinesOver(MemorySettingsStore());
+      await machines.load();
+      await pumpEventQueue();
+      final here = machines.all.single;
+      expect(machines.lacksPorelo(here), isFalse);
+      expect(machines.poreloIsInstalledHere, isFalse, reason: 'nor is it known to have one');
+      expect(machines.watching(here)?.notNow?.message, contains('no such folder'));
+      // Lima answers again, and there is none.
+      final vms = mac.vms;
+      mac
+        ..listAnswer = null
+        ..vms = {};
+      await machines.watching(here)!.connect();
+      expect(machines.lacksPorelo(here), isTrue);
+      mac
+        ..listAnswer = ranWith(1, '', 'broken')
+        ..vms = vms;
+      await machines.lookForThisComputer();
+      expect(machines.lacksPorelo(here), isFalse);
+      mac.listAnswer = null;
+      await machines.watching(here)!.connect();
+      expect(machines.all.single.vm, 'work');
+    });
+
+    // Harm: with a VM as this computer, unlocking a host's vault starts a program the Mac does not have.
+    test("a host's vault is opened with the Mac's own key agent, with a VM kept as without one", () async {
+      mac.vms = {'work': 'Running'};
+      mac.withPorelo = {'work'};
+      final machines = machinesOver(MemorySettingsStore());
+      await machines.load();
+      expect(machines.poreloIsInstalledHere, isTrue);
+      expect(hostUnlockerHere(poreloHere: () => machines.poreloIsInstalledHere), isA<WindowsHostUnlocker>());
+    });
+
+    // Harm: the VM of a setup that was broken off is this computer for good: it never answers and cannot be set up.
+    test('a VM where Porelo is only installed is not kept, and is where the setup goes on', () async {
+      mac
+        ..vms = {'default': 'Running', 'work': 'Running'}
+        ..withPorelo = {'default', 'work'}
+        ..neverSetUp = {'default', 'work'};
+      final store = MemorySettingsStore();
+      final machines = machinesOver(store);
+      await machines.load();
+      expect(machines.lacksPorelo(machines.all.single), isTrue);
+      expect((await store.read())['machines'], isNull);
+      final checks = LimaChecks(
+        lima: mac.lima,
+        trying: (_) async => const Trial(reached: false, words: 'Nothing answers.', nothingServing: true),
+      )..choose('default');
+      addTearDown(checks.dispose);
+      await checks.check();
+      expect((checks.findings.last.check, checks.lacksPorelo), (LimaCheck.daemon, true));
+      // Set up in one of them since, whether its daemon runs or not.
+      mac.neverSetUp = {'default'};
+      await machines.lookForThisComputer();
+      expect(machines.all.single.vm, 'work');
+    });
+
     // Harm: an organization's command runs in another VM than this computer's, or a missing connection is taken for a
     // refusal of Porelo's.
     test("Porelo's command line runs in it over the kept connection, or is not started", () async {
@@ -338,12 +585,25 @@ void main() {
 
     test('a VM without a Porelo, or one that does not answer, is where one can be set up', () async {
       mac.vms = {'work': 'Running'};
-      final made = checks(trying: (_) async => const Trial(reached: false, words: 'Nothing answers.'))..choose('work');
+      var trial = const Trial(reached: false, words: 'Nothing answers.', nothingServing: true);
+      final made = checks(trying: (_) async => trial)..choose('work');
       await made.check();
       expect((made.findings.last.check, made.lacksPorelo), (LimaCheck.porelo, true));
       mac.withPorelo = {'work'};
       await made.check();
       expect((made.findings.last.check, made.lacksPorelo, made.ready), (LimaCheck.daemon, true, null));
+      trial = const Trial(reached: false, words: 'Its answer could not be read.');
+      await made.check();
+      expect((made.findings.last.check, made.lacksPorelo), (LimaCheck.daemon, false), reason: 'one answers there');
+    });
+
+    // Harm: a VM that was not reached is taken for one without Porelo, and the setup runs over the one that is there.
+    test('one that was not reached is not where one can be set up', () async {
+      mac.vms = {'work': 'Running'};
+      mac.withPorelo = {'work'};
+      final made = checks(trying: (_) async => const Trial(reached: false, words: 'Another host key.'))..choose('work');
+      await made.check();
+      expect((made.findings.last.words, made.lacksPorelo), ('Another host key.', false));
     });
 
     // Harm: the checks of one VM make another one ready to watch.
@@ -362,12 +622,52 @@ void main() {
     });
   });
 
+  // Harm: a daemon whose answer does not read, or a connection that broke, is called a Porelo that does not run, and the
+  // person starts or installs one over it.
+  test('only a daemon that is not there is said not to run', () async {
+    final machine = Machine.lima(name: 'build', vm: 'work', hostKey: FakeLima.key);
+    final tunnels = _Raised();
+    addTearDown(tunnels.dispose);
+    Future<Trial> trial(Disconnected found) =>
+        tryAMachine(machine, reach: (_) => FakeBackend(const <Task>[])..absent = found, tunnels: tunnels);
+    const starts = 'systemctl --user start porelod';
+    var said = await trial(const UnreadableAnswer('product is missing'));
+    expect(said.words, allOf(contains('product is missing'), isNot(contains(starts))));
+    expect(said.nothingServing, isFalse);
+    said = await trial(const Disconnected('the stream ended without its last answer'));
+    expect(said.words, allOf(contains('the stream ended'), isNot(contains(starts))));
+    expect(said.nothingServing, isFalse);
+    tunnels.missing = true;
+    said = await trial(const Disconnected('the stream ended without its last answer'));
+    expect(said.words, contains(starts));
+    expect(said.nothingServing, isTrue);
+  });
+
   test('the VM is this computer, and neither its commands nor its ports are the own ones of the Mac', () {
     final machine = Machine.thisComputersVm = Machine.lima(name: 'build', vm: 'work', hostKey: FakeLima.key);
     expect(WindowBlockHost.isHere(machine), isTrue);
     expect(machine.isThisComputer, isFalse);
     expect(machine.sharesPortsHere, isFalse);
   });
+}
+
+/// A Lima whose `limactl` is at [limactl], run for real.
+class _At extends Lima {
+  _At(this.limactl, {super.answersWithin});
+
+  @override
+  final String limactl;
+}
+
+/// Tunnels whose connections are up at once.
+class _Raised extends FakeTunnels {
+  bool missing = false;
+
+  @override
+  Future<Tunnel> trial(Machine machine) async => Tunnel(machine)..state = TunnelState.up;
+
+  @override
+  Future<bool> daemonIsMissing(Machine machine, {required Tunnel over, String? socket}) async => missing;
 }
 
 class _Failing extends MemorySettingsStore {

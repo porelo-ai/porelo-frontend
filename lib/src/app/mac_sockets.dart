@@ -70,6 +70,52 @@ bool macUnlink(String path) => _named(path, _unlink) == 0;
 /// The uid this process runs as.
 int macAccountUid() => _getuid();
 
+/// The uid the process [pid] runs as, or null where it is gone, is another account's, or runs as several.
+int? macOwnerOf(int pid) => _with(_bsdInfoBytes, (info) {
+  // PROC_PIDTBSDINFO; struct proc_bsdinfo holds pbi_uid at 20, pbi_ruid at 28 and pbi_svuid at 36.
+  if (_procPidInfo(pid, 3, 0, info, _bsdInfoBytes) != _bsdInfoBytes) return null;
+  final words = info.cast<Uint32>().asTypedList(_bsdInfoBytes ~/ 4);
+  return words[5] == words[7] && words[5] == words[9] ? words[5] : null;
+});
+
+/// The arguments of the process [pid] of this account, its program first, or null where they cannot be read.
+List<String>? macArgumentsOf(int pid) => _with(12, (name) {
+  // CTL_KERN, KERN_PROCARGS2.
+  name.cast<Int32>().asTypedList(3).setAll(0, [1, 49, pid]);
+  const most = 1024 * 1024; // the system's own limit of a process's arguments
+  return _with(
+    8,
+    (length) => _with(most, (buffer) {
+      length.cast<Uint64>().value = most;
+      if (_sysctl(name.cast(), 3, buffer, length.cast(), nullptr, 0) != 0) return null;
+      return macArgumentsIn(Uint8List.fromList(buffer.asTypedList(length.cast<Uint64>().value)));
+    }),
+  );
+});
+
+/// The arguments in what macOS answers of a process: their number, the program's path, zeros up to the first
+/// argument, then each argument ended by a zero, the environment after them; null where [answer] is not that.
+List<String>? macArgumentsIn(Uint8List answer) {
+  if (answer.length < 5) return null;
+  final count = ByteData.sublistView(answer).getInt32(0, Endian.host);
+  var at = answer.indexOf(0, 4);
+  while (at >= 0 && at < answer.length && answer[at] == 0) {
+    at++;
+  }
+  final found = <String>[];
+  while (at >= 0 && found.length < count) {
+    final end = at < answer.length ? answer.indexOf(0, at) : -1;
+    if (end < 0) return null;
+    try {
+      found.add(utf8.decode(answer.sublist(at, end)));
+    } on FormatException {
+      return null;
+    }
+    at = end + 1;
+  }
+  return found.isEmpty ? null : found;
+}
+
 /// Makes the folder at the absolute [path] and each missing one above it for the person alone (`0700`), whatever the
 /// umask; one that is there stays as it is.
 void makeOwnFolder(String path) {
@@ -85,6 +131,9 @@ void makeOwnFolder(String path) {
 /// `sun_path` holds 104 bytes with the terminating zero.
 const _pathBytes = 103;
 const _addressBytes = 106;
+
+/// `struct proc_bsdinfo`.
+const _bsdInfoBytes = 136;
 
 ({int device, int inode, int mode, int owner})? _lstat(String path) => _with(256, (buffer) {
   if (_named(path, (name) => _lstatInto(name, buffer)) != 0) return null;
@@ -128,6 +177,16 @@ final _lstatInto = _libc
 final _unlink = _libc.lookupFunction<Int32 Function(Pointer<Uint8>), int Function(Pointer<Uint8>)>('unlink');
 final _mkdir = _libc.lookupFunction<Int32 Function(Pointer<Uint8>, Uint16), int Function(Pointer<Uint8>, int)>('mkdir');
 final _getuid = _libc.lookupFunction<Uint32 Function(), int Function()>('getuid');
+final _procPidInfo = _libc
+    .lookupFunction<
+      Int32 Function(Int32, Int32, Uint64, Pointer<Uint8>, Int32),
+      int Function(int, int, int, Pointer<Uint8>, int)
+    >('proc_pidinfo');
+final _sysctl = _libc
+    .lookupFunction<
+      Int32 Function(Pointer<Int32>, Uint32, Pointer<Uint8>, Pointer<Size>, Pointer<Uint8>, Size),
+      int Function(Pointer<Int32>, int, Pointer<Uint8>, Pointer<Size>, Pointer<Uint8>, int)
+    >('sysctl');
 final _socket = _libc.lookupFunction<Int32 Function(Int32, Int32, Int32), int Function(int, int, int)>('socket');
 final _close = _libc.lookupFunction<Int32 Function(Int32), int Function(int)>('close');
 // Variadic: on Apple silicon its last argument is read from the stack.

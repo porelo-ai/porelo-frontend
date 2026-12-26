@@ -15,7 +15,7 @@ import '../app/settings.dart';
 import '../app/setup_run.dart';
 import '../app/tunnel.dart';
 import 'host_key_dialog.dart';
-import 'lima_choice.dart';
+import 'lima_machine.dart';
 import 'new_machine.dart';
 import 'choice_field.dart';
 import 'tokens.dart';
@@ -108,6 +108,7 @@ Future<Machine?> askForAMachine(
   MachineSetup? setup,
   String workUser = 'agent',
   MachineKind? only,
+  Machine? kept,
   String server = '',
   Map<String, Object?>? draft,
   Future<void> Function(Map<String, Object?>? draft)? remember,
@@ -131,6 +132,7 @@ Future<Machine?> askForAMachine(
     setup: setup,
     workUser: workUser,
     only: only,
+    kept: kept,
     server: server,
     draft: draft,
     remember: remember,
@@ -156,6 +158,7 @@ class _AskForAMachine extends StatefulWidget {
     this.setup,
     this.workUser = 'agent',
     this.only,
+    this.kept,
     this.server = '',
     this.draft,
     this.remember,
@@ -207,6 +210,9 @@ class _AskForAMachine extends StatefulWidget {
   /// The one kind this wizard is for, or null to let the person choose: the second wizard, which
   /// only adds a user, is this dialog with [MachineKind.newUser] and nothing else offered.
   final MachineKind? only;
+
+  /// The machine on the list already that is set up here, or null for another one.
+  final Machine? kept;
 
   /// The address a new user's setup starts with, as the machine whose page asked for it is reached; empty for none.
   final String server;
@@ -376,6 +382,10 @@ class _AskForAMachineState extends State<_AskForAMachine> {
     // in, which without a listener is decided once and never again. It was: the button stayed
     // dead however much was typed.
     _kind = widget.only;
+    if (widget.kept case final kept?) {
+      _name.text = kept.name;
+      _page = 1;
+    }
     for (final field in <TextEditingController>[_name, _socket, _host, _remote, _user]) {
       field.addListener(() => setState(() {}));
     }
@@ -388,7 +398,7 @@ class _AskForAMachineState extends State<_AskForAMachine> {
   /// Which watched machine already has this name, or one that would share its forward.
   String? get _takenBy {
     final wanted = Machine.slug(_name.text.trim());
-    if (wanted.isEmpty) return null;
+    if (wanted.isEmpty || widget.kept != null) return null;
     for (final each in widget.taken) {
       if (Machine.slug(each) == wanted) return each;
     }
@@ -409,6 +419,7 @@ class _AskForAMachineState extends State<_AskForAMachine> {
               MachineKind.newUser => 'Add a user to a machine',
               // The words of the one button that opens it for this kind alone.
               MachineKind.wsl => 'Set it up in WSL',
+              MachineKind.lima => 'Set it up in a Lima VM',
               _ => 'Watch another machine',
             }
           : 'Watch ${_name.text.trim()}',
@@ -427,7 +438,7 @@ class _AskForAMachineState extends State<_AskForAMachine> {
     actions: <Widget>[
       // While something runs on the machine only Cancel is offered: going back or on in the
       // middle of it would draw a step that is not true yet.
-      if (_page > 0)
+      if (_page > 0 && widget.kept == null)
         TextButton(
           key: const Key('wizard-back'),
           onPressed: _run?.busy ?? false
@@ -679,9 +690,11 @@ class _AskForAMachineState extends State<_AskForAMachine> {
     if (_kind == MachineKind.wsl) widget.wslSteps?.call(_checkedChanged) ?? WslSteps(onReady: _checkedChanged),
     if (_kind == MachineKind.lima)
       widget.limaChoice?.call(_checkedChanged) ??
-          LimaChoice(
+          LimaSteps(
             onReady: _checkedChanged,
             lima: Lima(),
+            tunnels: null,
+            openTerminal: widget.openTerminal,
             trying: widget.trying ?? (_) async => const Trial(reached: false, words: 'Nothing here can try it.'),
           ),
     if (_makesAUser && _run != null)
@@ -975,7 +988,10 @@ class _AskForAMachineState extends State<_AskForAMachine> {
   bool get _isCheckedFirst => _kind == MachineKind.wsl || _kind == MachineKind.lima;
 
   bool get _ready {
-    if (_isCheckedFirst) return _name.text.trim().isNotEmpty && _takenBy == null && _checked != null;
+    if (_isCheckedFirst) {
+      final right = widget.kept == null || widget.kept!.vm == _checked?.vm;
+      return _name.text.trim().isNotEmpty && _takenBy == null && _checked != null && right;
+    }
     if (_name.text.trim().isEmpty || _raiseIt == null || _takenBy != null) return false;
     return _raiseIt! ? _host.text.trim().isNotEmpty && _remoteKnowable : _socket.text.trim().isNotEmpty;
   }

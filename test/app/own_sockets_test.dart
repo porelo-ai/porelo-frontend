@@ -2,7 +2,9 @@
 @TestOn('!windows')
 library;
 
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/desk.dart';
@@ -139,6 +141,36 @@ void main() {
     await tunnel.drop();
 
     expect(FileSystemEntity.typeSync(socket, followLinks: false), FileSystemEntityType.notFound);
+  });
+
+  // Harm: a connection an earlier run left is never told from another program's, and the machine stays shut, or the
+  // other program is ended for it.
+  test(
+    "a process of this account is read with its owner and each argument as it is, and root's with neither",
+    () async {
+      final table = ProcessTable.of(Platform.operatingSystem);
+      final process = await Process.start('/bin/sleep', ['97', '0.5'], environment: {'NOT_ONE': 'x'});
+      addTearDown(() async {
+        process.kill();
+        await process.exitCode;
+      });
+      expect(table.ownerOf(process.pid), table.myUid);
+      expect(table.argumentsOf(process.pid), ['/bin/sleep', '97', '0.5']);
+      expect(table.ownerOf(1), isNot(table.myUid));
+    },
+  );
+
+  test("a Mac's answer on a process gives its arguments alone, or nothing where it is cut off", () {
+    List<int> answer(int count, List<String> words) => [
+      ...[count, 0, 0, 0],
+      ...utf8.encode('/usr/bin/ssh'),
+      ...[0, 0, 0, 0],
+      for (final each in words) ...[...utf8.encode(each), 0],
+    ];
+    final whole = answer(3, ['ssh', '', '-o ControlPath="/a b"', 'HOME=/x']);
+    expect(macArgumentsIn(Uint8List.fromList(whole)), ['ssh', '', '-o ControlPath="/a b"']);
+    expect(macArgumentsIn(Uint8List.fromList(answer(3, ['ssh', '-M']))), isNull);
+    expect(macArgumentsIn(Uint8List(0)), isNull);
   });
 
   group("a Mac's sockets", () {

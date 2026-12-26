@@ -18,13 +18,16 @@ class RelayDisconnected extends Disconnected {
 
 /// The relay was not started, because what it reaches is not to be called into now.
 class NotNow extends Disconnected {
-  /// Constructor taking why not, in words, and whether it is because what it reaches is [stopped] or shows
-  /// [anotherKey].
-  const NotNow(super.message, {this.stopped = false, this.anotherKey = false})
+  /// Constructor taking why not, in words, and whether it is because what it reaches is [stopped], shows
+  /// [anotherKey] or was [neverSetUp].
+  const NotNow(super.message, {this.stopped = false, this.anotherKey = false, this.neverSetUp = false})
     : super(reason: DisconnectionReason.setupRefused);
 
   /// Whether it is stopped, and a person can start it.
   final bool stopped;
+
+  /// Whether no Porelo was ever set up there, which a person can do from the window.
+  final bool neverSetUp;
 
   /// Whether it answers with another host key than the one kept for it, which a person may look at.
   final bool anotherKey;

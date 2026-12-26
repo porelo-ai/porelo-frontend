@@ -41,7 +41,7 @@ Future<Trial> tryAMachine(
   final why = machine.whyNotReachableHere;
   if (why != null) return Trial(reached: false, words: why);
   final target = machine.hostCard == null && machine.needsATunnel && machine.relay == null
-      ? machine.withSocketPath(Machine.endpointFor('${machine.name} trial'))
+      ? machine.withEndpointFor('trial')
       : machine;
   Tunnel? tunnel;
   HostTunnelTrial? shared;
@@ -77,7 +77,17 @@ Future<Trial> tryAMachine(
   } on DaemonRefusal catch (refusal) {
     return Trial(reached: false, words: 'It answers, and refused: ${refusal.name}.');
   } on Disconnected catch (ex) {
-    if (machine.isLima) return Trial(reached: false, words: Lima.withoutDaemonWords(machine.vm));
+    if (machine.isLima) {
+      if (ex is! UnreadableAnswer && tunnel != null && await tunnels.daemonIsMissing(target, over: tunnel)) {
+        return Trial(reached: false, words: Lima.withoutDaemonWords(machine.vm), nothingServing: true);
+      }
+      return Trial(
+        reached: false,
+        words: ex is UnreadableAnswer
+            ? 'It answers, but serves nothing this build understands: ${ex.message}'
+            : 'Could not reach ${machine.where}: ${ex.message}',
+      );
+    }
     if (machine.relay?.kind == 'wsl') {
       return Trial(reached: false, words: 'Could not reach ${machine.where}: ${ex.message}');
     }
@@ -138,7 +148,7 @@ Future<int?> countKeyslots(
 }) async {
   if (machine.whyNotReachableHere != null) return null;
   final target = machine.hostCard == null && machine.needsATunnel && machine.relay == null
-      ? machine.withSocketPath(Machine.endpointFor('${machine.name} vault'))
+      ? machine.withEndpointFor('vault')
       : machine;
   Tunnel? tunnel;
   HostTunnelTrial? shared;

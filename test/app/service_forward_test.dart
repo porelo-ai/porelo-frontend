@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_block/porelo_block.dart';
+import 'package:porelo_frontend/src/app/ending_signals.dart' show letGoTogether;
 import 'package:porelo_frontend/src/app/login_forward.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/service_forward.dart';
@@ -210,6 +211,41 @@ void main() {
       throwsA(isA<BlockConnectRefused>().having((each) => each.failure, 'failure', BlockConnectFailure.unreachable)),
     );
     await until(() => told('cancel').isNotEmpty);
+  });
+
+  // Harm: a window that exits right after its connections leaves the sockets of their services behind.
+  test('once the window let go, no socket of a service is left', () async {
+    await forwardService(card, _service, uid: 1006, dropped: dropped.future);
+    final local = serviceForwardSocket(card, farServiceSocket(1006, _service));
+    expect(FileSystemEntity.typeSync(local), FileSystemEntityType.unixDomainSock);
+
+    dropped.complete();
+    await letGoTogether([letGoOfTheForwards, letGoOfTheServiceForwards]);
+
+    expect(FileSystemEntity.typeSync(local), FileSystemEntityType.notFound);
+  });
+
+  // Harm: a window that is told to close and stays, because the master does not answer the cancel.
+  test('a cancel that hangs holds the end no longer than its bound', () async {
+    final answers = startLoginForward;
+    final hanging = await Process.start('sleep', ['30']);
+    var cancelled = false;
+    startLoginForward = (command) {
+      if (!command.contains('cancel')) return answers(command);
+      cancelled = true;
+      return Future.value(hanging);
+    };
+    await forwardService(card, _service, uid: 1006, dropped: dropped.future);
+    addTearDown(() async {
+      hanging.kill();
+      await hanging.exitCode;
+    });
+    final took = Stopwatch()..start();
+
+    await letGoTogether([letGoOfTheServiceForwards], within: const Duration(milliseconds: 300));
+
+    expect(cancelled, isTrue);
+    expect(took.elapsed, lessThan(const Duration(seconds: 5)));
   });
 
   // Harm: the forward is left on the master after the block's last connection ended, or ends while another uses it.

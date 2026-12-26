@@ -65,6 +65,9 @@ class FakeLima {
   /// The VMs with a Porelo.
   Set<String> withPorelo = {};
 
+  /// Of [withPorelo], the VMs where Porelo is installed and was never set up.
+  Set<String> neverSetUp = {};
+
   /// The VMs that do not answer a question.
   Set<String> silent = {};
 
@@ -80,8 +83,23 @@ class FakeLima {
   /// The `ssh.config` of every VM.
   String config = lima231;
 
-  /// What `lsof` names on the ssh port at each look; the last one stays.
-  List<String> listeners = ['p41\n'];
+  /// What `lsof` names of this account's on the ssh port at each look; the last one stays.
+  List<String> listeners = [ownListener];
+
+  /// This account's process 41 at the address [lima221] names.
+  static const ownListener = 'p41\nf9\nn127.0.0.1:52700\n';
+
+  /// Every account's listeners, as `netstat` names them.
+  String allListeners = listening(['127.0.0.1.52700', '*.22']);
+
+  /// What `netstat` says where [addresses] are listened on.
+  static String listening(List<String> addresses) => [
+    'Active Internet connections (including servers)',
+    'Proto Recv-Q Send-Q  Local Address          Foreign Address        (state)',
+    'tcp4       0      0  192.0.2.7.61234        192.0.2.9.52700        ESTABLISHED',
+    for (final each in addresses) 'tcp4       0      0  $each        *.*                    LISTEN',
+    '',
+  ].join('\n');
 
   /// Every command run, its program first.
   final asked = <List<String>>[];
@@ -103,6 +121,7 @@ class FakeLima {
     String? input,
   }) async {
     asked.add([program, ...arguments]);
+    if (program.endsWith('netstat')) return ranWith(0, allListeners, '');
     if (program.endsWith('lsof')) {
       final now = listeners.length > 1 ? listeners.removeAt(0) : listeners.single;
       return ranWith(now.isEmpty ? 1 : 0, now, '');
@@ -129,7 +148,17 @@ class FakeLima {
           return ranWith(0, 'ID=ubuntu\nVERSION_ID="26.04"\nPRETTY_NAME="Ubuntu 26.04 LTS"\n', '');
         }
         if (line.contains('porelo --version')) return has ? ranWith(0, 'porelo 0.5.2\n', '') : ranWith(44, '', '');
-        if (line.contains('command -v porelo')) return ranWith(0, has ? 'yes\n' : 'no\n', '');
+        if (command.last == Lima.whetherSetUp) {
+          return ranWith(
+            0,
+            !has
+                ? 'none\n'
+                : neverSetUp.contains(vm)
+                ? 'installed\n'
+                : 'set up\n',
+            '',
+          );
+        }
     }
     return ranWith(1, '', 'not known to this stand-in');
   }

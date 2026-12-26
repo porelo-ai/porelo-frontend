@@ -43,9 +43,13 @@ abstract interface class PinnedProcess {
 /// What this computer says about its processes, read through a seam of its own so a test can say what the real one
 /// would.
 abstract interface class ProcessTable {
-  /// The table of [operatingSystem]: `/proc` on Linux; elsewhere one that knows nothing, so nothing is ended there.
-  factory ProcessTable.of(String operatingSystem) =>
-      operatingSystem == 'linux' ? const LinuxProcessTable() : const _NoProcessTable();
+  /// The table of [operatingSystem]: `/proc` on Linux; on macOS one that knows a process's owner and arguments alone;
+  /// elsewhere one that knows nothing, so nothing is ended there.
+  factory ProcessTable.of(String operatingSystem) => switch (operatingSystem) {
+    'linux' => const LinuxProcessTable(),
+    'macos' => const _MacProcessTable(),
+    _ => const _NoProcessTable(),
+  };
 
   /// The uid this interface runs as, or null where it cannot say.
   int? get myUid;
@@ -92,6 +96,20 @@ class _NoProcessTable implements ProcessTable {
 
   @override
   bool isGone(int pid) => false;
+}
+
+// macOS names no start time that a record could be told by, and has no handle on a process.
+class _MacProcessTable extends _NoProcessTable {
+  const _MacProcessTable();
+
+  @override
+  int? get myUid => macAccountUid();
+
+  @override
+  int? ownerOf(int pid) => macOwnerOf(pid);
+
+  @override
+  List<String>? argumentsOf(int pid) => macArgumentsOf(pid);
 }
 
 /// `/proc`, read as it is now, and a pidfd to signal through.

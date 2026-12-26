@@ -25,6 +25,7 @@ import 'src/app/emergency_stop.dart';
 import 'src/app/start_work.dart';
 import 'src/app/keystore.dart';
 import 'src/app/login_forward.dart';
+import 'src/app/service_forward.dart' show letGoOfTheServiceForwards;
 import 'src/app/vault.dart';
 import 'src/app/widening.dart';
 import 'src/client/environment.dart';
@@ -176,7 +177,7 @@ Future<PoreloApp> _compose() async {
   // One watch of the ending signals: the tunnels and the forwards go at once, then the window exits.
   letGoOnSignals(
     endingSignals(),
-    letGo: [machines.letGoOfTheTunnels, letGoOfTheForwards, hostCollectors.letGo],
+    letGo: [machines.letGoOfTheTunnels, letGoOfTheForwards, letGoOfTheServiceForwards, hostCollectors.letGo],
     exit: exit,
   );
   final app = PoreloApp(

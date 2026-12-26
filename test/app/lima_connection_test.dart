@@ -9,11 +9,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_block/porelo_block.dart';
 import 'package:porelo_frontend/src/app/block_host.dart';
 import 'package:porelo_frontend/src/app/desk.dart';
+import 'package:porelo_frontend/src/app/lima_setup.dart' show limaWayIn;
 import 'package:porelo_frontend/src/app/login_forward.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
+import 'package:porelo_frontend/src/app/run_here.dart' show WorkspaceRefused;
 import 'package:porelo_frontend/src/app/service_forward.dart';
+import 'package:porelo_frontend/src/app/own_sockets.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
+import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/tunnel.dart';
+import 'package:porelo_frontend/src/wire/backend.dart' show NotNow;
 
 import '../support/lima.dart';
 
@@ -30,12 +35,12 @@ void main() {
   String keyAt(String name) =>
       (File('${where.path}/$name.pub').readAsStringSync().split(' ')..length = 2).join(' ').trim();
 
-  Future<Process> serve(String hostKey) async {
+  Future<Process> serve(String hostKey, {String more = ''}) async {
     final config = File('${where.path}/sshd-$hostKey')
       ..writeAsStringSync(
         'Port $port\nListenAddress 127.0.0.1\nHostKey ${where.path}/$hostKey\nPidFile none\nStrictModes no\n'
         'AuthorizedKeysFile ${where.path}/user.pub\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n'
-        'UsePAM no\n',
+        'UsePAM no\n$more',
       );
     final started = await Process.start('/usr/sbin/sshd', ['-D', '-e', '-f', config.path]);
     unawaited(started.stdout.drain<void>());
@@ -174,6 +179,30 @@ void main() {
     expect(Directory('/proc/$left').existsSync(), isFalse);
   });
 
+  // Harm: another window's connection, or another program's, at that place is told to end, and work over it breaks off.
+  test('a connection this window did not start is left alone, and the raise says so', () async {
+    final machine = vm('host');
+    final control = machine.controlSocket!;
+    Machine.makeSocketFolderOnMac(control);
+    // The same ssh to the same machine at the same place, by another configuration: not one of this window's.
+    final theirs = File('${where.path}/theirs')..writeAsStringSync(config());
+    final other = await Process.start(openSsh('ssh'), [
+      ...['-F', theirs.path, '-M', '-N', '-o', 'ControlPath="$control"', '-o', 'ControlPersist=no'],
+      machine.host,
+    ]);
+    addTearDown(() async {
+      other.kill();
+      await other.exitCode;
+    });
+    while (FileSystemEntity.typeSync(control) == FileSystemEntityType.notFound) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    final made = window();
+    expect(await made.raiseFor(machine), isFalse);
+    expect(made.of(machine)!.problem, contains('left alone'));
+    expect(madeBy(other.pid, control)?..release(), isNotNull, reason: 'it still listens there');
+  });
+
   // Harm: the planner's service in the VM is looked for on the Mac, where nothing or another program answers.
   test('a service in the VM is reached over the kept connection by the connection a block opens', () async {
     final uid = int.parse(_uid());
@@ -193,18 +222,19 @@ void main() {
     expect(await made.raiseFor(machine), isTrue, reason: made.of(machine)?.problem);
     Machine.thisComputersVm = machine;
     expect(WindowBlockHost.isHere(machine), isTrue, reason: 'even where it is this computer');
-    final machines = Machines(Settings(MemorySettingsStore()), tunnels: made, lima: mac.lima);
-    addTearDown(machines.dispose);
     final name = folder.path.split('/').last;
     final dropped = Completer<void>();
-    final way = await forwardService(
-      machine,
-      BlockService(socket: '$name/s'),
-      uid: await made.loginUidOn(machine),
-      dropped: dropped.future,
-    );
+    final settings = Settings(MemorySettingsStore());
+    final machines = Machines(settings, tunnels: made, lima: mac.lima);
+    addTearDown(machines.dispose);
+    await machines.add(machine);
+    final host = WindowBlockHost('b', machines: machines, shell: ShellModel(), settings: settings);
+    addTearDown(host.dispose);
+    final way = await host.connect(machine.name, BlockService(socket: '$name/s'));
     final socket = await way.open();
     expect(await utf8.decoder.bind(socket).join(), 'hello from the VM');
+    way.close();
+    await way.done;
     await expectLater(
       forwardService(
         machine,
@@ -215,18 +245,58 @@ void main() {
       throwsA(isA<BlockConnectRefused>().having((each) => each.failure, 'failure', BlockConnectFailure.absent)),
     );
     dropped.complete();
-    await way.done;
   }, skip: Directory('/run/user/${_uid()}').existsSync() ? false : 'this account has no runtime directory');
 
+  // Harm: a VM just set up has no daemon yet, so a way in that waits for one is never there for its passphrase; one that
+  // stays leaves an ssh logged in to the VM, and one that checks no key hands the passphrase to another program.
+  test('the way in for a passphrase needs no daemon, checks the key and ends with what ran over it', () async {
+    final made = window();
+    mac.answersWith = keyAt('host');
+    var ran = 0;
+    Future<int?> over(List<String> line) async {
+      ran++;
+      final said = await Process.run(line.first, line.sublist(1));
+      expect('${said.stdout}'.trim(), 'a marker');
+      return said.exitCode;
+    }
+
+    // The account that runs the tests may have a Porelo of its own, so the VM names one that is nowhere.
+    final id = File('${where.path}/bin/id')..createSync(recursive: true);
+    id.writeAsStringSync('#!/bin/sh\necho 4242\n');
+    Process.runSync('chmod', ['755', id.path]);
+    server?.kill();
+    await server?.exitCode;
+    server = await serve('host', more: 'SetEnv PATH=${where.path}/bin:/usr/bin:/bin\n');
+    final tried = await made.trial(vm('host'));
+    expect((tried.state, tried.limaUid), (TunnelState.up, 4242), reason: tried.problem);
+    await tried.drop();
+    final wayIn = limaWayIn(made, mac.lima);
+    expect(await wayIn('work', ['echo', 'a marker'], over), 0);
+    expect(socketsLeft(), isEmpty);
+    await expectLater(wayIn('work', ['true'], (_) => throw const FormatException('closed')), throwsFormatException);
+    expect(socketsLeft(), isEmpty);
+
+    mac.answersWith = keyAt('other');
+    await expectLater(wayIn('work', ['echo', 'a marker'], over), throwsA(isA<WorkspaceRefused>()));
+    expect(ran, 1);
+    expect(socketsLeft(), isEmpty);
+  });
+
+  // Harm: a Porelo that does not run in the VM reads as a broken connection, and nobody learns the line that starts it.
   test('a daemon that does not run is said so, with the line that starts it', () async {
     final machine = vm('host');
     final made = window();
     expect(await made.raiseFor(machine), isTrue, reason: made.of(machine)?.problem);
-    if (FileSystemEntity.typeSync('/run/user/${_uid()}/porelo/porelod.sock') != FileSystemEntityType.notFound) return;
-    await expectLater(
-      made.refuseWithoutDaemon(machine),
-      throwsA(predicate((error) => '$error'.contains('systemctl --user start porelod'))),
+    // Its own place, since the account that runs the tests may have a socket of Porelo's, answering or left behind.
+    final socket = '${where.path}/porelod.sock';
+    final saysHowToStart = throwsA(
+      isA<NotNow>().having((each) => each.message, 'message', contains('systemctl --user start porelod')),
     );
+    await expectLater(made.refuseWithoutDaemon(machine, socket: socket), saysHowToStart);
+    final daemon = await ServerSocket.bind(InternetAddress(socket, type: InternetAddressType.unix), 0);
+    addTearDown(daemon.close);
+    daemon.listen((connection) => connection.destroy());
+    await made.refuseWithoutDaemon(machine, socket: socket);
   });
 }
 

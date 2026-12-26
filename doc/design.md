@@ -1013,9 +1013,11 @@ is there and names no socket.
   terminal itself, since macOS refuses the size on the master before a command runs; `ioctl` and `fcntl` are bound as
   variadic, since Apple silicon otherwise answers success and sets a wrong size.
 - **This computer's Porelo is one in a Lima VM** (`lib/src/app/lima.dart`), a machine of the kind `lima`. Of the VMs
-  that run and have a `porelo`, the one named `default`, else the first `limactl list --json` names, is found once and
-  kept with its host key; from then on that VM is this computer, also while it is stopped or gone, and another one never
-  takes its place. More are added by hand, and the first added is this computer where none was found. The window starts
+  that run and whose account Porelo was set up in, the one named `default`, else the first `limactl list --json` names,
+  is found once and kept with its host key; from then on that VM is this computer, also while it is stopped or gone, and
+  another one never takes its place. What `porelo setup` leaves tells that it was set up, the vault or the account's own
+  start of the daemon, never whether the daemon answers; where Porelo is only installed, the setup is offered. A look
+  that fails says why and is made again by *Try again*: it never reads as a computer without a Porelo. More are added by hand, and the first added is this computer where none was found. The window starts
   neither a VM nor a daemon by itself; a stopped VM, one without a running Porelo and one with another host key are each
   said so, with the line that helps. The Mac itself has no daemon, so whatever asks this computer's Porelo asks the
   VM's, while `porelo-client` runs on the Mac.
@@ -1024,15 +1026,26 @@ is there and names no socket.
   over it (`ControlMaster=no`, and `ProxyCommand=/usr/bin/false`, without which ssh would connect by itself once it is
   gone); the daemon's socket, a service's and a login's port are forwards added to it. Nothing is opened to the network.
   A socket counts only once the kernel names that very ssh as its listener (`LOCAL_PEERPID`), which it does for the
-  control socket and for a forward alike, also for one added later.
+  control socket and for a forward alike, also for one added later. A connection an earlier run left at the control
+  socket, a Lima VM's or a host card's, is ended only where its process is an ssh of this account with the arguments
+  this window gives it, its configuration and its sockets among them; any other is left alone and said to be there.
 - **The VM's port is read from Lima's `ssh.config` at each connection**, since Lima chooses it anew at a start; the host
   key stays the same over starts. While the VM is stopped nobody listens on the port, and any program on the Mac may
   take it. So the window holds the VM to the key it kept, by options of its own before Lima's file, whose first value
   wins: Lima 2.2.1 switches the check off, 2.3 and later pins the key itself. The key is read inside the VM by `limactl
-  shell`; where Lima does not check it, only while the process listening on the port is this account's own, before and
-  after. Another key is taken only by a person who saw both, and only the very key they saw.
+  shell`; where Lima does not check it, only while the one listener on that port, on any address, is a process of this
+  account at the address Lima names, before and after. Another key is taken only by a person who saw both, and only the very key they saw.
 - **The app is signed ad hoc**, without which Apple silicon starts no app, and its App Sandbox is off, since the window
   starts `ssh` and terminals.
+- **A VM for Porelo is made with Lima** (`lib/src/app/lima_setup.dart`), from the definition the person said yes to: no
+  folder of the Mac is in it, and none of its ports opens on the Mac but Lima's own ssh, which asks for its key. Lima
+  merges the person's own `default.yaml` and `override.yaml` into every VM each time it reads one, so what Lima made is read back
+  before its first start, and one that differs from the definition shown is neither started nor deleted. A person who
+  runs the lines themselves copies only the one that makes the VM: how it is started is said after the same comparison.
+  `porelo setup` asks for the vault's passphrase over an ssh of the window held to the VM's key, never over `limactl
+  shell`. **What of the Mac stays in
+  reach**: a service that listens on the Mac's address in the local network, its own ssh for example, can be reached from
+  the VM; with a Lima before 2.3, those on the Mac's loopback too.
 - **The Build's job `macos`** analyzes, runs the unit tests not tagged `linux`, builds, and checks the packed app's
   architecture and signature. No job waits for it.
 

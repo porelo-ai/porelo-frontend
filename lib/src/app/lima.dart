@@ -2,10 +2,20 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../wire/backend.dart' show NotNow;
 import '../wire/limit_factors.dart';
 import 'mac_sockets.dart' show macAccountUid;
+import 'owned_process.dart';
 import 'run_here.dart';
+
+/// Runs one program on this Mac without a time limit, telling [onLine] each line as it comes, and answers its exit code.
+typedef RunLive = Future<int> Function(
+  String program,
+  List<String> arguments, {
+  required void Function(String line) onLine,
+});
 
 /// A Lima VM of this account, as `limactl list` names it.
 class LimaVm {
@@ -31,6 +41,18 @@ class LimaVm {
   String get sshConfig => '$folder/ssh.config';
 }
 
+/// How far Porelo is in the account of a VM.
+enum PoreloInVm {
+  /// Not installed.
+  none,
+
+  /// Installed, and never set up.
+  installed,
+
+  /// Set up, whether its daemon runs or not.
+  setUp,
+}
+
 /// What Lima could not be asked, or did not answer, in words.
 class LimaRefused extends WorkspaceRefused {
   /// Keeps a sentence that is safe to show.
@@ -39,18 +61,41 @@ class LimaRefused extends WorkspaceRefused {
 
 /// The Lima VMs of this account on a Mac, read through `limactl` without starting any of them.
 class Lima {
-  /// Constructor taking, for a test, how a program is run, whether a file is there, and how one is read.
-  Lima({this._run = runHere, bool Function(String path)? isThere, String Function(String path)? read})
-    : _isThere = isThere ?? ((path) => File(path).existsSync()),
-      _read = read ?? ((path) => File(path).readAsStringSync());
+  /// Constructor taking, for a test, how a program is run, also one without a limit, how long a question may take, whether
+  /// a file is there, and how one is read.
+  Lima({
+    this._run,
+    this.live = runLive,
+    this._answersWithin = const Duration(seconds: 30),
+    bool Function(String path)? isThere,
+    String Function(String path)? read,
+  }) : _isThere = isThere ?? ((path) => File(path).existsSync()),
+       _read = read ?? ((path) => File(path).readAsStringSync()),
+       _of = null;
 
-  final RunHere _run;
+  Lima._own(Lima this._of)
+    : _answersWithin = _of._answersWithin,
+      _run = _of._run,
+      live = _of.live,
+      _isThere = _of._isThere,
+      _read = _of._read;
+
+  /// The same Lima for one asker alone, who ends what it still asks with [endPending] and nobody else's.
+  Lima own() => Lima._own(this);
+
+  final Lima? _of;
+  final Duration _answersWithin;
+  final RunHere? _run;
+
+  /// Runs a program that may take long, as an installation.
+  final RunLive live;
   final bool Function(String path) _isThere;
   final String Function(String path) _read;
 
   /// Where `limactl` is, or null where there is none. An app started from Finder has only the system's own `PATH`, so
   /// Homebrew's two folders are looked at too.
   String? get limactl {
+    if (_of case final of?) return of.limactl;
     final folders = {
       ...(Platform.environment['PATH'] ?? '').split(':').where((each) => each.startsWith('/')),
       '/opt/homebrew/bin',
@@ -99,7 +144,7 @@ class Lima {
       _limactl(['shell', '--workdir', '/', vm, if (asRoot) 'sudo', ...command]);
 
   /// [inside] for a question, which is not waited for longer than one takes.
-  Future<Ran> asked(String vm, List<String> command) => _soon(inside(vm, command));
+  Future<Ran> asked(String vm, List<String> command) => _asked(['shell', '--workdir', '/', vm, ...command]);
 
   /// Lima's version, as `limactl --version` says it.
   Future<String> version() async {
@@ -129,31 +174,69 @@ class Lima {
       '$name runs, and Porelo does not run in it. Start it there with systemctl --user start porelod; it is then '
       'reached again by itself.';
 
-  /// Of the VMs that run and have a `porelo`, the one named `default`, else the first Lima lists; null where none has
-  /// one. Throws where a VM before it did not say, since the choice is kept.
+  /// That a VM has no Porelo.
+  static const notInstalledWords = 'Porelo is not installed in it.';
+
+  /// That a VM has a Porelo whose daemon nobody set up or that does not run.
+  static const notSetUpWords =
+      'Porelo is installed, and its daemon does not answer. Setting it up as its user starts it.';
+
+  /// Of the VMs that run and in whose account Porelo was set up, the one named `default`, else the first Lima lists;
+  /// null where it was in none. One whose Porelo is installed and no more is passed by: its daemon was never meant to
+  /// run, and kept as this computer it would be a machine that cannot answer. Throws where a VM before it did not say,
+  /// since the choice is kept.
   Future<LimaVm?> withPorelo() async {
     final running = (await list()).where((each) => each.running).toList();
     for (final each in [
       ...running.where((each) => each.name == 'default'),
       ...running.where((each) => each.name != 'default'),
     ]) {
-      final asked = await _soon(
-        inside(each.name, const ['sh', '-c', 'command -v porelo >/dev/null && echo yes || echo no']),
-      );
-      final said = asked.out.trim().split('\n').last;
-      if (said == 'yes') return each;
-      if (asked.code != 0 || said != 'no') {
-        throw LimaRefused('${each.name} did not say whether it has a Porelo: ${_said(asked)}');
-      }
+      if (await poreloIn(each.name) == PoreloInVm.setUp) return each;
     }
     return null;
   }
+
+  /// How far Porelo is in the VM [name], which runs. Throws where it did not say.
+  Future<PoreloInVm> poreloIn(String name) async {
+    final asked = await this.asked(name, const ['sh', '-c', whetherSetUp]);
+    return switch (asked.out.trim().split('\n').last) {
+      'none' when asked.code == 0 => PoreloInVm.none,
+      'installed' when asked.code == 0 => PoreloInVm.installed,
+      'set up' when asked.code == 0 => PoreloInVm.setUp,
+      _ => throw LimaRefused('$name did not say whether it has a Porelo: ${_said(asked)}'),
+    };
+  }
+
+  /// The one question whether Porelo is in a VM and was set up in its account, for `sh`: it says `none`, `installed`
+  /// or `set up`, and fails where a folder on the way does not let itself be looked into.
+  ///
+  /// `porelo setup` leaves the vault and the account's own start of the daemon, in that account's folders; either tells,
+  /// also while the daemon does not run. An install leaves neither.
+  @visibleForTesting
+  static const whetherSetUp = r'''
+command -v porelo >/dev/null || { echo none; exit 0; }
+there() {
+  if [ -e "$1" ] || [ -L "$1" ]; then return 0; fi
+  up=${1%/*}
+  while [ -n "$up" ] && [ ! -e "$up" ]; do up=${up%/*}; done
+  if [ ! -d "${up:-/}" ] || [ ! -x "${up:-/}" ]; then echo "${up:-/} cannot be looked into" >&2; exit 1; fi
+  return 1
+}
+if [ -z "$HOME" ]; then echo "the account has no HOME" >&2; exit 1; fi
+if there "${XDG_DATA_HOME:-$HOME/.local/share}/porelo/vault.bin" ||
+  there "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/default.target.wants/porelod.service"; then
+  echo set up
+else
+  echo installed
+fi
+''';
 
   /// The ed25519 host key of [vm], type and key, read inside it.
   ///
   /// `limactl` reads it over Lima's own ssh. Where Lima's configuration checks the host key itself, that is trusted.
   /// An older Lima checks nothing, and another account of the Mac could hold the port of a VM that just stopped: there
-  /// the key is taken only while the port's listener is a process of this account, the same before and after.
+  /// the key is taken only while the one listener on that port, on any address, is a process of this account at the
+  /// very address Lima names, the same before and after.
   Future<String> hostKey(LimaVm vm) async {
     final String config;
     try {
@@ -163,7 +246,7 @@ class Lima {
     }
     final checked = checksTheHostKey(config);
     final before = checked ? null : await _listener(vm.name, config);
-    final ran = await _soon(inside(vm.name, const ['cat', '/etc/ssh/ssh_host_ed25519_key.pub']));
+    final ran = await asked(vm.name, const ['cat', '/etc/ssh/ssh_host_ed25519_key.pub']);
     if (ran.code != 0) throw LimaRefused('${vm.name} did not give its host key: ${_said(ran)}');
     if (!checked && await _listener(vm.name, config) != before) throw LimaRefused(_notOurs(vm.name));
     for (final line in const LineSplitter().convert(ran.out)) {
@@ -190,51 +273,142 @@ class Lima {
     return null;
   }
 
-  // The processes of this account that listen on the VM's ssh port; refused where there is none.
+  // The process of this account that alone listens on the VM's ssh port, at the address Lima names; refused otherwise.
   Future<String> _listener(String vm, String config) async {
+    final host = _valueIn(config, 'Hostname');
     final port = int.tryParse(_valueIn(config, 'Port') ?? '');
-    if (port == null) throw LimaRefused('Lima names no ssh port for $vm, so its key was not taken.');
-    final Ran ran;
+    if (host == null || port == null) {
+      throw LimaRefused('Lima names no ssh address and port for $vm, so its key was not taken.');
+    }
+    final Ran own;
+    final Ran all;
     try {
-      // Without rights lsof names this account's processes alone; the uid says so for one that has them.
-      ran = await _soon(
-        _run('/usr/sbin/lsof', ['-nP', '-a', '-u', '${macAccountUid()}', '-iTCP:$port', '-sTCP:LISTEN', '-Fp']),
-      );
+      // Without rights lsof names this account's processes alone, netstat every account's listeners without whose.
+      own = await _program('/usr/sbin/lsof', [
+        '-nP',
+        '-a',
+        '-u',
+        '${macAccountUid()}',
+        '-iTCP:$port',
+        '-sTCP:LISTEN',
+        '-Fpn',
+      ]);
+      all = await _program('/usr/sbin/netstat', const ['-anlW', '-p', 'tcp']);
     } on ProcessException {
       throw LimaRefused(_notOurs(vm));
     }
-    final pids = [
-      for (final line in const LineSplitter().convert(ran.out))
-        if (RegExp(r'^p\d+$').hasMatch(line)) line,
-    ];
-    if (ran.code != 0 || pids.isEmpty) throw LimaRefused(_notOurs(vm));
-    return (pids..sort()).join(' ');
+    final listening = <String>{};
+    var pid = '';
+    for (final line in const LineSplitter().convert(own.out)) {
+      if (line.startsWith('p')) pid = line;
+      if (line.startsWith('n')) listening.add('$pid ${line.substring(1)}');
+    }
+    final there = all.code == 0 ? _listenersOn(port, all.out) : null;
+    if (own.code != 0 ||
+        listening.length != 1 ||
+        !RegExp('^p\\d+ ${RegExp.escape('$host:$port')}\$').hasMatch(listening.single) ||
+        there == null ||
+        there.length != 1 ||
+        there.single != '$host.$port') {
+      throw LimaRefused(_notOurs(vm));
+    }
+    return listening.single;
+  }
+
+  // The address of every listener on [port] that netstat's [table] names, as `127.0.0.1.52700`; null where one is
+  // named without a port that reads, since it may be this one.
+  static List<String>? _listenersOn(int port, String table) {
+    final found = <String>[];
+    for (final line in const LineSplitter().convert(table)) {
+      final words = line.trim().split(RegExp(r'\s+'));
+      if (!words.first.startsWith('tcp') || !words.contains('LISTEN')) continue;
+      final named = RegExp(r'\.(\d+)$').firstMatch(words.elementAtOrNull(3) ?? '')?.group(1);
+      if (named == null) return null;
+      if (named == '$port') found.add(words[3]);
+    }
+    return found;
   }
 
   static String _notOurs(String vm) =>
       'Whether $vm itself answers on its ssh port could not be told, so its key was not taken. Lima 2.3 and later '
       'checks that key itself: update Lima, start $vm again, and try again.';
 
-  Future<Ran> _asked(List<String> arguments) => _soon(_limactl(arguments));
+  // A question is not waited for as long as an installation: a VM that hangs says so.
+  Future<Ran> _asked(List<String> arguments) => _limactl(arguments, within: machineWait(_answersWithin));
 
-  Future<Ran> _limactl(List<String> arguments) async {
+  Future<Ran> _limactl(List<String> arguments, {Duration? within}) async {
     final program = limactl;
     if (program == null) throw const LimaRefused('Lima is not installed on this Mac: limactl was not found.');
     try {
-      return await _run(program, arguments);
+      return await _ran(program, arguments, within: within);
     } on ProcessException catch (failed) {
       throw LimaRefused('limactl could not be started: ${failed.message}');
     }
   }
 
-  // A question is not waited for as long as an installation: a VM that hangs says so.
-  static Future<Ran> _soon(Future<Ran> asked) => asked.timeout(
-    machineWait(const Duration(seconds: 30)),
-    onTimeout: () => throw const LimaRefused('Lima did not answer in time.'),
-  );
+  Future<Ran> _program(String program, List<String> arguments) =>
+      _ran(program, arguments, within: machineWait(_answersWithin));
+
+  // What still runs for this asker, and, at the Lima every asker's comes from, for all of them.
+  final _pending = <Process>{};
+
+  /// Ends every command that has not answered yet, with what it started; whoever waits for one hears that it failed.
+  Future<void> endPending() => Future.wait([for (final each in _pending.toList()) stopWithItsChildren(each)]);
+
+  Future<Ran> _ran(String program, List<String> arguments, {Duration? within}) async {
+    Process? process;
+    final asking = _run == null
+        ? runHere(
+            program,
+            arguments,
+            started: (it) {
+              process = it;
+              _pending.add(it);
+              _of?._pending.add(it);
+            },
+          )
+        : _run(program, arguments);
+    try {
+      return await (within == null ? asking : asking.timeout(within));
+    } on TimeoutException {
+      if (process case final late?) await stopWithItsChildren(late);
+      throw const LimaRefused('Lima did not answer in time.');
+    } finally {
+      _pending.remove(process);
+      _of?._pending.remove(process);
+    }
+  }
 
   static String _said(Ran ran) {
     final lines = const LineSplitter().convert('${ran.err}\n${ran.out}').where((line) => line.trim().isNotEmpty);
     return lines.isEmpty ? 'exit code ${ran.code}.' : lines.last.trim();
   }
+}
+
+/// Runs [program] with no input, telling [onLine] each line of its output and its errors as it comes. A line is ended by a
+/// carriage return too, by which a program draws over what it drew.
+Future<int> runLive(String program, List<String> arguments, {required void Function(String line) onLine}) async {
+  final process = await Process.start(program, arguments);
+  unawaited(process.stdin.close().catchError((Object _) {}));
+  final reads = <StreamSubscription<String>>[];
+  Future<void> read(Stream<List<int>> bytes) {
+    final ended = Completer<void>();
+    reads.add(
+      bytes
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .transform(const LineSplitter())
+          .where((line) => line.trim().isNotEmpty)
+          .listen(onLine, onDone: ended.complete, onError: (Object _) {}),
+    );
+    return ended.future;
+  }
+
+  final reading = Future.wait(<Future<void>>[read(process.stdout), read(process.stderr)]);
+  final code = await process.exitCode;
+  // A child left behind, as the VM's own process, can hold the output open long after: it is let go of then.
+  await reading.timeout(const Duration(seconds: 2), onTimeout: () => const <void>[]);
+  for (final each in reads) {
+    unawaited(each.cancel());
+  }
+  return code;
 }

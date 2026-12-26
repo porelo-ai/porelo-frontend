@@ -33,6 +33,17 @@ void main() {
     expect(happened, <String>['let go', 'let go done', 'exit']);
   });
 
+  // Harm: a window ended by a signal leaves what the start-up forgot to hand over. main() cannot run in a test.
+  test('the start-up hands over the tunnels and the forwards of both kinds', () {
+    final started = File('lib/main.dart').readAsStringSync();
+    final handed = RegExp(r'letGoOnSignals\([\s\S]*?letGo: \[([^\]]*)\]').firstMatch(started)?[1];
+
+    expect(
+      handed?.split(',').map((each) => each.trim()),
+      containsAll(<String>['machines.letGoOfTheTunnels', 'letGoOfTheForwards', 'letGoOfTheServiceForwards']),
+    );
+  });
+
   // Harm: a window that never ends because letting go hangs.
   test('a signal exits within its bound also when letting go hangs', () async {
     final signal = StreamController<ProcessSignal>();

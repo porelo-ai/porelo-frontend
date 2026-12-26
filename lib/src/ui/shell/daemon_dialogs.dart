@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/daemon_life.dart';
 import '../../app/machines.dart';
 import '../../app/tunnel.dart';
-import '../lima_choice.dart';
+import '../lima_machine.dart';
 import '../machine_switcher.dart';
 import '../shell_services.dart';
 import '../tokens.dart';
@@ -98,7 +98,7 @@ Future<bool?> askToStopTheDaemon(BuildContext context, Machine machine, {require
 
 /// Asks for another machine to watch, with what [services] give the wizard; [starting] starts the daemon of a machine
 /// the dialog asks about, [only] limits the kinds offered and [thenConnections] is called where the wizard goes on to
-/// the machine's connections.
+/// the machine's connections. [kept] is a machine on the list already whose Lima VM Porelo is set up in.
 Future<Machine?> askForAMachineWatchedBy(
   BuildContext context,
   ShellServices services, {
@@ -106,8 +106,10 @@ Future<Machine?> askForAMachineWatchedBy(
   required Future<Started> Function(Machine) starting,
   required void Function() thenConnections,
   String server = '',
+  Machine? kept,
 }) => askForAMachine(
   only: only,
+  kept: kept,
   wslLast: !services.machines.poreloIsInstalledHere,
   server: server,
   context,
@@ -125,13 +127,16 @@ Future<Machine?> askForAMachineWatchedBy(
   socketAt: services.machines.socketAt,
   whyNotLoggedIn: () => services.machines.tunnels.lastLoginRefusal,
   thenConnections: thenConnections,
-  limaChoice: (onReady) => LimaChoice(
+  limaChoice: (onReady) => LimaSteps(
     onReady: onReady,
     lima: services.machines.lima,
+    tunnels: services.machines.tunnels,
+    openTerminal: services.sessions.openTerminal,
     trying: services.machines.tryMachine,
+    only: kept?.vm,
     watched: {
       for (final each in services.machines.all)
-        if (each.isLima) each.vm: each.name,
+        if (each.isLima && each != kept) each.vm: each.name,
     },
     record: (vm, line, said) => services.operations.run(
       title: 'In $vm: $line',

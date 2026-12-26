@@ -69,6 +69,7 @@ Future<bool> _leave(
     return quit;
   },
   letGoOfTheForwards: () async => o.log.add('forwards let go'),
+  letGoOfTheServiceForwards: () async => o.log.add('service forwards let go'),
   stillThere: stillThere ?? () => true,
 );
 
@@ -116,13 +117,13 @@ void main() {
     expect(o.log, hasLength(2));
   });
 
-  test('agreed, the tunnels and the forwards are let go', () async {
+  test('agreed, the tunnels and the forwards of both kinds are let go', () async {
     final o = await _open();
 
     final leaves = await _leave(o);
 
     expect(leaves, isTrue);
-    expect(o.log.skip(2), <String>['tunnels let go', 'forwards let go']);
+    expect(o.log.skip(2), unorderedEquals(<String>['tunnels let go', 'forwards let go', 'service forwards let go']));
   });
 
   test('the forwards are let go while the tunnels still hang', () async {
@@ -132,7 +133,7 @@ void main() {
     final leaving = _leave(o);
     await pumpEventQueue();
 
-    expect(o.log.skip(2), <String>['tunnels let go', 'forwards let go']);
+    expect(o.log.skip(2), unorderedEquals(<String>['tunnels let go', 'forwards let go', 'service forwards let go']));
     held.complete();
     expect(await leaving, isTrue);
   });
