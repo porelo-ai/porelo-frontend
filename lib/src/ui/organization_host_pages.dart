@@ -343,7 +343,11 @@ class WatchedMachine {
     required this.onOpenTask,
     this.highlight,
     this.onShown,
+    this.waiting = const [],
   });
+
+  /// What waits for the person at the machine, known to this window alone.
+  final List<Widget> waiting;
 
   /// The machine's page as the window alone knows it.
   final MachinePageModel page;
@@ -851,7 +855,7 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
       highlight: watched?.highlight,
       onShown: watched?.onShown,
       busy: _acting || (watched?.busy ?? false),
-      waiting: run != null ? const [] : _waits(view, host, isAdmin),
+      waiting: run != null ? const [] : [..._waits(view, host, isAdmin), ...?watched?.waiting],
       answer: _answerLine(),
       startWork: !ready || widget.onStartWork == null
           ? null

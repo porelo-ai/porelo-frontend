@@ -435,6 +435,10 @@ class HostSession extends ChangeNotifier {
   /// What the command said for a person, as it came.
   String get said => _words.where((words) => words.unmatched).map((words) => words.line).join('\n').trim();
 
+  /// Whether the last command's process started: from then on it is the one that cleans up what it was given.
+  bool get commandStarted => _commandStarted;
+  bool _commandStarted = false;
+
   /// Brings the host up, as far as it goes; with [identity], the host's identity the person's vault keeps, which the
   /// command reads on its standard input and nowhere else.
   Future<void> up({HostIdentity? identity}) =>
@@ -498,11 +502,13 @@ class HostSession extends ChangeNotifier {
     preparedHost = null;
     _hostProblem = null;
     state = HostRunState.running;
+    _commandStarted = false;
     _changed();
     _upCommand = command.first == 'up';
     try {
       _starting = _start(executable, [...limitsArgumentsHere(), ...command]);
       final process = _process = await _starting!;
+      _commandStarted = true;
       // Read before anything is written: a command that ends early still says why, and a full pipe never blocks.
       final lines = process.stdout.transform(utf8.decoder).transform(const LineSplitter()).forEach(_line);
       final words = process.stderr.transform(utf8.decoder).transform(const LineSplitter()).forEach((line) {

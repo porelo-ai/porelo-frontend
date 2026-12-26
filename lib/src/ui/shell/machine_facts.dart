@@ -38,6 +38,7 @@ class MachineFacts extends StatefulWidget {
     required this.readAt,
     required this.organizationName,
     required this.onOrganizationsPage,
+    required this.identityOffer,
     required this.commandsOf,
     required this.onePage,
     required this.onMyMachines,
@@ -60,6 +61,9 @@ class MachineFacts extends StatefulWidget {
 
   /// What is open over the frame on a machine, or null where nothing is.
   final Widget? Function({Machine? on}) openedOver;
+
+  /// The offer to keep a server's identity, or none.
+  final List<Widget> Function(String host) identityOffer;
 
   /// The commands of a preparation.
   final List<Command> Function(HostPreparation preparation) preparationCommands;
@@ -243,6 +247,7 @@ class _MachineFactsState extends State<MachineFacts> {
           onOpenTask: (task) => widget.onOpenTask(machine, task),
           highlight: services.shell.highlight,
           onShown: services.shell.shown,
+          waiting: widget.identityOffer(machine.hostCard!.name),
         ),
       );
     }
@@ -254,6 +259,7 @@ class _MachineFactsState extends State<MachineFacts> {
       busy: busy,
       onOpen: (section) => widget.onOpen(machine, section),
       onOpenTask: (task) => widget.onOpenTask(machine, task),
+      waiting: machine.kind == 'host' ? widget.identityOffer(hostNameOf(machine, services.settings)) : const [],
       startWork: ({required filled}) => StartWorkButton(filled: filled, onPressed: () => widget.onStartWork(machine)),
       highlight: services.shell.highlight,
       onShown: services.shell.shown,

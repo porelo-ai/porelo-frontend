@@ -101,7 +101,10 @@ class HostTokenSteps {
       give: (answer) async {
         final refused = await _giveTokenFrom(host, answer);
         // A token taken brings the project's read keys onto the host: the vault keeps its identity as it stands now.
-        if (refused == null) unawaited(hostRuns.keepIdentity(host));
+        if (refused == null) {
+          unawaited(hostRuns.keepIdentity(host));
+          unawaited(hostRuns.identityGrew(host));
+        }
         return refused;
       },
       heard: () async => hostConnections()?.tokenTaken(host),

@@ -357,6 +357,7 @@ MachinePageModel machinePage({
         ?byId('machine.connect'),
         ?byId('machine.disconnect'),
         ?byId('host.again'),
+        ?byId('host.code'),
         ?byId('host.protocol'),
       ])
         // What the signal offers stands there, once.

@@ -10,9 +10,11 @@ import '../client/models.dart' show PoreloFunction;
 import '../telemetry/apart.dart';
 import 'fleet_backend.dart' show KeepsHostIdentities, offeredBy;
 import 'host_identity_export.dart';
+import 'host_protocol.dart' show HostProtocolInterruption;
 import 'host_session.dart';
 import 'host_access.dart';
 import 'machines.dart';
+import 'run_here.dart' show RunHere, runHere;
 import 'settings.dart';
 import 'tunnel.dart' show Tunnel;
 import '../wire/limit_factors.dart';
@@ -92,6 +94,9 @@ class HostPreparation {
   /// A local refusal, such as an unusable completion destination.
   String? problem;
 
+  /// Why the identity waiting on the server was not removed at the last try.
+  String? identityStays;
+
   /// The current attempt, including its confirmed machine addition.
   Future<void> finished = Future.value();
 
@@ -105,12 +110,36 @@ class HostPreparation {
 
   int _attemptsBefore = 0;
 
+  /// The kept setup of a lost server this run sets up anew, put back where the run never got going; null for any other.
+  HostUpRecord? _replacing;
+
+  /// Whether the window ended after an identity was put on the server and before the setup began: nothing else of it
+  /// stands there.
+  bool get identityWaits =>
+      interrupted &&
+      record.identity.brought != null &&
+      session.attempts.every((attempt) => attempt.entries.every((entry) => entry is HostProtocolInterruption));
+
+  /// Whether an identity was put on the server for this run and no `up` that takes it over has started yet.
+  bool _identityOwed = false;
+
   /// Whether the command has stopped for the person.
   bool get waiting => session.state == HostRunState.waiting;
 
   /// Whether a supported provider sign-in still needs a person.
   bool get needsYou => waiting;
 }
+
+/// Brings the identity of a server back onto a new one at [address], in a terminal the person answers, from the KeePassXC
+/// file [file] or, where that is empty, from the written code. Null where it was not brought.
+typedef BringIdentity = Future<SetupIdentity?> Function({
+  required String hostName,
+  required String address,
+  required String hostKey,
+  required String cardKey,
+  required String publicKey,
+  required String file,
+});
 
 /// Owns host setup just as Operations owns other long actions; views only observe it.
 class HostRuns extends ChangeNotifier {
@@ -125,6 +154,7 @@ class HostRuns extends ChangeNotifier {
     this.exportIdentity,
     this.startExport,
     this.poreloHere = _always,
+    this.runCommand = runHere,
   }) {
     for (final entry in machines.settings.hostUps.entries) {
       if (!entry.value.preparing) continue;
@@ -168,6 +198,12 @@ class HostRuns extends ChangeNotifier {
 
   /// Starts the default export's ssh; [Process.start] where null.
   final StartHostCommand? startExport;
+
+  /// Runs `porelo-host` where nobody is asked anything.
+  final RunHere runCommand;
+
+  /// Brings an identity back again where `up` no longer finds it on the server; the window's own, set while it is open.
+  BringIdentity? bringIdentity;
 
   final _keeping = <String, IdentityKeeping>{};
   final _keepingNow = <String, Future<IdentityKeeping>>{};
@@ -267,6 +303,105 @@ class HostRuns extends ChangeNotifier {
     if (allGone && !_keepingNow.containsKey(host)) _keeping.remove(host);
     _changed();
     await readIdentitiesHere();
+  }
+
+  /// The kept setup of the server [host], with the key it is kept under.
+  MapEntry<String, HostUpRecord>? _setupOf(String host) =>
+      machines.settings.hostUps.entries.where((each) => each.value.hostName == host).firstOrNull;
+
+  /// Whether the person was offered to keep [host]'s identity and has not answered.
+  bool offersIdentity(String host) => _setupOf(host)?.value.identity.offered ?? false;
+
+  /// The KeePassXC file [host]'s identity is kept in, or empty.
+  String identityFile(String host) => _setupOf(host)?.value.identity.file ?? '';
+
+  /// Takes the person's answer to the offer: kept in [file], or where that is null, settled without one.
+  Future<void> identityAnswered(String host, {String? file}) => _keepOfIdentity(
+    host,
+    (kept) => file == null
+        ? SetupIdentity(file: kept.file, older: kept.older, brought: kept.brought)
+        : SetupIdentity(file: file, brought: kept.brought),
+  );
+
+  /// Says that [host]'s identity grew, as by read keys for new repositories: what KeePassXC holds is older now.
+  Future<void> identityGrew(String host) => _keepOfIdentity(
+    host,
+    (kept) => kept.file.isEmpty
+        ? kept
+        : SetupIdentity(offered: kept.offered, file: kept.file, older: true, brought: kept.brought),
+  );
+
+  Future<void> _keepOfIdentity(String host, SetupIdentity Function(SetupIdentity kept) change) async {
+    final setup = _setupOf(host);
+    if (setup == null) return;
+    final next = change(setup.value.identity);
+    if (mapEquals(next.stored, setup.value.identity.stored)) return;
+    try {
+      await machines.settings.rememberHostUp(setup.key, setup.value.withIdentity(next));
+    } on Exception catch (error) {
+      say?.call('What was answered on the identity of $host could not be kept: $error');
+    }
+    if (!_disposed) _changed();
+  }
+
+  /// The servers whose identity in KeePassXC is older than the server itself.
+  List<OlderIdentity> get olderIdentities => [
+    for (final each in machines.settings.hostUps.values)
+      if (each.identity.older) OlderIdentity(each.hostName, each.identity.file),
+  ];
+
+  /// Whether [host]'s setup ended well once and no command runs for it now, so it may be a server that was lost.
+  Future<bool> endedAndIdle(String host) async {
+    final record = machines.settings.hostUp(host);
+    final run = _runs[host];
+    if (record == null || record.preparing || record.preparedHost == null) return false;
+    if (run != null && (run.running || run.waiting || !run.ready || run.takenOff)) return false;
+    return !await commandRuns(host, record);
+  }
+
+  /// Takes the identity put on the server of [record] away again, where no setup follows; answers why it was not.
+  Future<String?> removeBrought(HostUpRecord record) async {
+    final brought = record.identity.brought;
+    if (brought == null) return null;
+    final command = poreloHostCommandLine([
+      'bring-identity',
+      ...['--host-name', record.hostName],
+      ...['--address', record.givenAddress],
+      ...['--host-key', record.givenHostKey],
+      ...['--public-key', record.publicKey],
+      ...['--remove', brought.sha256],
+    ]);
+    try {
+      final ran = await runCommand(command.first, command.skip(1).toList());
+      if (ran.code == 0) return null;
+      final said = ran.err.trim().split('\n').last.trim();
+      return 'The identity of ${record.hostName} may still lie on the server: '
+          '${said.isEmpty ? 'porelo-host ended with ${ran.code}.' : said}';
+    } on Exception catch (error) {
+      return 'The identity of ${record.hostName} may still lie on the server: $error';
+    }
+  }
+
+  /// Takes the identity of [run] off its server and lets the setup go, which never began.
+  Future<void> removeWaitingIdentity(HostPreparation run) async {
+    if (!run.identityWaits || run.running) return;
+    run
+      .._upActive = true
+      ..identityStays = null;
+    _changed();
+    try {
+      if (await removeBrought(run.record) case final why?) {
+        run
+          ..problem = why
+          ..identityStays = why;
+        say?.call(why);
+        return;
+      }
+      await _letGo(run);
+    } finally {
+      run._upActive = false;
+      _changed();
+    }
   }
 
   /// Ends once no keeping runs.
@@ -574,13 +709,15 @@ class HostRuns extends ChangeNotifier {
   /// Takes ownership before starting, so no command depends on the setup view's lifetime.
   ///
   /// [organizationReadJustNow] says the caller has just read the organization and written the machine file for this
-  /// start, so `up` starts without reading it again; the admin is still required on that read.
+  /// start, so `up` starts without reading it again; the admin is still required on that read. [replacing] is the kept
+  /// setup of a lost server of this name: it stands until this one is kept in its place.
   HostPreparation start({
     required String project,
     required HostSession session,
     required HostUpRecord record,
     Settings? settings,
     bool organizationReadJustNow = false,
+    HostUpRecord? replacing,
   }) {
     if (hostAccess == null) throw const HostAccessRefused('The verified Machine Admins are unavailable.');
     hostAccess!.requireAdmin(record.hostName);
@@ -591,12 +728,15 @@ class HostRuns extends ChangeNotifier {
     previous?._poll?.cancel();
     if (previous?._listener case final listener?) previous!.session.removeListener(listener);
     previous?.session.dispose();
-    final run = HostPreparation(
-      project: project,
-      session: session,
-      record: record.withPreparation(record.startedAt ?? DateTime.now().toUtc()),
-      settings: settings ?? machines.settings,
-    );
+    final run =
+        HostPreparation(
+            project: project,
+            session: session,
+            record: record.withPreparation(record.startedAt ?? DateTime.now().toUtc()),
+            settings: settings ?? machines.settings,
+          )
+          .._replacing = replacing
+          .._identityOwed = record.identity.brought != null;
     _runs[project] = run;
     _listen(run);
     run.finished = _up(run, newPreparation: true, organizationRead: organizationReadJustNow);
@@ -654,7 +794,8 @@ class HostRuns extends ChangeNotifier {
       }
       // Decided before anything is kept: a start refused here leaves no setup under way to take up again.
       HostIdentity? identity;
-      if (run.record.hostName.isNotEmpty) {
+      // One setup takes one identity: with one brought already the vault is not asked.
+      if (run.record.hostName.isNotEmpty && run.record.identity.brought == null) {
         try {
           identity = await _identityOf(run.record.hostName);
         } on HostIdentityFailure catch (failure) {
@@ -671,7 +812,7 @@ class HostRuns extends ChangeNotifier {
       }
       final settings = run.settings;
       if (settings != null && !run.ready) {
-        final kept = newPreparation ? run.record : settings.hostUp(run.project) ?? run.record;
+        final kept = newPreparation || run._replacing != null ? run.record : settings.hostUp(run.project) ?? run.record;
         await settings.rememberHostUp(run.project, kept.withPreparation(run.record.startedAt));
       }
       if (_disposed || _leaving) return;
@@ -681,11 +822,20 @@ class HostRuns extends ChangeNotifier {
         hostAccess!.requireAdmin(run.record.hostName);
       }
       await run.session.up(identity: identity);
+      if (run.session.state == HostRunState.refused && (run.session.fix ?? '').contains(identityNotThere)) {
+        // An earlier try took it off the server as it ended: the person brings it once more, and the setup goes on.
+        if (await _broughtAgain(run)) await run.session.up();
+      }
       await run.saved;
       if (run._saveFailed) throw const FileSystemException('The setup protocol could not be kept.');
       if (_disposed) return;
       if (run.session.state == HostRunState.done && !run.ready) {
-        await _addHost(run, carried: identity == null ? null : HostIdentityPublic.from(identity.wire).ed25519);
+        await _addHost(
+          run,
+          carried:
+              run.record.identity.brought?.sshHostKey ??
+              (identity == null ? null : HostIdentityPublic.from(identity.wire).ed25519),
+        );
       } else if (const [HostRunState.refused, HostRunState.unreachable].contains(run.session.state)) {
         final said = run.session.fix ?? run.session.stepText;
         final stop = 'Setup of ${run.name} stopped: ${said.endsWith('.') ? said : '$said.'}';
@@ -710,8 +860,68 @@ class HostRuns extends ChangeNotifier {
         if (run.ready) say?.call(run.problem!);
       }
     } finally {
+      await _removeOwed(run);
+      await _putBack(run);
       run._upActive = false;
       _changed();
+    }
+  }
+
+  /// Takes the identity put on the server for [run] off again where no `up` started that would do it.
+  Future<void> _removeOwed(HostPreparation run) async {
+    if (!run._identityOwed) return;
+    run._identityOwed = false;
+    if (run.session.commandStarted) return;
+    if (await removeBrought(run.record) case final why?) {
+      run.problem = '${run.problem ?? ''} $why'.trim();
+      say?.call(why);
+    }
+  }
+
+  /// Puts the kept setup of a lost server back where [run], which was to replace it, never got into the new one.
+  Future<void> _putBack(HostPreparation run) async {
+    final earlier = run._replacing;
+    if (earlier == null) return;
+    if (run.session.attempts.any((attempt) => attempt.entries.any(_passedTheLogin))) {
+      run._replacing = null;
+      return;
+    }
+    try {
+      await (run.settings ?? machines.settings).rememberHostUp(run.project, earlier);
+    } on Exception catch (error) {
+      say?.call('The earlier setup of ${run.name} could not be kept: $error');
+    }
+  }
+
+  /// Has the person bring the identity of [run] onto its server once more, and keeps which one it is.
+  Future<bool> _broughtAgain(HostPreparation run) async {
+    final bring = bringIdentity;
+    final before = run.record.identity;
+    final cardKey = before.brought?.sshHostKey;
+    if (bring == null || cardKey == null || _disposed || _leaving) return false;
+    final brought = await bring(
+      hostName: run.record.hostName,
+      address: run.record.givenAddress,
+      hostKey: run.record.givenHostKey,
+      cardKey: cardKey,
+      publicKey: run.record.publicKey,
+      file: before.file,
+    );
+    if (brought == null) return false;
+    run.record = run.record.withIdentity(brought);
+    var taken = false;
+    try {
+      if (_disposed || _leaving) return false;
+      final settings = run.settings ?? machines.settings;
+      final kept = settings.hostUp(run.project) ?? run.record;
+      await settings.rememberHostUp(run.project, kept.withIdentity(brought));
+      if (_disposed || _leaving) return false;
+      run.session.takeArguments(hostArguments(run.record, run.project));
+      return taken = run._identityOwed = true;
+    } finally {
+      if (!taken) {
+        if (await removeBrought(run.record) case final why?) say?.call(why);
+      }
     }
   }
 
@@ -763,12 +973,24 @@ class HostRuns extends ChangeNotifier {
     var kept = (settings.hostUp(run.project) ?? run.record).withPreparedHost(host).withPreparation(null);
     // A given server set up with its identity answers with the identity's key now; the CLI checked it and pinned it.
     final key = host.values['ssh_host_key'];
-    if (kept.givenAddress.isNotEmpty && key is String && key == carried && key != kept.givenHostKey) {
-      kept = kept.withGivenHostKey(key);
-      run.record = run.record.withGivenHostKey(key);
-      run.session.repinHostKey(key);
-    }
+    final repinned = kept.givenAddress.isNotEmpty && key is String && key == carried && key != kept.givenHostKey
+        ? key
+        : null;
+    if (repinned != null) kept = kept.withGivenHostKey(repinned);
+    // The server holds the brought identity now, and no later run may be told of it again. A new server's is offered to
+    // be kept; one brought back is kept already.
+    final brought = run.record.identity.brought != null;
+    kept = kept.withIdentity(
+      brought ? SetupIdentity(file: run.record.identity.file) : const SetupIdentity(offered: true),
+    );
+    // Kept first: where that fails, a later try must still go on with the identity that was brought.
     await settings.rememberHostUp(run.project, kept);
+    if (repinned != null) {
+      run.record = run.record.withGivenHostKey(repinned);
+      run.session.repinHostKey(repinned);
+    }
+    run.record = run.record.withIdentity(kept.identity);
+    if (brought) run.session.takeArguments(hostArguments(run.record, run.project));
     await machines.add(
       Machine(
         name: run.name,
@@ -808,7 +1030,10 @@ class HostRuns extends ChangeNotifier {
 
   /// Lets go of such a run: its saved answers would only be refused the same way.
   Future<void> startOver(HostPreparation run) async {
-    if (!mayStartOver(run)) return;
+    if (mayStartOver(run)) await _letGo(run);
+  }
+
+  Future<void> _letGo(HostPreparation run) async {
     await run.saved;
     run._poll?.cancel();
     if (run._listener case final listener?) run.session.removeListener(listener);
@@ -951,6 +1176,22 @@ enum IdentityKeepingState {
 
   /// It could not be read from the host, or the vault refused it.
   refused,
+
+  /// The person was asked for the file to keep it in and chose none.
+  noFile,
+}
+
+/// A server whose identity in KeePassXC is older than the server: repositories were added since.
+@immutable
+final class OlderIdentity {
+  /// Takes the server and the file.
+  const OlderIdentity(this.host, this.file);
+
+  /// The server, as its card names it.
+  final String host;
+
+  /// The KeePassXC file its identity is kept in.
+  final String file;
 }
 
 /// How keeping one host's identity last went.

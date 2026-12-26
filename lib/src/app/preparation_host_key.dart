@@ -59,18 +59,28 @@ Future<String> fingerprintOfPastedKey(String key, {RunHere? run}) async {
   }
 }
 
+/// Whether the server at [address] was asked and gives no SSH answer; an [Exception] where this computer could not ask,
+/// which says nothing of the server.
+Future<bool> sshIsSilent(String address, {RunHere? run}) async => !(await _scan(address, run)).answered;
+
+Future<({bool answered, String said})> _scan(String address, RunHere? run) async {
+  final scan = await (run ?? runHere)(openSsh('ssh-keyscan'), ['-T', '5', '-p', '22', address]);
+  return (
+    answered: scan.out.split('\n').any((line) => line.trim().isNotEmpty && !line.trimLeft().startsWith('#')),
+    said: scan.err,
+  );
+}
+
 /// Says why the server at [address] does not answer SSH, or null where a key scan gets any answer; nothing it says
 /// is trusted.
 Future<String?> whySshDoesNotAnswer(String address, {RunHere? run}) async {
   if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9.:-]*$').hasMatch(address)) {
     return 'Give the server name or IP address the provider shows.';
   }
-  final execute = run ?? runHere;
   try {
-    final scan = await execute(openSsh('ssh-keyscan'), ['-T', '5', '-p', '22', address]);
-    final answered = scan.out.split('\n').any((line) => line.trim().isNotEmpty && !line.trimLeft().startsWith('#'));
-    if (answered) return null;
-    final said = scan.err.trim().split('\n').where((line) => line.trim().isNotEmpty).lastOrNull?.trim() ?? '';
+    final scan = await _scan(address, run);
+    if (scan.answered) return null;
+    final said = scan.said.trim().split('\n').where((line) => line.trim().isNotEmpty).lastOrNull?.trim() ?? '';
     return 'The server does not answer SSH at $address yet${said.isEmpty ? '' : ': $said'}. Wait until your provider '
         'reports it ready, then try again.';
   } on Exception catch (error) {

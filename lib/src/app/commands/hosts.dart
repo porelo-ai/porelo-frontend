@@ -33,7 +33,7 @@ List<Command> hostMachineCommands({
     ),
     if (poreloHere)
       giveUpHostCommand(
-        host: _hostNameOf(machine, settings),
+        host: hostNameOf(machine, settings),
         run: giveUp,
         unavailable: whyNotGiveUp ?? hostRuns?.whyNotGiveUp,
       ),
@@ -41,10 +41,21 @@ List<Command> hostMachineCommands({
 ];
 
 /// The name [machine]'s host goes by on its card.
-String _hostNameOf(Machine machine, Settings settings) => switch (settings.hostUp(machine.hostProject)?.hostName) {
+String hostNameOf(Machine machine, Settings settings) => switch (settings.hostUp(machine.hostProject)?.hostName) {
   final name? when name.isNotEmpty => name,
   _ => machine.hostCard?.name ?? machine.name,
 };
+
+/// Shows the code a lost [host] is set up again with, as the same server.
+Command showRecoveryCodeCommand({required String host, required VoidCallback run, String? unavailable}) => Command(
+  id: 'host.code',
+  label: 'Show the recovery code…',
+  detail: 'With it a lost server is set up as the same one',
+  group: 'Machine',
+  home: Home.machineMenu,
+  run: run,
+  unavailable: unavailable,
+);
 
 /// Gives [host] up for good: its keys removed from the central forge, its identity deleted from this computer's vault.
 Command giveUpHostCommand({

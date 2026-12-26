@@ -170,13 +170,42 @@ class _ServerSetupWizardState extends State<ServerSetupWizard> {
               initialValue: choices.contains(chosen) ? chosen : null,
               decoration: const InputDecoration(
                 labelText: 'Machine name',
-                helperText: 'A machine the organization lists and you are Machine Admin of, not set up yet.',
+                helperText:
+                    'A machine the organization lists and you are Machine Admin of, not set up yet or not answering.',
+                helperMaxLines: 3,
               ),
               items: [for (final each in choices) DropdownMenuItem(value: each, child: Text(each))],
               onChanged: (value) {
                 _chosenHere = true;
                 _setup.name = value ?? '';
               },
+            ),
+          ),
+        if (chosen.isNotEmpty)
+          RadioGroup<IdentityWay>(
+            groupValue: _setup.identityWay,
+            onChanged: (value) => _setup.identityWay = value ?? IdentityWay.anew,
+            child: const Column(
+              children: [
+                RadioListTile(
+                  key: Key('setup-identity-anew'),
+                  value: IdentityWay.anew,
+                  title: Text('Set it up as a new server'),
+                  subtitle: Text('It gets a new identity, and its card names the new host key.'),
+                ),
+                RadioListTile(
+                  key: Key('setup-identity-keepassxc'),
+                  value: IdentityWay.fromKeePassXc,
+                  title: Text('Bring back a server, from KeePassXC'),
+                  subtitle: Text('It becomes the server it was. A terminal asks for your KeePassXC password.'),
+                ),
+                RadioListTile(
+                  key: Key('setup-identity-code'),
+                  value: IdentityWay.byCode,
+                  title: Text('Bring back a server, by its recovery code'),
+                  subtitle: Text('It becomes the server it was. You type the code you wrote down.'),
+                ),
+              ],
             ),
           ),
         const Text(
@@ -628,7 +657,13 @@ class _ServerSetupWizardState extends State<ServerSetupWizard> {
           // A start-over is of the machine whose run stopped, and of no other.
           shown: () => _setup.startingOver == null,
           check: () => _setup.whyNotMachine,
-          summary: () => ['Machine: ${_setup.name}'],
+          summary: () => [
+            'Machine: ${_setup.name}',
+            if (_setup.identityWay == IdentityWay.fromKeePassXc) 'It is brought back, from KeePassXC.',
+            if (_setup.identityWay == IdentityWay.byCode) 'It is brought back, by its recovery code.',
+            if (_setup.replacesALostServer)
+              'An earlier server of this name was set up from here and does not answer. It must not come back.',
+          ],
         ),
         WizardStep(
           title: 'Where it is',
@@ -673,7 +708,10 @@ class _ServerSetupWizardState extends State<ServerSetupWizard> {
       actionSteps: [
         WizardActionStep(
           title: 'Prepare',
-          words: 'Porelo is installed on the server, and its card in the organization gets its address and key.',
+          // It reads as done, so it stands only once that is so.
+          words: _prepareState == WizardActionState.done
+              ? 'Porelo is installed on the server, and its card in the organization gets its address and key.'
+              : '',
           panel: _prepare,
           run: _setup.prepare,
           state: () => _prepareState,

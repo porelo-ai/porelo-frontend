@@ -9,7 +9,9 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as path;
 
 import 'collection.dart';
+import 'brought_identity.dart';
 import 'carried_identity.dart';
+import 'identity_on_server.dart';
 import 'host_check.dart';
 import 'given_server.dart';
 import 'remote.dart';
@@ -249,9 +251,37 @@ class HostRun {
   ///
   /// [identity] is the host's identity the person's vault kept: the server is set up with its keys, and once set up is
   /// pinned by its ed25519 host key instead of the one given for the first login.
-  Future<int> up(HostPlan plan, {CarriedIdentity? identity}) => _withLock(plan, () => _up(plan, identity));
+  ///
+  /// [brought] is an identity that `bring-identity` put on the server instead: it is checked there, and none of the
+  /// server's error words are said from then on, since a failing server could have put a key into them.
+  Future<int> up(HostPlan plan, {CarriedIdentity? identity, BroughtIdentity? brought}) {
+    if (identity != null && brought != null) throw ArgumentError('A setup takes one identity.');
+    return _withLock(plan, () => _up(plan, identity, brought));
+  }
 
-  Future<int> _withLock(HostPlan plan, Future<int> Function() run) async {
+  /// Takes the identity [brought] off the server for an `up` of [plan] that is refused before it runs, or says as a note
+  /// that it may still lie there.
+  ///
+  /// Nothing happens where another run holds the server's lock: the identity may be the one it is setting up with.
+  Future<void> takeAway(HostPlan plan, BroughtIdentity brought) async {
+    try {
+      await _withLock(plan, () async {
+        await _removeBrought(server.address, brought);
+        return Exit.done;
+      }, quiet: true);
+    } on Exception {
+      _write(const Step('note', StepState.note, words: identityMayBeLeft));
+    }
+  }
+
+  /// Whether the server's own error words are left out.
+  bool _withheld = false;
+
+  /// The host key the server answered with.
+  String? _answering;
+
+  /// Runs [run] while no other command works on the server; [quiet] says nothing of one that does.
+  Future<int> _withLock(HostPlan plan, Future<int> Function() run, {bool quiet = false}) async {
     final File file;
     try {
       plan.check();
@@ -272,6 +302,7 @@ class HostRun {
       try {
         await handle.lock(FileLock.exclusive);
       } on FileSystemException {
+        if (quiet) return Exit.waiting;
         _write(
           Step(
             'lock',
@@ -289,7 +320,9 @@ class HostRun {
     }
   }
 
-  Future<int> _up(HostPlan plan, CarriedIdentity? identity) async {
+  Future<int> _up(HostPlan plan, CarriedIdentity? identity, BroughtIdentity? brought) async {
+    _withheld = brought != null;
+    var broughtLeft = brought != null;
     Directory? checkedCollection;
     // Where the identity may lie on the host until the play took it, or this run removed it.
     String? identityAt;
@@ -326,8 +359,11 @@ class HostRun {
       checkedCollection = await Directory.systemTemp.createTemp('porelo-collection-');
       final checkedSource = File(path.join(checkedCollection.path, 'collection.tar.gz'));
       await checkedSource.writeAsBytes(bytes);
-      if (!await _reach()) return Exit.unreachable;
+      if (!await _reach(first: brought?.sshHostKey)) return Exit.unreachable;
       final address = server.address;
+      if (brought != null) {
+        if (await _refusedBrought(address, brought) case final code?) return code;
+      }
       // The check, where the collection holds one: before this run's first change, and so on any way in.
       if (readHostCheckFiles(bytes) case final check?) {
         final answer = await askHostCheck(
@@ -336,7 +372,15 @@ class HostRun {
           send: hostCheckSender(remote, address),
         );
         if (!answer.passed) {
-          _write(Step('copy', StepState.refused, fix: answer.refusalWords));
+          _write(
+            Step(
+              'copy',
+              StepState.refused,
+              fix: _withheld && !answer.answered
+                  ? 'The check gave no answer, so nothing was installed.'
+                  : answer.refusalWords,
+            ),
+          );
           return Exit.refused;
         }
       }
@@ -372,7 +416,7 @@ done''',
       if (result.exitCode != 0) return _refused('copy', result, 'The inventory could not be copied.');
       if (identity != null) {
         // Checked before the machine file's step makes the folder: nothing may go through a link placed there.
-        result = await remote.run(address, 'root', _identityFolder);
+        result = await remote.run(address, 'root', identityFolder);
         if (result.exitCode != 0) {
           return _refused('copy', result, "The host's setup folder is not root's alone: no identity was sent.");
         }
@@ -397,7 +441,7 @@ done''',
       if (identity != null) {
         // Counted as there once its folder is checked: a send that broke off may have left a part of it.
         identityAt = address;
-        result = await remote.run(address, 'root', _identityInstall(identity.digest), input: identity.text);
+        result = await remote.run(address, 'root', identityInstall(identity.digest), input: identity.text);
         if (result.exitCode != 0) return _refused('copy', result, 'The host identity did not arrive as it was sent.');
       }
       _write(const Step('copy', StepState.done));
@@ -418,18 +462,20 @@ done''',
       if (played.code != Exit.done) return played.code;
       final completed = played.host;
       // Set up with an identity, the host answers with the identity's host key now, and only with that one.
-      final pinned = identity?.ed25519 ?? server.hostKey;
+      final own = identity?.ed25519 ?? brought?.sshHostKey;
+      final pinned = own ?? server.hostKey;
       if (completed == null || completed.sshHostKey != pinned) {
         throw FormatException(
-          identity == null
+          own == null
               ? 'The host did not confirm completion with its pinned SSH key.'
               : "The host did not confirm completion with its identity's SSH host key; nothing was pinned anew.",
         );
       }
-      if (identity != null) {
+      if (own != null) {
         // The play took the identity and removed it itself.
         identityAt = null;
-        await trust?.call(address, identity.ed25519);
+        broughtLeft = false;
+        await trust?.call(address, own);
       }
       _write(Step('up', StepState.done, address: address, admin: 'root'));
       _write(Step('host', StepState.host, host: completed));
@@ -443,69 +489,63 @@ done''',
     } finally {
       await checkedCollection?.delete(recursive: true);
       if (identityAt case final address?) await _removeIdentity(address);
+      if (broughtLeft) await _removeBrought(server.address, brought!);
     }
   }
-
-  static const _identityPlace = '/etc/porelo-host/setup/identity.json';
-
-  /// Makes the setup folder root's alone where it is missing, and refuses one that is a link, or another's: checked
-  /// before anything is made, so nothing goes through a link another account placed.
-  static const _identityFolder = r'''set -e
-test ! -L /etc/porelo-host && test ! -L /etc/porelo-host/setup
-install -d -o root -g root -m 0755 /etc/porelo-host
-install -d -o root -g root -m 0700 /etc/porelo-host/setup
-test -d /etc/porelo-host/setup && test ! -L /etc/porelo-host/setup
-test "$(stat -c '%u:%a' /etc/porelo-host/setup)" = '0:700'
-''';
-
-  /// The checks that the setup folder is still root's alone, in a shell where `$place` names it.
-  static const _placeIsRoots =
-      r'''test -d "$place" && test ! -L "$place" && test ! -L "$(dirname "$place")" && '''
-      r'''test "$(stat -c '%u:%a' "$place")" = '0:700' ''';
-
-  /// Writes the identity from standard input as root's alone, into the folder checked again, and checks it by its
-  /// [digest]: never through a file on this computer, and never as an argument.
-  static String _identityInstall(String digest) =>
-      'place=${path.posix.dirname(_identityPlace)}\n'
-      'file=$_identityPlace\n'
-      'set -e\n'
-      'umask 077\n'
-      '$_placeIsRoots\n'
-      r'''test ! -L "$file"
-rm -f "$file"
-cat > "$file"
-chown root:root "$file"
-chmod 0600 "$file"
-'''
-      'test "\$(sha256sum < "\$file" | cut -d " " -f 1)" = $digest\n';
-
-  /// Removes the identity only where its folder is still root's alone, so a removal never goes through a link.
-  static const _identityRemoval =
-      'place=/etc/porelo-host/setup\n'
-      'if $_placeIsRoots; then rm -f $_identityPlace; else exit 3; fi\n';
 
   /// Removes the identity a run that did not finish left on the host, once; where that fails, says so as a note.
   Future<void> _removeIdentity(String address) async {
     try {
-      final removed = await remote.run(address, 'root', _identityRemoval);
+      final removed = await remote.run(address, 'root', identityRemoval);
       if (removed.exitCode == 0) return;
     } on Exception {
       // Said below, as a removal that did not happen.
     }
-    _write(
-      const Step(
-        'note',
-        StepState.note,
-        words: 'The host identity may still lie in $_identityPlace on the host: remove it there as root.',
-      ),
-    );
+    _write(const Step('note', StepState.note, words: identityMayBeLeft));
+  }
+
+  /// Removes the identity [brought] that no play took, and no other one; where that fails, says so as a note.
+  ///
+  /// The play may have changed the server's host key already, so either is taken.
+  Future<void> _removeBrought(String address, BroughtIdentity brought) async {
+    try {
+      for (final key in [brought.sshHostKey, server.hostKey]) {
+        await trust?.call(address, key);
+        final removed = await remote.run(address, 'root', identityRemovalOf(brought.sha256));
+        if (removed.exitCode == 0) return;
+        if (!_keyRefused(removed)) break;
+      }
+    } on Exception {
+      // Said below, as a removal that did not happen.
+    }
+    _write(const Step('note', StepState.note, words: identityMayBeLeft));
+  }
+
+  /// Why the identity [brought] is not what the play would find, or null where it is.
+  ///
+  /// A server that already answers with its key has imported it, so none has to lie there any more.
+  Future<int?> _refusedBrought(String address, BroughtIdentity brought) async {
+    final checked = await remote.run(address, 'root', identityCheck(brought.sha256));
+    final imported = _answering == brought.sshHostKey;
+    if (checked.exitCode == 0 || imported && checked.exitCode == identityMissing) return null;
+    if (checked.exitCode == 255) return _unreachable('copy', sshReachedNothing(checked));
+    return _refused('copy', checked, switch (checked.exitCode) {
+      identityMissing || identityAnother when !imported =>
+        '$identityNotThere. Bring it again, then go on. Nothing changed on the machine.',
+      identityAnother => 'Another identity lies in $identityPlace on the server: remove it there as root.',
+      identityFolderForeign => "The host's setup folder is not root's alone, so its identity is not used.",
+      _ => 'The server did not say whether its identity lies there.',
+    });
   }
 
   /// Takes Porelo off [plan]'s server by the collection's down play. The server itself stays the person's.
   ///
   /// **Nothing is said to be off before that play finished**: a copy that failed may have left the only copy of its
   /// data there. The play's own line says what failed. [purge] removes only the named accounts, before the play.
-  Future<int> down(HostPlan plan, {List<String> purge = const []}) async {
+  ///
+  /// [identityKey] is the host key of an identity its setup may have imported: the server is then taken by that one or
+  /// by the one given.
+  Future<int> down(HostPlan plan, {List<String> purge = const [], String? identityKey}) async {
     try {
       for (final login in purge) {
         checkPurgeLogin(login);
@@ -514,17 +554,18 @@ chmod 0600 "$file"
       _write(Step('purge', StepState.refused, fix: error.message));
       return Exit.usage;
     }
-    return _withLock(plan, () => _down(plan, purge.toSet()));
+    return _withLock(plan, () => _down(plan, purge.toSet(), identityKey));
   }
 
-  /// Reads memberships as root over the pinned host key, without running a play or changing the host.
-  Future<int> memberships(HostPlan plan) async {
+  /// Reads memberships as root over the pinned host key, or over [identityKey] as [down] takes it, without running a play
+  /// or changing the host.
+  Future<int> memberships(HostPlan plan, {String? identityKey}) async {
     const step = 'org-status';
     try {
       plan.check();
       _write(const Step(step, StepState.started));
       final address = server.address;
-      await trust?.call(address, server.hostKey);
+      await _login(identityKey);
       final answer = StringBuffer();
       final result = await remote.run(address, 'root', poreloHostCommand('org status --json'), onLine: answer.writeln);
       final words = [result.stderr, answer.toString()].where((part) => part.isNotEmpty).join('\n');
@@ -548,11 +589,11 @@ chmod 0600 "$file"
     }
   }
 
-  Future<int> _down(HostPlan plan, Set<String> purge) async {
+  Future<int> _down(HostPlan plan, Set<String> purge, String? identityKey) async {
     _ownSteps = downSteps;
     _write(Step('plan', StepState.plan, steps: _ownSteps));
     final address = server.address;
-    await trust?.call(address, server.hostKey);
+    await _login(identityKey);
     for (final login in purge) {
       final step = 'purge-$login';
       _write(Step(step, StepState.started));
@@ -594,16 +635,39 @@ chmod 0600 "$file"
     return Exit.done;
   }
 
+  /// Pins the host key the server answers with, [first] before the one given and no third one; without [first] nothing
+  /// is asked of it.
+  Future<void> _login(String? first) async {
+    if (first == null) {
+      await trust?.call(server.address, server.hostKey);
+    } else {
+      await _tryKeys(first, (_) {});
+    }
+  }
+
+  /// Logs in as root with [first] pinned and, only where the server holds another key, with the one given.
+  Future<RemoteResult> _tryKeys(String? first, void Function(String line) onLine) async {
+    var reached = const RemoteResult(255, '');
+    for (final key in {?first, server.hostKey}) {
+      await trust?.call(server.address, key);
+      reached = await remote.run(server.address, 'root', 'true', onLine: onLine);
+      if (_keyRefused(reached)) continue;
+      _answering = key;
+      break;
+    }
+    return reached;
+  }
+
   /// Pins the server's key and logs in as root once; false with the reason said where that fails.
   ///
   /// It is never asked again: a login refused once would only be refused more often, and could lock the person out.
-  Future<bool> _reach() async {
+  /// [first] is the key of an identity the server may have imported, tried before the one given.
+  Future<bool> _reach({String? first}) async {
     _write(const Step('given', StepState.started));
     _write(const Step('given', StepState.done));
     _write(const Step('ssh', StepState.started));
-    await trust?.call(server.address, server.hostKey);
     final answered = StringBuffer();
-    final reached = await remote.run(server.address, 'root', 'true', onLine: answered.writeln);
+    final reached = await _tryKeys(first, answered.writeln);
     if (_keyRefused(reached)) {
       _write(
         Step(
@@ -612,13 +676,18 @@ chmod 0600 "$file"
           fix:
               '$hostKeyNotFiled, so this try changed nothing on it. An install changes the key, so one fetched '
               'before it finished is not the key it holds now. Enter the key again and compare it on the machine.',
-          words: [reached.stderr, answered.toString()].where((part) => part.isNotEmpty).join('\n'),
+          words: _shown([reached.stderr, answered.toString()].where((part) => part.isNotEmpty).join('\n')),
         ),
       );
       return false;
     }
     if (reached.exitCode == 255) {
-      _unreachable('ssh', [reached.stderr, answered.toString()].where((part) => part.isNotEmpty).join('\n'));
+      _unreachable(
+        'ssh',
+        _withheld
+            ? sshReachedNothing(reached)
+            : [reached.stderr, answered.toString()].where((part) => part.isNotEmpty).join('\n'),
+      );
       return false;
     }
     if (reached.exitCode != 0) {
@@ -636,7 +705,7 @@ chmod 0600 "$file"
           fix: said.contains('rather than the user')
               ? '$rootStillClosed Nothing changed on the machine.'
               : 'The machine answered and refused the login. Nothing changed on the machine.',
-          words: words,
+          words: _shown(words),
         ),
       );
       return false;
@@ -669,7 +738,7 @@ chmod 0600 "$file"
         try {
           step = _relayed(line, address, plan);
         } on FormatException catch (error) {
-          if (!over) refuseHost(error.message);
+          if (!over) refuseHost(_shown(error.message) ?? 'The host record of the server cannot be read.');
           return;
         }
         if (step == null) return;
@@ -763,7 +832,8 @@ chmod 0600 "$file"
         steps: _ownSteps == downSteps ? [...steps, ..._ownSteps] : [..._ownSteps, ...steps],
       );
     }
-    final words = decoded['msg'] as String?;
+    final said = decoded['msg'] as String?;
+    final words = said == null || state == 'note' ? said : _shown(said);
     final text = decoded['text'] as String?;
     final seconds = decoded['seconds'] as int?;
     if (state == 'waiting') {
@@ -788,7 +858,7 @@ chmod 0600 "$file"
       'failed' => Step(
         name,
         StepState.refused,
-        fix: words,
+        fix: _withheld ? 'The step failed on the server. Its words are not shown, as they could hold a key.' : words,
         words: words,
         text: text,
         seconds: seconds,
@@ -810,10 +880,13 @@ chmod 0600 "$file"
     }
   }
 
+  /// The server's own [words], or null where they are left out.
+  String? _shown(String words) => _withheld ? null : words;
+
   static bool _keyRefused(RemoteResult result) => result.stderr.contains('Host key verification failed');
 
   int _refused(String step, RemoteResult result, String fix) {
-    _write(Step(step, StepState.refused, fix: fix, words: result.stderr.isEmpty ? null : result.stderr));
+    _write(Step(step, StepState.refused, fix: fix, words: result.stderr.isEmpty ? null : _shown(result.stderr)));
     return Exit.refused;
   }
 

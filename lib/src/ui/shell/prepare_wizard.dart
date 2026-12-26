@@ -12,6 +12,7 @@ import '../server_setup_wizard.dart';
 import '../shell_services.dart';
 import '../unlock_terminal.dart';
 import '../../app/host_token_sources.dart';
+import 'server_identity.dart';
 
 /// Opens *Set up a machine*, with the check where the collection carried here holds one; [startingOver] opens it at
 /// the key of that run, which is let go only once a new one starts. [token] is the wizard's step that hands a token on
@@ -22,6 +23,7 @@ Future<void> openPrepare(
   required HostRuns hostRuns,
   required HostTokenStep Function(String host) token,
   required VoidCallback? onUnlock,
+  required ServerIdentity identity,
   String? machineName,
   HostPreparation? startingOver,
 }) async {
@@ -38,6 +40,8 @@ Future<void> openPrepare(
     forgetOldKey: keys.forget,
     // The card key is in the agent, never in a file here: ssh is told to offer that key alone.
     rootLogin: tryRootLoginWithCard,
+    bringIdentity: identity.bring,
+    chooseKeePassXc: identity.chooseKeePassXc,
     machineName: machineName,
     startingOver: startingOver,
   );

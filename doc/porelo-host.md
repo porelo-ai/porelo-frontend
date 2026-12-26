@@ -48,3 +48,22 @@ porelo-host up --host-name <name> --given <address> --host-key "<type> <base64>"
 - *Take Porelo off this machine…* runs `down` from the kept record.
 - *Remove it from the lists only*, offered where Porelo cannot be taken off safely or taking it off failed, runs
   nothing on the machine: Porelo, the accounts and all work stay there.
+- It offers to keep the server's identity once the server is set up, and brings a lost server back from it.
+
+## A lost server
+
+A server is known by its SSH host key, which its card names. A new server set up with the lost one's identity answers
+with the same key: the card stays as it is, and nobody has to trust anything anew.
+
+- **Keep it while the server stands.** The server's page offers it after the setup: *Keep it in KeePassXC…* writes the
+  identity into your KeePassXC file as `porelo-host/<name>`, *Show the recovery code…* shows a code to write down by
+  hand. The code is in the server's menu again at any time. The entry also holds the read keys of the repositories; the
+  code does not, so a server brought back by it gets them anew once you give your forge token.
+- **Bring it back.** Order a new server and open *Set up a machine*. Choose the lost machine, then *Bring back a
+  server, from KeePassXC* or *by its recovery code*. A machine set up from this computer is listed again once its server
+  no longer answers.
+- **The earlier server must not come back**: two servers with one identity cannot be told apart.
+- **Without the entry and without the paper**, choose *Set it up as a new server*. It gets a new host key, and its card
+  names that one.
+- **If the paper is lost or was seen by somebody**, the code is worth nothing once the server has another key: set it up
+  anew as a new server, or give it a new ed25519 host key by hand as root and file that key in its card.

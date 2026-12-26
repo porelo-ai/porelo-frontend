@@ -1100,6 +1100,18 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
+    // Harm: a fault while the identity is kept leaves the dialog keeping it for ever, with every way on grey.
+    testWidgets('a fault while it is kept ends the keeping and is said', (tester) async {
+      final state = await openTakeDown(tester, keepIdentity: (host) => throw StateError('the terminal broke'));
+      answerHolders(state.processes.single, []);
+      await World.settle(tester);
+      expect(find.textContaining('Keeping the identity of orchard'), findsNothing);
+      expect(find.textContaining('the terminal broke'), findsOneWidget);
+      expect(ordinary(tester).onPressed, isNull);
+      expect(find.byKey(const Key('host-keep-identity-again')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
     // Harm: the lists changed while the identity is being kept again cut the keeping off.
     testWidgets('while it is kept again, the way off the lists waits, and the keys left behind are said', (
       tester,

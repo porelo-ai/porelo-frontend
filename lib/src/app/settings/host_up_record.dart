@@ -1,3 +1,5 @@
+import 'setup_identity.dart';
+
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:porelo_host/porelo_host.dart' show HostPreparationSettings, PreparedHost, SecretsFile, checkHostName;
 
@@ -21,6 +23,7 @@ class HostUpRecord {
     this.preparing = false,
     this.startedAt,
     this.protocol = const [],
+    this.identity = const SetupIdentity(),
   });
 
   /// The server's address.
@@ -62,6 +65,12 @@ class HostUpRecord {
   /// The retained public protocol.
   final List<HostProtocolEntry> protocol;
 
+  /// What is known of the server's identity.
+  final SetupIdentity identity;
+
+  /// Replaces what is known of the server's identity.
+  HostUpRecord withIdentity(SetupIdentity value) => _copy(identity: value);
+
   /// Keeps the setup recoverable while it runs.
   HostUpRecord withPreparation(DateTime? instant) => _copy(preparing: instant != null, startedAt: instant);
 
@@ -93,6 +102,7 @@ class HostUpRecord {
     PreparedHost? preparedHost,
     String? host,
     String? givenHostKey,
+    SetupIdentity? identity,
   }) => HostUpRecord(
     givenAddress: givenAddress,
     givenHostKey: givenHostKey ?? this.givenHostKey,
@@ -107,6 +117,7 @@ class HostUpRecord {
     preparing: preparing ?? this.preparing,
     startedAt: preparing == false ? null : startedAt ?? this.startedAt,
     protocol: protocol ?? this.protocol,
+    identity: identity ?? this.identity,
   );
 
   /// Reads a kept setup, or null where it names no server with its host key.
@@ -154,7 +165,9 @@ class HostUpRecord {
     }
     PreparedHost? prepared;
     HostPreparationSettings choices;
+    SetupIdentity identity;
     try {
+      identity = SetupIdentity.read(value['identity']);
       choices = HostPreparationSettings.read(value['preparationSettings'] ?? <String, Object?>{});
       // An older record held its forge beside the settings; without it, nothing that needs the forge stays.
       if (!forge) choices = choices.withFeatures(choices.features.where((each) => !_needForge.contains(each)));
@@ -186,6 +199,7 @@ class HostUpRecord {
       preparing: preparing,
       startedAt: startedAt,
       protocol: HostProtocolEntry.readMany(value['protocol']) ?? const [],
+      identity: identity,
     );
   }
 
@@ -206,6 +220,7 @@ class HostUpRecord {
       if (collectionSha256.isNotEmpty) 'collectionSha256': collectionSha256,
       if (machineFile.isNotEmpty) 'machineFile': machineFile,
       if (protocol.isNotEmpty) 'protocol': [for (final entry in protocol) entry.stored],
+      if (!identity.isEmpty) 'identity': identity.stored,
     },
   };
 
@@ -222,6 +237,7 @@ class HostUpRecord {
       '--host-key',
       givenHostKey,
       if (machineFile.isNotEmpty) ...['--machine-file', machineFile],
+      ...?identity.brought?.arguments,
       ...preparationSettings.arguments,
     ];
   }
@@ -235,6 +251,8 @@ class HostUpRecord {
     givenAddress,
     '--host-key',
     givenHostKey,
+    // A setup that broke off after the import left a server that answers with this key.
+    if (identity.brought case final brought?) ...['--identity-key', brought.sshHostKey],
     ...preparationSettings.featureArguments,
   ];
 

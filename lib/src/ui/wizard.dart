@@ -615,6 +615,13 @@ class _WizardState extends State<Wizard> {
     final action = _actionStep;
     final review = question == null && action == null;
     final title = question?.title ?? action?.title ?? (widget.ofABlock ? 'Review' : 'Check and start');
+    final state = action == null
+        ? null
+        : _failed != null
+        ? WizardActionState.refused
+        : _executing
+        ? WizardActionState.running
+        : action.state();
     final words =
         question?.words ??
         action?.words ??
@@ -724,15 +731,8 @@ class _WizardState extends State<Wizard> {
                     children: [
                       if (words.isNotEmpty)
                         Text(words, style: widget.marksSteps ? Theme.of(context).textTheme.bodySmall : null),
-                      if (action != null)
-                        Text(
-                          (_failed != null
-                                  ? WizardActionState.refused
-                                  : _executing
-                                  ? WizardActionState.running
-                                  : action.state())
-                              .name,
-                        ),
+                      // A step without words says itself why it was refused.
+                      if (state != null && !(state == WizardActionState.refused && words.isEmpty)) Text(state.name),
                       KeyedSubtree(
                         key: _panel,
                         child:

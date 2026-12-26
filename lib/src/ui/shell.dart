@@ -38,6 +38,7 @@ import '../app/block_navigation.dart';
 import '../app/keyboard_home.dart';
 import 'machine_details_dialog.dart';
 import 'organization_host_pages.dart' show WatchedMachine;
+import 'shell/server_identity.dart';
 import 'shell/block_dialogs.dart';
 import 'shell/push_dialogs.dart';
 import '../app/machine_tools.dart';
@@ -484,6 +485,7 @@ class _ShellState extends State<Shell> {
       open: () => mounted,
     );
     _wiring.start();
+    _wiring.hostRuns.bringIdentity = _serverIdentity.bring;
     // A block that refuses the level the window starts with is said now, not only in the log.
     widget.services.blocks?.levelRefusals.addListener(_levelRefusalsChanged);
     unawaited(_tellTheBlocksLevel(widget.services.settings.logLevel.value, atStart: true));
@@ -667,6 +669,8 @@ class _ShellState extends State<Shell> {
     unlockFor: _unlockFor,
     takeDown: _takeDown,
     giveUpHost: _giveUpHost,
+    showRecoveryCode: _serverIdentity.showCode,
+    whyNoRecoveryCode: _serverIdentity.whyNot,
     openHostRun: _openHostRun,
     runSetupAgain: (machine) => askToRunSetupAgain(
       context,
@@ -794,6 +798,8 @@ class _ShellState extends State<Shell> {
     readHostProgress: _readHostProgress,
     openTerminal: widget.services.sessions.openTerminal,
     removeFromOrganization: _removeFromOrganization,
+    keepIdentity: _keepBeforeTakeDown,
+    identityPlace: _identityPlace,
   );
 
   /// Gives [host] up for good in a terminal of this computer, and says what came of it with each key.
@@ -871,8 +877,32 @@ class _ShellState extends State<Shell> {
       readHostProgress: _readHostProgress,
       openTerminal: widget.services.sessions.openTerminal,
       removeFromOrganization: _removeFromOrganization,
+      keepIdentity: _keepBeforeTakeDown,
+      identityPlace: _identityPlace,
     ),
   );
+
+  /// The servers' identities in KeePassXC and on paper.
+  late final ServerIdentity _serverIdentity = ServerIdentity(
+    context: () => context,
+    machines: widget.services.machines,
+    runs: () => _wiring.hostRuns,
+    settings: widget.services.settings,
+    pick: widget.services.pickAFile,
+    open: widget.services.sessions.openTerminal,
+  );
+
+  /// Keeps the identity of [host] before it is taken down: in this computer's vault, or without a Porelo here in the
+  /// person's KeePassXC file, where they keep it there or name one.
+  Future<IdentityKeeping?> _keepBeforeTakeDown(String host) {
+    final runs = _wiring.hostRuns;
+    if (widget.services.machines.poreloIsInstalledHere) return runs.keepIdentity(host);
+    return _serverIdentity.keep(host);
+  }
+
+  /// Where [_keepBeforeTakeDown] keeps an identity.
+  String get _identityPlace =>
+      widget.services.machines.poreloIsInstalledHere ? 'your Porelo-Vault' : 'your KeePassXC file';
 
   /// What a confirmed take-down asks of the organization, wherever it was opened: its machine off the list.
   Future<String?> Function(String host)? get _removeFromOrganization => switch (_organization) {
@@ -2289,6 +2319,7 @@ class _ShellState extends State<Shell> {
     readAt: _sectionReadAt,
     organizationName: () => _organization?.view?.name,
     onOrganizationsPage: _onTheOrganizationsPage,
+    identityOffer: _serverIdentity.offer,
     commandsOf: (machine) => [
       ..._commandBuilder.machineMenu(on: machine),
       ...[_commandBuilder.machinePanic(machine)].servedBy(widget.services.machines.watching(machine)),
@@ -2505,6 +2536,7 @@ class _ShellState extends State<Shell> {
 
   /// What needs a person. A tile leads to where its work lives.
   Widget _needsYou() => NeedsYouPage(
+    onKeepIdentity: (host) => unawaited(_serverIdentity.keep(host)),
     services: widget.services,
     attention: _wiring.attention,
     organization: _organization,
@@ -2758,6 +2790,7 @@ class _ShellState extends State<Shell> {
     hostRuns: _wiring.hostRuns,
     token: _hostTokenSteps.step,
     onUnlock: _unlockThisComputer,
+    identity: _serverIdentity,
     machineName: machineName,
     startingOver: startingOver,
   );
@@ -2895,6 +2928,7 @@ class _ShellState extends State<Shell> {
   @override
   void dispose() {
     if (PressBinding.page == _pageKind) PressBinding.page = null;
+    _wiring.hostRuns.bringIdentity = null;
     // First: it removes its listeners from what this window holds before that is let go of below.
     _wiring.dispose();
     widget.services.blocks?.levelRefusals.removeListener(_levelRefusalsChanged);

@@ -31,6 +31,7 @@ class NeedsYouPage extends StatelessWidget {
     required this.onGoToWork,
     required this.onReadLog,
     required this.onReview,
+    required this.onKeepIdentity,
     super.key,
   });
 
@@ -79,6 +80,9 @@ class NeedsYouPage extends StatelessWidget {
   /// Opens the gate of a tile's work.
   final void Function(Tile tile) onReview;
 
+  /// Keeps a server's identity in KeePassXC again.
+  final void Function(String host) onKeepIdentity;
+
   @override
   Widget build(BuildContext context) {
     final opened = this.opened();
@@ -123,6 +127,7 @@ class NeedsYouPage extends StatelessWidget {
           onSelect: onGoToWork,
           onReadLog: onReadLog,
           onReview: onReview,
+          onKeepIdentity: onKeepIdentity,
         ),
       ),
     );

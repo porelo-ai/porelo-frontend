@@ -1042,6 +1042,16 @@ distribution.
   and offered no work (`Machines.lacksPorelo`). There the window reads the account's settings from
   `porelo-client settings --json`, opens a host's vault itself, over `SSH_AUTH_SOCK`'s agent on Linux and macOS, and
   treats a host's identity as kept nowhere.
+- **A server's identity is kept and brought back by `porelo-host` in a terminal of the window** (`ServerIdentity`):
+  into the person's KeePassXC file, or as a code to write down. The window hands over the key the server's verified
+  card names, starts nothing without it, and keeps only public facts beside the setup (`SetupIdentity`): whether the
+  offer was answered, the file, whether keys were added since, and for a setup under way the digest and the public key
+  of the identity that lies on the new server. A terminal that showed a code or an answer is overwritten when its
+  program ends or it is closed. `up` is told of a brought identity by digest and key, and the vault is then not asked.
+  Whatever ends before `up` takes the identity over removes it from the server again.
+- **A lost server is one whose setup from this computer ended, for which no command runs, and which does not answer
+  ssh** at that moment; *Set up a machine* lists it and asks the same again right before it starts. Its earlier setup
+  stays kept until the new one said its first line.
 - **A card in the distribution is used on Windows by one press** (`CardInWsl`): the login, the key's fingerprint and
   the organization's address are read there with `porelo`, the Windows agent must serve that key, `porelo-client setup`
   takes the card over, and it is shown as done only where `identity show` on Windows answers the same login and key, in

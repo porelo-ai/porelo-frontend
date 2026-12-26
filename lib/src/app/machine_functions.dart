@@ -219,6 +219,7 @@ const functionsOfCommands = <String, Set<String>>{
   // What waits for a person.
   'authorization.grant': {VaultContract.name},
   'host.identity.keep': {VaultContract.name},
+  'host.identity.older': {},
   'host.identity.replace': {VaultContract.name},
   'machine.giveToken': {VaultContract.name},
   'giveToken': {VaultContract.name},
@@ -255,6 +256,7 @@ const functionsOfCommands = <String, Set<String>>{
   'forge.storeToken': {VaultContract.name},
   'forges.show': {},
   'host.again': {},
+  'host.code': {},
   'host.copyProtocol': {},
   'host.giveUp': {},
   'host.goOn': {},

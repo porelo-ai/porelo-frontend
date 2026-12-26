@@ -23,6 +23,7 @@ import 'window_log.dart' show LogLevel;
 export 'settings/attention.dart' show RanOutQuestion;
 export 'settings/host_up_record.dart';
 export 'settings/look.dart' show Appearance;
+export 'settings/setup_identity.dart';
 
 /// Where the interface's own preferences live.
 ///

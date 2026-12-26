@@ -601,6 +601,9 @@ void main() {
     await _tap(tester, find.byKey(const Key('wizard-start')));
     expect(walk.started, 0);
     expect(find.byKey(const Key('setup-prepare-problem')), findsOneWidget);
+    // Harm: above the refusal stands that Porelo is installed.
+    expect(find.textContaining('Porelo is installed on the server'), findsNothing);
+    expect(find.text('refused'), findsNothing);
     await _tap(tester, find.byKey(const Key('wizard-leave')));
     expect(find.byKey(const Key('wizard-confirm leave')), findsOneWidget);
   });

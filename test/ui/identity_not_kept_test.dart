@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_contracts_daemon/vault.dart' as contract;
@@ -6,11 +8,16 @@ import 'package:porelo_frontend/src/app/attention.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart' show KeepsHostIdentities;
 import 'package:porelo_frontend/src/app/host_runs.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
+import 'package:porelo_frontend/src/app/run_here.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/ui/attention_view.dart';
+import 'package:porelo_host/porelo_host.dart' show BroughtIdentity;
 
 import '../features/support/world.dart';
+import '../support/host_organization.dart';
+import '../support/kept_host.dart';
 import '../support/said.dart';
+import '../support/signed_host.dart';
 
 final _identity = HostIdentity.from(
   said(contract.HostIdentity.fromJson, <String, dynamic>{
@@ -107,4 +114,74 @@ void main() {
     await tester.pumpAndSettle();
     expect(vault.keeps, [('orchard', false), ('orchard', true)]);
   });
+
+  // Harm: that a server still holds the identity is said by a message that goes, and the row reads as before.
+  testWidgets('why a waiting identity was not removed stays in its row until the next try', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final settings = Settings(MemorySettingsStore());
+    await settings.rememberHostUp(
+      'orchard',
+      signedSetup
+          .withIdentity(
+            SetupIdentity(
+              brought: BroughtIdentity(sha256: 'ab' * 32, sshHostKey: hostKey),
+            ),
+          )
+          .withPreparation(DateTime.utc(2026, 12, 26, 9)),
+    );
+    final machines = Machines(settings, reach: (_) => FakeBackend(const []), tunnels: RecordingTunnels());
+    Completer<Ran>? asked;
+    final runs = _IdleRuns(
+      machines,
+      hostAccess: await HostFixture().access(settings),
+      environment: {'XDG_STATE_HOME': '/nonexistent-state'},
+      runCommand: (program, arguments, {inDirectory, environment = const {}, input}) =>
+          (asked = Completer<Ran>()).future,
+    );
+    final attention = Attention(machines, settings)..hostRuns = runs;
+    addTearDown(() {
+      attention.dispose();
+      runs.dispose();
+      machines.dispose();
+      settings.dispose();
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AttentionView(
+            attention: attention,
+            onDecide: (_, _, {required allow}) {},
+            onReview: (_) {},
+            actionsFor: (_) => [],
+          ),
+        ),
+      ),
+    );
+    await World.settle(tester);
+    await tester.tap(find.byIcon(Icons.chevron_right));
+    await World.settle(tester);
+    final remove = find.text('Remove it from the server');
+    final stays = find.textContaining('The identity of orchard may still lie on the server');
+    expect(stays, findsNothing);
+    await tester.tap(remove);
+    await tester.pump();
+    asked!.complete((code: 69, out: '', err: 'ssh: connect to host 203.0.113.7 port 22: Connection refused'));
+    await World.settle(tester);
+    expect(stays, findsOneWidget);
+    await tester.tap(remove);
+    await tester.pump();
+    expect(stays, findsNothing);
+    asked!.complete((code: 0, out: '', err: ''));
+    await World.settle(tester);
+  });
+}
+
+/// Runs for which no command is left from an earlier window.
+class _IdleRuns extends HostRuns {
+  _IdleRuns(super.machines, {super.hostAccess, super.environment, super.runCommand});
+
+  @override
+  Future<bool> commandRuns(String project, HostUpRecord record) async => false;
 }

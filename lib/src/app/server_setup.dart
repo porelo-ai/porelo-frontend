@@ -14,6 +14,18 @@ import 'run_here.dart';
 import 'server_first_login.dart';
 import 'settings.dart';
 
+/// Whose identity a server is set up with.
+enum IdentityWay {
+  /// A new server, with keys of its own.
+  anew,
+
+  /// The one it was, from the person's KeePassXC file.
+  fromKeePassXc,
+
+  /// The one it was, from the written code.
+  byCode,
+}
+
 /// What setting a server up as a machine asks, in the wizard's order, each page opening only once the one before
 /// holds.
 ///
@@ -33,6 +45,8 @@ class ServerSetup extends ChangeNotifier {
     this.rootLogin,
     this.runFirstLogin,
     this.startHost,
+    this.bringIdentity,
+    this.chooseKeePassXc,
     Future<ComparedKeyPin> Function(String address, String key)? makePin,
     String? machineName,
     HostPreparation? startingOver,
@@ -77,10 +91,20 @@ class ServerSetup extends ChangeNotifier {
   /// Starts `porelo-host`; this computer's by default.
   final StartHostCommand? startHost;
 
+  /// Brings a kept identity onto the server before it is set up; null where this window cannot.
+  final BringIdentity? bringIdentity;
+
+  /// Names the KeePassXC file an identity is brought from, or null where the person chose none.
+  final Future<String?> Function()? chooseKeePassXc;
+
   // Page 1.
   String _name;
   bool _readingAccess = false;
   bool _proven = false;
+  IdentityWay _identityWay = IdentityWay.anew;
+
+  /// The machines whose server was set up from here and does not answer now, with that setup.
+  Map<String, HostUpRecord> _lost = const {};
   String? _accessProblem;
 
   // Page 2.
@@ -128,6 +152,7 @@ class ServerSetup extends ChangeNotifier {
     notifyListeners();
     try {
       await access.readAgain();
+      await _findLost(access);
       _proven = true;
     } on Exception catch (error) {
       _accessProblem = 'Your identity and the Porelo organization could not be read: $error';
@@ -142,6 +167,42 @@ class ServerSetup extends ChangeNotifier {
   /// The stopped preparation whose key was refused, let go only once a new one starts; null for a first one.
   HostPreparation? get startingOver => _startingOver;
   HostPreparation? _startingOver;
+
+  Future<void> _findLost(HostAccess access) async {
+    final asked = await Future.wait([
+      for (final host in access.hostsOfMine)
+        if (settings.hostUp(host) case final record?)
+          _isLost(host, record).then((lost) => lost ? MapEntry(host, record) : null),
+    ]);
+    _lost = Map.fromEntries(asked.nonNulls);
+  }
+
+  /// Whether the server of [host], set up from here, does not answer now and no command runs for it.
+  Future<bool> _isLost(String host, HostUpRecord record) async {
+    try {
+      if (!(await runs?.endedAndIdle(host) ?? false)) return false;
+      return await sshIsSilent(record.givenAddress, run: runKeyCommand);
+    } on Exception {
+      // What cannot be told is not offered as lost.
+      return false;
+    }
+  }
+
+  String get _notLost =>
+      'The server of $_name answers again, a command runs for it, or this computer could not ask it, so nothing was '
+      'started. Its page offers Run its setup again.';
+
+  /// Whether the chosen machine's earlier server was set up from here and does not answer.
+  bool get replacesALostServer => _lost.containsKey(_name);
+
+  /// Whose identity the server gets.
+  IdentityWay get identityWay => _identityWay;
+
+  /// Takes the person's choice.
+  set identityWay(IdentityWay value) {
+    _identityWay = value;
+    notifyListeners();
+  }
 
   bool _mayStartOver(String host) {
     final earlier = _startingOver;
@@ -162,7 +223,11 @@ class ServerSetup extends ChangeNotifier {
       run.record.hostName == _name &&
       run.record.givenAddress == _address &&
       run.record.givenHostKey == _key?.key &&
-      listEquals(run.record.preparationSettings.arguments, _choices.arguments);
+      listEquals(run.record.preparationSettings.arguments, _choices.arguments) &&
+      _identityWay == _startedWay;
+
+  /// The way [_run] was started with.
+  IdentityWay _startedWay = IdentityWay.anew;
 
   // ---- Which machine.
 
@@ -172,7 +237,8 @@ class ServerSetup extends ChangeNotifier {
   /// Whether the person's identity and the organization were read, so [choices] says what is offered.
   bool get accessRead => _proven;
 
-  /// The machines this person can set up now: listed, theirs, and with no preparation of their own.
+  /// The machines this person can set up now: listed, theirs, and with no preparation of their own, or one whose server
+  /// does not answer.
   List<String> get choices {
     final access = this.access;
     if (access == null || !_proven) return const [];
@@ -181,6 +247,7 @@ class ServerSetup extends ChangeNotifier {
         if (access.unavailable(each) == null &&
             (_mayStartOver(each) ||
                 _ownStopped(each) ||
+                _lost.containsKey(each) ||
                 settings.hostUp(each) == null &&
                     !(runs?.of(each)?.running ?? false) &&
                     !(runs?.of(each)?.waiting ?? false)))
@@ -209,7 +276,11 @@ class ServerSetup extends ChangeNotifier {
           : 'Choose the machine.';
     }
     if (!choices.contains(_name)) return access.unavailable(_name) ?? '$_name is set up already, or being set up.';
-    return access.unavailable(_name);
+    if (access.unavailable(_name) case final why?) return why;
+    // Without the card's key a kept identity could be any server's.
+    return _identityWay != IdentityWay.anew && access.cardKey(_name) == null
+        ? 'The card of $_name names no SSH host key, so a kept identity cannot be checked. Set it up as a new server.'
+        : null;
   }
 
   // ---- Where it is.
@@ -675,6 +746,8 @@ class ServerSetup extends ChangeNotifier {
     _preparing = true;
     _prepareProblem = null;
     notifyListeners();
+    // An identity put on the server that no setup has taken over yet.
+    HostUpRecord? waiting;
     try {
       final machineFile = await access.machineFile(_name);
       // Put away while it read: whoever left asked to leave before anything started, so nothing starts.
@@ -705,7 +778,7 @@ class ServerSetup extends ChangeNotifier {
         return;
       }
       if (_disposed) return;
-      final record = HostUpRecord.fromStored(
+      var record = HostUpRecord.fromStored(
         HostUpRecord(
           hostName: _name,
           host: _name,
@@ -717,6 +790,27 @@ class ServerSetup extends ChangeNotifier {
         ).stored,
       );
       if (record == null) throw const FormatException('The machine, its address and its key could not be kept.');
+      final lost = _lost[_name];
+      if (lost != null && !await _isLost(_name, lost)) {
+        _prepareProblem = _notLost;
+        return;
+      }
+      if (_disposed) return;
+      if (_identityWay != IdentityWay.anew) {
+        final brought = await _bring(access, record);
+        if (brought == null) {
+          _prepareProblem = 'The identity of $_name was not brought back, so nothing was started.';
+          return;
+        }
+        waiting = record = record.withIdentity(brought);
+        if (_disposed) return;
+        // Bringing it takes as long as the person needs, and the earlier server may be back by now.
+        if (lost != null && !await _isLost(_name, lost)) {
+          _prepareProblem = _notLost;
+          return;
+        }
+        if (_disposed) return;
+      }
       if (_startingOver case final earlier?) {
         // Only now is the stopped run let go: leaving before this leaves it as it was.
         await runs.startOver(earlier);
@@ -729,7 +823,15 @@ class ServerSetup extends ChangeNotifier {
         _startingOver = null;
       }
       final session = HostSession(executable: poreloHost(), arguments: hostArguments(record, _name), start: startHost);
-      final run = _run = runs.start(project: _name, record: record, session: session, organizationReadJustNow: true);
+      final run = _run = runs.start(
+        project: _name,
+        record: record,
+        session: session,
+        organizationReadJustNow: true,
+        replacing: lost,
+      );
+      waiting = null;
+      _startedWay = _identityWay;
       run.session.addListener(notifyListeners);
       notifyListeners();
       // The run is HostRuns' own and goes on after the wizard was left; this setup may be put away meanwhile.
@@ -745,9 +847,32 @@ class ServerSetup extends ChangeNotifier {
     } on Exception catch (error) {
       _prepareProblem = '$error';
     } finally {
+      if (waiting != null) {
+        if (await runs.removeBrought(waiting) case final why?) {
+          _prepareProblem = '${_prepareProblem ?? ''} $why'.trim();
+          runs.say?.call(why);
+        }
+      }
       _preparing = false;
       notifyListeners();
     }
+  }
+
+  /// Has the person bring the kept identity onto the server; null where it was not brought.
+  Future<SetupIdentity?> _bring(HostAccess access, HostUpRecord record) async {
+    final cardKey = access.cardKey(record.hostName);
+    final bring = bringIdentity;
+    if (cardKey == null || bring == null) return null;
+    final file = _identityWay == IdentityWay.byCode ? '' : await chooseKeePassXc?.call();
+    if (file == null || _disposed) return null;
+    return bring(
+      hostName: record.hostName,
+      address: record.givenAddress,
+      hostKey: record.givenHostKey,
+      cardKey: cardKey,
+      publicKey: record.publicKey,
+      file: file,
+    );
   }
 
   Future<void> _prepareAgain(HostPreparation run) async {

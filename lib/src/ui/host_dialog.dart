@@ -21,6 +21,9 @@ import 'dialog_scroll.dart';
 import 'machine_tree.dart' show centralWords;
 import '../wire/limit_factors.dart';
 
+/// This computer's vault, as the place an identity is kept in.
+const _inYourVault = 'your Porelo-Vault';
+
 /// Opens the dialog that takes Porelo off a machine.
 Future<void> openHostTakeDownDialog(
   BuildContext context, {
@@ -36,6 +39,7 @@ Future<void> openHostTakeDownDialog(
   bool? linux,
   Future<String?> Function(String host)? removeFromOrganization,
   Future<IdentityKeeping?> Function(String host)? keepIdentity,
+  String identityPlace = _inYourVault,
 }) => showDialog<void>(
   context: context,
   barrierDismissible: false,
@@ -49,6 +53,7 @@ Future<void> openHostTakeDownDialog(
     fromTheCard: fromTheCard,
     readHostProgress: readHostProgress,
     keepIdentity: keepIdentity,
+    identityPlace: identityPlace,
     start: start,
     takeDownOnly: true,
   ),
@@ -92,6 +97,7 @@ class HostDialog extends StatefulWidget {
     this.readHostProgress,
     this.onEnterKeyAgain,
     this.keepIdentity,
+    this.identityPlace = _inYourVault,
     super.key,
   }) : assert(takeDownOnly || existingRun != null, 'a protocol is of a run');
 
@@ -134,6 +140,9 @@ class HostDialog extends StatefulWidget {
   /// Keeps the server's identity in this computer's vault before a take-down; by default through [hostRuns]. Null, or an
   /// answer of null, where this window keeps no identities.
   final Future<IdentityKeeping?> Function(String host)? keepIdentity;
+
+  /// Where [keepIdentity] keeps the identity, in a person's words.
+  final String identityPlace;
 
   @override
   State<HostDialog> createState() => _HostDialogState();
@@ -180,7 +189,10 @@ class _HostDialogState extends State<HostDialog> {
     if (widget.takeDownOnly) {
       unawaited(_readHolders());
       unawaited(_readCentral());
-      unawaited(_keepIdentity());
+      // After the first frame: keeping it may open a terminal, and no dialog opens while this one is being built.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_keepIdentity());
+      });
       return;
     }
     // Root's bootstrap line names the card key, so it is shown only once the identity was read again.
@@ -330,18 +342,33 @@ class _HostDialogState extends State<HostDialog> {
 
   bool _keepingIdentity = false;
   IdentityKeeping? _identity;
+  final _keepAgain = FocusNode(debugLabel: 'keep the identity again');
 
-  /// Whether the ordinary take-down may go as far as the server's identity goes: kept, or kept by no vault here.
-  bool get _identityReady => !_keepingIdentity && (_identity == null || _identity!.state == IdentityKeepingState.kept);
+  /// Whether the ordinary take-down may go as far as the server's identity goes: kept, kept by no vault here, or given
+  /// up by the person, who chose no file for it.
+  bool get _identityReady =>
+      !_keepingIdentity && (_identity == null || _identity!.state == IdentityKeepingState.kept || _choseNoFile);
+
+  /// Whether the person was asked for the file to keep the server's identity in and chose none.
+  bool get _choseNoFile => _identity?.state == IdentityKeepingState.noFile;
+
+  bool get _keptInAVault => widget.identityPlace == _inYourVault;
+
+  /// The way to keep the identity after all: nobody keeps it *again* that was never kept.
+  String get _keepWords => _keptInAVault
+      ? 'Keep it again'
+      : (widget.hostRuns?.identityFile(_hostName) ?? '').isEmpty
+      ? 'Keep it in KeePassXC…'
+      : 'Keep it again…';
 
   /// Why the server's identity is not kept, where it is not.
   String? get _identityProblem => switch (_identity) {
     IdentityKeeping(state: IdentityKeepingState.conflict || IdentityKeepingState.refused, :final why) =>
-      '${identityNotKeptWords(_hostName)}: ${why ?? 'it could not be kept.'}',
+      '${identityNotKeptWords(_hostName, place: widget.identityPlace)}: ${why ?? 'it could not be kept.'}',
     _ => null,
   };
 
-  /// Keeps the server's identity in this computer's vault before it goes: once it is gone, so are its keys.
+  /// Keeps the server's identity in [HostDialog.identityPlace] before it goes: once it is gone, so are its keys.
   Future<void> _keepIdentity() async {
     final keep = widget.keepIdentity ?? widget.hostRuns?.keepIdentity;
     if (keep == null || _keepingIdentity) return;
@@ -349,7 +376,8 @@ class _HostDialogState extends State<HostDialog> {
     IdentityKeeping? kept;
     try {
       kept = await keep(_hostName);
-    } on Exception catch (error) {
+    } catch (error) {
+      // A fault too: left keeping, the dialog would never offer a way on again.
       kept = IdentityKeeping(_hostName, IdentityKeepingState.refused, why: '$error');
     }
     if (!mounted) return;
@@ -357,6 +385,43 @@ class _HostDialogState extends State<HostDialog> {
       _identity = kept;
       _keepingIdentity = false;
     });
+    if (!_choseNoFile) return;
+    // Enter must not take Porelo off right after the words that say what is lost.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _keepAgain.requestFocus();
+    });
+  }
+
+  VoidCallback? get _keepAgainNow => _busy || _keepingIdentity ? null : () => unawaited(_keepIdentity());
+
+  /// Takes Porelo off; drawn as a danger beside the way to keep the identity, where that is the safe one.
+  Widget _takeOffButton(BuildContext context, {required List<HostMembership>? holders, required HostUpRecord? record}) {
+    const key = Key('host-confirm-down');
+    final onPressed =
+        _busy ||
+            !_centralReady ||
+            _checkingCentral ||
+            _checkingMemberships ||
+            holders == null ||
+            record == null ||
+            !_identityReady ||
+            widget.hostRuns?.of(widget.project)?.running == true
+        ? null
+        : () => _takeDown(holders: holders);
+    final words = Text(
+      holders != null && _purged(holders).isNotEmpty ? 'Delete these accounts and take Porelo off' : 'Take Porelo off',
+    );
+    if (!_choseNoFile) return FilledButton(key: key, onPressed: onPressed, child: words);
+    final danger = Theme.of(context).colorScheme.error;
+    return OutlinedButton(
+      key: key,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: danger,
+        side: BorderSide(color: danger),
+      ),
+      onPressed: onPressed,
+      child: words,
+    );
   }
 
   /// Today on the machine's calendar, as its purge day is written.
@@ -428,6 +493,7 @@ class _HostDialogState extends State<HostDialog> {
     _membershipSession?.stopReading();
     _membershipSession?.dispose();
     _scroll.dispose();
+    _keepAgain.dispose();
     super.dispose();
   }
 
@@ -506,12 +572,24 @@ class _HostDialogState extends State<HostDialog> {
                   !(widget.hostRuns?.mayStartOver(run) ?? false))
                 Text(run.problem!, key: const Key('preparation-problem')),
               if (_asksToTakeDown) ...[
-                if (_keepingIdentity) Text('Keeping the identity of $_hostName in your Porelo-Vault…'),
-                if (_identityProblem ?? (_keepingIdentity ? '${identityNotKeptWords(_hostName)} yet.' : null)
+                if (_keepingIdentity) Text('Keeping the identity of $_hostName in ${widget.identityPlace}…'),
+                if (_choseNoFile && !_keepingIdentity)
+                  Text(
+                    '${identityNotKeptWords(_hostName, place: widget.identityPlace)}: no file was chosen. Once Porelo '
+                    'is off, its keys are gone from the server. If you wrote down its recovery code, a new server can '
+                    'still be set up as $_hostName with it; the keys for its repositories are then made anew, with your '
+                    'forge token. Without it, a new server gets a new key and a new card.',
+                    key: const Key('host-identity-no-file'),
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                if (_identityProblem ??
+                        (_keepingIdentity
+                            ? '${identityNotKeptWords(_hostName, place: widget.identityPlace)} yet.'
+                            : null)
                     case final problem?)
                   Text(
-                    '$problem Porelo is taken off only once it is kept: its keys go with it, and those the central '
-                    'forge knows stay there until they are removed by hand.',
+                    '$problem Porelo is taken off only once the identity is kept: the server\'s keys go with Porelo, and '
+                    'those the central forge knows stay there until they are removed by hand.',
                     key: const Key('host-identity-not-kept'),
                     style: TextStyle(color: Theme.of(context).colorScheme.error),
                   ),
@@ -619,31 +697,20 @@ class _HostDialogState extends State<HostDialog> {
             },
             child: const Text('Prepare the machine again'),
           ),
-        if (_asksToTakeDown)
+        if (_asksToTakeDown) _takeOffButton(context, holders: holders, record: record),
+        if (_asksToTakeDown && _choseNoFile)
           FilledButton(
-            key: const Key('host-confirm-down'),
-            onPressed:
-                _busy ||
-                    !_centralReady ||
-                    _checkingCentral ||
-                    _checkingMemberships ||
-                    holders == null ||
-                    record == null ||
-                    !_identityReady ||
-                    widget.hostRuns?.of(widget.project)?.running == true
-                ? null
-                : () => _takeDown(holders: holders),
-            child: Text(
-              holders != null && _purged(holders).isNotEmpty
-                  ? 'Delete these accounts and take Porelo off'
-                  : 'Take Porelo off',
-            ),
-          ),
-        if (_asksToTakeDown && _identityProblem != null)
+            key: const Key('host-keep-identity-again'),
+            focusNode: _keepAgain,
+            onPressed: _keepAgainNow,
+            child: Text(_keepWords),
+          )
+        else if (_asksToTakeDown && _identityProblem != null)
           TextButton(
             key: const Key('host-keep-identity-again'),
-            onPressed: _busy || _keepingIdentity ? null : () => unawaited(_keepIdentity()),
-            child: const Text('Keep it again'),
+            focusNode: _keepAgain,
+            onPressed: _keepAgainNow,
+            child: Text(_keepWords),
           ),
         if (offersListsOnly)
           OutlinedButton(

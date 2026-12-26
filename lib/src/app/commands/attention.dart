@@ -57,6 +57,10 @@ Command giveMachineTokenCommand({required VoidCallback run, String? unavailable}
 Command keepHostIdentityAgainCommand({required String host, required VoidCallback run, String? unavailable}) =>
     _attentionRowCommand(id: 'host.identity.keep', label: 'Keep it again', run: run, unavailable: unavailable);
 
+/// Keeps the server's identity in the person's KeePassXC file again, in a terminal.
+Command keepOlderIdentityCommand({required String host, required VoidCallback run, String? unavailable}) =>
+    _attentionRowCommand(id: 'host.identity.older', label: 'Keep it again…', run: run, unavailable: unavailable);
+
 /// Replaces the identity this computer's vault keeps for the server with the one the server holds, once confirmed.
 Command replaceHostIdentityCommand({required String host, required VoidCallback run, String? unavailable}) =>
     _attentionRowCommand(

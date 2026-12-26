@@ -434,6 +434,9 @@ class Attention extends ChangeNotifier {
     for (final keeping in _hostRuns?.identitiesNotKept ?? const <IdentityKeeping>[]) {
       yield AttentionRow(AttentionKind.identity, 'identity ${keeping.host}', keeping.host, keeping);
     }
+    for (final older in _hostRuns?.olderIdentities ?? const <OlderIdentity>[]) {
+      yield AttentionRow(AttentionKind.identity, 'identity older ${older.host}', older.host, older);
+    }
     for (final machine in missedQuestions) {
       yield AttentionRow(AttentionKind.missed, 'missed ${machine.name}', machine.name, (
         machine: machine,
@@ -758,6 +761,7 @@ class Attention extends ChangeNotifier {
       final RanOutQuestion question => '${question.task} asked to reach ${question.shown}, and it ran out',
       final HostStop stop => '${stop.project} server: ${stop.text}',
       final IdentityKeeping keeping => identityNotKeptWords(keeping.host),
+      final OlderIdentity older => '${older.host}: its kept identity is older than the server',
       final PullRequestRow each => 'pull request ${each.request.title} of ${each.project.name}',
       final PullRequestsRefusedRow each => each.words,
       final SigningIn each => 'sign in to ${each.who} on ${each.machine}',
@@ -1429,5 +1433,6 @@ class Attention extends ChangeNotifier {
   }
 }
 
-/// The title of the row for a server whose identity this computer's vault does not keep.
-String identityNotKeptWords(String host) => 'The identity of $host is not kept in your Porelo-Vault';
+/// Says that the identity of [host] is not kept in [place], by default this computer's vault.
+String identityNotKeptWords(String host, {String place = 'your Porelo-Vault'}) =>
+    'The identity of $host is not kept in $place';

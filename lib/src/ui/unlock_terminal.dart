@@ -85,6 +85,9 @@ Future<TerminalEnd> runInATerminal(
   ValueChanged<String?>? jsonAnswer,
   List<String> jsonHolding = const [],
   String? typedIn,
+  bool pasteHint = true,
+  bool cancelAsks = true,
+  bool clears = false,
   Key? key,
 }) async {
   final closed = Completer<TerminalEnd>();
@@ -120,6 +123,9 @@ Future<TerminalEnd> runInATerminal(
       jsonAnswer: jsonAnswer,
       jsonHolding: jsonHolding,
       typedIn: typedIn,
+      pasteHint: pasteHint,
+      cancelAsks: cancelAsks,
+      clears: clears,
       built: () => built = true,
       closing: (leaving) => leaving.then(closed.complete, onError: closed.completeError),
     ),
@@ -209,6 +215,17 @@ String? eraseJsonAnswer(Terminal terminal, {bool refusal = false}) {
   return words;
 }
 
+/// Overwrites every cell [terminal] holds, scrolled back or not, and lets the lines go: what it showed is read by
+/// nobody after it. A copy the system made of its memory is out of this program's reach.
+void overwriteTerminal(Terminal terminal) {
+  for (final buffer in [terminal.mainBuffer, terminal.altBuffer]) {
+    buffer.lines.forEach((line) => line.data.fillRange(0, line.data.length, 0));
+    buffer.clear();
+  }
+  // Draws the emptied screen, with the cursor at its top.
+  terminal.write('\x1b[2J\x1b[H');
+}
+
 class _UnlockTerminal extends StatefulWidget {
   const _UnlockTerminal({
     required this.title,
@@ -233,6 +250,9 @@ class _UnlockTerminal extends StatefulWidget {
     this.jsonAnswer,
     this.jsonHolding = const [],
     this.typedIn,
+    this.pasteHint = true,
+    this.cancelAsks = true,
+    this.clears = false,
     required this.built,
     required this.closing,
     super.key,
@@ -283,6 +303,16 @@ class _UnlockTerminal extends StatefulWidget {
   /// Typed into the terminal once its program first printed, as a shell's prompt, and never followed by Enter: a
   /// command the person reads and runs themselves.
   final String? typedIn;
+
+  /// Whether the way to paste is said; not where nothing is typed in.
+  final bool pasteHint;
+
+  /// Whether ending it early asks first.
+  final bool cancelAsks;
+
+  /// Overwrites all the terminal held once its program ended or it is put away, after what it answered was read: for a
+  /// program that shows a secret. What a refusal said last is then said below it.
+  final bool clears;
   final ValueChanged<Future<TerminalEnd>> closing;
 
   /// Told once the terminal is made, so a dialog put away before that ends with nothing started.
@@ -330,6 +360,7 @@ class _UnlockTerminalState extends State<_UnlockTerminal> {
 
   /// Ends it early, once the person says so.
   Future<void> _cancelIt() async {
+    if (!widget.cancelAsks) return Navigator.of(context).pop();
     final yes = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -372,6 +403,11 @@ class _UnlockTerminalState extends State<_UnlockTerminal> {
         final words = eraseJsonAnswer(_session.terminal, refusal: code != 0);
         if (code != 0) _cameOfIt = words == null ? null : asSentence(words);
       }
+      if (widget.clears) {
+        // The program's own refusal only: ended from outside, its last line may be what was typed or shown.
+        if (const {64, 65, 69}.contains(code)) _cameOfIt = _lastLine();
+        overwriteTerminal(_session.terminal);
+      }
       if (widget.finish case final finish?) {
         _finishing = true;
         unawaited(() async {
@@ -407,8 +443,16 @@ class _UnlockTerminalState extends State<_UnlockTerminal> {
       BufferRangeLine(CellOffset(0, 0), CellOffset(term.viewWidth - 1, term.buffer.height - 1)),
     );
     widget.shown?.call(shown);
-    if (told == null) return;
-    told(shown.split('\n').map((line) => line.trimRight()).lastWhere((line) => line.isNotEmpty, orElse: () => ''));
+    told?.call(_lastLine());
+  }
+
+  /// The terminal's last line with text, or an empty one.
+  String _lastLine() {
+    final term = _session.terminal;
+    return copiedText(
+      term,
+      BufferRangeLine(CellOffset(0, 0), CellOffset(term.viewWidth - 1, term.buffer.height - 1)),
+    ).split('\n').map((line) => line.trimRight()).lastWhere((line) => line.isNotEmpty, orElse: () => '');
   }
 
   /// Closes this terminal's dialog, together with a cancel confirmation still open above it.
@@ -423,20 +467,31 @@ class _UnlockTerminalState extends State<_UnlockTerminal> {
   @override
   void dispose() {
     final started = _session.started;
+    // Also where the close failed: nothing more is read into the terminal by then, and the code stays in it otherwise.
+    var cleared = !widget.clears;
+    void clear() {
+      if (!cleared) overwriteTerminal(_session.terminal);
+      cleared = true;
+    }
+
     widget.closing(
-      _session.leave().then((_) async {
-        // A program that ended while its terminal closed may still have done its work: what it did is said on.
-        final code = _session.exitCode;
-        if (!_reportedExit && code != null) {
-          _reportedExit = true;
-          widget.onExit?.call(code);
-          _tellLastLine();
-          // Its answer too: a program that ended as its terminal closed may have done all its work.
-          widget.jsonAnswer?.call(readJsonAnswer(_session.terminal, holding: widget.jsonHolding));
-        }
-        await widget.afterClose?.call();
-        return (started: started, code: code);
-      }),
+      _session
+          .leave()
+          .then((_) async {
+            // A program that ended while its terminal closed may still have done its work: what it did is said on.
+            final code = _session.exitCode;
+            if (!_reportedExit && code != null) {
+              _reportedExit = true;
+              widget.onExit?.call(code);
+              _tellLastLine();
+              // Its answer too: a program that ended as its terminal closed may have done all its work.
+              widget.jsonAnswer?.call(readJsonAnswer(_session.terminal, holding: widget.jsonHolding));
+            }
+            clear();
+            await widget.afterClose?.call();
+            return (started: started, code: code);
+          })
+          .whenComplete(clear),
     );
     if (widget.typedIn != null) _session.terminal.removeListener(_typeIn);
     _session
@@ -496,7 +551,7 @@ class _UnlockTerminalState extends State<_UnlockTerminal> {
                 ),
               ),
             ),
-            const TerminalPasteHint(),
+            if (widget.pasteHint) const TerminalPasteHint(),
             TerminalCopyAsk(session: _session),
             // A link left on offer after it ended invites doing it all again.
             if (_session.state != SessionState.over) TerminalLinks(session: _session),

@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:porelo_host/porelo_host.dart';
+import 'package:porelo_host/src/identity_commands.dart';
+import 'package:porelo_host/src/identity_on_server.dart' show identityMayBeLeft;
 
 const _usage = '''
 porelo-host [--limits LINE] VERB ...
@@ -12,13 +14,17 @@ porelo-host up|down --host-name NAME --given ADDRESS --host-key "TYPE BASE64"
             [--distribution snapshots|releases]
             [--memberships | --purge LOGIN ...]
             [--collection FILE --collection-sha256 HEX]
-            [--machine-file FILE] [--identity-stdin]
+            [--machine-file FILE] [--identity-stdin | --identity-sha256 HEX --identity-key "TYPE BASE64"]
 porelo-host check --given ADDRESS --host-key "TYPE BASE64" --public-key "TYPE BASE64"
             [--people N]
             [--features LIST] [--vm-pool-systems LIST --vm-pool-accounts N] [--forge-runner-capacity N] [--forge-job-cpus N]
             [--forge-job-memory SIZE] [--collection FILE --collection-sha256 HEX]
 porelo-host check --available [--collection FILE --collection-sha256 HEX]
 porelo-host give-token --host-name NAME --ssh-config FILE --typed FORGE | --variable NAME | --keepassxc FILE
+porelo-host keep-identity --host-name NAME --ssh-config FILE --card-key "TYPE BASE64" --keepassxc FILE
+porelo-host show-code --host-name NAME --ssh-config FILE --card-key "TYPE BASE64"
+porelo-host bring-identity --host-name NAME --address ADDRESS --host-key "TYPE BASE64" --public-key "TYPE BASE64"
+            --card-key "TYPE BASE64" --keepassxc FILE | --card-key "TYPE BASE64" --code | --remove HEX
 porelo-host key forget FORGE
 porelo-host --version
 porelo-host --collection-info
@@ -35,6 +41,19 @@ porelo-host --collection-info
           root over ssh by the host's pinned SSH config: typed, from a variable of the environment, or from the entry
           forge-central-token of a KeePassXC file, whose master password it asks for. Exit: the host's own once the
           token was sent; 65 when nothing was sent.
+  keep-identity
+          reads the identity of a running server, its SSH host keys and read keys, as root over ssh by its pinned SSH
+          config and keeps it in a KeePassXC file as the entry porelo-host/NAME, whose master password it asks for. An
+          entry with another host key is replaced only after a yes.
+  show-code
+          shows in this terminal the recovery code of a running server, 13 groups to be written down by hand: its
+          ed25519 host key. Whoever has it can pretend to be this server.
+  bring-identity
+          puts the identity of a lost server on the new one that up then sets up as it, from the KeePassXC file or, with
+          --code, from the recovery code typed here. Its last line names the identity for up: --identity-sha256 and
+          --identity-key. --remove takes the identity of that SHA-256 away again, and no other one.
+          --card-key, for these three, is the ed25519 host key the server's card names: without it, or with another
+          key than the server's or the entry's, nothing is kept, shown or sent.
   key     forget FORGE, a host name such as git.example.org, removes the token kept here for that forge
 
 --limits LINE, before the verb, is this computer's limits line as its Porelo gives it
@@ -51,6 +70,9 @@ Exit: 0 done, 64 usage, 65 refused, 69 unreachable, 70 an unforeseen fault, 75 w
 --identity-stdin, with up only, reads the host's identity kept in the person's Porelo-Vault from standard
             input, at most 256 KiB of JSON: the server is set up with its SSH host keys and read keys, and is pinned by
             its ed25519 host key once set up.
+--identity-sha256 and --identity-key, with up only, name the identity bring-identity put on the server: up checks it
+            there, and the server is pinned by --identity-key once set up. down takes --identity-key alone, for a
+            server that may answer with it already.
 --memberships reads down's membership holders over the pinned host key, changing nothing.
 --purge LOGIN removes only that person's server account as root before down's play; repeat for each confirmed login.''';
 
@@ -128,6 +150,18 @@ Future<int> runHostCommand(
     }
     return TokenGiver(request).run();
   }
+  if (arguments.isNotEmpty && IdentityCommand.verbs.contains(arguments.first)) {
+    final IdentityCommand command;
+    try {
+      command = IdentityCommand.parse(arguments, environment: environment);
+    } on FormatException catch (error) {
+      return wrong(error.message);
+    } on HostFilesRefused catch (error) {
+      err.writeln('porelo-host: ${error.message}');
+      return Exit.refused;
+    }
+    return command.run();
+  }
   if (arguments.isNotEmpty && arguments.first == 'check') {
     return _check(
       arguments.sublist(1),
@@ -159,7 +193,8 @@ Future<int> runHostCommand(
       }
       purge.add(login);
     } else if (<String>{
-          if (verb == 'up') '--people',
+          if (verb == 'up') ...['--people', '--identity-sha256'],
+          '--identity-key',
           '--host-name',
           '--features',
           '--vm-pool-systems',
@@ -184,23 +219,54 @@ Future<int> runHostCommand(
       return wrong('unknown or incomplete option');
     }
   }
+  BroughtIdentity? brought;
+  final identityKey = options['identity-key'];
+  try {
+    if (verb == 'up' && (identityKey != null || options.containsKey('identity-sha256'))) {
+      if (identityStdin) return wrong('--identity-stdin does not go with an identity already on the server');
+      if (identityKey == null || !options.containsKey('identity-sha256')) {
+        return wrong('--identity-sha256 needs --identity-key and vice versa');
+      }
+      brought = BroughtIdentity(sha256: options['identity-sha256']!, sshHostKey: identityKey);
+    } else if (identityKey != null) {
+      checkedEd25519(identityKey);
+    }
+  } on FormatException catch (error) {
+    return wrong(error.message);
+  }
+  // An `up` that does not get to its run takes the brought identity away itself, since the window leaves it to `up`.
+  Future<int> refused(int code) async {
+    if (brought case final brought?) {
+      await _takeAway(
+        brought,
+        options,
+        remote: remote,
+        trust: trust,
+        startSsh: startSsh,
+        environment: environment,
+        emit: (step) => writeHostStep(step, output: out, errors: err),
+      );
+    }
+    return code;
+  }
+
   if (memberships && purge.isNotEmpty) return wrong('--memberships cannot be combined with --purge');
   if (options.containsKey('collection') != options.containsKey('collection-sha256')) {
     err.writeln('porelo-host: --collection needs --collection-sha256 and vice versa');
-    return Exit.refused;
+    return refused(Exit.refused);
   }
   if (options['collection-sha256'] case final String digest when !RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(digest)) {
     err.writeln('porelo-host: --collection-sha256 must contain 64 hexadecimal digits');
-    return Exit.refused;
+    return refused(Exit.refused);
   }
   final needed = ['host-name', 'given', 'host-key', if (verb == 'up') 'public-key'];
   if (options['distribution'] != null && !const ['snapshots', 'releases'].contains(options['distribution'])) {
-    return wrong('--distribution needs snapshots or releases');
+    return refused(wrong('--distribution needs snapshots or releases'));
   }
   final missing = needed.where((n) => !options.containsKey(n)).toList();
-  if (missing.isNotEmpty) return wrong('missing ${missing.map((n) => '--$n').join(', ')}');
-  if (identityStdin && verb != 'up') return wrong('--identity-stdin goes with up alone');
-  if (verb == 'up' && !options.containsKey('machine-file')) return wrong('a server needs --machine-file');
+  if (missing.isNotEmpty) return refused(wrong('missing ${missing.map((n) => '--$n').join(', ')}'));
+  if (identityStdin && verb != 'up') return refused(wrong('--identity-stdin goes with up alone'));
+  if (verb == 'up' && !options.containsKey('machine-file')) return refused(wrong('a server needs --machine-file'));
   final HostPreparationSettings choices;
   try {
     choices = HostPreparationSettings.fromArguments([
@@ -212,7 +278,7 @@ Future<int> runHostCommand(
       output: out,
       errors: err,
     );
-    return Exit.refused;
+    return refused(Exit.refused);
   }
   final plan = HostPlan(
     hostName: options['host-name']!,
@@ -251,7 +317,7 @@ Future<int> runHostCommand(
       output: out,
       errors: err,
     );
-    return Exit.refused;
+    return refused(Exit.refused);
   }
   final ssh = OpenSsh(
     knownHosts: File(knownHosts),
@@ -267,8 +333,56 @@ Future<int> runHostCommand(
     environment: environment,
     emit: (step) => writeHostStep(step, output: out, errors: err),
   );
-  if (memberships) return run.memberships(plan);
-  return verb == 'up' ? run.up(plan, identity: identity) : run.down(plan, purge: purge);
+  if (memberships) return run.memberships(plan, identityKey: identityKey);
+  return verb == 'up'
+      ? run.up(plan, identity: identity, brought: brought)
+      : run.down(plan, purge: purge, identityKey: identityKey);
+}
+
+/// Takes [brought] off the server that [options] name, or says that it may still lie there.
+Future<void> _takeAway(
+  BroughtIdentity brought,
+  Map<String, String> options, {
+  required void Function(Step step) emit,
+  Remote? remote,
+  Future<void> Function(String address, String hostKey)? trust,
+  Future<Process> Function(String, List<String>)? startSsh,
+  Map<String, String>? environment,
+}) async {
+  final HostPlan plan;
+  final OpenSsh ssh;
+  final address = options['given'] ?? '';
+  final hostKey = options['host-key'] ?? '';
+  try {
+    plan = HostPlan(hostName: options['host-name'] ?? '', publicKey: options['public-key'] ?? '')..check();
+    PreparedHost.read({
+      'name': plan.hostName,
+      'address': address,
+      'ssh_port': 22,
+      'ssh_host_key': hostKey,
+      'services': const HostPreparationSettings().localServices,
+    });
+    HostFiles.signingFingerprint(plan.publicKey);
+    final lock = poreloHostProjectLock(HostPlan.lockNameFor(plan.hostName), environment: environment);
+    ssh = OpenSsh(
+      knownHosts: File('$lock.known_hosts'),
+      identity: '',
+      agentOnly: true,
+      agentPublicKey: plan.publicKey,
+      start: startSsh,
+    );
+  } on Exception {
+    // What names the server is itself what was refused.
+    emit(const Step('note', StepState.note, words: identityMayBeLeft));
+    return;
+  }
+  await HostRun(
+    server: GivenServer(address: address, hostKey: hostKey),
+    remote: remote ?? ssh,
+    trust: remote == null ? ssh.trust : trust,
+    environment: environment,
+    emit: emit,
+  ).takeAway(plan, brought);
 }
 
 /// `check`: what the carried collection's check answers of a given machine, as one JSON object.

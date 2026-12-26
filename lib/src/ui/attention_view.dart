@@ -69,6 +69,7 @@ class AttentionView extends StatefulWidget {
     this.onGiveToken,
     this.onCreateRepository,
     this.onReadLog,
+    this.onKeepIdentity,
     this.lead,
     super.key,
   });
@@ -78,6 +79,9 @@ class AttentionView extends StatefulWidget {
 
   /// Opens what work that ended wrote, which is what puts its end away.
   final void Function(Tile tile)? onReadLog;
+
+  /// Keeps a server's identity in KeePassXC again, or null where this window cannot.
+  final void Function(String host)? onKeepIdentity;
 
   /// The same machine-specific unlock path used by work.unlock, or null when unavailable.
   final VoidCallback? Function(Machine machine)? unlockFor;
@@ -665,6 +669,27 @@ extension on _AttentionViewState {
           primaryKey = const Key('gate-review');
         }
         if (!resolved) steps = _stepsOf(tile);
+      case AttentionKind.identity when row.value is OlderIdentity:
+        final host = (row.value as OlderIdentity).host;
+        final keep = widget.onKeepIdentity;
+        title = '$host: its kept identity is older than the server';
+        state = 'Needs you';
+        subtitle = 'Repositories were added since. The entry in KeePassXC still brings the server back.';
+        icon = Icons.vpn_key_outlined;
+        if (!resolved) {
+          final again = keepOlderIdentityCommand(
+            host: host,
+            run: () => keep?.call(host),
+            unavailable: keep == null ? 'it cannot be kept from here' : null,
+          );
+          steps = [
+            TextButton(
+              key: ValueKey('identity-older $host'),
+              onPressed: again.available ? again.run : null,
+              child: Text(again.label),
+            ),
+          ];
+        }
       case AttentionKind.identity:
         final keeping = row.value as IdentityKeeping;
         final runs = attention.hostRuns;
@@ -885,6 +910,21 @@ extension on _AttentionViewState {
                 NeedsMachine(row.machine),
                 Text(stop.text),
                 for (final need in stop.needs) Text(need),
+                if (run != null && run.identityWaits) ...[
+                  const Text('The identity brought back for it waits on the server.'),
+                  if (run.identityStays case final why?)
+                    Text(
+                      why,
+                      key: ValueKey('identity-stays ${stop.project}'),
+                      style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    ),
+                  if (!resolved)
+                    TextButton(
+                      key: ValueKey('identity-remove ${stop.project}'),
+                      onPressed: run.running ? null : () => unawaited(runs?.removeWaitingIdentity(run)),
+                      child: const Text('Remove it from the server'),
+                    ),
+                ],
                 if (includePrimary) _RowCommand(command),
               ],
             ),
@@ -1138,6 +1178,13 @@ extension on _AttentionViewState {
         return _CauseFacts(tile: row.value as Tile, id: row.id);
       case AttentionKind.setAside:
         return Text(row.value as String);
+      case AttentionKind.identity when row.value is OlderIdentity:
+        final older = row.value as OlderIdentity;
+        return Text(
+          'It is kept in ${older.file}. A server brought back from it lacks the read keys added since; they come with '
+          'your forge token.',
+          key: ValueKey('identity-details ${older.host}'),
+        );
       case AttentionKind.identity:
         final keeping = row.value as IdentityKeeping;
         return Text(

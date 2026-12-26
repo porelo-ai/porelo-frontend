@@ -1,6 +1,7 @@
 /// Sets a server up for Porelo and takes Porelo off it again.
 library;
 
+export 'src/brought_identity.dart';
 export 'src/carried_identity.dart';
 export 'src/collection.dart';
 export 'src/host_check.dart';

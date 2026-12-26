@@ -438,6 +438,12 @@ class ShellCommands {
           open: () => unawaited(ports.openHostRun(run)),
           home: Home.machineMenu,
         ),
+      if (machine.kind == 'host')
+        showRecoveryCodeCommand(
+          host: hostNameOf(machine, settings),
+          run: () => unawaited(ports.showRecoveryCode(hostNameOf(machine, settings))),
+          unavailable: ports.whyNoRecoveryCode(hostNameOf(machine, settings)),
+        ),
       ...hostMachineCommands(
         machine: machine,
         settings: settings,

@@ -17,6 +17,23 @@ List<String> organizationRefreshArguments({
   Map<String, String>? environment,
   bool? windows,
   String? ssh,
+}) => rootHostCommandArguments(
+  'org refresh',
+  hostName: hostName,
+  config: config,
+  environment: environment,
+  windows: windows,
+  ssh: ssh,
+);
+
+/// The ssh command that runs porelo-host with [command] as root on [hostName], by the pinned [config] of its card.
+List<String> rootHostCommandArguments(
+  String command, {
+  required String hostName,
+  required String config,
+  Map<String, String>? environment,
+  bool? windows,
+  String? ssh,
 }) {
   final program = ssh ?? systemOpenSsh('ssh', windows: windows);
   HostCardSsh.checkConfigPath(hostName, config, environment: environment, windows: windows ?? Platform.isWindows);
@@ -38,6 +55,6 @@ List<String> organizationRefreshArguments({
     '-T',
     '--',
     'root@$hostName',
-    poreloHostCommand('org refresh'),
+    poreloHostCommand(command),
   ];
 }

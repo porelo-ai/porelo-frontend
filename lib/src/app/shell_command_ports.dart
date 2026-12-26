@@ -40,6 +40,8 @@ class ShellCommandPorts {
     required this.unlockFor,
     required this.takeDown,
     required this.giveUpHost,
+    required this.showRecoveryCode,
+    required this.whyNoRecoveryCode,
     required this.runSetupAgain,
     required this.openHostRun,
     required this.openTheTakeDownDialog,
@@ -167,6 +169,12 @@ class ShellCommandPorts {
 
   /// Gives a host up for good.
   final Future<void> Function(String host) giveUpHost;
+
+  /// Shows the code a lost host is set up again with.
+  final Future<void> Function(String host) showRecoveryCode;
+
+  /// Why the code of a host cannot be shown now, or null.
+  final String? Function(String host) whyNoRecoveryCode;
 
   /// Asks, then runs a ready host's setup again.
   final Future<void> Function(Machine machine) runSetupAgain;

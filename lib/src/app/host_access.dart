@@ -174,6 +174,17 @@ class HostAccess extends ChangeNotifier {
     ]..sort();
   }
 
+  /// The ed25519 SSH host key [host]'s verified card names, or null where it names none.
+  String? cardKey(String host) {
+    final key = _view?.hosts.where((each) => each.name == host).firstOrNull?.hostKey;
+    if (key == null) return null;
+    try {
+      return checkedEd25519(key);
+    } on FormatException {
+      return null;
+    }
+  }
+
   /// Why preparing [host], or any host, is unavailable now, naming whom to ask; null when it is available.
   String? unavailable([String? host]) {
     if (_whyNoView case final why?) return why;
