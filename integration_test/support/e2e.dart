@@ -35,8 +35,23 @@ abstract final class E2e {
   }
 }
 
+/// The size the window opens in, which the scenarios press through: a narrower one keeps buttons of the title bar in a
+/// menu.
+const _opened = Size(1280, 720);
+
+/// Lays the window out as large as it opens where the screen has no room for that: a Mac makes a window fit its screen,
+/// and a runner's is smaller.
+void _asLargeAsItOpens(WidgetTester tester) {
+  final view = tester.view;
+  final size = view.physicalSize / view.devicePixelRatio;
+  if (size.width >= _opened.width && size.height >= _opened.height) return;
+  view.physicalSize = _opened * view.devicePixelRatio;
+  addTearDown(view.resetPhysicalSize);
+}
+
 /// Shows the interface, composed once for the whole run and shown again for each scenario.
 Future<PoreloApp> showTheInterface(WidgetTester tester) async {
+  _asLargeAsItOpens(tester);
   final interface = await app.porelo();
   await tester.pumpWidget(interface);
   await pumpUntil(tester, () => find.byKey(const Key('shell-rail')).evaluate().isNotEmpty);
