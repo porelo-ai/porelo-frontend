@@ -1,8 +1,13 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:porelo_frontend/src/app/desk.dart';
 
+import '../wire/limit_factors.dart';
+import 'host_key_scan.dart';
 import 'machines.dart';
+import 'owned_process.dart';
 
 /// Runs a program and answers what it printed, the way [Process.run] does, with optional input.
 typedef RunWith = Future<ProcessResult> Function(List<String> command, {String? input});
@@ -109,7 +114,7 @@ extension MachineHostKeys on HostKeys {
 class SshHostKeys implements HostKeys {
   /// Constructor, optionally with what runs a program, whose home `~/.ssh` is in, and the desk.
   SshHostKeys({RunWith? run, String? home, Desk? on})
-    : _execute = run ?? _runForReal,
+    : _execute = run ?? runBounded,
       _desk = on ?? desk,
       _paths = home == null
           ? on ?? desk
@@ -125,9 +130,7 @@ class SshHostKeys implements HostKeys {
   String get _home => _paths.home;
 
   Future<ProcessResult> _run(List<String> command, {String? input}) => _execute(<String>[
-    const <String>{'ssh', 'ssh-keygen', 'ssh-keyscan'}.contains(command.first)
-        ? openSsh(command.first, on: _desk)
-        : command.first,
+    const <String>{'ssh', 'ssh-keygen'}.contains(command.first) ? openSsh(command.first, on: _desk) : command.first,
     ...command.skip(1),
   ], input: input);
 
@@ -137,14 +140,27 @@ class SshHostKeys implements HostKeys {
     if (command != null) await _run(command);
   }
 
-  static Future<ProcessResult> _runForReal(List<String> command, {String? input}) async {
-    if (input == null) return Process.run(command.first, command.sublist(1));
+  /// Runs [command] and ends it at [limit]: a server that falls silent once it showed its key holds `ssh` without end.
+  @visibleForTesting
+  static Future<ProcessResult> runBounded(
+    List<String> command, {
+    String? input,
+    Duration limit = const Duration(minutes: 1),
+  }) async {
     final process = await Process.start(command.first, command.sublist(1));
-    process.stdin.write(input);
+    const said = SystemEncoding();
+    final out = process.stdout.transform(said.decoder).join();
+    final err = process.stderr.transform(said.decoder).join();
+    if (input != null) process.stdin.write(input);
     await process.stdin.close();
-    final out = await process.stdout.transform(const SystemEncoding().decoder).join();
-    final err = await process.stderr.transform(const SystemEncoding().decoder).join();
-    return ProcessResult(process.pid, await process.exitCode, out, err);
+    final int code;
+    try {
+      code = await process.exitCode.timeout(machineWait(limit));
+    } on TimeoutException {
+      await stopOwnedProcess(process);
+      return ProcessResult(process.pid, 124, '', 'no answer in time');
+    }
+    return ProcessResult(process.pid, code, await out, await err);
   }
 
   @override
@@ -185,9 +201,19 @@ class SshHostKeys implements HostKeys {
         known.add(_keyOf(line));
       }
     }
-    final scan = await _run(<String>['ssh-keyscan', '-T', '10', '-H', '-p', port, '--', hostname]);
+    final scan = await scanHostKeys(
+      (program, arguments) async {
+        final ran = await _execute([program, ...arguments]);
+        return (code: ran.exitCode, out: '${ran.stdout}', err: '${ran.stderr}');
+      },
+      hostname,
+      port: port,
+      seconds: 10,
+      hashed: true,
+      on: _desk,
+    );
     final scanned = <String>[
-      for (final line in '${scan.stdout}'.split('\n'))
+      for (final line in scan.out.split('\n'))
         if (line.trim().isNotEmpty && !line.startsWith('#')) line.trim(),
     ];
     if (knownIn.isNotEmpty && scanned.any((line) => known.contains(_keyOf(line)))) {

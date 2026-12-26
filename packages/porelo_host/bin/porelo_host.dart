@@ -506,15 +506,21 @@ Future<int> runKeyCommand(List<String> arguments, {SecretStore Function()? openS
   } on FormatException catch (error) {
     return _wrong(error.message, errors: err);
   }
-  SecretStore? store;
   try {
+    final SecretStore store;
     try {
       store = (openStore ?? SecretStore.forThisSystem)();
+    } on UnsupportedError {
+      // Said of the system alone: a store that opened and then refuses is a fault, never "none is kept".
+      err.writeln('porelo-host: no key for ${arguments[1]} is kept here, as porelo-host keeps none on this system');
+      return Exit.done;
+    }
+    try {
       await store.remove(name);
       err.writeln('porelo-host: the key for ${arguments[1]} is forgotten');
       return Exit.done;
     } finally {
-      await store?.close();
+      await store.close();
     }
   } on Exception {
     err.writeln('porelo-host: the key could not be forgotten; check the system secret store');

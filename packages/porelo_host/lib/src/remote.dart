@@ -5,6 +5,7 @@ import 'dart:io';
 import 'limit_factors.dart';
 import 'ssh.dart';
 import 'host_card_ssh.dart';
+import 'programs.dart';
 import 'host_files.dart';
 import 'empty_ssh_config.dart';
 import 'host_file_writer.dart';
@@ -45,7 +46,7 @@ abstract interface class Remote {
   Future<RemoteResult> copy(String host, String user, String from, String to);
 }
 
-/// The system's own `ssh` and `scp`, against a `known_hosts` of this package's own.
+/// The system's own `ssh` and `scp`, as [openSshOf] names them, against a `known_hosts` of this package's own.
 ///
 /// **`BatchMode=yes` and `StrictHostKeyChecking=yes`**, so nothing prompts and an unknown or
 /// changed host key is a refusal. The one key accepted is the one given, written by [trust].
@@ -221,7 +222,7 @@ class OpenSsh implements Remote {
     }
 
     try {
-      process = await _start('ssh', <String>[
+      process = await _start(openSshOf('ssh'), <String>[
         ..._options(host, user, agent: agent),
         ..._destination(host, user),
         command,
@@ -278,7 +279,7 @@ class OpenSsh implements Remote {
   Future<RemoteResult> _copy(String host, String user, String from, String to, {_AgentFiles? agent}) async {
     _checkCard(host, user);
     if (agentOnly) {
-      final process = await _start('ssh', [
+      final process = await _start(openSshOf('ssh'), [
         ..._options(host, user, agent: agent),
         '--',
         configHost ?? _account(host, user),
@@ -317,7 +318,7 @@ class OpenSsh implements Remote {
       '${_card != null ? host : configHost ?? _account(host.contains(':') ? '[$host]' : host, user)}:$to',
     ];
     if (deadline case final limit?) return _copyWithin(limit, arguments);
-    final done = await _runProcess('scp', arguments);
+    final done = await _runProcess(openSshOf('scp'), arguments);
     return RemoteResult(done.exitCode, '${done.stderr}'.trim());
   }
 
@@ -325,7 +326,7 @@ class OpenSsh implements Remote {
 
   /// Runs `scp` with [arguments], ended once it outlives [limit]: a stalled copy never holds its caller without end.
   Future<RemoteResult> _copyWithin(Duration limit, List<String> arguments) async {
-    final process = await _start('scp', arguments);
+    final process = await _start(openSshOf('scp'), arguments);
     final out = process.stdout.drain<void>()..ignore();
     final err = process.stderr.transform(const Utf8Decoder(allowMalformed: true)).join()..ignore();
     await process.stdin.close().catchError((Object _) {});

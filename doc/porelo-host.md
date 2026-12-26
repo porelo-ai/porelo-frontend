@@ -12,7 +12,13 @@ interface is on [A project on a server](server.md).
   `.exe`.
 
 It prepares a server that exists already, and takes its setup off again. The playbook runs on the server itself,
-so this computer needs only ssh.
+so this computer needs only ssh, whether it runs Linux, Windows or macOS:
+
+- **On Windows** it takes the OpenSSH client of Windows itself, from `System32\OpenSSH`, which reaches Windows' ssh
+  agent, and never another `ssh` that stands earlier in `PATH`, such as Git's. It needs no WSL.
+- **On macOS** it takes the one in `/usr/bin`.
+- **No secret is kept there**: `porelo-host key forget`, which removes a forge's token an earlier version kept on Linux
+  or Windows, says on a Mac that none is kept.
 
 ## The server is yours
 

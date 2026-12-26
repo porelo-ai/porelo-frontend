@@ -1,5 +1,5 @@
-// Linux only: private file publication invokes chmod and inspects POSIX file modes.
-@Tags(['linux'])
+// Not on Windows, which has no file modes: chmod and the modes of Linux and macOS are what most of this looks at.
+@OnPlatform({'windows': Skip('It has no file modes.')})
 library;
 
 import 'dart:convert';
@@ -47,7 +47,7 @@ Future<void> main(List<String> arguments) async {
     ]);
     expect(result.exitCode, 0, reason: 'the private writer must finish under the explicit umask: ${result.stderr}');
     expect('${result.stdout}'.trim(), '384', reason: 'the initial file mode is 0600, before chmod');
-  }, skip: Platform.isLinux ? false : 'Creation modes require Linux.');
+  });
 
   // Harm: another user can keep a descriptor to a secret or observe partial destination bytes.
   // Red: create the destination directly instead of staging in a checked 0700 directory.
@@ -58,10 +58,8 @@ Future<void> main(List<String> arguments) async {
         writeBytes: (file, handle, bytes) async {
           expect(await destination.exists(), isFalse, reason: 'no destination before publication');
           expect(file.parent.parent.path, scratch.path, reason: 'staging stays on the destination filesystem');
-          if (Platform.isLinux) {
-            expect((await file.parent.stat()).mode & 0x1ff, 0x1c0, reason: 'staging is 0700');
-            expect((await file.stat()).mode & 0x1ff, 0x180, reason: 'first byte is written at 0600');
-          }
+          expect((await file.parent.stat()).mode & 0x1ff, 0x1c0, reason: 'staging is 0700');
+          expect((await file.stat()).mode & 0x1ff, 0x180, reason: 'first byte is written at 0600');
           await handle.writeFrom(bytes, 0, 1);
           expect(await destination.exists(), isFalse, reason: 'partial contents stay private');
           await handle.writeFrom(bytes, 1);
@@ -69,7 +67,7 @@ Future<void> main(List<String> arguments) async {
       );
       await writer.write(destination, utf8.encode('complete test bytes'));
       expect(await destination.readAsString(), 'complete test bytes');
-      if (Platform.isLinux) expect((await destination.stat()).mode & 0x1ff, 0x180);
+      expect((await destination.stat()).mode & 0x1ff, 0x180);
       expect(await temporaries(), isEmpty, reason: 'no staging directory after success');
     }
   });
@@ -107,21 +105,21 @@ Future<void> main(List<String> arguments) async {
     expect(await outside.readAsBytes(), bytes);
     expect(await FileSystemEntity.type(destination.path, followLinks: false), FileSystemEntityType.link);
     expect(await temporaries(), isEmpty);
-  }, skip: Platform.isWindows ? 'Creating symlinks needs Windows privileges.' : false);
+  });
 
   // Harm: an identical secret synced with broad permissions remains readable by another user.
   // Red: omit protect(file) in the existing-identical branch of write().
   test('write makes an identical existing 0644 file private without changing its bytes', () async {
     final bytes = utf8.encode('fixture secret bytes');
     final file = await File(path.join(scratch.path, 'credential.data')).writeAsBytes(bytes);
-    final changed = await Process.run('chmod', ['644', '--', file.path]);
+    final changed = await Process.run('chmod', ['644', file.path]);
     expect(changed.exitCode, 0);
     expect((await file.stat()).mode & 0x1ff, 0x1a4, reason: 'start with a deliberately readable file');
     await HostFileWriter().write(file, bytes);
     expect((await file.stat()).mode & 0x1ff, 0x180);
     expect(await file.readAsBytes(), bytes);
     expect(await temporaries(), isEmpty);
-  }, skip: Platform.isLinux ? false : 'Linux mode checks require Linux.');
+  });
 
   // Harm: on a Mac no server is set up, no first login made and no identity exported, since every private folder and
   // file is refused there: by its system's name, or because its chmod takes a `--` behind the mode for a file.
@@ -169,7 +167,7 @@ Future<void> main(List<String> arguments) async {
           expect(program, 'chmod');
           expect(args.take(2), ['--', '600']);
           final mode = code == 0 ? '644' : '600';
-          final changed = await Process.run('chmod', [mode, '--', args.last]);
+          final changed = await Process.run('chmod', [mode, args.last]);
           expect(changed.exitCode, 0, reason: 'the seam must establish its mode regardless of umask');
           expect((await File(args.last).stat()).mode & 0x1ff, code == 0 ? 0x1a4 : 0x180);
           return ProcessResult(0, code, '', '');
@@ -182,7 +180,7 @@ Future<void> main(List<String> arguments) async {
       expect(wrote, isFalse);
       expect(await destination.exists(), isFalse);
       expect(await temporaries(), isEmpty);
-    }, skip: Platform.isLinux ? false : 'Linux mode checks require Linux.');
+    });
   }
 
   // Harm: an unexpectedly accessible temporary directory exposes a file before chmod.
@@ -192,7 +190,7 @@ Future<void> main(List<String> arguments) async {
     await expectLater(_PublicTemporary().write(destination, [1]), throwsA(isA<HostFilesRefused>()));
     expect(await destination.exists(), isFalse);
     expect(await temporaries(), isEmpty);
-  }, skip: Platform.isLinux ? false : 'Linux mode checks require Linux.');
+  });
 
   // Harm: Windows publishes secret files with inherited access for other accounts.
   // Red: omit icacls, inheritance removal, or the current-user-only grant.

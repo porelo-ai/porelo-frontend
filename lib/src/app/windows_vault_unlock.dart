@@ -12,6 +12,7 @@ import 'package:porelo_host/porelo_host.dart' show HostCardSsh, HostFilesRefused
 
 import 'fleet_backend.dart' show CoreHostUnlocker, HostUnlockResult, HostUnlockState, HostUnlocker;
 import 'desk.dart' show desk;
+import 'host_key_scan.dart';
 import 'machines.dart' show openSsh;
 import 'owned_process.dart';
 import '../wire/limit_factors.dart';
@@ -645,21 +646,19 @@ class WindowsHostUnlocker implements HostUnlocker {
     }
   }
 
-  /// Whether `ssh-keyscan` of the card's address and port finds the key whose fingerprint is [pinned].
+  /// Whether a key scan of the card's address and port finds the key whose fingerprint is [pinned].
   Future<bool> _hostKeyMatches(_Run run, String pinned) async {
     final card = run.card;
-    final scanned = await _run(run, [
-      openSsh('ssh-keyscan'),
-      '-T',
-      '5',
-      '-t',
-      'ed25519',
-      '-p',
-      '${card.sshPort}',
-      '--',
+    final scanned = await scanHostKeys(
+      (program, arguments) async {
+        final ran = await _run(run, [program, ...arguments], null);
+        return (code: ran.code, out: utf8.decode(ran.out, allowMalformed: true), err: '');
+      },
       card.address,
-    ], null);
-    for (final line in utf8.decode(scanned.out, allowMalformed: true).split('\n')) {
+      port: card.sshPort,
+      onlyEd25519: true,
+    );
+    for (final line in scanned.out.split('\n')) {
       final fields = line.trim().split(RegExp(r'\s+'));
       if (fields.length != 3 || fields.first.startsWith('#')) continue;
       try {

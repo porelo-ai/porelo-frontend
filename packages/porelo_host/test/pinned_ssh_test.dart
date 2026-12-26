@@ -46,7 +46,7 @@ void main() {
     expect(await received.readAsBytes(), await source.readAsBytes());
     expect(commands.map((c) => c.last), ['true', 'cat > /var/tmp/porelo-host/collection.tar.gz']);
     for (final command in commands) {
-      expect(command.first, 'ssh');
+      expect(command.first, openSshOf('ssh'));
       // Windows has no `/dev/null`: an empty file of its own keeps the person's configuration out on every system.
       expect(command, isNot(contains('/dev/null')));
       expect(command, containsAllInOrder(['-F', '-o', 'PreferredAuthentications=publickey']));
@@ -183,7 +183,7 @@ void main() {
       );
     }
     for (final command in commands) {
-      final options = command.first == 'ssh'
+      final options = command.first == openSshOf('ssh')
           ? command.sublist(1, command.length - 2)
           : command.sublist(1, command.indexOf('-q'));
       final effective = await Process.run('ssh', ['-G', ...options, 'orchard']);
@@ -341,6 +341,13 @@ void main() {
     ]);
   });
 
+  // Harm: on Windows and macOS another ssh of the PATH, such as Git's, runs and does not reach the system's agent.
+  test('ssh is the system’s own outside Linux, where the PATH chooses as before', () {
+    expect(openSshOf('ssh', system: 'linux'), 'ssh');
+    expect(openSshOf('scp', system: 'macos'), '/usr/bin/scp');
+    expect(openSshOf('ssh', system: 'windows'), systemOpenSsh('ssh', windows: true));
+  });
+
   // Prevents an earlier permissive option, config command, DNS or system keys overriding the pin.
   test('ssh and scp begin with the exact pinned trust policy without later trust options', () async {
     final commands = <List<String>>[];
@@ -358,7 +365,7 @@ void main() {
     );
     await ssh.run('host', 'account', 'true');
     await ssh.copy('host', 'account', '/from', '/to');
-    expect(commands.map((c) => c.first), <String>['ssh', 'scp']);
+    expect(commands.map((c) => c.first), <String>[openSshOf('ssh'), openSshOf('scp')]);
     for (final command in commands) {
       expect(pinnedCommandProblems(command), isEmpty);
     }
@@ -414,7 +421,7 @@ void main() {
         knownHosts: File('${folder.path}/known_hosts'),
         identity: '${folder.path}/identity',
         start: (executable, arguments) {
-          expect(executable, 'ssh');
+          expect(executable, openSshOf('ssh'));
           expect(arguments.last, 'porelo-host-push --pull example api');
           expect(arguments.join(' ').contains(vault.value), isFalse);
           expect(Platform.environment.values.any((value) => value.contains(vault.value)), isFalse);
@@ -632,7 +639,7 @@ void main() {
     final answer = await ssh.run('alpha', '', inTheLoginShell('porelo host push example api'), input: 'synthetic\n');
     expect(answer.exitCode, 0);
     expect(commands.single, [
-      'ssh',
+      openSshOf('ssh'),
       '-F',
       '/config/porelo/ssh/alpha.conf',
       '-o',

@@ -12,6 +12,8 @@ import 'package:porelo_frontend/src/app/windows_vault_unlock.dart';
 import 'package:porelo_frontend/src/wire/limit_factors.dart';
 import 'package:porelo_host/porelo_host.dart' show HostCardSsh;
 
+import '../support/noted_host_key.dart';
+
 /// Core's written vector for a host vault share, as `HostVaultShareVectorTest` pins it on Core's main since 096b43d74
 /// (doc/credentials.md, "How a host share is derived"): a key made for the vector alone, never a person's.
 const _seed = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f';
@@ -110,7 +112,7 @@ void main() {
       expect(result.state, HostUnlockState.refused);
       expect(host.verbs, isEmpty);
       expect(agent.asked, 0);
-      expect(host.commands.single, containsAllInOrder(['-p', '2222', '--', '203.0.113.7']));
+      expect(host.commands.single, containsAllInOrder(['-p', '2222', '-T', '--', 'nobody@203.0.113.7']));
     });
 
     // Harm: each answer of the host read as another, so a refused vault reads open or a closed one is cleared.
@@ -465,8 +467,8 @@ class _Agent {
   static List<int> _uint32(int value) => (ByteData(4)..setUint32(0, value)).buffer.asUint8List();
 }
 
-/// The host's ssh and ssh-keyscan: the scan answers [scanned]; each vault step answers as it is told, and what it
-/// read on standard input is kept by its verb.
+/// The host's ssh, and what scans its key: the scan answers [scanned]; each vault step answers as it is told, and what
+/// it read on standard input is kept by its verb.
 class _Host {
   _Host({required this.scanned});
 
@@ -484,6 +486,10 @@ class _Host {
     commands.add(command);
     if (command.first.endsWith('ssh-keyscan') || command.first.endsWith('ssh-keyscan.exe')) {
       return _Ran(0, '# 203.0.113.7:2222 SSH-2.0-OpenSSH\n[203.0.113.7]:2222 $scanned\n', (_) {});
+    }
+    if (command.last == 'exit') {
+      noteTheKey(command, '[203.0.113.7]:2222 $scanned');
+      return _Ran(255, '', (_) {});
     }
     final verb = RegExp(r'porelo vault (\w+)').firstMatch(command.last)!.group(1)!;
     verbs.add(verb);

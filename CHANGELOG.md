@@ -220,6 +220,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- On Windows, a server's SSH host key is read by Windows' own `ssh`, which offers no login of yours there. Windows' `ssh-keyscan` reads no key from a current OpenSSH server, so such a server was said not to answer, and none could be set up from Windows or have its vault opened by the card's key.
 - The organization can be read again once a machine's card lists its services, and a machine's address and ports can be changed: the window reads and writes the services as Porelo names them, and keeps those it has no use for.
 - A checkout's draft for a project opens again: the credentials its build tools' settings offer are read as Porelo names them.
 - *My cards & keys* shows your card whatever number of days before its end your settings ask to be told, and offers to renew it when Porelo says it is due.
@@ -363,6 +364,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - On Windows, the planner's page works for a connected host, over ssh connections of its own. Some connections wait ready for each service, so a press need not wait for a login. *Connections held ready* in the Options menu sets how many wait for each service, from 0 to 4; a change holds at once.
+- On Windows without WSL and on a Mac the window sets up a new server, gives it its token and takes Porelo off it again, over the system's own ssh.
 - Terminals open on macOS, with the window's size from the first line on.
 - On a Mac the interface reaches machines and hosts over ssh as on Linux: the daemon and a host's services come through sockets that no other account of the Mac can open.
 - The interface can be built for Macs with Apple silicon, and its unit tests run there in the Build.

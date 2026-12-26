@@ -29,6 +29,13 @@ String systemOpenSsh(String program, {bool? windows}) {
   }
 }
 
+/// OpenSSH's [program] as a run over ssh starts it: by its name on Linux, where the person's `PATH` chooses, and from
+/// its one place elsewhere, where another one, such as Git's on Windows, does not reach the system's ssh agent.
+String openSshOf(String program, {String? system}) => switch (system ?? Platform.operatingSystem) {
+  'linux' => program,
+  final other => systemOpenSsh(program, windows: other == 'windows'),
+};
+
 /// The one place KeePassXC's command line is taken from on Linux.
 const keepassxcOnLinux = '/usr/bin/keepassxc-cli';
 

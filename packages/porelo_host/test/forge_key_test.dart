@@ -43,6 +43,24 @@ void main() {
     }
   });
 
+  // Harm: on a Mac the command ends as an unforeseen fault, and a person looks for a token that is not there.
+  test('key forget on a system without a store says that no key is kept there', () async {
+    final errors = StringBuffer();
+    SecretStore none() => throw UnsupportedError('no secret store on macos');
+    expect(await cli.runKeyCommand(['forget', 'github.com'], openStore: none, errors: errors), Exit.done);
+    expect('$errors', contains('no key for github.com is kept here'));
+  });
+
+  // Harm: a person is told that no token is kept while the store still holds it.
+  test('key forget never says that no key is kept once a store opened', () async {
+    final errors = StringBuffer();
+    await expectLater(
+      cli.runKeyCommand(['forget', 'github.com'], openStore: _StoreThatCannotRemove.new, errors: errors),
+      throwsUnsupportedError,
+    );
+    expect('$errors', isNot(contains('no key for')));
+  });
+
   // Harm: a person could not remove a token kept earlier, or lost another entry with it.
   test('key forget removes exactly the entry of the forge named', () async {
     final store = _Store({
@@ -75,4 +93,11 @@ class _Store implements SecretStore {
 
   @override
   Future<void> close() async {}
+}
+
+class _StoreThatCannotRemove extends _Store {
+  _StoreThatCannotRemove() : super({'token github.com': 'synthetic'});
+
+  @override
+  Future<void> remove(String name) async => throw UnsupportedError('no removal here');
 }

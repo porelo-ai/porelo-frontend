@@ -23,7 +23,7 @@ void main() {
         return (code: 0, out: '256 $fingerprint no comment (ED25519)\n', err: '');
       },
     );
-    expect(calls.first.skip(1), ['-T', '5', '-t', 'ed25519', '-p', '2222', '192.0.2.7']);
+    expect(calls.first.skip(1), ['-T', '5', '-t', 'ed25519', '-p', '2222', '--', '192.0.2.7']);
     expect(calls.last.skip(1), ['-lf', '-']);
     expect(key, (key: hostKey, fingerprint: fingerprint));
   });

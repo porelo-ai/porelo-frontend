@@ -499,6 +499,14 @@ jobs:
                   bash tool/watched.sh build/macos-test.log 300 -- bash tool/unit_tests.sh "$SHARD" "$SHARES" -- \
                       --exclude-tags "linux || repo" --timeout 60s --reporter expanded
 
+            # The package that sets servers up, on its own: the step above runs the app's tests alone. The person's secret
+            # store is no part of it on a Mac.
+            - name: Test porelo-host
+              if: ${{ matrix.shard == 0 }}
+              timeout-minutes: 15
+              working-directory: packages/porelo_host
+              run: dart test --exclude-tags "linux || keystore" --timeout 60s --reporter expanded
+
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               if: ${{ !cancelled() }}
               with:

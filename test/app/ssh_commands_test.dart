@@ -90,15 +90,9 @@ void main() {
     );
     await keys.check('-destination');
     expect(ran.first.sublist(1), <String>['-G', '--', '-destination']);
-    expect(ran.singleWhere((line) => line.first.endsWith('ssh-keyscan.exe')).sublist(1), <String>[
-      '-T',
-      '10',
-      '-H',
-      '-p',
-      '22',
-      '--',
-      '-host',
-    ]);
+    final scan = ran.singleWhere((line) => line.last == 'exit');
+    expect(scan.first, endsWith('ssh.exe'));
+    expect(scan.sublist(scan.length - 5), <String>['22', '-T', '--', 'nobody@-host', 'exit']);
   });
 
   test('a refused Windows ssh socket still describes its transport as ssh', () {

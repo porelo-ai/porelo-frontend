@@ -5,6 +5,8 @@ import 'package:porelo_frontend/src/app/host_keys.dart';
 import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 
+import '../support/noted_host_key.dart';
+
 /// OpenSSH as far as these checks ask it: `ssh -G`, `ssh-keygen -F` and `-l`, `ssh-keyscan`.
 class _Ssh {
   _Ssh({
@@ -53,7 +55,7 @@ void main() {
     final ssh = _Ssh(config: 'hostname build.example.test\nport 22\nuserknownhostsfile $file\n')
       ..knows[file] = <String>{'build.example.test'}
       ..knownKey = 'ssh-ed25519 AAAAoldmachine';
-    final programs = <String>[windowsOpenSsh('ssh'), windowsOpenSsh('ssh-keygen'), windowsOpenSsh('ssh-keyscan')];
+    final programs = <String>[windowsOpenSsh('ssh'), windowsOpenSsh('ssh-keygen')];
     final ran = <List<String>>[];
     final keys = SshHostKeys(
       home: home.path,
@@ -62,8 +64,12 @@ void main() {
         ran.add(command);
         final index = programs.indexOf(command.first);
         if (index < 0) throw StateError('Unexpected executable: ${command.first}');
+        if (command.last == 'exit') {
+          noteTheKey(command, '|1|abc= ssh-ed25519 AAAAC3Nza');
+          return ProcessResult(0, 255, '', 'Permission denied (publickey).');
+        }
         return ssh.run(<String>[
-          <String>['ssh', 'ssh-keygen', 'ssh-keyscan'][index],
+          <String>['ssh', 'ssh-keygen'][index],
           ...command.skip(1),
         ], input: input);
       },
@@ -252,4 +258,18 @@ void knownWithAnotherTests() {
       );
     });
   });
+
+  // Harm: a server that shows its key and then says nothing leaves the check of a machine waiting for good.
+  test('a program that never ends is ended, and reads as no answer', () async {
+    final clock = Stopwatch()..start();
+    final ran = await SshHostKeys.runBounded(['sleep', '60'], limit: const Duration(milliseconds: 200));
+    expect(ran.exitCode, isNot(0));
+    expect(ran.stdout, isEmpty);
+    expect(clock.elapsed, lessThan(const Duration(seconds: 30)));
+  }, testOn: '!windows');
+
+  test('a program is given its input and answers what it printed', () async {
+    final ran = await SshHostKeys.runBounded(['cat'], input: 'marker');
+    expect((ran.exitCode, ran.stdout), (0, 'marker'));
+  }, testOn: '!windows');
 }

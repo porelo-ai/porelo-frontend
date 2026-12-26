@@ -1,5 +1,6 @@
 import 'package:porelo_host/porelo_host.dart' show checkedEd25519;
 
+import 'host_key_scan.dart';
 import 'machines.dart' show openSsh;
 import 'run_here.dart';
 
@@ -13,7 +14,7 @@ Future<PreparationHostKey> fetchPreparationHostKey(String address, {int port = 2
   }
   final execute = run ?? runHere;
   try {
-    final scan = await execute(openSsh('ssh-keyscan'), ['-T', '5', '-t', 'ed25519', '-p', '$port', address]);
+    final scan = await scanHostKeys(execute, address, port: port, onlyEd25519: true);
     final keys = <String>{};
     for (final line in scan.out.split('\n')) {
       if (line.trim().isEmpty || line.trimLeft().startsWith('#')) continue;
@@ -64,7 +65,7 @@ Future<String> fingerprintOfPastedKey(String key, {RunHere? run}) async {
 Future<bool> sshIsSilent(String address, {RunHere? run}) async => !(await _scan(address, run)).answered;
 
 Future<({bool answered, String said})> _scan(String address, RunHere? run) async {
-  final scan = await (run ?? runHere)(openSsh('ssh-keyscan'), ['-T', '5', '-p', '22', address]);
+  final scan = await scanHostKeys(run ?? runHere, address, anyKey: true);
   return (
     answered: scan.out.split('\n').any((line) => line.trim().isNotEmpty && !line.trimLeft().startsWith('#')),
     said: scan.err,
