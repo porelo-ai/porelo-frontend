@@ -982,6 +982,9 @@ is there and names no socket.
   further, as on Linux. A refused permission is said once.
 - **A device key** lies in the login keychain. The data protection keychain needs an entitlement only a developer
   account gives.
+- **Terminals** are the same pseudoterminal as on Linux, with macOS's own numbers. Size and echo are set through the
+  terminal itself, since macOS refuses the size on the master before a command runs; `ioctl` and `fcntl` are bound as
+  variadic, since Apple silicon otherwise answers success and sets a wrong size.
 - **The app is signed ad hoc**, without which Apple silicon starts no app, and its App Sandbox is off, since the window
   starts `ssh` and terminals.
 - **The Build's job `macos`** analyzes, runs the unit tests not tagged `linux`, builds, and checks the packed app's

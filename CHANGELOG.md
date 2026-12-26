@@ -354,6 +354,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - On Windows, the planner's page works for a connected host, over ssh connections of its own. Some connections wait ready for each service, so a press need not wait for a login. *Connections held ready* in the Options menu sets how many wait for each service, from 0 to 4; a change holds at once.
+- Terminals open on macOS, with the window's size from the first line on.
 - The interface can be built for Macs with Apple silicon, and its unit tests run there in the Build. Connecting to a machine over ssh is refused on macOS for now, since the window cannot yet tell there that only you use the connection.
 - The details of a task that runs under gVisor name its *Container runtime* and say in a sentence each which protection it lacks. A start refused because the project's runtime cannot run on the machine, or is being taken out of it, says so and offers no way around it.
 - Setting up a host offers gVisor among the features, off at first: a kernel of its own for the tasks of projects that ask for it. The check of the server before the setup then also asks what gVisor needs. A machine's *Installation* entry lists gVisor too, with the same install and removal as the other features.

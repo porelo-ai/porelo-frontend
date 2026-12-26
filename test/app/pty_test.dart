@@ -1,5 +1,6 @@
-// Linux only: it opens a pty with libc; Windows' terminal is ConPTY, tested on Windows by hand.
-@Tags(<String>['linux'])
+// Not on Windows: it opens a pty with libc; Windows' terminal is ConPTY, tested there by hand. A test that reads
+// /proc is marked linux by itself.
+@TestOn('!windows')
 library;
 
 import 'dart:async';
@@ -149,6 +150,17 @@ void main() {
 
     expect(await printed, contains('heard: hello'));
     expect(await pty.ended, 0);
+  });
+
+  // Harm: a passphrase typed into a terminal opened without echo would stand on the screen.
+  test('a terminal without echo shows nothing of what is typed', () async {
+    final pty = Pty.start('sh', <String>['-c', r'read line; echo "read ${#line}"'], echo: false);
+    addTearDown(pty.close);
+    final printed = whatItPrinted(pty);
+
+    pty.send('typed\n');
+
+    expect(await printed, 'read 5\r\n');
   });
 
   test('a long paste arrives whole, rather than as much as one write took', () async {
@@ -334,7 +346,7 @@ void main() {
     await eof.future.timeout(const Duration(seconds: 5));
     expect(said.toString(), isNot(contains('unrelated file contents')));
     expect(stillOwned, isTrue, reason: 'the reader still owns this descriptor after the bound');
-  });
+  }, tags: 'linux');
 
   test('closing a session that is still running does signal it', () async {
     final pty = Pty.start('sh', <String>['-c', 'sleep 30']);
@@ -386,7 +398,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
     expect(_stillRuns(running), isFalse, reason: 'sleep $running is left running');
-  });
+  }, tags: 'linux');
 }
 
 /// Whether [pid] runs. A dead one whose parent died first stays a zombie where nothing reaps as init does, as in a

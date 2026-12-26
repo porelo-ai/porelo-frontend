@@ -1,5 +1,5 @@
 tags:
-    # A test that needs what only Linux has: a pty, a unix socket, `chmod`, a Bash tool. The Windows
+    # A test that needs what only Linux has: `/proc`, a unix socket, `chmod`, a Bash tool. The Windows
     # workflow leaves these out; each says why where it is marked.
     linux:
     # A check of the repository itself, under test/repo: its documents, names and the files a package is built

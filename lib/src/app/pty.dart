@@ -123,24 +123,20 @@ class Pty implements DrainingSessionChannel {
 
     // O_RDWR | O_NOCTTY: this side must not take the terminal as its own, or the window would
     // start receiving the signals meant for what is running inside it.
-    final master = c.posixOpenpt(_oRdwr | _oNoctty);
+    final master = c.posixOpenpt(_oRdwr | _system.noctty);
     if (master < 0) throw const PtyRefused('the machine would not open a terminal');
     if (c.grantpt(master) != 0 || c.unlockpt(master) != 0) {
       c.close(master);
       throw const PtyRefused('the terminal could not be handed over');
     }
 
-    final nameBuffer = c.malloc(_pathMax).cast<Uint8>();
-    final slave = c.ptsnameR(master, nameBuffer.cast(), _pathMax) == 0 ? _readString(nameBuffer) : '';
+    final nameBuffer = c.malloc(_system.pathMax).cast<Uint8>();
+    final slave = c.ptsnameR(master, nameBuffer.cast(), _system.pathMax) == 0 ? _readString(nameBuffer) : '';
     c.free(nameBuffer.cast());
     if (slave.isEmpty) {
       c.close(master);
       throw const PtyRefused('the terminal has no name to open');
     }
-
-    // Set before the child starts, so nothing ever renders at a size it then has to correct.
-    _setSize(c, master, columns, rows);
-    if (!echo) _disableEcho(c, master);
 
     final environed = <String, String>{...Platform.environment, 'TERM': 'xterm-256color', ...environment};
     // Found here, before anything runs: under the shell a missing command would be its exit 127,
@@ -153,15 +149,21 @@ class Pty implements DrainingSessionChannel {
       );
     }
 
-    final pipe = c.malloc(2 * sizeOf<Int32>()).cast<Int32>();
-    if (c.pipe2(pipe, _oCloexec) != 0) {
-      c.free(pipe.cast());
+    final int prepared;
+    try {
+      prepared = _prepare(c, slave, columns, rows, echo: echo);
+    } on PtyRefused {
       c.close(master);
-      throw const PtyRefused('the terminal could not be given a way to report how it ended');
+      rethrow;
     }
-    final statusRead = pipe[0];
-    final statusWrite = pipe[1];
-    c.free(pipe.cast());
+    final ({int read, int write}) status;
+    try {
+      status = _statusPipe(c);
+    } on PtyRefused {
+      c.close(prepared);
+      c.close(master);
+      rethrow;
+    }
 
     final actions = c.malloc(_actionsBytes);
     final attributes = c.malloc(_attributesBytes);
@@ -174,22 +176,24 @@ class Pty implements DrainingSessionChannel {
     try {
       c.fileActionsInit(actions);
       c.attributesInit(attributes);
-      c.attributesSetFlags(attributes, _spawnSetsid);
+      c.attributesSetFlags(attributes, _system.spawnFlags);
       // Opened as fd 0 without O_NOCTTY, by a session leader: that is the whole trick.
       c.addOpen(actions, 0, slaveName.cast(), _oRdwr, 0);
       c.addDup2(actions, 0, 1);
       c.addDup2(actions, 0, 2);
       // Descriptor 3 is where the shell reports the code; dup2 clears close-on-exec on it only.
-      c.addDup2(actions, statusWrite, 3);
+      c.addDup2(actions, status.write, 3);
       // The far end has no business holding this side of the terminal open.
       c.addClose(actions, master);
 
       final failed = c.posixSpawnp(pid, program.cast(), actions, attributes, argv, envp);
       // Only the shell holds the writing end now, so reading it ends when the shell has.
-      c.close(statusWrite);
+      c.close(status.write);
+      // Held until the child has the terminal open, and no longer: the output ends with its last holder.
+      c.close(prepared);
       if (failed != 0) {
         c.close(master);
-        c.close(statusRead);
+        c.close(status.read);
         // **libc answers here rather than letting the child exit 127.** glibc reports an exec
         // that never happened back to the caller, so "there is no such command" arrives as a
         // refusal to open at all — which is a different sentence on screen from a session that
@@ -204,7 +208,7 @@ class Pty implements DrainingSessionChannel {
 
       final output = StreamController<List<int>>.broadcast();
       final ended = Completer<int>();
-      _pump(master, statusRead, child, output, ended);
+      _pump(master, status.read, child, output, ended);
       return Pty._(master, child, output, ended.future);
     } finally {
       c.fileActionsDestroy(actions);
@@ -279,6 +283,7 @@ class Pty implements DrainingSessionChannel {
   @override
   void resize({required int columns, required int rows}) {
     if (_shut) return;
+    // Not refused as at the start: macOS answers with an error once the command has ended, and nobody needs it then.
     _setSize(_Libc(DynamicLibrary.process()), _master, columns, rows);
   }
 
@@ -401,7 +406,48 @@ class Pty implements DrainingSessionChannel {
     return (path: null, executable: !foundOne);
   }
 
-  static void _setSize(_Libc c, int fd, int columns, int rows) {
+  /// Gives the terminal [name] its size, and takes its echo away unless [echo], before anything runs in it, so nothing
+  /// ever renders at a size it then has to correct. Returns the open terminal, which the caller closes.
+  ///
+  /// Through the terminal itself, never the master: macOS refuses both on a master nobody has opened the other side of.
+  static int _prepare(_Libc c, String name, int columns, int rows, {required bool echo}) {
+    final path = _cString(c, name);
+    // Close-on-exec, or a process started meanwhile would hold the terminal open after its command ended.
+    final terminal = c.open(path, _oRdwr | _system.noctty | _system.cloexec);
+    c.free(path.cast());
+    if (terminal < 0) throw const PtyRefused('the terminal could not be opened');
+    try {
+      if (!_setSize(c, terminal, columns, rows)) throw const PtyRefused('the terminal would not take its size');
+      if (!echo) _disableEcho(c, terminal);
+    } on PtyRefused {
+      c.close(terminal);
+      rethrow;
+    }
+    return terminal;
+  }
+
+  /// The pipe the shell reports its command's code on, both ends closed to every other program.
+  static ({int read, int write}) _statusPipe(_Libc c) {
+    const refused = PtyRefused('the terminal could not be given a way to report how it ended');
+    final pipe = c.malloc(2 * sizeOf<Int32>()).cast<Int32>();
+    try {
+      // An older macOS has no pipe2, so there the ends are closed to others in a second step.
+      if ((Platform.isMacOS ? c.pipe(pipe) : c.pipe2(pipe, _system.cloexec)) != 0) throw refused;
+      final ends = (read: pipe[0], write: pipe[1]);
+      if (Platform.isMacOS &&
+          (c.fcntl(ends.read, _fSetfd, _fdCloexec) != 0 || c.fcntl(ends.write, _fSetfd, _fdCloexec) != 0)) {
+        c.close(ends.read);
+        c.close(ends.write);
+        throw refused;
+      }
+      return ends;
+    } finally {
+      c.free(pipe.cast());
+    }
+  }
+
+  /// Whether the terminal took the size.
+  static bool _setSize(_Libc c, int fd, int columns, int rows) {
     // struct winsize: four unsigned shorts, rows first. The pixel pair is what nothing has used
     // since terminals had pixels of their own; zero is what every other terminal sends.
     final size = c.malloc(8).cast<Uint16>();
@@ -409,26 +455,29 @@ class Pty implements DrainingSessionChannel {
     size[1] = columns;
     size[2] = 0;
     size[3] = 0;
-    c.ioctl(fd, _tiocswinsz, size.cast());
+    final taken = c.ioctl(fd, _system.tiocswinsz, size.cast()) == 0;
     c.free(size.cast());
+    return taken;
   }
 
-  static void _disableEcho(_Libc c, int master) {
-    // Linux TCGETS/TCSETS use kernel termios, whose fourth flag word holds ECHO and ECHONL.
-    final attributes = c.malloc(64).cast<Uint32>();
+  static void _disableEcho(_Libc c, int terminal) {
+    final attributes = c.malloc(_termiosBytes);
     try {
-      if (c.ioctl(master, _tcgets, attributes.cast()) != 0) {
+      if (c.tcgetattr(terminal, attributes) != 0) {
         throw const PtyRefused('the terminal input echo could not be read');
       }
-      attributes[3] &= ~(_echo | _echoNl);
-      if (c.ioctl(master, _tcsets, attributes.cast()) != 0) {
+      // struct termios opens with four flag words, the local flags last; a word has 8 bytes on macOS and 4 on Linux.
+      final off = ~(_echo | _system.echoNl);
+      if (Platform.isMacOS) {
+        attributes.cast<Uint64>()[3] &= off;
+      } else {
+        attributes.cast<Uint32>()[3] &= off;
+      }
+      if (c.tcsetattr(terminal, _tcsanow, attributes) != 0) {
         throw const PtyRefused('the terminal input echo could not be disabled');
       }
-    } catch (_) {
-      c.close(master);
-      rethrow;
     } finally {
-      c.free(attributes.cast());
+      c.free(attributes);
     }
   }
 
@@ -459,7 +508,7 @@ class Pty implements DrainingSessionChannel {
 
   static String _readString(Pointer<Uint8> buffer) {
     var length = 0;
-    while (buffer[length] != 0 && length < _pathMax) {
+    while (length < _system.pathMax && buffer[length] != 0) {
       length++;
     }
     return utf8.decode(buffer.asTypedList(length));
@@ -484,59 +533,93 @@ class PtyRefused implements Exception {
 /// Runs its arguments with descriptor 3 closed to them, and writes what they exited with to it.
 const String _reportsItsCode = r'"$@" 3>&-; s=$?; printf %d "$s" >&3; exit "$s"';
 
-const int _oCloexec = 0x80000;
+/// What the two systems number differently, from the headers of each.
+typedef _System = ({int noctty, int cloexec, int spawnFlags, int tiocswinsz, int echoNl, int pathMax});
+
+const _System _linux = (
+  noctty: 0x100,
+  cloexec: 0x80000,
+  spawnFlags: 0x80, // POSIX_SPAWN_SETSID
+  tiocswinsz: 0x5414,
+  echoNl: 0x40,
+  pathMax: 4096,
+);
+
+const _System _macOS = (
+  noctty: 0x20000,
+  cloexec: 0x1000000,
+  // POSIX_SPAWN_SETSID, and POSIX_SPAWN_CLOEXEC_DEFAULT, which closes in the child whatever it was not handed.
+  spawnFlags: 0x400 | 0x4000,
+  tiocswinsz: 0x80087467,
+  echoNl: 0x10,
+  pathMax: 1024,
+);
+
+final _System _system = Platform.isMacOS ? _macOS : _linux;
+
 const int _enoent = 2;
 const int _eacces = 13;
 const int _oRdwr = 2;
-const int _oNoctty = 0x100;
-const int _spawnSetsid = 0x80;
-const int _tiocswinsz = 0x5414;
+const int _fSetfd = 2;
+const int _fdCloexec = 1;
 const int _sighup = 1;
 const int _sigkill = 9;
-const int _tcgets = 0x5401;
-const int _tcsets = 0x5402;
+const int _tcsanow = 0;
 const int _echo = 0x8;
-const int _echoNl = 0x40;
-const int _pathMax = 4096;
 const int _readChunk = 8192;
 
-// Opaque to us, and larger than glibc needs, because guessing small is a memory error and
+// Opaque to us, and larger than either system needs, because guessing small is a memory error and
 // guessing large is a few unused bytes.
 const int _actionsBytes = 256;
 const int _attributesBytes = 512;
+const int _termiosBytes = 128;
 
 /// The handful of libc calls a terminal is made of.
 class _Libc {
-  _Libc(DynamicLibrary library)
-    : posixOpenpt = library.lookupFunction<Int32 Function(Int32), int Function(int)>('posix_openpt'),
-      grantpt = library.lookupFunction<Int32 Function(Int32), int Function(int)>('grantpt'),
-      unlockpt = library.lookupFunction<Int32 Function(Int32), int Function(int)>('unlockpt'),
-      ptsnameR = library
+  _Libc(this._library)
+    : posixOpenpt = _library.lookupFunction<Int32 Function(Int32), int Function(int)>('posix_openpt'),
+      grantpt = _library.lookupFunction<Int32 Function(Int32), int Function(int)>('grantpt'),
+      unlockpt = _library.lookupFunction<Int32 Function(Int32), int Function(int)>('unlockpt'),
+      ptsnameR = _library
           .lookupFunction<Int32 Function(Int32, Pointer<Void>, IntPtr), int Function(int, Pointer<Void>, int)>(
             'ptsname_r',
           ),
-      ioctl = library
-          .lookupFunction<Int32 Function(Int32, UnsignedLong, Pointer<Void>), int Function(int, int, Pointer<Void>)>(
-            'ioctl',
+      open = _library.lookupFunction<Int32 Function(Pointer<Uint8>, Int32), int Function(Pointer<Uint8>, int)>('open'),
+      // Variadic in C, and bound so: Apple silicon passes such arguments elsewhere than fixed ones, and a fixed
+      // signature there answers 0 and sets a size read from the wrong place.
+      ioctl = _library
+          .lookupFunction<
+            Int32 Function(Int32, UnsignedLong, VarArgs<(Pointer<Void>,)>),
+            int Function(int, int, Pointer<Void>)
+          >('ioctl'),
+      fcntl = _library.lookupFunction<Int32 Function(Int32, Int32, VarArgs<(Int32,)>), int Function(int, int, int)>(
+        'fcntl',
+      ),
+      tcgetattr = _library.lookupFunction<Int32 Function(Int32, Pointer<Void>), int Function(int, Pointer<Void>)>(
+        'tcgetattr',
+      ),
+      tcsetattr = _library
+          .lookupFunction<Int32 Function(Int32, Int32, Pointer<Void>), int Function(int, int, Pointer<Void>)>(
+            'tcsetattr',
           ),
-      read = library
+      read = _library
           .lookupFunction<IntPtr Function(Int32, Pointer<Uint8>, IntPtr), int Function(int, Pointer<Uint8>, int)>(
             'read',
           ),
-      write = library
+      write = _library
           .lookupFunction<IntPtr Function(Int32, Pointer<Uint8>, IntPtr), int Function(int, Pointer<Uint8>, int)>(
             'write',
           ),
-      close = library.lookupFunction<Int32 Function(Int32), int Function(int)>('close'),
-      pipe2 = library.lookupFunction<Int32 Function(Pointer<Int32>, Int32), int Function(Pointer<Int32>, int)>('pipe2'),
-      kill = library.lookupFunction<Int32 Function(Int32, Int32), int Function(int, int)>('kill'),
-      waitpid = library
+      close = _library.lookupFunction<Int32 Function(Int32), int Function(int)>('close'),
+      pipe = _library.lookupFunction<Int32 Function(Pointer<Int32>), int Function(Pointer<Int32>)>('pipe'),
+      kill = _library.lookupFunction<Int32 Function(Int32, Int32), int Function(int, int)>('kill'),
+      waitpid = _library
           .lookupFunction<Int32 Function(Int32, Pointer<Int32>, Int32), int Function(int, Pointer<Int32>, int)>(
             'waitpid',
           ),
-      malloc = library.lookupFunction<Pointer<Void> Function(IntPtr), Pointer<Void> Function(int)>('malloc'),
-      free = library.lookupFunction<Void Function(Pointer<Void>), void Function(Pointer<Void>)>('free'),
-      posixSpawnp = library
+      malloc = _library.lookupFunction<Pointer<Void> Function(IntPtr), Pointer<Void> Function(int)>('malloc'),
+      free = _library.lookupFunction<Void Function(Pointer<Void>), void Function(Pointer<Void>)>('free'),
+      posixSpawnp = _library
           .lookupFunction<
             Int32 Function(
               Pointer<Int32>,
@@ -555,44 +638,54 @@ class _Libc {
               Pointer<Pointer<Uint8>>,
             )
           >('posix_spawnp'),
-      fileActionsInit = library.lookupFunction<Int32 Function(Pointer<Void>), int Function(Pointer<Void>)>(
+      fileActionsInit = _library.lookupFunction<Int32 Function(Pointer<Void>), int Function(Pointer<Void>)>(
         'posix_spawn_file_actions_init',
       ),
-      fileActionsDestroy = library.lookupFunction<Int32 Function(Pointer<Void>), int Function(Pointer<Void>)>(
+      fileActionsDestroy = _library.lookupFunction<Int32 Function(Pointer<Void>), int Function(Pointer<Void>)>(
         'posix_spawn_file_actions_destroy',
       ),
-      addOpen = library
+      addOpen = _library
           .lookupFunction<
             Int32 Function(Pointer<Void>, Int32, Pointer<Void>, Int32, UnsignedInt),
             int Function(Pointer<Void>, int, Pointer<Void>, int, int)
           >('posix_spawn_file_actions_addopen'),
-      addDup2 = library
+      addDup2 = _library
           .lookupFunction<Int32 Function(Pointer<Void>, Int32, Int32), int Function(Pointer<Void>, int, int)>(
             'posix_spawn_file_actions_adddup2',
           ),
-      addClose = library.lookupFunction<Int32 Function(Pointer<Void>, Int32), int Function(Pointer<Void>, int)>(
+      addClose = _library.lookupFunction<Int32 Function(Pointer<Void>, Int32), int Function(Pointer<Void>, int)>(
         'posix_spawn_file_actions_addclose',
       ),
-      attributesInit = library.lookupFunction<Int32 Function(Pointer<Void>), int Function(Pointer<Void>)>(
+      attributesInit = _library.lookupFunction<Int32 Function(Pointer<Void>), int Function(Pointer<Void>)>(
         'posix_spawnattr_init',
       ),
-      attributesDestroy = library.lookupFunction<Int32 Function(Pointer<Void>), int Function(Pointer<Void>)>(
+      attributesDestroy = _library.lookupFunction<Int32 Function(Pointer<Void>), int Function(Pointer<Void>)>(
         'posix_spawnattr_destroy',
       ),
-      attributesSetFlags = library
+      attributesSetFlags = _library
           .lookupFunction<Int32 Function(Pointer<Void>, Int16), int Function(Pointer<Void>, int)>(
             'posix_spawnattr_setflags',
           );
+
+  final DynamicLibrary _library;
+
+  /// Looked up only when it is called: an older macOS has none.
+  late final int Function(Pointer<Int32>, int) pipe2 = _library
+      .lookupFunction<Int32 Function(Pointer<Int32>, Int32), int Function(Pointer<Int32>, int)>('pipe2');
 
   final int Function(int) posixOpenpt;
   final int Function(int) grantpt;
   final int Function(int) unlockpt;
   final int Function(int, Pointer<Void>, int) ptsnameR;
+  final int Function(Pointer<Uint8>, int) open;
   final int Function(int, int, Pointer<Void>) ioctl;
+  final int Function(int, int, int) fcntl;
+  final int Function(int, Pointer<Void>) tcgetattr;
+  final int Function(int, int, Pointer<Void>) tcsetattr;
   final int Function(int, Pointer<Uint8>, int) read;
   final int Function(int, Pointer<Uint8>, int) write;
   final int Function(int) close;
-  final int Function(Pointer<Int32>, int) pipe2;
+  final int Function(Pointer<Int32>) pipe;
   final int Function(int, int) kill;
   final int Function(int, Pointer<Int32>, int) waitpid;
   final Pointer<Void> Function(int) malloc;
