@@ -1,13 +1,16 @@
 # Every outside host the Build, its tests and its runners fetch from, and how each fetch is made.
 hosts:
-  # nfpm, which writes the packages. shfmt, the porelo-host collection (by the digest its pointer names) and the
-  # pinned GraalVM (through porelo-machines) come from here too: their pins are not this repository's to copy, and
-  # porelo-buildtools and porelo-host write their second copies.
+  # nfpm, which writes the packages, and the porelo-host collection a release carries, pinned in porelo_host's
+  # collection.dart. shfmt, the snapshot collection (by the digest its pointer names) and the pinned GraalVM (through
+  # porelo-machines) come from here too: their pins are not this repository's to copy, and porelo-buildtools and
+  # porelo-host write their second copies.
   - host: github.com
     kind: file
     mechanism: pinned_fetch
     pins:
       - file: tool/pins/nfpm
+      - url: https://github.com/porelo-ai/porelo-host/releases/download/v0.5.12/porelo-host-0.5.12.tar.gz
+        sha256: 66cee23af5aaaf47b9bcfc75ca814595b03aafe19dd86721be2705c849c1150d
 
   # The Flutter SDK, unpacked and cached by its digest by the flutter-sdk action.
   - host: storage.googleapis.com
@@ -15,6 +18,14 @@ hosts:
     mechanism: pinned_fetch
     pins:
       - file: tool/pins/flutter-linux
+
+  # The machine list's schema and cases, which the contract test holds the window to.
+  - host: raw.githubusercontent.com
+    kind: file
+    mechanism: pinned_fetch
+    pins:
+      - file: tool/pins/machines-schema
+      - file: tool/pins/machines-cases
 
   # What `flutter precache` fetches after the SDK is unpacked.
   - host: storage.googleapis.com
