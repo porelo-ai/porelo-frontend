@@ -9,6 +9,8 @@ hosts:
     mechanism: pinned_fetch
     pins:
       - file: tool/pins/nfpm
+      # Lima, which the job that tests the window against a VM runs on a Mac with an Intel processor.
+      - file: tool/pins/lima-macos-intel
       - url: https://github.com/porelo-ai/porelo-host/releases/download/v0.5.12/porelo-host-0.5.12.tar.gz
         sha256: 66cee23af5aaaf47b9bcfc75ca814595b03aafe19dd86721be2705c849c1150d
 
@@ -20,6 +22,15 @@ hosts:
       - file: tool/pins/flutter-linux
       # Unpacked by the Build's macOS job itself.
       - file: tool/pins/flutter-macos
+      # The same for Intel, unpacked by the job that tests the window against a Lima VM.
+      - file: tool/pins/flutter-macos-intel
+
+  # Ubuntu's image for a Lima VM, by the address and digest the window's own definition names; Lima fetches it and checks
+  # it, and tool/lima_image.sh checks the copy GitHub's cache holds.
+  - host: cloud-images.ubuntu.com
+    kind: file
+    mechanism: none
+    reason: GitHub's cache holds it by its digest; a second copy would be 846 MB for each image.
 
   # The machine list's schema and cases, which the contract test holds the window to.
   - host: raw.githubusercontent.com
@@ -147,6 +158,8 @@ exempt:
     reason: Its curl runs inside the function pinned_retry is handed.
   - file: tool/client_parts.sh
     reason: Its curl runs inside the function pinned_retry is handed.
+  - file: tool/lima_image.sh
+    reason: Its curl asks one address whether it still serves the image, and fetches nothing.
   - file: tool/play_story.sh
     reason: Run by hand against a machine, never in the Build.
   - file: tool/rehearse_window.sh

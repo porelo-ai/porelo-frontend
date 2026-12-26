@@ -414,10 +414,16 @@ Future<void> pictured(WidgetTester tester, Future<void> Function() step, {String
   }
 }
 
+/// Whether no picture is taken now, since a secret typed may be on the screen.
+bool noPictures = false;
+
 /// Keeps a picture of the window, as it stands, in `PORELO_REHEARSAL_SHOTS`, named [named]; nothing where none is asked.
 Future<void> keepAPicture(WidgetTester tester, String named) async {
   final into = Platform.environment['PORELO_REHEARSAL_SHOTS'] ?? '';
   if (into.isEmpty) return;
+  if (noPictures) return debugPrint('no picture: a secret may be on the screen');
+  final name = named.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-').replaceAll(RegExp(r'^-|-$'), '');
+  if ((Platform.environment['LIMA_TEST_MARKS'] ?? '').isNotEmpty) await _askForTheScreen('$into/$name-screen');
   try {
     final view = tester.binding.renderViews.first;
     final layer = view.debugLayer;
@@ -430,12 +436,28 @@ Future<void> keepAPicture(WidgetTester tester, String named) async {
     final image = await layer.toImage(bounds);
     final png = await image.toByteData(format: ui.ImageByteFormat.png);
     if (png == null) return;
-    final name = named.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-').replaceAll(RegExp(r'^-|-$'), '');
     await Directory(into).create(recursive: true);
     await File('$into/$name.png').writeAsBytes(png.buffer.asUint8List());
   } on Object catch (missed) {
     // A picture missed never hides the failure it was for.
-    debugPrint('no picture of the failure: $missed');
+    debugPrint(
+      'no picture of the window by itself, asked while it is ${tester.binding.lifecycleState}: '
+      '${missed.runtimeType} "$missed"',
+    );
+  }
+}
+
+/// Asks tool/lima_try.sh for a picture of the whole screen, [file] with `.png`, and waits for it: on GitHub's Mac the
+/// window cannot picture itself, and only the job's shell may picture the screen.
+Future<void> _askForTheScreen(String file) async {
+  try {
+    final ask = File('$file.ask')..createSync(recursive: true);
+    for (var each = 0; each < 50 && ask.existsSync(); each++) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    if (!File('$file.png').existsSync()) debugPrint('no picture of the screen: nobody made $file.png');
+  } on FileSystemException catch (missed) {
+    debugPrint('no picture of the screen: $missed');
   }
 }
 

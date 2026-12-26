@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/rehearsal.dart';
 import '../support/remote.dart';
 
 /// Usage: the test machine has Porelo's stub agent
@@ -9,10 +10,10 @@ import '../support/remote.dart';
 /// read anonymously from its folder of its own on Artifactory and checked against that version's own
 /// digest. Where it cannot be had, the scenario fails here, saying so. Its provider, provider-a, ships in no package:
 /// as Porelo's own test legs do, it is declared in the account where the account declares none of that name.
-Future<void> theTestMachineHasPorelosStubAgent(WidgetTester tester) async {
+Future<void> theTestMachineHasPorelosStubAgent(WidgetTester tester) => pictured(tester, () async {
   await onTheTestMachine(installingTheNewestStub);
   await onTheTestMachine(declaringTheStubsProvider);
-}
+}, name: 'the-stub-agent');
 
 /// The script that declares the stub's provider, provider-a, in the account's providers where no file of that name is
 /// there; one the account has is left as it is. It is declared as Porelo's acceptance suite declares it: its upstream

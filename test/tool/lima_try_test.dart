@@ -1,0 +1,188 @@
+@Tags(<String>['linux', 'tool'])
+library;
+
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:yaml/yaml.dart';
+
+/// What the Build's job against a Lima VM does around its test: `tool/lima_try.sh`, `tool/lima_evidence.sh`,
+/// `tool/lima_within.sh` and `tool/lima_outside.sh`, with stand-ins for `limactl` and `ssh`.
+///
+/// Linux only: the job that calls them runs on macOS, and their Bash is held to what both have.
+void main() {
+  final tools = '${Directory.current.path}/tool';
+  late Directory where;
+  setUp(() => where = Directory.systemTemp.createTempSync('lima-try-'));
+  tearDown(() => where.deleteSync(recursive: true));
+
+  void standIn(String name, String body) {
+    final file = File('${where.path}/bin/$name')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('#!/bin/bash\n$body');
+    Process.runSync('chmod', ['755', file.path]);
+  }
+
+  /// A VM that runs and whose daemon does not answer until it is started; every call is noted in `asked`, in order.
+  void aVmWhoseDaemonIsDown() {
+    final vm = Directory('${where.path}/.lima/porelo')..createSync(recursive: true);
+    File('${vm.path}/ssh.config').writeAsStringSync('');
+    File('${vm.path}/ha.stderr.log').writeAsStringSync('it ran');
+    File('${vm.path}/user').writeAsStringSync("Lima's private key");
+    standIn('limactl', '''
+echo "limactl \$1" >> '${where.path}/asked'
+[ "\$*" != 'list --format {{.Name}} {{.Status}} {{.Dir}}' ] || echo 'porelo Running ${vm.path}'
+''');
+    standIn('ssh', '''
+for said; do :; done
+echo "ssh \$said" | head -n 1 >> '${where.path}/asked'
+case "\$said" in
+  *journalctl*) if [ -e '${where.path}/started' ]; then echo 'started again'; else echo 'it was down'; fi ;;
+  *'daemon connect'*) [ -e '${where.path}/started' ] ;;
+  *'start porelod'*) touch '${where.path}/started' ;;
+esac
+''');
+  }
+
+  Future<ProcessResult> run(String script, List<String> arguments, {Map<String, String> environment = const {}}) =>
+      Process.run(
+        'bash',
+        ['$tools/$script', ...arguments],
+        workingDirectory: where.path,
+        environment: {
+          'PATH': '${where.path}/bin:${Platform.environment['PATH']}',
+          'HOME': where.path,
+          'WATCHED_EVERY': '1',
+          'GITHUB_STEP_SUMMARY': '${where.path}/summary.md',
+          ...environment,
+        },
+      );
+
+  String kept(String file) => File('${where.path}/build/lima-logs/$file').readAsStringSync();
+
+  // Harm: the verdict starts a daemon that was down, and the log kept after it shows one that runs.
+  test('what tells why is kept before the verdict starts anything', () async {
+    aVmWhoseDaemonIsDown();
+    final ran = await run('lima_try.sh', [
+      '900',
+      '--',
+      'bash',
+      '-c',
+      'touch "\$LIMA_TEST_MARKS/setup-asked"; echo marker; exit 1',
+    ]);
+
+    expect(ran.exitCode, 1, reason: '${ran.stderr}');
+    expect(ran.stdout, contains('::error title=Porelo in the VM::'));
+    expect(kept('try-1/porelod.log'), 'it was down\n');
+    expect(kept('try-1/test.log'), contains('marker'));
+    expect(kept('verdict.txt'), startsWith('Porelo in the VM: '));
+    expect(
+      Directory('${where.path}/build/lima-logs/try-1').listSync().map((each) => each.path.split('/').last).toSet(),
+      {
+        'ha.stderr.log', 'porelod.log', 'test.log', 'vms.txt', //
+      },
+    );
+  });
+
+  // Harm: the steps that fail for want of the VM hide the one that did not make it.
+  test('the verdict names the first step that failed', () async {
+    aVmWhoseDaemonIsDown();
+    final ran = await run('lima_try.sh', [
+      '900',
+      '--',
+      'bash',
+      '-c',
+      'printf "OK a the VM\\nFAIL b the setup: apt ended with 100\\nFAIL c another: no VM\\n" > "\$PORELO_STORY_STEPS"; exit 1',
+    ]);
+    final said = (ran.stdout as String).split('\n').singleWhere((line) => line.startsWith('::error title='));
+    expect(said, allOf(contains('b the setup: apt ended with 100'), isNot(contains('another'))));
+  });
+
+  // Harm: a failed step leaves no picture, or one with the passphrase in it.
+  test('a test that asks gets a picture of the screen, and none while a passphrase is typed', () async {
+    standIn('limactl', 'exit 1\n');
+    standIn('screencapture', 'echo picture > "\$2"\n');
+    await run('lima_try.sh', [
+      '900',
+      '--',
+      'bash',
+      '-c',
+      r'''
+d=$PORELO_REHEARSAL_SHOTS
+asked() { touch "$d/$1.ask"; for i in {1..20}; do [ -e "$d/$1.ask" ] || return 0; sleep 1; done; }
+asked shown; touch "$LIMA_TEST_MARKS/typing"; asked hidden; exit 1''',
+    ]);
+    expect(kept('try-1/shown.png'), 'picture\n');
+    expect(File('${where.path}/build/lima-logs/try-1/hidden.png').existsSync(), isFalse);
+  });
+
+  // Harm: a second try begun without the time for one ends red for the clock, and hides why the first failed.
+  test('a fault of the runner is tried once more, only where time for a whole try is left', () async {
+    standIn('limactl', 'exit 1\n');
+    const counting = ['--', 'bash', '-c', 'echo tried >> tries; exit 1'];
+    final short = await run('lima_try.sh', ['900', ...counting]);
+    expect(short.stdout, contains('::error title=Lima or the runner::'));
+    expect(File('${where.path}/tries').readAsLinesSync(), hasLength(1));
+
+    final long = await run('lima_try.sh', ['2560', ...counting]);
+    expect(long.exitCode, 1);
+    expect(long.stdout, contains('::notice title=Lima or the runner::'));
+    expect(File('${where.path}/tries').readAsLinesSync(), hasLength(3));
+  });
+
+  // Harm: a green test shown red, or tried again.
+  test('a test that passes is the end of it', () async {
+    final ran = await run('lima_try.sh', ['900', '--', 'true']);
+    expect(ran.exitCode, 0, reason: '${ran.stdout}${ran.stderr}');
+    expect(File('${where.path}/build/lima-logs/verdict.txt').existsSync(), isFalse);
+  });
+
+  // Harm: a way into the VM that stops answering, or what it started, holds the job until nothing is kept or said.
+  test('a command past its time is ended with what it started', () async {
+    final waited = Stopwatch()..start();
+    final ran = await Process.run('bash', [
+      '-c',
+      '. "\$1/lima_within.sh"; within 2 bash -c \'sleep 300 & echo \$!; wait\'',
+      'within',
+      tools,
+    ]);
+
+    expect(ran.exitCode, 124, reason: '${ran.stderr}');
+    expect(waited.elapsed, lessThan(const Duration(seconds: 30)));
+    expect(Directory('/proc/${(ran.stdout as String).trim()}').existsSync(), isFalse);
+    final status = await Process.run('bash', [
+      '-c',
+      '. "\$1/lima_within.sh"; within 9 bash -c "exit 7"',
+      'within',
+      tools,
+    ]);
+    expect(status.exitCode, 7);
+  });
+
+  // Harm: Lima's archive is another one than the pinned, and the job is red without saying whose fault it is.
+  test('a failure before the test names its culprit, and one the test named is not named again', () async {
+    Future<String> outside(Map<String, String> outcomes) async =>
+        (await run('lima_outside.sh', const [], environment: outcomes)).stdout as String;
+
+    expect(await outside({'LIMA': 'failure'}), startsWith('::error title=Lima or the runner::'));
+    expect(await outside({'LIMA': 'success', 'WORKS': 'failure'}), startsWith('said already: '));
+    File('${where.path}/build/lima-logs/verdict.txt').deleteSync();
+    expect(await outside({'LIMA': 'success', 'SERVED': 'failure'}), startsWith('::error title=The window::'));
+    File('${where.path}/build/lima-logs/verdict.txt').deleteSync();
+    aVmWhoseDaemonIsDown();
+    expect(await outside({'WORKS': 'failure'}), startsWith('::error title=Not told::'));
+    expect(kept('ended/porelod.log'), 'it was down\n');
+  });
+
+  // Harm: a step before the test takes so long that the job ends before a failure is explained and its logs are kept.
+  test('the limits of its steps fit into the job', () {
+    final build = loadYaml(File('.github/workflows/build.yml').readAsStringSync()) as YamlMap;
+    final job = (build['jobs'] as YamlMap)['lima'] as YamlMap;
+    final steps = (job['steps'] as YamlList).cast<YamlMap>();
+    final limits = [for (final step in steps) step['timeout-minutes'] as int];
+    expect(limits.reduce((a, b) => a + b), lessThanOrEqualTo(job['timeout-minutes'] as int));
+    final works = steps.firstWhere((step) => step['id'] == 'works');
+    final seconds = int.parse(RegExp(r'lima_try\.sh (\d+)').firstMatch(works['run'] as String)![1]!);
+    expect(seconds, lessThan((works['timeout-minutes'] as int) * 60));
+  });
+}

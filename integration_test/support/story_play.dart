@@ -50,6 +50,8 @@ abstract final class Played {
 /// what is there for every story, so a driver told that part is missing can say the failure was expected. Where
 /// [goesOn], the steps after it do not stand on it: its failure is noted and the story plays on, and the scenario
 /// fails once it ended.
+///
+/// Where `LIMA_TEST_TIMES` names a file, each step adds what it took, or after how long it failed, as a row of a table.
 Future<void> played(
   WidgetTester tester,
   String step,
@@ -58,10 +60,12 @@ Future<void> played(
   bool goesOn = false,
 }) async {
   final words = leansOn == null ? step : step.replaceFirst(' ', ' [$leansOn] ');
+  final took = Stopwatch()..start();
   try {
     await pictured(tester, body, name: 'step-${step.split(' ').first}');
   } catch (failure) {
     _note('FAIL $words: ${'$failure'.replaceAll('\n', ' | ')}');
+    _noteTheTime(step, 'failed after ${took.elapsed.inSeconds} s');
     _keepTheTerminalBeside(step.split(' ').first);
     if (!goesOn) rethrow;
     if (Played.failed.isEmpty) {
@@ -73,6 +77,15 @@ Future<void> played(
     return;
   }
   _note('OK $words');
+  _noteTheTime(step, '${took.elapsed.inSeconds} s');
+}
+
+void _noteTheTime(String step, String time) {
+  final into = Platform.environment['LIMA_TEST_TIMES'] ?? '';
+  if (into.isEmpty) return;
+  final words = step.substring(step.indexOf(' ') + 1);
+  debugPrint('$words: $time');
+  File(into).writeAsStringSync('| $words | $time |\n', mode: FileMode.append, flush: true);
 }
 
 void _note(String line) {
@@ -103,7 +116,7 @@ class TerminalOnTheMachine {
     final terminal = Terminal(maxLines: 2000)..resize(columns, rows);
     final channel = E2e.host == 'localhost'
         ? Pty.start('bash', ['-l'], columns: columns, rows: rows)
-        : Pty.start('ssh', ['-tt', '-o', 'BatchMode=yes', E2e.host], columns: columns, rows: rows);
+        : Pty.start('ssh', ['-tt', ...E2e.ssh, E2e.host], columns: columns, rows: rows);
     final opened = TerminalOnTheMachine._(channel, terminal);
     terminal.onOutput = channel.send;
     opened._reading = channel.output.transform(const Utf8Decoder(allowMalformed: true)).listen(terminal.write);
@@ -165,7 +178,7 @@ Future<Process> startedInTheWork(String script, {String user = 'root'}) async {
   final command = _inTheContainer(container, script, user: user);
   return E2e.host == 'localhost'
       ? Process.start('sh', ['-c', 'exec $command'], environment: {'XDG_RUNTIME_DIR': await theAccountsRuntime()})
-      : Process.start('ssh', ['-o', 'BatchMode=yes', E2e.host, command]);
+      : Process.start('ssh', [...E2e.ssh, E2e.host, command]);
 }
 
 /// What the work's terminal session shows on the machine, its history with it: read from the session itself, never

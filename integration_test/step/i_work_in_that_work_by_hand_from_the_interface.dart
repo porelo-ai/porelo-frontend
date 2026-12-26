@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xterm/xterm.dart';
 
@@ -9,6 +10,13 @@ import '../support/story_play.dart';
 Future<void> iWorkInThatWorkByHandFromTheInterface(WidgetTester tester) =>
     played(tester, '5 the person works in the work by hand from the window', () async {
       final container = Played.container ?? fail('no work was started');
+      // The window hears of work started on the machine a moment later than the machine lists it.
+      await toThePlace(tester, 'work');
+      final listed = find.byKey(ValueKey<String>('tile-menu $container'));
+      final by = DateTime.now().add(const Duration(seconds: 30));
+      while (listed.evaluate().isEmpty && DateTime.now().isBefore(by)) {
+        await pumpFor(tester);
+      }
       await chooseFromTheMenuOfTheTile(tester, container, 'Work in it by hand');
       // Work started away from the window never had a terminal, and the window opens one only when asked.
       final open = find.text('Open a new terminal');

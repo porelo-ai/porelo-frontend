@@ -28,6 +28,20 @@ abstract final class E2e {
   /// Its daemon's socket, on that machine. Asked of the machine, never guessed: the uid differs.
   static String get remoteSocket => _required('PORELO_E2E_REMOTE_SOCKET');
 
+  /// The arguments of `ssh` before the machine's name: with Lima's own `ssh.config` where `PORELO_E2E_SSH_CONFIG` names
+  /// it, since only that knows a VM's port and key.
+  ///
+  /// Never over the connection Lima shares: a first ssh would stay behind as that connection, holding its output open,
+  /// and whoever reads it would wait for ever.
+  static List<String> get ssh {
+    final config = Platform.environment['PORELO_E2E_SSH_CONFIG'] ?? '';
+    return <String>[
+      if (config.isNotEmpty) ...['-F', config, '-o', 'ControlMaster=no', '-o', 'ControlPath=none'],
+      '-o',
+      'BatchMode=yes',
+    ];
+  }
+
   static String _required(String variable) {
     final value = Platform.environment[variable] ?? '';
     if (value.isEmpty) throw StateError('$variable is not set: run these through tool/e2e.sh');

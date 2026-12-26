@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -15,10 +16,21 @@ import 'e2e.dart';
 /// ssh: the account has no key for itself and knows no host key for `localhost`, so it runs here, on
 /// the account's own session bus, as an ssh login would: the window's private bus of `dbus-run-session`
 /// has no `systemd1`, and podman cannot place a build's container without it.
-Future<String> onTheTestMachine(String script) async {
+///
+/// With [cleaning] it still has a minute where the time of the scenarios, [scriptsEndBy], is over.
+Future<String> onTheTestMachine(String script, {bool cleaning = false}) async {
+  final left = scriptsEndBy?.difference(DateTime.now());
+  if (left != null && !cleaning && left <= Duration.zero) throw StateError(_noTime);
   final ssh = E2e.host == 'localhost'
       ? await Process.start('bash', <String>['-s'], environment: _theAccountsOwnBus())
-      : await Process.start('ssh', <String>['-o', 'BatchMode=yes', E2e.host, 'bash -s']);
+      : await Process.start('ssh', <String>[...E2e.ssh, E2e.host, 'bash -s']);
+  var late = false;
+  final end = left == null
+      ? null
+      : Timer(cleaning && left < _aMinute ? _aMinute : left, () {
+          late = true;
+          ssh.kill(ProcessSignal.sigkill);
+        });
   ssh.stdin.write(script);
   await ssh.stdin.close();
   // Both at once: read one after the other, a script that writes a lot to the second would wait on
@@ -28,9 +40,18 @@ Future<String> onTheTestMachine(String script) async {
     ssh.stderr.transform(const SystemEncoding().decoder).join(),
   ).wait;
   final code = await ssh.exitCode;
+  end?.cancel();
+  if (late) throw StateError('$_noTime, so the script was ended: $err');
   if (code != 0) throw StateError('on the test machine, exit $code: $err');
   return out.trim();
 }
+
+/// When a script on the test machine is ended although it still runs, for scenarios with a limit of their own; null
+/// waits for its end.
+DateTime? scriptsEndBy;
+
+const _aMinute = Duration(minutes: 1);
+const _noTime = 'on the test machine: the time of the scenarios is over';
 
 Map<String, String> _theAccountsOwnBus() {
   final runtime = Platform.environment['XDG_RUNTIME_DIR'];
@@ -98,8 +119,8 @@ void removeAfterwards({
   required List<String> names,
   List<String> Function(String printed)? read,
 }) => addTearDown(() async {
-  await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"\n$remove');
-  final left = await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"\n$leftOver');
+  await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"\n$remove', cleaning: true);
+  final left = await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"\n$leftOver', cleaning: true);
   final listed = read?.call(left);
   final still = <String>[
     for (final name in names)

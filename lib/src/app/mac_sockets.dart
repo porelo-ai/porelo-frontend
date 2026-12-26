@@ -170,9 +170,10 @@ T _with<T>(int bytes, T Function(Pointer<Uint8> buffer) work) {
 final _libc = DynamicLibrary.process();
 final _calloc = _libc.lookupFunction<Pointer<Uint8> Function(Size, Size), Pointer<Uint8> Function(int, int)>('calloc');
 final _free = _libc.lookupFunction<Void Function(Pointer<Uint8>), void Function(Pointer<Uint8>)>('free');
+// On an Intel Mac the plain name still fills the struct of 32-bit inodes, whose fields lie elsewhere.
 final _lstatInto = _libc
     .lookupFunction<Int32 Function(Pointer<Uint8>, Pointer<Uint8>), int Function(Pointer<Uint8>, Pointer<Uint8>)>(
-      'lstat',
+      Abi.current() == Abi.macosX64 ? r'lstat$INODE64' : 'lstat',
     );
 final _unlink = _libc.lookupFunction<Int32 Function(Pointer<Uint8>), int Function(Pointer<Uint8>)>('unlink');
 final _mkdir = _libc.lookupFunction<Int32 Function(Pointer<Uint8>, Uint16), int Function(Pointer<Uint8>, int)>('mkdir');

@@ -3,7 +3,8 @@
 # output has not grown for a while: a test that holds its isolate past every timer otherwise holds the runner until
 # the step's bound, which on Windows leaves neither a log nor the steps after it. Its last lines name where it stood.
 # usage: tool/watched.sh <log file> <quiet seconds> -- <command> [arguments...]
-# Exits with the command's status, or 124 once it was ended for its silence.
+# Exits with the command's status, or 124 once it was ended, for its silence or after WATCHED_MOST seconds where that is
+# given, whatever it printed.
 set -uo pipefail
 
 usage="usage: tool/watched.sh <log file> <quiet seconds> -- <command> [arguments...]"
@@ -21,6 +22,12 @@ every=${WATCHED_EVERY:-10}
     exit 2
 }
 [ "$every" -le "$quiet" ] || every=$quiet
+most=${WATCHED_MOST:-}
+[[ $most =~ ^([1-9][0-9]*)?$ ]] || {
+    echo "WATCHED_MOST must be a positive number of seconds, was '$most'" >&2
+    exit 2
+}
+began=$SECONDS
 
 mkdir -p -- "$(dirname -- "$log")"
 : >"$log"
@@ -52,7 +59,7 @@ end_tree() {
 
 last=-1
 still=0
-silent=no
+ended=
 while kill -0 "$run" 2>/dev/null; do
     sleep "$every"
     size=$(($(wc -c <"$log")))
@@ -63,7 +70,12 @@ while kill -0 "$run" 2>/dev/null; do
         last=$size
     fi
     if [ "$still" -ge "$quiet" ] && kill -0 "$run" 2>/dev/null; then
-        silent=yes
+        ended="No output for ${quiet} seconds"
+        end_tree
+        break
+    fi
+    if [ -n "$most" ] && [ $((SECONDS - began)) -ge "$most" ] && kill -0 "$run" 2>/dev/null; then
+        ended="Not done after ${most} seconds"
         end_tree
         break
     fi
@@ -74,8 +86,8 @@ status=$?
 sleep 2
 kill "$shown" 2>/dev/null || true
 wait "$shown" 2>/dev/null || true
-if [ "$silent" = yes ]; then
-    echo "::error::No output for ${quiet} seconds, so the command was ended; its last lines:"
+if [ -n "$ended" ]; then
+    echo "::error::${ended}, so the command was ended; its last lines:"
     tail -n 40 -- "$log"
     exit 124
 fi

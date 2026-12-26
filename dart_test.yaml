@@ -8,6 +8,9 @@ tags:
     repo:
     # A test of the build's and the packaging's scripts, under test/tool, in a step of its own.
     tool:
+    # The task of the scenarios against a Lima VM, integration_test/a_lima_vm.feature: the part the Build's job leaves out
+    # where its time runs short.
+    lima-task:
     # A test against a real daemon or planner, which skips itself unless the environment names one. The build
     # leaves these out.
     live:
