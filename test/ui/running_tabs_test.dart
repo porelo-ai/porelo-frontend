@@ -134,7 +134,8 @@ void main() {
         final session = Session(
           task: 'porelo-x-work',
           machine: const Machine(name: 'here', socketPath: ''),
-          open: (executable, arguments, {int columns = 80, int rows = 24}) => FakeTerminal(<String>[executable]),
+          open: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) =>
+              FakeTerminal(<String>[executable]),
         );
         addTearDown(session.leave);
         final theme = ThemeData(brightness: brightness);

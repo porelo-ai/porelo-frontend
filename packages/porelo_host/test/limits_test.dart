@@ -103,7 +103,7 @@ void main() {
     // Harm: refreshing the organization gives up connecting to a slow host.
     test('the organization refresh: machines', () {
       final arguments = organizationRefreshArguments(
-        card: _card(),
+        hostName: 'alpha',
         config: '/config/porelo/ssh/alpha.conf',
         environment: {'XDG_CONFIG_HOME': '/config'},
       );

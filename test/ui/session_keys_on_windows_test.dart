@@ -25,7 +25,7 @@ void main() {
     final session = Session(
       task: 'porelo-x-work',
       machine: const Machine(name: 'laptop', socketPath: '', kind: 'wsl', distribution: 'Ubuntu'),
-      open: (executable, arguments, {int columns = 80, int rows = 24}) => channel,
+      open: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) => channel,
     );
     final focus = FocusNode();
     await tester.pumpWidget(
@@ -56,7 +56,7 @@ void main() {
     final session = Session(
       task: 'porelo-x-work',
       machine: const Machine(name: 'laptop', socketPath: '', kind: 'wsl', distribution: 'Ubuntu'),
-      open: (executable, arguments, {int columns = 80, int rows = 24}) => channel,
+      open: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) => channel,
     );
     await tester.pumpWidget(
       MaterialApp(

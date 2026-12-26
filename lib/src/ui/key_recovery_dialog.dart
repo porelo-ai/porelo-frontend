@@ -107,10 +107,11 @@ class KeyCommands {
         },
       );
 
-  OpenTerminal _toldWhenOpened(void Function() opened) => (executable, arguments, {int columns = 80, int rows = 24}) {
-    opened();
-    return (open ?? openHere)(executable, arguments, columns: columns, rows: rows);
-  };
+  OpenTerminal _toldWhenOpened(void Function() opened) =>
+      (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) {
+        opened();
+        return (open ?? openHere)(executable, arguments, columns: columns, rows: rows, echo: echo);
+      };
 }
 
 Future<void> _say(BuildContext context, String title, String words) => showDialog<void>(

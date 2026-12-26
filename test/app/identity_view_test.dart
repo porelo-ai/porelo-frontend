@@ -515,7 +515,7 @@ void main() {
                 context: context,
                 builder: (_) => FirstStartWizard(
                   model: model,
-                  open: (executable, arguments, {columns = 80, rows = 24}) {
+                  open: (executable, arguments, {columns = 80, rows = 24, echo = true}) {
                     made = true;
                     return channel;
                   },
@@ -611,7 +611,7 @@ void main() {
         tester,
         keys: _keys,
         calls: [],
-        terminal: (executable, arguments, {columns = 80, rows = 24}) =>
+        terminal: (executable, arguments, {columns = 80, rows = 24, echo = true}) =>
             _AnswersOnClose(65, jsonEncode({'reason': 'not-allowed', 'words': 'the forge does not list this key'})),
       );
       await tap(tester, 'identity-make-new');

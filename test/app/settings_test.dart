@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/src/app/desk.dart';
+import 'package:porelo_frontend/src/app/environment_tokens.dart' show centralToken;
 import 'package:porelo_frontend/src/app/machines.dart' show Machine;
 import 'package:porelo_frontend/src/app/settings.dart';
-import 'package:porelo_host/porelo_host.dart' show PreparedHost;
+import 'package:porelo_host/porelo_host.dart' show PreparedHost, SecretsFile;
 
 import '../support/host_organization.dart' show hostKey, sshCompletion;
 
@@ -211,6 +213,26 @@ void main() {
       expect(last.secretsFile, isNull);
     },
   );
+
+  // Harm: on Windows the file a person chose is refused or forgotten, so the token can only be typed.
+  test('on Windows the secrets file is a path of a drive, and one of Linux is ignored', () async {
+    final before = desk;
+    addTearDown(() => desk = before);
+    desk = Desk.of('windows', const <String, String>{});
+    const file = r'C:\Users\Jörg\secrets.kdbx';
+    final store = MemorySettingsStore(<String, Object?>{'secretsFile': '/home/person/secrets.kdbx'});
+    final settings = Settings(store);
+    await settings.load();
+    expect(settings.secretsFile, isNull);
+    await settings.rememberSecretsFile(file);
+    final again = Settings(store);
+    await again.load();
+    expect(again.secretsFile, file);
+    expect(centralToken(file, const {}), isA<SecretsFile>());
+    for (final refused in [r'secrets.kdbx', r'\secrets.kdbx', r'C:secrets.kdbx', 'C:\\a\nb.kdbx']) {
+      await expectLater(settings.rememberSecretsFile(refused), throwsArgumentError, reason: refused);
+    }
+  });
 
   test('new machines run work as agent until somebody says otherwise, and it is kept', () async {
     final store = MemorySettingsStore();

@@ -1,3 +1,6 @@
+import 'package:porelo_host/porelo_host.dart' show SecretsFile;
+
+import '../desk.dart';
 import 'link.dart';
 
 /// What the person keeps on this computer about secrets and folders.
@@ -14,7 +17,7 @@ class ForgeSettings {
 
   /// Keeps where the secrets file lies, never anything of what it holds.
   Future<void> rememberSecretsFile(String? file) async {
-    if (file != null && (!file.startsWith('/') || file.contains('\x00'))) {
+    if (file != null && !SecretsFile.isPath(file, windows: desk.isWindows)) {
       throw ArgumentError('The secrets file needs an absolute path.');
     }
     _secretsFile = file;
@@ -59,7 +62,7 @@ class ForgeSettings {
       }
     }
     final secrets = stored['secretsFile'];
-    _secretsFile = secrets is String && secrets.startsWith('/') && !secrets.contains('\x00') ? secrets : null;
+    _secretsFile = secrets is String && SecretsFile.isPath(secrets, windows: desk.isWindows) ? secrets : null;
   }
 
   /// What this part adds to the settings file.

@@ -16,7 +16,7 @@ void main() {
     session = Session(
       task: 'porelo-work',
       machine: vm,
-      open: (executable, arguments, {columns = 80, rows = 24}) =>
+      open: (executable, arguments, {columns = 80, rows = 24, echo = true}) =>
           far = FakeTerminal(<String>[executable, ...arguments]),
     );
     addTearDown(session.dispose);

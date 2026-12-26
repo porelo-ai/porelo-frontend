@@ -471,7 +471,7 @@ class _Terminals {
   final _Machine? machine;
   final opened = <FakeTerminal>[];
 
-  FakeTerminal open(String executable, List<String> arguments, {int columns = 80, int rows = 24}) {
+  FakeTerminal open(String executable, List<String> arguments, {int columns = 80, int rows = 24, bool echo = true}) {
     final made = FakeTerminal([executable, ...arguments]);
     opened.add(made);
     return made;

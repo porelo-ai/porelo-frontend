@@ -33,7 +33,7 @@ void main() {
     final session = Session(
       task: 'porelo-sluice-dry-sluice',
       machine: const Machine(name: 'laptop', socketPath: ''),
-      open: (executable, arguments, {int columns = 80, int rows = 24}) => channel,
+      open: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) => channel,
     );
     addTearDown(session.leave);
     final controller = TerminalController();

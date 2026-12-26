@@ -23,6 +23,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- A host's forge token is asked for by `porelo-host give-token` in the same way on Linux, Windows and macOS: typed, from a variable or from a KeePassXC file. KeePassXC's command line is taken only from its own place, and refused where others could have changed it.
 - A story's card on the planning board shows its labels as symbols, each named in its tooltip, and a story or an issue named briefly shows its tracker's own short name.
 - *Start work* waits for one check whether work can start at a time: one that another choice replaces, or that runs when the dialog is closed, is ended, where each was waited for to its end.
 - *Start work* and a task's details name the agent a person works with (*You work with … in its console*), where they spoke of a shell driven by hand, and a bare shell is called one without an agent. Where no model is named, the last step says that the agent runs its own default model, and in a narrow window these lines wrap until they are whole.

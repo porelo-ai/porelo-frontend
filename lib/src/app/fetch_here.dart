@@ -228,7 +228,7 @@ class FetchHere {
     if (ssh.isNotEmpty) ...<String>[
       '-c',
       // The same OpenSSH the window reaches the machine with; quoted, as git hands the value to a shell.
-      'core.sshCommand=${<String>[_windows ? windowsOpenSsh('ssh', _environment) : 'ssh', ...ssh].map(quoteForAShell).join(' ')}',
+      'core.sshCommand=${<String>[_windows ? windowsOpenSsh('ssh') : 'ssh', ...ssh].map(quoteForAShell).join(' ')}',
     ],
     'fetch',
     fetch.url,

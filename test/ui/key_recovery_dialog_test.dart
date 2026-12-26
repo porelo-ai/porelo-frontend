@@ -143,7 +143,7 @@ class _Rig {
 
   KeyCommands get keys => KeyCommands(
     receipts: SettingsReceipts(settings),
-    open: (executable, arguments, {columns = 80, rows = 24}) {
+    open: (executable, arguments, {columns = 80, rows = 24, echo = true}) {
       opened.add([executable, ...arguments]);
       return terminal;
     },

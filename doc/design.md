@@ -425,6 +425,13 @@ The wizard asks one question per page, and a page opens only once the one before
   the secrets file and the admin token typed in a terminal here, with what each answered, and a source that could not be
   asked is said as that, never as holding none. A sign-in's token under *Central forges* is never offered: it cannot add the
   machine's read keys, which needs Administration.
+- The secrets file and the typed token are asked for by `porelo-host give-token` in a terminal of the window, the same on
+  Linux, Windows and macOS. Its command line holds public values only; the master password and the token go to
+  `keepassxc-cli` and `ssh` on their standard input alone, and the token is cut out of what the host prints. The window
+  opens that terminal with its echo off, so that nothing typed before the program runs is shown.
+- `keepassxc-cli` is taken from one place on each system, never from `PATH`: `/usr/bin` on Linux,
+  `/Applications/KeePassXC.app/Contents/MacOS` on macOS, `KeePassXC` in the program folder Windows names. Before a password is
+  asked, each step to it is looked at, and a link or a step others may write is refused.
 
 ### Central forges
 

@@ -22,4 +22,8 @@ export 'src/empty_ssh_config.dart';
 export 'src/server_contract.dart';
 export 'src/host_command.dart';
 export 'src/project_transfer.dart';
+export 'src/give_token.dart';
+export 'src/programs.dart';
+export 'src/program_place.dart';
+export 'src/windows_security.dart' show WindowsSecurityUnread, foreignWindowsWriter;
 export 'src/host_record.dart' show PreparedHost, checkHostName, checkedEd25519, isCardAddress, isUsableHostAddress;

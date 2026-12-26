@@ -47,7 +47,7 @@ void main() {
           body: SingleChildScrollView(
             child: NewMachineSteps(
               run: run,
-              openTerminal: (executable, arguments, {int columns = 80, int rows = 24}) {
+              openTerminal: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) {
                 final terminal = FakeTerminal([executable, ...arguments]);
                 terminals.add(terminal);
                 return terminal;
@@ -137,7 +137,7 @@ void main() {
           body: SingleChildScrollView(
             child: NewMachineSteps(
               run: run,
-              openTerminal: (executable, arguments, {int columns = 80, int rows = 24}) {
+              openTerminal: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) {
                 final terminal = FakeTerminal([executable, ...arguments]);
                 terminals.add(terminal);
                 return terminal;

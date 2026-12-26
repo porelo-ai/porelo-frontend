@@ -27,7 +27,8 @@ void main() {
     machine: vm,
     run: const <String>['ssh', '-t', 'alice@vm', 'porelo', 'vault', 'login', 'claude'],
     forwardsALoginReply: forwards,
-    open: (executable, arguments, {columns = 80, rows = 24}) => far = FakeTerminal(<String>[executable, ...arguments]),
+    open: (executable, arguments, {columns = 80, rows = 24, echo = true}) =>
+        far = FakeTerminal(<String>[executable, ...arguments]),
   );
 
   // What one test raised and kept is not the next one's to find.
@@ -165,7 +166,7 @@ void main() {
         machine: vm,
         run: const <String>['porelo', 'vault', 'login', 'claude'],
         forwardsALoginReply: true,
-        open: (executable, arguments, {columns = 80, rows = 24}) => closing,
+        open: (executable, arguments, {columns = 80, rows = 24, echo = true}) => closing,
       );
       var told = 0;
       session.addListener(() => told++);

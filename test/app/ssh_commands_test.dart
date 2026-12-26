@@ -28,7 +28,7 @@ void main() {
 
   // Prevents PATH from selecting a different ssh installation and authentication agent.
   test('Windows login uid and daemon commands use the system OpenSSH', () {
-    const ssh = r'D:\Windows\System32\OpenSSH\ssh.exe';
+    final ssh = windowsOpenSsh('ssh');
     expect(Tunnels.loginUidCommandAt(machine.host).first, ssh);
     expect(Tunnels.startCommandFor(machine).first, ssh);
     expect(Tunnels.stopCommandFor(machine).first, ssh);
@@ -46,7 +46,7 @@ void main() {
     );
     addTearDown(tunnels.dispose);
     expect(await tunnels.loginUidAt(machine.host), isNull);
-    expect(ran.last.first, r'D:\Windows\System32\OpenSSH\ssh.exe');
+    expect(ran.last.first, windowsOpenSsh('ssh'));
     expect(tunnels.lastLoginRefusal, contains('~/.ssh/work'));
   });
 
@@ -58,7 +58,7 @@ void main() {
     final session = Session(
       task: 'work',
       machine: option,
-      open: (_, _, {columns = 80, rows = 24}) => fail('No terminal may open.'),
+      open: (_, _, {columns = 80, rows = 24, echo = true}) => fail('No terminal may open.'),
     );
     addTearDown(session.dispose);
     expect(() => session.command, throwsA(isA<PtyRefused>()));

@@ -80,13 +80,7 @@ void main() {
     final before = desk;
     desk = Desk.of('windows', const {'SystemRoot': r'D:\Windows'});
     addTearDown(() => desk = before);
-    expect(sshConsoleCommand(_card), [
-      r'D:\Windows\System32\OpenSSH\ssh.exe',
-      '-F',
-      '/tmp/orchard.config',
-      '-t',
-      'orchard',
-    ]);
+    expect(sshConsoleCommand(_card), [windowsOpenSsh('ssh'), '-F', '/tmp/orchard.config', '-t', 'orchard']);
   });
 
   // Harm: an entry the window cannot reach opens a console by a key file, an unverified host or no config at all.

@@ -28,7 +28,7 @@ void main() {
     final session = Session(
       task: 'porelo-x-work',
       machine: const Machine(name: 'laptop', socketPath: ''),
-      open: (executable, arguments, {int columns = 80, int rows = 24}) => channel,
+      open: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) => channel,
     );
     final focus = FocusNode();
     await tester.pumpWidget(
@@ -119,7 +119,7 @@ void main() {
     final other = Session(
       task: 'porelo-y-work',
       machine: const Machine(name: 'laptop', socketPath: ''),
-      open: (executable, arguments, {int columns = 80, int rows = 24}) => channel,
+      open: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) => channel,
     );
     await tester.pump();
     channel.emit(attached);
@@ -153,7 +153,7 @@ void main() {
     final session = Session(
       task: 'porelo-x-work',
       machine: const Machine(name: 'laptop', socketPath: ''),
-      open: (executable, arguments, {int columns = 80, int rows = 24}) => channel,
+      open: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) => channel,
     );
     final focus = FocusNode();
     await tester.pumpWidget(

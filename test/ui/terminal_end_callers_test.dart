@@ -69,7 +69,7 @@ void main() {
                   explanation: 'It runs.',
                   machine: Machine.local(),
                   command: const ['true'],
-                  open: (executable, arguments, {columns = 80, rows = 24}) => _EndsOnClose(3),
+                  open: (executable, arguments, {columns = 80, rows = 24, echo = true}) => _EndsOnClose(3),
                 );
               } finally {
                 letGo = true;
@@ -108,7 +108,7 @@ void main() {
               explanation: 'It runs.',
               machine: Machine.local(),
               command: const ['true'],
-              open: (executable, arguments, {columns = 80, rows = 24}) => _EndsOnClose(4),
+              open: (executable, arguments, {columns = 80, rows = 24, echo = true}) => _EndsOnClose(4),
               onExit: exits.add,
             ),
             child: const Text('Open'),
@@ -142,7 +142,7 @@ void main() {
               explanation: 'It runs.',
               machine: Machine.local(),
               command: const ['true'],
-              open: (executable, arguments, {columns = 80, rows = 24}) => channel,
+              open: (executable, arguments, {columns = 80, rows = 24, echo = true}) => channel,
               jsonAnswer: answers.add,
               jsonHolding: const ['removed', 'kept'],
             ),

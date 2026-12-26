@@ -1,11 +1,12 @@
 import 'dart:async';
 
 import 'package:porelo_host/porelo_host.dart'
-    show CentralToken, HostCardSsh, HostFilesRefused, SecretsFile, TypedCentralToken, organizationRefreshFeedCommand;
+    show CentralToken, GiveTokenRequest, HostCardSsh, HostFilesRefused, SecretsFile, TypedCentralToken;
 
 import 'declared_hand_on.dart';
 import 'desk.dart';
 import 'host_progress.dart' show HostProgress;
+import 'host_session.dart' show poreloHostCommandLine;
 import 'host_token.dart';
 import 'host_token_sources.dart';
 import 'machines.dart';
@@ -179,12 +180,14 @@ class OrganizationHostTokens {
     bool Function() stillHere,
     TokenFeedTerminal feed,
   ) async {
-    final command = organizationRefreshFeedCommand(
-      card: card,
-      config: machine.sshConfig,
-      token: secrets,
-      environment: machines.tunnels.configEnvironment ?? desk.environment,
-      windows: desk.isWindows,
+    final command = poreloHostCommandLine(
+      GiveTokenRequest(
+        hostName: card.name,
+        config: machine.sshConfig,
+        token: secrets,
+        environment: machines.tunnels.configEnvironment ?? desk.environment,
+        windows: desk.isWindows,
+      ).arguments,
     );
     if (!stillHere()) return null;
     final end = await feed(

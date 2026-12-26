@@ -56,6 +56,7 @@ const cancelItWords = 'Cancel it';
 /// [onExit] reports a process exit, never cancellation; [completed] is shown only after exit zero.
 /// [showCommand] hides the line behind Details when false.
 /// [shownCommand] can show a readable command when the actual argument list uses a shell parameter.
+/// Without [echo], nothing typed is drawn from the terminal's start on: for a program that asks for a secret.
 /// With [waitsOnItsProgram], a program that outlives the close is thrown as a [TerminalStillRunning],
 /// for a caller that counts it as running until it ended; any other caller is not told of it.
 Future<TerminalEnd> runInATerminal(
@@ -65,6 +66,7 @@ Future<TerminalEnd> runInATerminal(
   required Machine machine,
   required List<String> command,
   OpenTerminal? open,
+  bool echo = true,
   bool forwardsALoginReply = false,
   String stillWorking = stillRunningWords,
   String cancel = cancelItWords,
@@ -100,6 +102,7 @@ Future<TerminalEnd> runInATerminal(
       machine: machine,
       command: command,
       open: open,
+      echo: echo,
       forwardsALoginReply: forwardsALoginReply,
       stillWorking: stillWorking,
       cancel: cancel,
@@ -204,6 +207,7 @@ class _UnlockTerminal extends StatefulWidget {
     required this.machine,
     required this.command,
     this.open,
+    this.echo = true,
     this.forwardsALoginReply = false,
     required this.stillWorking,
     required this.cancel,
@@ -230,6 +234,7 @@ class _UnlockTerminal extends StatefulWidget {
   final Machine machine;
   final List<String> command;
   final OpenTerminal? open;
+  final bool echo;
   final bool forwardsALoginReply;
 
   /// What is said while it runs: a terminal that prints nothing for minutes looks finished.
@@ -283,6 +288,7 @@ class _UnlockTerminalState extends State<_UnlockTerminal> {
     machine: widget.machine,
     open: widget.open,
     run: widget.command,
+    echo: widget.echo,
     forwardsALoginReply: widget.forwardsALoginReply,
   )..addListener(_changed);
 

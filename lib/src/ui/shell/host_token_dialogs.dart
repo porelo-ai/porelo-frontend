@@ -66,6 +66,7 @@ TokenFeedTerminal feedTokenInATerminal(BuildContext context, {required OpenTermi
         machine: machine,
         command: command,
         open: open,
+        echo: false,
         showCommand: false,
         completed: completed,
         answersForTheWindow: true,

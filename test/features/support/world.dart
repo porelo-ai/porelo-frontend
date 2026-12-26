@@ -5000,7 +5000,7 @@ class World {
     held = WorkHeld();
     addTearDown(held.dispose);
     sessions = Sessions(
-      openTerminal: (executable, arguments, {int columns = 80, int rows = 24}) {
+      openTerminal: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) {
         final terminal = FakeTerminal(<String>[executable, ...arguments]);
         terminals.add(terminal);
         return terminal;

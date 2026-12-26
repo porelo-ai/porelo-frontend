@@ -1670,7 +1670,7 @@ void main() {
     final session = Session(
       task: 'task',
       machine: host,
-      open: (exe, args, {columns = 80, rows = 24}) => FakeTerminal([exe, ...args]),
+      open: (exe, args, {columns = 80, rows = 24, echo = true}) => FakeTerminal([exe, ...args]),
     );
     addTearDown(session.dispose);
     final commands = <String, List<String>>{

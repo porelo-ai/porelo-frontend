@@ -419,7 +419,7 @@ void main() {
                       answers: true,
                       backend: named,
                       afterStore: () async => refreshes++,
-                      open: (executable, arguments, {int columns = 80, int rows = 24}) {
+                      open: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) {
                         terminals.add([executable, ...arguments]);
                         return terminal = FakeTerminal([]);
                       },

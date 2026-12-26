@@ -7,7 +7,7 @@ void main() {
   // Harm: a program on this computer that cannot start sends the person looking for a container that does not exist,
   // while the missing program goes unsaid.
   const here = Machine(name: 'laptop', socketPath: '');
-  Never refused(String executable, List<String> arguments, {int columns = 80, int rows = 24}) =>
+  Never refused(String executable, List<String> arguments, {int columns = 80, int rows = 24, bool echo = true}) =>
       throw PtyRefused('$executable cannot be run');
 
   test('a program on this computer that cannot start names the program and no container', () {

@@ -18,6 +18,7 @@ porelo-host check --given ADDRESS --host-key "TYPE BASE64" --public-key "TYPE BA
             [--features LIST] [--vm-pool-systems LIST --vm-pool-accounts N] [--forge-runner-capacity N] [--forge-job-cpus N]
             [--forge-job-memory SIZE] [--collection FILE --collection-sha256 HEX]
 porelo-host check --available [--collection FILE --collection-sha256 HEX]
+porelo-host give-token --host-name NAME --ssh-config FILE --typed FORGE | --variable NAME | --keepassxc FILE
 porelo-host key forget FORGE
 porelo-host --version
 porelo-host --collection-info
@@ -29,6 +30,11 @@ porelo-host --collection-info
           ssh with only --public-key from the local SSH agent; it changes nothing on the machine. One JSON object on
           standard output. Exit: 0 passed, 1 has findings, 2 the check gave no answer. --available exits 0 when the
           carried collection holds a check, and 4 when not, printing why in one line.
+  give-token
+          asks for the forge's token in this terminal, without showing it, and hands it to the host waiting for it, as
+          root over ssh by the host's pinned SSH config: typed, from a variable of the environment, or from the entry
+          forge-central-token of a KeePassXC file, whose master password it asks for. Exit: the host's own once the
+          token was sent; 65 when nothing was sent.
   key     forget FORGE, a host name such as git.example.org, removes the token kept here for that forge
 
 --limits LINE, before the verb, is this computer's limits line as its Porelo gives it
@@ -109,6 +115,18 @@ Future<int> runHostCommand(
   }
   if (arguments.isNotEmpty && arguments.first == 'key') {
     return runKeyCommand(arguments.sublist(1), errors: err);
+  }
+  if (arguments.isNotEmpty && arguments.first == 'give-token') {
+    final GiveTokenRequest request;
+    try {
+      request = GiveTokenRequest.parse(arguments.sublist(1), environment: environment);
+    } on FormatException catch (error) {
+      return wrong(error.message);
+    } on HostFilesRefused catch (error) {
+      err.writeln('porelo-host: ${error.message}');
+      return Exit.refused;
+    }
+    return TokenGiver(request).run();
   }
   if (arguments.isNotEmpty && arguments.first == 'check') {
     return _check(

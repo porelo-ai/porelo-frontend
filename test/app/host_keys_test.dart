@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/host_keys.dart';
 import 'package:porelo_frontend/src/app/desk.dart';
+import 'package:porelo_frontend/src/app/machines.dart';
 
 /// OpenSSH as far as these checks ask it: `ssh -G`, `ssh-keygen -F` and `-l`, `ssh-keyscan`.
 class _Ssh {
@@ -52,11 +53,7 @@ void main() {
     final ssh = _Ssh(config: 'hostname build.example.test\nport 22\nuserknownhostsfile $file\n')
       ..knows[file] = <String>{'build.example.test'}
       ..knownKey = 'ssh-ed25519 AAAAoldmachine';
-    final programs = <String>[
-      r'D:\Windows\System32\OpenSSH\ssh.exe',
-      r'D:\Windows\System32\OpenSSH\ssh-keygen.exe',
-      r'D:\Windows\System32\OpenSSH\ssh-keyscan.exe',
-    ];
+    final programs = <String>[windowsOpenSsh('ssh'), windowsOpenSsh('ssh-keygen'), windowsOpenSsh('ssh-keyscan')];
     final ran = <List<String>>[];
     final keys = SshHostKeys(
       home: home.path,

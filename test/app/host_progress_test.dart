@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart' show Project;
 import 'package:porelo_frontend/src/app/desk.dart';
+import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/host_progress.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 
@@ -157,7 +158,7 @@ void main() {
 
       await progress.status(r'C:\c\build.conf', 'build');
 
-      expect(asked.first, r'D:\Windows\System32\OpenSSH\ssh.exe');
+      expect(asked.first, windowsOpenSsh('ssh'));
     });
 
     // Harm: the window asks for a program the host no longer has, so every machine page says the host refused, and

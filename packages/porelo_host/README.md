@@ -10,6 +10,9 @@ stages complete files privately, protects them with Linux permissions or current
 a conflicting destination. The upload boundary checks file names, digests and ownership without following links.
 No helper generates person or laptop keys, installs local trust, or prompts for host secrets.
 
+`porelo-host give-token` asks for a forge's token in the terminal it runs in, typed, from a variable or from a KeePassXC
+file, and hands it to the host over ssh on standard input alone.
+
 The package build still carries the collection identified by `lib/src/collection.dart` beside `porelo-host`.
 `porelo-host --collection-info` exposes that identity for packaging. The final Core and host setup adapters and
 a real interoperability check are required before signed-state setup can be used from the shipped command.

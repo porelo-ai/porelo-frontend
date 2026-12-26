@@ -56,7 +56,8 @@ void main() {
     session = Session(
       task: task,
       machine: const Machine(name: 'laptop', socketPath: ''),
-      open: (executable, arguments, {int columns = 80, int rows = 24}) => channel = FakeTerminal(<String>[executable]),
+      open: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) =>
+          channel = FakeTerminal(<String>[executable]),
     );
     addTearDown(session.leave);
     await tester.pumpWidget(

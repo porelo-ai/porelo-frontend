@@ -24,12 +24,27 @@ typedef CopyToClipboard = Future<void> Function(String text);
 CopyToClipboard copyToClipboard = (text) => Clipboard.setData(ClipboardData(text: text));
 
 /// How a terminal is opened. Injectable, so everything above it runs without a process.
-typedef OpenTerminal = SessionChannel Function(String executable, List<String> arguments, {int columns, int rows});
+///
+/// Without `echo`, it draws nothing typed before its program could turn the echo off itself.
+typedef OpenTerminal = SessionChannel Function(
+  String executable,
+  List<String> arguments, {
+  int columns,
+  int rows,
+  bool echo,
+});
 
 /// The terminal a session opens on this computer when it is given none.
-SessionChannel openHere(String executable, List<String> arguments, {int columns = 80, int rows = 24}) => desk.isWindows
+SessionChannel openHere(
+  String executable,
+  List<String> arguments, {
+  int columns = 80,
+  int rows = 24,
+  bool echo = true,
+}) => desk.isWindows
+    // A Windows terminal draws only what its program reads, so nothing typed early shows there.
     ? ConPty.start(executable, arguments, columns: columns, rows: rows)
-    : Pty.start(executable, arguments, columns: columns, rows: rows);
+    : Pty.start(executable, arguments, columns: columns, rows: rows, echo: echo);
 
 /// Why work cannot be worked in by hand, decided before anything is started.
 ///
@@ -89,6 +104,7 @@ class Session extends ChangeNotifier with QuietAfterDispose {
     this.run,
     this.forwardsALoginReply = false,
     this.startedAt,
+    this.echo = true,
   }) : _open = open ?? openHere {
     terminal = Terminal(maxLines: scrollback)
       ..inputHandler = CascadeInputHandler(<TerminalInputHandler>[
@@ -114,6 +130,9 @@ class Session extends ChangeNotifier with QuietAfterDispose {
   final Machine machine;
 
   final OpenTerminal _open;
+
+  /// Whether the terminal draws what is typed before its program says otherwise.
+  final bool echo;
 
   /// What the task asked to put on this computer's clipboard on its own, waiting for the person to allow it.
   HeldCopy? get held => _held;
@@ -349,7 +368,7 @@ class Session extends ChangeNotifier with QuietAfterDispose {
 
   void _start(int columns, int rows) {
     try {
-      final channel = _open(command.first, command.skip(1).toList(), columns: columns, rows: rows);
+      final channel = _open(command.first, command.skip(1).toList(), columns: columns, rows: rows, echo: echo);
       _channel = channel;
       _started = true;
       state = SessionState.live;

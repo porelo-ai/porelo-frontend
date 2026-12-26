@@ -133,7 +133,7 @@ void main() {
     expect(trial.nothingServing, isFalse);
     expect(trial.words, contains('accepted none of the keys'));
     expect(trial.words, contains('~/.ssh/work'));
-    expect(ran.single.first, r'D:\Windows\System32\OpenSSH\ssh.exe');
+    expect(ran.single.first, windowsOpenSsh('ssh'));
   });
 
   // Offers a start only for the account that can actually serve the requested socket.
@@ -151,7 +151,7 @@ void main() {
       final tunnels = Tunnels(
         start: (_) async => fail('No forward may start.'),
         run: (command) async {
-          expect(command.first, r'D:\Windows\System32\OpenSSH\ssh.exe');
+          expect(command.first, windowsOpenSsh('ssh'));
           expect(command.last, 'id -u');
           return ProcessResult(0, 0, '$uid\n', '');
         },

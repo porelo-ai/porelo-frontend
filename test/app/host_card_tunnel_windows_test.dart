@@ -247,7 +247,7 @@ void main() {
     ]);
     final carrying = launches.where((command) => carried.contains(command.last)).toList();
     expect(carrying.first.take(6), [
-      r'C:\Windows\System32\OpenSSH\ssh.exe',
+      windowsOpenSsh('ssh'),
       '-F',
       '${folder.path}\\porelo\\ssh\\alpha.conf',
       '-T',

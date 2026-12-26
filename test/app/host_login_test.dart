@@ -111,7 +111,7 @@ void main() {
     final command = machine
         .relayOn(windows: true, environment: const {'APPDATA': r'D:\Profile\Config', 'SystemRoot': r'D:\Windows'})!
         .command;
-    expect(command.first, r'D:\Windows\System32\OpenSSH\ssh.exe');
+    expect(command.first, windowsOpenSsh('ssh'));
     expect(command[command.indexOf('-F') + 1], r'D:\Profile\Config\porelo\ssh\orchard.conf');
     expect(command, contains(r'UserKnownHostsFile="D:\Profile\Config\porelo\ssh\orchard.conf.known_hosts"'));
   });
@@ -122,7 +122,7 @@ void main() {
     final session = Session(
       task: 'task',
       machine: host,
-      open: (exe, args, {columns = 80, rows = 24}) => FakeTerminal(<String>[exe, ...args]),
+      open: (exe, args, {columns = 80, rows = 24, echo = true}) => FakeTerminal(<String>[exe, ...args]),
     );
     addTearDown(session.dispose);
     final commands = <String, List<String>>{
@@ -241,7 +241,7 @@ void main() {
       machine: host,
       run: onTheMachine(host, <String>['porelo', 'vault', 'login', 'pi'], terminal: true)!,
       forwardsALoginReply: login,
-      open: (executable, arguments, {columns = 80, rows = 24}) {
+      open: (executable, arguments, {columns = 80, rows = 24, echo = true}) {
         final far = FakeTerminal(<String>[executable, ...arguments]);
         terminals.add(far);
         return far;
@@ -281,7 +281,7 @@ void main() {
       machine: host,
       run: onTheMachine(host, <String>['porelo', 'vault', 'login', 'pi'], terminal: true)!,
       forwardsALoginReply: true,
-      open: (executable, arguments, {columns = 80, rows = 24}) =>
+      open: (executable, arguments, {columns = 80, rows = 24, echo = true}) =>
           far = FakeTerminal(<String>[executable, ...arguments]),
     );
     addTearDown(session.dispose);

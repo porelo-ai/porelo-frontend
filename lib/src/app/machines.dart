@@ -1,5 +1,5 @@
 import 'package:porelo_host/porelo_host.dart'
-    show HostCardSsh, pinnedHostSshOptions, poreloHostKnownHosts, poreloHostSshConfig;
+    show HostCardSsh, pinnedHostSshOptions, poreloHostKnownHosts, poreloHostSshConfig, systemOpenSsh;
 
 import 'connection_trial.dart';
 import 'connections.dart';
@@ -27,16 +27,12 @@ import 'wsl.dart';
 import 'settings.dart';
 
 /// Uses Windows' OpenSSH tools so PATH cannot select another installation and agent.
-String windowsOpenSsh(String program, Map<String, String> environment) {
-  final root = environment['SystemRoot'] ?? '';
-  final systemRoot = RegExp(r'^[A-Za-z]:\\').hasMatch(root) ? root : r'C:\Windows';
-  return '$systemRoot\\System32\\OpenSSH\\$program.exe';
-}
+String windowsOpenSsh(String program) => systemOpenSsh(program, windows: true);
 
 /// Selects the same OpenSSH installation for every command on this desktop.
 String openSsh(String program, {Desk? on}) {
   final here = on ?? desk;
-  return here.isWindows ? windowsOpenSsh(program, here.environment) : program;
+  return here.isWindows ? windowsOpenSsh(program) : program;
 }
 
 /// The one machine of [all] whose card names [host] under [login] and that [isTheMachine] takes for the machine the
@@ -340,7 +336,7 @@ class Machine {
     return (
       kind: 'ssh',
       command: <String>[
-        windowsOpenSsh('ssh', environment),
+        windowsOpenSsh('ssh'),
         ...loginSshOptionsOn(environment: environment, windows: windows),
         '-T',
         if (kind != 'host') ...<String>['-o', 'BatchMode=yes'],

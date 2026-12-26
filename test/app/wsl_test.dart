@@ -110,12 +110,12 @@ void main() {
       expect(wsl.relay?.kind, 'wsl');
       expect(Machines.backendFor(overSsh).whyNotNow, isNull);
       expect(onTheMachine(overSsh, <String>['porelo', 'doctor'], terminal: true)?.take(3), <String>[
-        r'D:\Windows\System32\OpenSSH\ssh.exe',
+        windowsOpenSsh('ssh'),
         '-t',
         overSsh.host,
       ]);
       expect(onTheMachineAsWritten(overSsh, 'porelo doctor')?.take(3), <String>[
-        r'D:\Windows\System32\OpenSSH\ssh.exe',
+        windowsOpenSsh('ssh'),
         '-t',
         overSsh.host,
       ]);
@@ -123,13 +123,13 @@ void main() {
       final session = Session(
         task: 'task with a quote',
         machine: overSsh,
-        open: (executable, arguments, {columns = 80, rows = 24}) {
+        open: (executable, arguments, {columns = 80, rows = 24, echo = true}) {
           opened = <String>[executable, ...arguments];
           throw const PtyRefused('No terminal in this test.');
         },
       );
       addTearDown(session.dispose);
-      expect(opened?.take(3), <String>[r'D:\Windows\System32\OpenSSH\ssh.exe', '-t', overSsh.host]);
+      expect(opened?.take(3), <String>[windowsOpenSsh('ssh'), '-t', overSsh.host]);
       final tunnels = Tunnels(start: (_) async => fail('A relay must not start a forward.'));
       addTearDown(tunnels.dispose);
       expect(await tunnels.raiseFor(overSsh), isTrue);
@@ -145,17 +145,16 @@ void main() {
       }
     });
 
-    test('Windows ssh bypasses PATH and refuses an option as a host', () {
-      for (final root in <String>['', 'Windows', r'\\server\Windows', r'C:Windows']) {
-        expect(
-          overSsh.relayOn(windows: true, environment: <String, String>{'SystemRoot': root})?.command.first,
-          r'C:\Windows\System32\OpenSSH\ssh.exe',
-        );
+    // Harm: whoever sets a variable, or puts a folder on PATH, chooses the ssh a token and a login go through.
+    test('Windows ssh is chosen by no variable, and refuses an option as a host', () {
+      for (final root in <String>['', 'Windows', r'\\server\Windows', r'D:\Windows']) {
+        final program = overSsh
+            .relayOn(windows: true, environment: <String, String>{'SystemRoot': root, 'PATH': root})
+            ?.command
+            .first;
+        expect(program, windowsOpenSsh('ssh'));
+        expect(program?.toLowerCase(), r'c:\windows\system32\openssh\ssh.exe');
       }
-      expect(
-        overSsh.relayOn(windows: true, environment: const <String, String>{'SystemRoot': r'D:\Windows'})?.command.first,
-        r'D:\Windows\System32\OpenSSH\ssh.exe',
-      );
       const option = Machine(name: 'bad', socketPath: '', host: '-oProxyCommand=wrong', remoteSocket: '/s');
       expect(option.whyNotReachableOn(windows: true), isNotNull);
       expect(option.whyNotReachableOn(windows: false), isNotNull);
@@ -181,7 +180,7 @@ void main() {
 
       expect(machine.whyNotReachableOn(windows: true), isNull);
       expect(machine.relayOn(windows: true, environment: environment)?.command, <String>[
-        r'D:\Windows\System32\OpenSSH\ssh.exe',
+        windowsOpenSsh('ssh'),
         '-F',
         config,
         '-T',

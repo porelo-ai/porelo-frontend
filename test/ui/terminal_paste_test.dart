@@ -46,7 +46,7 @@ void main() {
           late final session = Session(
             task: 'work',
             machine: machine,
-            open: (executable, arguments, {int columns = 80, int rows = 24}) => far,
+            open: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) => far,
           );
           if (kind == 'session') addTearDown(() => session.dispose());
           final run =
@@ -65,7 +65,7 @@ void main() {
                   'session' => SessionView(session: session, focusNode: focus),
                   'vault' => NewMachineSteps(
                     run: run,
-                    openTerminal: (executable, arguments, {int columns = 80, int rows = 24}) => far,
+                    openTerminal: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) => far,
                   ),
                   _ => Builder(
                     builder: (context) => TextButton(
@@ -73,7 +73,7 @@ void main() {
                         context,
                         machine: machine,
                         command: <String>['porelo', 'vault', 'unlock'],
-                        open: (executable, arguments, {int columns = 80, int rows = 24}) => far,
+                        open: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) => far,
                       ),
                       child: const Text('Open'),
                     ),
