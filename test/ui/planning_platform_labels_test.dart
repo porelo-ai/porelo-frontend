@@ -31,6 +31,14 @@ Future<void> _toggle(WidgetTester tester, String item, List<String> labels) asyn
   await World.settle(tester);
 }
 
+/// The window on its board, where [_story] carries no label yet: the mock board gives it some of its own.
+Future<void> _unlabeled(WidgetTester tester) async {
+  await aBackendWithPlanningDetails(tester);
+  mockStory(_story)['labels'] = <String>[];
+  await World.startApp(tester);
+  await World.pressBoardRow(tester);
+}
+
 /// The planning board's platform labels in the window: set and cleared through a story's Labels dialog.
 // The story the planner's fixture board holds, by its id there.
 const _story = 'ST291'; // not-a-citation
@@ -38,9 +46,7 @@ const _story = 'ST291'; // not-a-citation
 void main() {
   // Harm: a story that concerns macOS cannot be marked so in the window, or its mark is not shown or not taken off.
   testWidgets('macos is set and cleared through a story\'s Labels dialog, and its chip follows', (tester) async {
-    await aBackendWithPlanningDetails(tester);
-    await World.startApp(tester);
-    await World.pressBoardRow(tester);
+    await _unlabeled(tester);
     await _find(tester, 'Open story $_story');
 
     await tester.tap(find.byKey(Key('planning-labels-edit $_story')));
@@ -66,23 +72,28 @@ void main() {
   });
 
   // Harm: an item that runs on Windows or macOS is marked so by the planner, and the board does not show it.
-  testWidgets('the board shows windows and macos an item carries as chips', (tester) async {
-    await aBackendWithPlanningDetails(tester);
-    await World.startApp(tester);
-    await World.pressBoardRow(tester);
+  testWidgets('the board shows windows and macos an item carries as symbols', (tester) async {
+    await _unlabeled(tester);
     await _find(tester, 'Open story $_story');
     await _toggle(tester, _story, ['windows', 'macos']);
     await planningBack(tester);
 
     expect(World.boardPlace.story, isNull, reason: 'the board is shown');
-    // The card's line shows what fits as chips and counts the rest; its tooltip names every label it carries.
-    final line = find.byKey(Key('planning-labels-line $_story'));
-    await revealPlanning(tester, line);
-    expect(line, findsOneWidget, reason: 'the board\'s card carries a labels line');
-    expect(
-      tester.widget<Tooltip>(line).message,
-      allOf(contains('windows'), contains('macos')),
-      reason: 'windows and macos on the board\'s card',
-    );
+    // The card shows a symbol for each label that fits and counts the rest; its tooltip names every label it carries.
+    final symbols = find.byKey(Key('planning-symbols $_story'));
+    await revealPlanning(tester, symbols);
+    expect(symbols, findsOneWidget, reason: 'the board\'s card carries its labels');
+    for (final (label, icon) in [('windows', Icons.window), ('macos', Icons.apple)]) {
+      expect(
+        find.descendant(
+          of: find.descendant(of: symbols, matching: find.byKey(Key('planning-symbol $_story $label'))),
+          matching: find.byIcon(icon),
+        ),
+        findsOneWidget,
+        reason: 'the symbol of $label on the board\'s card',
+      );
+    }
+    final names = find.ancestor(of: symbols, matching: find.byType(Tooltip)).first;
+    expect(tester.widget<Tooltip>(names).message, 'windows\nmacos', reason: 'the tooltip names both');
   });
 }

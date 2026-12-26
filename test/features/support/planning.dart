@@ -299,7 +299,15 @@ class WindowPlanningSource extends MockPlanningSource {
   void addStory(String project, String id, String link) {
     final next = Map<String, dynamic>.of(board(project));
     final stories = [...(next['stories'] as List)].cast<Map<String, dynamic>>();
-    stories.add({...stories.first, 'id': id, 'title': 'A story of its own', 'link': link, 'issues': <Object>[]});
+    stories.add({
+      ...stories.first,
+      'id': id,
+      'sortKey': id,
+      'shortName': id,
+      'title': 'A story of its own',
+      'link': link,
+      'issues': <Object>[],
+    });
     next['stories'] = stories;
     next['revision'] = '${next['revision']}:story';
     push(project, next);

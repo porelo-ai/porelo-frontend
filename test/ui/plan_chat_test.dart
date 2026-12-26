@@ -33,6 +33,7 @@ const _plan = <String, Object>{
   'stories': [
     {
       'story': 'first',
+      'shortName': 'first',
       'title': 'The first story',
       'baseline': {'at': '2026-01-01T14:00:00Z', 'end': '2026-01-01T14:45:00Z'},
       'endByEstimates': '2026-01-01T14:45:00Z',
@@ -42,6 +43,8 @@ const _plan = <String, Object>{
   'placements': [
     {
       'group': 'first:one',
+      'issue': 'one',
+      'shortName': 'one',
       'lane': 'Core',
       'repository': 'checkout',
       'kind': 'GROUP',

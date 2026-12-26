@@ -36,7 +36,14 @@ Future<WorkView> _queuedPlanning(WidgetTester tester) async {
     ],
     'stories': [
       // A closed story, reopened by the move: an open one follows its issues and is moved only to close it.
-      {'id': 'StoryOne', 'title': 'A queued story', 'state': 'Done', 'issues': <Map<String, dynamic>>[]},
+      {
+        'id': 'StoryOne',
+        'sortKey': 'StoryOne',
+        'shortName': 'StoryOne',
+        'title': 'A queued story',
+        'state': 'Done',
+        'issues': <Map<String, dynamic>>[],
+      },
     ],
     'revision': 'initial',
     'pendingSaves': <Map<String, dynamic>>[],

@@ -23,6 +23,8 @@ Map<String, dynamic> _largeBoard({int stories = 360, int issues = 4}) {
     for (var s = 0; s < stories; s++)
       {
         'id': 'ST${1000 + s}',
+        'sortKey': 'ST${1000 + s}',
+        'shortName': 'ST${1000 + s}',
         'title': 'Story number $s of the large board, with a title as long as a real one is',
         'state': states[s % states.length],
         'priority': priorities[s % priorities.length],
@@ -30,7 +32,14 @@ Map<String, dynamic> _largeBoard({int stories = 360, int issues = 4}) {
         'description': '',
         'issues': [
           for (var i = 0; i < issues; i++)
-            {...issue, 'id': 'PJ${10000 + s * issues + i}', 'title': 'Issue $i of story $s', 'state': 'Backlog'},
+            {
+              ...issue,
+              'id': 'PJ${10000 + s * issues + i}',
+              'sortKey': 'PJ${10000 + s * issues + i}',
+              'shortName': 'PJ${10000 + s * issues + i}',
+              'title': 'Issue $i of story $s',
+              'state': 'Backlog',
+            },
         ],
       },
   ];

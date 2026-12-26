@@ -23,6 +23,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- A story's card on the planning board shows its labels as symbols, each named in its tooltip, and a story or an issue named briefly shows its tracker's own short name.
 - *Start work* waits for one check whether work can start at a time: one that another choice replaces, or that runs when the dialog is closed, is ended, where each was waited for to its end.
 - *Start work* and a task's details name the agent a person works with (*You work with … in its console*), where they spoke of a shell driven by hand, and a bare shell is called one without an agent. Where no model is named, the last step says that the agent runs its own default model, and in a narrow window these lines wrap until they are whole.
 - Taking a name back from running work says, before and after it, that new connections to the name are refused, unless another granted name covers it, and that running ones go on; it no longer counts addresses, which Porelo's contract `Egress` 2.0 does not answer any more.
@@ -213,6 +214,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The board, the plans and the analysis open for a project whose tracker names its stories and issues in a form of its own, such as `NOMBA-123456`, and sort them in the tracker's order.
 - On Linux a screen reader or a test tool is told that a control can be used exactly while it can: a gray button was reported as usable, and a tab or a list to choose from as not.
 - On Windows, a block's file dialogs refuse a name Windows keeps for a device, such as `NUL` or `COM1`: a file saved there would be gone.
 - A task whose commit waits at the gate is told once on *Needs you*, under *Reviews*, and counts once. It stood under *Decide soon* as well, and its row and terminal said that it asks for an answer, though nothing was asked.

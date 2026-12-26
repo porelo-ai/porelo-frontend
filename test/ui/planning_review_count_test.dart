@@ -37,10 +37,19 @@ Map<String, dynamic> _board({required int review}) => {
     },
   ],
   'stories': [
-    {'id': 'StoryReady', 'title': 'A story still to build', 'state': 'Ready', 'issues': <Map<String, dynamic>>[]},
+    {
+      'id': 'StoryReady',
+      'sortKey': 'StoryReady',
+      'shortName': 'StoryReady',
+      'title': 'A story still to build',
+      'state': 'Ready',
+      'issues': <Map<String, dynamic>>[],
+    },
     for (var i = 0; i < review; i++)
       {
         'id': 'Story$i',
+        'sortKey': 'Story$i',
+        'shortName': 'Story$i',
         'title': 'A story waiting for review $i',
         'state': 'Review',
         'issues': <Map<String, dynamic>>[],
