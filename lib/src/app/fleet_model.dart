@@ -890,6 +890,14 @@ class FleetModel extends ChangeNotifier {
         sent: 'An answer of a machine could not be read.',
         error: ex,
       );
+    } on DaemonRefusal catch (ex) {
+      // A machine being shut down answers so: what was read before stays, and the next change asks again.
+      windowLog.warn(
+        '${backend.label} did not list its projects: ${ex.name}.',
+        machine: machine,
+        sent: 'A machine did not list its projects.',
+        error: ex,
+      );
     } on Disconnected {
       // The watch reports a lost connection; this one staying quiet keeps one event from being
       // announced twice.

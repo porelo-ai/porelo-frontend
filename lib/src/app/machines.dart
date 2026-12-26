@@ -12,6 +12,7 @@ import 'connections.dart';
 import 'desk.dart';
 import 'drafts.dart' show removeDraftCopies;
 import 'mac_sockets.dart' show makeOwnFolder;
+import 'run_here.dart' show WorkspaceRefused;
 
 import 'dart:async';
 import 'dart:convert';
@@ -25,6 +26,7 @@ import 'fleet_backend.dart';
 import 'fleet_model.dart';
 import 'host_keys.dart';
 import 'host_logins.dart';
+import 'lima.dart';
 import '../wire/daemon_connection.dart';
 import '../wire/info.dart';
 import '../wire/limit_factors.dart';
@@ -87,9 +89,31 @@ class Machine {
     this.hostProject = '',
     this.hostCard,
     this.sshConfig = '',
+    this.vm = '',
+    this.hostKey = '',
     this.unknownFields = const <String, Object?>{},
     this.disconnected = false,
   });
+
+  /// The Lima VM [vm] on this Mac, pinned to [hostKey], reached over one ssh connection of this window's own. Its
+  /// address, port and user are Lima's and read at each connection, so only the VM and its key are kept.
+  factory Machine.lima({
+    required String name,
+    required String vm,
+    required String hostKey,
+    bool disconnected = false,
+    Map<String, Object?> unknownFields = const <String, Object?>{},
+    Map<String, String>? environment,
+  }) => Machine(
+    name: name,
+    kind: 'lima',
+    vm: vm,
+    hostKey: hostKey,
+    host: vm.isEmpty ? '' : 'lima-$vm',
+    socketPath: name.isEmpty ? '' : endpointFor(name, environment: environment),
+    disconnected: disconnected,
+    unknownFields: unknownFields,
+  );
 
   /// Uses another local socket endpoint without changing the destination or its trust policy.
   Machine withSocketPath(String path) => Machine(
@@ -103,6 +127,8 @@ class Machine {
     hostProject: hostProject,
     hostCard: hostCard,
     sshConfig: sshConfig,
+    vm: vm,
+    hostKey: hostKey,
     unknownFields: unknownFields,
     disconnected: disconnected,
   );
@@ -119,6 +145,8 @@ class Machine {
     hostProject: hostProject,
     hostCard: hostCard,
     sshConfig: sshConfig,
+    vm: vm,
+    hostKey: hostKey,
     unknownFields: unknownFields,
     disconnected: value,
   );
@@ -132,6 +160,7 @@ class Machine {
   ///
   /// On Windows this computer is the person's WSL distribution, reached through `wsl.exe`
   /// ([thisComputersDistribution]); until it is found, an entry of the kind `wsl` naming none, which says so.
+  /// On macOS it is the Lima VM found for it ([thisComputersVm]).
   factory Machine.local({Map<String, String>? environment}) {
     if (desk.isWindows) {
       final distribution = thisComputersDistribution ?? '';
@@ -144,6 +173,7 @@ class Machine {
     }
     final socket = (environment ?? Platform.environment)['PORELO_SOCKET'];
     if (socket == null || socket.isEmpty) {
+      if (thisComputersVm case final vm? when desk.isMac) return vm;
       return Machine(name: 'this machine', socketPath: Backend.local().socketPath);
     }
     return Machine(name: socket.split('/').last, socketPath: socket);
@@ -151,6 +181,9 @@ class Machine {
 
   /// On Windows, the WSL distribution that is this computer once it was found; null before, and on Linux.
   static String? thisComputersDistribution;
+
+  /// On macOS, the listed entry of the Lima VM that is this computer once one was found; null before, and elsewhere.
+  static Machine? thisComputersVm;
 
   /// The mock, when somebody is working on the interface: where `PORELO_SOCKET` points, or where
   /// `tool/mock_daemon.dart` puts its socket by default.
@@ -186,6 +219,16 @@ class Machine {
     // return socket named it by the uid, and an earlier layout put it elsewhere.
     final older = card != null && _text(stored['remoteSocket']) != card.daemonSocket;
     final name = _text(stored['name']);
+    if (card == null && stored['kind'] == 'lima') {
+      return Machine.lima(
+        name: name,
+        vm: _text(stored['vm']),
+        hostKey: _text(stored['hostKey']),
+        disconnected: stored['disconnected'] == true,
+        environment: environment,
+        unknownFields: _unknownIn(stored),
+      );
+    }
     final kind = card != null && _text(stored['kind']).isEmpty ? 'host' : _text(stored['kind']);
     final host = _text(stored['host']);
     // A server prepared with no project names a host and no daemon at all; it keeps none, so it stays that.
@@ -212,12 +255,14 @@ class Machine {
       hostCard: card,
       sshConfig: _text(stored['sshConfig']),
       disconnected: stored['disconnected'] == true,
-      unknownFields: <String, Object?>{
-        for (final entry in stored.entries)
-          if (!_knownFields.contains(entry.key)) entry.key: entry.value,
-      },
+      unknownFields: _unknownIn(stored),
     );
   }
+
+  static Map<String, Object?> _unknownIn(Map<String, Object?> stored) => <String, Object?>{
+    for (final entry in stored.entries)
+      if (!_knownFields.contains(entry.key)) entry.key: entry.value,
+  };
 
   static const Set<String> _knownFields = <String>{
     'name',
@@ -230,6 +275,8 @@ class Machine {
     'hostProject',
     'hostCard',
     'sshConfig',
+    'vm',
+    'hostKey',
     'disconnected', //
   };
 
@@ -258,6 +305,33 @@ class Machine {
 
   /// The WSL distribution, for a machine of the kind `wsl`.
   final String distribution;
+
+  /// The Lima VM, for a machine of the kind `lima`, as `limactl` names it.
+  final String vm;
+
+  /// The one ed25519 host key [vm] is accepted with, type and key.
+  final String hostKey;
+
+  /// Whether it is a Lima VM on this Mac.
+  bool get isLima => kind == 'lima';
+
+  /// Whether its way in is one ssh connection this window keeps and shares, a card's or a Lima VM's, raised as part of
+  /// connecting to its daemon.
+  bool get keepsOneConnection => hostCard != null || isLima;
+
+  /// Where that connection takes the window's other ssh calls, or null for a machine without one.
+  String? get controlSocket => hostCard != null
+      ? hostCard!.controlSocket(sshConfig)
+      : isLima && socketPath.isNotEmpty
+      ? _besideTheSocket('v')
+      : null;
+
+  /// The file naming [hostKey] alone, which a Lima VM's connection is checked against.
+  String get limaKnownHosts => _besideTheSocket('k');
+
+  String _besideTheSocket(String letter) =>
+      '${socketPath.substring(0, socketPath.lastIndexOf('/') + 1)}$letter-'
+      '${sha256.convert(utf8.encode(socketPath)).toString().substring(0, 16)}';
 
   /// The legacy private key path retained only to recognize obsolete host entries.
   final String identity;
@@ -325,6 +399,14 @@ class Machine {
     '' || 'host' when windows && needsATunnel => null,
     '' || 'host' when windows => 'This entry names a socket on a Linux computer, which Windows cannot open.',
     '' || 'host' => null,
+    'lima' when !desk.isMac => 'The Lima VM ${vm.isEmpty ? '' : '$vm '}is reached from the Mac it runs on alone.',
+    'lima' when !RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*$').hasMatch(vm) =>
+      '${name.isEmpty ? 'This entry' : name} names no Lima VM in frontend.json.',
+    'lima' when !RegExp(r'^ssh-ed25519 [A-Za-z0-9+/]+={0,2}$').hasMatch(hostKey) =>
+      '${name.isEmpty ? 'This entry' : name} has no host key in frontend.json, so the VM cannot be told from another '
+          'program. Remove it and add it again.',
+    'lima' when socketPath.isEmpty => 'This window found no folder of yours for its connection to $vm.',
+    'lima' => null,
     'wsl' when windows && distribution.isEmpty => noPoreloHere,
     'wsl' when windows => null,
     'wsl' =>
@@ -373,6 +455,7 @@ class Machine {
   String get where => switch (kind) {
     '' || 'host' => needsATunnel ? host : socketPath,
     'wsl' => 'WSL: $distribution',
+    'lima' => 'Lima: $vm',
     _ => 'kind "$kind"',
   };
 
@@ -385,6 +468,20 @@ class Machine {
       // The card config pins trust and identity. On Linux a command goes only through the card's master; Windows'
       // OpenSSH holds none, so there each command opens a connection of its own.
       return windows ? ['-F', sshConfig] : ['-F', sshConfig, '-o', 'ControlMaster=no', '-o', 'ProxyCommand=false'];
+    }
+    if (isLima) {
+      // Only through the kept connection, which alone knows the VM's port and checked its key; where that is gone,
+      // `false` makes ssh fail rather than connect by itself.
+      return [
+        '-F',
+        '/dev/null',
+        '-o',
+        sshPath('ControlPath', controlSocket ?? 'none'),
+        '-o',
+        'ControlMaster=no',
+        '-o',
+        'ProxyCommand=/usr/bin/false',
+      ];
     }
     if (kind != 'host') return const [];
     if (identity.isNotEmpty) {
@@ -399,7 +496,8 @@ class Machine {
   ///
   /// The one question a person needs answered about a machine in the list, because it decides
   /// what happens when it stops answering — and what happens when the window closes.
-  bool get needsATunnel => host.isNotEmpty && remoteSocket.isNotEmpty;
+  /// Of a Lima VM the far socket is known only once connected, by the uid of its user.
+  bool get needsATunnel => host.isNotEmpty && (remoteSocket.isNotEmpty || isLima);
 
   /// Whether this is this computer's own daemon, at the place this user's Porelo puts its socket:
   /// one the interface can start here, as it starts one it logs into. **Never a WSL distribution**,
@@ -407,15 +505,22 @@ class Machine {
   bool get isThisComputer =>
       kind.isEmpty && !needsATunnel && socketPath.isNotEmpty && socketPath == Backend.local().socketPath;
 
-  /// Whether it is this computer, on Windows its WSL distribution; also where this computer has no Porelo, and so no
-  /// socket to name. Never what `PORELO_SOCKET` names, which may be another machine's, forwarded.
+  /// Whether it is this computer, on Windows its WSL distribution and on macOS its Lima VM; also where this computer
+  /// has no Porelo, and so no socket to name. Never what `PORELO_SOCKET` names, which may be another machine's,
+  /// forwarded.
   bool get isHere =>
-      isThisComputer || isAlwaysListed && (desk.isWindows || kind.isEmpty && !needsATunnel && socketPath.isEmpty);
+      isThisComputer ||
+      isAlwaysListed && (desk.isWindows || isLima || kind.isEmpty && !needsATunnel && socketPath.isEmpty);
+
+  /// Whether its ports are this computer's own, as a WSL distribution's are on Windows: never a Lima VM's, which are
+  /// reached through a forward even where the VM is this computer.
+  bool get sharesPortsHere => isHere && !isLima;
 
   /// Whether it is the entry this computer always has, listed always and never forgotten: [Machine.local], or on
-  /// Windows the WSL distribution that is this computer, whatever name it was added under.
+  /// Windows the WSL distribution that is this computer, and on macOS the Lima VM, whatever name it was added under.
   bool get isAlwaysListed {
     final local = Machine.local();
+    if (local.isLima) return isLima && vm == local.vm;
     return desk.isWindows
         ? kind == 'wsl' && distribution == local.distribution
         : name == local.name && socketPath == local.socketPath;
@@ -429,11 +534,12 @@ class Machine {
   /// Only legacy hosts retain a private identity path; one-click hosts use their written configuration.
   ///
   /// A WSL entry carries no `socket`: the plugin, which reads this file too, drops an entry
-  /// without one, rather than opening a Linux path on Windows.
+  /// without one, rather than opening a Linux path on Windows. Nor does a Lima VM's: only this window's own connection
+  /// makes that socket.
   Map<String, Object?> get stored => <String, Object?>{
     'name': name,
-    if (kind.isEmpty || socketPath.isNotEmpty) 'socket': socketPath,
-    if (host.isNotEmpty) 'host': host,
+    if (!isLima && (kind.isEmpty || socketPath.isNotEmpty)) 'socket': socketPath,
+    if (!isLima && host.isNotEmpty) 'host': host,
     if (remoteSocket.isNotEmpty) 'remoteSocket': remoteSocket,
     if (kind.isNotEmpty && hostCard == null) 'kind': kind,
     if (distribution.isNotEmpty) 'distribution': distribution,
@@ -441,6 +547,8 @@ class Machine {
     if (hostCard != null) 'hostCard': hostCard!.stored,
     if (sshConfig.isNotEmpty) 'sshConfig': sshConfig,
     if (hostProject.isNotEmpty) 'hostProject': hostProject,
+    if (vm.isNotEmpty) 'vm': vm,
+    if (hostKey.isNotEmpty) 'hostKey': hostKey,
     if (disconnected) 'disconnected': true,
     ...unknownFields,
   };
@@ -506,11 +614,47 @@ class Machine {
       other.disconnected == disconnected &&
       other.hostCard == hostCard &&
       other.sshConfig == sshConfig &&
+      other.vm == vm &&
+      other.hostKey == hostKey &&
       mapEquals(other.unknownFields, unknownFields);
 
   @override
-  int get hashCode =>
-      Object.hash(name, socketPath, host, remoteSocket, kind, distribution, identity, hostProject, hostCard, sshConfig);
+  int get hashCode => Object.hash(
+    name,
+    socketPath,
+    host,
+    remoteSocket,
+    kind,
+    distribution,
+    identity,
+    hostProject,
+    hostCard,
+    sshConfig,
+    vm,
+    hostKey,
+  );
+}
+
+/// [option] naming the file at [path] on ssh's command line, which would end the path at a blank and expand a `%`.
+String sshPath(String option, String path) => '$option="${path.replaceAll('%', '%%')}"';
+
+/// This computer's own Porelo: its own socket, never one `PORELO_SOCKET` forwards from a host; on Windows the WSL
+/// distribution and on macOS the Lima VM that is this computer.
+Machine thisComputersMachine() => desk.isWindows
+    ? Machine.local()
+    : (desk.isMac ? Machine.thisComputersVm : null) ??
+          Machine(name: 'this machine', socketPath: Backend.local().socketPath);
+
+/// Another host key a Lima VM answers with, as a person looks at it before taking it.
+class AnotherKey {
+  /// Keeps the entry it was read for and the key.
+  const AnotherKey(this.machine, this.key);
+
+  /// The entry as it was listed when the key was read, the key kept until now in it.
+  final Machine machine;
+
+  /// The key the VM answers with now.
+  final String key;
 }
 
 /// Every machine this interface is watching, and which one it is acting on.
@@ -542,7 +686,9 @@ class Machines extends ChangeNotifier {
     this._retryAfter = const Duration(seconds: 2),
     this._relaysBySsh = _relaysBySshHere,
     Future<String?> Function()? thisComputersDistribution,
+    Lima? lima,
   }) : _findThisComputer = thisComputersDistribution ?? _defaultDistribution,
+       lima = lima ?? Lima(),
        _reach = reach ?? overSocket,
        _poreloHere = poreloIsInstalledHere ?? _hasAPorelo,
        hostKeys = hostKeys ?? SshHostKeys(),
@@ -553,18 +699,24 @@ class Machines extends ChangeNotifier {
            Tunnels(
              settings: _settings,
              carrierBudget: CarrierBudget.window,
+             lima: lima,
              unlocker: hostUnlockerHere(poreloHere: poreloIsInstalledHere ?? _hasAPorelo),
            ) {
     // On Windows the distribution is found again by [load], for this list, whatever an earlier one found.
     if (desk.isWindows) Machine.thisComputersDistribution = null;
+    Machine.thisComputersVm = null;
     final local = Machine.local();
     _machines.add(local);
     _selected = local.name;
     // On Windows it names no distribution yet; [load] asks for one and opens this entry only where there is none.
-    if (!desk.isWindows) _open(local);
+    // Nor is anything opened on macOS before the Lima VM that is this computer was looked for.
+    if (!desk.isWindows && !_vmIsThisComputer) _open(local);
   }
 
   final Settings _settings;
+
+  /// The Lima VMs of this Mac.
+  final Lima lima;
 
   /// Which WSL distribution is this computer, on Windows.
   final Future<String?> Function() _findThisComputer;
@@ -589,11 +741,12 @@ class Machines extends ChangeNotifier {
   /// called silent, counted or offered for work.
   bool lacksPorelo(Machine machine) =>
       // Which distribution is this computer is known only once the list was read.
-      machine.isHere && !(desk.isWindows && !_read) && !poreloIsInstalledHere;
+      machine.isHere && !((desk.isWindows || desk.isMac) && !_read) && !poreloIsInstalledHere;
 
-  /// Looks again for the distribution that is this computer, where none was found: a Porelo may have been installed in
-  /// one since.
+  /// Looks again for the distribution or the Lima VM that is this computer, where none was found: a Porelo may have
+  /// been installed in one since.
   Future<void> lookForThisComputer() => _change(() async {
+    if (desk.isMac && _read) return _findThisComputersVm();
     if (!desk.isWindows || !_read || Machine.thisComputersDistribution != null) return;
     final found = await _theDistribution();
     if (found == null || _disposed) return;
@@ -601,13 +754,14 @@ class Machines extends ChangeNotifier {
     _notify();
   });
 
-  /// Whether this list was read once, and on Windows the distribution that is this computer looked for.
+  /// Whether this list was read once, and the distribution or the Lima VM that is this computer looked for.
   bool _read = false;
 
   /// Whether `porelod` is on this computer's path, or where an account's own install puts it; on Windows, whether a WSL
-  /// distribution with a Porelo in it was found.
+  /// distribution with a Porelo in it was found, and on macOS, which has no daemon of its own, a Lima VM.
   static bool _hasAPorelo() {
     if (desk.isWindows) return (Machine.thisComputersDistribution ?? '').isNotEmpty;
+    if (desk.isMac) return Machine.thisComputersVm != null;
     final environment = Platform.environment;
     final home = environment['HOME'] ?? '';
     final places = <String>[
@@ -867,8 +1021,14 @@ class Machines extends ChangeNotifier {
     final stored = await _settings.machines();
     final moved = desk.isWindows ? null : _thisMachineMoved(stored);
     if (moved != null) stored[moved] = Machine.local();
+    // The VM kept as this computer is known before anything is looked for, so that another one never takes its place.
+    _keepThisComputersVm(stored);
     if (stored.isNotEmpty) await _adopt(stored);
     if (desk.isWindows && !_disposed) _listThisComputer(found);
+    if (_vmIsThisComputer && !_disposed) await _findThisComputersVm();
+    for (final each in _machines.where((each) => _vmIsThisComputer && _isTheMacItself(each)).toList()) {
+      if (!_disposed && watching(each) == null) _open(each);
+    }
     _read = true;
     if (moved != null && !_disposed) await _remember();
     // An older card is saved again without what it no longer holds, so the plugin reads today's endpoint too.
@@ -938,6 +1098,111 @@ class Machines extends ChangeNotifier {
     _open(local);
     if (!_machines.any((each) => each.name == _selected)) _selected = local.name;
   }
+
+  /// Whether a Lima VM stands for this computer: on macOS, unless `PORELO_SOCKET` names a daemon.
+  static bool get _vmIsThisComputer => desk.isMac && (Platform.environment['PORELO_SOCKET'] ?? '').isEmpty;
+
+  /// Takes the first Lima VM of [stored] as this computer: the one found, or added, first. It stays so while it is
+  /// stopped, gone or not to be asked. The entry of a Mac without a Porelo goes for it.
+  void _keepThisComputersVm(List<Machine> stored) {
+    if (!_vmIsThisComputer) return;
+    final kept = stored.where((each) => each.isLima && each.vm.isNotEmpty).firstOrNull;
+    if (kept == null) return;
+    stored.removeWhere(_isTheMacItself);
+    Machine.thisComputersVm = kept;
+  }
+
+  static bool _isTheMacItself(Machine machine) =>
+      machine.kind.isEmpty && machine.host.isEmpty && machine.socketPath == Backend.local().socketPath;
+
+  /// Looks for the Lima VM that is this computer where none is kept, takes its host key, and keeps both. One that
+  /// cannot be asked, or whose key cannot be proven, leaves this Mac without one until the next look.
+  Future<void> _findThisComputersVm() async {
+    if (!_vmIsThisComputer || Machine.thisComputersVm != null) return;
+    final LimaVm vm;
+    final String key;
+    try {
+      final found = lima.limactl == null ? null : await lima.withPorelo();
+      if (found == null) return;
+      vm = found;
+      key = await lima.hostKey(found);
+    } on Object catch (error) {
+      windowLog.warn(
+        'No Lima VM was taken as this computer: $error',
+        sent: 'No Lima VM was taken as this computer.',
+        error: error,
+      );
+      return;
+    }
+    if (_disposed || Machine.thisComputersVm != null) return;
+    // A machine of another kind may carry the VM's name; names tell machines apart.
+    final taken = _machines.any((each) => each.name == vm.name && !_isTheMacItself(each));
+    final machine = Machine.lima(name: taken ? 'Lima ${vm.name}' : vm.name, vm: vm.name, hostKey: key);
+    _beThisComputer(machine);
+    _machines.insert(0, machine);
+    _open(machine);
+    await _remember();
+    _notify();
+  }
+
+  /// Has the Lima VM of [machine] be this computer, in place of the entry of a Mac without a Porelo.
+  void _beThisComputer(Machine machine) {
+    Machine.thisComputersVm = machine;
+    for (final standIn in _machines.where(_isTheMacItself).toList()) {
+      _machines.remove(standIn);
+      _watching.remove(standIn.name)?.dispose();
+      if (_selected == standIn.name) _selected = machine.name;
+    }
+  }
+
+  /// Reads the key the Lima VM of [machine] answers with now, for a person to compare with the one kept.
+  Future<AnotherKey> lookAtItsKey(Machine machine) async {
+    final vm = await lima.running(machine.vm);
+    return AnotherKey(machine, await lima.hostKey(vm));
+  }
+
+  /// Takes [seen], the very key a person looked at, for the entry it was read for: every connection to it ends, the
+  /// entry is saved, and only then it is connected to anew. Refused where that entry was changed or removed since, or
+  /// its VM answers with yet another key by now.
+  Future<void> takeItsKey(AnotherKey seen) => _change(() async {
+    final old = seen.machine;
+    bool listed() => !_disposed && _machines.contains(old);
+    const changed = WorkspaceRefused('The machine was changed meanwhile, so its key was left as it is.');
+    if (!listed()) throw changed;
+    if ((await lookAtItsKey(old)).key != seen.key) {
+      throw const WorkspaceRefused('The VM answers with yet another key now, so none was taken. Look at it again.');
+    }
+    if (!listed()) throw changed;
+    final next = Machine.lima(
+      name: old.name,
+      vm: old.vm,
+      hostKey: seen.key,
+      disconnected: old.disconnected,
+      unknownFields: old.unknownFields,
+    );
+    _raiseHolds.remove(old.name);
+    _nodes.remove(old.name);
+    _watching.remove(old.name)?.dispose();
+    await tunnels.dropFor(old);
+    final at = _machines.indexOf(old);
+    void put(Machine machine) {
+      _machines[at] = machine;
+      if (Machine.thisComputersVm?.vm == machine.vm) Machine.thisComputersVm = machine;
+    }
+
+    put(next);
+    try {
+      await _remember();
+    } on Object {
+      // Not saved, so not taken: the old key would be back at the next start.
+      put(old);
+      _open(old);
+      _notify();
+      rethrow;
+    }
+    _open(next);
+    _notify();
+  });
 
   /// Takes out the entry naming no distribution, once one is known, and what watched it.
   void _dropTheStandIn() {
@@ -1017,6 +1282,12 @@ class Machines extends ChangeNotifier {
         _dropTheStandIn();
         if (selectedTheStandIn || _machines.isEmpty) _selected = machine.name;
       }
+    }
+    if (machine.isLima) {
+      // A VM is one machine, whatever name it was added under.
+      if (_machines.any((each) => each.isLima && each.vm == machine.vm)) return;
+      // With none found, the first one added is this computer.
+      if (_vmIsThisComputer && Machine.thisComputersVm == null) _beThisComputer(machine);
     }
     await tunnels.registerCards([machine]);
     _machines.add(machine);
@@ -1151,7 +1422,9 @@ class Machines extends ChangeNotifier {
   /// Notes how a raise of [machine] ended. Waiting for a key in the agent starts no connection.
   void _raiseEnded(Machine machine, {required bool up}) {
     final state = tunnels.of(machine)?.state;
-    if (up || state == TunnelState.up || state == TunnelState.waitingForKey) {
+    // Nor does a Lima VM that is stopped, or whose other key was refused.
+    final notNow = tunnels.of(machine)?.notNow != null;
+    if (up || state == TunnelState.up || state == TunnelState.waitingForKey || notNow) {
       _raiseHolds.remove(machine.name);
     } else {
       final last = _raiseHolds[machine.name]?.wait;
@@ -1201,17 +1474,19 @@ class Machines extends ChangeNotifier {
       },
       mayPrepareOnItsOwn: () {
         final relay = _relaysBySsh(machine);
-        if (machine.hostCard == null && !relay) return null;
+        if (!machine.keepsOneConnection && !relay) return null;
         final held = _raiseHeld(machine);
         // A relay's connection is the opening itself, so its try is counted before it goes.
         if (held == null && relay) _raiseEnded(machine, up: false);
         return held;
       },
-      prepareConnection: machine.hostCard == null
+      prepareConnection: !machine.keepsOneConnection
           ? null
           : () async {
               final up = await tunnels.raiseFor(machine);
               _raiseEnded(machine, up: up);
+              if (tunnels.of(machine)?.notNow case final notNow?) throw notNow;
+              if (up && machine.isLima) await tunnels.refuseWithoutDaemon(machine);
               if (up) return null;
               return machine.whyNotReachableHere ?? tunnels.of(machine)?.problem ?? 'The machine could not be reached.';
             },
@@ -1244,7 +1519,7 @@ class Machines extends ChangeNotifier {
       if (fleet.reachability == Reachability.connected) _raiseHolds.remove(machine.name);
       if (fleet.reachability == Reachability.unreachable) {
         // A card's asked try has raised already, in its connect; a forward's raise is this one.
-        final asked = fleet.takeAskedTry() && machine.hostCard == null;
+        final asked = fleet.takeAskedTry() && !machine.keepsOneConnection;
         unawaited(raiseAgainIfNeeded(machine, asked: asked));
       }
     });
@@ -1264,9 +1539,9 @@ class Machines extends ChangeNotifier {
     if (machine.kind == 'host' && machine.hostCard == null && machine.identity.isNotEmpty) {
       return;
     }
-    if (machine.hostCard == null) _raiseEnded(machine, up: await tunnels.raiseFor(machine));
-    // That was this opening's raise; a card's is in the connect, which goes as asked.
-    await fleet.connect(onItsOwn: machine.hostCard == null);
+    if (!machine.keepsOneConnection) _raiseEnded(machine, up: await tunnels.raiseFor(machine));
+    // That was this opening's raise; a kept connection's is in the connect, which goes as asked.
+    await fleet.connect(onItsOwn: !machine.keepsOneConnection);
     _notify();
     await _askWhichNode(machine, fleet);
   }
@@ -1309,7 +1584,8 @@ class Machines extends ChangeNotifier {
   /// this interface raised, and only for a machine that is not answering — a working connection
   /// is never disturbed to check on the thing underneath it.
   Future<void> raiseAgainIfNeeded(Machine machine, {bool asked = false}) async {
-    if (machine.disconnected) return;
+    // A Lima VM is asked after by its fleet's own tries, which raise what dropped.
+    if (machine.disconnected || machine.isLima) return;
     if (!asked && _raiseHeld(machine) != null) return;
     if (machine.kind == 'host' && machine.hostCard == null && machine.identity.isNotEmpty) {
       return;

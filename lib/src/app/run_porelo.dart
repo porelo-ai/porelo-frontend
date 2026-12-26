@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io' show File, Platform, ProcessException;
 
+import 'connections.dart' show onTheMachine;
 import 'desk.dart';
+import 'login_forward.dart' show cardMaster;
 import 'machines.dart';
 import 'run_here.dart';
 import 'wsl.dart';
@@ -144,8 +146,9 @@ String forgeTokenWords(List<String> command) {
 List<String> poreloClientCommandHere(List<String> command) =>
     command.first == poreloClient ? <String>[poreloClientHere(), ...command.skip(1)] : command;
 
-/// Runs Porelo's command line where Porelo is: here on Linux, and on Windows in the WSL distribution that is this
-/// computer, through `wsl.exe`, since Windows has no `porelo`.
+/// Runs Porelo's command line where Porelo is: here on Linux, on Windows in the WSL distribution that is this computer,
+/// through `wsl.exe`, and on macOS in the Lima VM that is this computer, over this window's connection to it, since
+/// neither has a `porelo`.
 Future<Ran> runPorelo(
   String program,
   List<String> arguments, {
@@ -167,6 +170,13 @@ RunHere poreloRunner({RunIn run = runHere, String? Function()? distribution, Why
       Map<String, String> environment = const <String, String>{},
       String? input,
     }) async {
+      if (desk.isMac) {
+        if (inDirectory != null || environment.isNotEmpty) {
+          throw ArgumentError('Porelo in a Lima VM is run with no directory and no environment of this computer.');
+        }
+        final command = _inTheVm(<String>[program, ...arguments], terminal: false);
+        return run(command.first, command.skip(1).toList(), input: input, encoding: utf8);
+      }
       if (!desk.isWindows) {
         return run(program, arguments, inDirectory: inDirectory, environment: environment, input: input);
       }
@@ -180,13 +190,29 @@ RunHere poreloRunner({RunIn run = runHere, String? Function()? distribution, Why
     };
 
 /// [command] as it runs Porelo where Porelo is: as it is on Linux, and on Windows in the WSL distribution that is this
-/// computer, its Windows paths named as the distribution reaches them, for a terminal the person sees.
+/// computer, its Windows paths named as the distribution reaches them, or on macOS in the Lima VM that is this
+/// computer, for a terminal the person sees.
 Future<List<String>> poreloCommandHere(
   List<String> command, {
   RunIn run = runHere,
   String? Function()? distribution,
   WhyNotNow? whyNotNow,
-}) => desk.isWindows ? _inTheDistribution(run, distribution, whyNotNow, command) : Future<List<String>>.value(command);
+}) async => desk.isWindows
+    ? await _inTheDistribution(run, distribution, whyNotNow, command)
+    : desk.isMac
+    ? _inTheVm(command, terminal: true)
+    : command;
+
+/// [command] in the Lima VM that is this computer, over the connection this window holds to it.
+List<String> _inTheVm(List<String> command, {required bool terminal}) {
+  final machine = Machine.thisComputersVm;
+  if (machine == null) throw const PoreloNotStarted(noPoreloHere);
+  final line = machine.whyNotReachableHere == null && cardMaster(machine.controlSocket!) != null
+      ? onTheMachine(machine, command, terminal: terminal)
+      : null;
+  if (line == null) throw PoreloNotStarted('${machine.name} is not connected in this window, so nothing was asked.');
+  return line;
+}
 
 Future<List<String>> _inTheDistribution(
   RunIn run,
@@ -203,8 +229,9 @@ Future<List<String>> _inTheDistribution(
   return Wsl.runIn(name, <String>[for (final each in command) await _named(run, name, each)]);
 }
 
-/// Porelo's command line was not started, so nothing was done: no distribution to run it in, one that is
-/// stopped, or a path it cannot reach. Said with its words, and never taken for a run whose outcome is unknown.
+/// Porelo's command line was not started, so nothing was done: no distribution or VM to run it in, one that is
+/// stopped or not connected, or a path it cannot reach. Said with its words, and never taken for a run whose outcome is
+/// unknown.
 class PoreloNotStarted extends WorkspaceRefused {
   /// Keeps a sentence that is safe to show.
   const PoreloNotStarted(super.words);

@@ -843,8 +843,8 @@ interfaces, plain types and stand-ins;
   a silent connection after 60 s; one that ended is started again after a pause that grows; one that waits gives its
   place to whoever asks. A host's daemon has its own for its calls while a watch of the window runs. Closing the way
   ends those that wait at once and leaves one in use to its socket; the machine let go and the window's end end them
-  all. On a machine of a host card, on Linux,
-  `connect` adds one forward to the card's ssh master (`lib/src/app/service_forward.dart`) from a socket in the
+  all. In a Lima VM, and on a machine of a host card, off
+  Windows, `connect` adds one forward to its kept ssh connection (`lib/src/app/service_forward.dart`) from a socket in the
   account's runtime directory here to the service's socket under `/run/user/<uid>` of the account the window logs in as
   there; it first asks the machine, through its `sh`, whether that socket is there (`test -S`) and, where it has
   python3, whether it takes a connection, so an absent service and one that refuses are told apart, and it uses the
@@ -1012,6 +1012,25 @@ is there and names no socket.
 - **Terminals** are the same pseudoterminal as on Linux, with macOS's own numbers. Size and echo are set through the
   terminal itself, since macOS refuses the size on the master before a command runs; `ioctl` and `fcntl` are bound as
   variadic, since Apple silicon otherwise answers success and sets a wrong size.
+- **This computer's Porelo is one in a Lima VM** (`lib/src/app/lima.dart`), a machine of the kind `lima`. Of the VMs
+  that run and have a `porelo`, the one named `default`, else the first `limactl list --json` names, is found once and
+  kept with its host key; from then on that VM is this computer, also while it is stopped or gone, and another one never
+  takes its place. More are added by hand, and the first added is this computer where none was found. The window starts
+  neither a VM nor a daemon by itself; a stopped VM, one without a running Porelo and one with another host key are each
+  said so, with the line that helps. The Mac itself has no daemon, so whatever asks this computer's Porelo asks the
+  VM's, while `porelo-client` runs on the Mac.
+- **Everything reaches the VM over one ssh of the window** (`Tunnel._raiseLima`), in the foreground and with a control
+  socket of its own, so it ends with the window and Lima's own shared connection stays. The window's other ssh calls go
+  over it (`ControlMaster=no`, and `ProxyCommand=/usr/bin/false`, without which ssh would connect by itself once it is
+  gone); the daemon's socket, a service's and a login's port are forwards added to it. Nothing is opened to the network.
+  A socket counts only once the kernel names that very ssh as its listener (`LOCAL_PEERPID`), which it does for the
+  control socket and for a forward alike, also for one added later.
+- **The VM's port is read from Lima's `ssh.config` at each connection**, since Lima chooses it anew at a start; the host
+  key stays the same over starts. While the VM is stopped nobody listens on the port, and any program on the Mac may
+  take it. So the window holds the VM to the key it kept, by options of its own before Lima's file, whose first value
+  wins: Lima 2.2.1 switches the check off, 2.3 and later pins the key itself. The key is read inside the VM by `limactl
+  shell`; where Lima does not check it, only while the process listening on the port is this account's own, before and
+  after. Another key is taken only by a person who saw both, and only the very key they saw.
 - **The app is signed ad hoc**, without which Apple silicon starts no app, and its App Sandbox is off, since the window
   starts `ssh` and terminals.
 - **The Build's job `macos`** analyzes, runs the unit tests not tagged `linux`, builds, and checks the packed app's
@@ -1039,7 +1058,8 @@ distribution.
 - **Whether this computer has a Porelo is one question, `Machines.poreloIsInstalledHere`,** which pages ask instead of
   the system: on Linux whether `porelod` is found, on Windows whether a distribution with `porelo` in it was
   (`Wsl.withPorelo`: a container program's own passed over, a stopped one not asked and taken to have one), on macOS
-  no. This computer without one stays listed, says that work runs on the machines added, and is not silent, not counted
+  whether a Lima VM is kept as this computer.
+  This computer without one stays listed, says that work runs on the machines added, and is not silent, not counted
   and offered no work (`Machines.lacksPorelo`). There the window reads the account's settings from
   `porelo-client settings --json`, opens a host's vault itself, over `SSH_AUTH_SOCK`'s agent on Linux and macOS, and
   treats a host's identity as kept nowhere.
@@ -1121,6 +1141,8 @@ edit `frontend.json`.
   with no `socket`: the socket inside the distribution is found on each connection, from the
   distribution's user id. An older plugin drops an entry without `socket`, so it never opens a Linux
   path on Windows.
+- **A Lima entry:** `{"name": "<label>", "kind": "lima", "vm": "<VM name>", "hostKey": "ssh-ed25519 …"}`, with no
+  `socket`: only the window's own connection makes one. The first in the list is this computer.
 - **A host entry:** `kind: "host"` with `host: "<account>@<address>"`, `remoteSocket` and
   `identity`, the private key path given to `porelo-host up`. On Linux `socket` is the local tunnel
   endpoint; on Windows the daemon uses an SSH relay. Every SSH to this machine uses only

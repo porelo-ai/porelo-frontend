@@ -144,10 +144,11 @@ Future<HeldForward> _withSsh(Machine machine, int port, {int? here}) async {
   // The window holds the port and lets only the person in, or anybody where the kernel cannot name who connects; ssh
   // forwards a socket in a folder of the person's alone.
   final socket = loginForwardSocket(machine, local);
-  // A card's machine is reached only through its master, which makes the socket: it must be the one this window holds.
-  final card = machine.hostCard;
-  final master = card == null ? null : cardMaster(card.controlSocket(machine.sshConfig));
-  if (card != null && master == null) {
+  // A card's machine or a Lima VM is reached only through its master, which makes the socket: it must be the one this
+  // window holds.
+  final kept = machine.keepsOneConnection;
+  final master = kept ? cardMaster(machine.controlSocket!) : null;
+  if (kept && master == null) {
     throw ForwardRefused(
       'The browser’s answer could not be forwarded to ${machine.name}: it is not connected in this window yet.',
     );

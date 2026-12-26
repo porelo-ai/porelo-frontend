@@ -18,11 +18,16 @@ class RelayDisconnected extends Disconnected {
 
 /// The relay was not started, because what it reaches is not to be called into now.
 class NotNow extends Disconnected {
-  /// Constructor taking why not, in words, and whether it is because what it reaches is [stopped].
-  const NotNow(super.message, {this.stopped = false}) : super(reason: DisconnectionReason.setupRefused);
+  /// Constructor taking why not, in words, and whether it is because what it reaches is [stopped] or shows
+  /// [anotherKey].
+  const NotNow(super.message, {this.stopped = false, this.anotherKey = false})
+    : super(reason: DisconnectionReason.setupRefused);
 
   /// Whether it is stopped, and a person can start it.
   final bool stopped;
+
+  /// Whether it answers with another host key than the one kept for it, which a person may look at.
+  final bool anotherKey;
 }
 
 /// What a connection through a relay is for, which decides the place it waits for.

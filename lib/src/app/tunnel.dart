@@ -8,6 +8,8 @@ import 'package:porelo_host/porelo_host.dart'
     show HostCardSsh, HostFileWriter, HostFilesRefused, HostPortInUse, unixSocketPathLimit, withEmptySshConfig;
 
 import 'desk.dart';
+import 'lima.dart';
+import 'service_forward.dart' show daemonAnswersIn;
 import 'machines.dart';
 import 'login_forward.dart' show ForwardRefused, PortInUse;
 import 'settings.dart';
@@ -19,6 +21,7 @@ import 'loopback_carrier.dart';
 import 'person_only_relay.dart';
 import 'owned_process.dart';
 import 'windows_vault_unlock.dart' show hostUnlockerHere;
+import '../wire/backend.dart' show NotNow;
 import '../wire/daemon_connection.dart';
 import '../wire/info.dart';
 import '../wire/limit_factors.dart';
@@ -33,7 +36,7 @@ export 'tunnel/ssh_command.dart' show keySshWouldUse, whySshRefused;
 
 /// One supervised SSH connection this interface raised and owns.
 ///
-/// Imported cards use a private master shared by the host's services and commands.
+/// Imported cards use a private master shared by the host's services and commands, and a Lima VM one of its own.
 /// Other SSH machines retain their independent daemon forward. Batch mode prevents
 /// prompts; no private key or secret enters this transport. Only owned processes
 /// and endpoints are removed when the window closes.
@@ -63,7 +66,9 @@ class Tunnel {
     ConnectToSocket? connect,
     CarrierBudget? budget,
     this.bindLoopback,
+    Lima? lima,
   }) : _settings = settings ?? Settings(MemorySettingsStore()),
+       _lima = lima ?? Lima(),
        _ownRecords = records,
        _connect = connect ?? connectToSocket,
        _launch = start ?? _runIt,
@@ -74,6 +79,18 @@ class Tunnel {
        _budget = budget ?? CarrierBudget();
 
   final Settings _settings;
+  final Lima _lima;
+
+  /// Why a Lima VM is not to be reached now, as the last raise found it; null for any other end.
+  NotNow? get notNow => _notNow;
+  NotNow? _notNow;
+
+  /// The uid of the account a Lima VM's connection logs in as, known while it is up.
+  int? get limaUid => state == TunnelState.up ? _limaUid : null;
+  int? _limaUid;
+
+  // The ssh.config Lima wrote for the VM, as the last raise found it.
+  String? _limaConfig;
 
   /// How a free Matrix endpoint is selected, injectable without binding test ports by number.
   final Future<int> Function()? freeMatrixPort;
@@ -145,7 +162,8 @@ class Tunnel {
   /// Core's last public vault result, separate from SSH readiness.
   HostUnlockState? vaultState;
 
-  // The card's endpoints its master made, by path, seen listening through it once it answered: only these are removed.
+  // The card's or the Lima VM's endpoints its master made, by path, seen listening through it once it answered: only
+  // these are removed.
   final Map<String, HeldSocket> _ownEndpoints = {};
 
   /// The machine this forwards to.
@@ -223,7 +241,9 @@ class Tunnel {
   int raised = 0;
 
   /// The command that raises it.
-  List<String> get command => sshCommand(machine, messengerSocket: messengerSocket, matrixHere: matrixHere);
+  List<String> get command => machine.isLima
+      ? limaCommand(machine, _limaConfig ?? 'ssh.config')
+      : sshCommand(machine, messengerSocket: messengerSocket, matrixHere: matrixHere);
 
   /// The command that carries one connection of [role] to [machine]'s card host on Windows.
   static List<String> carryCommand(Machine machine, CarriedRole role, {required String marker}) =>
@@ -233,6 +253,7 @@ class Tunnel {
   Future<void> raise() async {
     if (desk.isMac) Machine.makeSocketFolderOnMac(machine.socketPath);
     if (machine.hostCard != null) return _raiseCard();
+    if (machine.isLima) return _raiseLima();
     // Before any folder check or ssh: an empty path is no endpoint, and its folder would be read as nonsense.
     if (machine.socketPath.isEmpty) {
       state = TunnelState.down;
@@ -405,6 +426,129 @@ class Tunnel {
       return true;
     }
     return false;
+  }
+
+  /// Raises the one connection to a Lima VM and, over it, the socket its daemon answers at here.
+  ///
+  /// Where the VM is and on which port is asked of Lima each time, since the port changes at each start of the VM. The
+  /// connection is up only once this very ssh was seen making both sockets, and it is never one Lima keeps.
+  Future<void> _raiseLima() async {
+    final generation = ++_generation;
+    _wanted = true;
+    if (state != TunnelState.down) problem = null;
+    state = TunnelState.raising;
+    void down(String words, {NotNow? notNow}) {
+      state = TunnelState.down;
+      problem = words;
+      _notNow = notNow;
+    }
+
+    try {
+      await _stopWhatWeStarted();
+      if (generation != _generation) return;
+      _clearOwnedCardEndpoints();
+      if (machine.whyNotReachableHere case final why?) return down(why);
+      final control = machine.controlSocket!;
+      final endpoints = [control, machine.socketPath];
+      for (final endpoint in endpoints) {
+        if (Platform.isWindows ? null : whyNotInOwnDirectory(endpoint) case final why?) {
+          return down('${machine.name} cannot connect: $why.');
+        }
+        HostCardSsh.checkLocalSocket(endpoint);
+      }
+      final vm = await _lima.running(machine.vm);
+      if (generation != _generation) return;
+      _limaConfig = vm.sshConfig;
+      await _endOrphanedLima(control);
+      for (final endpoint in endpoints) {
+        if (generation != _generation) return;
+        if (FileSystemEntity.typeSync(endpoint, followLinks: false) == FileSystemEntityType.notFound) continue;
+        if (!await removeLeftover(endpoint, connect: _connect)) {
+          return down('${machine.name} cannot connect: something is at $endpoint, and it was left alone.');
+        }
+      }
+      if (generation != _generation) return;
+      File(machine.limaKnownHosts).writeAsStringSync('${limaKeyAlias(machine)} ${machine.hostKey}\n', flush: true);
+      final process = await _launch(command);
+      if (generation != _generation) {
+        await stopOwnedProcess(process);
+        return;
+      }
+      _process = process;
+      _mastersHere[control] = this;
+      raised++;
+      unawaited(process.stdout.drain<void>());
+      final saying = process.stderr.transform(utf8.decoder).transform(const LineSplitter()).toList();
+      final ended = process.exitCode.then((code) async {
+        if (identical(_process, process)) _mastersHere.remove(control);
+        await _itEnded(code, saying, generation);
+      });
+      unawaited(ended);
+      final by = DateTime.now().add(_untilItBinds);
+      bool goesOn() => generation == _generation && state == TunnelState.raising;
+      // [what] made by this ssh, held; null where the time ran out or the raise is over.
+      Future<HeldSocket?> madeHere(String what) async {
+        while (goesOn() && DateTime.now().isBefore(by)) {
+          if (FileSystemEntity.typeSync(what, followLinks: false) == FileSystemEntityType.unixDomainSock) {
+            if (madeBy(process.pid, what) case final made?) return made;
+          }
+          await Future<void>.delayed(pollEvery(const Duration(milliseconds: 50)));
+        }
+        return null;
+      }
+
+      // Over the control socket only once it is proven this ssh's: a client talks to whatever listens there.
+      if (await madeHere(control) case final made?) _ownEndpoints[control] = made;
+      if (goesOn() && _ownEndpoints.containsKey(control)) {
+        final asked = await _tighten(loginUidCommand(machine)).timeout(_untilExplained);
+        if (!goesOn()) return;
+        final uid = asked.exitCode == 0 ? int.tryParse('${asked.stdout}'.trim()) : null;
+        if (uid == null) return down('${machine.vm} did not say which account this window logs in as.');
+        _limaUid = uid;
+        final told = await _tighten(limaForwardCommand(machine, limaDaemonSocket(uid))).timeout(_untilExplained);
+        if (!goesOn()) return;
+        if (told.exitCode != 0) return down('The connection to ${machine.vm} did not take the way to its Porelo.');
+        if (await madeHere(machine.socketPath) case final made?) {
+          _ownEndpoints[machine.socketPath] = made;
+          if (!goesOn()) return;
+          problem = null;
+          _notNow = null;
+          state = TunnelState.up;
+          return;
+        }
+      }
+      if (goesOn()) down('The connection to ${machine.vm} was not ready within ${_untilItBinds.inSeconds} seconds.');
+    } on NotNow catch (refused) {
+      if (generation == _generation) down(refused.message, notNow: refused);
+    } on LimaRefused catch (refused) {
+      if (generation == _generation) down('$refused');
+    } on TimeoutException {
+      if (generation == _generation) down('${machine.vm} did not answer in time over its connection.');
+    } on HostFilesRefused catch (refused) {
+      if (generation == _generation) down(refused.message);
+    } on ProcessException {
+      if (generation == _generation) down('ssh is not available on this computer.');
+    } on FileSystemException {
+      if (generation == _generation) {
+        down('The files needed to connect to ${machine.vm} could not be prepared or cleaned up.');
+      }
+    } finally {
+      if (generation == _generation && state == TunnelState.down) {
+        await _stopWhatWeStarted();
+        if (generation == _generation) _clearOwnedCardEndpoints();
+      }
+    }
+  }
+
+  /// Ends the connection an earlier run of this window left at [control] when it ended without asking. No other program
+  /// makes one there, and Lima's own lies in Lima's folder.
+  Future<void> _endOrphanedLima(String control) async {
+    if (FileSystemEntity.typeSync(control, followLinks: false) != FileSystemEntityType.unixDomainSock) return;
+    if (_mastersHere.containsKey(control)) return;
+    await _tighten([openSsh('ssh'), ...machine.loginSshOptions, '-O', 'exit', machine.host]).timeout(_untilExplained);
+    for (var wait = 0; wait < 20 && await probeSocket(control, _connect) != SocketProbe.nobody; wait++) {
+      await Future<void>.delayed(pollEvery(const Duration(milliseconds: 100)));
+    }
   }
 
   // A direct ssh bind can lose the preflight race. Keep the whole attempt inside the shared chooser so its own bind
@@ -913,7 +1057,7 @@ class Tunnel {
     return '${result.stdout}'.split('\n').any((line) => line.split(' ').take(2).join(' ') == card.publicKey);
   }
 
-  /// Removes the card's endpoints its master made, each only while it is still that socket.
+  /// Removes the card's or the Lima VM's endpoints its master made, each only while it is still that socket.
   void _clearOwnedCardEndpoints() {
     for (final MapEntry(key: endpoint, value: made) in _ownEndpoints.entries) {
       removeSocketIfStill(endpoint, made);
@@ -947,13 +1091,23 @@ class Tunnel {
     final relay = _relay;
     _relay = null;
     await relay?.close();
-    if (machine.hostCard == null) {
+    if (!machine.keepsOneConnection) {
       // Only an endpoint this tunnel's ssh made: one refused as somebody else's stays where it is.
       _removeWhatWeMade();
     } else {
       _clearOwnedCardEndpoints();
+      if (machine.isLima) _forgetTheKeyFile();
     }
     state = TunnelState.idle;
+  }
+
+  void _forgetTheKeyFile() {
+    try {
+      final file = File(machine.limaKnownHosts);
+      if (_limaConfig != null && file.existsSync()) file.deleteSync();
+    } on FileSystemException {
+      // It names a public key alone, and the next raise writes it anew.
+    }
   }
 
   /// Takes down the process this tunnel started, if it is still there.
@@ -965,13 +1119,17 @@ class Tunnel {
     await stopOwnedProcess(process);
   }
 
-  // The card masters a tunnel of this program started and still runs, by control socket: a master on a control socket
-  // not among them was left by an earlier run of this interface, or is another instance's.
+  // The masters of cards and Lima VMs a tunnel of this program started and still runs, by control socket: a master on a
+  // control socket not among them was left by an earlier run of this interface, or is another instance's.
   static final Map<String, Tunnel> _mastersHere = {};
 
-  /// The pid of the master a tunnel of this window started for the card whose control socket is [control], while it
-  /// runs; null where none does.
+  /// The pid of the master a tunnel of this window started for the card or the Lima VM whose control socket is
+  /// [control], while it runs; null where none does.
   static int? masterOf(String control) => _mastersHere[control]?._process?.pid;
+
+  /// Forgets every master of this run, as one that ended without asking leaves them.
+  @visibleForTesting
+  static void forgetMastersForTest() => _mastersHere.clear();
 
   /// How long a forward left behind is given to stop answering once it was asked to end.
   static Duration get leftoverEnds => machineWait(const Duration(seconds: 2));
@@ -1016,6 +1174,19 @@ class Tunnel {
       if (_turnedAway) onTurnedAway?.call();
       await _unlocker.cancel(machine.hostCard!.name);
       if (!_wanted || generation != _generation) return;
+      onChanged?.call();
+      return;
+    }
+    if (machine.isLima) {
+      final another = words.contains('Host key verification failed');
+      _notNow = another
+          ? NotNow(
+              '${machine.vm} answers with another host key than the one kept for it, so this window sent it nothing. '
+              'That is usual when you made the VM anew.',
+              anotherKey: true,
+            )
+          : null;
+      problem = _notNow?.message ?? (said.isEmpty ? 'The connection to ${machine.vm} ended (exit $code).' : said.last);
       onChanged?.call();
       return;
     }
@@ -1081,6 +1252,7 @@ class Tunnels extends ChangeNotifier {
     this.configEnvironment,
     CarrierBudget? carrierBudget,
     this.carrierBind,
+    this.lima,
   }) : _settings = settings ?? Settings(MemorySettingsStore()),
        _ownsSettings = settings == null,
        _budget = carrierBudget ?? CarrierBudget(),
@@ -1091,6 +1263,9 @@ class Tunnels extends ChangeNotifier {
 
   final Settings _settings;
   final bool _ownsSettings;
+
+  /// The Lima VMs of this Mac; null asks `limactl` itself.
+  final Lima? lima;
 
   /// Selects a free Matrix endpoint with the shared bounded chooser; injectable for tests.
   final Future<int> Function()? freeMatrixPort;
@@ -1374,6 +1549,7 @@ class Tunnels extends ChangeNotifier {
     budget: _budget,
     bindLoopback: carrierBind,
     configEnvironment: configEnvironment,
+    lima: lima,
     awaitsAdmission: () => machine.hostCard != null && awaitsAdmission(machine.hostCard!.name),
     onTurnedAway: () {
       if (machine.hostCard case final card?) _turnedAwayWhileAdmitting(card.name);
@@ -1387,7 +1563,7 @@ class Tunnels extends ChangeNotifier {
     if (machine.hostCard != null) {
       throw const HostFilesRefused('Use the shared machine connection for machines with a card.');
     }
-    final tunnel = Tunnel(machine, start: _launch, run: _run, appears: _untilItBinds);
+    final tunnel = Tunnel(machine, start: _launch, run: _run, appears: _untilItBinds, lima: lima);
     await tunnel.raise();
     return tunnel;
   }
@@ -1512,8 +1688,19 @@ class Tunnels extends ChangeNotifier {
   /// uid says what it said before rather than guessing one.
   Future<int?> loginUidOn(Machine machine) async {
     if (!machine.needsATunnel) return null;
+    if (machine.isLima) {
+      return of(machine)?.limaUid ?? await _loginUidAt(machine.host, options: machine.loginSshOptions);
+    }
     if (machine.kind != 'host') return loginUidAt(machine.host);
     return _loginUidAt(machine.host, options: machine.loginSshOptions);
+  }
+
+  /// Throws a [NotNow] in words where no Porelo answers in the Lima VM of [machine], whose connection is up: ssh takes
+  /// a connection to a socket that is not there and only then closes it, which tells nobody why.
+  Future<void> refuseWithoutDaemon(Machine machine) async {
+    final uid = of(machine)?.limaUid;
+    if (uid == null || await daemonAnswersIn(machine, limaDaemonSocket(uid))) return;
+    throw NotNow(Lima.withoutDaemonWords(machine.vm));
   }
 
   /// Why the last login [loginUidAt] tried was refused, in words a person can act on; null where it

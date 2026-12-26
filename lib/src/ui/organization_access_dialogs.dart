@@ -4,7 +4,6 @@ import 'package:porelo_frontend/client.dart';
 import '../app/host_token_sources.dart' show DeclarationsUnread;
 import '../app/connections.dart' show onTheMachine;
 import '../app/core_credentials.dart';
-import '../app/desk.dart';
 import '../app/device_key.dart';
 import '../app/fleet_backend.dart';
 import '../app/lost_contact.dart';
@@ -338,9 +337,7 @@ Future<CredentialChecked> checkThisComputersNeed(CredentialNeed need, {FleetBack
     _askThisComputer((backend) => backend.credentialCheck(need), localBackend: localBackend);
 
 Future<T> _askThisComputer<T>(Future<T> Function(FleetBackend backend) ask, {FleetBackend? localBackend}) async {
-  final machine = desk.isWindows
-      ? Machine.local()
-      : Machine(name: 'this machine', socketPath: Backend.local().socketPath);
+  final machine = thisComputersMachine();
   final backend = localBackend ?? PoreloBackend(Machines.backendFor(machine), machine: machine.name);
   try {
     await backend.open();
@@ -360,9 +357,7 @@ Future<T> _askThisComputer<T>(Future<T> Function(FleetBackend backend) ask, {Fle
 
 /// This computer's own Porelo, not yet opened: its own socket, never one `PORELO_SOCKET` forwards from a host.
 PoreloBackend thisComputersPorelo() {
-  final machine = desk.isWindows
-      ? Machine.local()
-      : Machine(name: 'this machine', socketPath: Backend.local().socketPath);
+  final machine = thisComputersMachine();
   return PoreloBackend(Machines.backendFor(machine), machine: machine.name);
 }
 

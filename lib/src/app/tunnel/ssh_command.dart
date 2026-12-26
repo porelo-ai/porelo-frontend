@@ -34,6 +34,66 @@ List<String> sshCommand(Machine machine, {String? messengerSocket, int? matrixHe
         machine.host,
       ];
 
+/// The options that hold a Lima VM to the key kept for it, whichever Lima wrote [config], its `ssh.config`.
+///
+/// ssh takes the first value it meets, so each stands before that file's own: the port is Lima's, the trust this
+/// window's. An older Lima switches the check off, `NoHostAuthenticationForLocalhost` among it; a newer one pins the
+/// key in a file of its own.
+List<String> limaTrust(Machine machine, String config) => <String>[
+  '-F',
+  config,
+  for (final option in [
+    'StrictHostKeyChecking=yes',
+    sshPath('UserKnownHostsFile', machine.limaKnownHosts),
+    'GlobalKnownHostsFile=/dev/null',
+    'KnownHostsCommand=none',
+    'HostKeyAlias=${limaKeyAlias(machine)}',
+    'HostKeyAlgorithms=ssh-ed25519',
+    'NoHostAuthenticationForLocalhost=no',
+    'UpdateHostKeys=no',
+    'ForwardAgent=no',
+    'BatchMode=yes',
+  ]) ...['-o', option],
+];
+
+/// The name [Machine.hostKey] stands under in [Machine.limaKnownHosts], free of the port, which changes at each start
+/// of the VM. In lower case, as ssh compares it.
+String limaKeyAlias(Machine machine) => 'porelo-${machine.host.toLowerCase()}';
+
+/// The command that keeps this window's one connection to a Lima VM, with [config], the `ssh.config` Lima wrote: in
+/// the foreground, a process of this window's own that ends with it, and never Lima's own shared connection.
+List<String> limaCommand(Machine machine, String config) => <String>[
+  openSsh('ssh'),
+  ...limaTrust(machine, config),
+  '-M',
+  '-N',
+  for (final option in [
+    sshPath('ControlPath', machine.controlSocket!),
+    'ControlPersist=no',
+    'ConnectTimeout=${machineSeconds(10, machine: machine.name)}',
+    'ServerAliveInterval=${machineSeconds(15, machine: machine.name)}',
+    'ServerAliveCountMax=2',
+    'StreamLocalBindUnlink=no',
+  ]) ...['-o', option],
+  machine.host,
+];
+
+/// Where Porelo's daemon listens in a Lima VM for the account with [uid].
+String limaDaemonSocket(int uid) => '/run/user/$uid/porelo/porelod.sock';
+
+/// The command that has the kept connection of [machine], a Lima VM, forward its socket here to [far] in the VM.
+List<String> limaForwardCommand(Machine machine, String far) => <String>[
+  openSsh('ssh'),
+  ...machine.loginSshOptions,
+  '-o',
+  'StreamLocalBindUnlink=no',
+  '-O',
+  'forward',
+  '-L',
+  '${machine.socketPath}:$far',
+  machine.host,
+];
+
 /// The command that raises a host card's shared master.
 List<String> cardCommand(Machine machine, String? messengerSocket, {int? matrixHere}) {
   final card = machine.hostCard!;

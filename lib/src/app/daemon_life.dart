@@ -108,7 +108,11 @@ class DaemonLife {
   final Operations operations;
 
   /// Where a start's dialog and operation say the daemon starts: this computer, or the machine's host.
-  static String whereToStart(Machine machine) => machine.isThisComputer ? 'this computer' : machine.host;
+  static String whereToStart(Machine machine) => machine.isThisComputer
+      ? 'this computer'
+      : machine.isLima
+      ? machine.vm
+      : machine.host;
 
   /// A start asked for in the dialog, recorded as one from the menu is. The dialog shows what came back; the record
   /// is what keeps a failure once the dialog is closed.
@@ -290,7 +294,11 @@ class DaemonLife {
     final running = fleet.tasks.where((task) => task.running).length;
     final waiting = fleet.clearance.count;
     if (await confirm(machine, running: running, waiting: waiting) != true) return;
-    operations.run(title: 'Stop Porelo on ${machine.host}', machine: machine.name, output: _stoppingSaid(machine));
+    operations.run(
+      title: 'Stop Porelo on ${machine.isLima ? machine.vm : machine.host}',
+      machine: machine.name,
+      output: _stoppingSaid(machine),
+    );
   }
 
   /// What the stop prints, as an operation: the line, what came back, then the verdict — which is

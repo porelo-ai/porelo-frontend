@@ -179,14 +179,16 @@ class WorkActions {
     // Its machine's, whichever is selected when the command has answered.
     final fleet = _fleet;
     if (fleet == null) return notWatchedYet(machine);
-    if (machine.needsATunnel && task.project.isEmpty) {
+    // The command line of this computer's Lima VM certifies its own tasks, as this computer's does on Linux.
+    final elsewhere = machine.needsATunnel && !machine.isHere;
+    if (elsewhere && task.project.isEmpty) {
       fleet.say('${task.name} names no project, so nothing here can certify it on ${machine.name}.');
       return;
     }
     final arguments = certifyAgainArguments(
       task,
       host: switch (machine) {
-        Machine(needsATunnel: false) => '',
+        _ when !elsewhere => '',
         // Porelo finds the host's pinned key by the card's name, and takes a host only with the login on it.
         Machine(hostCard: final card?) => '${card.login}@${card.name}',
         _ => machine.host,
@@ -195,7 +197,7 @@ class WorkActions {
     );
     String said;
     try {
-      final ran = await certifyAgainRunner(machine.needsATunnel ? poreloClient : 'porelo', arguments);
+      final ran = await certifyAgainRunner(elsewhere ? poreloClient : 'porelo', arguments);
       final why = '${ran.err}\n${ran.out}'.trim();
       said = ran.code == 0
           ? '${task.shown} is certified for another week.'

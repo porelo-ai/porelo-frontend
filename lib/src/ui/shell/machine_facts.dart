@@ -43,6 +43,7 @@ class MachineFacts extends StatefulWidget {
     required this.onePage,
     required this.onMyMachines,
     required this.onSetUpInWsl,
+    required this.onLookAtItsKey,
     required this.onOpen,
     required this.onOpenTask,
     required this.onStartWork,
@@ -58,6 +59,9 @@ class MachineFacts extends StatefulWidget {
 
   /// The preparations of hosts running here.
   final HostRuns hostRuns;
+
+  /// Shows the other host key a Lima VM answers with beside the one kept for it.
+  final void Function(Machine machine) onLookAtItsKey;
 
   /// What is open over the frame on a machine, or null where nothing is.
   final Widget? Function({Machine? on}) openedOver;
@@ -219,12 +223,15 @@ class _MachineFactsState extends State<MachineFacts> {
         open: (section) => widget.onOpen(machine, section),
         openProjects: widget.onProjects,
         openMachines: widget.onMyMachines,
+        lookAtItsKey: machine.isLima ? () => widget.onLookAtItsKey(machine) : null,
       ),
       listed: services.machines.all.contains(machine),
       projects: projects.length,
       organization: machine.hostCard == null ? null : widget.organizationName(),
       reached:
-          '${machine.needsATunnel
+          '${machine.isLima
+              ? "this window's own ssh connection into the Lima VM ${machine.vm}"
+              : machine.needsATunnel
               ? 'ssh'
               : machine.kind == 'wsl'
               ? 'WSL on this computer'

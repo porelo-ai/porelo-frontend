@@ -248,13 +248,14 @@ final class NoteLine extends EntryLine {
 }
 
 /// How the window reaches a machine's installation entry: the account's own runs of `plan` and `follow`, and the
-/// action itself as root, under `pkexec` on this computer, `sudo -S` over ssh on a host, and as WSL's root for a
-/// distribution.
+/// action itself as root, under `pkexec` on this computer, `sudo -S` over ssh on a host, `sudo -n` in a Lima VM, whose
+/// user needs no password, and as WSL's root for a distribution.
 class EntryWay {
   /// The way to [machine]'s entry, or null where nothing here reaches it.
   static EntryWay? to(Machine machine) {
     if (machine.kind == 'wsl') return EntryWay._(machine, _Kind.wsl);
     if (machine.isThisComputer) return EntryWay._(machine, _Kind.local);
+    if (machine.isLima) return EntryWay._(machine, _Kind.lima);
     if (machine.needsATunnel) return EntryWay._(machine, _Kind.host);
     return null;
   }
@@ -266,7 +267,7 @@ class EntryWay {
   final _Kind _kind;
 
   /// Whether the action asks the window for the administrator's password, which goes on its standard input; on this
-  /// computer polkit asks it itself, and WSL's root needs none.
+  /// computer polkit asks it itself, and WSL's root and a Lima VM's user need none.
   bool get asksPassword => _kind == _Kind.host;
 
   /// The account's own command listing [action]'s steps; it runs nothing.
@@ -276,7 +277,7 @@ class EntryWay {
   /// them; over ssh it never prompts.
   List<String>? account() {
     const script = r'echo "porelo-account $(id -un) $(id -u)"';
-    if (_kind != _Kind.host) return _asTheAccount(const ['sh', '-c', script]);
+    if (_kind != _Kind.host && _kind != _Kind.lima) return _asTheAccount(const ['sh', '-c', script]);
     if (machine.host.startsWith('-')) return null;
     return [
       openSsh('ssh'),
@@ -298,18 +299,19 @@ class EntryWay {
       _Kind.local => ['pkexec', ...entry],
       // The password comes on standard input with no prompt of sudo's own, which would mix into the lines.
       _Kind.host => onTheMachine(machine, ['sudo', '-S', '-p', '', ...entry], terminal: false),
+      _Kind.lima => onTheMachine(machine, ['sudo', '-n', ...entry], terminal: false),
       _Kind.wsl => ['wsl.exe', '-d', machine.distribution, '-u', 'root', '--exec', ...entry],
     };
   }
 
   List<String>? _asTheAccount(List<String> command) => switch (_kind) {
     _Kind.local => command,
-    _Kind.host => onTheMachine(machine, command, terminal: false),
+    _Kind.host || _Kind.lima => onTheMachine(machine, command, terminal: false),
     _Kind.wsl => Wsl.runIn(machine.distribution, command),
   };
 }
 
-enum _Kind { local, host, wsl }
+enum _Kind { local, host, lima, wsl }
 
 /// Starts a program; injectable, so a run is proven without one.
 typedef StartEntry = Future<Process> Function(List<String> command);

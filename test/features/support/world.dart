@@ -50,6 +50,7 @@ import 'package:porelo_frontend/src/app/host_readiness.dart';
 import 'package:porelo_frontend/src/app/logs.dart';
 import 'package:porelo_frontend/src/app/links.dart';
 import 'package:porelo_frontend/src/app/login_forward.dart';
+import 'package:porelo_frontend/src/app/lima.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/narrowing.dart';
 import 'package:porelo_frontend/src/app/connections.dart';
@@ -4520,6 +4521,9 @@ class World {
   /// The WSL distribution that is this computer, on a Windows; null for none.
   static String? distribution;
 
+  /// The Lima VMs of a scenario's Mac; null for a computer without Lima, whatever stands on this one.
+  static Lima? lima;
+
   /// What `porelo` answers in it; the real one where null, which no test reaches.
   static RunHere? poreloHere;
 
@@ -5043,6 +5047,7 @@ class World {
       setup: setup,
       poreloIsInstalledHere: () => World.poreloIsInstalledHere,
       thisComputersDistribution: () async => World.distribution,
+      lima: World.lima ?? Lima(isThere: (_) => false),
     );
     await machines.load();
     addTearDown(() => machines.dispose());
@@ -5141,6 +5146,7 @@ class World {
       hostKeys: hostKeys,
       poreloIsInstalledHere: () => World.poreloIsInstalledHere,
       thisComputersDistribution: () async => World.distribution,
+      lima: World.lima ?? Lima(isThere: (_) => false),
     );
     await machines.load();
     _makeTheBlocks();

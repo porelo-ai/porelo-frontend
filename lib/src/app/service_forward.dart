@@ -67,18 +67,18 @@ Future<T> _inTurn<T>(String local, Future<T> Function() work) {
   return mine;
 }
 
-/// Holds a way from this computer to [service] on [machine], a machine of a host card: one more forward on the card's
-/// master, `-L` from a socket in the account's runtime directory here to the service's socket in the runtime directory
-/// of the account with [uid] there, shared by every connection to that service and let go with the last. The socket
-/// here must be the one that master made; each [BlockConnection.open] connects through the file held, never through a
-/// name somebody else could put a socket at. [dropped] ends once the machine's connection is let go, and with it this
-/// connection's `done`.
+/// Holds a way from this computer to [service] on [machine], a machine of a host card or a Lima VM: one more forward on
+/// its master, `-L` from a socket in the account's runtime directory here to the service's socket in the runtime
+/// directory of the account with [uid] there, shared by every connection to that service and let go with the last. The
+/// socket here must be the one that master made; each [BlockConnection.open] connects through the file held, never
+/// through a name somebody else could put a socket at. [dropped] ends once the machine's connection is let go, and with
+/// it this connection's `done`.
 ///
-/// Refused as not offered where [machine] has no host card; as [BlockConnectFailure.wrongUse] where [service] leaves the
-/// runtime directory or cannot be named to ssh; as [BlockConnectFailure.unreachable] where the window holds no master
-/// for the card, cannot read [uid], cannot ask the machine or the machine was let go meanwhile; as
-/// [BlockConnectFailure.absent] where no socket is at the far path and [BlockConnectFailure.refused] where it takes no
-/// connection; and as [BlockConnectFailure.notProven] where the socket here was not seen made by the master.
+/// Refused as not offered where the window keeps no master for [machine]; as [BlockConnectFailure.wrongUse] where
+/// [service] leaves the runtime directory or cannot be named to ssh; as [BlockConnectFailure.unreachable] where the
+/// window holds no master for the card, cannot read [uid], cannot ask the machine or the machine was let go meanwhile;
+/// as [BlockConnectFailure.absent] where no socket is at the far path and [BlockConnectFailure.refused] where it takes
+/// no connection; and as [BlockConnectFailure.notProven] where the socket here was not seen made by the master.
 Future<BlockConnection> forwardService(
   Machine machine,
   BlockService service, {
@@ -126,17 +126,16 @@ Future<HeldWay> forwardCollector(
   start: start,
 );
 
-/// The pid of the master this window holds for the card of [machine].
+/// The pid of the master this window holds for [machine], a card's or a Lima VM.
 int _masterFor(Machine machine) {
-  final card = machine.hostCard;
-  if (card == null) {
+  if (!machine.keepsOneConnection) {
     throw const BlockRefusal(
       'NotOffered',
-      'This window reaches a service only on this computer and on a machine of a host card.',
+      'This window reaches a service only on this computer, in a Lima VM and on a machine of a host card.',
       notOffered: true,
     );
   }
-  final master = cardMaster(card.controlSocket(machine.sshConfig));
+  final master = cardMaster(machine.controlSocket!);
   if (master == null) throw _unreachable('${machine.name} is not connected in this window.');
   return master;
 }
@@ -163,7 +162,7 @@ Future<T> _hold<T extends HeldWay>(
   await _askWhetherThere(machine, far, named);
   final connection = await _inTurn(local, () async {
     // The machine may have been let go, or its master replaced, while it was asked.
-    if (letGo || cardMaster(machine.hostCard!.controlSocket(machine.sshConfig)) != master) {
+    if (letGo || cardMaster(machine.controlSocket!) != master) {
       throw _unreachable('${machine.name} was let go while its service was asked for.');
     }
     var forward = _forwards[local];
@@ -220,6 +219,17 @@ Future<void> _askWhetherThere(Machine machine, String far, String named) async {
   }
   final said = '${asked.stderr}'.trim();
   throw _unreachable('${machine.name} could not be asked for $named${said.isEmpty ? '.' : ': $said'}');
+}
+
+/// Whether a daemon takes a connection at [far] in the Lima VM of [machine], asked over its kept connection. True as
+/// well where the VM could not be asked: the connect that follows says what is wrong there.
+Future<bool> daemonAnswersIn(Machine machine, String far) async {
+  try {
+    await _askWhetherThere(machine, far, far);
+    return true;
+  } on BlockConnectRefused catch (refused) {
+    return refused.failure != BlockConnectFailure.absent && refused.failure != BlockConnectFailure.refused;
+  }
 }
 
 /// The check of a far socket, run by `sh` with the socket as its one argument: 1 where it is not there, 3 where it

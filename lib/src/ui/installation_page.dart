@@ -533,7 +533,8 @@ class _RunPanelState extends State<_RunPanel> {
               action.person != null &&
               run.touchesSetup &&
               widget.machine.needsATunnel &&
-              widget.machine.kind != 'wsl')
+              widget.machine.kind != 'wsl' &&
+              !widget.machine.isLima)
             const Padding(
               padding: EdgeInsets.only(top: Space.tight),
               child: Text(
@@ -545,6 +546,8 @@ class _RunPanelState extends State<_RunPanel> {
           const SizedBox(height: Space.small),
           if (widget.machine.kind == 'wsl')
             const Text('It runs as root in the distribution.')
+          else if (widget.machine.isLima)
+            const Text('It runs as root in the VM.')
           else if (!widget.machine.needsATunnel)
             const Text('Your computer asks for the administrator password once.')
           else
@@ -565,7 +568,8 @@ class _RunPanelState extends State<_RunPanel> {
                 onPressed: widget.onGo == null
                     ? null
                     : () {
-                        final given = widget.machine.needsATunnel && widget.machine.kind != 'wsl'
+                        final given =
+                            widget.machine.needsATunnel && widget.machine.kind != 'wsl' && !widget.machine.isLima
                             ? _password.text
                             : null;
                         _password.clear();

@@ -87,6 +87,7 @@ class StartPlaceView extends StatelessWidget {
 /// Where [machine] stands, seen from this computer.
 String whereItRuns(Machine machine) => switch (machine) {
   Machine(kind: 'wsl') => 'WSL, on this computer',
+  Machine(isLima: true) => 'Lima VM, on this computer',
   Machine(needsATunnel: true) || Machine(kind: 'host') => 'Remote, over SSH',
   Machine(isThisComputer: true) => 'Local, on this computer',
   _ => 'Over a socket on this computer',

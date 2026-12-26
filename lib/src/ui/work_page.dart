@@ -417,6 +417,7 @@ class _WorkPageState extends State<WorkPage> {
           'machine',
           'A machine',
           switch (silent) {
+            (:final machine, :final fleet) when machine.isLima && fleet.notNow != null => fleet.notNow!.message,
             (:final machine, :final fleet) when fleet.notNow?.stopped ?? false =>
               '${machine.name} is stopped. Start it, for example from the Start menu.',
             (:final machine, :final fleet) when fleet.away => '${machine.name} does not answer.',

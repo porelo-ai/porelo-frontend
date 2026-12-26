@@ -282,6 +282,7 @@ String sentence(String words) => words.isEmpty ? words : words[0].toUpperCase() 
 /// What kind of machine [machine] is; [organization] names the one whose card lists it.
 String machineKindWords(Machine machine, {String? organization}) {
   if (machine.hostCard != null) return organization == null ? 'A host over ssh' : 'Host of $organization';
+  if (machine.isLima) return machine.isHere ? 'This computer, in a Lima VM' : 'A Lima VM on this Mac';
   if (machine.isAlwaysListed || machine.isThisComputer) return 'This computer';
   if (machine.kind == 'wsl') return 'A WSL distribution on this computer';
   if (machine.kind == 'host') return 'Your host, over ssh';
@@ -296,7 +297,11 @@ class MachinePageActs {
     required this.open,
     required this.openProjects,
     required this.openMachines,
+    this.lookAtItsKey,
   });
+
+  /// Shows the other host key the machine answers with beside the one kept for it; null where nothing here can.
+  final VoidCallback? lookAtItsKey;
 
   /// Reads the machine's health, work and vault again, connecting to it first where it is not.
   final VoidCallback checkAgain;
@@ -369,7 +374,7 @@ MachinePageModel machinePage({
     ],
     details: [
       (label: 'Reached by', value: reached ?? 'its socket on this computer', at: null, code: false),
-      if (machine.host.isNotEmpty) (label: 'Address', value: machine.host, at: null, code: true),
+      if (machine.host.isNotEmpty && !machine.isLima) (label: 'Address', value: machine.host, at: null, code: true),
       if (machine.socketPath.isNotEmpty) (label: 'Socket', value: machine.socketPath, at: null, code: true),
       (label: 'Porelo', value: fleet?.info?.version ?? 'not read yet', at: null, code: false),
       (label: 'Last read', value: 'not read yet', at: fleet?.lastAnswered, code: false),
@@ -399,7 +404,8 @@ String _limits(String machine, FleetModel? fleet) {
 List<MachineNotice> _notices(Machine machine, FleetModel? fleet, ({String? problem, bool admitting})? tunnel) {
   final answering = fleet?.reachability == Reachability.connected;
   return [
-    if (!machine.disconnected)
+    // What the machine's own signal says of it is not said twice.
+    if (!machine.disconnected && fleet?.notNow == null)
       if (tunnel?.problem case final problem?)
         (
           id: 'tunnel',
@@ -550,12 +556,12 @@ MachineSignal _signal({
   if (fleet == null) return _notRead(again('Ask again'));
   switch (fleet.reachability) {
     case Reachability.unreachable:
-      return _notAnswering(again('Try again'), fleet.notNow);
+      return _notAnswering(again('Try again'), fleet.notNow, acts.lookAtItsKey);
     case Reachability.connecting:
       // Asked again after it went away: it stays away until it answers, rather than changing its words at each try.
       return fleet.lastAnswered == null && fleet.notNow == null
           ? _notRead(again('Ask again'))
-          : _notAnswering(again('Try again'), fleet.notNow);
+          : _notAnswering(again('Try again'), fleet.notNow, acts.lookAtItsKey);
     case Reachability.incompatible:
       return MachineSignal(
         MachineStanding.incompatible,
@@ -672,11 +678,17 @@ MachineSignal _notRead(Command ask) => MachineSignal(
   action: ask,
 );
 
-MachineSignal _notAnswering(Command again, NotNow? notNow) => MachineSignal(
+MachineSignal _notAnswering(Command again, NotNow? notNow, VoidCallback? lookAtItsKey) => MachineSignal(
   MachineStanding.notAnswering,
-  title: notNow?.stopped ?? false ? 'Stopped' : 'Not answering',
+  title: switch (notNow) {
+    NotNow(stopped: true) => 'Stopped',
+    NotNow(anotherKey: true) => 'Another host key',
+    _ => 'Not answering',
+  },
   words: notNow?.message ?? 'This window cannot reach it. Whether its work goes on is not known.',
-  action: again,
+  action: lookAtItsKey != null && (notNow?.anotherKey ?? false)
+      ? _signalCommand('key', 'Look at the new key…', lookAtItsKey)
+      : again,
   filled: true,
 );
 

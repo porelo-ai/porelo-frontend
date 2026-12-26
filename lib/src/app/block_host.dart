@@ -464,11 +464,11 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   Future<BlockAgents> agents(String machine) async => _frame('list agents').agents(_machine(machine));
 
   /// Connects to a service of this computer over its socket in the account's runtime directory, proven the account's
-  /// own, on Windows over a relay into the WSL distribution that is this computer; and to one on a machine of a host
-  /// card, in the runtime directory of the account this window logs in as there, through one more forward on the card's
-  /// master, on Windows over relays with a login of their own. That way ends once the machine's connection is let go.
-  /// Not offered on any other machine. A service that cannot be is refused as such first, and one of this computer that
-  /// is not there as absent; any other fault of its way is told by the open it meets.
+  /// own, on Windows over a relay into the WSL distribution that is this computer; and to one in a Lima VM or on a
+  /// machine of a host card, in the runtime directory of the account this window logs in as there, through one more
+  /// forward on its kept connection, on Windows over relays with a login of their own. That way ends once the machine's
+  /// connection is let go. Not offered on any other machine. A service that cannot be is refused as such first, and one
+  /// of this computer that is not there as absent; any other fault of its way is told by the open it meets.
   @override
   Future<BlockConnection> connect(String machine, BlockService service) async {
     if (BlockService.check(service) case final wrong?) throw wrong;
@@ -479,14 +479,14 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
       await connection.refuseAbsent();
       return _SaidConnection(connection);
     }
-    if (isHere(named)) {
+    if (isHere(named) && !named.isLima) {
       final connection = _way.connection(machine, service);
       _connections.add(connection);
       unawaited(connection.done.then((_) => _connections.remove(connection)));
       await connection.refuseAbsent();
       return _SaidConnection(connection);
     }
-    if (named.hostCard == null) _notOffered('connecting to ${service.socket} on ${named.name}');
+    if (!named.keepsOneConnection) _notOffered('connecting to ${service.socket} on ${named.name}');
     if (_machines.tunnels.of(named)?.state != TunnelState.up) {
       throw BlockConnectRefused(
         BlockConnectFailure.unreachable,

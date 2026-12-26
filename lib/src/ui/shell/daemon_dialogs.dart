@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/daemon_life.dart';
 import '../../app/machines.dart';
 import '../../app/tunnel.dart';
+import '../lima_choice.dart';
 import '../machine_switcher.dart';
 import '../shell_services.dart';
 import '../tokens.dart';
@@ -124,6 +125,20 @@ Future<Machine?> askForAMachineWatchedBy(
   socketAt: services.machines.socketAt,
   whyNotLoggedIn: () => services.machines.tunnels.lastLoginRefusal,
   thenConnections: thenConnections,
+  limaChoice: (onReady) => LimaChoice(
+    onReady: onReady,
+    lima: services.machines.lima,
+    trying: services.machines.tryMachine,
+    watched: {
+      for (final each in services.machines.all)
+        if (each.isLima) each.vm: each.name,
+    },
+    record: (vm, line, said) => services.operations.run(
+      title: 'In $vm: $line',
+      machine: vm,
+      output: Stream<String>.fromIterable(<String>[line, if (said.trim().isNotEmpty) said.trimRight()]),
+    ),
+  ),
   // Every line that runs in a WSL distribution is kept in the operations record, as it ran.
   wslSteps: (onReady) => WslSteps(
     onReady: onReady,

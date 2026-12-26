@@ -122,7 +122,7 @@ class HomeserverForwards extends ChangeNotifier {
   /// Holds [machine]'s homeserver forwarded on [port] from now on, and remembers it. Throws a [ForwardRefused] for
   /// any port but the one a host's card names: the card is what the person took in, not what the host answers.
   Future<void> hold(Machine machine, int port) async {
-    if (_disposed || _isGone(machine) || machine.isHere || machine.host.isEmpty) return;
+    if (_disposed || _isGone(machine) || machine.sharesPortsHere || machine.host.isEmpty) return;
     if (machine.hostCard case final card? when card.matrixPort != port) {
       throw ForwardRefused("Port $port is not the Matrix port on ${machine.name}'s card.");
     }
@@ -208,7 +208,7 @@ class HomeserverForwards extends ChangeNotifier {
 
   Future<void> _raiseOnce(Machine machine, int port) async {
     final key = machine.name;
-    if (_disposed || _isGone(machine) || machine.isHere || machine.host.isEmpty) return;
+    if (_disposed || _isGone(machine) || machine.sharesPortsHere || machine.host.isEmpty) return;
     if (machine.hostCard case final card?) {
       await _held.remove(key)?.forward.close();
       final owner = tunnels;
@@ -265,7 +265,7 @@ class HomeserverForwards extends ChangeNotifier {
 
   /// Keeps [words] as why [machine]'s homeserver is not forwarded, null where it is; nothing of a machine let go.
   void _say(Machine machine, String? words) {
-    if (_disposed || _isGone(machine) || machine.isHere || machine.host.isEmpty) return;
+    if (_disposed || _isGone(machine) || machine.sharesPortsHere || machine.host.isEmpty) return;
     if (words == null) {
       _problems.remove(machine.name);
     } else {

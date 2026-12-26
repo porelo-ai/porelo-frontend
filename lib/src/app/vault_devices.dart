@@ -233,8 +233,8 @@ String stillOpens(List<Keyslot> remaining) {
 }
 
 /// Whether a person at this window sits at [machine], where its vault's passphrase is typed: this computer, or a WSL
-/// distribution on it, whatever socket that is reached by.
-bool sitsAtTheMachine(Machine machine) => machine.isThisComputer || machine.kind == 'wsl';
+/// distribution or a Lima VM on it, whatever socket that is reached by.
+bool sitsAtTheMachine(Machine machine) => machine.isThisComputer || machine.kind == 'wsl' || machine.isLima;
 
 /// What revoking [slot] costs, said before it is done, from [slots], every way into the vault as the machine listed
 /// them; `refused` where this window does not revoke it, the words then saying how to do it at the machine. [itself]

@@ -3,8 +3,9 @@ import 'machines.dart';
 import 'organization_source.dart';
 
 /// Whether [machine] is reached over ssh, so a console on it is a shell on another computer: never this computer, a
-/// WSL distribution, or a socket somebody else forwards.
-bool sshConsoleOffered(Machine machine) => machine.needsATunnel && (machine.kind.isEmpty || machine.kind == 'host');
+/// WSL distribution, or a socket somebody else forwards. A Lima VM is another computer in this, wherever it runs.
+bool sshConsoleOffered(Machine machine) =>
+    machine.needsATunnel && (machine.kind.isEmpty || machine.kind == 'host' || machine.isLima);
 
 /// Whether the person [view] reads as may switch [machine]'s console to root: root on a host takes exactly the card
 /// keys of the persons the organization lists as that machine's admins, so an Organization Admin not listed is not

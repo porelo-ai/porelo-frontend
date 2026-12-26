@@ -7,6 +7,7 @@ import '../app/connection_trial.dart';
 import '../app/desk.dart';
 import '../app/fleet_model.dart';
 import '../app/host_keys.dart';
+import '../app/lima.dart';
 import '../app/machine_setup.dart';
 import '../app/machines.dart';
 import '../app/session.dart';
@@ -14,6 +15,7 @@ import '../app/settings.dart';
 import '../app/setup_run.dart';
 import '../app/tunnel.dart';
 import 'host_key_dialog.dart';
+import 'lima_choice.dart';
 import 'new_machine.dart';
 import 'choice_field.dart';
 import 'tokens.dart';
@@ -29,6 +31,7 @@ String describeMachine(Machines machines, Machine machine) => '${machine.name}${
 String machineKind(Machines machines, Machine machine) {
   final also = machines.sameNodeAs(machine);
   final same = also.isEmpty ? '' : '  ·  the same node as ${also.map((each) => each.name).join(', ')}';
+  if (machine.isLima) return same;
   if (desk.isWindows && machine.kind.isEmpty && machine.needsATunnel) return '  ·  reached over ssh$same';
   return machine.needsATunnel ? '  ·  forward raised here$same' : same;
 }
@@ -84,6 +87,9 @@ enum MachineKind {
 
   /// A WSL distribution of this Windows user, reached through `wsl.exe`. Offered on Windows only.
   wsl,
+
+  /// A Lima VM of this account, reached over an ssh connection of the window's own. Offered on a Mac only.
+  lima,
 }
 
 /// Asks for another machine to watch, as a wizard: its name and kind first, then what that kind
@@ -113,6 +119,8 @@ Future<Machine?> askForAMachine(
   bool? onWindows,
   bool wslLast = false,
   Widget Function(ValueChanged<Machine?> onReady)? wslSteps,
+  bool? onMac,
+  Widget Function(ValueChanged<Machine?> onReady)? limaChoice,
 }) => showDialog<Machine>(
   context: context,
   builder: (context) => _AskForAMachine(
@@ -134,6 +142,8 @@ Future<Machine?> askForAMachine(
     onWindows: onWindows ?? desk.isWindows,
     wslLast: wslLast,
     wslSteps: wslSteps,
+    onMac: onMac ?? desk.isMac,
+    limaChoice: limaChoice,
   ),
 );
 
@@ -157,7 +167,15 @@ class _AskForAMachine extends StatefulWidget {
     this.onWindows = false,
     this.wslLast = false,
     this.wslSteps,
+    this.onMac = false,
+    this.limaChoice,
   });
+
+  /// Whether this runs on a Mac, offering a Lima VM.
+  final bool onMac;
+
+  /// The Lima VMs and their checks, told the machine once every check passed; null for the real ones.
+  final Widget Function(ValueChanged<Machine?> onReady)? limaChoice;
 
   /// Whether this runs on Windows, offering WSL and an existing machine over ssh.
   final bool onWindows;
@@ -262,8 +280,8 @@ class _AskForAMachineState extends State<_AskForAMachine> {
   /// Which page of the wizard is showing: the name and kind, or what that kind needs.
   int _page = 0;
 
-  /// The WSL distribution that passed every check, or null.
-  Machine? _wslReady;
+  /// The WSL distribution or the Lima VM that passed every check, or null.
+  Machine? _checked;
 
   /// The user that runs work, for the two kinds that make one.
   late final _user = TextEditingController(text: widget.workUser);
@@ -332,7 +350,10 @@ class _AskForAMachineState extends State<_AskForAMachine> {
         if (_run!.host.isEmpty) _run!.host = widget.server;
       }
     }
-    setState(() => _page = 1);
+    setState(() {
+      _checked = null;
+      _page = 1;
+    });
   }
 
   /// Continues the unfinished setup where it stopped.
@@ -581,6 +602,15 @@ class _AskForAMachineState extends State<_AskForAMachine> {
           value: _kind,
           onChanged: (chosen) => setState(() => _kind = chosen),
           choices: <Choice<MachineKind>>[
+            if (widget.onMac)
+              const Choice(
+                MachineKind.lima,
+                'A Lima VM on this Mac',
+                id: Key('machine-lima'),
+                means:
+                    'Reached over an ssh connection of this window alone, with no open port. Porelo can be set up '
+                    'there from here, every command shown before it runs.',
+              ),
             const Choice(
               MachineKind.forwarded,
               'Something else already connects it',
@@ -646,7 +676,14 @@ class _AskForAMachineState extends State<_AskForAMachine> {
 
   /// What the chosen kind needs.
   List<Widget> _secondPage(BuildContext context) => <Widget>[
-    if (_kind == MachineKind.wsl) widget.wslSteps?.call(_wslChanged) ?? WslSteps(onReady: _wslChanged),
+    if (_kind == MachineKind.wsl) widget.wslSteps?.call(_checkedChanged) ?? WslSteps(onReady: _checkedChanged),
+    if (_kind == MachineKind.lima)
+      widget.limaChoice?.call(_checkedChanged) ??
+          LimaChoice(
+            onReady: _checkedChanged,
+            lima: Lima(),
+            trying: widget.trying ?? (_) async => const Trial(reached: false, words: 'Nothing here can try it.'),
+          ),
     if (_makesAUser && _run != null)
       NewMachineSteps(run: _run!, onGrew: _showTheEnd, openTerminal: widget.openTerminal),
     const SizedBox(height: Space.normal),
@@ -931,22 +968,28 @@ class _AskForAMachineState extends State<_AskForAMachine> {
       _takenBy == null &&
       (!_makesAUser || Settings.isUserName(_user.text.trim()));
 
-  void _wslChanged(Machine? ready) {
-    if (mounted) setState(() => _wslReady = ready);
+  void _checkedChanged(Machine? ready) {
+    if (mounted) setState(() => _checked = ready);
   }
 
+  bool get _isCheckedFirst => _kind == MachineKind.wsl || _kind == MachineKind.lima;
+
   bool get _ready {
-    if (_kind == MachineKind.wsl) return _name.text.trim().isNotEmpty && _takenBy == null && _wslReady != null;
+    if (_isCheckedFirst) return _name.text.trim().isNotEmpty && _takenBy == null && _checked != null;
     if (_name.text.trim().isEmpty || _raiseIt == null || _takenBy != null) return false;
     return _raiseIt! ? _host.text.trim().isNotEmpty && _remoteKnowable : _socket.text.trim().isNotEmpty;
   }
 
   Future<void> _watchIt() async {
-    if (_kind == MachineKind.wsl) {
-      final ready = _wslReady;
+    if (_isCheckedFirst) {
+      final ready = _checked;
+      final name = _name.text.trim();
       if (ready != null) {
-        Navigator.of(context)
-            .pop(Machine(name: _name.text.trim(), socketPath: '', kind: 'wsl', distribution: ready.distribution));
+        Navigator.of(context).pop(
+          ready.isLima
+              ? Machine.lima(name: name, vm: ready.vm, hostKey: ready.hostKey)
+              : Machine(name: name, socketPath: '', kind: 'wsl', distribution: ready.distribution),
+        );
       }
       return;
     }

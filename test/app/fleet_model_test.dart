@@ -1664,6 +1664,26 @@ void main() {
     expect(backend.projectsRead, greaterThan(before));
     fleet.dispose();
   });
+
+  // Harm: a machine that is shut down refuses the read a change asked for, and the window reports a fault of its own.
+  test('a machine that refuses to list its projects again keeps those read before', () async {
+    final backend = _ProjectsRefused();
+    final uncaught = <Object>[];
+    late final FleetModel fleet;
+    late final int before;
+    await runZonedGuarded(() async {
+      fleet = FleetModel(backend, retryAfter: const Duration(milliseconds: 5));
+      await fleet.connect();
+      before = fleet.projects.length;
+      backend.refuses = true;
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+    }, (error, _) => uncaught.add(error));
+    expect(backend.refused, isPositive);
+    expect(uncaught, isEmpty);
+    expect(before, isPositive);
+    expect(fleet.projects, hasLength(before));
+    fleet.dispose();
+  });
 }
 
 /// A machine whose one project lists one task, and whose Start refuses it because its agent is not signed in.
@@ -1728,6 +1748,19 @@ class _ProjectsCounted extends _Machine {
   Future<List<Project>> projects() {
     projectsRead++;
     return super.projects();
+  }
+}
+
+/// A machine that lists its projects until it [refuses], as one does while it is shut down.
+class _ProjectsRefused extends _Machine {
+  bool refuses = false;
+  int refused = 0;
+
+  @override
+  Future<List<Project>> projects() async {
+    if (!refuses) return super.projects();
+    refused++;
+    throw const DaemonRefusal('Failed');
   }
 }
 

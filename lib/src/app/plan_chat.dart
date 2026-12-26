@@ -108,7 +108,7 @@ class PlanChats {
         'https://element.io/download.',
       );
     }
-    if (!machine.isHere && machine.host.isEmpty) {
+    if (!machine.sharesPortsHere && machine.host.isEmpty) {
       throw ChatRefused(
         '${machine.name} is reached through a socket this window does not forward, so its homeserver cannot be '
         'reached from here.',
@@ -198,7 +198,7 @@ class PlanChats {
 
   /// Where Element here reaches [machine]'s homeserver: this computer's own port, or one forwarded to the machine's.
   Future<String> _reach(Machine machine, FleetBackend backend, int port) async {
-    if (!machine.isHere) {
+    if (!machine.sharesPortsHere) {
       try {
         await _forwards.hold(machine, port);
       } on Object catch (fault) {

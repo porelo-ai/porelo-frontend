@@ -117,6 +117,7 @@ import 'gate_view.dart';
 import 'push_trial_dialog.dart';
 import 'leaving.dart';
 import 'log_view.dart';
+import 'host_key_dialog.dart';
 import 'machine_switcher.dart';
 import 'messages_view.dart';
 import 'narrowing_view.dart';
@@ -2327,6 +2328,7 @@ class _ShellState extends State<Shell> {
     onePage: _machineOnePage,
     onMyMachines: () => _treePlace.choose(const ShellPlace(Section.machines), true),
     onSetUpInWsl: () => unawaited(_addAMachine(only: MachineKind.wsl)),
+    onLookAtItsKey: (machine) => unawaited(_lookAtItsKey(machine)),
     onOpen: (machine, section) => _treePlace.goToMachineSection(section, on: machine),
     onOpenTask: _openTaskOf,
     onStartWork: (machine) => unawaited(_newWork(on: machine)),
@@ -2347,6 +2349,22 @@ class _ShellState extends State<Shell> {
       for (final section in const [MachineSection.vault, MachineSection.health])
         _wiring.watch.readMachineSection(machine, section),
     ]);
+  }
+
+  /// Shows the key the Lima VM of [machine] answers with now, and takes it once the person says so.
+  Future<void> _lookAtItsKey(Machine machine) async {
+    final machines = widget.services.machines;
+    try {
+      final seen = await machines.lookAtItsKey(machine);
+      if (!mounted || !machines.all.contains(machine)) return;
+      // The VM itself may be back in the place of what answered for it.
+      if (seen.key == machine.hostKey) return await machines.watching(machine)?.connect();
+      final taken = await confirmAnotherKey(context, name: machine.vm, known: machine.hostKey, now: seen.key);
+      if (!mounted || !taken) return;
+      await machines.takeItsKey(seen);
+    } on Exception catch (failed) {
+      if (mounted) _say('The key of ${machine.vm} was not taken: $failed', on: machine);
+    }
   }
 
   /// Opens [task], which runs or waits on [machine], under Work.

@@ -23,7 +23,7 @@ const _folder = 'build/machines-schema';
 /// The fields the window keeps for itself beside the schema's: the schema allows more fields and its readers pass
 /// them by, so these are named here, and any other field the window starts to write fails until it is named in one
 /// place or the other.
-const _windowOnly = <String>{'hostCard', 'sshConfig', 'hostProject', 'identity', 'disconnected'};
+const _windowOnly = <String>{'hostCard', 'sshConfig', 'hostProject', 'identity', 'vm', 'hostKey', 'disconnected'};
 
 Map<String, Object?> _json(String file) {
   final source = File('$_folder/$file');
@@ -103,6 +103,7 @@ void main() {
         kind: 'wsl',
         distribution: 'Ubuntu',
       ),
+      'a Lima VM': Machine.lima(name: 'work', vm: 'work', hostKey: _key),
       'a machine imported from a host card': Machine.fromHostCard(
         HostCardSsh(
           name: 'build',

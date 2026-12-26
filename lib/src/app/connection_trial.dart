@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
+import 'lima.dart';
 import 'machines.dart';
 import 'tunnel.dart';
 import '../wire/info.dart';
@@ -53,6 +54,7 @@ Future<Trial> tryAMachine(
     } else if (machine.needsATunnel && machine.relay == null) {
       tunnel = await tunnels.trial(target);
       if (tunnel.state != TunnelState.up) {
+        if (machine.isLima) return Trial(reached: false, words: tunnel.problem ?? '${machine.vm} was not reached.');
         return Trial(
           reached: false,
           words: 'ssh could not raise the forward: ${tunnel.problem ?? 'it gave no reason'}',
@@ -75,6 +77,7 @@ Future<Trial> tryAMachine(
   } on DaemonRefusal catch (refusal) {
     return Trial(reached: false, words: 'It answers, and refused: ${refusal.name}.');
   } on Disconnected catch (ex) {
+    if (machine.isLima) return Trial(reached: false, words: Lima.withoutDaemonWords(machine.vm));
     if (machine.relay?.kind == 'wsl') {
       return Trial(reached: false, words: 'Could not reach ${machine.where}: ${ex.message}');
     }

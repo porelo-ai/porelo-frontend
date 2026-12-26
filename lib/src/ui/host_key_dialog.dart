@@ -1,8 +1,71 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/material.dart';
 
 import '../app/host_keys.dart';
 import 'dialog_scroll.dart';
 import 'tokens.dart';
+
+/// The fingerprint of [key], an OpenSSH public key as `type base64`, as `ssh-keygen -l` prints it.
+String fingerprintOf(String key) =>
+    'SHA256:${base64.encode(sha256.convert(base64.decode(key.split(' ').last)).bytes).replaceAll('=', '')}';
+
+/// Shows the key [now] that [name], a Lima VM, answers with beside the one [known] for it, and asks whether to take it.
+Future<bool> confirmAnotherKey(
+  BuildContext context, {
+  required String name,
+  required String known,
+  required String now,
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        Widget shown(Key id, String key) => SelectableText(
+          fingerprintOf(key),
+          key: id,
+          style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+        );
+        return AlertDialog(
+          scrollable: true,
+          title: Text('The key of $name is not the one known for it'),
+          content: SizedBox(
+            width: Sizes.dialogMedium,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  'That is usual when you made the VM anew. If you did not, another program on this Mac may be '
+                  'answering in its place: do not take the key then.',
+                  key: const Key('host-key-changed'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+                const SizedBox(height: Space.normal),
+                const Text('Known until now:'),
+                shown(const Key('host-key-known'), known),
+                const SizedBox(height: Space.small),
+                const Text('Answers now:'),
+                shown(const Key('host-key-fingerprints'), now),
+              ],
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(
+              key: const Key('host-key-refuse'),
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Do not trust it'),
+            ),
+            FilledButton(
+              key: const Key('host-key-accept'),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Replace the old key'),
+            ),
+          ],
+        );
+      },
+    ) ??
+    false;
 
 /// Shows a host's keys the first time it is reached and asks whether to trust them.
 ///

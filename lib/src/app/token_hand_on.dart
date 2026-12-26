@@ -4,7 +4,6 @@ import 'package:porelo_frontend/client.dart';
 import 'package:porelo_host/porelo_host.dart' show forgeAddress;
 
 import 'credential_instances.dart' show SignInReadiness, forgeSignInCommand, signInReadiness, storeTokenCommand;
-import 'desk.dart';
 import 'device_key.dart';
 import 'fleet_backend.dart';
 import 'host_token_sources.dart';
@@ -131,10 +130,9 @@ class TokenHandOns {
     required TypeToken typeToken,
   }) async {
     // Organization commands run here, regardless of which machine happens to be selected in the window.
-    // On Windows this computer is the WSL distribution, which Porelo's command line also runs in.
-    final machine = desk.isWindows
-        ? Machine.local()
-        : Machine(name: 'this machine', socketPath: Backend.local().socketPath);
+    // On Windows this computer is the WSL distribution and on macOS the Lima VM, in which Porelo's command line runs
+    // too.
+    final machine = thisComputersMachine();
     final backend = localBackend ?? PoreloBackend(Machines.backendFor(machine), machine: machine.name);
     final vault = Vault(keys: deviceKeys ?? PlatformDeviceKeyStore());
     try {

@@ -165,7 +165,8 @@ List<Command> workCommands({
           ? 'not offered here'
           : task == null
           ? nothingSelected
-          : machine.needsATunnel || (machine.host.isEmpty && machine.socketPath == Backend.local().socketPath)
+          : (machine.isLima ? machine.isHere : machine.needsATunnel) ||
+                (machine.host.isEmpty && machine.socketPath == Backend.local().socketPath)
           ? whyNoCertifyAgain(task)
           : 'the command line reaches this computer or a host over ssh, and not this machine',
     ),
