@@ -35,16 +35,18 @@ class RelayRefused implements Exception {
 /// that the forward's ssh listens on; **only the person's own connections are relayed**. A port of the loopback
 /// address is reached by every local account of this computer, a socket in a folder of the person's alone by nobody
 /// else: the relay asks the kernel who opened each connection, and closes any other at once, before anything is read
-/// from it.
+/// from it. Where the kernel cannot say, as on macOS, a sign-in's port is held without asking ([letsAnyoneIn]).
 class PersonOnlyRelay {
   /// Constructor taking each port with the socket it is relayed to, the loopback addresses it is held on, and,
-  /// injectable, how a port is bound, who opened a connection and whose connections are let through.
+  /// injectable, how a port is bound, who opened a connection and whose connections are let through; [letsAnyoneIn]
+  /// relays every connection, whoever opened it.
   PersonOnlyRelay(
     Map<int, String> targets, {
     required List<InternetAddress> loopbacks,
     BindRelayPort? bind,
     ConnectionOwner? owner,
     int? person,
+    this.letsAnyoneIn = false,
     this.onLost,
   }) : targets = Map.unmodifiable(targets),
        loopbacks = List.unmodifiable(loopbacks),
@@ -58,6 +60,9 @@ class PersonOnlyRelay {
   /// The loopback addresses each port is held on.
   final List<InternetAddress> loopbacks;
 
+  /// Whether nobody is asked who opened a connection: every local account of this computer then reaches the ports.
+  final bool letsAnyoneIn;
+
   /// Told after an unexpected listener loss closes every endpoint, so a card can stop advertising them as held.
   final void Function(int port, InternetAddress address)? onLost;
 
@@ -68,6 +73,10 @@ class PersonOnlyRelay {
   /// Whether forwards go through a relay here: where the kernel names who opened a connection, Linux. Elsewhere ssh
   /// binds the loopback port as before, and Windows' cards have a carrier of their own.
   static bool here = Platform.isLinux;
+
+  /// Whether a sign-in's port is held by the window here though the kernel does not name who opened a connection, on
+  /// macOS: so its end closes every connection too, which ssh leaves open when it only stops listening.
+  static bool forLoginsUnasked = Platform.isMacOS;
 
   /// How a port is bound where none is given: so that no other socket may bind or share it. A test suite sets one that
   /// binds a port of the system's choosing, so fixed ports of tests running side by side never meet.
@@ -144,7 +153,7 @@ class PersonOnlyRelay {
   Future<void> _accepted(Socket client, String socket) async {
     // Asked before anything is read: a connection of another account, or one whose owner cannot be told, gets nothing.
     final to = _closed ? null : routeTo(socket);
-    if (to == null || _owner(client) != _person) {
+    if (to == null || (!letsAnyoneIn && _owner(client) != _person)) {
       client.destroy();
       return;
     }

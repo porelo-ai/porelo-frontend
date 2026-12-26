@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -16,7 +18,13 @@ Future<void> iPasteIntoTheTerminalOfTheWork(WidgetTester tester, String block) =
     await Clipboard.setData(ClipboardData(text: '${lines.join('\n')}\n'));
     await intoTheTerminalOfTheWork(tester);
     Played.typed.addAll(lines);
-    await pressWithCtrl(tester, LogicalKeyboardKey.keyV, shift: true);
+    if (Platform.isMacOS) {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    } else {
+      await pressWithCtrl(tester, LogicalKeyboardKey.keyV, shift: true);
+    }
     await pumpFor(tester, const Duration(seconds: 1));
   },
   leansOn: 'terminal',

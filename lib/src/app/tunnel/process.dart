@@ -78,5 +78,6 @@ Future<SocketProbe> probeSocket(String path, ConnectToSocket connect, {Duration?
   }
 }
 
-// ECONNREFUSED and ENOENT on Linux, WSAECONNREFUSED on Windows: the only answers that prove nothing listens there.
-bool _nobodyThere(int? errno) => errno == 111 || errno == 2 || errno == 10061;
+// ECONNREFUSED and ENOENT on Linux and macOS, WSAECONNREFUSED on Windows: the only answers that prove nothing listens
+// there.
+bool _nobodyThere(int? errno) => errno == (Platform.isMacOS ? 61 : 111) || errno == 2 || errno == 10061;

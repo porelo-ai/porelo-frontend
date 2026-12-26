@@ -5,6 +5,8 @@ import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 
+import 'mac_sockets.dart';
+
 /// What a path is, read without following a link.
 @immutable
 class PathFacts {
@@ -843,12 +845,21 @@ class SocketIdentity {
 
 /// A socket file held open by a descriptor of its own (`O_PATH`), so its inode cannot be freed and given to another
 /// file while it is held: its identity keeps naming that very file until [release].
+///
+/// macOS opens no socket file, so there it is its path and identity, read anew at each use and good only while no other
+/// account may change a folder on the way to it.
 class HeldSocket {
   HeldSocket._(this._descriptor, this.identity);
+
+  HeldSocket._onMac(String this._macPath, this.identity) : _descriptor = -1;
 
   /// Holds the socket file at [path], a link not followed, reached through its directory opened one component at a
   /// time from `/`; null where it is no socket or cannot be held.
   static HeldSocket? at(String path) {
+    if (Platform.isMacOS) {
+      final identity = _identityOnMac(path);
+      return identity == null ? null : HeldSocket._onMac(path, identity);
+    }
     final flags = _Flags.here;
     final named = _split(path);
     if (flags == null || named == null) return null;
@@ -877,23 +888,42 @@ class HeldSocket {
   /// by connecting through the held descriptor rather than by name, so the kernel reaches the socket bound to this
   /// file itself, never one whose number only looks alike: its credentials name the process that called `listen`. The
   /// listener sees one connection opened and closed.
-  int? listenerPid() => _descriptor < 0 ? null : _connected('/proc/self/fd/$_descriptor', (client) => _peerPid(client));
+  int? listenerPid() {
+    if (Platform.isMacOS) {
+      final path = through;
+      final listener = path == null ? null : macListenerAt(path);
+      // Still that file after the kernel answered, so the answer is about it.
+      return through == null ? null : listener;
+    }
+    return _descriptor < 0 ? null : _connected('/proc/self/fd/$_descriptor', (client) => _peerPid(client));
+  }
 
   int _descriptor;
+  String? _macPath;
 
   /// The path that reaches the socket bound to this very file while it is held, whatever is put at its name meanwhile;
-  /// null once let go. It names a descriptor of this process: only this process may connect through it.
-  String? get through => _descriptor < 0 ? null : '/proc/self/fd/$_descriptor';
+  /// null once let go. It names a descriptor of this process: only this process may connect through it. On macOS it is
+  /// the socket's own path, and null once anything else is there.
+  String? get through {
+    if (_macPath case final path?) return _identityOnMac(path) == identity ? path : null;
+    return _descriptor < 0 ? null : '/proc/self/fd/$_descriptor';
+  }
 
   /// The held file's identity.
   final SocketIdentity identity;
 
   /// Lets go of the file.
   void release() {
+    _macPath = null;
     if (_descriptor < 0) return;
     _Libc.instance.close(_descriptor);
     _descriptor = -1;
   }
+}
+
+SocketIdentity? _identityOnMac(String path) {
+  final found = macSocketAt(path);
+  return found == null ? null : SocketIdentity(found.device >> 24, found.device & 0xffffff, found.inode);
 }
 
 ({String parent, String name})? _split(String path) {
@@ -924,7 +954,10 @@ SocketIdentity? _identityAt(int at, String name, {bool emptyPath = false}) => _n
 
 /// Whether [directory] is this account's alone to change: a directory owned by it that nobody else may write, reached
 /// one component at a time from `/` following no link. Only there is a socket removed or a name linked.
+///
+/// On macOS it must be of `0700`, and no other account may write to a folder above it.
 bool isOwnDirectory(String directory) {
+  if (Platform.isMacOS) return macFolderNotOwn(directory) == null;
   final flags = _Flags.here;
   if (flags == null) return false;
   final opened = ForwardRecords._openChain(directory, flags);
@@ -937,7 +970,7 @@ bool isOwnDirectory(String directory) {
 }
 
 /// The uid this process runs as: the person the window runs for.
-int accountUid() => _Libc.instance.getuid();
+int accountUid() => Platform.isMacOS ? macAccountUid() : _Libc.instance.getuid();
 
 bool _isOwn(String path, int descriptor) {
   final facts = pathFactsOf(path, descriptor);
@@ -953,6 +986,7 @@ bool _isOwn(String path, int descriptor) {
 /// only while it is a given inode, so between that read and the unlink only a process of this account could put
 /// another object there; the held file keeps its inode from being given to another meanwhile.
 bool removeSocketIfStill(String path, HeldSocket held) {
+  if (Platform.isMacOS) return held.through == path && macUnlink(path);
   final flags = _Flags.here;
   final named = _split(path);
   if (flags == null || named == null || held._descriptor < 0) return false;

@@ -125,6 +125,11 @@ class Pty implements DrainingSessionChannel {
     // start receiving the signals meant for what is running inside it.
     final master = c.posixOpenpt(_oRdwr | _system.noctty);
     if (master < 0) throw const PtyRefused('the machine would not open a terminal');
+    // At once, or a program started meanwhile keeps this side of the terminal after the window closed it.
+    if (c.fcntl(master, _fSetfd, _fdCloexec) != 0) {
+      c.close(master);
+      throw const PtyRefused('the terminal could not be kept from other programs');
+    }
     if (c.grantpt(master) != 0 || c.unlockpt(master) != 0) {
       c.close(master);
       throw const PtyRefused('the terminal could not be handed over');
@@ -530,8 +535,9 @@ class PtyRefused implements Exception {
   String toString() => words;
 }
 
-/// Runs its arguments with descriptor 3 closed to them, and writes what they exited with to it.
-const String _reportsItsCode = r'"$@" 3>&-; s=$?; printf %d "$s" >&3; exit "$s"';
+/// Runs its arguments with descriptor 3 closed to them, and writes what they exited with to it. Its own trap lets it
+/// outlive the Ctrl+C that ends its command, to report it; the command still starts with the signal's default.
+const String _reportsItsCode = r'trap : INT; "$@" 3>&-; s=$?; printf %d "$s" >&3; exit "$s"';
 
 /// What the two systems number differently, from the headers of each.
 typedef _System = ({int noctty, int cloexec, int spawnFlags, int tiocswinsz, int echoNl, int pathMax});

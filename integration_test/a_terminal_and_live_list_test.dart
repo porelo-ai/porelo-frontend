@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
 import './step/the_interface_is_running.dart';
+import './step/the_test_machine_is_being_watched.dart';
 import './step/the_test_machine_has_an_open_vault.dart';
 import './step/the_test_machine_has_porelos_stub_agent.dart';
 import './step/work_of_the_stub_agent_waits_for_input_on_the_test_machine.dart';
@@ -32,6 +33,7 @@ void main() {
       tester,
     ) async {
       await theInterfaceIsRunning(tester);
+      await theTestMachineIsBeingWatched(tester);
       await theTestMachineHasAnOpenVault(tester);
       await theTestMachineHasPorelosStubAgent(tester);
       await workOfTheStubAgentWaitsForInputOnTheTestMachine(tester);

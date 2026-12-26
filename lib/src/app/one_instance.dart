@@ -23,8 +23,9 @@ import '../wire/limit_factors.dart';
 /// launch has something to say, and "come forward" is the whole of it.
 ///
 /// **On Windows and macOS, a port on the loopback address**, named in a file beside the operations record:
-/// `dart:io` has no unix socket on Windows, and macOS lacks the calls that prove whose a socket is. The running interface greets whoever connects, so a port
-/// that some other program took over after a crash is told from this interface's own.
+/// `dart:io` has no unix socket on Windows, and macOS lacks the calls that bind and hold a socket by its folder's
+/// descriptor. The running interface greets whoever connects, so a port that some other program took over after a crash
+/// is told from this interface's own.
 class OneInstance {
   OneInstance._(this._listening, this.socketPath, {this.unsure}) : _unix = null, _held = null;
 

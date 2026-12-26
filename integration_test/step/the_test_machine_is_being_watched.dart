@@ -7,6 +7,8 @@ import 'the_test_machine_is_answering.dart';
 
 /// Usage: the test machine is being watched
 Future<void> theTestMachineIsBeingWatched(WidgetTester tester) async {
+  // This computer's own porelod is listed from the start: a forward to it would show its work twice.
+  if (E2e.host == 'localhost') return;
   // Added once per run: the interface outlives each scenario, so a later one finds it there.
   final machines = (await app.porelo()).machines;
   if (!machines.all.any((machine) => machine.name == E2e.name)) {

@@ -39,12 +39,13 @@ void main() {
     });
   });
 
-  Future<PersonOnlyRelay> held({ConnectionOwner? owner, bool relays = true}) async {
+  Future<PersonOnlyRelay> held({ConnectionOwner? owner, bool relays = true, bool letsAnyoneIn = false}) async {
     final relay = PersonOnlyRelay(
       {0: socket},
       loopbacks: [InternetAddress.loopbackIPv4, if (HostCardSsh.ipv6Loopback) InternetAddress.loopbackIPv6],
       bind: PersonOnlyRelay.bindExclusive,
       owner: owner,
+      letsAnyoneIn: letsAnyoneIn,
     )..routeTo = (to) => relays && to == socket ? socket : null;
     await relay.hold();
     addTearDown(relay.close);
@@ -104,6 +105,13 @@ void main() {
 
     expect(await through(relay.bound[0]!.first, 'hello'), isNull);
     expect(reached, 0);
+  });
+
+  // Harm: on macOS, whose kernel names no owner, no sign-in's answer ever reaches its machine.
+  test('a connection whose owner cannot be told is relayed where nobody is asked', () async {
+    final relay = await held(owner: (_) => null, letsAnyoneIn: true);
+
+    expect(await echoed(relay.bound[0]!.first, 'hello'), 'hello');
   });
 
   // Harm: a connection relayed to a socket the forward's ssh was not seen to make, or while the forward is down.

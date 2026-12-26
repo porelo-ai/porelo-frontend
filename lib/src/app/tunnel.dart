@@ -231,11 +231,7 @@ class Tunnel {
 
   /// Raises it, and waits until the socket is there or the transport says why not.
   Future<void> raise() async {
-    if (whyNoSshForwardHere() case final why?) {
-      state = TunnelState.down;
-      problem = why;
-      return;
-    }
+    if (desk.isMac) Machine.makeSocketFolderOnMac(machine.socketPath);
     if (machine.hostCard != null) return _raiseCard();
     // Before any folder check or ssh: an empty path is no endpoint, and its folder would be read as nonsense.
     if (machine.socketPath.isEmpty) {
@@ -296,9 +292,9 @@ class Tunnel {
     }
 
     // Only where nobody else can put a file is what is found there later told apart; anywhere else it is not raised.
-    if (Platform.isLinux && !inOwnDirectory(machine.socketPath)) {
+    if (Platform.isWindows ? null : whyNotInOwnDirectory(machine.socketPath) case final why?) {
       state = TunnelState.down;
-      problem = 'the folder of ${machine.socketPath} is not yours alone, so no endpoint is made there';
+      problem = '$why, so no endpoint is made there';
       return;
     }
 
@@ -505,9 +501,9 @@ class Tunnel {
       if (generation != _generation) return;
       // Only where nobody else can put a file is what is found there later told apart; anywhere else nothing is launched.
       for (final endpoint in _cardEndpoints(card)) {
-        if (Platform.isLinux && !inOwnDirectory(endpoint)) {
+        if (Platform.isWindows ? null : whyNotInOwnDirectory(endpoint) case final why?) {
           state = TunnelState.down;
-          problem = 'Machine ${card.name} cannot connect: the folder of $endpoint is not yours alone.';
+          problem = 'Machine ${card.name} cannot connect: $why.';
           return;
         }
       }
@@ -540,6 +536,11 @@ class Tunnel {
               continue;
             }
             if (madeBy(process.pid, endpoint) case final made?) _ownEndpoints[endpoint] = made;
+          }
+          if (Platform.isMacOS && _ownEndpoints.length < _cardEndpoints(card).length) {
+            state = TunnelState.down;
+            problem = 'Machine ${card.name} cannot connect: its sockets here were not seen made by its connection.';
+            return;
           }
           problem = null;
           state = TunnelState.up;

@@ -674,6 +674,102 @@ jobs:
                       build/e2e-results.xml
                       build/e2e-report.html
 
+    # The same from a Mac, against a machine of its own: the terminals and the sockets of macOS, over its own ssh. On
+    # `main` alone, so no branch and no pull request ever holds the secrets here. No job waits for it, so a red one
+    # holds back no Linux package, while the Build is red with it.
+    macos-integration:
+        name: Test against a leased machine from macOS
+        needs: legs
+        runs-on: macos-15
+        # The leg's own limit, and time for what is fetched before it and the sweep after it.
+        timeout-minutes: 100
+        # The condition of the Linux leg, and main.
+        if: >-
+            !cancelled() && vars.PORELO_PUBLISH == 'true' && github.event_name != 'pull_request'
+            && !(github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main')
+            && github.ref == 'refs/heads/main'
+            && (needs.legs.result != 'success' || needs.legs.outputs.proven != 'yes')
+        env:
+            # Read by settings.xml's porelo-forge-snapshots server: a forge's registry answers no anonymous read.
+            PORELO_PACKAGES_READ_TOKEN: ${{ secrets.PORELO_PACKAGES_READ_TOKEN }}
+            # With GITHUB_RUN_ID this names the run, so the last step sweeps what this job leased and no other's.
+            PORELO_CI_LEG: frontend-e2e-macos
+            PORELO_MACHINES_API: ${{ secrets.PORELO_MACHINES_API }}
+            # The key as material, never written to a file: the lease and tool/e2e.sh both read it.
+            PORELO_MACHINES_SSH: ${{ secrets.PORELO_MACHINES_SSH }}
+        steps:
+            # Without the job's token in .git/config: nothing here pushes with git.
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            # Fetched here, since the flutter-sdk action knows Linux and Windows alone. The archive is cached as it came,
+            # so its digest is checked after a cache hit too.
+            - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.cache/porelo-pinned/flutter-macos
+                  key: pinned-flutter-macos-${{ hashFiles('tool/pins/flutter-macos') }}
+
+            - name: The pinned Flutter SDK
+              timeout-minutes: 25
+              run: |
+                  . .github/actions/porelo-fetch/pinned.sh
+                  read -r url sha256 <tool/pins/flutter-macos
+                  archive="$HOME/.cache/porelo-pinned/flutter-macos/${url##*/}"
+                  pinned_fetch "$url" "$sha256" "$archive"
+                  unzip -q "$archive" -d "$RUNNER_TEMP"
+                  sdk="$RUNNER_TEMP/flutter"
+                  pinned_retry --attempt 600 "flutter precache" "$sdk/bin/flutter" --suppress-analytics precache \
+                      --macos --no-linux --no-windows --no-android --no-ios --no-web --no-fuchsia
+                  echo "FLUTTER_ROOT=$sdk" >> "$GITHUB_ENV"
+                  echo "$sdk/bin" >> "$GITHUB_PATH"
+
+            # What the lock files name, the git pins among it, so a warm run asks pub.dev nothing.
+            - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.pub-cache
+                  key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'packages/porelo_host/pubspec.lock', 'packages/porelo_mock/pubspec.lock', 'packages/porelo_block/pubspec.lock') }}
+
+            - name: Get dependencies
+              timeout-minutes: 20
+              run: bash tool/pub_get.sh
+
+            # Before anything is rented, so the sweep at the end always has a tool to run. The runner's own Java 25 runs
+            # it: the pinned-jdk action knows no macOS, and nothing is built with it here.
+            - name: Resolve the machine tool
+              timeout-minutes: 20
+              run: |
+                  java=${JAVA_HOME_25_arm64:-${JAVA_HOME_25_ARM64:-}}
+                  [ -n "$java" ] || { echo "::error::this runner has no Java 25"; exit 1; }
+                  echo "JAVA_HOME=$java" >> "$GITHUB_ENV"
+                  export JAVA_HOME="$java"
+                  mkdir -p build
+                  bash .github/actions/porelo-fetch/wrapper-dist.sh maven
+                  ./mvnw -B -q -s settings.xml -Pleased dependency:build-classpath \
+                    -Dmdep.outputFile=build/cp.txt
+
+            # Its own limit, under the job's, so the sweep below still has time to run when it is hit.
+            - name: Lease and test
+              timeout-minutes: 50
+              run: |
+                  "$JAVA_HOME/bin/java" -cp "$(cat build/cp.txt)" org.fuin.porelo.machines.Main lease \
+                    --os ubuntu --kind amd64 --write build/leased.properties
+                  bash tool/e2e_on_macos.sh
+
+            # However the steps before it ended, a cancelled run included.
+            - name: Sweep anything this job leased
+              if: always()
+              run: |
+                  test -s build/cp.txt || { echo "::warning::the machine tool was never resolved, so nothing was leased"; exit 0; }
+                  "$JAVA_HOME/bin/java" -cp "$(cat build/cp.txt)" org.fuin.porelo.machines.Main sweep --mine
+
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: always()
+              with:
+                  name: macos-integration-reports
+                  path: build/e2e-macos-*.json
+                  if-no-files-found: warn
+
     installs:
         name: Prove the packages install
         needs: build

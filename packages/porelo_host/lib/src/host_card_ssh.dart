@@ -9,9 +9,12 @@ import 'host_files.dart' show HostFilesRefused;
 import 'ssh_public_key.dart';
 import 'ssh.dart';
 
-/// The longest unix socket path in bytes: Linux's `sun_path` holds 108 with the terminating zero, and Linux is the
-/// only system the window ships for.
-const unixSocketPathLimit = 107;
+/// The longest unix socket path in bytes on this system: `sun_path` holds 108 with the terminating zero on Linux, and
+/// 104 on macOS.
+final unixSocketPathLimit = Platform.isMacOS ? unixSocketPathLimitOnMac : 107;
+
+/// [unixSocketPathLimit] on macOS.
+const unixSocketPathLimitOnMac = 103;
 
 /// A local service endpoint already held on one loopback family. Matrix callers may choose another local port.
 class HostPortInUse extends HostFilesRefused {

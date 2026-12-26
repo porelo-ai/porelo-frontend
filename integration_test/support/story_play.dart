@@ -14,7 +14,8 @@ import 'rehearsal.dart';
 import 'remote.dart';
 
 /// What the steps of a played story share: the work they started, its terminal in the window and the terminal on the
-/// machine beside it. A story is played by `tool/play_story.sh` on the test machine itself.
+/// machine beside it. A story is played by `tool/play_story.sh` on the test machine itself, or by
+/// `tool/e2e_on_macos.sh` from a Mac, over ssh.
 abstract final class Played {
   /// The project the story's work is in, made by the story and removed again.
   static const project = 'e2e-term';
@@ -136,35 +137,56 @@ class TerminalOnTheMachine {
 }
 
 /// The story's work as porelo lists it now, or null where it lists none.
-Future<Map<String, dynamic>?> theWork() async => (await tasksOf(Played.project)).firstOrNull;
+Future<Map<String, dynamic>?> theWork() async => (await tasksOf(Played.project, run: inThePlayedAccount)).firstOrNull;
 
-/// Runs [script] in the work's container, as the account that runs it, and answers what it printed.
-Future<String> inTheWork(String script) async {
+/// Runs [script] in the login shell of the account the story is played in, on the test machine: in place where that is
+/// this computer, over ssh otherwise.
+Future<String> inThePlayedAccount(String script) =>
+    E2e.host == 'localhost' ? inTheAccount(script) : onTheTestMachine(_inALoginShell(script));
+
+String _inALoginShell(String script) =>
+    'export XDG_RUNTIME_DIR="\${XDG_RUNTIME_DIR:-/run/user/\$(id -u)}"\nexec bash -lc ${_quoted(script)} </dev/null\n';
+
+String _quoted(String words) => "'${words.replaceAll("'", r"'\''")}'";
+
+String _inTheContainer(String container, String script, {String user = 'root'}) =>
+    'podman exec --user $user ${_quoted(container)} sh -c ${_quoted(script)}';
+
+/// Runs [script] in the work's container as [user] there, and answers what it printed. The agent runs as `agent`, whose
+/// files root there cannot read; the terminal session is root's.
+Future<String> inTheWork(String script, {String user = 'root'}) async {
   final container = Played.container ?? fail('no work was started');
-  final ran = await Process.run(
-    'podman',
-    ['exec', container, 'sh', '-c', script],
-    environment: {'XDG_RUNTIME_DIR': await theAccountsRuntime()},
-  );
-  if (ran.exitCode != 0) throw StateError('in $container, `$script` failed with exit ${ran.exitCode}: ${ran.stderr}');
-  return ran.stdout as String;
+  return inThePlayedAccount(_inTheContainer(container, script, user: user));
+}
+
+/// Starts [script] in the work's container as [user] there and leaves it running, for a step that looks on meanwhile.
+Future<Process> startedInTheWork(String script, {String user = 'root'}) async {
+  final container = Played.container ?? fail('no work was started');
+  final command = _inTheContainer(container, script, user: user);
+  return E2e.host == 'localhost'
+      ? Process.start('sh', ['-c', 'exec $command'], environment: {'XDG_RUNTIME_DIR': await theAccountsRuntime()})
+      : Process.start('ssh', ['-o', 'BatchMode=yes', E2e.host, command]);
 }
 
 /// What the work's terminal session shows on the machine, its history with it: read from the session itself, never
 /// from the window.
 Future<List<String>> theSessionOfTheWork() async =>
-    (await inTheWork('tmux capture-pane -p -J -S -2000 -t porelo'))
+    (await inTheWork('tmux -S /run/porelo-tmux/tmux capture-pane -p -J -S -2000 -t porelo'))
         .split('\n')
         .map((each) => each.trimRight())
         .toList();
 
-/// The work's row in `porelo task list --json` as the machine lists it now: its container and its state as the
-/// printed list shows it, or null where it lists none. A listing whose format changed fails the step, naming the field.
-Future<({String name, String state})?> theListedRow() async {
-  final printed = await inTheAccount('porelo task list --json');
-  for (final task in listedAsJson(printed, const <String>['name', 'project', 'state'], under: 'tasks')) {
+/// The work's row in `porelo task list --json` as the machine lists it now: its name, its state and its activity as the
+/// printed list shows them, or null where it lists none. A listing whose format changed fails the step, naming the field.
+Future<({String name, String state, String activity})?> theListedRow() async {
+  final printed = await inThePlayedAccount('porelo task list --json');
+  for (final task in listedAsJson(printed, const <String>['display', 'project', 'state', 'activity'], under: 'tasks')) {
     if (textOf(task, 'project') == Played.project) {
-      return (name: textOf(task, 'name'), state: printedState(textOf(task, 'state')));
+      return (
+        name: textOf(task, 'display'),
+        state: printedState(textOf(task, 'state')),
+        activity: textOf(task, 'activity').toLowerCase().replaceAll('_', ' '),
+      );
     }
   }
   return null;
@@ -178,18 +200,24 @@ String printedState(String state) {
   return shortened.length <= 18 ? shortened : '${shortened.substring(0, 17)}…';
 }
 
+/// Whether [line] of the watch is the heading of its table.
+bool isTheHeading(String line) => line.trimLeft().startsWith('NAME ');
+
+/// Whether [line] holds [name] as a word of its own, as a short name also stands inside others.
+bool namesIt(String line, String name) => RegExp('(^|[^\\w-])${RegExp.escape(name)}(?![\\w-])').hasMatch(line);
+
 /// The first word of a state as porelo words it, without the age it may carry: `Up`, `Exited`, `done`.
 String stateWord(String state) => state.split(' ').first;
 
 /// Waits until the watch on the terminal beside shows the work's row as `porelo task list` prints it, the age left
 /// out, and answers that row; at most [within]. Each try reads the listing again, since the work may move between.
-Future<({String name, String state})> untilTheWatchShowsTheRow(
+Future<({String name, String state, String activity})> untilTheWatchShowsTheRow(
   WidgetTester tester, {
   Duration within = const Duration(seconds: 60),
-  bool Function(({String name, String state}) row)? wanted,
+  bool Function(({String name, String state, String activity}) row)? wanted,
 }) async {
   final beside = Played.beside ?? fail('no terminal on the machine was opened');
-  ({String name, String state})? row;
+  ({String name, String state, String activity})? row;
   var shown = <String>[];
   final by = DateTime.now().add(within);
   while (true) {
@@ -198,14 +226,18 @@ Future<({String name, String state})> untilTheWatchShowsTheRow(
     if (row != null && (wanted == null || wanted(row))) {
       final listed = row;
       final seen = shown.any(
-        (line) => line.contains(listed.name) && line.contains(Played.project) && line.contains(stateWord(listed.state)),
+        (line) =>
+            namesIt(line, listed.name) &&
+            line.contains(Played.project) &&
+            line.contains(stateWord(listed.state)) &&
+            line.contains(' ${listed.activity} '),
       );
       if (seen) return listed;
     }
     if (DateTime.now().isAfter(by)) {
       fail(
         'asked for the row porelo task list prints for ${Played.project} on the watch within ${within.inSeconds}s; '
-        'porelo task list --json listed ${row == null ? 'no such row' : '${row.name} ${row.state}'}, the watch showed: '
+        'porelo task list --json listed ${row == null ? 'no such row' : '${row.name} ${row.state} ${row.activity}'}, the watch showed: '
         '${shown.where((each) => each.isNotEmpty).join(' / ')}',
       );
     }

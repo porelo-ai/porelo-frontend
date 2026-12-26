@@ -15,7 +15,9 @@ Future<void> theWorkReceivedEachLineWholeAndUnchanged(WidgetTester tester) => pl
   '9 the work received each line whole and unchanged',
   () async {
     if (Played.typed.isEmpty) fail('nothing was typed into the work');
-    final kept = base64.decode((await inTheWork(r'cat "$HOME"/.porelo-stub-sessions/*.session | base64 -w0')).trim());
+    final kept = base64.decode(
+      (await inTheWork(r'cat "$HOME"/.porelo-stub-sessions/*.session | base64 -w0', user: 'agent')).trim(),
+    );
     final first = utf8.encode('${Played.typed.first}\n');
     if (!_same(kept, first)) {
       fail(

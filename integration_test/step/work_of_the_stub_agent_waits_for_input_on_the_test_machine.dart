@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import '../support/e2e.dart';
 import '../support/idea_walk.dart';
 import '../support/project_file.dart';
 import '../support/remote.dart';
@@ -9,13 +8,11 @@ import '../support/story_play.dart';
 /// Usage: work of the stub agent waits for input on the test machine
 ///
 /// The stub, attached rather than given a prompt, says each line it reads back and keeps the first in its session's
-/// file. It needs a key for its provider to start, which it never uses attached: a fake one where the account has
-/// none, removed again with the work.
+/// file. It needs a key for its provider, `provider-a`, to start, which it never uses attached: a fake one where the
+/// account has none, removed again with the work.
 Future<void> workOfTheStubAgentWaitsForInputOnTheTestMachine(WidgetTester tester) =>
     played(tester, '4 work of the stub agent waits for input on the test machine', () async {
-      // The terminal on the machine and the work's container are reached in place, as a person at that machine does.
-      if (E2e.host != 'localhost') fail('the story plays on the test machine itself; PORELO_E2E_HOST is ${E2e.host}');
-      const project = Played.project, entry = 'anthropic';
+      const project = Played.project, entry = 'provider-a';
       final container = containerOf(project, Played.task);
       final keyed = await onTheTestMachine('PATH="\$HOME/.local/bin:\$PATH"; porelo vault list --json');
       final ownKey = namesListedAsJson(keyed).contains(entry);

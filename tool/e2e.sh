@@ -45,7 +45,16 @@ fi
 : "${PORELO_E2E_HOST:?name the machine as ssh would, e.g. user@host}"
 : "${PORELO_E2E_REMOTE_SOCKET:?the daemon socket on that machine}"
 
-here=$(mktemp -d)
+system=$(uname -s)
+if [ "$system" = Darwin ]; then
+    # In the home folder: the window takes no socket below a folder others may write to, as /tmp is, or reached through
+    # a link, as mktemp's own is there; and a socket's path has only 103 bytes.
+    here=$(mktemp -d "$HOME/.pe2e.XXXXXX")
+    sockets="$here/cache/porelo/ssh"
+else
+    here=$(mktemp -d)
+    sockets="$here/run"
+fi
 agent=''
 # A homeserver's port is forwarded while the window runs, no longer only while its dialog is open,
 # and a test ending is not a window closing. The port forwards to the test machine that run before
@@ -57,7 +66,7 @@ before=" $(port_forwards | tr '\n' ' ') "
 cleanup() {
     # The app raises its forwards with ssh, and a test ending is not a window closing: nothing takes
     # them down. Every one raised under this run's directory goes, even after a crash.
-    pkill -f -- "-L $here/run/" 2>/dev/null || true
+    pkill -f -- "-L $sockets/" 2>/dev/null || true
     for pid in $(port_forwards); do
         case "$before" in *" $pid "*) ;; *) kill "$pid" 2>/dev/null || true ;; esac
     done
@@ -84,13 +93,19 @@ if [ -n "${PORELO_E2E_KEY:-}" ] || [ -n "${PORELO_MACHINES_SSH:-}" ]; then
     fi
 fi
 
-# Headless only: a test window on somebody's desktop takes their keyboard mid-sentence.
-command -v xvfb-run >/dev/null || {
-    echo "xvfb-run is missing: sudo apt install xvfb" >&2
-    exit 1
-}
-unset WAYLAND_DISPLAY
-export GDK_BACKEND=x11 XDG_RUNTIME_DIR="$runtime"
+if [ "$system" = Darwin ]; then
+    # macOS has no display to hide a window on, so there it shows: a runner's desktop is nobody's.
+    unset XDG_RUNTIME_DIR
+    export XDG_CACHE_HOME="$here/cache"
+else
+    # Headless only: a test window on somebody's desktop takes their keyboard mid-sentence.
+    command -v xvfb-run >/dev/null || {
+        echo "xvfb-run is missing: sudo apt install xvfb" >&2
+        exit 1
+    }
+    unset WAYLAND_DISPLAY
+    export GDK_BACKEND=x11 XDG_RUNTIME_DIR="$runtime"
+fi
 # A rehearsed move keeps the account's own settings: its window reads the person's organization through the local
 # porelo, from the card that account holds. Everything else starts from nothing.
 if [ "${PORELO_E2E_OWN_SETTINGS:-}" != 1 ]; then export XDG_CONFIG_HOME="$here/config"; fi
@@ -158,8 +173,16 @@ trap stop INT TERM
 # copied one, gets them here, since the test below runs with --no-pub.
 if [ ! -f .dart_tool/package_config.json ]; then bash tool/pub_get.sh >&2; fi
 bash tool/fetch_pinned_git.sh >&2
-setsid xvfb-run -a -s '-screen 0 1280x800x24' flutter test --no-pub -d linux "$@" $target &
-test_run=$!
+if [ "$system" = Darwin ]; then
+    # macOS has no setsid: job control gives the run its process group.
+    set -m
+    flutter test --no-pub -d macos "$@" $target &
+    test_run=$!
+    set +m
+else
+    setsid xvfb-run -a -s '-screen 0 1280x800x24' flutter test --no-pub -d linux "$@" $target &
+    test_run=$!
+fi
 (
     while sleep 1; do
         for ancestor in $ancestors; do

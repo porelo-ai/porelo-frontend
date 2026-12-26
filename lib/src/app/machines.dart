@@ -1,14 +1,23 @@
 import 'package:porelo_host/porelo_host.dart'
-    show HostCardSsh, pinnedHostSshOptions, poreloHostKnownHosts, poreloHostSshConfig, systemOpenSsh;
+    show
+        HostCardSsh,
+        pinnedHostSshOptions,
+        poreloHostKnownHosts,
+        poreloHostSshConfig,
+        systemOpenSsh,
+        unixSocketPathLimitOnMac;
 
 import 'connection_trial.dart';
 import 'connections.dart';
 import 'desk.dart';
 import 'drafts.dart' show removeDraftCopies;
+import 'mac_sockets.dart' show makeOwnFolder;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
@@ -442,13 +451,27 @@ class Machine {
   ///
   /// Under the runtime directory, which is the one place already owner-only — the criterion that
   /// the endpoint is readable by nobody else is answered by where it is put, not by what is done
-  /// to it afterwards. Empty on macOS, which has no such directory and where nothing is forwarded yet.
+  /// to it afterwards. macOS has no such directory: there it is [socketFolderOnMac], and a name too long for a
+  /// socket's path is cut short by its hash. Empty where the person's home is unknown.
   static String endpointFor(String name, {Map<String, String>? environment}) {
-    if (desk.isMac) return '';
+    if (desk.isMac) {
+      if (desk.home.isEmpty) return '';
+      final path = '$socketFolderOnMac/porelo-tunnel-${slug(name)}.sock';
+      if (utf8.encode(path).length <= unixSocketPathLimitOnMac) return path;
+      return '$socketFolderOnMac/t-${sha256.convert(utf8.encode(slug(name))).toString().substring(0, 16)}';
+    }
     final env = environment ?? Platform.environment;
     final runtime =
         env['XDG_RUNTIME_DIR'] ?? '/run/user/${Process.runSync('id', const <String>['-u']).stdout.toString().trim()}';
     return '$runtime/porelo-tunnel-${slug(name)}.sock';
+  }
+
+  /// Where this window's sockets lie on macOS, a folder of the person's alone under their cache folder.
+  static String get socketFolderOnMac => '${desk.cache}/ssh';
+
+  /// Makes [socketFolderOnMac] where [socketPath] lies in it; no other folder is ever made for a socket.
+  static void makeSocketFolderOnMac(String socketPath) {
+    if (File(socketPath).parent.path == socketFolderOnMac) makeOwnFolder(socketFolderOnMac);
   }
 
   /// Whether the socket is readable by anybody but its owner.

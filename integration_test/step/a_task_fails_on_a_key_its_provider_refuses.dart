@@ -10,5 +10,5 @@ Future<void> aTaskFailsOnAKeyItsProviderRefuses(WidgetTester tester) =>
       // Porelo's stub, unattended, with a fake key its provider refuses: its own project, its key in the run's vault,
       // both removed again when the scenario ends.
       await theTestMachineHasPorelosStubAgent(tester);
-      await workOnTheTestMachineWasStartedWithAKeyItsProviderRefuses(tester, 'anthropic');
+      await workOnTheTestMachineWasStartedWithAKeyItsProviderRefuses(tester, 'provider-a');
     });

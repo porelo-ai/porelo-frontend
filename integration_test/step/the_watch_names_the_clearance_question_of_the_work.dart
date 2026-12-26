@@ -15,8 +15,8 @@ Future<void> theWatchNamesTheClearanceQuestionOfTheWork(WidgetTester tester) => 
     final names = {row.name, ?Played.container};
     bool hinted() {
       final lines = beside.lines;
-      final heading = lines.indexWhere((line) => line.startsWith('NAME '));
-      return heading > 0 && lines.take(heading).any((line) => names.any(line.contains));
+      final heading = lines.indexWhere(isTheHeading);
+      return heading > 0 && lines.take(heading).any((line) => names.any((name) => namesIt(line, name)));
     }
 
     final by = DateTime.now().add(const Duration(seconds: 30));

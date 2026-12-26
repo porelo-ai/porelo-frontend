@@ -19,6 +19,9 @@ abstract final class E2e {
   /// What the dialog is told to call it.
   static const name = 'e2e machine';
 
+  /// What the dialog is told to call a machine only tried from it.
+  static const triedName = 'e2e trial';
+
   /// Where it is, as ssh would be given it.
   static String get host => _required('PORELO_E2E_HOST');
 
@@ -171,7 +174,7 @@ Future<void> switchTo(WidgetTester tester, String name) async {
 /// Fills the dialog for a forward to the test machine with [socket] there, and tries it.
 Future<void> tryFromTheDialog(WidgetTester tester, String socket) async {
   await watchAnotherMachine(tester);
-  await tester.enterText(find.byKey(const Key('machine-name')), 'e2e trial');
+  await tester.enterText(find.byKey(const Key('machine-name')), E2e.triedName);
   // Porelo runs there already, set up by somebody else: only connecting to it is offered and wanted.
   await choose(tester, 'machine-admin', 'machine-admin-no');
   await choose(tester, 'machine-kind-choice', 'machine-raise-it');

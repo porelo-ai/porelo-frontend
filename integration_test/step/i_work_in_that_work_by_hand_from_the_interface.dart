@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:xterm/xterm.dart';
 
 import '../support/e2e.dart';
 import '../support/idea_walk.dart';
@@ -9,6 +10,15 @@ Future<void> iWorkInThatWorkByHandFromTheInterface(WidgetTester tester) =>
     played(tester, '5 the person works in the work by hand from the window', () async {
       final container = Played.container ?? fail('no work was started');
       await chooseFromTheMenuOfTheTile(tester, container, 'Work in it by hand');
+      // Work started away from the window never had a terminal, and the window opens one only when asked.
+      final open = find.text('Open a new terminal');
+      await pumpUntil(
+        tester,
+        () => open.evaluate().isNotEmpty || find.byType(TerminalView).evaluate().isNotEmpty,
+        timeout: const Duration(minutes: 1),
+        what: 'the terminal of $container, or the offer to open one',
+      );
+      if (open.evaluate().isNotEmpty) await tester.tap(open);
       Played.ofTheWork = await theSessionsTerminal(tester);
       // Ready once the stub says so in its session, read on the machine: what is typed before goes to nobody.
       var shown = <String>[];
@@ -22,7 +32,7 @@ Future<void> iWorkInThatWorkByHandFromTheInterface(WidgetTester tester) =>
           }
           return shown.any((line) => line.contains('stub: at work, nothing asked'));
         },
-        within: const Duration(minutes: 3),
+        within: const Duration(minutes: 5),
         asked: () =>
             'asked for the stub waiting for input in the session of $container; it showed ${shown.join(' / ')}',
       );

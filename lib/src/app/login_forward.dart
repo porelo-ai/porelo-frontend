@@ -139,10 +139,10 @@ class _Tracked implements HeldForward {
 Future<HeldForward> _withSsh(Machine machine, int port, {int? here}) async {
   if (machine.host.startsWith('-')) throw const ForwardRefused('A machine’s ssh address must not start with a dash.');
   if (machine.host.isEmpty) return const _Nothing();
-  if (whyNoSshForwardHere() case final why?) throw ForwardRefused(why);
   final local = here ?? port;
-  if (!PersonOnlyRelay.here) return _bySshAlone(machine, port, local);
-  // The window holds the port and lets only the person in; ssh forwards a socket in a folder of the person's alone.
+  if (!PersonOnlyRelay.here && !PersonOnlyRelay.forLoginsUnasked) return _bySshAlone(machine, port, local);
+  // The window holds the port and lets only the person in, or anybody where the kernel cannot name who connects; ssh
+  // forwards a socket in a folder of the person's alone.
   final socket = loginForwardSocket(machine, local);
   // A card's machine is reached only through its master, which makes the socket: it must be the one this window holds.
   final card = machine.hostCard;
@@ -164,6 +164,7 @@ Future<HeldForward> _withSsh(Machine machine, int port, {int? here}) async {
   final relay = PersonOnlyRelay(
     {local: socket},
     loopbacks: [InternetAddress.loopbackIPv4, if (HostCardSsh.ipv6Loopback) InternetAddress.loopbackIPv6],
+    letsAnyoneIn: !PersonOnlyRelay.here,
   );
   // Bind first: another live machine can have both this port and the socket beside it. A busy port must allow a
   // homeserver to choose another endpoint, without touching that machine's socket.

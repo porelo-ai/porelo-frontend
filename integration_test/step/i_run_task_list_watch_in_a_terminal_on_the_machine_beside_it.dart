@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/e2e.dart';
-import '../support/idea_walk.dart';
 import '../support/story_play.dart';
 
 /// Usage: I run task list --watch in a terminal on the machine beside it
@@ -20,7 +19,7 @@ Future<void> iRunTaskListWatchInATerminalOnTheMachineBesideIt(WidgetTester teste
     beside.say('porelo task list --watch');
     await until(
       tester,
-      () => beside.lines.any((line) => line.startsWith('NAME ')),
+      () => beside.lines.any(isTheHeading),
       within: const Duration(seconds: 30),
       asked: () =>
           'asked for the heading of the watch; it showed ${beside.lines.where((each) => each.isNotEmpty).join(' / ')}',
@@ -40,4 +39,5 @@ Future<void> iRunTaskListWatchInATerminalOnTheMachineBesideIt(WidgetTester teste
 
 /// Whether a `porelo task list --watch` runs on the machine; the bracket keeps pgrep from finding itself.
 Future<bool> theWatchRuns() async =>
-    (await inTheAccount("pgrep -f -- '[t]ask list --watch' >/dev/null && echo runs || echo ended")).trim() == 'runs';
+    (await inThePlayedAccount("pgrep -f -- '[t]ask list --watch' >/dev/null && echo runs || echo ended")).trim() ==
+    'runs';

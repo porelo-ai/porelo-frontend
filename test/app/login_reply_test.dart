@@ -117,7 +117,7 @@ void main() {
   test('a port already in use here is said before anything is started', () async {
     final taken = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(taken.close);
-    final private = Directory.systemTemp.createTempSync('lp-');
+    final private = Directory(Directory.systemTemp.createTempSync('lp-').resolveSymbolicLinksSync());
     addTearDown(() => private.deleteSync(recursive: true));
     Process.runSync('chmod', <String>['700', private.path]);
     final bindBefore = PersonOnlyRelay.bindPort;
@@ -247,7 +247,7 @@ void main() {
       final bindBefore = PersonOnlyRelay.bindPort;
 
       setUp(() async {
-        where = Directory.systemTemp.createTempSync('lf-');
+        where = Directory(Directory.systemTemp.createTempSync('lf-').resolveSymbolicLinksSync());
         // As XDG_RUNTIME_DIR is: the records' parent is this account's alone.
         Process.runSync('chmod', <String>['700', where.path]);
         records = '${where.path}/records';
@@ -572,12 +572,16 @@ void main() {
         'ssh holding only the IPv4 loopback is said as that, not as a machine that does not answer',
         () async {
           final before = PersonOnlyRelay.here;
+          final unasked = PersonOnlyRelay.forLoginsUnasked;
           final v6 = HostCardSsh.ipv6Loopback;
           addTearDown(() {
             PersonOnlyRelay.here = before;
+            PersonOnlyRelay.forLoginsUnasked = unasked;
             HostCardSsh.ipv6Loopback = v6;
           });
+          // ssh binds the port itself, as where the window holds none.
           PersonOnlyRelay.here = false;
+          PersonOnlyRelay.forLoginsUnasked = false;
           HostCardSsh.ipv6Loopback = true;
           final local = await freeLoopbackPort();
           startLoginForward = (_) async {
@@ -737,6 +741,70 @@ void main() {
           expect(cancel.sublist(cancel.indexOf('-O'), cancel.indexOf('-O') + 2), ['-O', 'cancel']);
           expect(cancel[cancel.indexOf('-L') + 1], '${where.path}/l-$port:localhost:$port');
           expect(FileSystemEntity.typeSync('${where.path}/l-$port'), FileSystemEntityType.notFound);
+          await expectLater(Socket.connect(InternetAddress.loopbackIPv4, port), throwsA(isA<SocketException>()));
+        });
+
+        /// As on macOS, whose kernel names nobody: the window holds the port all the same, and asks no one.
+        void unasked() {
+          final (here, logins) = (PersonOnlyRelay.here, PersonOnlyRelay.forLoginsUnasked);
+          addTearDown(() {
+            PersonOnlyRelay.here = here;
+            PersonOnlyRelay.forLoginsUnasked = logins;
+          });
+          PersonOnlyRelay.here = false;
+          PersonOnlyRelay.forLoginsUnasked = true;
+        }
+
+        // Harm: a connection of another account, accepted during a sign-in, reaches into the machine after its end.
+        test('a connection accepted ends with the forward, on each loopback', () async {
+          unasked();
+          final port = await freeLoopbackPort();
+          final held = await withSsh(card, port);
+          addTearDown(held.close);
+          final ended = <Future<Object?>>[];
+          for (final loopback in [
+            InternetAddress.loopbackIPv4,
+            if (HostCardSsh.ipv6Loopback) InternetAddress.loopbackIPv6,
+          ]) {
+            final connection = await Socket.connect(loopback, port);
+            addTearDown(connection.destroy);
+            final heard = Completer<String>();
+            final over = Completer<Object?>();
+            connection.listen(
+              (bytes) => heard.complete(utf8.decode(bytes)),
+              onDone: () => over.complete('ended'),
+              onError: over.complete,
+            );
+            connection.write('/callback?code=3');
+            await connection.flush();
+            expect(await heard.future.timeout(const Duration(seconds: 5)), '/callback?code=3');
+            ended.add(over.future);
+          }
+
+          await held.close();
+
+          for (final each in ended) {
+            expect(await each.timeout(const Duration(seconds: 5), onTimeout: () => null), isNotNull);
+          }
+          for (final loopback in [
+            InternetAddress.loopbackIPv4,
+            if (HostCardSsh.ipv6Loopback) InternetAddress.loopbackIPv6,
+          ]) {
+            await expectLater(Socket.connect(loopback, port), throwsA(isA<SocketException>()));
+          }
+        });
+
+        // Harm: the host reconnects while a sign-in's forward is asked for, and the answer goes to a master nobody proved.
+        test("a socket another master than the first made is refused, and its port let go", () async {
+          unasked();
+          final port = await freeLoopbackPort();
+          final first = await Process.start('sleep', ['60']);
+          started.add(first);
+          // What answers at the control path makes the socket: by then it is the newer master.
+          cardMaster = (_) => first.pid;
+
+          await expectLater(withSsh(card, port), throwsA(isA<ForwardRefused>()));
+          expect(commands.last, containsAllInOrder(['-O', 'cancel']));
           await expectLater(Socket.connect(InternetAddress.loopbackIPv4, port), throwsA(isA<SocketException>()));
         });
 

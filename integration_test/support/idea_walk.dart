@@ -427,36 +427,25 @@ Future<String> inTheAccount(String script) async {
   return ran.stdout as String;
 }
 
-const _listOverTheSocket = r'''python3 -I -c '
-import json, os, socket
-s = socket.socket(socket.AF_UNIX)
-s.connect(os.environ["XDG_RUNTIME_DIR"] + "/porelo/porelod.sock")
-s.sendall(json.dumps({"method": "org.fuin.porelo.Tasks1.List"}).encode() + b"\0")
-b = b""
-while not b.endswith(b"\0"):
-    got = s.recv(65536)
-    if not got:
-        break
-    b += got
-print(b.rstrip(b"\0").decode())'
-''';
-
 /// The project's tasks as porelo on the machine lists them, never as the window shows them.
 Future<List<Map<String, dynamic>>> theProjectsTasks() => tasksOf(Walk.poreloProject);
 
-/// The tasks of [project] as porelo on the machine lists them, never as the window shows them.
-Future<List<Map<String, dynamic>>> tasksOf(String project) async {
-  // `porelo task list` prints no JSON, so the daemon's own List is asked over its socket, as the window asks it.
-  final said = await inTheAccount(_listOverTheSocket);
+/// The tasks of [project] as porelo on the machine lists them, never as the window shows them; [run] runs a script in
+/// the account that is asked.
+Future<List<Map<String, dynamic>>> tasksOf(
+  String project, {
+  Future<String> Function(String script) run = inTheAccount,
+}) async {
+  final said = await run('porelo task list --json');
   final Object? listed;
   try {
     listed = jsonDecode(said);
   } on FormatException {
-    fail("porelod's List answered no JSON: $said");
+    fail('porelo task list --json printed no JSON: $said');
   }
   final tasks = switch (listed) {
-    {'parameters': {'tasks': final List<dynamic> all}} => all,
-    _ => fail("porelod's List answered no list of tasks: $said"),
+    {'tasks': final List<dynamic> all} => all,
+    _ => fail('porelo task list --json printed no list of tasks: $said'),
   };
   return [
     for (final each in tasks.whereType<Map<String, dynamic>>())

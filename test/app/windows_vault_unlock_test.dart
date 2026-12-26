@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/windows_vault_unlock.dart';
+import 'package:porelo_frontend/src/wire/limit_factors.dart';
 import 'package:porelo_host/porelo_host.dart' show HostCardSsh;
 
 /// Core's written vector for a host vault share, as `HostVaultShareVectorTest` pins it on Core's main since 096b43d74
@@ -221,12 +222,158 @@ void main() {
   });
 
   // Harm: on Windows the vault stays shut, since Core's unlock does not run there.
-  test('Windows takes the window\'s own unlocker, Linux keeps Core\'s', () {
+  test('Windows and macOS take the window\'s own unlocker, Linux keeps Core\'s', () {
     expect(hostUnlockerHere(environment: const {'APPDATA': _appData}), isA<WindowsHostUnlocker>());
+    desk = Desk.of('macos', const {'HOME': '/Users/person'});
+    expect(hostUnlockerHere(), isA<WindowsHostUnlocker>());
     desk = Desk.of('linux', const {'HOME': '/home/person'});
     expect(hostUnlockerHere(), isA<CoreHostUnlocker>());
   });
+
+  // Not on Windows, whose agent has a pipe.
+  group('the agent SSH_AUTH_SOCK names', () {
+    late String path;
+    late ServerSocket server;
+    late List<Socket> clients;
+
+    setUp(() async {
+      final folder = Directory.systemTemp.createTempSync('a-');
+      path = '${folder.path}/agent';
+      server = await ServerSocket.bind(InternetAddress(path, type: InternetAddressType.unix), 0);
+      clients = [];
+      addTearDown(() async {
+        for (final client in clients) {
+          client.destroy();
+        }
+        await server.close();
+        folder.deleteSync(recursive: true);
+      });
+    });
+
+    // Harm: on a Mac no vault of a server opens, since no Porelo is there to do it and the agent has no pipe.
+    test('is spoken to over its socket, in as many parts as it answers', () async {
+      final agent = await _Agent.of(_seed);
+      server.listen((client) {
+        clients.add(client);
+        final got = BytesBuilder();
+        client.listen((part) async {
+          got.add(part);
+          final frame = got.toBytes();
+          if (frame.length < 4 || frame.length < 4 + ByteData.sublistView(frame).getUint32(0)) return;
+          final body = await agent.exchange(frame);
+          final reply = [...(ByteData(4)..setUint32(0, body.length)).buffer.asUint8List(), ...body];
+          for (final part in [reply.sublist(0, 3), reply.sublist(3, 9), reply.sublist(9)]) {
+            client.add(part);
+            await client.flush();
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+        });
+      });
+
+      final keys = await AgentProtocolClient((frame) => unixAgentSocket(frame, path: path)).keys();
+      expect(keys.single, agent.blob);
+      await expectLater(unixAgentSocket(Uint8List(0), path: '$path-none'), throwsA(isA<SshAgentAbsent>()));
+      await expectLater(unixAgentSocket(Uint8List(0), path: ''), throwsA(isA<SshAgentAbsent>()));
+    }, testOn: '!windows');
+
+    // Harm: an agent that answers byte by byte holds the host's connecting for ever, each part its own thirty seconds.
+    test('has one time limit over the whole exchange, however often it says something', () async {
+      final localBefore = machineLimits.local;
+      // Thirty seconds become three.
+      machineLimits
+        ..local = _here
+        ..keep(_here, 'services=0.1', LimitFactors.parse('services=0.1'));
+      addTearDown(() {
+        machineLimits
+          ..forget(_here)
+          ..local = localBefore;
+      });
+      Timer? dripping;
+      addTearDown(() => dripping?.cancel());
+      server.listen((client) {
+        clients.add(client);
+        // The window ends the exchange while this still writes: a broken pipe here is what the test waits for.
+        client.done.ignore();
+        client.add([0, 0, 4, 0]);
+        dripping = Timer.periodic(const Duration(milliseconds: 200), (_) => client.add([12]));
+        client.listen((_) {}, onError: (_) {}, onDone: () => dripping?.cancel());
+      });
+
+      await expectLater(
+        unixAgentSocket(Uint8List.fromList([0, 0, 0, 1, 11]), path: path).timeout(const Duration(seconds: 12)),
+        throwsA(isA<SshAgentAbsent>()),
+      );
+    }, testOn: '!windows');
+
+    // Harm: giving up, reconnecting or closing the window waits for a confirmation nobody gives.
+    test('is let go of when the unlock is cancelled', () async {
+      final asked = Completer<void>();
+      final letGo = Completer<void>();
+      server.listen((client) {
+        clients.add(client);
+        client.listen((_) => asked.complete(), onError: (_) {}, onDone: letGo.complete);
+      });
+      final pair = await Ed25519().newKeyPairFromSeed(List.filled(32, 7));
+      final key = 'ssh-ed25519 ${base64Encode(_ed25519Blob((await pair.extractPublicKey()).bytes))}';
+      final unlocker = WindowsHostUnlocker(
+        start: _Host(scanned: key).start,
+        agent: AgentProtocolClient(
+          (Uint8List frame, {Future<void>? end}) => unixAgentSocket(frame, path: path, end: end),
+        ),
+        environment: const {'APPDATA': _appData},
+        windows: true,
+      );
+      final card = HostCardSsh(
+        name: 'alpha',
+        address: '203.0.113.7',
+        sshPort: 2222,
+        hostKey: key,
+        login: _login,
+        publicKey: key,
+      );
+      final unlocking = unlocker.unlock(card, _config);
+      await asked.future.timeout(const Duration(seconds: 5));
+
+      await unlocker.cancel(card.name).timeout(const Duration(seconds: 5));
+
+      expect((await unlocking).state, HostUnlockState.refused);
+      await letGo.future.timeout(const Duration(seconds: 5));
+    }, testOn: '!windows');
+
+    // Harm: Windows' pipe cannot be let go of, so there a cancel would wait for the agent's answer.
+    test('is not waited for either where its way cannot be ended', () async {
+      final asked = Completer<void>();
+      final pair = await Ed25519().newKeyPairFromSeed(List.filled(32, 7));
+      final key = 'ssh-ed25519 ${base64Encode(_ed25519Blob((await pair.extractPublicKey()).bytes))}';
+      final unlocker = WindowsHostUnlocker(
+        start: _Host(scanned: key).start,
+        agent: AgentProtocolClient((_) {
+          asked.complete();
+          return Completer<Uint8List>().future;
+        }),
+        environment: const {'APPDATA': _appData},
+        windows: true,
+      );
+      final card = HostCardSsh(
+        name: 'alpha',
+        address: '203.0.113.7',
+        sshPort: 2222,
+        hostKey: key,
+        login: _login,
+        publicKey: key,
+      );
+      final unlocking = unlocker.unlock(card, _config);
+      await asked.future.timeout(const Duration(seconds: 5));
+
+      await unlocker.cancel(card.name).timeout(const Duration(seconds: 5));
+
+      expect((await unlocking).state, HostUnlockState.refused);
+    }, testOn: '!windows');
+  });
 }
+
+/// This computer's name in the limits a test sets.
+const _here = 'this computer';
 
 String _hex(List<int> bytes) => bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
 

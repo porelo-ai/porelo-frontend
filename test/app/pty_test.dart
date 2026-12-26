@@ -97,6 +97,40 @@ void main() {
     expect(await pty.ended, 3);
   });
 
+  // Harm: Ctrl+C in a session on a machine elsewhere reads as a session that ended for no reason anybody knows.
+  test('Ctrl+C is reported while the runtime reaps children of its own', () async {
+    final beside = await Process.start('sleep', <String>['30']);
+    addTearDown(beside.kill);
+    final pty = Pty.start('sh', <String>['-c', 'echo ready; exec sleep 30']);
+    final ready = Completer<void>();
+    pty.output.listen((_) {
+      if (!ready.isCompleted) ready.complete();
+    });
+    await ready.future.timeout(const Duration(seconds: 5));
+
+    pty.send('\x03');
+
+    expect(await pty.ended.timeout(const Duration(seconds: 5)), 130);
+  });
+
+  // Harm: a program started while a terminal is open reads or types into it after the window closed it.
+  test('a program started beside a terminal does not get hold of it', () async {
+    final pty = Pty.start('sh', <String>['-c', 'echo ready; read line']);
+    addTearDown(pty.close);
+    final ready = Completer<void>();
+    pty.output.listen((_) {
+      if (!ready.isCompleted) ready.complete();
+    });
+    await ready.future.timeout(const Duration(seconds: 5));
+
+    final beside = await Process.run('sh', <String>[
+      '-c',
+      r'n=3; while [ $n -lt 256 ]; do if [ -t $n ]; then echo $n; fi; n=$((n + 1)); done',
+    ]);
+
+    expect(beside.stdout, isEmpty, reason: 'it holds a terminal at each of these descriptors');
+  });
+
   test('the command is not handed the descriptor its code is reported on', () async {
     final pty = Pty.start('sh', <String>['-c', 'if [ -e /dev/fd/3 ]; then echo held; else echo not held; fi']);
 

@@ -176,4 +176,34 @@ void main() {
     );
     expect(await script.exitCode.timeout(const Duration(seconds: 20)), 3);
   });
+
+  // Harm: on macOS, which has no setsid and no Xvfb, the run never starts, looks for its sockets in a folder the window
+  // refuses, or goes on driving a rented machine after its build was cancelled.
+  test('on macOS the run gets its own group and socket folder, and goes with a cancelled build', () async {
+    void shim(String name, String body) {
+      File('${shims.path}/$name').writeAsStringSync('#!/bin/sh\n$body');
+      Process.runSync('chmod', <String>['755', '${shims.path}/$name']);
+    }
+
+    shim('uname', 'echo Darwin\n');
+    shim('setsid', 'exit 127\n');
+    shim('xvfb-run', 'exit 127\n');
+    shim(
+      'flutter',
+      'echo "\$*|\${XDG_RUNTIME_DIR-none}|\$XDG_CACHE_HOME" > "${scratch.path}/ran"\n'
+          'echo \$\$ > "${scratch.path}/test.pid"\nexec sleep 300\n',
+    );
+    final script = await Process.start('bash', <String>['tool/e2e.sh'], environment: environment());
+    final test = await started();
+
+    final [arguments, runtime, cache] = File('${scratch.path}/ran').readAsStringSync().trim().split('|');
+    expect(arguments, contains('-d macos'));
+    expect(runtime, 'none');
+    expect(cache, matches('^${RegExp.escape(scratch.path)}/\\.pe2e\\.[^/]+/cache\$'));
+
+    script.kill();
+    expect(await goneWithin(test, const Duration(seconds: 10)), isTrue);
+    expect(await script.exitCode, 130);
+    expect(Directory(File(cache).parent.path).existsSync(), isFalse);
+  });
 }

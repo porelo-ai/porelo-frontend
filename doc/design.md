@@ -967,10 +967,29 @@ answer (`lib/src/telemetry/`).
 The interface is built for Macs with Apple silicon. It knows no Porelo on the Mac itself: the entry of this computer
 is there and names no socket.
 
-- **No machine over ssh yet.** On Linux the kernel names who opened a connection to a loopback port and which process
-  made a socket; on macOS the window has no such proof yet. A forward would let every account of the Mac in, so a
-  tunnel, a sign-in's forward and a service's forward are each refused in words before any ssh starts
-  (`whyNoSshForwardHere`), and a stored machine gets no local endpoint.
+- **Machines and hosts over ssh go the way of Linux:** one ssh kept for each, and a socket here for the daemon and for
+  each service. macOS has no `/run/user/<uid>`, so the sockets lie in `$XDG_CACHE_HOME/porelo/ssh` (`0700`); a socket's path
+  has at most 103 bytes there, and a longer name is cut short by its hash.
+- **Whose a socket is** is told by its place and its listener, since macOS names no bound sockets (`mac_sockets.dart`).
+  Its folder must be the person's alone (`0700`), and no folder above it may be a link or, by its owner and mode, be
+  written to by another account; an access control list is not read. Then the window connects and asks the kernel who
+  listens (`LOCAL_PEERPID`), which must be the ssh it started. A leftover goes only when a connection to it is refused.
+- **The ports of a host's forge, Git and chat are reached by other accounts of the same Mac**, as on Windows: ssh binds
+  them itself, since macOS does not name who opened a connection. Each service has its own login. The daemon and the
+  planner ask for none, and are reached only through their sockets.
+- **The port of a sign-in's answer is reached by other accounts of the same Mac too, and is open only while the sign-in
+  runs.** The window holds it and carries each connection to a socket of its own, so the end of the sign-in closes the
+  port and every connection. The window does not check the answer; one that does not belong is refused further on. What
+  listens on the machine refuses it by its `state` in Porelo's own sign-in, in Pi's for Anthropic, OpenAI Codex and
+  Radius, and in Oh My Pi's callback server for every provider but OpenRouter. OpenRouter's sign-in has no `state`, in
+  Pi and in Oh My Pi: there the listener takes any code, and only the exchange, bound to the sign-in by PKCE, can refuse
+  a foreign one. Another account can so make a sign-in fail. A machine's homeserver uses the same way while the window
+  runs, behind its own login.
+- **A host's vault is opened by the window itself**, as on Windows, since a Mac has no `porelo`: the person's key is
+  asked over the socket `SSH_AUTH_SOCK` names, one exchange at most 30 seconds, and none outlives giving up.
+- **A forward a crash left behind is not ended at the next start**, as macOS has no `/proc` to prove it by: a machine
+  named by its ssh address then says that something already serves its socket. A host's is ended through its control
+  socket.
 - **The files** lie where they lie on Linux: `$XDG_CONFIG_HOME/porelo` (the usual folder for settings where that variable is not set), where Porelo keeps its
   configuration on a Mac too, and state, data and cache likewise. A file is kept to its owner with `chmod`, and `open`
   opens a file or an address.

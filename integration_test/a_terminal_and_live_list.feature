@@ -1,12 +1,13 @@
 # The Feature line is the report row: one short sentence, 70 characters at most,
-# saying what this file tests. Run by tool/play_story.sh against a local VM, never in the Build.
+# saying what this file tests. Run by tool/play_story.sh on a local VM, and by tool/e2e_on_macos.sh over ssh.
 Feature: A terminal in the window and the live list beside it
 
-    # The window runs in a VM against that VM's own porelo, as the test person. What a step reads it asks
-    # of porelo, of the work's own session and of the terminal on the machine, never of the window. A step
+    # The window runs in a VM against that VM's own porelo, or on a Mac against a machine over ssh. What a step
+    # reads it asks of porelo, of the work's own session and of the terminal on the machine, never of the window. A step
     # that fails is noted and the story goes on where the steps after it do not stand on it.
     Scenario: input reaches the work whole, the watch follows it, and Ctrl-C gives the terminal back
         Given the interface is running
+        And the test machine is being watched
         And the test machine has an open vault
         And the test machine has Porelo's stub agent
         And work of the stub agent waits for input on the test machine

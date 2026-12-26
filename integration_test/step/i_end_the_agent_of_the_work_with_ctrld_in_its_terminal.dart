@@ -27,7 +27,8 @@ Future<void> iEndTheAgentOfTheWorkWithCtrldInItsTerminal(WidgetTester tester) =>
           } on StateError {
             return true;
           }
-          return !running.contains('porelo-stub-cli');
+          // By how it was started: tmux and the window's script name it in their own command for as long as they run.
+          return !running.split('\n').any((each) => each.startsWith('/bin/sh /usr/local/bin/porelo-stub-cli'));
         },
         within: const Duration(seconds: 60),
         asked: () => 'asked for the stub in $container to end on Ctrl-D; it still runs',
@@ -48,5 +49,5 @@ Future<void> _endedOrStopped(WidgetTester tester, String container) async {
     await pumpFor(tester, const Duration(seconds: 2));
   }
   debugPrint('porelo still lists $container running after its agent was ended; it is stopped');
-  await inTheAccount('porelo task stop $container >/dev/null');
+  await inThePlayedAccount('porelo task stop $container >/dev/null');
 }
