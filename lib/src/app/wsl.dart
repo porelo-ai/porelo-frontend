@@ -81,6 +81,27 @@ class Wsl {
     return null;
   }
 
+  /// The distribution with a Porelo in it, the default one first; null where there is none.
+  ///
+  /// One of a container program's own holds no person's Porelo and is passed over. One that is stopped is not asked,
+  /// since asking would start it, and counts as having one: its page says that it is stopped.
+  Future<String?> withPorelo() async {
+    final all = [
+      for (final each in await distributions())
+        if (!_ofAContainerProgram.hasMatch(each.name)) each,
+    ];
+    for (final each in [...all.where((each) => each.isDefault), ...all.where((each) => !each.isDefault)]) {
+      if (!each.running) return each.name;
+      // Asked without a login shell, as every call into it runs. Only its own `no` is one: a call that failed, or a
+      // wsl.exe that ended with an error of its own, says nothing.
+      final found = await inside(each.name, const ['sh', '-c', 'command -v porelo >/dev/null && echo yes || echo no']);
+      if (found.code != 0 || found.printed.trim() != 'no') return each.name;
+    }
+    return null;
+  }
+
+  static final _ofAContainerProgram = RegExp(r'^(?:docker-desktop|rancher-desktop|podman-)');
+
   /// Whether the distribution [name] runs now, asked in one call.
   Future<bool> runs(String name) async => (await _names(<String>['-l', '--running', '-q'])).contains(name);
 

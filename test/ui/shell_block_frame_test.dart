@@ -2,13 +2,19 @@ import 'dart:io' show FileSystemException;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
+import 'package:porelo_frontend/src/ui/shell_services.dart';
 import 'package:porelo_frontend/src/ui/shell/shell_block_frame.dart';
 import 'package:porelo_frontend/src/ui/work_page.dart';
 
 void main() {
   /// The frame of a mounted window whose token hand-on ends as [handOn] does, with every other port unused.
-  Future<(ShellBlockFrame, List<String>)> frame(WidgetTester tester, Future<void> Function() handOn) async {
+  Future<(ShellBlockFrame, List<String>)> frame(
+    WidgetTester tester,
+    Future<void> Function() handOn, {
+    bool poreloHere = true,
+  }) async {
     await tester.pumpWidget(const MaterialApp(home: SizedBox()));
     final context = tester.element(find.byType(SizedBox));
     final work = WorkView();
@@ -18,7 +24,7 @@ void main() {
     return (
       ShellBlockFrame(
         mounted: () => true,
-        services: unused,
+        services: () => _Services(poreloHere),
         context: () => context,
         workView: work,
         openPageMachine: (_) => unused(),
@@ -66,4 +72,26 @@ void main() {
     expect(await made.handOnForgeTokenHere('http://github.com'), isFalse);
     expect(asked, isEmpty);
   });
+
+  // Harm: the vault of a Porelo that is not there is asked, and the person meets a dialog that can only fail.
+  testWidgets('without a Porelo on this computer nothing is handed on', (tester) async {
+    final (made, asked) = await frame(tester, () async {}, poreloHere: false);
+    expect(await made.handOnForgeTokenHere('https://github.com'), isFalse);
+    expect(asked, isEmpty);
+  });
+}
+
+/// The services of a window whose computer has a Porelo or none, all a hand-on asks of them.
+class _Services extends Fake implements ShellServices {
+  _Services(bool poreloHere) : machines = _Machines(poreloHere);
+
+  @override
+  final Machines machines;
+}
+
+class _Machines extends Fake implements Machines {
+  _Machines(this.poreloIsInstalledHere);
+
+  @override
+  final bool poreloIsInstalledHere;
 }

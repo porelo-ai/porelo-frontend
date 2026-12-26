@@ -8,6 +8,7 @@ import '../../app/fleet_model.dart';
 import '../../app/host_runs.dart';
 import '../../app/machine_page.dart';
 import '../../app/machine_tools.dart';
+import '../../app/desk.dart';
 import '../../app/machines.dart';
 import '../../app/shell_model.dart';
 import '../machine_page.dart';
@@ -40,6 +41,7 @@ class MachineFacts extends StatefulWidget {
     required this.commandsOf,
     required this.onePage,
     required this.onMyMachines,
+    required this.onSetUpInWsl,
     required this.onOpen,
     required this.onOpenTask,
     required this.onStartWork,
@@ -88,6 +90,9 @@ class MachineFacts extends StatefulWidget {
 
   /// Goes to *My machines*.
   final VoidCallback onMyMachines;
+
+  /// Sets Porelo up in a WSL distribution of this computer.
+  final VoidCallback onSetUpInWsl;
 
   /// Opens one of the machine's sections.
   final void Function(Machine machine, MachineSection section) onOpen;
@@ -172,14 +177,15 @@ class _MachineFactsState extends State<MachineFacts> {
         return Column(
           children: [
             Expanded(child: over ?? _page(machine, fleet, tools, path, onOrg)),
-            StatusLine(
-              fleet: fleet,
-              operations: services.operations,
-              machine: machine.name,
-              cannotNotify: services.notifications.problem,
-              highlighted: services.shell.highlight == 'operations.show',
-              onShowOperations: services.shell.openOperations,
-            ),
+            if (!services.machines.lacksPorelo(machine))
+              StatusLine(
+                fleet: fleet,
+                operations: services.operations,
+                machine: machine.name,
+                cannotNotify: services.notifications.problem,
+                highlighted: services.shell.highlight == 'operations.show',
+                onShowOperations: services.shell.openOperations,
+              ),
           ],
         );
       },
@@ -188,6 +194,14 @@ class _MachineFactsState extends State<MachineFacts> {
 
   Widget _page(Machine machine, FleetModel? fleet, MachineTools? tools, List<LeafPathStep> path, bool onOrg) {
     final services = widget.services;
+    if (services.machines.lacksPorelo(machine)) {
+      return MachinePage(
+        page: pageWithoutPorelo(machine.name, setUpInWsl: desk.isWindows ? widget.onSetUpInWsl : null),
+        path: path,
+        settings: services.settings,
+        onOpen: (_) {},
+      );
+    }
     final tunnel = services.machines.tunnels.of(machine);
     final projects = projectsOnMachine(services.machines, machine).map((project) => project.name).toSet();
     final page = machinePage(

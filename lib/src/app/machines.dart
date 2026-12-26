@@ -32,6 +32,7 @@ import 'loopback_carrier.dart';
 import 'machine_functions.dart';
 import 'machine_setup.dart';
 import 'tunnel.dart';
+import 'windows_vault_unlock.dart' show hostUnlockerHere;
 import 'window_log.dart' show windowLog;
 import 'wsl.dart';
 import 'settings.dart';
@@ -59,6 +60,9 @@ Machine? cardMachineOf(
   ];
   return matching.length == 1 ? matching.single : null;
 }
+
+/// What stands where this computer would answer, on one without a Porelo of its own.
+const noPoreloHere = 'This computer has no Porelo. Work runs on the machines you add.';
 
 /// One machine this interface can reach.
 ///
@@ -321,9 +325,7 @@ class Machine {
     '' || 'host' when windows && needsATunnel => null,
     '' || 'host' when windows => 'This entry names a socket on a Linux computer, which Windows cannot open.',
     '' || 'host' => null,
-    'wsl' when windows && distribution.isEmpty =>
-      'Porelo runs in a WSL distribution on Windows, and none was found. Install one with wsl --install, or '
-          'choose one under Add a machine, WSL.',
+    'wsl' when windows && distribution.isEmpty => noPoreloHere,
     'wsl' when windows => null,
     'wsl' =>
       'The WSL distribution ${distribution.isEmpty ? '' : '$distribution '}is reached from '
@@ -405,8 +407,10 @@ class Machine {
   bool get isThisComputer =>
       kind.isEmpty && !needsATunnel && socketPath.isNotEmpty && socketPath == Backend.local().socketPath;
 
-  /// Whether it is this computer, on Windows its WSL distribution.
-  bool get isHere => desk.isWindows ? isAlwaysListed : isThisComputer;
+  /// Whether it is this computer, on Windows its WSL distribution; also where this computer has no Porelo, and so no
+  /// socket to name. Never what `PORELO_SOCKET` names, which may be another machine's, forwarded.
+  bool get isHere =>
+      isThisComputer || isAlwaysListed && (desk.isWindows || kind.isEmpty && !needsATunnel && socketPath.isEmpty);
 
   /// Whether it is the entry this computer always has, listed always and never forgotten: [Machine.local], or on
   /// Windows the WSL distribution that is this computer, whatever name it was added under.
@@ -540,11 +544,17 @@ class Machines extends ChangeNotifier {
     Future<String?> Function()? thisComputersDistribution,
   }) : _findThisComputer = thisComputersDistribution ?? _defaultDistribution,
        _reach = reach ?? overSocket,
-       _poreloHere = poreloIsInstalledHere ?? _porelodOnThePath,
+       _poreloHere = poreloIsInstalledHere ?? _hasAPorelo,
        hostKeys = hostKeys ?? SshHostKeys(),
        setup = setup ?? MachineSetup(),
        _answers = answers ?? _answersAt,
-       tunnels = tunnels ?? Tunnels(settings: _settings, carrierBudget: CarrierBudget.window) {
+       tunnels =
+           tunnels ??
+           Tunnels(
+             settings: _settings,
+             carrierBudget: CarrierBudget.window,
+             unlocker: hostUnlockerHere(poreloHere: poreloIsInstalledHere ?? _hasAPorelo),
+           ) {
     // On Windows the distribution is found again by [load], for this list, whatever an earlier one found.
     if (desk.isWindows) Machine.thisComputersDistribution = null;
     final local = Machine.local();
@@ -559,28 +569,45 @@ class Machines extends ChangeNotifier {
   /// Which WSL distribution is this computer, on Windows.
   final Future<String?> Function() _findThisComputer;
 
-  /// The distribution `wsl.exe` marks as the default, else the first it lists; null where it lists none.
-  static Future<String?> _defaultDistribution() async {
-    final all = await Wsl().distributions();
-    for (final each in all) {
-      if (each.isDefault) return each.name;
-    }
-    return all.isEmpty ? null : all.first.name;
-  }
+  static Future<String?> _defaultDistribution() => Wsl().withPorelo();
 
   /// The persisted interface choices shared with host preparation.
   Settings get settings => _settings;
   final bool Function() _poreloHere;
 
-  /// Whether this computer has a Porelo of its own to run. **Most people's has none**: the work runs
-  /// on a machine they reach, and a computer without Porelo is not a machine that went silent.
-  bool get poreloIsInstalledHere => _poreloHere();
+  /// Whether this computer has a Porelo of its own to run, the one question for every system. **Most people's has
+  /// none**: the work runs on a machine they reach, and a computer without Porelo is not a machine that went silent.
+  /// One that answered, or is known to be stopped, is there, wherever it is installed.
+  bool get poreloIsInstalledHere =>
+      _poreloHere() ||
+      _machines.any((machine) {
+        final fleet = machine.isHere ? watching(machine) : null;
+        return fleet != null && (fleet.answered || fleet.notNow != null);
+      });
 
-  /// Whether `porelod` is on this computer's path, or where an account's own install puts it.
-  ///
-  /// On Windows never: Porelo runs in a WSL distribution there, which is a machine of its own.
-  static bool _porelodOnThePath() {
-    if (desk.isWindows) return false;
+  /// Whether [machine] is this computer and has no Porelo of its own: nothing will ever answer there, so it is never
+  /// called silent, counted or offered for work.
+  bool lacksPorelo(Machine machine) =>
+      // Which distribution is this computer is known only once the list was read.
+      machine.isHere && !(desk.isWindows && !_read) && !poreloIsInstalledHere;
+
+  /// Looks again for the distribution that is this computer, where none was found: a Porelo may have been installed in
+  /// one since.
+  Future<void> lookForThisComputer() => _change(() async {
+    if (!desk.isWindows || !_read || Machine.thisComputersDistribution != null) return;
+    final found = await _theDistribution();
+    if (found == null || _disposed) return;
+    _listThisComputer(found);
+    _notify();
+  });
+
+  /// Whether this list was read once, and on Windows the distribution that is this computer looked for.
+  bool _read = false;
+
+  /// Whether `porelod` is on this computer's path, or where an account's own install puts it; on Windows, whether a WSL
+  /// distribution with a Porelo in it was found.
+  static bool _hasAPorelo() {
+    if (desk.isWindows) return (Machine.thisComputersDistribution ?? '').isNotEmpty;
     final environment = Platform.environment;
     final home = environment['HOME'] ?? '';
     final places = <String>[
@@ -842,6 +869,7 @@ class Machines extends ChangeNotifier {
     if (moved != null) stored[moved] = Machine.local();
     if (stored.isNotEmpty) await _adopt(stored);
     if (desk.isWindows && !_disposed) _listThisComputer(found);
+    _read = true;
     if (moved != null && !_disposed) await _remember();
     // An older card is saved again without what it no longer holds, so the plugin reads today's endpoint too.
     if (_settings.olderMachines) await _remember();
@@ -1139,6 +1167,13 @@ class Machines extends ChangeNotifier {
   /// Completes once this computer's own machine gave its factors and account settings, or the list is let go, so what
   /// follows them from the start (what a building block starts, the records dropped for their age) waits for them.
   Future<void> untilLocalLimitsAsked() => _localLimits.future;
+
+  /// Says that this account's settings were asked for without a daemon of this computer, which has none: nothing waits
+  /// for its answer any more, and a value that could not be read stays unknown.
+  void settingsAskedWithoutPorelo() {
+    if (!_localLimits.isCompleted) _localLimits.complete();
+  }
+
   final Completer<void> _localLimits = Completer<void>();
 
   /// [untilLocalLimitsAsked], or now while this computer's own machine is a stopped distribution: it is not started to be
@@ -1332,7 +1367,8 @@ List<ProjectOnScreen> projectsOnMachine(Machines machines, Machine machine) {
       ? machines.watching(machine)?.projects ?? <ProjectOnScreen>[]
       : <ProjectOnScreen>[];
   final projects = <String, ProjectOnScreen>{for (final project in local) project.name: project};
-  if (hasPart(machines.all.contains(machine) ? machines.watching(machine) : null, MachinePart.defaultProject)) {
+  if (!machines.lacksPorelo(machine) &&
+      hasPart(machines.all.contains(machine) ? machines.watching(machine) : null, MachinePart.defaultProject)) {
     projects.putIfAbsent(
       defaultProject,
       () => ProjectOnScreen(project: const Project.named(defaultProject), tasks: const []),

@@ -122,7 +122,9 @@ class MachineSectionPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final machine = services.shell.place.machine!;
     // A window that kept the place of a page a machine no longer has opens the machine itself.
-    if (!services.machines.all.contains(machine) || section == MachineSection.managing && !hasMachineAdmins(machine)) {
+    if (!services.machines.all.contains(machine) ||
+        section == MachineSection.managing && !hasMachineAdmins(machine) ||
+        services.machines.lacksPorelo(machine)) {
       return facts();
     }
     final fleet = services.machines.watching(machine);

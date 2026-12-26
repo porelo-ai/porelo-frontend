@@ -10,6 +10,7 @@ import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/app/porelo_organization_source.dart';
 import 'package:porelo_host/porelo_host.dart' as host;
 
+import '../features/support/tiles.dart' show toTheMachinesPage;
 import '../features/support/world.dart';
 import '../support/organization_fixtures.dart';
 
@@ -32,13 +33,20 @@ const _repository = 'https://forge.example.org/acme/organization.git';
 Future<(FixtureOrganization, FixtureConnections)> _waiting(
   WidgetTester tester, {
   required bool declared,
+  bool poreloInstalled = true,
   void Function(FixtureOrganization source, FixtureConnections connections)? prepare,
 }) async {
   await World.startBackend(World.work);
+  if (!poreloInstalled) World.backend.absent = const Disconnected('Nothing answers here.');
   final source = FixtureOrganization(organizationFor('hana', address: _repository));
   final connections = FixtureConnections(['build'])..hostProgress = _demoWaits;
   prepare?.call(source, connections);
-  await World.startApp(tester, organizationSource: source, hostConnections: connections);
+  await World.startApp(
+    tester,
+    organizationSource: source,
+    hostConnections: connections,
+    poreloInstalled: poreloInstalled,
+  );
   // Before the host is heard: what this computer's Porelo-Vault declares.
   World.here.theRecords = [
     if (declared)
@@ -87,6 +95,22 @@ void main() {
     expect(source.handedTo, isEmpty);
     expect(find.byKey(const Key('organization.tokenPage')), findsNothing);
   });
+
+  // Harm: a person whose computer has no Porelo is offered to open a vault that is not there.
+  for (final installed in [true, false]) {
+    testWidgets("the token's page offers this computer's vault only where it has a Porelo: $installed", (tester) async {
+      await _waiting(tester, declared: false, poreloInstalled: installed);
+      await toTheMachinesPage(tester, 'build');
+      await tester.tap(find.textContaining('Give it your token').first);
+      await World.settle(tester);
+      final page = find.byKey(const Key('organization.tokenPage'));
+      expect(page, findsOneWidget);
+      expect(
+        find.descendant(of: page, matching: find.text("Open this computer's Porelo-Vault")),
+        installed ? findsOneWidget : findsNothing,
+      );
+    });
+  }
 
   // Harm: a project that waits for the token again, after the host took it, is never handed it by itself again.
   testWidgets('a project heard waiting again after it stopped waiting is a new wait', (tester) async {

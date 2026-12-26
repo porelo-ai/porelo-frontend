@@ -34,6 +34,9 @@ enum MachineStanding {
   /// A server with no project on it, which has nothing to answer by design.
   noProject,
 
+  /// This computer, without a Porelo of its own.
+  noPorelo,
+
   /// Nothing answers there.
   notAnswering,
 
@@ -96,7 +99,7 @@ class MachineSignal {
     this.standing, {
     required this.title,
     required this.words,
-    required this.action,
+    this.action,
     this.filled = false,
     this.more = const [],
     this.notes = const [],
@@ -112,7 +115,7 @@ class MachineSignal {
   final String words;
 
   /// The one thing to do about it.
-  final Command action;
+  final Command? action;
 
   /// Whether the action is what the person has to do before anything goes on.
   final bool filled;
@@ -132,6 +135,7 @@ class MachineSignal {
     MachineStanding.vaultShut ||
     MachineStanding.noVault ||
     MachineStanding.noProject ||
+    MachineStanding.noPorelo ||
     MachineStanding.notSetUp => MachineTone.waits,
     MachineStanding.notAnswering ||
     MachineStanding.notReachableHere ||
@@ -240,7 +244,7 @@ class MachinePageModel {
       // What the signal offers stands there, once.
       menu: [
         for (final command in offered)
-          if (command.id != said.action.id) command,
+          if (command.id != said.action?.id) command,
       ],
       dangers: dangers,
       details: [...this.details, ...details],
@@ -356,7 +360,7 @@ MachinePageModel machinePage({
         ?byId('host.protocol'),
       ])
         // What the signal offers stands there, once.
-        if (command.id != signal.action.id) command,
+        if (command.id != signal.action?.id) command,
     ],
     dangers: [
       for (final id in const ['machine.panic', 'machine.clear', 'machine.takeDown', 'host.giveUp', 'machine.forget'])
@@ -774,3 +778,18 @@ List<MachineStep> preparationSteps(HostSession session) {
     for (final record in records.values) said(record.text, record),
   ];
 }
+
+/// The page of this computer where it has no Porelo of its own: what it is, and with [setUpInWsl], on Windows, the way
+/// to one.
+MachinePageModel pageWithoutPorelo(String name, {void Function()? setUpInWsl}) => MachinePageModel(
+  name: name,
+  kind: 'This computer',
+  signal: MachineSignal(
+    MachineStanding.noPorelo,
+    title: 'This computer has no Porelo',
+    words: 'Work runs on the machines you add.${setUpInWsl == null ? '' : '\nPorelo can run here in WSL.'}',
+    action: setUpInWsl == null
+        ? null
+        : Command(id: 'signal.wsl', label: 'Set it up in WSL…', group: 'Machine', run: setUpInWsl),
+  ),
+);

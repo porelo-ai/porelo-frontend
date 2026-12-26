@@ -1035,6 +1035,13 @@ distribution.
   a distribution is preceded by that reading.
 - **What runs on a machine over ssh on Linux runs through `wsl.exe` on Windows:** a task's terminal
   (through ConPTY, `lib/src/app/conpty.dart`), attaching, a sign-in, and the connection trial's checks.
+- **Whether this computer has a Porelo is one question, `Machines.poreloIsInstalledHere`,** which pages ask instead of
+  the system: on Linux whether `porelod` is found, on Windows whether a distribution with `porelo` in it was
+  (`Wsl.withPorelo`: a container program's own passed over, a stopped one not asked and taken to have one), on macOS
+  no. This computer without one stays listed, says that work runs on the machines added, and is not silent, not counted
+  and offered no work (`Machines.lacksPorelo`). There the window reads the account's settings from
+  `porelo-client settings --json`, opens a host's vault itself, over `SSH_AUTH_SOCK`'s agent on Linux and macOS, and
+  treats a host's identity as kept nowhere.
 - **Setting up Porelo in a distribution that lacks it** checks, in order, the Windows build, WSL
   installed, WSL2 and not WSL1, a supported distribution from `/etc/os-release`, systemd, and Porelo
   and its daemon, and says in words where it stops. Then it offers the lines Porelo's

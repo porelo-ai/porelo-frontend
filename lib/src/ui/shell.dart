@@ -1190,7 +1190,7 @@ class _ShellState extends State<Shell> {
       : (Organization(widget.services.organizationSource!)
           // Only the real organization asks this computer's vault: a stand-in's refusals are no vault's.
           ..thisComputersVaultShut = widget.services.organizationSource is PoreloOrganizationSource
-              ? isThisComputersVaultShut
+              ? () async => widget.services.machines.poreloIsInstalledHere ? await isThisComputersVaultShut() : null
               : null
           ..openThisComputersVault = (() => _unlockMachine(Machine.local())));
 
@@ -2169,7 +2169,10 @@ class _ShellState extends State<Shell> {
     onSendAKey: ({String? file, String? pasted}) => _machineActs.sendAKey(file: file, pasted: pasted, on: machine),
     onRevealProviders: () => _revealProviders(machine),
     onImport: (agent) => unawaited(_providerImport.run(machine, tools, agent)),
-    onCarry: (provider) => unawaited(_carryCredential(machine, tools, provider)),
+    // What is carried comes out of this computer's own vault.
+    onCarry: widget.services.machines.poreloIsInstalledHere
+        ? (provider) => unawaited(_carryCredential(machine, tools, provider))
+        : null,
     onCheckAgain: () => unawaited(_wiring.watch.readMachineSection(machine, MachineSection.health)),
     onReadInstallation: () => unawaited(_wiring.watch.readMachineSection(machine, MachineSection.installation)),
     person: desk.environment['USER'],
@@ -2232,6 +2235,7 @@ class _ShellState extends State<Shell> {
     ],
     onePage: _machineOnePage,
     onMyMachines: () => _treePlace.choose(const ShellPlace(Section.machines), true),
+    onSetUpInWsl: () => unawaited(_addAMachine(only: MachineKind.wsl)),
     onOpen: (machine, section) => _treePlace.goToMachineSection(section, on: machine),
     onOpenTask: _openTaskOf,
     onStartWork: (machine) => unawaited(_newWork(on: machine)),
@@ -2552,6 +2556,10 @@ class _ShellState extends State<Shell> {
     await connections.connect(host);
   }
 
+  /// Opens this computer's vault; null where it has no Porelo, and so no vault.
+  Future<void> Function()? get _unlockThisComputer =>
+      widget.services.machines.poreloIsInstalledHere ? () => _unlockMachine(Machine.local()) : null;
+
   /// What the window says and does about the forge token of an organization's servers.
   late final HostTokenSteps _hostTokenSteps = HostTokenSteps(
     services: widget.services,
@@ -2571,7 +2579,7 @@ class _ShellState extends State<Shell> {
       host: host,
       forge: forge,
       stillHere: () => mounted,
-      onUnlock: () => _unlockMachine(Machine.local()),
+      onUnlock: _unlockThisComputer,
     ),
     feedInATerminal: () => feedTokenInATerminal(context, open: widget.services.sessions.openTerminal),
     open: () => mounted,
@@ -2689,7 +2697,7 @@ class _ShellState extends State<Shell> {
     services: widget.services,
     hostRuns: _wiring.hostRuns,
     token: _hostTokenSteps.step,
-    onUnlock: () => unawaited(_unlockMachine(Machine.local())),
+    onUnlock: _unlockThisComputer,
     machineName: machineName,
     startingOver: startingOver,
   );

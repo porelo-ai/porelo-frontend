@@ -90,7 +90,15 @@ class DeclarationsUnread implements Exception {
 class HostTokenSources {
   /// Asks [check] which of this computer's credentials answers [repository]'s git (throwing [DeclarationsUnread] where
   /// it cannot say), and [secrets] for the secrets file or variable.
-  HostTokenSources({required this.forge, required this.repository, required this.check, required this.secrets});
+  HostTokenSources({
+    required this.forge,
+    required this.repository,
+    required this.check,
+    required this.secrets,
+    this.poreloHere = _always,
+  });
+
+  static bool _always() => true;
 
   /// The organization's forge, as the person names it.
   final String forge;
@@ -100,6 +108,9 @@ class HostTokenSources {
 
   /// What this computer's Porelo answers for a need: which credential would serve it, as Porelo alone chooses.
   final Future<CredentialChecked> Function(CredentialNeed need) check;
+
+  /// Whether this computer has a Porelo, whose vault may declare a token.
+  final bool Function() poreloHere;
 
   /// The secrets file or variable, or null where none was chosen.
   final CentralToken? Function() secrets;
@@ -116,6 +127,13 @@ class HostTokenSources {
   Future<TokenSourceAnswer> askDeclared() => _declared();
 
   Future<TokenSourceAnswer> _declared() async {
+    if (!poreloHere()) {
+      return const TokenSourceAnswer(
+        TokenSource.declared,
+        TokenSourceState.none,
+        'This computer has no Porelo, so no vault here declares one.',
+      );
+    }
     final organization = repository;
     if (organization == null) {
       return const TokenSourceAnswer(

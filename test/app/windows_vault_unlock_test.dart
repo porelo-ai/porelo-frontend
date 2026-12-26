@@ -227,7 +227,33 @@ void main() {
     desk = Desk.of('macos', const {'HOME': '/Users/person'});
     expect(hostUnlockerHere(), isA<WindowsHostUnlocker>());
     desk = Desk.of('linux', const {'HOME': '/home/person'});
-    expect(hostUnlockerHere(), isA<CoreHostUnlocker>());
+    expect((hostUnlockerHere() as UnlockerByPorelo).core, isA<CoreHostUnlocker>());
+  });
+
+  // Harm: without a Porelo here a server's vault is asked of the porelo that is not there.
+  test('each unlock is made by Core with a Porelo here, and by the window without one', () async {
+    final core = _Unlocks();
+    final own = _Unlocks();
+    var here = false;
+    final either = UnlockerByPorelo(core: core, own: own, poreloHere: () => here);
+    const key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl';
+    final card = HostCardSsh(
+      name: 'alpha',
+      address: '203.0.113.7',
+      sshPort: 22,
+      hostKey: key,
+      login: _login,
+      publicKey: key,
+    );
+    const config = '/nowhere/ssh.config';
+    await either.unlock(card, config);
+    expect(core.hosts, isEmpty);
+    expect(own.hosts, [card.name]);
+    // Installed while the window is open.
+    here = true;
+    await either.unlock(card, config);
+    expect(core.hosts, [card.name]);
+    expect(own.hosts, [card.name]);
   });
 
   // Not on Windows, whose agent has a pipe.
@@ -503,4 +529,18 @@ class _Read implements StreamConsumer<List<int>> {
 
   @override
   Future<void> close() async => _read(_all);
+}
+
+/// An unlocker that only says which hosts it was asked for.
+class _Unlocks implements HostUnlocker {
+  final hosts = <String>[];
+
+  @override
+  Future<HostUnlockResult> unlock(HostCardSsh card, String config) async {
+    hosts.add(card.name);
+    return const HostUnlockResult(HostUnlockState.unlocked);
+  }
+
+  @override
+  Future<void> cancel(String host) async {}
 }

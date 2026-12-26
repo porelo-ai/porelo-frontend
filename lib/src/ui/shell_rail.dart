@@ -237,7 +237,8 @@ class _ShellRailState extends State<ShellRail> {
                 section.label,
                 depth: 2,
               ),
-        if (widget.foldedOpen.contains(ShellPlace.machineKey(entry.machine.name)))
+        if ((widget.machinesWithSections?.contains(entry.machine.name) ?? true) &&
+            widget.foldedOpen.contains(ShellPlace.machineKey(entry.machine.name)))
           for (final each in widget.blocks)
             if (each.machine == entry.machine.name) ..._blockRows(each, 2),
       ],

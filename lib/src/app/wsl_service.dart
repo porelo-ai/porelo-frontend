@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:porelo_block/porelo_block.dart';
 
 import 'loopback_carrier.dart';
+import 'machines.dart' show noPoreloHere;
 import 'ready_relays.dart';
 import 'service_relays.dart';
 import 'wsl.dart';
@@ -36,7 +37,7 @@ class WslServiceWay extends RelayWay {
   /// The uid of the account `wsl.exe` runs a program as. **Nothing is called in a distribution that does not run**,
   /// which would start it: that is refused as unreachable, in words saying why.
   Future<int> account() async {
-    if (distribution.isEmpty) throw unreachableService('No WSL distribution was found on this computer.');
+    if (distribution.isEmpty) throw unreachableService(noPoreloHere);
     if (_uid == null || !await _wsl.runs(distribution)) {
       // What was read before a stop may be another account's after it.
       _uid = null;

@@ -71,6 +71,27 @@ void main() {
     }
   });
 
+  // Harm: a Porelo installed while the window is open is not found before the window is started again.
+  test('a distribution that got its Porelo later is this computer from the next look on', () async {
+    String? found;
+    final machines = Machines(
+      Settings(MemorySettingsStore(const <String, Object?>{})),
+      reach: (machine) => machine.distribution.isEmpty ? Machines.overSocket(machine) : FakeBackend(const <Task>[]),
+      tunnels: FakeTunnels(),
+      thisComputersDistribution: () async => found,
+    );
+    addTearDown(machines.dispose);
+    await machines.load();
+    expect(machines.lacksPorelo(machines.all.single), isTrue);
+    await machines.lookForThisComputer();
+    expect(machines.lacksPorelo(machines.all.single), isTrue);
+    found = 'Ubuntu';
+    await machines.lookForThisComputer();
+    expect(machines.all.single.distribution, 'Ubuntu');
+    expect(machines.poreloIsInstalledHere, isTrue);
+    expect(machines.lacksPorelo(machines.all.single), isFalse);
+  });
+
   test('a distribution added under another name is not a second machine', () async {
     for (final found in <String?>['Ubuntu', null]) {
       final machines = machinesWith(const <String, Object?>{}, found: found);
@@ -86,8 +107,8 @@ void main() {
     }
   });
 
-  // Harm: a window that starts well warns of a missing distribution, so the person looks for a fault there is none of.
-  group('the warning that no distribution was found', () {
+  // Harm: a window that starts well warns of a missing Porelo, so the person looks for a fault there is none of.
+  group('the line that this computer has no Porelo', () {
     late Directory scratch;
     late WindowLog before;
     setUp(() {
@@ -110,7 +131,7 @@ void main() {
       }
       machines.dispose();
       final file = File('${scratch.path}/logs/${WindowLog.fileName}');
-      return file.existsSync() ? 'none was found'.allMatches(file.readAsStringSync()).length : 0;
+      return file.existsSync() ? noPoreloHere.allMatches(file.readAsStringSync()).length : 0;
     }
 
     const withAHost = <String, Object?>{

@@ -126,7 +126,11 @@ class MachinePage extends StatelessWidget {
             ],
           ),
           if (settings case final settings?)
-            PageExplanation(id: 'machine', settings: settings, parts: pageWords['machine']!),
+            PageExplanation(
+              id: 'machine',
+              settings: settings,
+              parts: pageWords[page.signal.standing == MachineStanding.noPorelo ? 'machineWithoutPorelo' : 'machine']!,
+            ),
           ?answer,
           if (notices.isNotEmpty) ...[
             const SizedBox(height: Space.small),
@@ -269,10 +273,12 @@ class _SignalCard extends StatelessWidget {
     final scheme = theme.colorScheme;
     final signal = page.signal;
     // While the machine is asked something nothing else is asked of it; what only opens another page still does.
-    final press = busy && (signal.action.id == 'signal.check' || signal.action.id.startsWith('organization.connect/'))
+    final command = signal.action;
+    final press =
+        command == null || busy && (command.id == 'signal.check' || command.id.startsWith('organization.connect/'))
         ? null
-        : signal.action.run;
-    final label = Text(signal.action.label);
+        : command.run;
+    final label = Text(command?.label ?? '');
     const key = Key('machine-signal-action');
     final muted = theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant);
     return Container(
@@ -309,22 +315,25 @@ class _SignalCard extends StatelessWidget {
                   ),
                 ],
               ),
-              action: Wrap(
-                spacing: Space.small,
-                runSpacing: Space.small,
-                alignment: WrapAlignment.end,
-                children: [
-                  for (final command in signal.more)
-                    OutlinedButton(key: Key(command.id), onPressed: command.run, child: Text(command.label)),
-                  // Found by its command too, as every other action is.
-                  KeyedSubtree(
-                    key: Key(signal.action.id),
-                    child: signal.filled
-                        ? FilledButton(key: key, onPressed: press, child: label)
-                        : OutlinedButton(key: key, onPressed: press, child: label),
-                  ),
-                ],
-              ),
+              action: command == null && signal.more.isEmpty
+                  ? null
+                  : Wrap(
+                      spacing: Space.small,
+                      runSpacing: Space.small,
+                      alignment: WrapAlignment.end,
+                      children: [
+                        for (final command in signal.more)
+                          OutlinedButton(key: Key(command.id), onPressed: command.run, child: Text(command.label)),
+                        // Found by its command too, as every other action is.
+                        if (command != null)
+                          KeyedSubtree(
+                            key: Key(command.id),
+                            child: signal.filled
+                                ? FilledButton(key: key, onPressed: press, child: label)
+                                : OutlinedButton(key: key, onPressed: press, child: label),
+                          ),
+                      ],
+                    ),
             ),
           ),
           if (page.steps.isNotEmpty)
@@ -379,7 +388,7 @@ class _Mark extends StatelessWidget {
             MachineStanding.held => Icons.pause,
             MachineStanding.vaultShut || MachineStanding.noVault => Icons.lock_outline,
             MachineStanding.preparing => Icons.hourglass_top,
-            MachineStanding.notSetUp || MachineStanding.noProject => Icons.more_horiz,
+            MachineStanding.notSetUp || MachineStanding.noProject || MachineStanding.noPorelo => Icons.more_horiz,
             MachineStanding.notRead || MachineStanding.beingChecked => Icons.more_horiz,
             MachineStanding.notChecked => Icons.question_mark,
             MachineStanding.notConnected => Icons.link_off,

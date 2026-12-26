@@ -66,6 +66,7 @@ class ForgesPage extends StatelessWidget {
     required this.vaultOf,
     required this.onConnect,
     this.whyNoAccounts,
+    this.whyNoMachine,
     this.onReadAccounts,
     this.keyCheck,
     this.organizationForge = '',
@@ -86,6 +87,9 @@ class ForgesPage extends StatelessWidget {
 
   /// Why [held] was not read, in words, where that is known.
   final String? whyNoAccounts;
+
+  /// Why there is no machine a forge could be connected on, or null where [shown] is one.
+  final String? whyNoMachine;
 
   /// Reads [held] again.
   final VoidCallback? onReadAccounts;
@@ -242,6 +246,7 @@ class ForgesPage extends StatelessWidget {
 
   /// Why no forge can be connected on the machine shown, or null where one can.
   String? _whyNoConnect() {
+    if (whyNoMachine case final why?) return why;
     final vault = vaultOf(shown);
     if (vault == null || !vault.answers) return '$shown does not answer.';
     if (!offeredBy(vault.backend, PoreloFunction.vault)) return 'the Porelo on $shown keeps no credentials.';

@@ -16,13 +16,38 @@ import 'machines.dart' show openSsh;
 import 'owned_process.dart';
 import '../wire/limit_factors.dart';
 
-/// The unlocker of this computer: the window's own on Windows and macOS, where Core's `host unlock` does not run, Core's
-/// elsewhere.
-HostUnlocker hostUnlockerHere({Map<String, String>? environment}) => desk.isWindows
+/// The unlocker of this computer: the window's own on Windows and macOS, where Core's `host unlock` does not run, and
+/// where [poreloHere] says that there is no Porelo to do it; Core's elsewhere.
+HostUnlocker hostUnlockerHere({Map<String, String>? environment, bool Function()? poreloHere}) => desk.isWindows
     ? WindowsHostUnlocker(environment: environment)
     : desk.isMac
     ? WindowsHostUnlocker(environment: environment, agent: AgentProtocolClient(unixAgentSocket))
-    : CoreHostUnlocker(environment: environment);
+    : UnlockerByPorelo(
+        core: CoreHostUnlocker(environment: environment),
+        own: WindowsHostUnlocker(environment: environment, agent: AgentProtocolClient(unixAgentSocket)),
+        poreloHere: poreloHere ?? () => true,
+      );
+
+/// Asks at each unlock whether this computer has a Porelo, which may be installed while the window is open.
+class UnlockerByPorelo implements HostUnlocker {
+  /// Constructor taking both unlockers and the question between them.
+  const UnlockerByPorelo({required this.core, required this.own, required this.poreloHere});
+
+  /// The one that runs this computer's Porelo.
+  final HostUnlocker core;
+
+  /// The window's own, which needs none.
+  final HostUnlocker own;
+
+  /// Whether this computer has a Porelo.
+  final bool Function() poreloHere;
+
+  @override
+  Future<HostUnlockResult> unlock(HostCardSsh card, String config) => (poreloHere() ? core : own).unlock(card, config);
+
+  @override
+  Future<void> cancel(String host) => Future.wait([core.cancel(host), own.cancel(host)]);
+}
 
 /// Why a host vault share was not derived: the agent's answer, the key or the inputs were not what the rule needs.
 class VaultShareRefused implements Exception {

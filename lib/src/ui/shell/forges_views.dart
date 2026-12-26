@@ -68,21 +68,25 @@ class ForgesPageView extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge(<Listenable>[for (final machine in machines.all) ?machines.watching(machine), vault]),
     builder: (context, _) {
-      final shown = machines.current;
+      // This computer without a Porelo keeps no account and serves no forge: the page is another machine's there.
+      final asked = [
+        for (final machine in machines.all)
+          if (machines.watching(machine) != null && !machines.lacksPorelo(machine)) machine,
+      ];
+      final none = machines.lacksPorelo(machines.current) && asked.isEmpty;
+      final shown = machines.lacksPorelo(machines.current) && !none ? asked.first : machines.current;
       return ForgesPage(
         kept: records,
-        watched: [
-          for (final machine in machines.all)
-            if (machines.watching(machine) != null) machine.name,
-        ],
+        watched: [for (final machine in asked) machine.name],
         shown: shown.name,
-        held: heldOn(shown, vault),
-        whyNoAccounts: vault.about == shown.name ? vault.problem : null,
-        onReadAccounts: () => unawaited(tokenVault(shown).afterStore?.call()),
+        held: none ? const [] : heldOn(shown, vault),
+        whyNoAccounts: !none && vault.about == shown.name ? vault.problem : null,
+        whyNoMachine: none ? noPoreloHere : null,
+        onReadAccounts: none ? null : () => unawaited(tokenVault(shown).afterStore?.call()),
         organizationForge: organizationForgeAddress(organization?.view),
         keyCheck: keyCheck,
         vaultOf: (name) => switch (_named(machines, name)) {
-          final machine? when machines.watching(machine) != null => tokenVault(machine),
+          final machine? when asked.contains(machine) => tokenVault(machine),
           _ => null,
         },
         onConnect: ({address, machine}) async {

@@ -15,13 +15,13 @@ import '../../app/host_token_sources.dart';
 
 /// Opens *Set up a machine*, with the check where the collection carried here holds one; [startingOver] opens it at
 /// the key of that run, which is let go only once a new one starts. [token] is the wizard's step that hands a token on
-/// and [onUnlock] opens this computer's vault.
+/// and [onUnlock] opens this computer's vault, null where it has none.
 Future<void> openPrepare(
   BuildContext context, {
   required ShellServices services,
   required HostRuns hostRuns,
   required HostTokenStep Function(String host) token,
-  required VoidCallback onUnlock,
+  required VoidCallback? onUnlock,
   String? machineName,
   HostPreparation? startingOver,
 }) async {

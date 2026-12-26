@@ -111,6 +111,7 @@ Future<Machine?> askForAMachine(
   String? Function()? whyNotLoggedIn,
   VoidCallback? thenConnections,
   bool? onWindows,
+  bool wslLast = false,
   Widget Function(ValueChanged<Machine?> onReady)? wslSteps,
 }) => showDialog<Machine>(
   context: context,
@@ -131,6 +132,7 @@ Future<Machine?> askForAMachine(
     whyNotLoggedIn: whyNotLoggedIn,
     thenConnections: thenConnections,
     onWindows: onWindows ?? desk.isWindows,
+    wslLast: wslLast,
     wslSteps: wslSteps,
   ),
 );
@@ -153,11 +155,15 @@ class _AskForAMachine extends StatefulWidget {
     this.whyNotLoggedIn,
     this.thenConnections,
     this.onWindows = false,
+    this.wslLast = false,
     this.wslSteps,
   });
 
   /// Whether this runs on Windows, offering WSL and an existing machine over ssh.
   final bool onWindows;
+
+  /// Whether WSL is offered after the way over ssh, as on a computer without a Porelo.
+  final bool wslLast;
 
   /// The WSL way's steps, told the machine once every check passed; null for the real ones.
   final Widget Function(ValueChanged<Machine?> onReady)? wslSteps;
@@ -378,7 +384,12 @@ class _AskForAMachineState extends State<_AskForAMachine> {
   Widget build(BuildContext context) => AlertDialog(
     title: Text(
       _page == 0
-          ? (widget.only == MachineKind.newUser ? 'Add a user to a machine' : 'Watch another machine')
+          ? switch (widget.only) {
+              MachineKind.newUser => 'Add a user to a machine',
+              // The words of the one button that opens it for this kind alone.
+              MachineKind.wsl => 'Set it up in WSL',
+              _ => 'Watch another machine',
+            }
           : 'Watch ${_name.text.trim()}',
     ),
     content: SizedBox(
@@ -519,20 +530,16 @@ class _AskForAMachineState extends State<_AskForAMachine> {
         label: 'How to reach it',
         value: _kind,
         onChanged: (chosen) => setState(() => _kind = chosen),
-        choices: const <Choice<MachineKind>>[
-          Choice(
-            MachineKind.wsl,
-            'A WSL distribution on this computer',
-            id: Key('machine-wsl'),
-            means: 'Reached through wsl.exe, with no ssh and no open port; only you reach it.',
-          ),
-          Choice(
+        choices: <Choice<MachineKind>>[
+          if (!widget.wslLast) _wsl,
+          const Choice(
             MachineKind.raiseIt,
             'A Porelo already running on a machine over ssh',
             id: Key('machine-raise-it'),
             means:
                 'Reached with Windows OpenSSH and the keys in its agent; a key with a passphrase must be in the agent.',
           ),
+          if (widget.wslLast) _wsl,
         ],
       ),
     ],
@@ -629,6 +636,13 @@ class _AskForAMachineState extends State<_AskForAMachine> {
       ),
     ],
   ];
+
+  static const _wsl = Choice(
+    MachineKind.wsl,
+    'A WSL distribution on this computer',
+    id: Key('machine-wsl'),
+    means: 'Reached through wsl.exe, with no ssh and no open port; only you reach it.',
+  );
 
   /// What the chosen kind needs.
   List<Widget> _secondPage(BuildContext context) => <Widget>[

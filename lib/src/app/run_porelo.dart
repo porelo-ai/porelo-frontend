@@ -196,9 +196,7 @@ Future<List<String>> _inTheDistribution(
 ) async {
   final name = (distribution ?? () => Machine.thisComputersDistribution)();
   if (name == null || name.isEmpty) {
-    throw const PoreloNotStarted(
-      'Porelo runs in a WSL distribution on Windows, and none is connected. Add it under Add a machine, WSL.',
-    );
+    throw const PoreloNotStarted(noPoreloHere);
   }
   // `wsl.exe -d` starts a distribution that is stopped, and the window never does; `wslpath` below is such a call too.
   if (await (whyNotNow ?? Wsl().whyNotNow)(name) case final why?) throw PoreloNotStarted(why);

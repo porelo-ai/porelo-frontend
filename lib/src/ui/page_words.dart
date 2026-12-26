@@ -29,6 +29,12 @@ const Map<String, PageWords> pageWords = {
           'Change my key… replaces the key, and your card with it.',
     ),
   ],
+  'machineWithoutPorelo': [
+    (
+      title: "What is a machine's page?",
+      words: 'One machine: what waits for you there, whether it can run work and what to do about it.',
+    ),
+  ],
   'machine': [
     (
       title: "What is a machine's page?",

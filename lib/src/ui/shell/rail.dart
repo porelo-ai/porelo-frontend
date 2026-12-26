@@ -81,6 +81,7 @@ class RailPanel extends StatelessWidget {
 
   String? _machineState(Machine machine) {
     if (!services.machines.all.contains(machine)) return 'Not connected yet';
+    if (services.machines.lacksPorelo(machine)) return 'No Porelo';
     if (machine.serverOnly) return noProjectYet;
     final tunnel = services.machines.tunnels.of(machine);
     final fleet = services.machines.watching(machine);
@@ -94,17 +95,25 @@ class RailPanel extends StatelessWidget {
     );
   }
 
+  /// The machines a forge can be read from: this computer without a Porelo names none.
+  List<String> _asked() => [
+    for (final name in watchedNames())
+      if (!services.machines.all.any((each) => each.name == name && services.machines.lacksPorelo(each))) name,
+  ];
+
   /// How many forges are known, or null where none is and not everything that could name one was read.
   int? _forges() {
     final held = heldConnections();
-    final names = watchedNames();
+    final names = _asked();
     final known = centralForges(forgeRecords.kept, names, held ?? const <CredentialRecord>[]).length;
-    return known == 0 && (held == null || machinesNotRead(forgeRecords.kept, names).isNotEmpty) ? null : known;
+    return known == 0 && (held == null && names.isNotEmpty || machinesNotRead(forgeRecords.kept, names).isNotEmpty)
+        ? null
+        : known;
   }
 
   /// The machines whose forges or accounts were not read, so that the count is not taken for the whole.
   List<String> _forgesNotRead() {
-    final names = watchedNames();
+    final names = _asked();
     final shown = services.machines.current.name;
     final notRead = machinesNotRead(forgeRecords.kept, names);
     final accounts = heldConnections() == null && names.contains(shown) && !notRead.contains(shown);
@@ -127,11 +136,14 @@ class RailPanel extends StatelessWidget {
     builder: (context, _) {
       final organization = this.organization;
       final rows = machinesPageRows(services.machines, hostRuns);
+      // None chosen here is known, and the machines' projects are all there are.
+      final fromOrganization = organization != null && !organization.noOrganization;
       final projectsRead =
+          services.machines.all.every(services.machines.lacksPorelo) ||
           services.machines.all.any(
-            (machine) => services.machines.watching(machine)?.reachability == Reachability.connected,
-          ) &&
-          attention.machinesOnce.every((machine) => services.machines.watching(machine)?.listRead ?? false);
+                (machine) => services.machines.watching(machine)?.reachability == Reachability.connected,
+              ) &&
+              attention.machinesOnce.every((machine) => services.machines.watching(machine)?.listRead ?? false);
       return ShellRail(
         section: services.shell.section,
         place: blocks?.rowPlace(services.shell.place) ?? services.shell.place,
@@ -142,7 +154,8 @@ class RailPanel extends StatelessWidget {
         organizationsKnown: organization == null || organization.view != null || organization.noOrganization,
         machinesWithSections: {
           for (final machine in services.machines.all)
-            if (!rows.preparations.any((run) => run.name == machine.name)) machine.name,
+            if (!rows.preparations.any((run) => run.name == machine.name) && !services.machines.lacksPorelo(machine))
+              machine.name,
         },
         machinesWithAdmins: {
           for (final machine in services.machines.all)
@@ -179,11 +192,11 @@ class RailPanel extends StatelessWidget {
             listedMachines(services.machines)
                 .where((row) => !rows.preparations.any((run) => run.name == row.name))
                 .length,
-        projects: organization != null && organization.view == null || organization == null && !projectsRead
+        projects: (fromOrganization ? organization.view == null : !projectsRead)
             ? null
             : projectsInRail(
                 organization?.view,
-                fromOrganization: organization != null,
+                fromOrganization: fromOrganization,
                 onMachines: organization?.view != null
                     ? myMachineProjects(organization!.view!, services.machines).length
                     : listedMachines(

@@ -94,6 +94,7 @@ class HostTokenSteps {
         forge: organizationForgeName(view),
         repository: view?.address,
         check: (need) => checkThisComputersNeed(need, localBackend: services.thisComputer()),
+        poreloHere: () => services.machines.poreloIsInstalledHere,
         secrets: () => centralToken(services.settings.secretsFile, desk.environment),
       ),
       connect: () => connect(host),

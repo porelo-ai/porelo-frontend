@@ -974,9 +974,7 @@ class Attention extends ChangeNotifier {
   List<Machine> get silent => <Machine>[
     for (final machine in _counted)
       if (_fleet(machine)?.reachability case final reachability?
-          when reachability != Reachability.connected &&
-              !_seenMarks.contains(machine.name) &&
-              !(machine.isThisComputer && !_machines.poreloIsInstalledHere))
+          when reachability != Reachability.connected && !_seenMarks.contains(machine.name))
         machine,
   ];
 
@@ -1022,12 +1020,14 @@ class Attention extends ChangeNotifier {
   /// Visible waiting rows always count; an incomplete empty read is not a known zero.
   int? get needingCount => needingSomebody > 0 || needsRead ? needingSomebody : null;
 
-  /// A server prepared with no project is not one: it holds no work and asks nothing, and no read of it ever comes.
+  /// A server prepared with no project is not one, nor is this computer without a Porelo: it holds no work and asks
+  /// nothing, and no read of it ever comes.
   List<Machine> get _counted {
     final machines = _machines.all;
     return <Machine>[
       for (var i = 0; i < machines.length; i++)
         if (!machines[i].serverOnly &&
+            !_machines.lacksPorelo(machines[i]) &&
             !_machines.sameNodeAs(machines[i]).any((other) {
               final at = machines.indexOf(other);
               return at >= 0 && at < i;

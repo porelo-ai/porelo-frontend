@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener, Listenable, Voi
 
 import 'package:porelo_frontend/client.dart';
 
+import 'account_settings_here.dart';
 import 'agent_inventory.dart';
 import 'agent_sign_in.dart';
 import 'attention.dart';
@@ -396,6 +397,25 @@ class ShellWiring {
     });
   }
 
+  bool _settingsAsked = false;
+
+  /// Asks once for this account's settings where no daemon of this computer gives them, and again at a refresh.
+  void _readSettingsHere() {
+    if (_settingsAsked || !machines.all.any(machines.lacksPorelo)) return;
+    _settingsAsked = true;
+    unawaited(readAccountSettingsHere().whenComplete(machines.settingsAskedWithoutPorelo));
+  }
+
+  bool? _poreloWasHere;
+
+  /// Reads the identities kept here again once it is known that this computer has a Porelo, or has none.
+  void _identitiesFollowPorelo() {
+    final here = machines.poreloIsInstalledHere;
+    if (here == _poreloWasHere) return;
+    _poreloWasHere = here;
+    unawaited(hostRuns.readIdentitiesHere());
+  }
+
   /// Builds the controllers and adds the listeners and hooks, in the order the window needs them.
   void start() {
     watch = MachineWatch(
@@ -434,7 +454,12 @@ class ShellWiring {
       },
       askForgeRecordsAgain: () => forgeRecords().askAgain(),
       readBlocks: readBlocks,
-      readIdentitiesHere: () => unawaited(hostRuns.readIdentitiesHere()),
+      readIdentitiesHere: () {
+        unawaited(hostRuns.readIdentitiesHere());
+        unawaited(machines.lookForThisComputer());
+        _settingsAsked = false;
+        _readSettingsHere();
+      },
       readHostAccessAgain: readHostAccessAgain,
       actedOn: actedOn,
       toolMachine: toolMachine,
@@ -477,6 +502,8 @@ class ShellWiring {
     _listen(shell, watch.checkOrganizationPlace);
     _listen(organization(), watch.checkOrganizationPlace);
     watch.observed = machines.current;
+    _listen(machines, _readSettingsHere);
+    _readSettingsHere();
     _listen(machines, watch.machineChanged);
     final records = forgeRecords();
     _listen(machines, records.look);
@@ -491,9 +518,17 @@ class ShellWiring {
       _hook(askForgeToken, () => core.askForgeToken, (to) => core.askForgeToken = to);
     }
     sayTheSettingsWereDropped?.call();
-    hostRuns = HostRuns(machines, hostAccess: hostAccess, onReady: onReady, say: say, identities: identities);
+    hostRuns = HostRuns(
+      machines,
+      hostAccess: hostAccess,
+      onReady: onReady,
+      say: say,
+      identities: identities,
+      poreloHere: () => machines.poreloIsInstalledHere,
+    );
     // What the finder offers to give up is known from the start, not only once the Vault page was shown.
-    unawaited(hostRuns.readIdentitiesHere());
+    _identitiesFollowPorelo();
+    _listen(machines, _identitiesFollowPorelo);
     // A read of the organization or the proven identity changes what a host admin is offered at once.
     _listen(hostAccess, homeserversChanged);
     _startAttention();

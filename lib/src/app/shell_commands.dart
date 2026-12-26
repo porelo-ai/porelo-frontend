@@ -92,10 +92,11 @@ class ShellCommands {
     return [
       for (final command in all)
         // What the open page's machine does not offer is not there, rather than the current machine's in its place.
-        if (machine == null || scoped.containsKey(command.id) || !_missingOn(machine, command))
+        if ((machine == null || scoped.containsKey(command.id) || !_missingOn(machine, command)) &&
+            !_needsAPoreloHere(machine ?? machines.current, command))
           scoped[command.id] ?? _commandForItem(command).unless(itemScopeProblem(command)),
       for (final command in scoped.values)
-        if (!ids.contains(command.id)) command,
+        if (!ids.contains(command.id) && (machine == null || !_needsAPoreloHere(machine, command))) command,
     ];
   }
 
@@ -104,6 +105,24 @@ class ShellCommands {
     ...machineMenu(on: machine),
     ...[machinePanic(machine), machineLetRunOn(machine)].servedBy(machines.watching(machine)),
   ];
+
+  /// Whether [command] asks the Porelo of [machine], which is this computer and has none.
+  bool _needsAPoreloHere(Machine machine, Command command) =>
+      machines.lacksPorelo(machine) &&
+      (const {'vault', 'agents', 'fleet'}.contains(command.id.split('.').first) ||
+          const {
+            'machine.start',
+            'machine.stop',
+            'machine.doctor',
+            'machine.panic',
+            'machine.letRunOn',
+            'machine.clear',
+            'machine.addUser',
+            'machine.providers',
+            'machine.connections',
+            'machine.destinations',
+            'project.default',
+          }.contains(command.id));
 
   /// Whether [command] is one of a machine itself that [machine] offers no function for.
   bool _missingOn(Machine machine, Command command) =>
@@ -425,6 +444,7 @@ class ShellCommands {
         hostRuns: hostRuns,
         takeDown: () => unawaited(ports.takeDown(machine)),
         giveUp: (host) => unawaited(ports.giveUpHost(host)),
+        poreloHere: machines.poreloIsInstalledHere,
       ),
     ];
   }

@@ -50,9 +50,9 @@ over ssh.
 
 ### Windows
 
-On Windows the interface reaches a Porelo in a WSL distribution of yours, through `wsl.exe`, with no
-ssh and no open port. That distribution is *This computer*: the one `wsl.exe` marks as the default, or
-the first it lists, and where it lists none, the first one added under *Add a machine*, *WSL*. It comes two ways, from the same Artifactory as the packages, one folder per
+The interface works on Windows by itself: it sets up servers and drives the machines you reach over ssh. With WSL work
+can run on your computer too: *This computer* is then a WSL distribution of yours with a Porelo in it, reached through
+`wsl.exe` with no ssh and no open port, the default one or else the first that has one. The app comes two ways, from the same Artifactory as the packages, one folder per
 version, `<version>/`: the [releases](https://fuinorg.jfrog.io/artifactory/porelo-dist-windows/releases/),
 and each night's build of `main` among the
 [snapshots](https://fuinorg.jfrog.io/artifactory/porelo-dist-windows/snapshots/). Each folder holds both,

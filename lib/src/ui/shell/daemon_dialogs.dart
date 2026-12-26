@@ -107,6 +107,7 @@ Future<Machine?> askForAMachineWatchedBy(
   String server = '',
 }) => askForAMachine(
   only: only,
+  wslLast: !services.machines.poreloIsInstalledHere,
   server: server,
   context,
   // As the side bar lists them: this machine is listed though nothing was saved for it.

@@ -42,7 +42,10 @@ class MachinesFacts extends StatelessWidget {
     final answering = machines.all
         .where((machine) => machines.watching(machine)?.reachability == Reachability.connected)
         .length;
-    final read = answering > 0 && machines.all.every((machine) => machines.watching(machine)?.listRead ?? false);
+    // This computer without a Porelo has nothing to read.
+    final asked = machines.all.where((machine) => !machines.lacksPorelo(machine));
+    final read =
+        asked.isEmpty || answering > 0 && asked.every((machine) => machines.watching(machine)?.listRead ?? false);
     final rows = machinesPageRows(machines, hostRuns);
     return FactsPage(
       title: 'My machines',

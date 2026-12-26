@@ -7,7 +7,8 @@ import '../machines.dart';
 import '../settings.dart';
 import 'command.dart';
 
-/// Taking Porelo off a host, and giving the host up.
+/// Taking Porelo off a host, and giving the host up, which this computer's own Porelo does and so stands only where
+/// [poreloHere] says that it has one.
 List<Command> hostMachineCommands({
   required Machine machine,
   required Settings settings,
@@ -15,6 +16,7 @@ List<Command> hostMachineCommands({
   required VoidCallback takeDown,
   ValueChanged<String>? giveUp,
   String? Function(String host)? whyNotGiveUp,
+  bool poreloHere = true,
 }) => [
   if (machine.kind == 'host') ...[
     Command(
@@ -29,11 +31,12 @@ List<Command> hostMachineCommands({
           hostRuns?.hostAccess?.whyNotTakeDown(settings.hostUp(machine.hostProject)?.hostName ?? machine.hostProject) ??
           (settings.hostUp(machine.hostProject) == null ? 'nothing was kept from putting it on a server' : null),
     ),
-    giveUpHostCommand(
-      host: _hostNameOf(machine, settings),
-      run: giveUp,
-      unavailable: whyNotGiveUp ?? hostRuns?.whyNotGiveUp,
-    ),
+    if (poreloHere)
+      giveUpHostCommand(
+        host: _hostNameOf(machine, settings),
+        run: giveUp,
+        unavailable: whyNotGiveUp ?? hostRuns?.whyNotGiveUp,
+      ),
   ],
 ];
 

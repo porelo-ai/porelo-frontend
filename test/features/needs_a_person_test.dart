@@ -35,7 +35,6 @@ import './step/a_machine_notice_says.dart';
 import './step/no_tile_says.dart';
 import './step/enough_time_passes_for_another_try.dart';
 import './step/no_machine_notice_says.dart';
-import './step/porelo_is_not_installed_on_this_computer.dart';
 import './step/i_open_the_command_finder.dart';
 import './step/the_command_finder_is_open.dart';
 import './step/the_machine_is_the_same_node.dart';
@@ -164,14 +163,6 @@ void main() {
       await enoughTimePassesForAnotherTry(tester);
       await noMachineNoticeSays(tester, 'cannot be reached');
     });
-    testWidgets('''this computer, with no Porelo installed, is not said to be unreachable''', (tester) async {
-      await bddSetUp(tester);
-      await poreloIsNotInstalledOnThisComputer(tester);
-      await theTunnelDrops(tester);
-      await noMachineNoticeSays(tester, 'cannot be reached');
-      await enoughTimePassesForAnotherTry(tester);
-      await noMachineNoticeSays(tester, 'cannot be reached');
-    }, tags: ['linux']);
     testWidgets('''the keyboard works the moment the window opens''', (tester) async {
       await bddSetUp(tester);
       await iOpenTheCommandFinder(tester);

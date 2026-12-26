@@ -147,7 +147,11 @@ class WorkArea extends StatelessWidget {
                         services.machines.watching(onlyMachine)?.reachability == Reachability.connected)
               ? () => onNewWork(onlyMachine)
               : null,
-          newWorkUnavailable: onlyMachine == null ? 'no machine answers.' : '${onlyMachine.name} is not answering.',
+          newWorkUnavailable: onlyMachine != null
+              ? '${onlyMachine.name} is not answering.'
+              : services.machines.all.every(services.machines.lacksPorelo)
+              ? 'set up a machine first.'
+              : 'no machine answers.',
           onAddAMachine: onAddMachine,
           running: (context) => RunningView(
             machines: services.machines,
@@ -178,14 +182,15 @@ class WorkArea extends StatelessWidget {
     return Column(
       children: <Widget>[
         Expanded(child: page),
-        StatusLine(
-          fleet: ownFleet,
-          operations: services.operations,
-          machine: machine.name,
-          cannotNotify: services.notifications.problem,
-          highlighted: false,
-          onShowOperations: services.shell.openOperations,
-        ),
+        if (!services.machines.lacksPorelo(machine))
+          StatusLine(
+            fleet: ownFleet,
+            operations: services.operations,
+            machine: machine.name,
+            cannotNotify: services.notifications.problem,
+            highlighted: false,
+            onShowOperations: services.shell.openOperations,
+          ),
       ],
     );
   }

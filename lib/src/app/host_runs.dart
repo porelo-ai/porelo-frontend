@@ -124,6 +124,7 @@ class HostRuns extends ChangeNotifier {
     this.identities,
     this.exportIdentity,
     this.startExport,
+    this.poreloHere = _always,
   }) {
     for (final entry in machines.settings.hostUps.entries) {
       if (!entry.value.preparing) continue;
@@ -155,6 +156,12 @@ class HostRuns extends ChangeNotifier {
   /// This computer's vault, opened, where a given server's identity is kept: a server set up anew under a host name it
   /// keeps one for gets that identity's keys, which the central forge knows.
   final Future<KeepsHostIdentities> Function()? identities;
+
+  static bool _always() => true;
+
+  /// Whether this computer has a Porelo, whose vault keeps identities. Without one, none is kept and none is looked
+  /// for, which is never taken for a vault that did not answer.
+  final bool Function() poreloHere;
 
   /// Reads a host's identity from the host itself; by default as root through the machine's pinned connection.
   final Future<HostIdentity> Function(String host)? exportIdentity;
@@ -197,6 +204,12 @@ class HostRuns extends ChangeNotifier {
     if (source == null) return;
     final generation = ++_identitiesRead;
     bool stale() => generation != _identitiesRead;
+    if (!poreloHere()) {
+      _identitiesHere = const [];
+      _identitiesHereProblem = null;
+      if (!_disposed) _changed();
+      return;
+    }
     try {
       final from = await source();
       // A Porelo without a vault keeps none, which is no fault.
@@ -270,7 +283,7 @@ class HostRuns extends ChangeNotifier {
   Future<IdentityKeeping?> keepIdentity(String host, {bool replace = false}) {
     final source = identities;
     // A window that closes starts none: it would be cut off, or outlive the window.
-    if (source == null || host.isEmpty || _leaving || _disposed) return Future.value();
+    if (source == null || !poreloHere() || host.isEmpty || _leaving || _disposed) return Future.value();
     if (_keepingNow[host] case final running?) {
       // A replace is the person's own ask: it follows the running keeping, never merges into it.
       return replace ? running.then((_) => keepIdentity(host, replace: true)) : running;
@@ -706,6 +719,10 @@ class HostRuns extends ChangeNotifier {
   Future<HostIdentity?> _identityOf(String host) async {
     final source = identities;
     if (source == null) return null;
+    if (!poreloHere()) {
+      say?.call('This computer has no Porelo-Vault that could keep an identity of $host, so none is brought back.');
+      return null;
+    }
     final KeepsHostIdentities vault;
     try {
       vault = await source();

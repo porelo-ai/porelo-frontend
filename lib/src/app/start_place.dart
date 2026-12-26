@@ -74,7 +74,8 @@ class StartPlace extends ChangeNotifier with QuietAfterDispose {
     final answer = answering;
     return <({Machine machine, bool answers})>[
       for (final machine in _machines.all)
-        if (!machine.serverOnly) (machine: machine, answers: answer.contains(machine)),
+        if (!machine.serverOnly && !_machines.lacksPorelo(machine))
+          (machine: machine, answers: answer.contains(machine)),
     ];
   }
 

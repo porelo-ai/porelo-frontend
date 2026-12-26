@@ -362,7 +362,8 @@ class _WorkPageState extends State<WorkPage> {
     final known = [
       for (final machine in widget.machines.all)
         if (widget.machines.watching(machine) case final fleet?
-            when fleet.reachability != Reachability.incompatible &&
+            when !widget.machines.lacksPorelo(machine) &&
+                fleet.reachability != Reachability.incompatible &&
                 (fleet.answered ||
                     fleet.notNow != null ||
                     machine.isThisComputer && widget.machines.poreloIsInstalledHere))
@@ -419,6 +420,8 @@ class _WorkPageState extends State<WorkPage> {
             (:final machine, :final fleet) when fleet.notNow?.stopped ?? false =>
               '${machine.name} is stopped. Start it, for example from the Start menu.',
             (:final machine, :final fleet) when fleet.away => '${machine.name} does not answer.',
+            _ when widget.machines.all.any(widget.machines.lacksPorelo) =>
+              'Where work runs: a server of your organization, or a machine you reach over ssh.',
             _ => 'Where work runs: this computer, or one you reach over ssh.',
           },
           machineReady,

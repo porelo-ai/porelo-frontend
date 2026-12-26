@@ -180,11 +180,20 @@ class ShellBlockFrame implements BlockFrame {
   }
 
   @override
-  Future<bool> unlockVaultHere() => openedVaultHere(() => unlockMachine(Machine.local()), isThisComputersVaultOpen);
+  Future<bool> unlockVaultHere() async =>
+      _poreloHere('No vault was opened') &&
+      await openedVaultHere(() => unlockMachine(Machine.local()), isThisComputersVaultOpen);
+
+  /// Whether this computer has a Porelo of its own; where not, [what] is logged with why.
+  bool _poreloHere(String what) {
+    if (services().machines.poreloIsInstalledHere) return true;
+    windowLog.warn('$what: $noPoreloHere', sent: 'A block asked for the Porelo this computer does not have.');
+    return false;
+  }
 
   @override
   Future<bool> handOnForgeTokenHere(String origin) async {
-    if (!mounted()) return false;
+    if (!mounted() || !_poreloHere('No forge token was handed on')) return false;
     final String host;
     try {
       host = blockForgeHost(origin);

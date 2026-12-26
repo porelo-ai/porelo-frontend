@@ -77,7 +77,7 @@ void main() {
     World.backend.absent = const Disconnected('No such file or directory');
     await World.startApp(tester);
     await away(tester, const Disconnected('No such file or directory'), installed: false);
-    expect(_says('Where work runs: this computer, or one you reach over ssh.'), findsOneWidget);
+    expect(_says('Where work runs: a server of your organization, or a machine you reach over ssh.'), findsOneWidget);
     expect(_setUp, findsOneWidget);
     expect(_tryAgain, findsNothing);
   });

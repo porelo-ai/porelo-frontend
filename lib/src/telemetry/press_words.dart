@@ -1193,6 +1193,7 @@ abstract final class PressWords {
     'signal.open.tasks',
     'signal.open.vault',
     'signal.projects',
+    'signal.wsl',
     'ssh-console',
     'ssh-console-close',
     'ssh-console-close-no',

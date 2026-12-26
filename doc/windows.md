@@ -7,8 +7,16 @@ How to install it on Windows is on the [first page](index.md#windows).
 - Each build runs on GitHub's Windows runner: its tests run there, the ZIP and the MSIX are built, and the MSIX
   is installed and started.
 - A person's own Windows computer is not part of that check.
-- There, *This computer* is the WSL distribution the window reaches through `wsl.exe`. Porelo's command line,
-  which the window asks for the organization, the identity and the vault, runs in that distribution.
+
+## This computer, with and without a Porelo
+
+- The app works alone, without WSL: it sets up servers, watches and drives machines over ssh, and asks the
+  `porelo-client` it carries for the organization and your identity. *This computer* then says that it has no Porelo
+  and that work runs on the machines you add.
+- With WSL work can run here too. *This computer* is then the WSL distribution with a Porelo in it, reached through
+  `wsl.exe`: the default one, or else the first that has one. A stopped one is not looked into and counts as having one;
+  the distributions of Docker Desktop, Podman and Rancher Desktop never do. The local vault is that distribution's.
+- *Set it up in WSL…* on this computer's page puts a Porelo into a distribution.
 
 ## A distribution that is stopped
 

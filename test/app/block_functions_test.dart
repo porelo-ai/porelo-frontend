@@ -252,21 +252,26 @@ void main() {
   });
 
   // Harm: on Windows a command meant for a Linux machine runs on Windows itself, as the person there.
-  test('on Windows a command for a machine with no command line runs nowhere', () async {
-    final before = desk;
-    desk = WindowsDesk(const {});
-    addTearDown(() => desk = before);
-    var ranHere = false;
-    host.runProgram = (program, arguments, {inDirectory, environment = const {}, input}) async {
-      ranHere = true;
-      return (code: 0, out: '', err: '');
-    };
-    final refused = throwsA(isA<BlockRefusal>().having((refusal) => refusal.name, 'name', 'NoCommandLine'));
-    await expectLater(host.run(machines.current.name, const ['echo', 'marker']), refused);
-    await expectLater(host.terminal(machines.current.name, typedLine: 'echo marker'), refused);
-    expect(ranHere, isFalse);
-    expect(frame.terminals, isEmpty);
-  });
+  test(
+    'on Windows a command for a machine with no command line, or for a computer with no Porelo, runs nowhere',
+    () async {
+      final before = desk;
+      desk = WindowsDesk(const {});
+      addTearDown(() => desk = before);
+      var ranHere = false;
+      host.runProgram = (program, arguments, {inDirectory, environment = const {}, input}) async {
+        ranHere = true;
+        return (code: 0, out: '', err: '');
+      };
+      for (final (machine, name) in [('there', 'NoCommandLine'), (machines.current.name, 'unreachable')]) {
+        final refused = throwsA(isA<BlockRefusal>().having((refusal) => refusal.name, 'name', name));
+        await expectLater(host.run(machine, const ['echo', 'marker']), refused);
+        await expectLater(host.terminal(machine, typedLine: 'echo marker'), refused);
+      }
+      expect(ranHere, isFalse);
+      expect(frame.terminals, isEmpty);
+    },
+  );
 
   // Harm: a window with no frame answers as if the vault stood open or a token stood there.
   test('a window with no frame on screen refuses an unlock and a hand-on', () async {

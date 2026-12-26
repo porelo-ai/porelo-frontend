@@ -8,14 +8,14 @@ import '../tokens.dart';
 import '../unlock_terminal.dart';
 
 /// Shows the token's own page for [host]: every source of [step] with what it answered. [onUnlock] opens this
-/// computer's vault, after which [step] asks again where [stillHere] says the window is still there.
+/// computer's vault, null where it has none, after which [step] asks again where [stillHere] says the window is still there.
 Future<void> showHostTokenPage(
   BuildContext context,
   HostTokenStep step, {
   required String host,
   required String forge,
   required bool Function() stillHere,
-  required Future<void> Function() onUnlock,
+  required Future<void> Function()? onUnlock,
 }) => showDialog<void>(
   context: context,
   builder: (context) => AlertDialog(
@@ -33,11 +33,13 @@ Future<void> showHostTokenPage(
             children: [
               HostTokenPanel(
                 step: step,
-                onUnlock: () async {
-                  await onUnlock();
-                  if (!stillHere() || !context.mounted) return;
-                  await step.ask(stillHere: () => stillHere() && context.mounted);
-                },
+                onUnlock: onUnlock == null
+                    ? null
+                    : () async {
+                        await onUnlock();
+                        if (!stillHere() || !context.mounted) return;
+                        await step.ask(stillHere: () => stillHere() && context.mounted);
+                      },
               ),
               if (step.giving || step.hearing)
                 Text(

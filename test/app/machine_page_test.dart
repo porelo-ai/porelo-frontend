@@ -205,8 +205,8 @@ void main() {
         expect(signal.tone, isNot(MachineTone.good));
         expect(signal.standing.canStart, isFalse, reason: 'no work can start there');
         expect(signal.words, isNotEmpty);
-        expect(signal.action.label, isNotEmpty);
-        expect(signal.action.available, isTrue, reason: 'the one action is never one that cannot be taken');
+        expect(signal.action!.label, isNotEmpty);
+        expect(signal.action!.available, isTrue, reason: 'the one action is never one that cannot be taken');
       });
     }
 
@@ -215,7 +215,7 @@ void main() {
       await bench.read();
       expect(bench.page().signal.standing, MachineStanding.ready);
       expect(bench.page().signal.tone, MachineTone.good);
-      bench.page().signal.action.run();
+      bench.page().signal.action!.run();
       expect(bench.checks, 1);
     });
   });
@@ -286,7 +286,7 @@ void main() {
     final signal = bench.page(listedOnly: true, listed: false).signal;
     expect(signal.standing, MachineStanding.notConnected);
     expect(signal.words, isNot(contains('asking')));
-    signal.action.run();
+    signal.action!.run();
     expect(bench.opened, 1);
   });
 
@@ -391,7 +391,7 @@ void main() {
       expect(placed, contains(answering ? 'machine.clear' : 'machine.start'), reason: 'something is looked for');
       final page = bench.page(commands: commands);
       final shown = {
-        page.signal.action.id,
+        page.signal.action!.id,
         for (final command in page.menu) command.id,
         for (final danger in page.dangers) danger.command.id,
       };
@@ -443,7 +443,7 @@ void main() {
     var page = preparationPage(run, commands: commands);
     expect(page.signal.standing, MachineStanding.preparing);
     expect(page.menu, isEmpty, reason: 'a machine being prepared has no small menu');
-    expect(page.signal.action.id, 'host.protocol');
+    expect(page.signal.action!.id, 'host.protocol');
     expect(page.dangers, isEmpty);
     expect(page.steps.map((step) => step.done), [false, null]);
     process
@@ -453,7 +453,7 @@ void main() {
     page = preparationPage(run, commands: commands);
     expect(page.signal.standing, MachineStanding.preparationStopped);
     expect(page.signal.tone, MachineTone.bad);
-    expect(page.signal.action.id, 'host.retry');
+    expect(page.signal.action!.id, 'host.retry');
     expect(page.dangers.map((danger) => danger.command.id), ['host.takeDown']);
   });
 }

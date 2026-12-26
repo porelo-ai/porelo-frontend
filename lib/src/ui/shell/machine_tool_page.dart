@@ -99,7 +99,7 @@ class MachineToolPage extends StatelessWidget {
   final void Function(String? agent) onImport;
 
   /// Carries a provider's credential from this computer to the machine.
-  final void Function(Provider provider) onCarry;
+  final void Function(Provider provider)? onCarry;
 
   /// Reads the machine's readiness again.
   final VoidCallback onCheckAgain;

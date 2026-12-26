@@ -4516,6 +4516,9 @@ class World {
   /// Whether this computer has a Porelo of its own; it has, unless a scenario says not.
   static bool poreloIsInstalledHere = true;
 
+  /// The WSL distribution that is this computer, on a Windows; null for none.
+  static String? distribution;
+
   /// Every login whose uid the interface asked, by where it is.
   static final List<String> uidsAsked = <String>[];
 
@@ -4924,6 +4927,8 @@ class World {
     Future<HostAccess> Function(Settings settings)? hostAccess,
     bool planningServed = true,
     IdentityModel? identity,
+    bool poreloInstalled = true,
+    String? distribution,
   }) async {
     // The view rather than the surface, at a pixel ratio of one: the surface is set in *physical*
     // pixels, so a default ratio quietly turns a desktop window into a narrow one and every
@@ -4961,7 +4966,8 @@ class World {
     stopFailsWith = null;
     loginUid = null;
     uidsAsked.clear();
-    poreloIsInstalledHere = true;
+    poreloIsInstalledHere = poreloInstalled;
+    World.distribution = distribution;
     stopping = EmergencyStop();
     vault = Vault(keys: keys = MemoryDeviceKeyStore());
     newerVersion = NewerVersion(what: File('/tmp/porelo-not-a-build'));
@@ -5030,6 +5036,7 @@ class World {
       hostKeys: hostKeys,
       setup: setup,
       poreloIsInstalledHere: () => World.poreloIsInstalledHere,
+      thisComputersDistribution: () async => World.distribution,
     );
     await machines.load();
     addTearDown(() => machines.dispose());
@@ -5126,6 +5133,7 @@ class World {
       tunnels: FakeTunnels(),
       hostKeys: hostKeys,
       poreloIsInstalledHere: () => World.poreloIsInstalledHere,
+      thisComputersDistribution: () async => World.distribution,
     );
     await machines.load();
     _makeTheBlocks();

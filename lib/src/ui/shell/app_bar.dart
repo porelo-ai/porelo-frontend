@@ -81,6 +81,7 @@ class ShellAppBar extends StatelessWidget implements PreferredSizeWidget {
   /// Whether [on] has the page [section]; a place kept of one it does not have shows the machine itself.
   bool _isThere(MachineSection section, Machine on) =>
       (section != MachineSection.managing || hasMachineAdmins(on)) &&
+      !services.machines.lacksPorelo(on) &&
       hasSection(services.machines.all.contains(on) ? services.machines.watching(on) : null, section);
 
   @override

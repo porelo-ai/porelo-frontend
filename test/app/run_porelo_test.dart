@@ -157,12 +157,18 @@ void main() {
     expect(ran, isEmpty);
   });
 
-  test('on Windows with no distribution nothing runs, and the refusal says where to add one', () async {
+  test('on Windows with no distribution nothing runs, and the refusal says where work runs', () async {
     windows();
     final run = poreloRunner(run: fake, distribution: () => null, whyNotNow: runs);
     await expectLater(
       run('porelo', const ['org', 'show', '--json']),
-      throwsA(isA<WorkspaceRefused>().having((refused) => refused.words, 'words', contains('Add a machine'))),
+      throwsA(
+        isA<WorkspaceRefused>().having(
+          (refused) => refused.words,
+          'words',
+          contains('Work runs on the machines you add'),
+        ),
+      ),
     );
     expect(ran, isEmpty);
   });
