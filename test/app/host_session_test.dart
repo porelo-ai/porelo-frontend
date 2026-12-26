@@ -18,9 +18,10 @@ import '../support/said.dart';
 void main() {
   // Harm: a shipped build runs an environment-selected executable or work goes to the wrong host.
   test('the host command honors a stand-in only outside release builds', () {
-    final shipped = Platform.isWindows
-        ? '${File(Platform.resolvedExecutable).parent.path}\\porelo-host.exe'
-        : '/usr/lib/porelo-frontend/porelo-host';
+    String here(String system, String app) => poreloHost(environment: const {}, system: system, app: app);
+    expect(here('linux', '/usr/lib/porelo-frontend/porelo_frontend'), '/usr/lib/porelo-frontend/porelo-host');
+    expect(here('macos', '/Applications/P.app/Contents/MacOS/p'), '/Applications/P.app/Contents/Helpers/porelo-host');
+    final shipped = here(Platform.operatingSystem, Platform.resolvedExecutable);
     const environment = {'PORELO_HOST_STANDIN': '/walk/porelo-host'};
     expect(poreloHost(environment: environment, release: false), '/walk/porelo-host');
     expect(poreloHost(environment: environment, release: true), shipped);

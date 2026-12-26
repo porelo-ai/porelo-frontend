@@ -446,6 +446,8 @@ jobs:
             fail-fast: false
             matrix:
                 shard: [0, 1, 2]
+        env:
+            CHANNEL: ${{ startsWith(github.ref, 'refs/tags/v') && 'releases' || 'snapshots' }}
         steps:
             # Without the job's token in .git/config: nothing here pushes with git.
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -514,6 +516,41 @@ jobs:
                   path: build/macos-test.log
                   if-no-files-found: warn
 
+            # What the app carries, chosen and checked as on Windows: the host collection by the channel, the command that
+            # answers for the organization and the forge adapters as the newest build of it, each kept in the cache by its
+            # SHA-256 and checked against it after a hit as after a download.
+            - name: What this channel carries
+              if: ${{ matrix.shard == 0 }}
+              run: |
+                  set -euo pipefail
+                  named() { # <variable> <version> <sha256> <file>
+                      { echo "$1_VERSION=$2"; echo "$1_SHA256=$3"; echo "$1_FILE=$4"; } >> "$GITHUB_ENV"
+                  }
+                  line=$(tool/host_collection.sh "$CHANNEL")
+                  read -r version digest file _ <<< "$line"
+                  named PORELO_HOST_COLLECTION "$version" "$digest" "$file"
+                  for part in porelo-client:PORELO_CLIENT porelo-adapters:PORELO_ADAPTERS; do
+                      line=$(tool/client_parts.sh "${part%%:*}" macos-arm64 "$CHANNEL" build/parts)
+                      read -r version digest file _ <<< "$line"
+                      named "${part##*:}" "$version" "$digest" "$file"
+                  done
+
+            - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              if: ${{ matrix.shard == 0 }}
+              with:
+                  path: ~/.cache/porelo-pinned/collection
+                  key: pinned-collection-${{ runner.os }}-${{ env.PORELO_HOST_COLLECTION_SHA256 }}
+
+            - name: Fetch the host collection
+              if: ${{ matrix.shard == 0 }}
+              env:
+                  # The job's token, for a download from https://github.com alone; none on a host's forge.
+                  PORELO_PINNED_GITHUB_TOKEN: ${{ github.server_url == 'https://github.com' && github.token || '' }}
+              run: |
+                  PORELO_COLLECTION_CACHE="$HOME/.cache/porelo-pinned/collection" tool/fetch_collection.sh \
+                      "$PORELO_HOST_COLLECTION_VERSION" "$PORELO_HOST_COLLECTION_SHA256" build/parts \
+                      "$PORELO_HOST_COLLECTION_FILE"
+
             # Stamped as the Linux packages are: only its version tells the window to set machines up from snapshots.
             - name: Build
               if: ${{ matrix.shard == 0 }}
@@ -524,29 +561,29 @@ jobs:
                       refs/tags/v*) ;;
                       *) version="$version~snapshot.$GITHUB_RUN_NUMBER" ;;
                   esac
+                  echo "PORELO_WINDOW_VERSION=$version" >> "$GITHUB_ENV"
                   flutter build macos --release "--dart-define=PORELO_VERSION=$version"
 
-            # Packed first and checked as unpacked: an uploaded folder loses the executable bit and the links a
-            # signature covers.
-            - name: Pack the app, and check it as a person unpacks it
+            # Built for Apple silicon alone; the script refuses an app whose signature does not verify, before it adds
+            # the programs and after, in the disk image too.
+            - name: Pack the disk image
               if: ${{ matrix.shard == 0 }}
-              timeout-minutes: 5
+              timeout-minutes: 15
+              env:
+                  PORELO_RELEASED: ${{ startsWith(github.ref, 'refs/tags/v') && '1' || '0' }}
               run: |
-                  ditto -c -k --keepParent build/macos/Build/Products/Release/porelo_frontend.app build/porelo-frontend-macos.zip
-                  unpacked=$(mktemp -d "$RUNNER_TEMP/unpacked.XXXXXX")
-                  ditto -x -k build/porelo-frontend-macos.zip "$unpacked"
-                  app="$unpacked/porelo_frontend.app"
+                  app=build/macos/Build/Products/Release/porelo_frontend.app
                   for binary in "$app/Contents/MacOS/porelo_frontend" "$app/Contents/Frameworks/App.framework/App"; do
                       archs=$(lipo -archs "$binary")
                       [ "$archs" = arm64 ] || { echo "::error::$binary is built for '$archs', not for arm64 alone"; exit 1; }
                   done
-                  codesign --verify --deep --strict --verbose=2 "$app"
+                  tool/macos-package.sh "$app" build/parts build/macos-image
 
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               if: ${{ matrix.shard == 0 }}
               with:
-                  name: macos-app
-                  path: build/porelo-frontend-macos.zip
+                  name: macos
+                  path: build/macos-image/
                   if-no-files-found: error
 
     # Whether a run of this repository already proved this very tree with the leased leg green, from a
@@ -1095,3 +1132,120 @@ jobs:
                   [ -n "${JF_URL:-}" ] || { echo "::error::vars.JF_URL is not set" >&2; exit 1; }
                   [ -n "${JF_ACCESS_TOKEN:+set}" ] || { echo "::error::secrets.JF_ACCESS_TOKEN is not set" >&2; exit 1; }
                   java -cp "$(cat build/jdk-cp.txt)" org.fuin.porelo.release.Main pinned-mirror
+
+    # Only what is published is attested, and apart from the job that builds and runs tests, since that one runs for a
+    # branch too. A job of its own, so that a publish run again takes the same attestation, whose bytes differ each time.
+    attest-macos:
+        name: Attest the macOS disk image
+        needs: [macos]
+        if: >-
+            !cancelled() && needs.macos.result == 'success' && github.event_name != 'pull_request'
+            && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        runs-on: ubuntu-26.04
+        timeout-minutes: 15
+        permissions:
+            contents: read
+            id-token: write
+            attestations: write
+        steps:
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: macos
+                  path: macos
+
+            - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+              id: attest
+              with:
+                  subject-path: macos/*.dmg
+
+            # Its Sigstore bundle goes beside the disk image, so it can be checked from Artifactory alone.
+            - name: Name the attestation after the disk image
+              env:
+                  BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+              run: |
+                  image=$(basename macos/*.dmg)
+                  mkdir attestation
+                  cp "$BUNDLE" "attestation/${image%.dmg}.sigstore.json"
+
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: macos-attestation
+                  path: attestation/
+                  if-no-files-found: error
+
+    # The disk image for the Mac, once the Linux packages of the same version are published: one folder per version in a
+    # generic repository, `porelo-dist-macos/<channel>/<version>/`.
+    publish-macos:
+        name: Publish the macOS disk image
+        needs: [build, macos, attest-macos, publish]
+        # Named result by result: a leg left out because an earlier run proved it would skip this job as well.
+        if: >-
+            !cancelled() && needs.macos.result == 'success' && needs.attest-macos.result == 'success'
+            && needs.publish.result == 'success'
+        # Two runs for one ref never publish beside each other: what one finds missing the other could be uploading.
+        concurrency:
+            group: publish-macos-${{ github.ref }}
+            cancel-in-progress: false
+        runs-on: ubuntu-26.04
+        # A fetch or a call may wait out a host by pinned.sh's rule, up to 15 minutes.
+        timeout-minutes: 30
+        env:
+            # Read by settings.xml's porelo-forge-snapshots server: a forge's registry answers no anonymous read.
+            PORELO_PACKAGES_READ_TOKEN: ${{ secrets.PORELO_PACKAGES_READ_TOKEN }}
+            CHANNEL: ${{ needs.build.outputs.channel }}
+        steps:
+            # Without the job's token in .git/config: nothing here pushes with git.
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            # For a release alone, which asks porelo-release what is left to upload; fetched before any step holds the token.
+            - uses: ./.github/actions/pinned-jdk
+              if: env.CHANNEL == 'releases'
+
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  pattern: macos*
+                  merge-multiple: true
+                  path: macos
+
+            # The token is given to curl by tool/artifactory.sh alone, on standard input. A release's bytes are never
+            # replaced: what is published with the same bytes is left as it is, and other bytes are refused.
+            - name: Upload the disk image
+              env:
+                  JF_URL: ${{ vars.JF_URL }}
+                  JF_ACCESS_TOKEN: ${{ secrets.JF_ACCESS_TOKEN }}
+              run: |
+                  set -eu
+                  [ -n "$JF_ACCESS_TOKEN" ] || { echo "::error::secrets.JF_ACCESS_TOKEN is not set" >&2; exit 1; }
+                  base="$JF_URL"
+                  while [ "${base%/}" != "$base" ]; do base="${base%/}"; done
+                  base="${base%/artifactory}"
+                  case "$base" in https://?*) ;; *) echo "::error::vars.JF_URL is no https address" >&2; exit 1 ;; esac
+                  ART_BASE="$base/artifactory"
+                  (cd macos && sha256sum -c SHA256SUMS) || { echo "::error::the disk image is not the one its SHA256SUMS names" >&2; exit 1; }
+                  image=$(basename macos/*.dmg)
+                  version=${image#porelo-frontend-}
+                  target="porelo-dist-macos/$CHANNEL/${version%-macos-arm64.dmg}/"
+                  if [ "$CHANNEL" = releases ]; then
+                    files=()
+                    for file in macos/*; do files+=("$file" "$target"); done
+                    env -u JF_ACCESS_TOKEN JF_URL="$base" java -cp "$(cat build/jdk-cp.txt)" \
+                      org.fuin.porelo.release.Main artifactory left "${files[@]}" > "$RUNNER_TEMP/left"
+                  else
+                    printf '%s\n' macos/* > "$RUNNER_TEMP/left"
+                  fi
+                  . tool/artifactory.sh
+                  mapfile -t left < "$RUNNER_TEMP/left"
+                  for file in "${left[@]}"; do
+                    [ -z "$file" ] || art_put "$file" "$target${file#macos/}"
+                  done
+                  # Read back as a person would fetch it, with no token: each file of the folder, byte for byte.
+                  for file in macos/*; do
+                    art_get "$target${file#macos/}" "$RUNNER_TEMP/back"
+                    [ "$art_code" = 200 ] && cmp "$file" "$RUNNER_TEMP/back" || {
+                      echo "::error::$target${file#macos/} is not fetched as it was uploaded (HTTP $art_code)" >&2
+                      exit 1
+                    }
+                  done
+                  echo "$ART_BASE/$target"

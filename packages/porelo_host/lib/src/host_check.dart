@@ -300,8 +300,7 @@ Future<CarriedHostCheck> readCarriedHostCheck({
   String? resolvedExecutable,
   ({String version, String fileName, String sha256}) release = hostCollection,
 }) async {
-  final source =
-      collection ?? path.join(File(resolvedExecutable ?? Platform.resolvedExecutable).parent.path, release.fileName);
+  final source = collection ?? carriedCollection(release.fileName, executable: resolvedExecutable);
   final expected = collection == null ? release.sha256 : collectionSha256 ?? '';
   if (FileSystemEntity.typeSync(source, followLinks: false) != FileSystemEntityType.file) {
     return CarriedHostCheck._(null, 'No collection is carried here: $source is not a file.');

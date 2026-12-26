@@ -1,6 +1,6 @@
 # Porelo interface
 
-The desktop interface for Porelo, on Linux and on Windows: it does what Porelo's command line does,
+The desktop interface for Porelo, on Linux, on Windows and on a Mac: it does what Porelo's command line does,
 without a terminal.
 
 - **Every machine in one window**: this computer, machines reached over ssh, and on Windows a WSL
@@ -109,6 +109,40 @@ Add-AppxPackage .\porelo-frontend-<version>-windows-x64.msix
 When a WSL distribution has no Porelo yet, the interface offers to set it up there, every line shown
 before it runs, and checks the repository's key against the fingerprint it carries. That fingerprint
 is only as trustworthy as the ZIP or the MSIX it came in, which is why the checks above come first.
+
+### macOS
+
+For a Mac with Apple silicon; there is none for an Intel processor. On a Mac the interface sets up servers and drives the
+machines you reach over ssh, with no Porelo on the Mac itself. Your organization is read with Git, which comes with
+Apple's command line tools: `xcode-select --install` installs them. The interface comes as a disk image,
+`porelo-frontend-<version>-macos-arm64.dmg`, one folder per version, `<version>/`: the
+[releases](https://fuinorg.jfrog.io/artifactory/porelo-dist-macos/releases/), and each build of `main` among the
+[snapshots](https://fuinorg.jfrog.io/artifactory/porelo-dist-macos/snapshots/). Beside it lie its `SHA256SUMS` and the
+build's attestation.
+
+It is not signed with an Apple Developer ID, so macOS cannot tell you who made it. Check that yourself before you open
+it, twice, in the folder with the three files. The second check needs GitHub's command line, `gh`; put the version you
+downloaded in place of `<version>`:
+
+```bash
+# The checksum, against the SHA256SUMS beside it:
+shasum -a 256 -c SHA256SUMS
+
+# That this repository's workflow built it, with the attestation from beside it:
+gh attestation verify 'porelo-frontend-<version>-macos-arm64.dmg' --repo porelo-ai/porelo-frontend \
+  --bundle 'porelo-frontend-<version>-macos-arm64.sigstore.json'
+```
+
+Then open the disk image and drag *Porelo Control Tower* into *Applications*. The first time, macOS refuses to open it:
+
+1. Open *Porelo Control Tower* once and close the refusal.
+2. Open *System Settings*, *Privacy & Security*, and press *Open Anyway* beside the line that names the app.
+3. Open the app again and confirm.
+
+macOS asks for an administrator's name and password for this first start, also when your own account is not an
+administrator's.
+
+A newer version is dragged over the old one and is allowed the same way once.
 
 ## First steps
 

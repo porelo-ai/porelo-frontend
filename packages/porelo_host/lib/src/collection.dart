@@ -1,4 +1,20 @@
-/// The collection carried beside porelo-host, pinned independently of the command's version.
+import 'dart:io';
+
+import 'package:path/path.dart' as path;
+
+/// Where the collection [fileName] carried with the command at [executable] lies: beside it, and inside a macOS app,
+/// where beside a program only code may stand, in the app's `Contents/Resources/porelo-host`.
+String carriedCollection(String fileName, {String? executable, String? system}) {
+  final own = File(executable ?? Platform.resolvedExecutable).parent;
+  if ((system ?? Platform.operatingSystem) == 'macos' &&
+      path.basename(own.path) == 'Helpers' &&
+      path.basename(own.parent.path) == 'Contents') {
+    return path.join(own.parent.path, 'Resources', 'porelo-host', fileName);
+  }
+  return path.join(own.path, fileName);
+}
+
+/// The collection carried with porelo-host, pinned independently of the command's version.
 ///
 /// A release carries the release pinned here; a snapshot build compiles in the snapshot collection it carries with
 /// `-Dporelo_host.collection.version=… -Dporelo_host.collection.file=… -Dporelo_host.collection.sha256=…`.

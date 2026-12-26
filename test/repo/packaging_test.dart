@@ -282,7 +282,12 @@ void main() {
     test('every build that carries the collection compiles in the one it chose', () {
       final package = File('tool/package.sh').readAsStringSync();
       final prepare = File('tool/windows-prepare.ps1').readAsStringSync();
-      for (final (name, text) in [('package.sh', package), ('windows-prepare.ps1', prepare)]) {
+      final mac = File('tool/macos-package.sh').readAsStringSync();
+      for (final (name, text) in [
+        ('package.sh', package),
+        ('windows-prepare.ps1', prepare),
+        ('macos-package.sh', mac),
+      ]) {
         for (final define in ['version', 'file', 'sha256']) {
           expect(text, contains('-Dporelo_host.collection.$define='), reason: '$name compiles in the $define');
         }

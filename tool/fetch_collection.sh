@@ -29,6 +29,11 @@ case "$file" in
 esac
 [ -n "$out" ] || fail 'the output directory must not be empty'
 
+# The one rule by which every pinned download here is tried again (porelo-buildtools doc/pinned-downloads.md), and the
+# digest by the system's own tool.
+# shellcheck source=../.github/actions/porelo-fetch/pinned.sh
+. "$(dirname -- "$0")/../.github/actions/porelo-fetch/pinned.sh"
+
 named_digest() { # <SHA256SUMS>: the one digest it names for $file
     awk -v name="$file" '
         $2 == name || $2 == "*" name { count++; digest = tolower($1) }
@@ -49,9 +54,6 @@ if [ -n "${PORELO_COLLECTION_SOURCE:-}" ]; then
     cp -- "$PORELO_COLLECTION_SOURCE/SHA256SUMS" "$stage/SHA256SUMS"
 else
     release="https://github.com/porelo-ai/porelo-host/releases/download/$tag"
-    # The one rule by which every pinned download here is tried again (porelo-buildtools doc/pinned-downloads.md).
-    # shellcheck source=../.github/actions/porelo-fetch/pinned.sh
-    . "$(dirname -- "$0")/../.github/actions/porelo-fetch/pinned.sh"
     # A cache directory, the build's, keeps both files by the pinned digest: a file already there is taken only when
     # it matches the digest, and either way both are checked below as after a download.
     cache=${PORELO_COLLECTION_CACHE:-$stage/.fetched}
@@ -69,10 +71,8 @@ fi
 
 named=$(named_digest "$stage/SHA256SUMS") || fail "SHA256SUMS must name $file exactly once"
 [ "$named" = "$expected" ] || fail "SHA256SUMS for $file: expected $expected; got $named"
-actual=$(sha256sum -- "$stage/$file")
-actual=${actual%% *}
+actual=$(pinned_sha256 "$stage/$file")
 [ "$actual" = "$expected" ] || fail "$file: expected SHA-256 $expected; got $actual"
-(cd -- "$stage" && printf '%s  %s\n' "$expected" "$file" | sha256sum -c -)
 # A download lands in a mktemp file, mode 0600; the package installs it as it stands, and the window reads it as any
 # account, so it is made readable by all before it is handed on.
 chmod 0644 -- "$stage/$file"

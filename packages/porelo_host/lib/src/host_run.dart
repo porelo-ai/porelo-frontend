@@ -338,9 +338,7 @@ class HostRun {
         'ssh_host_key': server.hostKey,
         'services': plan.preparationSettings.localServices,
       });
-      final source =
-          plan.collection ??
-          path.join(File(resolvedExecutable ?? Platform.resolvedExecutable).parent.path, collectionRelease.fileName);
+      final source = plan.collection ?? carriedCollection(collectionRelease.fileName, executable: resolvedExecutable);
       final expected = plan.collectionSha256 ?? (plan.collection == null ? collectionRelease.sha256 : '');
       if (!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(expected)) {
         throw const FormatException('The collection needs its expected SHA-256.');

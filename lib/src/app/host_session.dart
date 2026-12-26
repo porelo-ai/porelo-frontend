@@ -668,9 +668,13 @@ List<String> poreloHostCommandLine(List<String> verb, {Map<String, String>? envi
 ];
 
 /// The development stand-in when named, otherwise the host command shipped with this interface.
-String poreloHost({Map<String, String>? environment, bool release = kReleaseMode}) {
+String poreloHost({Map<String, String>? environment, bool release = kReleaseMode, String? system, String? app}) {
   final standin = (environment ?? Platform.environment)['PORELO_HOST_STANDIN'];
   if (!release && standin != null && standin.isNotEmpty) return standin;
-  if (Platform.isWindows) return '${File(Platform.resolvedExecutable).parent.path}\\porelo-host.exe';
-  return '/usr/lib/porelo-frontend/porelo-host';
+  final own = File(app ?? Platform.resolvedExecutable).parent;
+  return switch (system ?? Platform.operatingSystem) {
+    'windows' => '${own.path}\\porelo-host.exe',
+    'macos' => '${own.parent.path}/Helpers/porelo-host',
+    _ => '/usr/lib/porelo-frontend/porelo-host',
+  };
 }

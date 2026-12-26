@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/src/app/run_porelo.dart';
 import 'package:porelo_frontend/src/app/identity.dart';
 import 'package:porelo_frontend/src/app/key_recovery.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
@@ -206,7 +207,7 @@ void main() {
       await pressOrganizationAction(tester, 'makeBackupKey', settle: () => World.settle(tester));
       expect(find.byKey(const Key('unlock-terminal')), findsOneWidget, reason: 'the passphrase goes to the terminal');
       final command = rig.opened.single;
-      expect(command.take(4).toList(), ['porelo-client', 'identity', 'backup-key', '--organization']);
+      expect(command.take(4).toList(), [poreloClientHere(), 'identity', 'backup-key', '--organization']);
       expect(command, containsAllInOrder(['--out', _file, '--base', 'r1', '--id']));
       expect(command.last, '--json');
       expect(command, isNot(contains('--registry')));
@@ -315,7 +316,7 @@ void main() {
       );
       await pressOrganizationAction(tester, 'makeBackupKey', settle: () => World.settle(tester));
       final command = rig.opened.single;
-      expect(command.take(5).toList(), ['porelo-client', 'identity', 'backup-key', '--host', 'build']);
+      expect(command.take(5).toList(), [poreloClientHere(), 'identity', 'backup-key', '--host', 'build']);
       expect(command, containsAllInOrder(['--out', _file, '--base', 'r1', '--id']));
       expect(command, isNot(contains('--registry')));
       expect(command, isNot(contains('--project')));
@@ -556,7 +557,7 @@ void main() {
       await _tap(tester, find.byKey(const Key('identity-lost-confirm')));
       await _tap(tester, use);
       final command = rig.opened.single;
-      expect(command.take(4).toList(), ['porelo-client', 'identity', 'backup-key', '--organization']);
+      expect(command.take(4).toList(), [poreloClientHere(), 'identity', 'backup-key', '--organization']);
       expect(
         command,
         containsAllInOrder(['--use', _file, '--card', '/home/olive/.config/porelo/identity/card', '--base', 'r1']),

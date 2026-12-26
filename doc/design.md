@@ -250,7 +250,8 @@ The packaging requirement is met and retired; this is what it is made of.
   `tool/client_parts.sh` takes the newest build of the channel by the version and SHA-256 its
   `latest.json` names, a release only a released one, and `tool/windows-prepare.ps1` checks the
   bytes again and has each program below `adapters` describe itself; where none is there or one
-  does not answer, nothing is packed.
+  does not answer, nothing is packed. The licenses of each go to `licenses/<product>`, and an
+  archive without them stops the build, on Windows and on the Mac alike.
 - **Where it is published:** into the same Artifactory repository as `porelo` and the agent
   packages. A dependency between packages does not resolve when they are split across configured
   sources — this is recorded in the backend's own notes and applies here unchanged. Each package,
