@@ -67,6 +67,13 @@ class _Turned extends Fake implements Process {
 /// The host vault, opened at once.
 /// The daemon's relay stand-in: answers Info as a Porelo daemon does, on the relay's own byte streams.
 class _Relay extends Fake implements Process {
+  /// Writes the line its [command] names right before the relay, as the far shell does.
+  _Relay(List<String> command) {
+    _out.add(utf8.encode('${_marker.firstMatch(command.last)!.group(1)}\n'));
+  }
+
+  static final _marker = RegExp(r'echo ([^; ]+); ');
+
   final _out = StreamController<List<int>>();
   final _exit = Completer<int>();
   late final IOSink _in = IOSink(
@@ -449,7 +456,7 @@ void main() {
       configEnvironment: environment,
       start: (command) async {
         started.add(command);
-        return _Relay();
+        return _Relay(command);
       },
       keyAvailable: (_) async => true,
       portsAvailable: (_) async {},
@@ -493,7 +500,12 @@ void main() {
     final machine = windows.all.singleWhere((machine) => machine.name == 'build');
     expect(machine.socketPath, isEmpty);
     expect(machine.relay?.command, containsAllInOrder(['-F', machine.sshConfig]));
-    expect(started, [machine.relay?.command], reason: 'the daemon was asked through the relay, and nothing else ran');
+    expect(started, isNotEmpty);
+    expect(
+      started.map((command) => [...command.take(command.length - 1), command.last.replaceFirst(_Relay._marker, '')]),
+      everyElement(machine.relay?.command),
+      reason: 'the daemon was asked through the relay, and nothing else ran',
+    );
     expect(File(machine.sshConfig).readAsStringSync(), contains('203.0.113.7'), reason: 'the relay reads it');
     // Harm: the card's files, named by Windows' separator, land beside the test's folder and outlive its removal.
     expect(path.isWithin(folder.path, machine.sshConfig), isTrue, reason: machine.sshConfig);

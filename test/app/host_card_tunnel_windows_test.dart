@@ -19,6 +19,12 @@ enum _Says { answer, foreign, bannerOnly, malformed, denied, page, broken, bare,
 /// A host's card connected from a Windows desktop, with the ssh stand-in: Windows' OpenSSH holds no master and its
 /// `-L` port can never be proven its own, so the window holds each card port itself and carries every connection over
 /// an ssh of its own; the daemon goes through the relay, and its answer alone makes the card up.
+/// What the account's login profile prints.
+const _profile = 'Welcome to the host\n';
+
+/// The host the card names, as its logins are counted.
+const _host = 'alpha.example.org:2222';
+
 void main() {
   final families = [InternetAddress.loopbackIPv4, InternetAddress.loopbackIPv6];
   late Desk before;
@@ -114,16 +120,22 @@ void main() {
       carrierBind: bind ?? takeReserved,
       configEnvironment: environment,
       appears: appears,
-      start: (command) async {
+      start: (asked) async {
+        // The far shell's part of the command: the line that says the login is done.
+        final marked = RegExp('echo (porelo-[0-9a-f]{32}); ').firstMatch(asked.last)!;
+        final command = [...asked.take(asked.length - 1), asked.last.replaceFirst(marked[0]!, '')];
+        // Harm: what the account's login profile prints is taken for the daemon's answer, or is sent to the browser.
+        final marker = '${marked[1]}\n';
+        final first = marked.start == 0 ? '$marker$_profile' : '$_profile$marker';
         launches.add(command);
         final line = command.last;
         if (line.contains('porelo daemon connect')) {
-          final relay = _Relay(says);
+          final relay = _Relay(says, first);
           relays.add(relay);
           return relay;
         }
         carried.add(line);
-        final child = _Relay(_Says.later);
+        final child = _Relay(_Says.later, first);
         carryingChildren.add(child);
         if (carryExit case final code?) Timer.run(() => child._finish(code));
         return child;
@@ -254,6 +266,56 @@ void main() {
       '--',
       'alpha',
     ]);
+  });
+
+  // Harm: the browser's connections and the question to the daemon come on top of the page's logins, and the host's sshd
+  // refuses some of them.
+  test('the question to the daemon and each carried connection wait for a login\'s place', () async {
+    final budget = CarrierBudget(loginsAtOnce: 1);
+    final tunnels = tunnelsWith(budget: budget);
+    var held = (await budget.loginsOf(_host).enter())!;
+    final raising = tunnels.raiseFor(host);
+    await until(() => reserved.isEmpty);
+    await pumpEventQueue();
+    expect(launches, isEmpty);
+    held.leave();
+    expect(await raising, isTrue, reason: '${tunnels.of(host)?.problem}');
+
+    held = (await budget.loginsOf(_host).enter())!;
+    final client = await Socket.connect(InternetAddress.loopbackIPv4, ports[0]);
+    addTearDown(client.destroy);
+    await pumpEventQueue();
+    expect(carried, isEmpty);
+    held.leave();
+    await until(() => carried.isNotEmpty);
+    expect(carried, hasLength(1));
+  });
+
+  // Harm: the person disconnects a slow host, and the logins that still waited go there afterwards all the same.
+  test('a machine let go takes the logins its question and its connections wait for along', () async {
+    final budget = CarrierBudget(loginsAtOnce: 1);
+    final tunnels = tunnelsWith(budget: budget);
+    var held = (await budget.loginsOf(_host).enter())!;
+    addTearDown(() => held.leave());
+    final raising = tunnels.raiseFor(host);
+    await until(() => reserved.isEmpty);
+    await pumpEventQueue();
+    await tunnels.dropEverything().timeout(const Duration(seconds: 5));
+    expect(await raising.timeout(const Duration(seconds: 5)), isFalse);
+    held.leave();
+    await pumpEventQueue();
+    expect(launches, isEmpty);
+
+    final again = tunnelsWith(budget: budget);
+    expect(await again.raiseFor(host), isTrue, reason: '${again.of(host)?.problem}');
+    held = (await budget.loginsOf(_host).enter())!;
+    final client = await Socket.connect(InternetAddress.loopbackIPv4, ports[0]);
+    addTearDown(client.destroy);
+    await pumpEventQueue();
+    await again.dropEverything().timeout(const Duration(seconds: 5));
+    held.leave();
+    await pumpEventQueue();
+    expect(carried, isEmpty);
   });
 
   // Harm: the card is shown reached, its vault unlocked and its ports carried on the word of ssh or of whatever
@@ -496,7 +558,8 @@ class _Files extends HostFileWriter {
 /// The ssh stand-in: as the daemon's relay it answers Info as it is told; as a carried connection's ssh, or told
 /// to wait, it says nothing until it is killed.
 class _Relay extends Fake implements Process {
-  _Relay(this.says) {
+  _Relay(this.says, String first) {
+    if (says != _Says.denied) _out.add(utf8.encode(first));
     if (says == _Says.bannerOnly) _errors.add(utf8.encode('Welcome to alpha. Authorized use only.\n'));
     if (says == _Says.denied) {
       _errors.add(utf8.encode('alice@alpha.example.org: Permission denied (publickey).\n'));

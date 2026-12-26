@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_block/porelo_block.dart';
 import 'package:porelo_frontend/src/app/block_host.dart';
 import 'package:porelo_frontend/src/app/desk.dart';
+import 'package:porelo_frontend/src/app/loopback_carrier.dart' show CarrierBudget;
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
@@ -59,11 +60,29 @@ void main() {
 
   // The distribution as `wsl.exe` shows it, and what was asked of it and started in it.
   var running = true;
+  late CarrierBudget budget;
   var uid = '1000\n';
   late Map<String, String> facts;
   final called = <String>[];
   final relays = <Process>[];
   late List<String> relay;
+  // What a relay's start waits for.
+  Future<void>? mayStart;
+  final awaited = <(bool Function(), Completer<void>)>[];
+
+  void happened() => awaited.removeWhere((each) {
+    if (!each.$1()) return false;
+    each.$2.complete();
+    return true;
+  });
+
+  /// Waits until [holds], which is asked at each start of a relay and each question to the distribution.
+  Future<void> until(bool Function() holds, String what) {
+    final come = Completer<void>();
+    awaited.add((holds, come));
+    happened();
+    return come.future.timeout(const Duration(seconds: 10), onTimeout: () => fail('never came: $what'));
+  }
 
   setUp(() async {
     place = Directory.systemTemp.createTempSync('porelo-wsl-');
@@ -75,6 +94,8 @@ void main() {
       await request.response.close();
     });
     running = true;
+    mayStart = null;
+    budget = CarrierBudget();
     uid = '1000\n';
     facts = {'/run/user/1000': '41c0 1000', '/run/user/1000/porelo-planner': '41c0 1000', _path: 'c180 1000'};
     called.clear();
@@ -83,6 +104,7 @@ void main() {
 
     Future<({int code, List<int> printed})> wsl(List<String> arguments) async {
       called.add(arguments.join(' '));
+      happened();
       final text = switch (arguments) {
         ['-l', '-q'] => 'Ubuntu\r\n',
         ['-l', '--running', '-q'] => running ? 'Ubuntu\r\n' : '',
@@ -113,11 +135,14 @@ void main() {
       settings: settings,
       wslWay: (distribution) => WslServiceWay(
         distribution,
+        budget: budget,
         wsl: Wsl(run: wsl),
         start: (program, arguments) async {
           called.add('$program ${arguments.join(' ')}');
+          await mayStart;
           final started = await Process.start(_dart, ['${place.path}/relay.dart', ...relay]);
           relays.add(started);
+          happened();
           return started;
         },
       ),
@@ -296,6 +321,34 @@ void main() {
     connection.close();
     await expectLater(opening, refusedAs(BlockConnectFailure.unreachable, 'let go'));
     expect(relays, isEmpty);
+  });
+
+  // Harm: every press in WSL waits for the start of a relay, or one that waits ready starts a stopped distribution or
+  // stays behind the page.
+  test('relays wait ready while the page holds its way, and none is started in a stopped distribution', () async {
+    budget.ready.value = 2;
+    final connection = await connect();
+    await until(() => relays.length == 2, 'two relays wait');
+    await pumpEventQueue();
+    // None may start from here on, so only one that waits ready can answer.
+    final starts = Completer<void>();
+    mayStart = starts.future;
+    final socket = await connection.open().timeout(const Duration(seconds: 10));
+    socket.write('GET /ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n');
+    expect(await utf8.decodeStream(socket), contains('GET /ready'));
+    expect(relays, hasLength(2));
+    starts.complete();
+    await until(() => relays.length == 3, 'the one taken is followed by the next');
+    await pumpEventQueue();
+
+    running = false;
+    called.clear();
+    (await connection.open()).destroy();
+    await until(() => called.contains('-l --running -q'), 'the distribution is asked before the next one');
+    await pumpEventQueue();
+    expect(called.where((each) => each.contains('--exec')), isEmpty);
+    connection.close();
+    await allExited();
   });
 
   // Harm: a planner that stopped leaves the page on a way that never answers, with no word of why.

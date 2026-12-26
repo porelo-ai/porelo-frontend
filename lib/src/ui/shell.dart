@@ -162,6 +162,7 @@ import 'shell/forges_views.dart';
 import 'shell/keep_resolved_dialog.dart';
 import 'shell/organization_pages.dart';
 import 'shell/project_dialogs.dart';
+import 'shell/ready_relays_dialog.dart';
 
 /// The one window: a rail saying where you are, and that place beside it.
 ///
@@ -708,6 +709,7 @@ class _ShellState extends State<Shell> {
     refreshAll: _wiring.refresh.refreshAll,
     actOnTheVault: _actOnTheVault,
     askKeepResolved: _askKeepResolved,
+    askReadyRelays: _askReadyRelays,
     askTheWorkUser: _askTheWorkUser,
     addAUser: _addAUser,
     makeTheVault: _machineActs.makeTheVault,
@@ -1131,6 +1133,11 @@ class _ShellState extends State<Shell> {
   Future<void> _askKeepResolved() async {
     final minutes = await askKeepResolved(context, widget.services.settings);
     if (mounted && minutes != null) await widget.services.settings.setKeepResolvedMinutes(minutes);
+  }
+
+  Future<void> _askReadyRelays() async {
+    final count = await askReadyRelays(context, widget.services.settings);
+    if (mounted && count != null) await widget.services.settings.setReadyRelays(count);
   }
 
   /// Every forge the machines know.

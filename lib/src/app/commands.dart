@@ -8,6 +8,7 @@ import 'commands/command.dart';
 import 'commands/machines.dart';
 import 'commands/projects.dart';
 import 'commands/work.dart';
+import 'desk.dart';
 import 'fleet_model.dart';
 import 'host_runs.dart';
 import 'machine_functions.dart';
@@ -106,6 +107,7 @@ List<Command> commandsFor({
   required Vault vault,
   required void Function(VaultAct act) actOnTheVault,
   VoidCallback? askKeepResolved,
+  VoidCallback? askReadyRelays,
   required VoidCallback askTheWorkUser,
   required VoidCallback addAUser,
   VoidCallback? unlockWithThePassphrase,
@@ -172,6 +174,16 @@ List<Command> commandsFor({
       run: () => askKeepResolved?.call(),
       unavailable: askKeepResolved == null ? 'options are unavailable here' : null,
     ),
+    // No other system holds any.
+    if (desk.isWindows)
+      Command(
+        id: 'connections.ready',
+        label: 'Connections held ready: ${settings.readyRelays}…',
+        group: 'Options',
+        home: Home.appBar,
+        run: () => askReadyRelays?.call(),
+        unavailable: askReadyRelays == null ? 'options are unavailable here' : null,
+      ),
     Command(
       id: 'setup.workUser',
       label: 'New machines run work as: ${settings.workUser}…',

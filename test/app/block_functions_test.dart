@@ -336,6 +336,40 @@ void main() {
     expect(asked, isTrue);
   });
 
+  // Harm: the planner's page of a host stays shut while the WSL distribution of this computer is stopped, or opens it
+  // on limits that never follow the person's once it runs, or drops records before their age is known.
+  test(
+    'a block does not wait for this computer while its distribution is stopped, and follows it once it runs',
+    () async {
+      final stopped = _Machine()..absent = const NotNow('Ubuntu is stopped.', stopped: true);
+      final own = Settings(MemorySettingsStore());
+      final late = Machines(own, reach: (_) => stopped, tunnels: FakeTunnels());
+      final waiting = WindowBlockHost('b', machines: late, shell: ShellModel(), settings: own);
+      addTearDown(late.dispose);
+      addTearDown(waiting.dispose);
+      await late.load();
+      var asked = false;
+      var given = false;
+      unawaited(waiting.limitsAsked.then((_) => asked = true));
+      unawaited(late.untilLocalLimitsAsked().then((_) => given = true));
+      await pumpEventQueue();
+      expect((asked, given), (true, false));
+
+      stopped
+        ..absent = null
+        ..holdsLimits = Completer<void>();
+      unawaited(late.watching(late.all.first)!.connect());
+      await pumpEventQueue();
+      asked = false;
+      unawaited(waiting.limitsAsked.then((_) => asked = true));
+      await pumpEventQueue();
+      expect((asked, given), (false, false), reason: 'it runs, so its limits are waited for');
+      stopped.holdsLimits!.complete();
+      await pumpEventQueue();
+      expect((asked, given), (true, true));
+    },
+  );
+
   // Harm: what a block says of a service it does not trust is written nowhere, or as another block's.
   test('a block\'s words are written into the window\'s log under its id and the machine\'s name', () async {
     final folder = Directory.systemTemp.createTempSync('block-log-');

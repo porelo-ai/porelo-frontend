@@ -270,6 +270,7 @@ class ShellCommands {
     vault: ports.vault(),
     actOnTheVault: (act) => unawaited(ports.actOnTheVault(act)),
     askKeepResolved: () => unawaited(ports.askKeepResolved()),
+    askReadyRelays: () => unawaited(ports.askReadyRelays()),
     askTheWorkUser: () => unawaited(ports.askTheWorkUser()),
     addAUser: () => unawaited(ports.addAUser()),
     unlockWithThePassphrase: _canUnlockHere ? () => unawaited(ports.unlockMachine(machines.current)) : null,

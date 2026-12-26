@@ -817,7 +817,24 @@ interfaces, plain types and stand-ins;
   and the socket the account's own, none a symbolic link, the socket with mode 0600 and its folder with 0700; then each
   open starts a relay of its own, `porelo daemon connect --socket <path>`, whose standard input and output are the
   socket. The proof holds for the connection and is made again after a relay that brought nothing; whether the
-  distribution runs is asked before each relay. A relay ends with its socket, and every one with the window. On a machine of a host card, on Linux,
+  distribution runs is asked before each relay. A relay ends with its socket, and every one with the window.
+  **On Windows the same way serves a machine of a host card** (`lib/src/app/host_service.dart`): each relay is `porelo
+  daemon connect --socket <path>` over an ssh login of its own, since Windows' ssh can neither keep a connection nor
+  listen for one. One login proves the way: the account's number, `stat` of each step, checked as in the distribution,
+  and, only once each is found the account's own, whether the socket takes a connection, tried with python3 or else read
+  from the kernel's list of listening sockets; what neither can say is said as not tried. A login that failed or took
+  too long is unreachable with ssh's own words. The far command writes a marker line right before the relay, and what a
+  login profile printed before it is dropped. At most four logins to one host are under way at a time, whatever they are
+  for, and at most sixteen relays to its services stay open, twelve of them streams; more wait in turn, and a stream
+  above its bound is ended with why. A host is counted by its address and port; a plain entry whose port stands only in
+  the person's ssh configuration is counted apart, as at port 22. **While a page holds its way, some relays wait ready**
+  (`lib/src/app/ready_relays.dart`), in the distribution and to a host alike, as many as `readyRelays` says, which the
+  person sets as *Connections held ready* in the Options menu, on Windows alone (`CarrierBudget` names its bounds and
+  its default): a request takes one and the next is started; one unused is replaced after 45 s, since the planner closes
+  a silent connection after 60 s; one that ended is started again after a pause that grows; one that waits gives its
+  place to whoever asks. A host's daemon has its own for its calls while a watch of the window runs. Closing the way
+  ends those that wait at once and leaves one in use to its socket; the machine let go and the window's end end them
+  all. On a machine of a host card, on Linux,
   `connect` adds one forward to the card's ssh master (`lib/src/app/service_forward.dart`) from a socket in the
   account's runtime directory here to the service's socket under `/run/user/<uid>` of the account the window logs in as
   there; it first asks the machine, through its `sh`, whether that socket is there (`test -S`) and, where it has

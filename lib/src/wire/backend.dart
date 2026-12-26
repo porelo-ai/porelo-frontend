@@ -65,6 +65,10 @@ abstract interface class RelayAdmission {
 /// Starts a relay's process, for a test to stand in.
 typedef StartRelay = Future<Process> Function(String executable, List<String> arguments);
 
+/// Hands out a relay's process for one use, its way in made already, or throws a [Disconnected] saying why it was not.
+/// Once `abandoned` completes nobody waits for it any more.
+typedef OpenRelay = Future<Process> Function(RelayUse use, Future<void>? abandoned);
+
 /// Where a backend is.
 ///
 /// Local and remote differ by one string - the socket path - because a remote daemon is reached
@@ -98,6 +102,9 @@ class Backend {
   /// How a process of [relay] is started.
   final StartRelay startRelay;
 
+  /// Hands out the process of [relay] in place of [startRelay] where its way in is a login, or null.
+  final OpenRelay? openRelay;
+
   /// Constructor with the socket and how to name it.
   const Backend({
     required this.socketPath,
@@ -107,6 +114,7 @@ class Backend {
     this.whyNotNow,
     this.admission,
     this.startRelay = Process.start,
+    this.openRelay,
   });
 
   /// Opens a connection to it for [use], or says in [notReachable]'s words why there is none.
@@ -144,7 +152,7 @@ class Backend {
     }
     final Process process;
     try {
-      process = await startRelay(through.first, through.sublist(1));
+      process = await (openRelay?.call(use, abandoned) ?? startRelay(through.first, through.sublist(1)));
     } on ProcessException catch (failed) {
       place?.leave();
       throw Disconnected(

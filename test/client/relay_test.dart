@@ -266,12 +266,25 @@ void main() {
     });
 
     /// Stands in for ssh with a relay to the mock, counting the relays started and those still running.
-    Future<Process> relayWith(String program) async {
-      final process = await Process.start('python3', <String>['-c', program, mock.socketPath]);
+    Future<Process> relayWith(String program, List<String> arguments) async {
+      // The far shell's part of the command: the line that says the login is done.
+      final marker = RegExp(r'echo (porelo-[0-9a-f]{32}); ').firstMatch(arguments.last)![1]!;
+      final process = await Process.start('python3', <String>[
+        '-c',
+        'import sys\nprint(sys.argv[2], flush=True)\n$program',
+        mock.socketPath,
+        marker,
+      ]);
       started++;
       live++;
       if (live > most) most = live;
-      unawaited(process.exitCode.then((_) => live--));
+      final ofThisTest = exits;
+      // One a test before this one left behind is not counted here.
+      unawaited(
+        process.exitCode.then((_) {
+          if (identical(ofThisTest, exits)) live--;
+        }),
+      );
       exits.add(process.exitCode);
       return process;
     }
@@ -287,7 +300,7 @@ void main() {
     /// The relays one connect starts, each for one call: what the daemon is, and what it offers.
     const connecting = 2;
 
-    Future<Process> relay(String executable, List<String> arguments) => relayWith(joins);
+    Future<Process> relay(String executable, List<String> arguments) => relayWith(joins, arguments);
 
     Future<void> until(bool Function() holds, String what) async {
       final deadline = DateTime.now().add(const Duration(seconds: 10));
@@ -354,7 +367,7 @@ void main() {
         final carrier = LoopbackCarrier(
           {port: CarriedRole.forgeWeb},
           budget: budget,
-          carry: (role) async {
+          carry: (role, _) async {
             // A service that never answers holds its place until its connection ends.
             final process = await Process.start('python3', <String>['-c', 'import sys\nsys.stdin.buffer.read()']);
             count(1);
@@ -551,12 +564,39 @@ void main() {
         environment: const <String, String>{},
         budget: CarrierBudget(daemonCalls: 2, inAll: 1),
         startRelay: (executable, arguments) =>
-            relayWith('import signal\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\n$joins'),
+            relayWith('import signal\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\n$joins', arguments),
       );
       await info(backend);
       final next = await backend.open().timeout(const Duration(seconds: 8));
       addTearDown(next.close);
       expect(started, 2);
+    });
+
+    // Harm: a host's pages wait for a login at each call; or relays outlive the machine's connection, or are made for a
+    // machine that is only asked once.
+    test('relays wait ready while a watch runs, every backend borrows them, and they end with it', () async {
+      final arrived = <String>[];
+      endless('Watch', arrived);
+      final budget = CarrierBudget(ready: 2);
+      final client = await PoreloClient.connect(windowsBackend(budget));
+      await allExited('the connect relays to exit');
+      expect(started, connecting, reason: 'a call alone has none wait');
+
+      final watching = client.watchTasks().listen((_) {});
+      await until(() => mock.openConnections == 3, 'the watch and two that wait');
+      // No login may begin from here on, so only one that waits ready can answer.
+      final logins = [for (var i = 0; i < 4; i++) (await budget.loginsOf('box:22').enter(giveWay: () {}))!];
+      final answered = await info(windowsBackend(budget)).timeout(const Duration(seconds: 5));
+      expect(answered.product, 'Porelo');
+      expect(started, connecting + 3);
+      for (final each in logins) {
+        each.leave();
+      }
+      await until(() => mock.openConnections == 3 && started == connecting + 4, 'the one taken to be followed');
+
+      await watching.cancel();
+      await allExited('every relay to end with the watch');
+      expect(started, connecting + 4);
     });
 
     test('on Linux a machine is reached over its socket as before, with no relay to admit', () async {

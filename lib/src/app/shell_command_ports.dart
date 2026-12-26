@@ -97,6 +97,7 @@ class ShellCommandPorts {
     required this.refreshAll,
     required this.actOnTheVault,
     required this.askKeepResolved,
+    required this.askReadyRelays,
     required this.askTheWorkUser,
     required this.addAUser,
     required this.makeTheVault,
@@ -337,6 +338,9 @@ class ShellCommandPorts {
 
   /// Asks whether to keep what the vault resolved.
   final Future<void> Function() askKeepResolved;
+
+  /// Asks how many connections wait ready for each service.
+  final Future<void> Function() askReadyRelays;
 
   /// Asks the user work is run as.
   final Future<void> Function() askTheWorkUser;

@@ -143,6 +143,7 @@ abstract final class PressWords {
     'connections-explained',
     'connections-forgotten',
     'connections-menu',
+    'connections.ready',
     'consider-removing',
     'consider-restoring',
     'console-panel',

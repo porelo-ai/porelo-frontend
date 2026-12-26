@@ -245,6 +245,7 @@ const functionsOfCommands = <String, Set<String>>{
   'appearance.system': {},
   'attention.retention': {},
   'block': {},
+  'connections.ready': {},
   // Names each machine it does not stop, so it is there for every one of them.
   'everywhere.panic': {},
   'finder.open': {},

@@ -15,6 +15,7 @@ import 'package:porelo_frontend/client.dart';
 import 'fleet_backend.dart';
 import 'fleet_model.dart';
 import 'host_keys.dart';
+import 'host_logins.dart';
 import '../wire/daemon_connection.dart';
 import '../wire/info.dart';
 import '../wire/limit_factors.dart';
@@ -326,8 +327,13 @@ class Machine {
   /// The process carrying the daemon's bytes on Windows, or null for a socket.
   ({String kind, List<String> command})? get relay => relayOn(windows: desk.isWindows, environment: desk.environment);
 
-  /// Builds the relay without consulting the test machine's platform or environment.
-  ({String kind, List<String> command})? relayOn({required bool windows, required Map<String, String> environment}) {
+  /// Builds the relay without consulting the test machine's platform or environment. Over ssh, [marker] is written as a
+  /// line of its own right before the relay, so what a login profile prints is told from the daemon's words.
+  ({String kind, List<String> command})? relayOn({
+    required bool windows,
+    required Map<String, String> environment,
+    String? marker,
+  }) {
     if (!windows) return null;
     if (kind == 'wsl') return distribution.isEmpty ? null : (kind: 'wsl', command: Wsl.relayTo(distribution));
     if ((kind.isNotEmpty && kind != 'host') || !needsATunnel) return null;
@@ -345,7 +351,7 @@ class Machine {
         if (kind != 'host') ...<String>['-o', 'ControlMaster=no', '-o', 'ControlPath=none'],
         '--',
         host,
-        inTheLoginShell("porelo daemon connect --socket '$remoteSocket'"),
+        inTheLoginShell("${marker == null ? '' : 'echo $marker; '}porelo daemon connect --socket '$remoteSocket'"),
       ],
     );
   }
@@ -619,7 +625,8 @@ class Machines extends ChangeNotifier {
       backendOn(machine, windows: desk.isWindows, environment: desk.environment, budget: CarrierBudget.window);
 
   /// [backendFor] without consulting the test machine's platform or environment: on Windows, the daemon's ssh relays
-  /// of each machine wait for places of [budget]'s, which counts them under its cap of all.
+  /// of each machine wait for places of [budget]'s, which counts them under its cap of all, and for
+  /// their logins, and a call takes one of those that wait ready.
   static Backend backendOn(
     Machine machine, {
     required bool windows,
@@ -636,6 +643,12 @@ class Machines extends ChangeNotifier {
       whyNotNow: machine.kind == 'wsl' && windows ? () => Wsl().notNow(machine.distribution) : null,
       admission: relay?.kind == 'ssh' ? budget.daemonOf(machine.name) : null,
       startRelay: startRelay,
+      openRelay: relay?.kind == 'ssh'
+          ? DaemonLogins(
+              HostLogins(machine.name, machine.host, budget, card: machine.hostCard, start: startRelay),
+              (marker) => machine.relayOn(windows: windows, environment: environment, marker: marker)!.command,
+            ).open
+          : null,
     );
   }
 
@@ -1104,6 +1117,17 @@ class Machines extends ChangeNotifier {
   Future<void> untilLocalLimitsAsked() => _localLimits.future;
   final Completer<void> _localLimits = Completer<void>();
 
+  /// [untilLocalLimitsAsked], or now while this computer's own machine is a stopped distribution: it is not started to be
+  /// asked, and gives them once it runs again.
+  Future<void> untilLocalLimitsAskedOrStopped() => Future.any([_localLimits.future, _localStopped.future]);
+  var _localStopped = Completer<void>();
+
+  void _seeWhetherStopped(FleetModel local) {
+    final stopped = local.notNow?.stopped ?? false;
+    if (stopped == _localStopped.isCompleted) return;
+    stopped ? _localStopped.complete() : _localStopped = Completer<void>();
+  }
+
   void _open(Machine machine) {
     // This computer's own machine gives the factors of every limit tied to no machine.
     if (machine.isAlwaysListed) machineLimits.local = machine.name;
@@ -1156,6 +1180,7 @@ class Machines extends ChangeNotifier {
     // Not simply `_notify`: a managed machine that stops answering is a forward that dropped, and
     // nobody should have to ask for it to come back.
     fleet.addListener(() {
+      if (machine.isAlwaysListed) _seeWhetherStopped(fleet);
       _notify();
       if (fleet.reachability == Reachability.connected) _raiseHolds.remove(machine.name);
       if (fleet.reachability == Reachability.unreachable) {

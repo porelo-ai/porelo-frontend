@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:porelo_frontend/client.dart' show RelayAdmission, RelayPlace, RelayUse;
 
 import '../wire/limit_factors.dart';
@@ -57,24 +58,54 @@ class CarrierRefused implements Exception {
 /// being refused. The cap of all counts only what comes in bursts - the daemon's calls and streams that end beside the
 /// carried connections and the readiness probe; the watches and follows are as many as the person set up and opened,
 /// and a card never waits for them.
+///
+/// The relays of a block to the services of a host over ssh have places of their own too ([servicesOf]), [perCard] for
+/// each host, and whatever an ssh child is for, its login first waits for one of the host's [loginsOf]. A relay that
+/// waits ready gives its place to whoever asks for one.
 class CarrierBudget {
   /// Constructor taking the bounds, and the clock a test stands in for.
   CarrierBudget({
     this.perCard = 16,
     this.inAll = 48,
     this.daemonCalls = 4,
+    this.serviceStreams = 12,
+    this.loginsAtOnce = 4,
+    this.login = const Duration(seconds: 10),
+    int ready = 0,
     this.startsPerSecond = 8,
     this.bufferedBytes = 256 * 1024,
     this.handshake = const Duration(seconds: 30),
     this.stalled = const Duration(seconds: 30),
     DateTime Function()? now,
-  }) : now = now ?? DateTime.now {
+  }) : now = now ?? DateTime.now,
+       ready = ValueNotifier(ready) {
     // A stream never takes the pool's last place, so a pool of one would admit none.
     if (daemonCalls < 2) throw ArgumentError.value(daemonCalls, 'daemonCalls', 'must be at least 2');
   }
 
   /// The budget every card of this window shares.
-  static final window = CarrierBudget();
+  static final window = CarrierBudget(ready: readyByDefault);
+
+  /// How many relays wait ready for each service where the person chose nothing.
+  static const readyByDefault = 2;
+
+  /// The most relays that may wait ready for each service: no more logins to one host are under way at a time.
+  static const mostReady = 4;
+
+  /// About how much memory each one that waits takes on the machine it leads to, in MB, as measured there.
+  static const megabytesEach = 27;
+
+  /// How many relays wait ready for each service, their login done and nothing asked; a change holds at once.
+  final ValueNotifier<int> ready;
+
+  /// The most relays to one host's services that carry a stream: the other places are kept for calls.
+  final int serviceStreams;
+
+  /// The most logins to one host under way at a time: its sshd refuses some once ten wait.
+  final int loginsAtOnce;
+
+  /// How long one login may take, from its ssh's start.
+  final Duration login;
 
   /// The most connections, pending and carried, of one card's services.
   final int perCard;
@@ -103,15 +134,19 @@ class CarrierBudget {
 
   int _held = 0;
 
-  /// How many places of all the daemons' streams that end hold: never the last one, which is kept for a call.
-  int _daemonLong = 0;
+  /// How many places of all the streams hold, the daemons' that end and the services' together: never the last one,
+  /// which is kept for what ends by itself.
+  int _long = 0;
 
-  /// The daemon relays that hold a place of their card and wait for one of all, in the order they asked.
-  final List<_Ask> _waiting = [];
+  /// The relays that hold a place of their card or host and wait for one of all, in the order they asked.
+  final List<_Waiting> _waiting = [];
+
+  /// The places of the relays that wait ready.
+  final List<ServicePlace> _spares = [];
 
   /// Takes a place under [inAll] for one more ssh child of the window, or answers false when every place is taken.
   bool take() {
-    if (_held >= inAll) return false;
+    if (!_hasRoom()) return false;
     _held++;
     return true;
   }
@@ -122,22 +157,227 @@ class CarrierBudget {
     _admitWaiting();
   }
 
-  /// Gives each daemon relay waiting, in turn, a place of all it may take now.
+  /// Gives each relay waiting, in turn, a place of all it may take now.
   void _admitWaiting() {
     for (final ask in [..._waiting]) {
-      if (_held >= inAll) return;
-      if (ask.use.long && _daemonLong >= inAll - 1) continue;
-      _waiting.remove(ask);
+      if (!ask.mayRun || !_hasRoom()) continue;
+      if (!_waiting.remove(ask)) continue;
       _held++;
-      if (ask.use.long) _daemonLong++;
       ask.admitted();
     }
   }
+
+  /// Whether a place of all is free, once relays that wait ready gave way for it.
+  bool _hasRoom() {
+    while (_held >= inAll) {
+      if (!_yieldOne()) return false;
+    }
+    return true;
+  }
+
+  /// Ends the newest relay that waits ready, of [host] alone where it is given, its place free at once; false where
+  /// none waits.
+  bool _yieldOne({ServiceRelays? host}) {
+    final spare = _spares.where((each) => host == null || identical(each._relays, host)).lastOrNull;
+    if (spare == null) return false;
+    final giveWay = spare._giveWay!;
+    spare._free();
+    giveWay();
+    return true;
+  }
+
+  final Map<String, ServiceRelays> _services = {};
+
+  /// The places of the relays to the services of [host], the same for every connection to one of them.
+  ServiceRelays servicesOf(String host) => _services[host] ??= ServiceRelays._(this);
+
+  final Map<String, LoginPlaces> _logins = {};
+
+  /// The places of the logins to [host], whatever they are for.
+  LoginPlaces loginsOf(String host) => _logins[host] ??= LoginPlaces._(loginsAtOnce);
 
   final Map<String, DaemonRelays> _daemons = {};
 
   /// The places of the daemon of the card named [card], the same for every connection to it.
   DaemonRelays daemonOf(String card) => _daemons[card] ??= DaemonRelays._(this);
+}
+
+/// A relay that waits for a place under the cap of all.
+abstract interface class _Waiting {
+  /// Whether it may run now, whatever is free.
+  bool get mayRun;
+
+  /// It took one, and runs.
+  void admitted();
+}
+
+/// The logins to one host under way at a time, [most] at most: the others wait in turn. One for a relay that is to wait
+/// ready comes behind every other, and is given up for one.
+class LoginPlaces {
+  LoginPlaces._(this.most);
+
+  /// The most under way at a time.
+  final int most;
+
+  final _held = <_LoginAsk>[];
+  final _asks = <_LoginAsk>[];
+
+  /// Waits for a place, or answers null once [abandoned] completed before one was given. One that may be given up names
+  /// [giveWay], told once somebody else waits; its place is free once it left it.
+  Future<RelayPlace?> enter({Future<void>? abandoned, void Function()? giveWay}) {
+    final ask = _LoginAsk(this, giveWay);
+    _asks.add(ask);
+    _admitWaiting();
+    void leave(Object? _) {
+      if (_asks.remove(ask)) ask.answer.complete(null);
+    }
+
+    abandoned?.then<void>(leave, onError: leave);
+    return ask.answer.future;
+  }
+
+  void _admitWaiting() {
+    while (_held.length < most && _asks.isNotEmpty) {
+      final next = _asks.firstWhere((each) => !each.spare, orElse: () => _asks.first);
+      _asks.remove(next);
+      _held.add(next);
+      next.answer.complete(next);
+    }
+    var wanted = _asks.where((each) => !each.spare).length - _held.where((each) => each.leaving).length;
+    for (final each in _held.reversed.toList()) {
+      if (wanted <= 0) return;
+      if (!each.spare || each.leaving) continue;
+      each.leaving = true;
+      wanted--;
+      each.giveWay!();
+    }
+  }
+}
+
+class _LoginAsk implements RelayPlace {
+  _LoginAsk(this.places, this.giveWay);
+
+  final LoginPlaces places;
+  final void Function()? giveWay;
+  final answer = Completer<RelayPlace?>();
+  bool leaving = false;
+
+  bool get spare => giveWay != null;
+
+  @override
+  void leave() {
+    if (places._held.remove(this)) places._admitWaiting();
+  }
+}
+
+/// The places of the relays to one host's services, [CarrierBudget.perCard] at most: one more waits in turn, for a
+/// place of its host and then for one of all.
+class ServiceRelays {
+  ServiceRelays._(this.budget);
+
+  /// The budget whose cap of all it counts under.
+  final CarrierBudget budget;
+
+  int _held = 0;
+  int _streams = 0;
+  final _asks = <_ServiceAsk>[];
+
+  /// Waits for a place, or answers null once [abandoned] completed before one was given.
+  Future<ServicePlace?> enter({Future<void>? abandoned}) {
+    final ask = _ServiceAsk(this);
+    _asks.add(ask);
+    _admitWaiting();
+    void leave(Object? _) => _abandon(ask);
+    abandoned?.then<void>(leave, onError: leave);
+    return ask.answer.future;
+  }
+
+  /// A place for a relay that is to wait ready, or null where there is no room to spare: it is never waited for, and
+  /// leaves a host's worth of places of all free. [giveWay] ends the relay once somebody else needs the place.
+  ServicePlace? spare(void Function() giveWay) {
+    if (_held >= budget.perCard || _asks.isNotEmpty || budget._waiting.isNotEmpty) return null;
+    if (budget._held >= budget.inAll - budget.perCard) return null;
+    _held++;
+    budget._held++;
+    final place = ServicePlace._(this, giveWay);
+    budget._spares.add(place);
+    return place;
+  }
+
+  void _admitWaiting() {
+    while (_asks.isNotEmpty && (_held < budget.perCard || budget._yieldOne(host: this))) {
+      _held++;
+      budget._waiting.add(_asks.removeAt(0));
+    }
+    budget._admitWaiting();
+  }
+
+  void _abandon(_ServiceAsk ask) {
+    if (ask.answer.isCompleted) return;
+    if (!_asks.remove(ask)) {
+      budget._waiting.remove(ask);
+      _held--;
+    }
+    ask.answer.complete(null);
+    _admitWaiting();
+  }
+}
+
+class _ServiceAsk implements _Waiting {
+  _ServiceAsk(this.relays);
+
+  final ServiceRelays relays;
+  final answer = Completer<ServicePlace?>();
+
+  @override
+  bool get mayRun => true;
+
+  @override
+  void admitted() => answer.complete(ServicePlace._(relays, null));
+}
+
+/// The place of one relay to a host's service.
+class ServicePlace implements RelayPlace {
+  ServicePlace._(this._relays, this._giveWay);
+
+  final ServiceRelays _relays;
+  void Function()? _giveWay;
+  bool _holding = true;
+  bool _stream = false;
+
+  /// The relay waited ready and is in use now: its place is no longer taken from it.
+  void keep() {
+    _giveWay = null;
+    _relays.budget._spares.remove(this);
+  }
+
+  /// Counts its relay as one that carries a stream, or answers false where no more of them may: the places left are for
+  /// calls.
+  bool staysOpen() {
+    if (_stream || !_holding) return true;
+    final budget = _relays.budget;
+    if (_relays._streams >= budget.serviceStreams || budget._long >= budget.inAll - 1) return false;
+    _relays._streams++;
+    budget._long++;
+    return _stream = true;
+  }
+
+  void _free() {
+    _holding = false;
+    keep();
+    _relays._held--;
+    _relays.budget._held--;
+    if (!_stream) return;
+    _relays._streams--;
+    _relays.budget._long--;
+  }
+
+  @override
+  void leave() {
+    if (!_holding) return;
+    _free();
+    _relays._admitWaiting();
+  }
 }
 
 /// The places of one card's daemon relays: one for each watch, held for as long as it runs, one for each log or
@@ -216,7 +456,7 @@ class DaemonRelays implements RelayAdmission {
 }
 
 /// One relay's wait for its places, and then the places it holds.
-class _Ask implements RelayPlace {
+class _Ask implements _Waiting, RelayPlace {
   _Ask(this.relays, this.use);
 
   final DaemonRelays relays;
@@ -227,8 +467,13 @@ class _Ask implements RelayPlace {
   /// Whether it holds a place under the cap of all: a call or a stream that ends, never a watch or a follow.
   bool get _inAll => use.watch == null && !use.follows;
 
+  @override
+  bool get mayRun => !use.long || relays.budget._long < relays.budget.inAll - 1;
+
+  @override
   void admitted() {
     _holding = true;
+    if (_inAll && use.long) relays.budget._long++;
     answer.complete(this);
   }
 
@@ -239,7 +484,7 @@ class _Ask implements RelayPlace {
     final budget = relays.budget;
     if (_inAll) {
       budget._held--;
-      if (use.long) budget._daemonLong--;
+      if (use.long) budget._long--;
     }
     relays._giveBackCardPlace(this);
     relays._admitWaiting();
@@ -272,7 +517,7 @@ class LoopbackCarrier {
   /// What this carrier may spend.
   final CarrierBudget budget;
 
-  final Future<Process> Function(CarriedRole role) _carry;
+  final Future<Process> Function(CarriedRole role, Future<void> abandoned) _carry;
   final BindLoopback _bind;
 
   /// Told how each connection's process exited, with the role it carried.
@@ -347,12 +592,7 @@ class LoopbackCarrier {
   }
 
   void _accepted(RawSocket client, CarriedRole role) {
-    if (_released ||
-        _lost ||
-        !carrying ||
-        _carried.length >= budget.perCard ||
-        budget._held >= budget.inAll ||
-        !_mayStart()) {
+    if (_released || _lost || !carrying || _carried.length >= budget.perCard || !budget._hasRoom() || !_mayStart()) {
       client.close();
       return;
     }
@@ -427,6 +667,8 @@ class _Carried {
   StreamSubscription<List<int>>? _output;
   bool _over = false;
   bool _starting = true;
+  // Told to what still waits to be started for it.
+  final _left = Completer<void>();
 
   /// Whether the carrier cut it, on a reconnect or a release: its relay's end is not reported then.
   bool cut = false;
@@ -451,7 +693,7 @@ class _Carried {
     _events = client.listen(_event, onError: (Object _) => end(), onDone: end);
     final Process process;
     try {
-      process = await carrier._carry(role);
+      process = await carrier._carry(role, _left.future);
     } on Object {
       _starting = false;
       end();
@@ -565,6 +807,7 @@ class _Carried {
   void end() {
     if (_over) return;
     _over = true;
+    _left.complete();
     _handshake?.cancel();
     _stall?.cancel();
     unawaited(_output?.cancel());

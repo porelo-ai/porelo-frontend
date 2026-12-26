@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Socket, systemEncoding;
+import 'dart:io' show Process, Socket, systemEncoding;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -12,21 +12,26 @@ import 'package:porelo_frontend/client.dart'
 import '../wire/limit_factors.dart';
 import '../wire/daemon_exception.dart';
 import '../client/porelo_client.dart' show Backend;
+import '../wire/backend.dart' show StartRelay;
 import 'block_socket.dart';
 import 'block_task_reading.dart';
 import 'desk.dart';
 import 'fleet_backend.dart';
 import 'fleet_model.dart';
+import 'host_logins.dart';
+import 'host_service.dart';
+import 'loopback_carrier.dart' show CarrierBudget;
 import 'machines.dart';
 import 'run_here.dart';
 import 'service_forward.dart';
 import 'task_certifying.dart' show CertifyRefused, certifyStockKey, whyNotStock;
-import 'tunnel.dart' show TunnelState;
+import 'tunnel.dart' show TunnelState, Tunnels;
 import 'run_here.dart' as here;
 import 'settings.dart';
 import 'ssh_console.dart';
 import 'shell_model.dart';
 import 'window_log.dart';
+import 'service_relays.dart';
 import 'wsl_service.dart';
 
 /// What only the frame on screen can do for a block: it draws, asks the person and opens pages.
@@ -120,7 +125,10 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     required Settings settings,
     @visibleForTesting LocalServiceWay? serviceWay,
     @visibleForTesting this._wslWay = WslServiceWay.new,
-  }) : _settings = settings,
+    @visibleForTesting this._startSsh = Process.start,
+    @visibleForTesting CarrierBudget? budget,
+  }) : _budget = budget ?? CarrierBudget.window,
+       _settings = settings,
        _way = serviceWay ?? LocalServiceWay(Backend.runtimeDirectory),
        store = _WindowBlockStore(id, settings) {
     _machines.addListener(_read);
@@ -138,7 +146,10 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   final LocalServiceWay _way;
   final _connections = <LocalConnection>{};
   final WslServiceWay Function(String distribution) _wslWay;
-  final _wslConnections = <WslConnection>{};
+  final StartRelay _startSsh;
+  final CarrierBudget _budget;
+  // The ways over relays, into the distribution and on Windows to a host, until their last relay ended.
+  final _relayed = <RelayConnection>{};
   WslServiceWay? _wsl;
 
   // The way into [machine]'s distribution, kept while it stays the one this computer is.
@@ -317,6 +328,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
       return BlockRun(ran.code, ran.out, ran.err);
     }
     _commandLineOn(named);
+    if (desk.isWindows) return _runOverLogins(named, argv);
     final uid = await _machines.tunnels.loginUidOn(named);
     if (uid == null) {
       throw BlockRefusal(
@@ -453,19 +465,17 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
 
   /// Connects to a service of this computer over its socket in the account's runtime directory, proven the account's
   /// own, on Windows over a relay into the WSL distribution that is this computer; and to one on a machine of a host
-  /// card on Linux through one more forward on the card's master, to the service's socket in the runtime directory of
-  /// the account this window logs in as there, which ends once the machine's connection is let go. Not offered elsewhere yet. A service that cannot be is refused as such first, and
-  /// one of this computer that is not there as absent; any other fault of its way is told by the open it meets.
+  /// card, in the runtime directory of the account this window logs in as there, through one more forward on the card's
+  /// master, on Windows over relays with a login of their own. That way ends once the machine's connection is let go.
+  /// Not offered on any other machine. A service that cannot be is refused as such first, and one of this computer that
+  /// is not there as absent; any other fault of its way is told by the open it meets.
   @override
   Future<BlockConnection> connect(String machine, BlockService service) async {
     if (BlockService.check(service) case final wrong?) throw wrong;
     final named = _machine(machine);
     if (_isTheDistribution(named)) {
       final connection = _into(named).connection(machine, service);
-      // Kept past its end: closing the way leaves its relays, which end with the window.
-      _wslConnections
-        ..removeWhere((each) => each.isOver)
-        ..add(connection);
+      _keep(connection);
       await connection.refuseAbsent();
       return _SaidConnection(connection);
     }
@@ -476,7 +486,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
       await connection.refuseAbsent();
       return _SaidConnection(connection);
     }
-    if (named.hostCard == null || desk.isWindows) _notOffered('connecting to ${service.socket} on ${named.name}');
+    if (named.hostCard == null) _notOffered('connecting to ${service.socket} on ${named.name}');
     if (_machines.tunnels.of(named)?.state != TunnelState.up) {
       throw BlockConnectRefused(
         BlockConnectFailure.unreachable,
@@ -485,9 +495,10 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
       );
     }
     final dropped = Completer<void>();
-    _ways.add((named, dropped));
+    _ways.add((named, dropped, connected: true));
     _followWays();
     void letGo() => _ways.removeWhere((way) => identical(way.$2, dropped));
+    if (desk.isWindows) return _connectOverRelays(named, machine, service, dropped.future, letGo);
     try {
       var uid = _uids[named.name];
       if (uid == null) {
@@ -504,6 +515,81 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     }
   }
 
+  /// Keeps [connection] past its end: closing the way leaves the relays in use, which end with their sockets, with the
+  /// machine or with the window.
+  void _keep(RelayConnection connection) => _relayed
+    ..removeWhere((each) => each.isOver)
+    ..add(connection);
+
+  Future<BlockConnection> _connectOverRelays(
+    Machine named,
+    String machine,
+    BlockService service,
+    Future<void> dropped,
+    void Function() letGo,
+  ) async {
+    final way = HostServiceWay(
+      named,
+      _loginsTo(named),
+      isUp: () => _machines.tunnels.of(named)?.state == TunnelState.up,
+    );
+    final connection = way.connection(machine, service);
+    _keep(connection);
+    unawaited(dropped.then((_) => connection.end()));
+    unawaited(
+      connection.done.then((_) {
+        // One still in use ends with the machine too.
+        if (connection.isOver) letGo();
+      }),
+    );
+    try {
+      await connection.refuseUnproven();
+    } on Object {
+      letGo();
+      rethrow;
+    }
+    return _SaidConnection(connection);
+  }
+
+  HostLogins _loginsTo(Machine machine) =>
+      HostLogins(machine.name, machine.host, _budget, card: machine.hostCard, start: _startSsh);
+
+  /// Runs [argv] on [machine] over logins of its own, each counted with the others to that host. It is given up with the
+  /// machine, its connection and this host, and what still waits then never runs.
+  Future<BlockRun> _runOverLogins(Machine machine, List<String> argv) async {
+    final logins = _loginsTo(machine);
+    final dropped = Completer<void>();
+    if (_ended) dropped.complete();
+    _ways.add((machine, dropped, connected: _machines.tunnels.of(machine)?.state == TunnelState.up));
+    _followWays();
+    try {
+      final asked = await logins.ask(
+        Tunnels.loginUidCommandAt(machine.host, options: machine.loginSshOptions),
+        abandoned: dropped.future,
+        within: machineWait(_budget.login, machine: machine.name),
+        most: 64 * 1024,
+      );
+      final uid = asked.code == 0 ? int.tryParse(asked.out.trim()) : null;
+      if (uid == null) {
+        throw BlockRefusal(
+          'NoLogin',
+          'This window could not learn which account ${machine.name} logs in as, so nothing was run there'
+              '${asked.err.trim().isEmpty ? '.' : ': ${asked.err.trim()}'}',
+        );
+      }
+      final ran = await logins.ask(
+        sshRunCommand(machine, uid, argv.first, argv.sublist(1)),
+        abandoned: dropped.future,
+        within: machineWait(here.runHereLimit, machine: machine.name),
+      );
+      return BlockRun(ran.code, ran.out, ran.err);
+    } on Disconnected catch (failed) {
+      throw unreachableService(failed.message);
+    } finally {
+      _ways.removeWhere((way) => identical(way.$2, dropped));
+    }
+  }
+
   /// Reads the uid of the account this window logs in as on a machine; stood in for in tests.
   late Future<int?> Function(Machine machine) uidOn = _machines.tunnels.loginUidOn;
 
@@ -511,7 +597,8 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   final _uids = <String, int>{};
 
   // Each way to a service a block holds, by its machine, until it is closed or that machine's connection is let go.
-  final _ways = <(Machine, Completer<void>)>[];
+  // A command under way on Windows is one too, on a machine this window needs not be connected to.
+  final _ways = <(Machine, Completer<void>, {bool connected})>[];
   bool _followingWays = false;
 
   void _followWays() {
@@ -524,8 +611,11 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   // Ends the ways whose machine is no longer listed or no longer connected, or every way where [all].
   void _endWays({bool all = false}) {
     _ways.removeWhere((way) {
-      final (machine, dropped) = way;
-      final gone = all || !_machines.all.contains(machine) || _machines.tunnels.of(machine)?.state != TunnelState.up;
+      final (machine, dropped, :connected) = way;
+      final gone =
+          all ||
+          !_machines.all.contains(machine) ||
+          (connected && _machines.tunnels.of(machine)?.state != TunnelState.up);
       if (!gone) return false;
       if (!dropped.isCompleted) dropped.complete();
       return true;
@@ -876,7 +966,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   }
 
   @override
-  Future<void> get limitsAsked => _machines.untilLocalLimitsAsked();
+  Future<void> get limitsAsked => _machines.untilLocalLimitsAskedOrStopped();
 
   @override
   Future<String?> chooseDirectory({String? initial}) async => _frame('choose a directory').chooseDirectory(initial);
@@ -991,7 +1081,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     for (final each in _connections.toList()) {
       each.close();
     }
-    for (final each in _wslConnections) {
+    for (final each in _relayed) {
       each.end();
     }
     super.dispose();

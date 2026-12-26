@@ -4,13 +4,17 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_block/porelo_block.dart';
 import 'package:porelo_frontend/src/app/block_host.dart';
+import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
+import 'package:porelo_frontend/src/app/tunnel.dart' show TunnelState;
 import 'package:porelo_frontend/src/app/window_log.dart';
 import 'package:porelo_frontend/client.dart';
 
-import '../features/support/world.dart' show FakeBackend;
+import 'package:porelo_host/porelo_host.dart' show HostCardSsh;
+
+import '../features/support/world.dart' show FakeBackend, FakeTunnels;
 
 class _Store implements SettingsStore {
   Map<String, Object?> kept = {};
@@ -184,5 +188,58 @@ void main() {
     expect(WindowBlockHost.isHere(local), local.isThisComputer);
     expect(WindowBlockHost.isHere(named), isFalse);
     expect(host.machines.value.single.isThisComputer, WindowBlockHost.isHere(machines.current));
+  });
+
+  // Harm: on Windows the planner's page of a host says that connecting is not offered, whatever runs there.
+  test('on Windows a service of a connected host is offered, and one of a host not connected is unreachable', () async {
+    const key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+    final before = desk;
+    desk = WindowsDesk(const {});
+    addTearDown(() => desk = before);
+    final tunnels = FakeTunnels();
+    final onWindows = Machines(
+      settings,
+      reach: (_) => FakeBackend(const <Task>[]),
+      tunnels: tunnels,
+      thisComputersDistribution: () async => null,
+    );
+    addTearDown(onWindows.dispose);
+    await onWindows.load();
+    final card = Machine.fromHostCard(
+      HostCardSsh(
+        name: 'alpha',
+        address: 'alpha.example.org',
+        sshPort: 22,
+        hostKey: key,
+        login: 'alice',
+        publicKey: key,
+      ),
+      socketPath: '',
+      sshConfig: r'C:\ssh\alpha.conf',
+    );
+    await onWindows.add(card);
+    var asked = 0;
+    final there = WindowBlockHost(
+      'b',
+      machines: onWindows,
+      shell: shell,
+      settings: settings,
+      // No real ssh: a system that has one answers with words of its own.
+      startSsh: (program, arguments) async {
+        asked++;
+        throw ProcessException(program, arguments, 'not there');
+      },
+    );
+    addTearDown(there.dispose);
+    Matcher unreachable(String words) => throwsA(
+      isA<BlockConnectRefused>()
+          .having((refusal) => refusal.failure, 'failure', BlockConnectFailure.unreachable)
+          .having((refusal) => refusal.words, 'words', contains(words)),
+    );
+    const service = BlockService(socket: 'porelo-planner/planner.sock');
+    await expectLater(there.connect('alpha', service), unreachable('could not be started'));
+    expect(asked, 1);
+    tunnels.of(card)!.state = TunnelState.down;
+    await expectLater(there.connect('alpha', service), unreachable('alpha is not connected in this window'));
   });
 }

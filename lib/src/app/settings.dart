@@ -248,6 +248,12 @@ class Settings extends ChangeNotifier {
   /// Keeps the retention choice without persisting the rows themselves.
   Future<void> setKeepResolvedMinutes(int minutes) => _limits.setKeepResolvedMinutes(minutes);
 
+  /// How many connections wait ready for each service, on Windows alone.
+  int get readyRelays => _limits.readyRelays;
+
+  /// Sets how many connections wait ready, 0 to 4, at once and for the next run; any other number is refused.
+  Future<void> setReadyRelays(int count) => _limits.setReadyRelays(count);
+
   /// The user a new machine runs work as, which the wizard asks Porelo's setup script to create.
   String get workUser => _setup.workUser;
 

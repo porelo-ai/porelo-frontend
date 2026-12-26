@@ -22,7 +22,7 @@ void main() {
     return port;
   }
 
-  Future<Process> carry(CarriedRole role) async {
+  Future<Process> carry(CarriedRole role, Future<void> abandoned) async {
     roles.add(role);
     final child = _Child();
     children.add(child);
@@ -33,7 +33,7 @@ void main() {
     Map<int, CarriedRole> ports, {
     CarrierBudget? budget,
     BindLoopback? bind,
-    Future<Process> Function(CarriedRole)? through,
+    Future<Process> Function(CarriedRole, Future<void>)? through,
   }) {
     final made = LoopbackCarrier(ports, carry: through ?? carry, budget: budget, bind: bind);
     carriers.add(made);
@@ -298,7 +298,7 @@ void main() {
   test('a child that starts after its connection was cancelled is ended', () async {
     final port = await freePort();
     final starting = Completer<Process>();
-    final held = carrier({port: CarriedRole.forgeWeb}, through: (_) => starting.future)..carrying = true;
+    final held = carrier({port: CarriedRole.forgeWeb}, through: (_, _) => starting.future)..carrying = true;
     await held.hold();
     final client = await Socket.connect(InternetAddress.loopbackIPv4, port);
     await Future<void>.delayed(const Duration(milliseconds: 100));

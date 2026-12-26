@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/environment_tokens.dart' show centralToken;
+import 'package:porelo_frontend/src/app/loopback_carrier.dart' show CarrierBudget;
 import 'package:porelo_frontend/src/app/machines.dart' show Machine;
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_host/porelo_host.dart' show PreparedHost, SecretsFile;
@@ -299,6 +300,24 @@ void main() {
     final written = await store.read();
     expect(written['fromLater'], <String, Object?>{'kept': true});
     expect(written['refreshSeconds'], 30);
+  });
+
+  // Harm: a number out of bounds, in the file or asked for, keeps more programs on a host than it takes logins.
+  test('from 0 to 4 connections wait ready, two where the file says anything else', () async {
+    addTearDown(() => CarrierBudget.window.ready.value = CarrierBudget.readyByDefault);
+    for (final (stored, read) in [(null, 2), (0, 0), (4, 4), (5, 2), (-1, 2), ('3', 2)]) {
+      final settings = Settings(MemorySettingsStore({'readyRelays': ?stored}));
+      await settings.load();
+      expect((settings.readyRelays, CarrierBudget.window.ready.value), (read, read), reason: '$stored');
+    }
+    final store = MemorySettingsStore();
+    final settings = Settings(store);
+    await settings.load();
+    await settings.setReadyRelays(0);
+    expect((await store.read())['readyRelays'], 0);
+    expect(CarrierBudget.window.ready.value, 0, reason: 'it holds at once');
+    await expectLater(settings.setReadyRelays(5), throwsRangeError);
+    expect((settings.readyRelays, CarrierBudget.window.ready.value), (0, 0));
   });
 
   // The harm: a list a later version wrote, read as this version's and saved back in this version's form, which loses

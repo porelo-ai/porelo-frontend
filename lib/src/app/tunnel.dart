@@ -14,6 +14,7 @@ import 'settings.dart';
 import 'own_sockets.dart';
 import 'fleet_backend.dart';
 import 'forward_records.dart';
+import 'host_logins.dart';
 import 'loopback_carrier.dart';
 import 'person_only_relay.dart';
 import 'owned_process.dart';
@@ -119,6 +120,15 @@ class Tunnel {
   /// What the connections carried on Windows may spend, shared with every card of the window.
   final CarrierBudget _budget;
 
+  /// On Windows, the one place that counts the logins to the card's host.
+  late final _logins = HostLogins(
+    machine.name,
+    machine.host,
+    _budget,
+    card: machine.hostCard,
+    start: (program, arguments) => _launch([program, ...arguments]),
+  );
+
   /// On Windows, the card's ports the window holds itself, from the first raise until [drop].
   LoopbackCarrier? _carrier;
 
@@ -152,7 +162,16 @@ class Tunnel {
 
   /// Lets the owner show a dropped forward and any later refusal explanation.
   final VoidCallback? onChanged;
-  int _generation = 0;
+  int get _generation => _raise;
+  // Whoever ends a raise or begins another takes the login its question waits for along.
+  set _generation(int next) {
+    _raise = next;
+    _asking?.complete();
+    _asking = null;
+  }
+
+  int _raise = 0;
+  Completer<void>? _asking;
 
   Process? _process;
   bool _wanted = false;
@@ -207,7 +226,8 @@ class Tunnel {
   List<String> get command => sshCommand(machine, messengerSocket: messengerSocket, matrixHere: matrixHere);
 
   /// The command that carries one connection of [role] to [machine]'s card host on Windows.
-  static List<String> carryCommand(Machine machine, CarriedRole role) => carryRoleCommand(machine, role);
+  static List<String> carryCommand(Machine machine, CarriedRole role, {required String marker}) =>
+      carryRoleCommand(machine, role, marker: marker);
 
   /// Raises it, and waits until the socket is there or the transport says why not.
   Future<void> raise() async {
@@ -615,7 +635,8 @@ class Tunnel {
       late final LoopbackCarrier carrier;
       carrier = LoopbackCarrier(
         rolesOf(card, matrixHere: matrixHere),
-        carry: (role) => _launch(carryCommand(machine, role)),
+        carry: (role, abandoned) =>
+            _logins.start((marker) => carryCommand(machine, role, marker: marker), abandoned: abandoned),
         budget: _budget,
         bind: bindLoopback,
         onExit: _carriedExited,
@@ -750,8 +771,11 @@ class Tunnel {
   /// Asks the daemon what it is through the relay's own ssh, the card's config pinning its host key and key: null once
   /// it answered as a Porelo daemon this window speaks to, else why not. Nothing ssh says on its own is believed.
   Future<({String words, bool turnedAway})?> _askTheDaemon(int generation) async {
-    final relay = machine.relay?.command;
-    if (relay == null) return (words: 'This computer has no way to reach the machine\'s daemon.', turnedAway: false);
+    List<String>? relay(String marker) =>
+        machine.relayOn(windows: desk.isWindows, environment: desk.environment, marker: marker)?.command;
+    if (relay('') == null) {
+      return (words: 'This computer has no way to reach the machine\'s daemon.', turnedAway: false);
+    }
     // The probe's ssh uses the person's key like a carried connection's, so it counts under the same cap of all.
     if (!_budget.take()) {
       return (
@@ -762,11 +786,15 @@ class Tunnel {
       );
     }
     final Process process;
+    final asking = _asking = Completer<void>();
     try {
-      process = await _launch(relay);
+      process = await _logins.start((marker) => relay(marker)!, abandoned: asking.future);
     } on Object {
       _budget.giveBack();
+      if (generation != _generation) return null;
       rethrow;
+    } finally {
+      if (identical(_asking, asking)) _asking = null;
     }
     // Its place is free only once it exited.
     unawaited(process.exitCode.then<void>((_) => _budget.giveBack(), onError: (Object _) => _budget.giveBack()));

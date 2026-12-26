@@ -127,7 +127,8 @@ abstract interface class BlockHost implements Listenable {
   /// The factors [machine] stretches the window's waits by.
   BlockLimits limits(String machine);
 
-  /// Ends once the factors of this computer were asked for.
+  /// Ends once the factors of this computer were asked for, or at once while its WSL distribution is stopped, since
+  /// nothing gives them then; they hold as soon as it runs.
   Future<void> get limitsAsked;
 
   /// Asks the person for a directory of this computer, starting at [initial]; null where they chose none.

@@ -67,15 +67,16 @@ List<String> cardCommand(Machine machine, String? messengerSocket, {int? matrixH
 
 /// The command that carries one connection of [role] to [machine]'s card host on Windows: an ssh of its own through
 /// the card's config, running the host's relay for that role alone. The host maps the role to its fixed socket and
-/// refuses any other word, a path, an option or a second argument.
-List<String> carryRoleCommand(Machine machine, CarriedRole role) => [
+/// refuses any other word, a path, an option or a second argument. [marker] is written as a line of its own right before
+/// the relay, so what a login profile prints never reaches the client.
+List<String> carryRoleCommand(Machine machine, CarriedRole role, {required String marker}) => [
   openSsh('ssh'),
   '-F',
   machine.sshConfig,
   '-T',
   '--',
   machine.hostCard!.name,
-  inTheLoginShell('porelo service connect ${role.word}'),
+  inTheLoginShell('echo $marker; porelo service connect ${role.word}'),
 ];
 
 /// Each port of [card] with the role it carries to.

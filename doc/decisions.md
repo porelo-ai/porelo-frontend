@@ -1118,6 +1118,13 @@ call of `wsl.exe` that asks whether the distribution runs. Between asking
 whether the distribution runs and starting the relay it can be stopped, and is then started again; `wsl.exe` has no call
 that refuses to.
 
+**The same way serves a host from Windows:** there `connect` to a machine of a host card starts the relay over an ssh
+login of its own. Windows' ssh can listen neither on a unix socket nor on a named pipe and cannot keep a connection for
+others. **Not a port of the loopback address:** every other account of that computer could act as the person through it,
+since the planner asks for no login. A login costs more than the relay itself, so some relays wait ready, their login
+done and nothing asked, in the distribution and to a host alike; the person sets how many. Each one costs the host about
+27 MB while a page is open.
+
 ## The window sends its traces with code of its own
 
 The window writes OTLP over HTTP as JSON itself, in `lib/src/telemetry/`, and finds the trace a call belongs to by the
