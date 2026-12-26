@@ -11,7 +11,7 @@ import 'package:porelo_frontend/src/app/settings.dart';
 
 const _base = '56420b3';
 const _file = '/media/usb/backup';
-const _environment = <String, String>{'HOME': '/home/person'};
+const _card = '/home/person/.config/porelo/identity/card';
 
 String _idIn(List<String> command) => command[command.indexOf('--id') + 1];
 
@@ -63,10 +63,12 @@ void main() {
     String? file = _file,
     _Terminal? terminal,
     bool Function()? stillHere,
+    String? card = _card,
   }) =>
       BackupKeyAttempt(
-        environment: _environment,
-        commandHere: (command) async {
+        cardFile: () async => card,
+        checkClient: () async {},
+        commandHere: (command) {
           log.add('here');
           return command;
         },
@@ -180,7 +182,10 @@ void main() {
 
     expect(log, hasLength(3));
     expect(log[1], 'here');
-    expect(log[2], startsWith('terminal porelo identity backup-key --organization --out $_file --base $_base --id '));
+    expect(
+      log[2],
+      startsWith('terminal porelo-client identity backup-key --organization --out $_file --base $_base --id '),
+    );
     expect(words, 'The backup key SHA256:abc is filed for ${const BackupScope.organization().words}.');
     expect(asked.pending, isFalse);
   });
@@ -219,8 +224,20 @@ void main() {
     final words = await attempt(asked, log);
 
     expect(log.first, 'pick a file: Use this backup key');
-    expect(log.last, contains('--use $_file --card /home/person/.config/porelo/identity/card'));
+    expect(log.last, contains('--use $_file --card $_card'));
     expect(words, 'The backup key put your new card in place of the lost key.');
+    expect(asked.pending, isFalse);
+  });
+
+  // Harm: a card's place guessed for this system, so another file or none is named to the command.
+  test('with no card file in the answer nothing is run, and no request is kept', () async {
+    final log = <String>[];
+    final asked = request(use: BackupKeyUse.replace);
+
+    final words = await attempt(asked, log, card: null);
+
+    expect(words, 'No new card is kept on this computer.');
+    expect(log, <String>['pick a file: Use this backup key']);
     expect(asked.pending, isFalse);
   });
 

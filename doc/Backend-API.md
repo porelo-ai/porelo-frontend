@@ -13,6 +13,35 @@ written by hand in `lib/src/client`.
 A running daemon serves what it answers itself: `dart tool/contract.dart` in this repository prints what it is and
 its OpenAPI document, and works against a forwarded socket too.
 
+## The two commands the window runs here
+
+The organization, the person's identity and card, a project's entry and the certificate of a task on a host are asked of
+`porelo-client`, on Linux, Windows and macOS with the same arguments and the same JSON in UTF-8. It needs no daemon and no
+vault. On Linux it is found where `porelo` is; on Windows it lies beside the window's program, on macOS inside the app, and
+the forge adapters lie beside it as `adapters/<name>/adapter`. A missing or older command is said with the package to
+update, and no other program is asked instead.
+
+`porelo` keeps what this computer's daemon or vault answers: `host give-up`, `host unlock`, the vault, a local task's
+certificate and `org host refresh`, which hands on a token declared in this vault. On Windows it runs in the WSL
+distribution that is this computer.
+
+- **A first read of a private organization on a computer without a vault** answers with exit 0, `stale`, and
+  `stale_why.cause` `forge-token-needed`; `setup --organization` ends with 77 and that `reason`. The window then runs the
+  same command once in a terminal, `org --refresh` for a read, with `--ask-token` or, where the person's KeePassXC file is
+  known, `--token-from-keepassxc FILE`. The command uses the token for that call and keeps it nowhere; the window never
+  sees it and reads again without a terminal. A read the window makes by itself opens no terminal.
+- **A write to a private organization on such a computer**, an `org`, `project` or `identity` one, ends with 77 and
+  `reason` `forge-token-needed`, and nothing is written. The window runs the same command once in that terminal, with the
+  same `--base` and `--id`: exit 0 there is a write that succeeded, and anything else leaves the refusal. A write whose
+  terminal ended without an answer may have been made, so it is asked again under the same `--id`.
+  A command that runs in a terminal anyway, for a key in KeePassXC or a backup key, takes that option from the start; the
+  terminal then asks for the token only where one is needed. `identity revoke --lost` files nothing and never takes it.
+- **Before a backup key is made or used** the window runs `porelo-client --version`, so that a missing command is said before
+  a file is chosen; its answer is not read.
+- **An https address that is read over ssh alone** ends with 77, `reason` `address-needs-ssh` and the ssh form in
+  `address`, null where Porelo cannot say it.
+- **A change that needs the forge's API** ends without a vault with 77 and `vault-shut`; the window shows its words.
+
 ## A project's source, address and removal
 
 ### Source and address reads

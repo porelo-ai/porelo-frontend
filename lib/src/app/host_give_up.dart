@@ -297,7 +297,7 @@ final class HostTakeDown {
           owner?.forgetLeftBehind(project);
         } else {
           problem =
-              "${record.hostName} stays on the organization's list: $refused. Remove it there with Remove the "
+              "${record.hostName} stays on the organization's list: $refused${refused.endsWith('.') ? '' : '.'} Remove it there with Remove the "
               'machine… on its row.';
         }
       }

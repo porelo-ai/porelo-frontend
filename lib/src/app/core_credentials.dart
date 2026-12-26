@@ -9,7 +9,7 @@ typedef OfferedHostKey = ({String type, String fingerprint});
 /// Core's host key commands, with checked JSON answers and no private diagnostics.
 class CoreCredentials {
   /// Uses the ordinary process boundary, replaceable in tests.
-  CoreCredentials({RunHere? run}) : _run = run ?? runPorelo;
+  CoreCredentials({RunHere? run}) : _run = run ?? runPoreloClient;
 
   final RunHere _run;
 
@@ -37,7 +37,7 @@ class CoreCredentials {
   Future<Map<String, dynamic>> _call(List<String> arguments) async {
     final Ran ran;
     try {
-      ran = await _run('porelo', [...arguments, '--json']);
+      ran = await _run(poreloClient, [...arguments, '--json']);
     } on PoreloNotStarted {
       rethrow;
     } on Exception {

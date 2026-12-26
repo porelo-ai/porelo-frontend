@@ -85,17 +85,17 @@ abstract interface class ForgeKeyCheck {
   Future<ForgeKeyReading> read();
 }
 
-/// Reads `porelo identity show --json` through an argument list.
+/// Reads `porelo-client identity show --json` through an argument list.
 class ForgeKeyCheckCli implements ForgeKeyCheck {
-  /// Uses [run] for the process, `runPorelo` by default.
-  ForgeKeyCheckCli({RunHere? run}) : _run = run ?? runPorelo;
+  /// Uses [run] for the process, `runPoreloClient` by default.
+  ForgeKeyCheckCli({RunHere? run}) : _run = run ?? runPoreloClient;
 
   final RunHere _run;
 
   @override
   Future<ForgeKeyReading> read() async {
     try {
-      return parse(await _run('porelo', const ['identity', 'show', '--json']));
+      return parse(await _run(poreloClient, const ['identity', 'show', '--json']));
     } on FormatException {
       return const ForgeKeyUnavailable('Core answered in a form this interface does not know. Check again.');
     } on ProcessException {

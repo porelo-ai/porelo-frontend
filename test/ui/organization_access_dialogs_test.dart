@@ -9,9 +9,18 @@ import 'package:porelo_frontend/src/app/device_key.dart';
 import 'package:porelo_frontend/src/app/host_token_sources.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/ui/organization_access_dialogs.dart';
+import 'package:xterm/xterm.dart' show TerminalView;
 
 import '../features/support/world.dart' show FakeBackend, FakeTerminal, World;
 import '../support/sent_semantics.dart';
+
+/// What the open terminal shows, without its empty rows.
+String _drawn(WidgetTester tester) {
+  final lines = tester.widget<TerminalView>(find.byType(TerminalView)).terminal.buffer.lines;
+  return [for (var row = 0; row < lines.length; row++) lines[row].getText().trimRight()]
+      .where((line) => line.isNotEmpty)
+      .join('\n');
+}
 
 void main() {
   Future<BuildContext> page(WidgetTester tester) async {
@@ -30,6 +39,101 @@ void main() {
       ),
     );
     return context;
+  }
+
+  // Harm: a token typed before `porelo-client` could turn the echo off stands readable in the window.
+  for (final (secrets, waits) in [
+    (null, 'Waiting for your token.'),
+    ('/home/alice/keys.kdbx', 'Waiting for the password.'),
+  ]) {
+    testWidgets('the terminal for a read draws nothing typed and says "$waits"', (tester) async {
+      final context = await page(tester);
+      late FakeTerminal terminal;
+      bool? echoes;
+      final asked = askForgeTokenHere(
+        context,
+        ['org', 'show'],
+        secrets: secrets,
+        open: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) {
+          echoes = echo;
+          return terminal = FakeTerminal([executable, ...arguments]);
+        },
+      );
+      await World.settle(tester);
+      expect(echoes, isFalse);
+      expect(find.text(waits), findsOneWidget);
+      expect(find.textContaining('used for this one read, and nothing keeps it.'), findsOneWidget);
+      await terminal.close();
+      await World.settle(tester);
+      await tester.tap(find.byKey(const Key('unlock-done')));
+      await World.settle(tester);
+      expect((await asked)?.code, isNot(0));
+    });
+  }
+
+  // Harm: the terminal of a change speaks of a read, or its answer is lost and the change is taken for one not made.
+  for (final secrets in [null, '/home/alice/keys.kdbx']) {
+    testWidgets('the terminal for a change says so${secrets == null ? '' : ' with KeePassXC'}', (tester) async {
+      final context = await page(tester);
+      late FakeTerminal terminal;
+      const command = ['identity', 'renew', '--base', '56420b3', '--id', 'renew-1'];
+      final asked = askForgeTokenHere(
+        context,
+        command,
+        changes: true,
+        secrets: secrets,
+        open: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) =>
+            terminal = FakeTerminal([executable, ...arguments]),
+      );
+      await World.settle(tester);
+      expect(find.textContaining('used for this one change, and nothing keeps it.'), findsOneWidget);
+      expect(find.textContaining('one read'), findsNothing);
+      expect(terminal.command.join(' '), contains('--id'));
+      final said = jsonEncode({'id': 'renew-1', 'words': 'w' * 200});
+      terminal.prints('Forge token: \r\n$said\r\n');
+      await World.settle(tester);
+      terminal.endsWith(0);
+      await World.settle(tester);
+      expect(_drawn(tester), 'Forge token:', reason: 'the answer is for the window, not for the person');
+      await tester.tap(find.byKey(const Key('unlock-done')));
+      await World.settle(tester);
+      expect(await asked, (code: 0, answer: said));
+    });
+  }
+
+  // Harm: a person reads the program's JSON and an exit code in place of why the forge refused.
+  for (final (last, below, stays) in [
+    (
+      jsonEncode({'reason': 'forge-token-needed', 'words': 'The forge refused this token.', 'revision': null}),
+      'The forge refused this token.',
+      'Forge token:',
+    ),
+    (
+      'ssh: no route to host',
+      'The session ended with 77. What it said is above.',
+      'Forge token:\nssh: no route to host',
+    ),
+  ]) {
+    testWidgets('a refused token ends with "$below"', (tester) async {
+      final context = await page(tester);
+      late FakeTerminal terminal;
+      final asked = askForgeTokenHere(
+        context,
+        ['org', '--refresh'],
+        open: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) =>
+            terminal = FakeTerminal([executable, ...arguments]),
+      );
+      await World.settle(tester);
+      terminal.prints('Forge token: \r\n$last\r\n');
+      await World.settle(tester);
+      terminal.endsWith(77);
+      await World.settle(tester);
+      expect(_drawn(tester), stays);
+      expect(tester.widget<Text>(find.byKey(const Key('unlock-ended'))).data, below);
+      await tester.tap(find.byKey(const Key('unlock-done')));
+      await World.settle(tester);
+      expect(await asked, (code: 77, answer: last.startsWith('{') ? last : null));
+    });
   }
 
   // Harm: a bare forge URL throws an Error past the change handler and leaves organization changes busy forever.

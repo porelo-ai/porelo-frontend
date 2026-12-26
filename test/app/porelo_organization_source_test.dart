@@ -128,7 +128,8 @@ void main() {
     Map<String, String> environment = const {},
     String? input,
   }) async {
-    expect(program, 'porelo');
+    // The vault's own token is handed on by the `porelo` that holds it; everything else is asked of one command.
+    expect(program, arguments.take(3).join(' ') == 'org host refresh' ? 'porelo' : 'porelo-client');
     asked.add(arguments);
     return answer(arguments);
   }
@@ -145,7 +146,8 @@ void main() {
 
   // Harm: a canceled trust choice records a key, or retrying a write under another ID duplicates its effects.
   test('an unknown forge key is confirmed before one retry of the exact request', () async {
-    const words = "the forge's ssh host key is not trusted: see 'porelo credentials trust-host forge.example.org:2222'";
+    const words =
+        "the forge's ssh host key is not trusted: see 'porelo-client credentials trust-host forge.example.org:2222'";
     var confirms = 0;
     var trust = false;
     source.confirmForgeHost = (host) async {
@@ -182,6 +184,190 @@ void main() {
     await expectLater(source.read(), throwsA(isA<OrganizationRefused>()));
     expect(confirms, 0);
     expect(asked, hasLength(1));
+  });
+
+  group('an organization only the forge token can decide', () {
+    final undecided = {
+      ..._org,
+      'owners': <Object?>[],
+      'stale': true,
+      'stale_why': {'cause': 'forge-token-needed', 'said': 'The forge needs a token.'},
+    };
+
+    // Harm: on a computer without a vault a private organization is never read, or its read asks for ever.
+    test('is read again once the token was given in the terminal', () async {
+      final inTheTerminal = <List<String>>[];
+      source.askForgeToken = (arguments, {changes = false}) async {
+        inTheTerminal.add(arguments);
+        expect(changes, isFalse);
+        answer = (_) => says({..._org, 'stale': false});
+        return (code: 0, answer: null);
+      };
+      answer = (_) => says(undecided);
+      expect((await source.read()).stale, isFalse);
+      expect(inTheTerminal, [
+        ['org', '--refresh'],
+      ]);
+      expect(asked, [
+        ['org', '--json'],
+        ['org', '--refresh', '--json'],
+        ['org', '--json'],
+      ]);
+    });
+
+    // Harm: a terminal put away without a token, or a token that decided nothing, opens the next terminal at once.
+    test('stays undecided with its reason where the token did not decide it', () async {
+      for (final given in [false, true]) {
+        var terminals = 0;
+        source.askForgeToken = (_, {changes = false}) async {
+          terminals++;
+          return given ? (code: 0, answer: null) : null;
+        };
+        answer = (_) => says(undecided);
+        final view = await source.read();
+        expect(terminals, 1);
+        expect((view.staleWhy?.cause, view.staleWhy?.said), ('forge-token-needed', 'The forge needs a token.'));
+        // Harm: the page says the same thing twice.
+        expect(view.staleWhy?.words, "the forge's token is needed to say who the organization belongs to.");
+      }
+    });
+
+    // Harm: the window opens a terminal by itself as it starts, or a second one right after the person closed the first.
+    test('is asked for the token by no read the person did not ask for', () async {
+      final inTheTerminal = <String>[];
+      source.askForgeToken = (arguments, {changes = false}) async {
+        inTheTerminal.add(arguments.first);
+        return null;
+      };
+      answer = (arguments) => arguments.first == 'setup'
+          ? (code: 77, out: '{"reason":"forge-token-needed","words":"The forge needs a token."}', err: '')
+          : says(undecided);
+      final organization = Organization(source);
+      addTearDown(organization.dispose);
+      await askingForNoToken(organization.refresh);
+      expect(organization.view?.stale, isTrue);
+      expect(inTheTerminal, isEmpty);
+
+      const address = {'address': 'git@forge.example.org:acme/org.git'};
+      expect(await organization.write(OrganizationChange.chooseOrganization, address), 'The forge needs a token.');
+      expect(inTheTerminal, ['setup']);
+      await organization.refresh();
+      expect(inTheTerminal, ['setup', 'org']);
+    });
+
+    const needsAToken = '{"reason":"forge-token-needed","words":"The forge needs a token."}';
+    const moved = OrganizationWrite(
+      change: OrganizationChange.changeHost,
+      input: {'host': 'build', 'address': '203.0.113.7', 'port': '22', 'hostKey': 'ssh-ed25519 AAAA'},
+      person: 'alice',
+      base: '56420b3',
+      id: 'change-1',
+    );
+
+    // Harm: the set-up is made twice, or its terminal speaks of a change to the organization.
+    test('is set up in the terminal alone', () async {
+      final inTheTerminal = <(List<String>, bool)>[];
+      source.askForgeToken = (arguments, {changes = false}) async {
+        inTheTerminal.add((arguments, changes));
+        return (code: 0, answer: null);
+      };
+      answer = (_) => (code: 77, out: needsAToken, err: '');
+      await source.apply(
+        const OrganizationWrite(
+          change: OrganizationChange.chooseOrganization,
+          input: {'address': 'git@forge.example.org:acme/org.git'},
+          person: 'alice',
+          base: 'base',
+          id: 'id',
+        ),
+      );
+      final (arguments, changes) = inTheTerminal.single;
+      expect(arguments, ['setup', '--organization', 'git@forge.example.org:acme/org.git']);
+      expect(changes, isFalse);
+      expect(asked, hasLength(1));
+    });
+
+    // Harm: without a vault nothing in a private organization can be changed, or one change is written twice.
+    test('takes a change by the same command, run once more in the terminal', () async {
+      final inTheTerminal = <List<String>>[];
+      source.askForgeToken = (arguments, {changes = false}) async {
+        inTheTerminal.add(arguments);
+        expect(changes, isTrue);
+        return (code: 0, answer: null);
+      };
+      answer = (_) => (code: 77, out: needsAToken, err: '');
+      await source.apply(moved);
+      expect(asked, hasLength(1));
+      expect([...inTheTerminal.single, '--json'], asked.single);
+      expect(inTheTerminal.single, containsAllInOrder(['--base', '56420b3', '--id', 'change-1']));
+    });
+
+    // Harm: a change the terminal did not make is shown as made, or one it may have made is asked for under a new id.
+    test('leaves a change refused where the terminal did not end well', () async {
+      for (final (run, answered) in <(ForgeTokenRun?, bool)>[
+        (null, true),
+        ((code: 64, answer: null), true),
+        ((code: 77, answer: needsAToken), true),
+        ((code: 70, answer: null), false),
+        ((code: 129, answer: null), false),
+        ((code: null, answer: null), false),
+      ]) {
+        asked.clear();
+        source.askForgeToken = (_, {changes = false}) async => run;
+        answer = (_) => (code: 77, out: needsAToken, err: '');
+        await expectLater(
+          source.apply(moved),
+          throwsA(
+            isA<OrganizationRefused>()
+                .having((refused) => refused.words, 'words', 'The forge needs a token.')
+                .having((refused) => refused.reason, 'reason', forgeTokenNeeded)
+                .having((refused) => refused.answered, 'answered', answered),
+          ),
+          reason: '$run',
+        );
+        expect(asked, hasLength(1));
+      }
+    });
+
+    // Harm: a terminal opens for a window that is gone, in another one, or for a change nobody asked for.
+    test('asks for no change whose window is closed, and for none the window makes by itself', () async {
+      var terminals = 0;
+      Future<ForgeTokenRun?> terminal(List<String> _, {bool changes = false}) async {
+        terminals++;
+        return (code: 0, answer: null);
+      }
+
+      for (final AskForgeToken? later in [null, (_, {changes = false}) => terminal(const [])]) {
+        source.askForgeToken = terminal;
+        answer = (_) {
+          source.askForgeToken = later;
+          return (code: 77, out: needsAToken, err: '');
+        };
+        await expectLater(source.apply(moved), throwsA(isA<OrganizationRefused>()));
+      }
+      source.askForgeToken = terminal;
+      answer = (_) => (code: 77, out: needsAToken, err: '');
+      await expectLater(askingForNoToken(() => source.apply(moved)), throwsA(isA<OrganizationRefused>()));
+      expect(terminals, 0);
+    });
+  });
+
+  // Harm: a person without a vault is told their address does not do, and not which one does.
+  test('an https address read over ssh alone is answered with its ssh form, where Porelo knows it', () async {
+    for (final (address, words) in [
+      ('git@forge.example.org:acme/org.git', 'It is private. Name it as git@forge.example.org:acme/org.git.'),
+      (null, 'It is private.'),
+    ]) {
+      answer = (_) => (
+        code: 77,
+        out: jsonEncode({'reason': 'address-needs-ssh', 'words': 'It is private.', 'address': address}),
+        err: '',
+      );
+      await expectLater(
+        source.read(),
+        throwsA(isA<OrganizationRefused>().having((refused) => refused.words, 'words', words)),
+      );
+    }
   });
 
   // Harm: an organization write reaches Core while its vault or token preparation was canceled.
@@ -1116,7 +1302,8 @@ void main() {
       final view = await source.read();
       expect(view.stale, isTrue);
       expect(view.revision, '56420b3');
-      expect(view.staleWhy?.words, contains('the store cannot be reached'), reason: "the check's refusal is the why");
+      // Harm: the refusal's own period and the page's stand side by side.
+      expect(view.staleWhy?.words, 'the check was refused: The store cannot be reached.', reason: 'it is the why');
       expect(view.staleWhy?.words, isNot(contains('not checked')), reason: 'it was checked, and refused');
     });
 
@@ -1209,7 +1396,7 @@ void main() {
         err: 'the organization moved on',
       );
       final refused = await refusal();
-      expect(refused.words, 'the organization moved on');
+      expect(refused.words, 'The organization moved on.');
       expect(refused.reason, 'moved-on');
       expect(refused.answered, isTrue);
     });
@@ -1548,7 +1735,7 @@ void main() {
         throwsA(
           isA<ProjectFileByHand>()
               .having((byHand) => byHand.entry, 'entry', isNull)
-              .having((byHand) => byHand.words, 'words', 'add this entry: …'),
+              .having((byHand) => byHand.words, 'words', 'Add this entry: …'),
         ),
       );
     });

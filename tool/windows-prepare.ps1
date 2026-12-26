@@ -10,9 +10,12 @@
 # The collection tool/host_collection.sh chose comes as PORELO_HOST_COLLECTION_VERSION, _SHA256 and _FILE and is
 # compiled into porelo-host.exe, so its `--collection-info` and its check name exactly that one; without them the
 # release porelo-host pins stands. A release carries only a released collection.
+#
+# The command that answers for the organization and the forge adapters are put beside it by tool/windows-parts.ps1.
 #Requires -Version 7.0
 param(
-  [string] $Release = 'build/windows/x64/runner/Release'
+  [string] $Release = 'build/windows/x64/runner/Release',
+  [string] $Parts = 'build/parts'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -56,6 +59,8 @@ $collectionPath = Join-Path $Release $collection[2]
 if (-not (Test-Path -PathType Leaf $collectionPath)) { throw "Missing carried collection: $collectionPath" }
 $actual = (Get-FileHash -Algorithm SHA256 $collectionPath).Hash.ToLowerInvariant()
 if ($actual -ne $collection[1]) { throw "Collection SHA-256: expected $($collection[1]); got $actual" }
+
+& "$PSScriptRoot/windows-parts.ps1" -Release $Release -Parts $Parts -Released:$isRelease
 
 # The window is stamped with its version by the build before this script; it must be the packages' version.
 if ($env:PORELO_WINDOW_VERSION -and $env:PORELO_WINDOW_VERSION -ne $version) {

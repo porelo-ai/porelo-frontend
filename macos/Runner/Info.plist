@@ -26,6 +26,12 @@
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>$(PRODUCT_COPYRIGHT)</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Porelo Control Tower reads the checkout you choose in your Desktop folder to name the entry it needs in your organization. It changes nothing there.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Porelo Control Tower reads the checkout you choose in your Documents folder to name the entry it needs in your organization. It changes nothing there.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Porelo Control Tower reads the checkout you choose in your Downloads folder to name the entry it needs in your organization. It changes nothing there.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Porelo Control Tower connects over ssh to the machines you add, which may be on your local network.</string>
 	<key>NSMainNibFile</key>

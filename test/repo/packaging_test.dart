@@ -290,6 +290,181 @@ void main() {
     });
   });
 
+  group('the command and the adapters the app carries', () {
+    const version = '0.5.2-snapshot.7';
+    const file = 'porelo-client-$version-windows-x64.zip';
+    const place = 'porelo-client/$version';
+    // The SHA-256 of the bytes 1, 2, 3.
+    const digest = '039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81';
+    final commit = List.filled(40, 'a').join();
+    late Directory scratch;
+
+    setUp(() async {
+      scratch = await Directory.systemTemp.createTemp('client-parts-');
+      addTearDown(() => scratch.delete(recursive: true));
+      await File('${scratch.path}/$file').writeAsBytes(const [1, 2, 3]);
+    });
+
+    Future<ProcessResult> take(
+      Map<String, Object?> pointer, {
+      String channel = 'snapshots',
+      String product = 'porelo-client',
+    }) async {
+      await File('${scratch.path}/$product-latest.json').writeAsString(jsonEncode(pointer));
+      return Process.run(
+        'bash',
+        ['tool/client_parts.sh', product, 'windows-x64', channel, '${scratch.path}/out'],
+        environment: {'PORELO_PARTS_SOURCE': scratch.path},
+      );
+    }
+
+    final good = <String, Object?>{'version': version, 'file': '$place/$file', 'sha256': digest, 'commit': commit};
+
+    // Harm: the app carries a command or adapters nobody checked, and a person's organization is answered by them.
+    test('are taken only as the pointer names them, byte for byte', () async {
+      final refused = <String, Map<String, Object?>>{
+        'another digest': {...good, 'sha256': List.filled(64, 'b').join()},
+        'no commit': {...good}..remove('commit'),
+        'a file of another system': {...good, 'file': '$place/porelo-client-$version-macos-arm64.tar.gz'},
+        'a file in no folder': {...good, 'file': file},
+        'a file of another version': {...good, 'file': 'porelo-client/0.5.2-snapshot.6/$file'},
+        'a file of another product': {...good, 'file': 'porelo-adapters/$version/$file'},
+        'a file in another directory': {...good, 'file': '../$place/$file'},
+        'a version with a second line': {...good, 'version': '$version\nx'},
+      };
+      for (final MapEntry(key: what, value: pointer) in refused.entries) {
+        final said = await take(pointer);
+        expect(said.exitCode, isNot(0), reason: '$what must be refused');
+        expect('${said.stdout}', isEmpty, reason: '$what must name nothing');
+        expect(File('${scratch.path}/out/$file').existsSync(), isFalse, reason: '$what must hand nothing on');
+      }
+      final said = await take(good);
+      expect(said.exitCode, 0, reason: '${said.stderr}');
+      expect('${said.stdout}', '$version $digest $file $commit\n');
+      expect(File('${scratch.path}/out/$file').readAsBytesSync(), const [1, 2, 3]);
+    });
+
+    // Harm: the adapters' pointer, which names the file alone, is refused, and no app is built.
+    test('the adapters are taken by the name their own pointer holds', () async {
+      const version = '0.5.2~snapshot.7';
+      const file = 'porelo-adapters-$version-windows-x64.zip';
+      await File('${scratch.path}/$file').writeAsBytes(const [1, 2, 3]);
+      final pointer = {...good, 'version': version, 'file': file};
+      final said = await take(pointer, product: 'porelo-adapters');
+      expect(said.exitCode, 0, reason: '${said.stderr}');
+      expect('${said.stdout}', '$version $digest $file $commit\n');
+      final placed = await take({...pointer, 'file': 'porelo-adapters/$version/$file'}, product: 'porelo-adapters');
+      expect(placed.exitCode, isNot(0));
+    });
+
+    // Harm: a released app carries a command that is still changing.
+    test('a release takes no snapshot', () async {
+      expect((await take(good, channel: 'releases')).exitCode, isNot(0));
+    });
+
+    // Harm: the Windows app is packed with another version of the command than it names, or with adapters that do not run.
+    test('are put beside the window only where each of them answers', () async {
+      const released = '0.5.2';
+      Future<String?> pack({
+        String version = released,
+        String says = released,
+        Map<String, String> adapters = const {'forgejo': 'echo described'},
+        String? sha256,
+        bool release = true,
+        List<String> clientLicenses = const ['licenses/LICENSE', 'licenses/THIRD-PARTY-NOTICES'],
+        List<String> adapterLicenses = const ['licenses/porelo-adapters/LICENSE'],
+      }) async {
+        final place = await scratch.createTemp('pack-');
+        final parts = Directory('${place.path}/parts')..createSync();
+        final environment = <String, String>{};
+        Future<void> archive(String name, String variable, Map<String, String> programs, List<String> licenses) async {
+          final from = Directory('${place.path}/$name')..createSync();
+          File('${from.path}/$name.txt').writeAsStringSync('');
+          for (final path in licenses) {
+            path.endsWith('/')
+                ? Directory('${from.path}/$path').createSync(recursive: true)
+                : (File('${from.path}/$path')..createSync(recursive: true)).writeAsStringSync(name);
+          }
+          for (final MapEntry(key: path, value: script) in programs.entries) {
+            final file = File('${from.path}/$path')..createSync(recursive: true);
+            file.writeAsStringSync('#!/bin/sh\n$script\n');
+            Process.runSync('chmod', ['755', file.path]);
+          }
+          final zip = '${parts.path}/$name.zip';
+          final made = Process.runSync('zip', ['-qr', zip, '.'], workingDirectory: from.path);
+          expect(made.exitCode, 0, reason: '${made.stderr}');
+          environment['${variable}_VERSION'] = version;
+          environment['${variable}_FILE'] = '$name.zip';
+          environment['${variable}_SHA256'] =
+              sha256 ?? '${Process.runSync('sha256sum', [zip]).stdout}'.split(' ').first;
+        }
+
+        await archive('client', 'PORELO_CLIENT', {'porelo-client.exe': "echo 'porelo-client $says'"}, clientLicenses);
+        await archive('adapters', 'PORELO_ADAPTERS', {
+          for (final MapEntry(key: name, value: script) in adapters.entries) 'adapters/$name/adapter.exe': script,
+        }, adapterLicenses);
+        final said = await Process.run('pwsh', [
+          '-NoProfile',
+          '-File',
+          'tool/windows-parts.ps1',
+          '-Release',
+          (Directory('${place.path}/release')..createSync()).path,
+          '-Parts',
+          parts.path,
+          if (release) '-Released',
+        ], environment: environment);
+        if (said.exitCode != 0) return '${said.stderr}${said.stdout}';
+        final beside = Directory('${place.path}/release');
+        expect(
+          [
+            for (final file in beside.listSync(recursive: true).whereType<File>())
+              if (!file.path.endsWith('.txt')) file.path.substring(beside.path.length + 1),
+          ]..sort(),
+          [
+            for (final name in adapters.keys) 'adapters/$name/adapter.exe',
+            'licenses/porelo-adapters/LICENSE',
+            'licenses/porelo-client/LICENSE',
+            'licenses/porelo-client/THIRD-PARTY-NOTICES',
+            'porelo-client.exe',
+          ],
+        );
+        return null;
+      }
+
+      expect(await pack(), isNull);
+      // The archive's name writes a snapshot with a hyphen, the program with a tilde.
+      expect(await pack(version: version, says: '$released~snapshot.7', release: false), isNull);
+      expect(
+        await pack(version: version, says: '$released~snapshot.71', release: false),
+        contains('porelo-client says'),
+      );
+      expect(await pack(version: version, says: released, release: false), contains('porelo-client says'));
+      expect(await pack(says: '$released~snapshot.7'), contains('porelo-client says'));
+      for (final none in const [
+        <String>[],
+        ['licenses/'],
+      ]) {
+        expect(await pack(clientLicenses: none), contains('porelo-client comes without its licenses'));
+      }
+      expect(
+        await pack(adapterLicenses: const ['licenses/porelo-adapters/']),
+        contains('porelo-adapters comes without its licenses'),
+      );
+      expect(await pack(version: version, says: version), contains('released'));
+      expect(await pack(sha256: digest), contains('SHA-256'));
+      expect(await pack(adapters: const {}), contains('no forge adapter'));
+      expect(await pack(adapters: const {'forgejo': 'exit 3'}), contains('does not describe itself'));
+      expect(await pack(adapters: const {'forgejo': 'exit 0'}), contains('does not describe itself'));
+    }, skip: Process.runSync('sh', const ['-c', 'command -v pwsh']).exitCode == 0 ? null : 'needs PowerShell 7');
+
+    // Harm: the package installs without the command it asks, or one of the two formats does.
+    test('the Linux packages require the command, in both formats', () {
+      final script = File('tool/package.sh').readAsStringSync();
+      expect(script, contains(r'porelo-client (>= $client_from)'));
+      expect(script, contains(r"'%s\nporelo-client >= %s'"));
+    });
+  });
+
   // Harm: a packaged window, built in release mode, does not know it is a snapshot and sets machines up from
   // releases; or its version differs from its packages' and the About dialog names neither truly.
   test('every build of the window stamps it with its packages\' version', () {

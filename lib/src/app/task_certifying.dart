@@ -313,8 +313,16 @@ String? whyNoCertifyAgain(Task task) {
   return null;
 }
 
-/// What runs that command line; a test stands in for it, as it asks a real agent.
-RunHere certifyAgainRunner = runPorelo;
+/// What runs that command line; a test stands in for it, as it asks a real agent. A task on a host is certified by
+/// `porelo-client`, one of this computer's own by the `porelo` that holds it.
+RunHere certifyAgainRunner = (program, arguments, {inDirectory, environment = const <String, String>{}, input}) =>
+    (program == poreloClient ? runPoreloClient : runPorelo)(
+      program,
+      arguments,
+      inDirectory: inDirectory,
+      environment: environment,
+      input: input,
+    );
 
 /// The command line that certifies [task] anew, by this computer's agent: on [host] when it runs
 /// on another machine. Only the command line asks the agent for this, and it asks here.

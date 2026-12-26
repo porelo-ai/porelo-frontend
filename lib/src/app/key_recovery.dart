@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import 'run_porelo.dart' show forgeTokenOption, poreloClient;
 import 'identity.dart' show Identity, mayHaveMade, operationIdPattern;
 import 'settings.dart';
 
@@ -90,13 +91,16 @@ class SettingsReceipts implements RecoveryReceipts {
 /// Core refused a backup key, or its answer could not be taken; its words are what the person reads.
 class BackupKeyRefused implements Exception {
   /// Keeps the words and Core's reason.
-  const BackupKeyRefused(this.words, {this.reason});
+  const BackupKeyRefused(this.words, {this.reason, this.besides});
 
   /// For a person.
   final String words;
 
   /// Core's reason, when it named one.
   final String? reason;
+
+  /// What [words] say besides the program's own refusal, empty for nothing; null where the program gave none.
+  final String? besides;
 
   @override
   String toString() => words;
@@ -131,27 +135,48 @@ enum BackupKeyUse {
 }
 
 /// The command a terminal runs to make a backup key for [scope] into the new file [out], under [id] against [base].
-List<String> backupMakeCommand(BackupScope scope, {required String out, required String id, required String base}) {
+///
+/// The forge's token it may need to file the key comes from the KeePassXC file [secrets] or is typed.
+List<String> backupMakeCommand(
+  BackupScope scope, {
+  required String out,
+  required String id,
+  required String base,
+  String? secrets,
+}) {
   if (out.trim().isEmpty) throw const FormatException('Choose where the backup key’s file goes.');
-  return ['porelo', 'identity', 'backup-key', ...scope.flags, '--out', out, ..._write(id, base)];
+  return [poreloClient, 'identity', 'backup-key', ...scope.flags, '--out', out, ..._write(id, base, secrets)];
 }
 
 /// The command a terminal runs to put the new card [card] in place of the lost key with the backup key in [file].
+///
+/// The forge's token it may need to file the card comes from the KeePassXC file [secrets] or is typed.
 List<String> backupUseCommand(
   BackupScope scope, {
   required String file,
   required String card,
   required String id,
   required String base,
+  String? secrets,
 }) {
   if (file.trim().isEmpty) throw const FormatException('Choose the backup key’s file.');
   if (card.trim().isEmpty) throw const FormatException('No new card is kept on this computer.');
-  return ['porelo', 'identity', 'backup-key', ...scope.flags, '--use', file, '--card', card, ..._write(id, base)];
+  return [
+    poreloClient,
+    'identity',
+    'backup-key',
+    ...scope.flags,
+    '--use',
+    file,
+    '--card',
+    card,
+    ..._write(id, base, secrets),
+  ];
 }
 
-List<String> _write(String id, String base) {
+List<String> _write(String id, String base, String? secrets) {
   if (!operationIdPattern.hasMatch(id)) throw const FormatException('Not a request ID.');
-  return ['--base', checkedBase(base), '--id', id, '--json'];
+  return ['--base', checkedBase(base), '--id', id, ...forgeTokenOption(secrets), '--json'];
 }
 
 /// [base] as a revision to hand a command, refusing what no revision can be.
@@ -186,8 +211,14 @@ String _refusalWords(int? code, String? words) {
 /// uncertain while its terminal runs; every refusal but 69 and 70 proves nothing was made, and drops it.
 class BackupKeyRequest {
   /// Constructor taking the place, the use, the revision the page read and where the request is kept.
-  BackupKeyRequest({required this.scope, required this.use, required this.base, required this.receipts, Random? random})
-    : _random = random ?? Random.secure();
+  BackupKeyRequest({
+    required this.scope,
+    required this.use,
+    required this.base,
+    required this.receipts,
+    this.secrets,
+    Random? random,
+  }) : _random = random ?? Random.secure();
 
   /// The place the backup key stands in for.
   final BackupScope scope;
@@ -200,6 +231,9 @@ class BackupKeyRequest {
 
   /// Where the request is kept.
   final RecoveryReceipts receipts;
+
+  /// The person's KeePassXC file the forge's token is taken from; null where it is typed. It is never kept.
+  final String? secrets;
 
   final Random _random;
 
@@ -251,8 +285,15 @@ class BackupKeyRequest {
     final id = kept?.id ?? 'bk-${_newId()}';
     final requestBase = kept?.base ?? checkedBase(base);
     final command = switch (use) {
-      BackupKeyUse.make => backupMakeCommand(scope, out: file, id: id, base: requestBase),
-      BackupKeyUse.replace => backupUseCommand(scope, file: file, card: card ?? '', id: id, base: requestBase),
+      BackupKeyUse.make => backupMakeCommand(scope, out: file, id: id, base: requestBase, secrets: secrets),
+      BackupKeyUse.replace => backupUseCommand(
+        scope,
+        file: file,
+        card: card ?? '',
+        id: id,
+        base: requestBase,
+        secrets: secrets,
+      ),
     };
     // Kept before the terminal runs Core: an end never read back may have made the key.
     await _keepFor(id, requestBase, earlier: kept != null);
@@ -278,10 +319,10 @@ class BackupKeyRequest {
       final typed = Identity.typedRefusal(lastLine);
       final words = _refusalWords(code, typed?.words);
       if (mayHaveMade(code)) {
-        throw BackupKeyRefused('$words $_keptWords', reason: typed?.reason);
+        throw BackupKeyRefused('$words $_keptWords', reason: typed?.reason, besides: typed == null ? null : _keptWords);
       }
       await receipts.forget(_key);
-      throw BackupKeyRefused(words, reason: typed?.reason);
+      throw BackupKeyRefused(words, reason: typed?.reason, besides: typed == null ? null : '');
     }
     // Core ran: an answer that cannot be taken may stand for a made key, so its request stays.
     final BackupKeyDone done;

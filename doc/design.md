@@ -243,7 +243,14 @@ The packaging requirement is met and retired; this is what it is made of.
   build here is no reason to change it.
 - **Relationship to the backend:** `Recommends: porelo`, not `Depends:`. An interface talking to
   a remote daemon over SSH is useful with no local backend, and a hard dependency would be wrong
-  for that.
+  for that. `porelo-client`, a small package without a daemon, is required: the window asks it for
+  the organization and the person's identity. `tool/package.sh` adds it with its lowest version to
+  the derived dependencies of both formats.
+- **The Windows app carries `porelo-client` and the forge adapters** beside its program.
+  `tool/client_parts.sh` takes the newest build of the channel by the version and SHA-256 its
+  `latest.json` names, a release only a released one, and `tool/windows-prepare.ps1` checks the
+  bytes again and has each program below `adapters` describe itself; where none is there or one
+  does not answer, nothing is packed.
 - **Where it is published:** into the same Artifactory repository as `porelo` and the agent
   packages. A dependency between packages does not resolve when they are split across configured
   sources — this is recorded in the backend's own notes and applies here unchanged. Each package,

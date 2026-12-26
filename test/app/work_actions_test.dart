@@ -13,6 +13,7 @@ import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
 import 'package:porelo_frontend/src/app/task_certifying.dart';
 import 'package:porelo_frontend/src/app/work_actions.dart';
+import 'package:porelo_host/porelo_host.dart' show HostCardSsh;
 
 import '../features/support/world.dart';
 import '../support/said.dart';
@@ -506,9 +507,29 @@ void main() {
       await certify(o, named);
 
       expect(asked, <List<String>>[
-        <String>['porelo', 'task', 'certify', 'shell', '--host', 'box', '--project', 'checkout'],
+        <String>['porelo-client', 'task', 'certify', 'shell', '--host', 'box', '--project', 'checkout'],
       ]);
       expect(_fleet(o).status, 'porelo-loose names no project, so nothing here can certify it on box.');
+    });
+
+    // Harm: Porelo takes a host only with the person's login on it, so a task there is never certified again.
+    test("a task on a machine from a host card names the card's login and name", () async {
+      final o = await _open();
+      const key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';
+      final carded = Machine.fromHostCard(
+        HostCardSsh(name: 'build', address: '203.0.113.7', sshPort: 22, hostKey: key, login: 'pat', publicKey: key),
+        socketPath: '/unused',
+      );
+      await o.machines.add(carded);
+      await o.machines.of(carded).untilAsked();
+      o.machines.select(carded);
+      final asked = answering(() async => (code: 0, out: '', err: ''));
+
+      await certify(o, task);
+
+      expect(asked, <List<String>>[
+        <String>['porelo-client', 'task', 'certify', 'shell', '--host', 'pat@build', '--project', 'checkout'],
+      ]);
     });
 
     test('a refusal of the command line is said with its words', () async {

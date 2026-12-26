@@ -5,9 +5,11 @@
 # usage: install_proof.sh needs <image>
 #        install_proof.sh download <image> <distribution>
 #        install_proof.sh install <image> <distribution>
-# needs prints a hash of what the built package asks of the system, read in the image with no network. download fills
+# needs prints a hash of what the built package asks of the system, read in the image with no network, and the channel
+# of Porelo's repository it is taken from. download fills
 # the install cache with the lists and packages the package needs, from the distribution's mirror list, tried again
-# by pinned.sh's rule. install installs the package there with no network, from that cache alone.
+# by pinned.sh's rule. `porelo-client`, which the package requires, comes from Porelo's own package repository, whose
+# signed index is checked against the key pinned in tool/pins/porelo-packages-key. install installs the package there with no network, from that cache alone.
 # <distribution> is ubuntu-26.04, debian-13 or fedora-<release>. Reads ./packages and writes ~/.cache/porelo-pinned/install.
 set -euo pipefail
 
@@ -38,8 +40,16 @@ trap 'rm -f "$noclean"' EXIT
 mounts=(-v "$cache/lists:/var/lib/apt/lists" -v "$cache/archives:/var/cache/apt/archives"
     -v "$cache/dnf:/var/cache/libdnf5" -v "$noclean:/etc/apt/apt.conf.d/docker-clean:ro"
     -v "$fetch:/porelo-fetch:ro")
+# A snapshot of the package takes a snapshot of the command, a release a release.
+channel=releases
+[ -z "$(find "$packages" -name '*snapshot*' -print -quit 2>/dev/null)" ] || channel=snapshots
 prepare() {
+    local url digest
     mkdir -p "$cache/lists/partial" "$cache/archives/partial" "$cache/dnf"
+    read -r url digest <"$here/pins/porelo-packages-key"
+    pinned_fetch "$url" "$digest" "$cache/porelo-packages.asc"
+    chmod 0644 "$cache/porelo-packages.asc"
+    mounts+=(-v "$cache/porelo-packages.asc:/porelo-packages.asc:ro")
 }
 
 # What the package pulls in is read from its own control data or its requirements.
@@ -52,28 +62,47 @@ needs() {
             rpm -qp --requires /packages/*.rpm
             rpm -qp --recommends /packages/*.rpm
         fi'
-    "${run[@]}" --network none -v "$packages:/packages:ro" "$image" sh -c "$read_needs" | sha256sum | cut -c1-16
+    "${run[@]}" --network none -v "$packages:/packages:ro" "$image" sh -c "$read_needs" | sha256sum | cut -c1-16 | sed "s/\$/-$channel/"
 }
+
+# Porelo's own package repository beside the distribution's, taken only with its index signed by the pinned key.
+# shellcheck disable=SC2016 # the container's shell expands these
+porelo_source='
+    porelo_source() {
+        place=https://fuinorg.jfrog.io/artifactory
+        if command -v apt-get >/dev/null; then
+            echo "deb [arch=amd64 signed-by=/porelo-packages.asc] $place/porelo-dist-deb $1 main" >/etc/apt/sources.list.d/porelo.list
+        else
+            printf "%s\n" "[porelo]" "name=Porelo" "baseurl=$place/porelo-dist-rpm/$1" enabled=1 gpgcheck=0 \
+                repo_gpgcheck=1 "gpgkey=file:///porelo-packages.asc" >/etc/yum.repos.d/porelo.repo
+        fi
+    }'
 
 # The distribution's sources are replaced by the shared mirror list inside the container, which orders the mirrors by
 # which answer; the list is written again in the install, where none answers and the order stays as listed, so apt
 # finds its lists under the same names.
 # shellcheck disable=SC2016 # the container's shell expands these
-download_inside='
+download_inside="$porelo_source"'
     set -e
     bash /porelo-fetch/porelo-packages.sh mirrors "$1"
     if command -v apt-get >/dev/null; then
         # Without this option apt-get answers 0 for an index it could not fetch.
         apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
+        # The clean image trusts no https address yet, and Porelo'"'"'s repository is one.
+        apt-get -o Acquire::Retries=3 install -y ca-certificates
+        porelo_source "$2"
+        apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
         apt-get -o Acquire::Retries=3 install -y --download-only /packages/*.deb
     else
+        porelo_source "$2"
         dnf install -y --downloadonly --setopt=keepcache=True /packages/*.rpm
     fi'
 
 # shellcheck disable=SC2016 # the container's shell expands these
-install_inside='
+install_inside="$porelo_source"'
     set -e
     bash /porelo-fetch/porelo-packages.sh mirrors "$1" 2>/dev/null
+    porelo_source "$2"
     if command -v apt-get >/dev/null; then
         apt-get install -y /packages/*.deb
         test -x /usr/bin/porelo-frontend
@@ -87,7 +116,9 @@ install_inside='
         test -f /usr/lib/porelo-frontend/data/icudtl.dat
         test "$(/usr/lib/porelo-frontend/porelo-host --version)" = "$(rpm -q --qf "%{VERSION}" porelo-frontend)"
     fi
-    test -f /usr/share/applications/porelo-frontend.desktop'
+    test -f /usr/share/applications/porelo-frontend.desktop
+    # Required, and no more than it: the window needs no daemon here.
+    porelo-client --version'
 
 own_cache() {
     # The containers wrote as root, and apt as its own user: the cache is saved as the runner's user. Rootless podman
@@ -104,7 +135,7 @@ container=porelo-install-proof-$$
 download() {
     "$runtime" rm -f "$container" >/dev/null 2>&1 || true
     "${run[@]}" --name "$container" -v "$packages:/packages:ro" "${mounts[@]}" "$image" sh -c "$download_inside" sh \
-        "$distribution"
+        "$distribution" "$channel"
 }
 
 case $verb in
@@ -120,7 +151,7 @@ install)
     prepare
     status=0
     "${run[@]}" --network none -v "$packages:/packages" "${mounts[@]}" "$image" sh -c "$install_inside" sh \
-        "$distribution" || status=$?
+        "$distribution" "$channel" || status=$?
     own_cache
     exit "$status"
     ;;

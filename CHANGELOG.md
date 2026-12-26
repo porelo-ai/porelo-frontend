@@ -24,6 +24,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - A host's forge token is asked for by `porelo-host give-token` in the same way on Linux, Windows and macOS: typed, from a variable or from a KeePassXC file. KeePassXC's command line is taken only from its own place, and refused where others could have changed it.
+- The window asks `porelo-client` for the organization and for your identity on every system, on Windows without a WSL distribution. The Linux packages require it, and the Windows app carries it with the forge adapters. On Windows your identity is that of your Windows account and its ssh agent, no longer that of a WSL distribution.
+- On a computer without a vault, the first read of a private organization, and each change to it, your card's among them, that needs the forge's token has you give it in a terminal, typed or from your KeePassXC file; it is used once and kept nowhere. An https address that is read over ssh alone there is answered with its ssh form.
 - A story's card on the planning board shows its labels as symbols, each named in its tooltip, and a story or an issue named briefly shows its tracker's own short name.
 - *Start work* waits for one check whether work can start at a time: one that another choice replaces, or that runs when the dialog is closed, is ended, where each was waited for to its end.
 - *Start work* and a task's details name the agent a person works with (*You work with … in its console*), where they spoke of a shell driven by hand, and a bare shell is called one without an agent. Where no model is named, the last step says that the agent runs its own default model, and in a narrow window these lines wrap until they are whole.
@@ -216,6 +218,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - The organization can be read again once a machine's card lists its services, and a machine's address and ports can be changed: the window reads and writes the services as Porelo names them, and keeps those it has no use for.
+- A checkout's draft for a project opens again: the credentials its build tools' settings offer are read as Porelo names them.
+- *My cards & keys* shows your card whatever number of days before its end your settings ask to be told, and offers to renew it when Porelo says it is due.
+- A task on a machine your organization names is certified again: the window names your login on that machine, as Porelo asks for.
 - The board, the plans and the analysis open for a project whose tracker names its stories and issues in a form of its own, such as `NOMBA-123456`, and sort them in the tracker's order.
 - On Linux a screen reader or a test tool is told that a control can be used exactly while it can: a gray button was reported as usable, and a tab or a list to choose from as not.
 - On Windows, a block's file dialogs refuse a name Windows keeps for a device, such as `NUL` or `COM1`: a file saved there would be gone.

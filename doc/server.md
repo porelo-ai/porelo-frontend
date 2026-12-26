@@ -43,7 +43,7 @@ machine.
 
 You want your key to keep reaching the machines. Your card lasts 30 days.
 
-- From seven days before its end, the card's section and *Organization* say so and offer *Renew my card*.
+- As its end comes near, seven days before unless your settings name another number, the card's section and *Organization* say so and offer *Renew my card*.
 - Where your agent holds the key, renewing is one click, also after the card ended.
 - Every machine takes a renewed card at its next follow, within five minutes.
 

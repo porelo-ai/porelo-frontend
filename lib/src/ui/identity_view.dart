@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -31,24 +30,18 @@ Future<({int code, String last})> _keyTerminal(
   OpenTerminal? open,
 }) async {
   var last = '';
-  final List<String> here;
-  try {
-    here = await poreloCommandHere(command);
-  } on PoreloNotStarted catch (refused) {
-    // Not started, so nothing was made: said as Porelo's own typed refusal, with a code that made nothing.
-    return (code: 127, last: jsonEncode({'reason': 'not-started', 'words': refused.words}));
-  }
-  if (!context.mounted) return (code: 127, last: '');
   final end = await runInATerminal(
     context,
     title: title,
     explanation:
-        'KeePassXC asks for its master password in this terminal. It goes to KeePassXC and never through this '
-        'program. The new key is kept in KeePassXC only, never in a file.',
+        '$keePassXcTerminalAsks The new key is kept in KeePassXC only, never in a file.${forgeTokenWords(command)}',
     machine: Machine.local(),
-    command: here,
+    command: poreloClientCommandHere(command),
     open: open,
+    // The forge's token may be typed here, so nothing typed is drawn.
+    echo: false,
     lastLine: (line) => last = line,
+    answersForTheWindow: true,
     stillWorking: 'Waiting for KeePassXC and its SSH agent.',
   );
   // The end includes a code that arrived while the terminal closed; none seen is -1.
@@ -316,7 +309,7 @@ class _IdentityPageState extends State<IdentityPage> {
             'organization, Porelo refuses this and its first card stands.',
           ),
         const Text('Porelo signs the new card with both keys and files it in your organization.'),
-        if (_reviewNew) const Text('A terminal opens where KeePassXC asks for its master password.'),
+        if (_reviewNew) Text(keePassXcTerminalOpens),
         if (_model.whyNotChange case final why?) Text(why),
         Wrap(
           spacing: Space.small,
@@ -1312,6 +1305,7 @@ class _FirstStartWizardState extends State<FirstStartWizard> {
       email: email,
       database: _database.text.trim(),
       entry: _entry.text.trim(),
+      secrets: _model.secretsFile?.call(),
     );
     final ended = await _keyTerminal(context, title: 'Make your key', command: command, open: widget.open);
     await _model.terminalEnded(code: ended.code, lastLine: ended.last);
@@ -1402,7 +1396,7 @@ class _FirstStartWizardState extends State<FirstStartWizard> {
           _KeyChoice.keepassxc => [
             'A new key in ${_database.text.trim()}'
                 '${_entry.text.trim().isEmpty ? '' : ', entry ${_entry.text.trim()}'}',
-            'A terminal opens where KeePassXC asks for its master password.',
+            keePassXcTerminalOpens,
             _firstRunMakesNoCard,
           ],
           null => ['No key chosen'],

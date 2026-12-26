@@ -40,7 +40,7 @@ Map<String, Object?> _preview() => {
   ],
   'unplaced': ['custom setting'],
   'not_placed': ['unsupported setting'],
-  'credentials_needed': ['forge access'],
+  'credentials_offered': ['forge access'],
   'plugins': [
     {'name': 'maven', 'state': 'new-state', 'why': 'A reason.'},
   ],
@@ -56,7 +56,7 @@ void main() {
     result = (code: 0, out: jsonEncode(_preview()), err: '');
     source = PoreloOrganizationSource(
       run: (program, arguments, {inDirectory, environment = const {}, input}) async {
-        expect(program, 'porelo');
+        expect(program, 'porelo-client');
         calls.add(arguments);
         return result;
       },
@@ -131,9 +131,23 @@ void main() {
         ],
         'unplaced': <Object?>[],
         'not_placed': [row],
-        'credentials_needed': [
-          {'id': 'nexus', 'command': 'porelo vault put nexus'},
+        'credentials_offered': [
+          {
+            'id': 'nexus',
+            'offer': 'nexus',
+            'adapter': 'maven',
+            'instance': {'service': 'packages', 'address': 'https://nexus.example.org/'},
+            'kind': 'basic',
+            'login': 'builder',
+            'header': '',
+            'where': '~/.m2/settings.xml',
+            'typed': false,
+          },
         ],
+        'credentials_not_offered': [
+          {'id': 'old', 'adapter': 'maven', 'reason': 'its address is not known', 'where': '~/.m2/settings.xml'},
+        ],
+        'refused': ['image env: PATH is not set by a project'],
         'plugins': [
           {'state': 'recognized', 'why': '', 'name': 'maven'},
         ],
@@ -177,7 +191,7 @@ void main() {
       {..._preview(), 'entry': ''},
       {..._preview(), 'entry': 7},
       {..._preview(), 'draft': 7},
-      for (final field in ['values', 'disagreements', 'plugins', 'credentials_needed', 'unplaced', 'not_placed'])
+      for (final field in ['values', 'disagreements', 'plugins', 'credentials_offered', 'unplaced', 'not_placed'])
         {..._preview()}..remove(field),
       {
         ..._preview(),

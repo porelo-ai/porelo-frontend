@@ -209,7 +209,7 @@ Future<PoreloApp> _compose() async {
     forgeKeyCheck: ForgeKeyCheckCli(),
     // Reads the organization on every refresh, so only for a person whose role can use it.
     hostAccess: _hostAccess(organizationSource),
-    identity: IdentityModel(Identity()),
+    identity: IdentityModel(Identity(), secretsFile: () => settings.secretsFile),
     blocks: blocks,
     missingCollectors: missingCollectors,
     // A development build started with PORELO_WALK=<folder>; a release build never has one.

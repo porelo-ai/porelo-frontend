@@ -416,6 +416,9 @@ class _ShellState extends State<Shell> {
             answered: false,
           );
         }
+        // Only a Porelo of this computer has a vault porelo-client can take a token from; without one the command
+        // itself says what it needs. In a WSL distribution it is out of the command's reach.
+        if (desk.isWindows || !widget.services.machines.poreloIsInstalledHere) return Future<void>.value();
         return prepareOrganizationForge(
           context,
           repository,
@@ -424,6 +427,19 @@ class _ShellState extends State<Shell> {
         );
       },
       confirmForgeHost: _forgeTrust.ask,
+      askForgeToken: (arguments, {changes = false}) => _forgeTrust.token(
+        arguments,
+        // The window may have closed while an earlier terminal stood.
+        () async => !mounted
+            ? null
+            : askForgeTokenHere(
+                context,
+                arguments,
+                changes: changes,
+                secrets: widget.services.settings.secretsFile,
+                open: widget.services.sessions.openTerminal,
+              ),
+      ),
       sayTheSettingsWereDropped: services.settingsDropped ? _sayTheSettingsWereDropped : null,
       afterWrite: _afterWrite,
       listedOn: (host) => _hostTokenSteps.listedOn(host),
@@ -1211,7 +1227,10 @@ class _ShellState extends State<Shell> {
 
   /// The organization's people, projects, hosts and owners.
   /// A person's key commands, run through the terminal.
-  late final _keys = KeyCommands(receipts: SettingsReceipts(widget.services.settings));
+  late final _keys = KeyCommands(
+    receipts: SettingsReceipts(widget.services.settings),
+    secretsFile: () => widget.services.settings.secretsFile,
+  );
 
   Widget _organizationPage() {
     final organization = _organization;

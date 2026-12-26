@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../app/this_computer.dart';
 import '../app/backup_key_attempt.dart';
 import '../app/identity.dart';
 import '../app/key_recovery.dart';
@@ -22,8 +21,8 @@ class KeyCommands {
     this.chooseNewFile = chooseWithTheDesktop,
     this.writeCard = writeCardFile,
     this.model,
-    Map<String, String>? environment,
-  }) : environment = environment ?? localEnvironment;
+    this.secretsFile,
+  });
 
   /// Where a request is kept for a retry.
   final RecoveryReceipts receipts;
@@ -40,19 +39,19 @@ class KeyCommands {
   /// Writes a lost key's new card.
   final WriteCard writeCard;
 
-  /// The identity the lost-key dialog runs on, a fake-backed one in tests.
+  /// The identity the lost-key dialog runs on and the new card's file is asked of, a fake-backed one in tests.
   final IdentityModel? model;
 
-  /// Where `XDG_CONFIG_HOME` and `HOME` are read, for the new card's file.
-  final Map<String, String> environment;
+  /// The person's KeePassXC file a forge's token is taken from, read when asked; null where none is declared.
+  final String? Function()? secretsFile;
 
   /// Makes a backup key for [scope] against [base], the revision the page read.
   Future<void> makeBackup(BuildContext context, {required BackupScope scope, required String base}) =>
-      _asking(context, BackupKeyRequest(scope: scope, use: BackupKeyUse.make, base: base, receipts: receipts));
+      _asking(context, scope, BackupKeyUse.make, base);
 
   /// Puts the new card made here in place of the lost key, signed by the backup key of [scope], against [base].
   Future<void> useBackup(BuildContext context, {required BackupScope scope, required String base}) =>
-      _asking(context, BackupKeyRequest(scope: scope, use: BackupKeyUse.replace, base: base, receipts: receipts));
+      _asking(context, scope, BackupKeyUse.replace, base);
 
   /// Opens the replacement of the person's own lost key; [places] are the ones they hold, which a backup key may serve,
   /// and [base] is the revision the page read.
@@ -70,12 +69,22 @@ class KeyCommands {
         ),
       );
 
-  Future<void> _asking(BuildContext context, BackupKeyRequest request) async {
+  Future<void> _asking(BuildContext context, BackupScope scope, BackupKeyUse use, String base) async {
+    final request = BackupKeyRequest(
+      scope: scope,
+      use: use,
+      base: base,
+      receipts: receipts,
+      secrets: secretsFile?.call(),
+    );
+    // Whether the person saw the terminal end: its refusal stood below it then.
+    var read = false;
     final String? words;
     try {
-      words = await request.attempt(() => _attempt(context, request));
+      words = await request.attempt(() => _attempt(context, request, onRead: () => read = true));
     } on BackupKeyRefused catch (refused) {
-      if (context.mounted) await _say(context, _title(request), refused.words);
+      final unsaid = read ? refused.besides ?? refused.words : refused.words;
+      if (unsaid.isNotEmpty && context.mounted) await _say(context, _title(request), unsaid);
       return;
     }
     if (words != null && context.mounted) await _say(context, _title(request), words);
@@ -84,28 +93,38 @@ class KeyCommands {
   static String _title(BackupKeyRequest request) => BackupKeyAttempt.title(request);
 
   /// One attempt: the file asked for, the terminal, and the words to say; none when the person put it away.
-  Future<String?> _attempt(BuildContext context, BackupKeyRequest request) =>
-      BackupKeyAttempt(environment: environment).attempt(
-        request,
-        chooseNewFile: (title) => chooseNewFile(title: title),
-        pickAFile: (title) => pickAFile(title: title),
-        stillHere: () => context.mounted,
-        inATerminal: (command, {required explanation, required opened}) async {
-          var last = '';
-          final end = await runInATerminal(
-            context,
-            title: _title(request),
-            explanation: explanation,
-            machine: Machine.local(),
-            command: command,
-            open: _toldWhenOpened(opened),
-            lastLine: (line) => last = line,
-            waitsOnItsProgram: true,
-            answersForTheWindow: true,
-          );
-          return (started: end.started, code: end.code, lastLine: last);
-        },
-      );
+  Future<String?> _attempt(BuildContext context, BackupKeyRequest request, {required VoidCallback onRead}) {
+    final core = model?.core ?? Identity();
+    return BackupKeyAttempt(cardFile: core.cardFile, checkClient: core.checkClient).attempt(
+      request,
+      chooseNewFile: (title) => chooseNewFile(title: title),
+      pickAFile: (title) => pickAFile(title: title),
+      stillHere: () => context.mounted,
+      inATerminal: (command, {required explanation, required opened}) async {
+        var last = '';
+        final end = await runInATerminal(
+          context,
+          title: _title(request),
+          explanation: explanation,
+          machine: Machine.local(),
+          command: command,
+          open: _toldWhenOpened(opened),
+          // The forge's token may be typed here, so nothing typed is drawn.
+          echo: false,
+          lastLine: (line) => last = line,
+          // Called only while the terminal stands, never for an end that came as it closed.
+          finish: (_) async {
+            onRead();
+            return false;
+          },
+          waitsOnItsProgram: true,
+          answersForTheWindow: true,
+          stillWorking: 'Waiting for the passphrase.',
+        );
+        return (started: end.started, code: end.code, lastLine: last);
+      },
+    );
+  }
 
   OpenTerminal _toldWhenOpened(void Function() opened) =>
       (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) {

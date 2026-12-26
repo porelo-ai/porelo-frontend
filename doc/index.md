@@ -60,7 +60,8 @@ with one `SHA256SUMS` over them and the build's attestation,
 `porelo-frontend-<version>-windows-x64.sigstore.json`. Both read and write the same machine list,
 `%APPDATA%\porelo\frontend.json`, so either can be used, and the other taken up later. How it is
 checked on Windows, and what helps when its terminal does not take keys, is on
-[its own page](windows.md).
+[its own page](windows.md). Your organization is read with Git, which Windows does not have by itself: install
+[Git for Windows](https://gitforwindows.org) first.
 
 #### Portable (ZIP)
 

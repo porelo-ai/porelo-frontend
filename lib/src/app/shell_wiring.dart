@@ -96,6 +96,7 @@ class ShellWiring {
     required this.blocksSaid,
     required this.prepareForgeWrite,
     required this.confirmForgeHost,
+    required this.askForgeToken,
     required this.sayTheSettingsWereDropped,
     required this.afterWrite,
     required this.listedOn,
@@ -256,6 +257,9 @@ class ShellWiring {
 
   /// Asks the person whether to trust a forge's key.
   final Future<bool> Function(String host) confirmForgeHost;
+
+  /// Has a read of the organization or a write to it ask the person for the forge's token in a terminal.
+  final AskForgeToken askForgeToken;
 
   /// Says, once, that the settings from before were dropped; absent where they were not.
   final VoidCallback? sayTheSettingsWereDropped;
@@ -481,6 +485,10 @@ class ShellWiring {
     if (organizationSource case final PoreloOrganizationSource source) {
       _hook(prepareForgeWrite, () => source.prepareForgeWrite, (to) => source.prepareForgeWrite = to);
       _hook(confirmForgeHost, () => source.confirmForgeHost, (to) => source.confirmForgeHost = to);
+      _hook(askForgeToken, () => source.askForgeToken, (to) => source.askForgeToken = to);
+    }
+    if (identity()?.core case final core?) {
+      _hook(askForgeToken, () => core.askForgeToken, (to) => core.askForgeToken = to);
     }
     sayTheSettingsWereDropped?.call();
     hostRuns = HostRuns(machines, hostAccess: hostAccess, onReady: onReady, say: say, identities: identities);
@@ -494,7 +502,7 @@ class ShellWiring {
     if (read != null) {
       attention.watchOrganization(read, hosts);
       // *Needs you* may be the first place looked at, and says nothing of an organization not read.
-      unawaited(read.refresh());
+      unawaited(askingForNoToken(read.refresh));
       // A person is never asked for the same token twice: what created the organization is the forge's access.
       _hook(afterWrite, () => read.afterWrite, (to) => read.afterWrite = to);
     }

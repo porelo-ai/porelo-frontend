@@ -17,7 +17,8 @@ homepage: https://github.com/porelo-ai/porelo-frontend
 # The same licence as the rest of Porelo.
 license: GPL-3.0-only
 
-# Not `depends`. An interface pointed at a remote daemon over an SSH-forwarded socket is useful
+# `porelo-client` is among the dependencies tool/package.sh appends: the window asks it for the organization and the
+# person's identity, and it brings no daemon and no container runtime. `porelo` itself is not. An interface pointed at a remote daemon over an SSH-forwarded socket is useful
 # with no local backend at all, so pulling the daemon in would be wrong for a real way people use
 # this — and would put a backend on a laptop that only ever talks to a server.
 recommends:

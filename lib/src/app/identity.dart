@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import 'links.dart';
+import 'organization_source.dart' show AskForgeToken, forgeTokenNeeded, mayAskForAToken;
 import 'run_here.dart';
 import 'run_porelo.dart';
 import 'quiet_after_dispose.dart';
@@ -56,6 +57,8 @@ AgentState _agent(Object? word) => _enum(word, const {
 FiledState _filed(Object? word) => _enum(word, const {
   'done': FiledState.done,
   'pending': FiledState.pending,
+  // The person changed the key on another computer, and that change waits as any other does.
+  'key-changed': FiledState.pending,
   'refused': FiledState.refused,
   'absent': FiledState.absent,
 }, FiledState.unknown);
@@ -597,12 +600,15 @@ String newOperationId(String action, {DateTime? now, Random? random}) {
   return '$action-$day-$tail';
 }
 
-/// Core's `porelo identity` verbs, every answer checked field by field.
+/// Core's `porelo-client identity` verbs, every answer checked field by field.
 class Identity implements AgentKeyList {
   /// Constructor taking the process runner, a fake in tests.
-  Identity({RunHere? run}) : _run = run ?? runPorelo;
+  Identity({RunHere? run}) : _run = run ?? runPoreloClient;
 
   final RunHere _run;
+
+  /// Has a write that needs the forge's token run again in a terminal; set by the window.
+  AskForgeToken? askForgeToken;
 
   /// Reads the person's card; throws [NoIdentity] when none is kept.
   Future<IdentityCard> show() async {
@@ -630,7 +636,7 @@ class Identity implements AgentKeyList {
 
   /// Renews the card with its current key under the same ID on every retry.
   Future<IdentityOperation> renew({required String id, String? base}) async =>
-      _operation(await _call(['identity', 'renew', ..._write(id, base), '--json']), 'renew');
+      _operation(await _writing(['identity', 'renew', ..._write(id, base)]), 'renew');
 
   /// Makes the card for an existing key the agent serves, named by its fingerprint.
   Future<IdentityCreated> createWithKey({
@@ -639,7 +645,7 @@ class Identity implements AgentKeyList {
     String? email,
     required String fingerprint,
   }) async {
-    final answer = await _call([
+    final answer = await _writing([
       'identity',
       'create',
       '--login',
@@ -649,7 +655,6 @@ class Identity implements AgentKeyList {
       if (email != null && email.isNotEmpty) ...['--email', email],
       '--key',
       _fingerprint(fingerprint),
-      '--json',
     ]);
     return IdentityCreated(
       login: _text(answer, 'login'),
@@ -662,15 +667,17 @@ class Identity implements AgentKeyList {
     );
   }
 
-  /// The command a terminal runs to make a new key in KeePassXC and its card.
+  /// The command a terminal runs to make a new key in KeePassXC and its card; the forge's token it may need to file the
+  /// card comes from [secrets] or is typed.
   static List<String> createInKeepassxc({
     required String login,
     required String name,
     String? email,
     required String database,
     String? entry,
+    String? secrets,
   }) => [
-    'porelo',
+    poreloClient,
     'identity',
     'create',
     '--login',
@@ -679,18 +686,33 @@ class Identity implements AgentKeyList {
     name,
     if (email != null && email.isNotEmpty) ...['--email', email],
     ..._keepassxc(database, entry),
+    ...forgeTokenOption(secrets),
     '--json',
   ];
 
   /// Changes the key to [fingerprint], an existing key the agent serves, under operation [id] against [base].
   Future<IdentityOperation> rotate({required String fingerprint, required String id, String? base}) async => _operation(
-    await _call(['identity', 'rotate', '--key', _fingerprint(fingerprint), ..._write(id, base), '--json']),
+    await _writing(['identity', 'rotate', '--key', _fingerprint(fingerprint), ..._write(id, base)]),
     'rotate',
   );
 
-  /// The command a terminal runs to change the key to a new one in KeePassXC under operation [id] against [base].
-  static List<String> rotateInKeepassxc({required String database, String? entry, required String id, String? base}) =>
-      ['porelo', 'identity', 'rotate', ..._keepassxc(database, entry), ..._write(id, base), '--json'];
+  /// The command a terminal runs to change the key to a new one in KeePassXC under operation [id] against [base]; the
+  /// forge's token it may need to file the card comes from [secrets] or is typed.
+  static List<String> rotateInKeepassxc({
+    required String database,
+    String? entry,
+    required String id,
+    String? base,
+    String? secrets,
+  }) => [
+    poreloClient,
+    'identity',
+    'rotate',
+    ..._keepassxc(database, entry),
+    ..._write(id, base),
+    ...forgeTokenOption(secrets),
+    '--json',
+  ];
 
   /// What replacing a lost key would do, making nothing: by an agent's [fingerprint] or a new key in [database].
   Future<LostKeyPlan> planLostKey({String? fingerprint, String? database, String? entry}) async {
@@ -728,13 +750,14 @@ class Identity implements AgentKeyList {
   /// Replaces a lost key by [fingerprint] under operation [id], after the plan was confirmed. It files nothing, so it
   /// names no revision.
   Future<IdentityOperation> replaceLostKey({required String fingerprint, required String id}) async => _operation(
-    await _call(['identity', 'revoke', '--lost', '--key', _fingerprint(fingerprint), ..._write(id, null), '--json']),
+    await _writing(['identity', 'revoke', '--lost', '--key', _fingerprint(fingerprint), ..._write(id, null)]),
     'revoke-lost',
   );
 
-  /// The command a terminal runs to replace a lost key by a new one in KeePassXC under operation [id].
+  /// The command a terminal runs to replace a lost key by a new one in KeePassXC under operation [id]. It files nothing
+  /// in the organization, so it takes no token.
   static List<String> replaceLostKeyInKeepassxc({required String database, String? entry, required String id}) => [
-    'porelo',
+    poreloClient,
     'identity',
     'revoke',
     '--lost',
@@ -750,11 +773,18 @@ class Identity implements AgentKeyList {
     return answer;
   }
 
-  /// Where Core keeps the person's card: `$XDG_CONFIG_HOME/porelo/identity/card`.
-  static String cardFile(Map<String, String> environment) {
-    final config = environment['XDG_CONFIG_HOME'];
-    final base = config != null && config.isNotEmpty ? config : '${environment['HOME'] ?? ''}/.config';
-    return '$base/porelo/identity/card';
+  /// Asks nothing of Core but that [poreloClient] runs here; throws [PoreloNotStarted] with what to install where it is
+  /// missing.
+  Future<void> checkClient() async {
+    await _run(poreloClient, const ['--version']);
+  }
+
+  /// The file Core keeps the person's card in, as its answer names it; null where it names none.
+  ///
+  /// Never built here: where it lies is another place on each system.
+  Future<String?> cardFile() async {
+    final file = (await _call(['identity', 'show', '--json']))['card_file'];
+    return file is String && file.isNotEmpty ? file : null;
   }
 
   // A write names its revision, except where nothing was accepted yet.
@@ -778,12 +808,30 @@ class Identity implements AgentKeyList {
     ];
   }
 
+  /// Runs a write. One that needs the forge's token runs once more as it was, in a terminal that takes the token, and
+  /// what it answers there is taken; a window closed meanwhile opens none.
+  Future<Map<String, dynamic>> _writing(List<String> arguments) async {
+    final ask = askForgeToken;
+    try {
+      return await _call([...arguments, '--json']);
+    } on IdentityRefused catch (refused) {
+      if (refused.reason != forgeTokenNeeded || ask == null || !identical(ask, askForgeToken) || !mayAskForAToken) {
+        rethrow;
+      }
+      final run = await ask(arguments, changes: true);
+      if (run?.code == 0) return _object(run?.answer ?? '');
+      if (run == null || !mayHaveMade(run.code)) rethrow;
+      // Ended without an answer it may have made the change: its code says so, and the id is kept.
+      throw IdentityRefused(refused.words, code: run.code ?? -1, reason: refused.reason);
+    }
+  }
+
   Future<Map<String, dynamic>> _call(List<String> arguments) async {
-    final ran = await _run('porelo', arguments);
+    final ran = await _run(poreloClient, arguments);
     if (ran.code == 0) return _object(ran.out);
     final typed = _typed(ran.out);
     final reason = typed?['reason'] is String ? typed!['reason'] as String : null;
-    final words = typed?['words'] is String ? typed!['words'] as String : null;
+    final words = typed?['words'] is String ? asSentence(typed!['words'] as String) : null;
     if (ran.code == 65 && reason == 'no-identity') throw NoIdentity(words ?? 'No card is kept here yet.');
     throw IdentityRefused(
       words ?? _exitWords(ran.code),
@@ -810,7 +858,7 @@ class Identity implements AgentKeyList {
     final reason = typed?['reason'];
     if (reason is! String) return null;
     final words = typed?['words'];
-    return (reason: reason, words: words is String ? words : reason);
+    return (reason: reason, words: words is String ? asSentence(words) : reason);
   }
 
   static Map<String, dynamic>? _typed(String out) {
@@ -948,7 +996,7 @@ class Identity implements AgentKeyList {
         (value.containsKey('renew_due') && renewDue is! bool)) {
       throw const FormatException('Core answered the card renewal state in another shape.');
     }
-    if (daysLeft is int && (renewDue != (daysLeft <= 7) || !_isDay(_text(value, 'expires')))) {
+    if (daysLeft is int && !_isDay(_text(value, 'expires'))) {
       throw const FormatException('Core answered inconsistent card renewal state.');
     }
     final agentWord = value['agent'];
@@ -1078,7 +1126,10 @@ bool mayHaveMade(int? code) => code == null || code < 0 || code > 128 || code ==
 /// **A change starts once**: an operation whose answer was lost is asked again under its ID, never started anew.
 class IdentityModel extends ChangeNotifier with QuietAfterDispose {
   /// Constructor taking Core's verbs and the agent's key list, fakes in tests.
-  IdentityModel(this.core, {AgentKeyList? keys}) : agentKeys = keys ?? core;
+  IdentityModel(this.core, {AgentKeyList? keys, this.secretsFile}) : agentKeys = keys ?? core;
+
+  /// The person's KeePassXC file a forge's token is taken from, read when asked; null where none is declared.
+  final String? Function()? secretsFile;
 
   /// Core's identity verbs.
   final Identity core;
@@ -1416,7 +1467,13 @@ class IdentityModel extends ChangeNotifier with QuietAfterDispose {
     final id = newOperationId('rot');
     final List<String> command;
     try {
-      command = Identity.rotateInKeepassxc(database: database, entry: entry, id: id, base: card?.revision);
+      command = Identity.rotateInKeepassxc(
+        database: database,
+        entry: entry,
+        id: id,
+        base: card?.revision,
+        secrets: secretsFile?.call(),
+      );
     } on FormatException catch (error) {
       problem = error.message;
       notifyListeners();

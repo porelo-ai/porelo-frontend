@@ -49,7 +49,7 @@ void main() {
     var code = 0;
     final core = CoreCredentials(
       run: (program, arguments, {inDirectory, environment = const {}, input}) async {
-        expect(program, 'porelo');
+        expect(program, 'porelo-client');
         expect(input, isNull, reason: 'host trust needs no secret');
         calls.add(arguments);
         return (code: code, out: jsonEncode(answer), err: '');

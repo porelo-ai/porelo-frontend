@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/src/app/organization_source.dart' show ForgeTokenRun;
 import 'package:porelo_frontend/src/ui/organization_access_dialogs.dart';
 
 void main() {
@@ -29,5 +30,28 @@ void main() {
     answer.complete(true);
     expect(await Future.wait(both), [true, true]);
     expect(shown, 1);
+  });
+
+  // Harm: a set-up is taken as done by the answer of a read that asked for the token beside it.
+  test('each command that needs the token answers for itself, one terminal at a time', () async {
+    final asking = ForgeTrustAsking((_) async => false);
+    final open = <String>[];
+    final ends = {'read': Completer<ForgeTokenRun?>(), 'set-up': Completer<ForgeTokenRun?>()};
+    const done = (code: 0, answer: null);
+    Future<ForgeTokenRun?> ask(String what) => asking.token([what], () {
+      open.add(what);
+      return ends[what]!.future;
+    });
+    final read = ask('read');
+    final again = ask('read');
+    final setUp = ask('set-up');
+    await pumpEventQueue();
+    expect(open, ['read']);
+    ends['read']!.complete(done);
+    expect(await Future.wait([read, again]), [done, done]);
+    await pumpEventQueue();
+    expect(open, ['read', 'set-up']);
+    ends['set-up']!.complete(null);
+    expect(await setUp, isNull);
   });
 }

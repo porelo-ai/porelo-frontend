@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/identity.dart';
+import 'package:porelo_frontend/src/app/organization_source.dart' show ForgeTokenRun, askingForNoToken;
 import 'package:porelo_frontend/src/app/run_here.dart';
 
 const _old = 'SHA256:BvxPEqOldOldOldOldOldOldOldOldOldOldOldOld';
@@ -79,7 +80,7 @@ class _Core {
     Map<String, String> environment = const {},
     String? input,
   }) async {
-    expect(program, 'porelo');
+    expect(program, 'porelo-client');
     calls.add(arguments);
     inputs.add(input);
     environments.add(environment);
@@ -347,13 +348,22 @@ void main() {
       expect(model.card?.renewDue, isNull);
       for (final extra in [
         {'days_left': '2', 'renew_due': true},
-        {'days_left': -1, 'renew_due': false},
         {'days_left': 2},
+        {'days_left': 2, 'renew_due': true, 'expires': 'soon'},
       ]) {
         core.answer('identity show', {..._shown(), ...extra});
         await model.load();
         expect(model.card, isNull);
         expect(model.problem, isNotNull);
+      }
+    });
+
+    // Harm: a person whose settings name another number of days before the notice cannot see their card at all.
+    test('whether a renewal is due is what Core says, whatever the days left', () async {
+      for (final (days, due) in [(301, false), (12, true), (5, false)]) {
+        core.answer('identity show', {..._shown(), 'days_left': days, 'renew_due': due});
+        await model.load();
+        expect((model.card?.daysLeft, model.card?.renewDue), (days, due), reason: '${model.problem}');
       }
     });
   });
@@ -434,7 +444,7 @@ void main() {
         core.answer('identity rotate', {'reason': 'x', 'words': 'said by Porelo'}, code: code);
         await model.rotate(_usable());
         expect(model.unfinishedId != null, kept);
-        expect(model.problem, 'said by Porelo');
+        expect(model.problem, 'Said by Porelo.');
       });
     }
 
@@ -458,7 +468,7 @@ void main() {
       await model.load();
       final started = model.rotateInTerminal(database: '/home/person/Passwords.kdbx')!;
       expect(started.command, [
-        'porelo',
+        'porelo-client',
         'identity',
         'rotate',
         '--keepassxc',
@@ -467,6 +477,7 @@ void main() {
         _revision,
         '--id',
         started.id,
+        '--ask-token',
         '--json',
       ]);
       expect(model.rotateInTerminal(database: '/home/person/Passwords.kdbx'), isNull);
@@ -581,6 +592,15 @@ void main() {
       expect(model.card, isNull);
     });
 
+    // Harm: after a key change on another computer the page says Core answered a word it does not know.
+    test('a key changed on another computer waits to be accepted', () async {
+      final shown = _shown();
+      (shown['organization'] as List).first['filed'] = 'key-changed';
+      core.answer('identity show', shown);
+      await model.load();
+      expect(model.card!.organization.single.filed, FiledState.pending);
+    });
+
     test('an organization word nobody knows is never filed', () async {
       final shown = _shown();
       (shown['organization'] as List).first['filed'] = 'fine';
@@ -617,6 +637,80 @@ void main() {
       await model.readKeys();
       expect(model.keys, isNull);
       expect(model.problem, isNotNull);
+    });
+  });
+
+  group('a write that needs the forge token', () {
+    const needed = {'reason': 'forge-token-needed', 'words': 'The forge needs a token.', 'revision': null};
+
+    // Harm: without a vault a card in a private organization can never be renewed, or it is renewed twice.
+    test('runs once more in the terminal, whose answer is taken', () async {
+      core.answer('identity show', _shown());
+      await model.load();
+      core.answer('identity renew', needed, code: 77);
+      final inTheTerminal = <List<String>>[];
+      model.core.askForgeToken = (arguments, {changes = false}) async {
+        inTheTerminal.add(arguments);
+        expect(changes, isTrue);
+        return (code: 0, answer: jsonEncode(_renewed(arguments[arguments.indexOf('--id') + 1])));
+      };
+      await model.renew();
+      final asked = core.named('identity renew').single;
+      expect([...inTheTerminal.single, '--json'], asked);
+      expect(model.operation?.id, asked[asked.indexOf('--id') + 1]);
+      expect((model.problem, model.unfinishedId), (null, null));
+    });
+
+    // Harm: a change the terminal did not make is shown as made, or one it may have made is started anew.
+    test('stays refused where the terminal did not end well, and keeps its id where it may be made', () async {
+      core.answer('identity show', _shown());
+      await model.load();
+      core.answer('identity renew', needed, code: 77);
+      for (final run in <ForgeTokenRun?>[null, (code: 64, answer: null)]) {
+        model.core.askForgeToken = (_, {changes = false}) async => run;
+        await model.renew();
+        expect((model.problem, model.operation, model.unfinishedId), ('The forge needs a token.', null, null));
+      }
+      model.core.askForgeToken = (_, {changes = false}) async => (code: 129, answer: null);
+      await model.renew();
+      final id = model.unfinishedId;
+      expect(model.problem, 'The forge needs a token.');
+      expect(id, isNotNull);
+      final before = core.named('identity renew').length;
+      model.core.askForgeToken = (_, {changes = false}) async => (code: 0, answer: null);
+      await model.retry();
+      expect(core.named('identity renew').skip(before).single, contains(id));
+      expect((model.unfinishedId, model.operation), (id, null), reason: 'an answer not read says nothing was made');
+    });
+
+    // Harm: one of the writes is left out, or a terminal opens for a window that is gone.
+    test('is asked for by every write, and by none whose window is closed', () async {
+      final identity = Identity(run: core.run);
+      final writes = <String, Future<Object?> Function()>{
+        'create': () => identity.createWithKey(login: 'rowan', fingerprint: _new),
+        'renew': () => identity.renew(id: 'renew-1', base: _revision),
+        'rotate': () => identity.rotate(fingerprint: _new, id: 'rot-1', base: _revision),
+        'revoke': () => identity.replaceLostKey(fingerprint: _new, id: 'lost-1'),
+      };
+      for (final MapEntry(key: verb, value: write) in writes.entries) {
+        core.answer('identity $verb', needed, code: 77);
+        final inTheTerminal = <List<String>>[];
+        Future<ForgeTokenRun?> terminal(List<String> arguments, {bool changes = false}) async {
+          inTheTerminal.add(arguments);
+          return null;
+        }
+
+        identity.askForgeToken = terminal;
+        await expectLater(write(), throwsA(isA<IdentityRefused>()));
+        expect([...inTheTerminal.single, '--json'], core.named('identity $verb').single);
+        inTheTerminal.clear();
+        final refused = expectLater(write(), throwsA(isA<IdentityRefused>()));
+        identity.askForgeToken = null;
+        await refused;
+        identity.askForgeToken = terminal;
+        await expectLater(askingForNoToken(write), throwsA(isA<IdentityRefused>()));
+        expect(inTheTerminal, isEmpty);
+      }
     });
   });
 
@@ -677,7 +771,7 @@ void main() {
         entry: 'Porelo/key',
       ),
       [
-        'porelo',
+        'porelo-client',
         'identity',
         'create',
         '--login',
@@ -688,19 +782,38 @@ void main() {
         '/home/person/Passwords.kdbx',
         '--entry',
         'Porelo/key',
+        '--ask-token',
         '--json',
       ],
     );
     expect(Identity.rotateInKeepassxc(database: '/home/person/Passwords.kdbx', id: 'rot-2'), [
-      'porelo',
+      'porelo-client',
       'identity',
       'rotate',
       '--keepassxc',
       '/home/person/Passwords.kdbx',
       '--id',
       'rot-2',
+      '--ask-token',
       '--json',
     ]);
+  });
+
+  // Harm: with a key in KeePassXC a card in a private organization can never be filed, or its token has to be typed
+  // though the person's file holds it; or the one form that files nothing is refused for an option it does not know.
+  test('a key made in KeePassXC takes the forge token in its one command, where a card is filed', () async {
+    const file = '/home/person/secrets.kdbx';
+    final mine = IdentityModel(Identity(run: core.run), secretsFile: () => file);
+    core.answer('identity show', _shown());
+    await mine.load();
+    final rotates = mine.rotateInTerminal(database: '/home/person/Passwords.kdbx')!.command;
+    final creates = Identity.createInKeepassxc(login: 'rowan', name: 'Rowan', database: '/k.kdbx', secrets: file);
+    for (final command in [rotates, creates]) {
+      expect(command.skip(command.length - 3), ['--token-from-keepassxc', file, '--json']);
+      expect(command, isNot(contains('--ask-token')));
+    }
+    final revokes = Identity.replaceLostKeyInKeepassxc(database: '/k.kdbx', id: 'lost-1');
+    expect(revokes.where((word) => word.contains('token')), isEmpty);
   });
 
   group('a lost key replaced by a new KeePassXC key runs once in its terminal', () {
@@ -731,7 +844,7 @@ void main() {
       final id = model.lostKeyPlan!.id;
       final started = model.confirmLostKeyInTerminal();
       expect(started?.command, [
-        'porelo',
+        'porelo-client',
         'identity',
         'revoke',
         '--lost',
@@ -1015,7 +1128,7 @@ void main() {
     ]) {
       test('an exists refusal of $name is said by its words and offers neither again', () async {
         final pending = await read(rowRead);
-        const words = 'that change reached the organization, and its first card stands';
+        const words = 'That change reached the organization, and its first card stands.';
         core.answer('identity rotate', {'reason': 'exists', 'words': words}, code: 65);
         await ask(pending);
         expect(model.problem, contains(words));
@@ -1034,7 +1147,7 @@ void main() {
       final pending = await read(rowRead);
       model.startReplacing(pending);
       final started = model.rotateInTerminal(database: '/home/person/Passwords.kdbx')!;
-      const words = 'that change reached the organization';
+      const words = 'That change reached the organization.';
       await model.terminalEnded(code: 65, lastLine: jsonEncode({'reason': 'exists', 'words': words}), id: started.id);
       expect(model.standing(pending), words);
     });
@@ -1066,7 +1179,7 @@ void main() {
       core.answer('identity rotate', {'reason': 'no-key', 'words': 'your agent does not serve it'}, code: 69);
       model.stopReplacing();
       await model.tryAgain(pending);
-      expect(model.problem, contains('your agent does not serve it'));
+      expect(model.problem, 'Your agent does not serve it.');
       expect(model.whyNotTryAgain(pending), isNull);
       expect(model.whyNotReplace(pending), isNull);
     });

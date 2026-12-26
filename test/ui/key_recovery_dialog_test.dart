@@ -34,6 +34,7 @@ Map<String, Object?> _shown({List<Map<String, Object?>> pending = const []}) => 
   'expires': '2026-11-30',
   'predecessor': null,
   'card': 'login: "olive"\n',
+  'card_file': '/home/olive/.config/porelo/identity/card',
   'agent': 'absent',
   'agent_holds_key': false,
   'revoked': false,
@@ -126,6 +127,8 @@ class _Rig {
     String? input,
   }) async {
     called.add(arguments);
+    if (clientMissing) throw PoreloNotStarted(poreloClientMissing());
+    if (arguments.first == '--version') return (code: 0, out: 'porelo-client 1.0\n', err: '');
     final answer = switch (arguments[1]) {
       'show' => shown,
       'keys' => _agentKeys,
@@ -141,9 +144,20 @@ class _Rig {
     return (code: 0, out: jsonEncode(answer), err: '');
   }
 
+  /// Whether porelo-client is not installed.
+  bool clientMissing = false;
+
+  /// The person's declared KeePassXC file.
+  String? secrets;
+
+  /// Whether the terminal opened last draws what is typed.
+  bool? echoes;
+
   KeyCommands get keys => KeyCommands(
     receipts: SettingsReceipts(settings),
+    secretsFile: () => secrets,
     open: (executable, arguments, {columns = 80, rows = 24, echo = true}) {
+      echoes = echo;
       opened.add([executable, ...arguments]);
       return terminal;
     },
@@ -154,7 +168,6 @@ class _Rig {
       saved.add((file, card));
     },
     model: IdentityModel(Identity(run: run)),
-    environment: const {'XDG_CONFIG_HOME': '/home/olive/.config'},
   );
 }
 
@@ -193,11 +206,14 @@ void main() {
       await pressOrganizationAction(tester, 'makeBackupKey', settle: () => World.settle(tester));
       expect(find.byKey(const Key('unlock-terminal')), findsOneWidget, reason: 'the passphrase goes to the terminal');
       final command = rig.opened.single;
-      expect(command.take(4).toList(), ['porelo', 'identity', 'backup-key', '--organization']);
+      expect(command.take(4).toList(), ['porelo-client', 'identity', 'backup-key', '--organization']);
       expect(command, containsAllInOrder(['--out', _file, '--base', 'r1', '--id']));
       expect(command.last, '--json');
       expect(command, isNot(contains('--registry')));
       expect(command, isNot(contains('--project')));
+      // Harm: a person is asked for a token at a terminal that spoke of a passphrase alone.
+      expect(find.textContaining('the forge may ask for your token: type it here too.'), findsOneWidget);
+      expect(find.text('Waiting for the passphrase.'), findsOneWidget);
 
       final id = command[command.indexOf('--id') + 1];
       rig.terminal.end(0, jsonEncode({'revision': '9d0fcc5', 'id': id, 'again': false}));
@@ -207,16 +223,64 @@ void main() {
       expect(SettingsReceipts(rig.settings).read('backup-make/organization'), isNull, reason: 'it is done');
     });
 
-    // Harm: a refusal read as done, and the store's own reason lost.
-    testWidgets('shows the store’s refusal in its words', (tester) async {
+    // Harm: a backup key cannot be filed in a private organization, or the token typed for it stands readable.
+    testWidgets('takes the forge token in the same command, from the declared file', (tester) async {
+      final rig = _Rig()..secrets = '/home/olive/secrets.kdbx';
+      final (_, organization) = await _organization(tester, 'olive');
+      await _pump(tester, OrganizationPage(organization: organization, keys: rig.keys));
+      await pressOrganizationAction(tester, 'makeBackupKey', settle: () => World.settle(tester));
+      expect(rig.opened.single, containsAllInOrder(['--id', '--token-from-keepassxc', '/home/olive/secrets.kdbx']));
+      expect(
+        find.textContaining('$asksForKeePassXc then asks for the password of /home/olive/secrets.kdbx here too'),
+        findsOneWidget,
+      );
+      expect(rig.echoes, isFalse);
+      rig.terminal.end(65, '');
+      await World.settle(tester);
+      await _tap(tester, find.byKey(const Key('unlock-done')));
+    });
+
+    // Harm: a person without porelo-client reads that a command is not there, and not what to install.
+    testWidgets('says what to install where porelo-client is missing, before any file or terminal', (tester) async {
+      final rig = _Rig()..clientMissing = true;
+      final (_, organization) = await _organization(tester, 'olive');
+      await _pump(tester, OrganizationPage(organization: organization, keys: rig.keys));
+      await pressOrganizationAction(tester, 'makeBackupKey', settle: () => World.settle(tester));
+      expect(find.text(poreloClientMissing()), findsOneWidget);
+      expect(rig.opened, isEmpty);
+      expect(SettingsReceipts(rig.settings).read('backup-make/organization'), isNull);
+    });
+
+    // Harm: a refusal read as done, the store's own reason lost, or the same words to be closed twice.
+    testWidgets('shows the store’s refusal in its words, once', (tester) async {
       final rig = _Rig();
       final (_, organization) = await _organization(tester, 'olive');
       await _pump(tester, OrganizationPage(organization: organization, keys: rig.keys));
       await pressOrganizationAction(tester, 'makeBackupKey', settle: () => World.settle(tester));
       rig.terminal.end(65, jsonEncode({'reason': 'not-allowed', 'words': 'only an organization owner may do this'}));
       await World.settle(tester);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('unlock-ended'))).data,
+        'Only an organization owner may do this.',
+        reason: 'below the terminal, in place of the JSON in it',
+      );
       await _tap(tester, find.byKey(const Key('unlock-done')));
-      expect(find.text('only an organization owner may do this'), findsOneWidget);
+      expect(find.byKey(const Key('backup-key-said')), findsNothing);
+    });
+
+    // Harm: with the words below the terminal said once, that the key may be made already is never said.
+    testWidgets('says after a failure that may have made the key what its words did not say', (tester) async {
+      final rig = _Rig();
+      final (_, organization) = await _organization(tester, 'olive');
+      await _pump(tester, OrganizationPage(organization: organization, keys: rig.keys));
+      await pressOrganizationAction(tester, 'makeBackupKey', settle: () => World.settle(tester));
+      rig.terminal.end(69, jsonEncode({'reason': 'unreachable', 'words': 'the forge did not answer'}));
+      await World.settle(tester);
+      expect(tester.widget<Text>(find.byKey(const Key('unlock-ended'))).data, 'The forge did not answer.');
+      await _tap(tester, find.byKey(const Key('unlock-done')));
+      final said = find.byKey(const Key('backup-key-said'));
+      expect(find.descendant(of: said, matching: find.textContaining('may have made it already')), findsOneWidget);
+      expect(find.descendant(of: said, matching: find.textContaining('did not answer')), findsNothing);
     });
 
     // Harm: a key made but its answer lost, and made again under a new id.
@@ -251,7 +315,7 @@ void main() {
       );
       await pressOrganizationAction(tester, 'makeBackupKey', settle: () => World.settle(tester));
       final command = rig.opened.single;
-      expect(command.take(5).toList(), ['porelo', 'identity', 'backup-key', '--host', 'build']);
+      expect(command.take(5).toList(), ['porelo-client', 'identity', 'backup-key', '--host', 'build']);
       expect(command, containsAllInOrder(['--out', _file, '--base', 'r1', '--id']));
       expect(command, isNot(contains('--registry')));
       expect(command, isNot(contains('--project')));
@@ -287,6 +351,24 @@ void main() {
       expect(find.byKey(const Key('identity-lost-confirm')), findsNothing);
       expect(find.widgetWithText(TextButton, 'Accept'), findsNothing);
       expect(find.widgetWithText(FilledButton, 'Accept'), findsNothing);
+    });
+
+    // Harm: a person who makes the key in KeePassXC reads the program's JSON in place of why it was refused.
+    testWidgets('made in KeePassXC and refused, is said below the terminal in words', (tester) async {
+      final rig = _Rig();
+      final (_, organization) = await _organization(tester, 'olive');
+      await _pump(tester, OrganizationPage(organization: organization, keys: rig.keys));
+      await pressOrganizationAction(tester, 'replaceLostKey', settle: () => World.settle(tester));
+      await _tap(tester, find.byKey(const Key('identity-new-in-keepassxc')));
+      await tester.enterText(find.byKey(const Key('identity-database')), '/home/olive/keys.kdbx');
+      await _tap(tester, find.byKey(const Key('identity-open-terminal')));
+      await _tap(tester, find.byKey(const Key('identity-lost-confirm')));
+      // It files nothing, so it asks for no token and speaks of none.
+      expect(find.textContaining('the forge may ask for your token'), findsNothing);
+      rig.terminal.end(65, jsonEncode({'reason': 'keepassxc', 'words': 'KeePassXC did not take the password'}));
+      await World.settle(tester);
+      expect(tester.widget<Text>(find.byKey(const Key('unlock-ended'))).data, 'KeePassXC did not take the password.');
+      await _tap(tester, find.byKey(const Key('unlock-done')));
     });
 
     testWidgets('is copied as it came', (tester) async {
@@ -474,7 +556,7 @@ void main() {
       await _tap(tester, find.byKey(const Key('identity-lost-confirm')));
       await _tap(tester, use);
       final command = rig.opened.single;
-      expect(command.take(4).toList(), ['porelo', 'identity', 'backup-key', '--organization']);
+      expect(command.take(4).toList(), ['porelo-client', 'identity', 'backup-key', '--organization']);
       expect(
         command,
         containsAllInOrder(['--use', _file, '--card', '/home/olive/.config/porelo/identity/card', '--base', 'r1']),

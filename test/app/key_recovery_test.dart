@@ -25,7 +25,7 @@ void main() {
     // Harm: a dialog sends a scope Core has dropped, so a backup key can never be made after the cut.
     test('making names the organization or the host, the base and the id, and never an old scope', () {
       expect(backupMakeCommand(const BackupScope.organization(), out: _out, id: 'bk-1', base: _base), [
-        'porelo',
+        'porelo-client',
         'identity',
         'backup-key',
         '--organization',
@@ -35,10 +35,11 @@ void main() {
         _base,
         '--id',
         'bk-1',
+        '--ask-token',
         '--json',
       ]);
       expect(backupMakeCommand(const BackupScope.host('build'), out: _out, id: 'bk-1', base: _base), [
-        'porelo',
+        'porelo-client',
         'identity',
         'backup-key',
         '--host',
@@ -49,13 +50,14 @@ void main() {
         _base,
         '--id',
         'bk-1',
+        '--ask-token',
         '--json',
       ]);
     });
 
     test('using names the backup file and the new card, and never an old scope', () {
       expect(backupUseCommand(const BackupScope.organization(), file: _out, card: _card, id: 'bk-1', base: _base), [
-        'porelo',
+        'porelo-client',
         'identity',
         'backup-key',
         '--organization',
@@ -67,6 +69,7 @@ void main() {
         _base,
         '--id',
         'bk-1',
+        '--ask-token',
         '--json',
       ]);
     });
@@ -115,7 +118,8 @@ void main() {
         ),
         throwsA(
           isA<BackupKeyRefused>()
-              .having((refused) => refused.words, 'words', 'the organization moved on')
+              .having((refused) => refused.words, 'words', 'The organization moved on.')
+              .having((refused) => refused.besides, 'besides', '')
               .having((refused) => refused.reason, 'reason', 'moved-on'),
         ),
       );
@@ -134,7 +138,7 @@ void main() {
       await _request(receipts).start(_out);
       await expectLater(
         _request(receipts).ended(code: 65, lastLine: '{"reason":"brand-new","words":"as Porelo says it"}', file: _out),
-        throwsA(isA<BackupKeyRefused>().having((refused) => refused.words, 'words', 'as Porelo says it')),
+        throwsA(isA<BackupKeyRefused>().having((refused) => refused.words, 'words', 'As Porelo says it.')),
       );
     });
 

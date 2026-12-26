@@ -322,6 +322,20 @@ jobs:
                   path: ~/.cache/porelo-pinned/collection
                   key: pinned-collection-${{ runner.os }}-${{ steps.collection.outputs.digest }}
 
+            # The command that answers for the organization and the forge adapters, each the newest build of the channel,
+            # checked against the SHA-256 its pointer names.
+            - name: The command and the adapters this channel carries
+              shell: bash
+              env:
+                  CHANNEL: ${{ startsWith(github.ref, 'refs/tags/v') && 'releases' || 'snapshots' }}
+              run: |
+                  set -euo pipefail
+                  for part in porelo-client:PORELO_CLIENT porelo-adapters:PORELO_ADAPTERS; do
+                      line=$(tool/client_parts.sh "${part%%:*}" windows-x64 "$CHANNEL" build/parts)
+                      read -r version digest file _ <<< "$line"
+                      { echo "${part##*:}_VERSION=$version"; echo "${part##*:}_SHA256=$digest"; echo "${part##*:}_FILE=$file"; } >> "$GITHUB_ENV"
+                  done
+
             - name: Ready the window's build
               shell: pwsh
               env:

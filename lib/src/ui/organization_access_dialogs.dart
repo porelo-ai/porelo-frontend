@@ -8,11 +8,14 @@ import '../app/desk.dart';
 import '../app/device_key.dart';
 import '../app/fleet_backend.dart';
 import '../app/lost_contact.dart';
+import '../app/pty.dart' show TerminalStillRunning;
 import '../app/run_here.dart';
+import '../app/run_porelo.dart';
 import '../app/machines.dart';
 import '../app/session.dart';
 import '../app/shown_address.dart' show addressNotShown, addressShown;
 import '../app/vault.dart';
+import '../app/organization_source.dart' show ForgeTokenRun;
 import '../app/token_hand_on.dart';
 
 import '../app/vault_unlock.dart';
@@ -35,6 +38,8 @@ class ForgeTrustAsking {
   final Future<bool> Function(String host) show;
 
   final _open = <String, Future<bool>>{};
+  final _tokens = <String, Future<ForgeTokenRun?>>{};
+  Future<void> _tokenTerminals = Future<void>.value();
   int _quiet = 0;
 
   /// Runs [reads], which nobody asked for: an unknown key found in them is said and not asked about.
@@ -53,6 +58,21 @@ class ForgeTrustAsking {
     return _open[host] ??= show(host).whenComplete(() {
       _open.remove(host);
     });
+  }
+
+  /// How the command [arguments] name ended with the forge's token, given through [show]; asked under the same rule as
+  /// a host's key. Each command answers for itself alone, and one terminal stands at a time.
+  Future<ForgeTokenRun?> token(List<String> arguments, Future<ForgeTokenRun?> Function() show) {
+    if (_quiet > 0) return Future<ForgeTokenRun?>.value();
+    return _tokens[arguments.join('\n')] ??= _inTurn(show).whenComplete(() {
+      _tokens.remove(arguments.join('\n'));
+    });
+  }
+
+  Future<ForgeTokenRun?> _inTurn(Future<ForgeTokenRun?> Function() show) {
+    final asked = _tokenTerminals.then((_) => show());
+    _tokenTerminals = asked.then<void>((_) {}, onError: (Object _) {});
+    return asked;
   }
 }
 
@@ -185,6 +205,45 @@ Future<void> prepareOrganizationForge(
     ),
     typeToken: (machine, instance, command) => _typeTokenHere(context, machine, instance, command, open: open),
   );
+}
+
+/// Runs the command [arguments] name in a terminal where `porelo-client` takes the forge's token: from the person's
+/// KeePassXC file [secrets], where one is declared, or typed. Its words say whether it only reads or [changes] the
+/// organization. Answers how it ended, and only once it has: one that outlives its terminal is ended, as it might still
+/// write what the person left.
+Future<ForgeTokenRun?> askForgeTokenHere(
+  BuildContext context,
+  List<String> arguments, {
+  bool changes = false,
+  String? secrets,
+  OpenTerminal? open,
+}) async {
+  if (!context.mounted) return null;
+  final use = changes ? 'this one change' : 'this one read';
+  String? answer;
+  try {
+    final end = await runInATerminal(
+      context,
+      title: 'The forge asks for a token',
+      explanation: secrets == null
+          ? 'The organization is private, and its forge says who belongs to it only with a token. Type yours into the '
+                'terminal. It is used for $use, and nothing keeps it.'
+          : 'The organization is private, and its forge says who belongs to it only with a token. $asksForKeePassXc asks '
+                'for the password of $secrets in the terminal. The token is used for $use, and nothing keeps it.',
+      stillWorking: secrets == null ? 'Waiting for your token.' : 'Waiting for the password.',
+      machine: Machine.local(),
+      command: poreloClientCommandHere([poreloClient, ...arguments, ...forgeTokenOption(secrets), '--json']),
+      open: open,
+      echo: false,
+      waitsOnItsProgram: true,
+      answersForTheWindow: true,
+      jsonAnswer: (said) => answer = said,
+    );
+    return end.started ? (code: end.code, answer: answer) : null;
+  } on TerminalStillRunning catch (still) {
+    await still.end?.call();
+    return (code: await still.ended, answer: answer);
+  }
 }
 
 /// Puts a block's forge token into this computer's vault, as the person's credential of the forge's instance.

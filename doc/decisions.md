@@ -47,6 +47,7 @@ taken, `git log` answers.
 | [The license is GPL-3.0-only, and *or-later* is not decided](#the-license-is-gpl-30-only-and-or-later-is-not-decided) |
 | [The client is generated from the contracts, and what the window shows is not](#the-client-is-generated-from-the-contracts-and-what-the-window-shows-is-not) |
 | [A WSL distribution is reached through `wsl.exe` and the relay, never over a port](#a-wsl-distribution-is-reached-through-wslexe-and-the-relay-never-over-a-port) |
+| [The organization and the identity are asked of `porelo-client` on this computer, never in WSL](#the-organization-and-the-identity-are-asked-of-porelo-client-on-this-computer) |
 | [A stopped WSL distribution is never started by the interface, but for the restart a person asked for](#a-stopped-wsl-distribution-is-never-started-by-the-interface) |
 | [The Windows build is checked on GitHub's Windows runner; a test on a Windows machine is welcome, not required](#the-windows-build-is-checked-on-githubs-windows-runner) |
 | [The rename to Porelo carries nothing over: the interface is installed afresh](#the-rename-to-porelo-carries-nothing-over) |
@@ -715,6 +716,18 @@ machines. **Not `porelod` on TCP at localhost:** WSL2 forwards such a port to Wi
 program of any user could start tasks, approve at the gate or open the vault; the socket's file
 permissions are the only guard, and a port would remove it. Not an ssh server in the distribution
 either: it is one more service and key for what `wsl.exe` already does as the Windows user.
+
+## The organization and the identity are asked of `porelo-client` on this computer
+
+A person has one identity and uses it from every computer, with or without a Porelo on it. So the window asks one
+command, `porelo-client`, on every system, and on Windows the identity is the Windows account's and its ssh agent's,
+**not the WSL distribution's**: a distribution holds a Porelo of this computer, not a second person. A card made inside a
+distribution stays there and is not read. **Not `porelo` where one is found and `porelo-client` elsewhere:** the same page
+would then answer from two places, and differ when a distribution is stopped.
+
+**What it costs:** on a computer without a vault, the first read of a private organization asks for the forge's token in a
+terminal, and so does each change to it. **What would change the answer:** a vault that
+`porelo-client` can open by itself.
 
 ## A stopped WSL distribution is never started by the interface
 

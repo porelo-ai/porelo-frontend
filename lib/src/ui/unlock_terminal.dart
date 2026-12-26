@@ -6,6 +6,7 @@ import 'package:xterm/xterm.dart';
 
 import '../app/machines.dart';
 import '../app/pty.dart' show TerminalStillRunning;
+import '../app/run_porelo.dart' show asSentence;
 import '../app/session.dart';
 import 'dialog_scroll.dart';
 
@@ -172,24 +173,31 @@ String? readJsonAnswer(Terminal terminal, {List<String> holding = const [], int 
 
 /// Takes the last thing [terminal] shows off its screen if it is a JSON object, however many rows it wrapped over: an
 /// answer for the program, not the person. Anything else stays, for it may be all a failure said.
+///
+/// With [refusal] only an object with words for a person goes, and those words are answered; null where nothing went.
 @visibleForTesting
-void eraseJsonAnswer(Terminal terminal) {
+String? eraseJsonAnswer(Terminal terminal, {bool refusal = false}) {
   final lines = terminal.buffer.lines;
   var last = lines.length - 1;
   while (last >= 0 && lines[last].getText().trim().isEmpty) {
     last--;
   }
-  if (last < 0) return;
+  if (last < 0) return null;
   var first = last;
   while (first > 0 && lines[first].isWrapped) {
     first--;
   }
   final text = [for (var row = first; row <= last; row++) lines[row].getText()].join().trim();
+  final String? words;
   try {
-    if (jsonDecode(text) is! Map) return;
+    final answer = jsonDecode(text);
+    if (answer is! Map) return null;
+    final said = answer['words'];
+    words = said is String && said.trim().isNotEmpty ? said.trim() : null;
   } on FormatException {
-    return;
+    return null;
   }
+  if (refusal && words == null) return null;
   // The cursor cannot climb above the screen, so rows that scrolled past its top are blanked where they stand.
   for (var row = first; row < terminal.buffer.scrollBack && row <= last; row++) {
     lines[row]
@@ -198,6 +206,7 @@ void eraseJsonAnswer(Terminal terminal) {
   }
   final up = terminal.buffer.absoluteCursorY - first;
   terminal.write('\r${up > 0 ? '\x1b[${up}A' : ''}\x1b[J');
+  return words;
 }
 
 class _UnlockTerminal extends StatefulWidget {
@@ -261,7 +270,8 @@ class _UnlockTerminal extends StatefulWidget {
   /// that follows it.
   final ValueChanged<String>? shown;
 
-  /// Its command ends on a JSON answer meant for this program, taken off the screen once read, unless it is a refusal.
+  /// Its command ends on a JSON answer meant for this program, taken off the screen once read; a refusal's own words are
+  /// then said below it.
   final bool answersForTheWindow;
 
   /// Told the last JSON object the terminal shows when its command ends, whatever its code, or null.
@@ -358,7 +368,10 @@ class _UnlockTerminalState extends State<_UnlockTerminal> {
       widget.onExit?.call(code);
       _tellLastLine();
       widget.jsonAnswer?.call(readJsonAnswer(_session.terminal, holding: widget.jsonHolding));
-      if (widget.answersForTheWindow && code == 0) eraseJsonAnswer(_session.terminal);
+      if (widget.answersForTheWindow) {
+        final words = eraseJsonAnswer(_session.terminal, refusal: code != 0);
+        if (code != 0) _cameOfIt = words == null ? null : asSentence(words);
+      }
       if (widget.finish case final finish?) {
         _finishing = true;
         unawaited(() async {

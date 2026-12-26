@@ -105,7 +105,7 @@ void main() {
     final calls = <List<String>>[];
     final reading = await _read(0, _answer(), calls: calls);
     expect(calls, [
-      ['porelo', 'identity', 'show', '--json'],
+      ['porelo-client', 'identity', 'show', '--json'],
     ]);
     expect(reading.good, isTrue);
     final forge = (reading as ForgeKeyAnswered).forge!;

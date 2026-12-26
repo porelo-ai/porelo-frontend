@@ -94,11 +94,14 @@ class _Gathered {
 
 /// What to say of [program] ended at [runHereLimit]: which command, that it was ended, and what to do.
 String _hung(String program, List<String> arguments) {
-  final name = [program.split('/').last, ?arguments.firstOrNull].join(' ');
+  // On Windows a program is named by a path with backslashes and `.exe`.
+  final command = program.split(RegExp(r'[/\\]')).last.replaceFirst(RegExp(r'\.exe$'), '');
+  final name = [command, ?arguments.firstOrNull].join(' ');
   final limit = runHereLimit.inMinutes >= 1 ? '${runHereLimit.inMinutes} minutes' : '${runHereLimit.inSeconds} seconds';
-  final what = switch (program.split('/').last) {
+  final what = switch (command) {
     'git' => 'Check that this computer reaches the network and the forge, then try again.',
     'porelo' => "Check that this computer reaches the machine and the forge, then try again; Porelo's own log says where it waited.",
+    'porelo-client' => 'Check that this computer reaches the forge and the machine, then try again.',
     'keepassxc-cli' => 'Check that the KeePassXC database file can be read, then try again.',
     _ => 'Try again; if it waits again, run it in a terminal to see what it waits for.',
   };

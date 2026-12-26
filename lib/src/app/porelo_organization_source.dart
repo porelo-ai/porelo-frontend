@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'organization_source.dart';
 import 'core_credentials.dart';
+import 'identity.dart' show mayHaveMade;
 import 'run_here.dart';
 import 'run_porelo.dart';
 import 'shown_text.dart';
@@ -23,10 +24,13 @@ const _declined = 'host-key-declined';
 /// Each answer is read field by field, and a field it does not know is passed over, since the answers may grow. A word
 /// Porelo says goes to the person as it came; what it wrote on standard error does only where it refused without JSON.
 class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, FoundingChecks {
-  /// Runs Porelo through [run].
-  PoreloOrganizationSource({RunHere? run}) : _run = run ?? runPorelo;
+  /// Runs `porelo-client` through [run], and `porelo` for what the vault of this computer gives through [runVault].
+  PoreloOrganizationSource({RunHere? run, RunHere? runVault})
+    : _run = run ?? runPoreloClient,
+      _runVault = runVault ?? run ?? runPorelo;
 
   final RunHere _run;
+  final RunHere _runVault;
 
   /// Prepares the local vault for an operation that needs the central forge's API token, at the adapter the person
   /// chose for that forge where they were asked.
@@ -34,6 +38,9 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
 
   /// Compares and records an unknown forge key in the window before one retry of the same request.
   Future<bool> Function(String host)? confirmForgeHost;
+
+  /// Has a command that needs the forge's token run again in a terminal.
+  AskForgeToken? askForgeToken;
 
   /// The roles a project's member can have.
   static const roles = ['developer', 'admin'];
@@ -54,10 +61,12 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
   /// How many organization reads were begun, so one that ends after a newer one leaves the cards as that one stood them.
   var _organizationReads = 0;
 
-  Future<Map<String, Object?>> _ask(List<String> arguments, {bool mayTrust = true}) async {
+  Future<Map<String, Object?>> _ask(List<String> arguments, {bool mayTrust = true, bool byTheVault = false}) async {
     final Ran ran;
     try {
-      ran = await _run('porelo', [...arguments, '--json']);
+      ran = byTheVault
+          ? await _runVault('porelo', [...arguments, '--json'])
+          : await _run(poreloClient, [...arguments, '--json']);
     } on ProcessException {
       throw const OrganizationRefused(
         "Porelo's command line could not be started here, so nothing was asked.",
@@ -74,11 +83,12 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
       final refused = _refusal(ran);
       if (mayTrust && refused.reason == 'unknown-host-key' && confirmForgeHost != null) {
         // Current Core names the destination only in this public hint, never as a command to execute.
-        final hint = RegExp(r"porelo credentials trust-host ([A-Za-z0-9][A-Za-z0-9.:-]*)'").firstMatch(refused.words);
+        final hint = RegExp(r"porelo(?:-client)? credentials trust-host ([A-Za-z0-9][A-Za-z0-9.:-]*)'")
+            .firstMatch(refused.words);
         final host = hint?.group(1);
         if (host != null) {
           CoreCredentials.host(host);
-          if (await confirmForgeHost!(host)) return _ask(arguments, mayTrust: false);
+          if (await confirmForgeHost!(host)) return _ask(arguments, mayTrust: false, byTheVault: byTheVault);
           throw const OrganizationRefused(
             'The SSH host key was not trusted, so the request did not continue. Refresh asks again.',
             answered: false,
@@ -112,9 +122,11 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
     final reason = refusal?['reason'];
     // An older Porelo that does not know an option answers no JSON, and says so on standard error alone.
     final aside = refusal == null ? ran.err.trim() : '';
+    final address = reason == addressNeedsSsh ? refusal!['address'] : null;
+    final ssh = address is String && address.isNotEmpty && !'$words'.contains(address) ? ' Name it as $address.' : '';
     return OrganizationRefused(
       words is String && words.isNotEmpty
-          ? words.replaceAll(_askedAgainWithItsId, 'ask again')
+          ? '${asSentence(words.replaceAll(_askedAgainWithItsId, 'ask again'))}$ssh'
           : aside.isNotEmpty
           ? lineShownWithin(aside, _mostErrorCharacters)
           : 'Porelo refused this, and did not say why (exit ${ran.code}).',
@@ -185,7 +197,12 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
       _cards = {for (final person in view.persons) person.login: person.standing};
       kept(view);
     }
-    final (answer, notChecked) = await _checkedAgain(['org'], first);
+    var (answer, notChecked) = await _checkedAgain(['org'], first);
+    // Asked once: what the token decided is kept, so the next read needs none. A read overtaken by a newer one leaves
+    // the question to that one.
+    if (read == _organizationReads && _needsAToken(answer) && await _tokenGiven(const ['org', '--refresh'])) {
+      (answer, notChecked) = await _checkedAgain(['org'], await _ask(['org']));
+    }
     final view = _reading(() => _view(answer, notChecked));
     // An older read ending after a newer one says nothing of how the cards stand now.
     if (read != _organizationReads) return view;
@@ -208,6 +225,12 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
       return (kept, 'the check was refused: ${refused.words}');
     }
   }
+
+  bool _needsAToken(Map<String, Object?> answer) =>
+      _reading(() => _flag(answer, 'stale') && _maybeMap(answer, 'stale_why')?['cause'] == forgeTokenNeeded);
+
+  Future<bool> _tokenGiven(List<String> arguments) async =>
+      mayAskForAToken && (await askForgeToken?.call(arguments))?.code == 0;
 
   StaleWhy? _staleWhy(Map<String, Object?> answer, String? notChecked) {
     if (notChecked != null) return StaleWhy.notChecked(notChecked);
@@ -337,7 +360,7 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
 
   @override
   Future<bool> handTokenTo(String host) async {
-    final answer = await _ask(['org', 'host', 'refresh', _positional(host, 'host')]);
+    final answer = await _ask(['org', 'host', 'refresh', _positional(host, 'host')], byTheVault: true);
     return _reading(() {
       if (answer['handedOver'] is! bool) throw const _Unreadable('handedOver');
       return answer['handedOver']! as bool;
@@ -474,7 +497,7 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
           ],
           unplaced: _listed(answer, 'unplaced'),
           notPlaced: _listed(answer, 'not_placed'),
-          credentialsNeeded: _listed(answer, 'credentials_needed'),
+          credentialsNeeded: _listed(answer, 'credentials_offered'),
           plugins: [
             for (final plugin in _maps(answer, 'plugins'))
               (name: _text(plugin, 'name'), state: _text(plugin, 'state'), why: _said(plugin, 'why')),
@@ -669,18 +692,32 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
         await prepare(address);
       }
     }
-    await _ask([
+    final setsUp = write.change == OrganizationChange.chooseOrganization;
+    final command = [
       ..._arguments(write),
       // Nothing accepted yet: `identity create` takes no base then. Making or choosing an organization never does.
-      if (write.base.isNotEmpty &&
-          write.change != OrganizationChange.createOrganization &&
-          write.change != OrganizationChange.chooseOrganization) ...[
+      if (write.base.isNotEmpty && write.change != OrganizationChange.createOrganization && !setsUp) ...[
         '--base',
         write.base,
       ],
       // A set-up writes this computer's file alone, and is simply asked again.
-      if (write.change != OrganizationChange.chooseOrganization) ...['--id', write.id],
-    ]);
+      if (!setsUp) ...['--id', write.id],
+    ];
+    final ask = askForgeToken;
+    try {
+      await _ask(command);
+    } on OrganizationRefused catch (refused) {
+      // The same command with the token does the whole change in the terminal, so it is not asked again here. A window
+      // closed meanwhile opens none, nor does another in its place.
+      if (refused.reason != forgeTokenNeeded || ask == null || !identical(ask, askForgeToken) || !mayAskForAToken) {
+        rethrow;
+      }
+      final run = await ask(command, changes: !setsUp);
+      if (run?.code == 0) return;
+      if (run == null || setsUp || !mayHaveMade(run.code)) rethrow;
+      // Ended without an answer it may have made the change, so the same id is asked again.
+      throw OrganizationRefused(refused.words, answered: false, reason: refused.reason, exitCode: refused.exitCode);
+    }
   }
 
   /// The window may have closed while something was read: its hook [prepare] must still stand, never another window's

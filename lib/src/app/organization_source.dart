@@ -317,10 +317,10 @@ class StaleWhy {
   final String? _notChecked;
 
   /// Porelo's word for the cause: `kept`, `host-key`, `key-refused`, `no-network`, `timeout`, `unreachable`,
-  /// `incomplete`, `failed`, or one this build does not know.
+  /// `incomplete`, `failed`, `forge-token-needed`, or one this build does not know.
   final String cause;
 
-  /// Git's own lines, never the forge's, where it wrote any.
+  /// Git's own lines, never the forge's, where it wrote any; for [forgeTokenNeeded] Porelo's words, which say the same.
   final String? said;
 
   /// The cause as a sentence, with git's lines where there are any; a cause this build does not know is named.
@@ -334,12 +334,15 @@ class StaleWhy {
       'timeout' => 'the forge did not answer in time',
       'unreachable' => 'the forge could not be reached',
       'incomplete' => 'the check could not judge everything new',
+      forgeTokenNeeded => "the forge's token is needed to say who the organization belongs to",
       'failed' => 'the check failed, and Porelo keeps its words back since they may quote a secret',
       _ => 'Porelo names the cause "$cause"',
     };
     // Porelo keeps a failed check's words back, and so does the window if they came anyway.
-    final git = cause == 'failed' ? '' : said?.trim() ?? '';
-    return git.isEmpty ? '$why.' : '$why. Git said: $git';
+    final git = cause == 'failed' || cause == forgeTokenNeeded ? '' : said?.trim() ?? '';
+    // What a refused check said may end its sentence itself.
+    final sentence = why.endsWith('.') ? why : '$why.';
+    return git.isEmpty ? sentence : '$sentence Git said: $git';
   }
 }
 
@@ -949,6 +952,30 @@ const hostFilesInTheWay = 'files-in-the-way';
 /// The [OrganizationRefused.reason] of an organization refused because several installed adapters fit its central
 /// forge's address and none was named.
 const severalForgeAdapters = 'several-forge-adapters';
+
+const _noToken = #askingForNoToken;
+
+/// Runs [reads], which the person did not ask for themselves: a token missing in them is said and not asked for.
+Future<T> askingForNoToken<T>(Future<T> Function() reads) => runZoned(reads, zoneValues: const {_noToken: true});
+
+/// Whether what runs now may ask the person for a forge's token.
+bool get mayAskForAToken => Zone.current[_noToken] != true;
+
+/// How a command run in a terminal with the forge's token ended: its exit code, null where none was seen, and the JSON
+/// it answered, null where none was read.
+typedef ForgeTokenRun = ({int? code, String? answer});
+
+/// Runs a command again in a terminal that takes the forge's token, where [changes] says that it writes to the
+/// organization. The token goes from the terminal to the command, which keeps it nowhere, and never to this program.
+/// Answers null where no terminal ran it.
+typedef AskForgeToken = Future<ForgeTokenRun?> Function(List<String> arguments, {bool changes});
+
+/// Why a read of the organization, a set-up or a write to it is not done: only the forge's token can, and this computer
+/// has no vault that holds one. The cause of a stale answer, and the reason of a refusal.
+const forgeTokenNeeded = 'forge-token-needed';
+
+/// The [OrganizationRefused.reason] of an organization at an https address that is read over ssh alone here.
+const addressNeedsSsh = 'address-needs-ssh';
 
 /// A refusal in the store's own words, or no answer at all.
 class OrganizationRefused implements Exception {
@@ -2125,7 +2152,8 @@ class Organization extends ChangeNotifier {
       // Read in both cases: a store that moved on refused this change, and its new state is what is decided on next.
       changeProgress = 'Reading the Porelo organization again…';
       _changed();
-      await refresh();
+      // The person asked for the change, not for this read: a token they did not give is not asked for again.
+      await askingForNoToken(refresh);
       // A project added with its repository in one step may stand now without it. Under the same id Porelo finds the
       // project it added and makes the repository; under a new one it refuses the project as one that exists.
       if (mayBeHalfway) {

@@ -243,7 +243,7 @@ void main() {
       Map<String, String> environment = const {},
       String? input,
     }) async {
-      expect(program, 'porelo');
+      expect(program, 'porelo-client');
       calls.add(arguments);
       return arguments[1] == 'propose'
           ? (
@@ -337,7 +337,7 @@ void main() {
       final core = await _openPending(tester, row);
       core.stands = true;
       await _tapKey(tester, 'identity.tryAgain $_rowId');
-      expect(find.textContaining('its first card stands'), findsWidgets);
+      expect(find.textContaining('Its first card stands.'), findsWidgets);
       expect(find.byKey(const Key('identity.tryAgain $_rowId')), findsNothing);
       expect(find.byKey(const Key('identity.useAnotherKey $_rowId')), findsNothing);
     });

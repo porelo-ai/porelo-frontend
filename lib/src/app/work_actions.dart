@@ -9,6 +9,7 @@ import 'machine_actions.dart';
 import 'machine_functions.dart';
 import 'machines.dart';
 import 'run_here.dart';
+import 'run_porelo.dart' show poreloClient;
 import 'shell_model.dart';
 import 'start_work.dart';
 import 'task_certifying.dart';
@@ -184,12 +185,17 @@ class WorkActions {
     }
     final arguments = certifyAgainArguments(
       task,
-      host: machine.needsATunnel ? machine.host : '',
+      host: switch (machine) {
+        Machine(needsATunnel: false) => '',
+        // Porelo finds the host's pinned key by the card's name, and takes a host only with the login on it.
+        Machine(hostCard: final card?) => '${card.login}@${card.name}',
+        _ => machine.host,
+      },
       project: task.project,
     );
     String said;
     try {
-      final ran = await certifyAgainRunner('porelo', arguments);
+      final ran = await certifyAgainRunner(machine.needsATunnel ? poreloClient : 'porelo', arguments);
       final why = '${ran.err}\n${ran.out}'.trim();
       said = ran.code == 0
           ? '${task.shown} is certified for another week.'

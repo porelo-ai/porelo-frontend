@@ -78,7 +78,16 @@ hosts:
     kind: api
     mechanism: pinned_retry
 
-  # Porelo's own packages (porelo-dist-deb, porelo-dist-rpm), which the leased leg installs.
+  # The public key Porelo's package repositories are signed with, which the install proof checks them against. The
+  # archives of porelo-client and of the forge adapters come from here too, by the digest their pointer latest.json
+  # names: they are no pins of this repository's to copy.
+  - host: fuinorg.jfrog.io
+    kind: file
+    mechanism: pinned_fetch
+    pins:
+      - file: tool/pins/porelo-packages-key
+
+  # Porelo's own packages (porelo-dist-deb, porelo-dist-rpm), which the leased leg and the install proof install.
   - host: fuinorg.jfrog.io
     kind: package
     mechanism: none
@@ -135,6 +144,8 @@ exempt:
   - file: tool/artifactory.sh
     reason: Its curl runs inside the function pinned_retry is handed.
   - file: tool/host_collection.sh
+    reason: Its curl runs inside the function pinned_retry is handed.
+  - file: tool/client_parts.sh
     reason: Its curl runs inside the function pinned_retry is handed.
   - file: tool/play_story.sh
     reason: Run by hand against a machine, never in the Build.

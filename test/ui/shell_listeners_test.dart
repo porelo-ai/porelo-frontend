@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_block/testing.dart';
 import 'package:porelo_frontend/src/app/block_window.dart';
 import 'package:porelo_frontend/src/app/host_access.dart';
+import 'package:porelo_frontend/src/app/identity.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/operations.dart';
 import 'package:porelo_frontend/src/app/porelo_organization_source.dart';
@@ -133,6 +134,9 @@ class _Counting {
       authentication: world.authentication,
       connections: world.connections,
       organizationSource: _RefusingPorelo(),
+      identity: IdentityModel(
+        Identity(run: (_, _, {inDirectory, environment = const {}, input}) async => (code: 65, out: '', err: '')),
+      ),
       hostConnections: connections,
       hostAccess: hostAccess,
       pickAFile: world.pickAFile,
@@ -198,6 +202,8 @@ void main() {
     expect(counting.services.shell.blockAbove, isNotNull);
     expect(counting.source.prepareForgeWrite, isNotNull);
     expect(counting.source.confirmForgeHost, isNotNull);
+    expect(counting.source.askForgeToken, isNotNull);
+    expect(counting.services.identity!.core.askForgeToken, isNotNull);
     expect(counting.connections.listedOn, isNotNull);
     expect(counting.connections.handOnDeclared, isNotNull);
     expect(counting.services.blocks!.frame, isNotNull);
@@ -211,6 +217,8 @@ void main() {
     expect(counting.services.shell.blockAbove, isNull);
     expect(counting.source.prepareForgeWrite, isNull);
     expect(counting.source.confirmForgeHost, isNull);
+    expect(counting.source.askForgeToken, isNull);
+    expect(counting.services.identity!.core.askForgeToken, isNull);
     expect(counting.connections.listedOn, isNull);
     expect(counting.connections.handOnDeclared, isNull);
     expect(counting.connections.handOnStage, isNull);
@@ -231,6 +239,8 @@ void main() {
     expect(counting.services.shell.blockAbove, isNotNull);
     expect(counting.source.prepareForgeWrite, isNotNull);
     expect(counting.source.confirmForgeHost, isNotNull);
+    expect(counting.source.askForgeToken, isNotNull);
+    expect(counting.services.identity!.core.askForgeToken, isNotNull);
     expect(counting.connections.listedOn, isNotNull);
     expect(counting.connections.handOnDeclared, isNotNull);
     expect(counting.services.blocks!.frame, isNotNull, reason: "the second shell's frame stays");

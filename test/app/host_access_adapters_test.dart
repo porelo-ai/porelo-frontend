@@ -47,7 +47,7 @@ void main() {
     test('a usable card proves its login and fingerprint, read from Core', () async {
       await proof.readAgain();
       expect(asked, [
-        ['porelo', 'identity', 'show', '--json'],
+        ['porelo-client', 'identity', 'show', '--json'],
       ]);
       expect(proof.current()?.login, 'alice');
       expect(proof.current()?.fingerprint, adminFingerprint);

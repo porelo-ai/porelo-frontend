@@ -218,6 +218,12 @@ java -cp "$(cat "$tools")" org.fuin.porelo.release.Main check-linkage --declared
 requires="$(printf '%s\nlibc.so.6(GLIBC_%s)(64bit)' "$requires" "$floor")"
 echo "$requires"
 
+# The command the window asks for the organization, in a small package of its own; the version is the first that has it.
+# Its `~` sorts before every snapshot of that version, so those count too.
+client_from=0.5.2~
+requires="$(printf '%s\nporelo-client >= %s' "$requires" "$client_from")"
+depends="$depends, porelo-client (>= $client_from)"
+
 say "Writing the nfpm configuration"
 mkdir -p "$out"
 config="$out/nfpm.yaml"
