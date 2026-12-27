@@ -467,8 +467,9 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   /// own, on Windows over a relay into the WSL distribution that is this computer; and to one in a Lima VM or on a
   /// machine of a host card, in the runtime directory of the account this window logs in as there, through one more
   /// forward on its kept connection, on Windows over relays with a login of their own. That way ends once the machine's
-  /// connection is let go. Not offered on any other machine. A service that cannot be is refused as such first, and one
-  /// of this computer that is not there as absent; any other fault of its way is told by the open it meets.
+  /// connection is let go, and a way on this computer once the machine left the list. Not offered on any other machine. A
+  /// service that cannot be is refused as such first, one of this computer that is not there as absent, and one where
+  /// this account has no runtime directory as unreachable; any other fault of its way is told by the open it meets.
   @override
   Future<BlockConnection> connect(String machine, BlockService service) async {
     if (BlockService.check(service) case final wrong?) throw wrong;
@@ -476,6 +477,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     if (_isTheDistribution(named)) {
       final connection = _into(named).connection(machine, service);
       _keep(connection);
+      _endWithItsMachine(named, connection.done, connection.end);
       await connection.refuseAbsent();
       return _SaidConnection(connection);
     }
@@ -483,6 +485,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
       final connection = _way.connection(machine, service);
       _connections.add(connection);
       unawaited(connection.done.then((_) => _connections.remove(connection)));
+      _endWithItsMachine(named, connection.done, connection.close);
       await connection.refuseAbsent();
       return _SaidConnection(connection);
     }
@@ -513,6 +516,15 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
       letGo();
       rethrow;
     }
+  }
+
+  // Ends a way on this computer by [end] once [machine] left the list, unless it is [done] before.
+  void _endWithItsMachine(Machine machine, Future<void> done, void Function() end) {
+    final dropped = Completer<void>();
+    _ways.add((machine, dropped, connected: false));
+    _followWays();
+    unawaited(dropped.future.then((_) => end()));
+    unawaited(done.then((_) => _ways.removeWhere((way) => identical(way.$2, dropped))));
   }
 
   /// Keeps [connection] past its end: closing the way leaves the relays in use, which end with their sockets, with the

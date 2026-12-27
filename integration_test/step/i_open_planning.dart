@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:porelo_planning/src/block/local_planner.dart';
 
 import '../support/e2e.dart';
 import '../support/story_play.dart';
@@ -15,8 +14,13 @@ final theBoard = find.byWidgetPredicate(
           (widget.message ?? '').startsWith('The stories of project ')),
 );
 
-/// The notes the planning place shows instead of a board where this computer gives it no planner.
-final planningNotOffered = [plannerNotInstalled];
+/// What the planning place says instead of a board where the machine has no planner, or null where it says no such thing.
+String? planningNotOffered(WidgetTester tester) => tester
+    .widgetList<Text>(find.byKey(const Key('planning-not-reached')))
+    .map((each) => each.data)
+    .nonNulls
+    .where((each) => each.startsWith('The planner is not installed'))
+    .firstOrNull;
 
 /// Usage: I open Planning
 Future<void> iOpenPlanning(WidgetTester tester) => played(
@@ -24,16 +28,15 @@ Future<void> iOpenPlanning(WidgetTester tester) => played(
   '2 the person opens Planning',
   () async {
     await toThePlace(tester, 'planning');
-    String? note() => planningNotOffered.where((each) => find.text(each).evaluate().isNotEmpty).firstOrNull;
     await until(
       tester,
-      () => theBoard.evaluate().isNotEmpty || note() != null,
+      () => theBoard.evaluate().isNotEmpty || planningNotOffered(tester) != null,
       within: const Duration(minutes: 2),
       asked: () =>
           'asked for the board or its choice of project; on screen: '
           '${tester.widgetList<Text>(find.byType(Text)).map((each) => each.data).nonNulls.join(' / ')}',
     );
-    if (note() case final said?) fail('asked for the board; the window says: $said');
+    if (planningNotOffered(tester) case final said?) fail('asked for the board; the window says: $said');
   },
   leansOn: 'window-planner',
   goesOn: true,

@@ -119,13 +119,15 @@ class LocalConnection implements BlockConnection {
   final LocalServiceWay _way;
   final _done = Completer<void>();
 
-  /// Refuses a service that is not there, letting the way go. Only that: a socket not proven yet, or that nobody listens
-  /// on yet, may be one of a service just starting, and the next [open] asks again.
+  /// Refuses a service that is not there, or that no open can ever reach since this account has no runtime directory,
+  /// letting the way go. Only that: a socket not proven yet, or that nobody listens on yet, may be one of a service just
+  /// starting, and the next [open] asks again.
   Future<void> refuseAbsent() async {
     try {
       await _way.prove(service);
     } on Object catch (fault) {
-      if (fault is! BlockConnectRefused || fault.failure != BlockConnectFailure.absent) return;
+      const never = {BlockConnectFailure.absent, BlockConnectFailure.unreachable};
+      if (fault is! BlockConnectRefused || !never.contains(fault.failure)) return;
       close();
       rethrow;
     }

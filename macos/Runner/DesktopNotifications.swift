@@ -23,7 +23,8 @@ class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
   }
 
-  /// Shows [note], asking the person for the permission the first time. macOS answers later calls by itself.
+  /// Shows [note]. Only one that waits for the person asks for the permission, the first time; macOS answers later calls
+  /// by itself. Any other is shown where notifications are allowed already, and is left out while nobody was asked.
   private func raise(id: String, note: [String: String], result: @escaping FlutterResult) {
     // The system answers on a thread of its own, the channel is answered on the main one.
     func answer(_ code: String, _ message: String?) {
@@ -32,10 +33,7 @@ class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
       }
     }
     let center = UNUserNotificationCenter.current()
-    center.requestAuthorization(options: [.alert]) { granted, error in
-      guard granted else {
-        return answer("refused", error?.localizedDescription ?? "notifications are turned off")
-      }
+    func show() {
       let content = UNMutableNotificationContent()
       content.title = note["title"] ?? ""
       content.body = note["body"] ?? ""
@@ -43,6 +41,25 @@ class DesktopNotifications: NSObject, UNUserNotificationCenterDelegate {
       content.interruptionLevel = note["urgency"] == "finishedWell" ? .passive : .active
       center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) { error in
         answer("failed", error?.localizedDescription)
+      }
+    }
+    if note["urgency"] == "waiting" {
+      center.requestAuthorization(options: [.alert]) { granted, error in
+        guard granted else {
+          return answer("refused", error?.localizedDescription ?? "notifications are turned off")
+        }
+        show()
+      }
+      return
+    }
+    center.getNotificationSettings { settings in
+      switch settings.authorizationStatus {
+      case .notDetermined:
+        answer("unasked", nil)
+      case .denied:
+        answer("refused", "notifications are turned off")
+      default:
+        show()
       }
     }
   }

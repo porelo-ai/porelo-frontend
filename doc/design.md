@@ -601,8 +601,9 @@ The wizard asks one question per page, and a page opens only once the one before
   nothing, and is read again as the field is opened. Its branches are searched in the field itself.
 - **The first step is *Machine & project*** (`StartPlace`, `StartPlaceView`), two lists, and the project waits for the
   machine. A machine's second line says where it runs, and one that does not answer stands grey and cannot be chosen.
-  Preset is only what the start was pressed on, or the only machine there is; a project is never taken by itself, and
-  what the window looked at before is never a choice. *Next* waits for both. Another machine keeps the project
+  Preset is only what the start was pressed on, the only machine there is, and the only project the machine offers,
+  *Default* counted, also where its list comes later; one it only carries is not, since choosing it takes it there. What
+  the window looked at before is never a choice. *Next* waits for both. Another machine keeps the project
   where it has it too, and the name, the prompt and the minutes stay whatever is changed; the form lives on one machine
   at a time, so what it read of the one before is let go.
 - **A start in *Default* names its repository on *Repositories*** (`DefaultSources`): a checkout on the machine, one
@@ -1040,7 +1041,9 @@ is there and names no socket.
   forward, or hold a stale one and keep the window from starting; it reads and changes nothing.
 - **Notifications** go through the runner (`macos/Runner/DesktopNotifications.swift`) to `UNUserNotificationCenter`. A
   click brings the window forward and, on a waiting decision, opens *Needs you*; on an operation's it opens nothing
-  further, as on Linux. A refused permission is said once.
+  further, as on Linux. macOS is asked for the permission only by the first notification of something new under *Needs
+  you*, never at the start or by something that finished, such as a line of a setup; until then what finished is not
+  notified. A refused permission is said once and not asked for again.
 - **A device key** lies in the login keychain. The data protection keychain needs an entitlement only a developer
   account gives.
 - **Terminals** are the same pseudoterminal as on Linux, with macOS's own numbers. Size and echo are set through the

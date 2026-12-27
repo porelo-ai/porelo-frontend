@@ -311,18 +311,44 @@ void main() {
     expect(window.starting.openedProject, isNull);
   });
 
-  test('new work takes the only machine there is, and no project for the person', () async {
+  // Harm: a person on a new machine has to open a list to choose the one thing in it.
+  test('new work takes the only machine there is, and the only project on it', () async {
     final window = await _open();
     window.backend.theProjectsItHas = <Project>[_project(defaultProject)];
     window.whileShown = (place) async {
       await pumpEventQueue();
       expect(place.machine, window.machines.current);
-      expect(place.project, isNull, reason: 'Default alone there is no choice of the person');
-      await place.chooseProject(defaultProject);
+      expect(place.project, defaultProject);
+      expect(place.whyNot, isNull);
+      expect(place.chosenHere, isFalse, reason: 'the form is left without a question');
     };
     await window.form.startNew();
     expect(window.starting.openedBackend, same(window.backend));
     expect(window.starting.openedProject?.name, defaultProject);
+  });
+
+  test('the only project is chosen after the machine is changed, and when its list comes later', () async {
+    final window = await _open();
+    final fresh = await window.add('fresh', const <Task>[]);
+    window.backends['fresh']!.theProjectsItHas = <Project>[_project(defaultProject)];
+    window.whileShown = (place) async {
+      await place.chooseMachine(window.machines.current);
+      expect(place.project, isNull, reason: 'several there');
+      await place.chooseMachine(fresh);
+      expect(place.project, defaultProject);
+    };
+    await window.form.startNew();
+
+    window.backends['fresh']!.theProjectsItHas = <Project>[_project(defaultProject), _project('billing')];
+    window.whileShown = (place) async {
+      await place.chooseMachine(fresh);
+      expect(place.project, isNull);
+      window.backends['fresh']!.theProjectsItHas = <Project>[_project(defaultProject)];
+      await window.machines.of(fresh).refresh(quietly: true);
+      await pumpEventQueue();
+      expect(place.project, defaultProject);
+    };
+    await window.form.startNew();
   });
 
   // Harm: work started in a project its machine waits for the token of, which takes none there.

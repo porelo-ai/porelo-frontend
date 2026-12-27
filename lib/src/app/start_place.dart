@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
@@ -9,8 +11,8 @@ import 'start_form.dart' show StartFormHandlers;
 
 /// Where a start goes: the machine and the project, each seen and changed on the form's first step.
 ///
-/// **Nothing is taken for the person but what the start was pressed on, and the machine where there is only one**: what
-/// the window looked at earlier is never a choice of theirs.
+/// **Nothing is taken for the person but what the start was pressed on, and the machine and the project where there is
+/// only one**: what the window looked at earlier is never a choice of theirs.
 class StartPlace extends ChangeNotifier with QuietAfterDispose {
   /// Constructor taking the machines watched, the projects that take no work, and the form's part: what it offers on a
   /// machine, opening it on a project, and leaving a machine. [machine] and [project] are what it is open on already.
@@ -59,6 +61,53 @@ class StartPlace extends ChangeNotifier with QuietAfterDispose {
     final on? => _offeredOn(this, on),
     _ => null,
   };
+
+  // Follows the projects of the machine chosen, whose list can come after the machine was asked.
+  VoidCallback? _unfollow;
+  FleetModel? _followed;
+
+  // The project taken as the only one on this machine: one the machine refused is not asked for again by itself.
+  String? _takenAsOnly;
+
+  void _followProjectsOf(Machine on) {
+    _stopFollowing();
+    _unfollow = _machines.follow(on, (fleet) {
+      if (identical(fleet, _followed)) return;
+      _followed?.removeListener(_listChanged);
+      _followed = fleet?..addListener(_listChanged);
+      _listChanged();
+    });
+  }
+
+  void _stopFollowing() {
+    _unfollow?.call();
+    _unfollow = null;
+    _followed?.removeListener(_listChanged);
+    _followed = null;
+  }
+
+  void _listChanged() => unawaited(_takeTheOnlyProject());
+
+  /// Chooses the project where the machine offers exactly one, *Default* counted. One it only carries is left to the
+  /// person, since choosing it takes it there.
+  Future<void> _takeTheOnlyProject() async {
+    final on = _machine;
+    if (closed || isDisposed || on == null || asking != null || _project != null) return;
+    if (_machines.watching(on)?.reachability != Reachability.connected) return;
+    final own = projects;
+    if (own.length + (offersDefault ? 1 : 0) != 1 || own.any((each) => !each.canStartWork)) return;
+    final only = own.isEmpty ? defaultProject : own.single.name;
+    if (only == _takenAsOnly) return;
+    _takenAsOnly = only;
+    problem = await _goTo(only);
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _stopFollowing();
+    super.dispose();
+  }
 
   /// What the form offers on the machine chosen; null while there is none.
   StartFormHandlers? get handlers => _handlers;
@@ -141,10 +190,12 @@ class StartPlace extends ChangeNotifier with QuietAfterDispose {
     if (before != null) _leave(before);
     _machine = on;
     _project = null;
+    _takenAsOnly = null;
     _handlers = _offeredOn(this, on);
     problem = null;
     asking = 'Asking ${on.name} which projects it has…';
     notifyListeners();
+    _followProjectsOf(on);
     final fleet = _machines.watching(on);
     String? refused;
     try {
@@ -165,6 +216,7 @@ class StartPlace extends ChangeNotifier with QuietAfterDispose {
     if (kept != null && ((kept == defaultProject && offersDefault) || projects.any((each) => each.name == kept))) {
       problem = await _goTo(kept);
     }
+    await _takeTheOnlyProject();
     notifyListeners();
   }
 

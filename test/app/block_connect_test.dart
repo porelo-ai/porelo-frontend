@@ -267,7 +267,16 @@ void main() {
       serviceWay: LocalServiceWay(null),
     );
     addTearDown(host.dispose);
-    final connection = await host.connect(here, _service);
-    await expectLater(connection.open(), refusedAs(BlockConnectFailure.unreachable, 'runtime directory'));
+    await expectLater(host.connect(here, _service), refusedAs(BlockConnectFailure.unreachable, 'runtime directory'));
+  });
+
+  // Harm: a page goes on with this computer's service after another machine took this computer's place.
+  test('done ends once the machine left the list', () async {
+    await serve();
+    await machines.add(const Machine(name: 'there', socketPath: '/nowhere/there.sock'));
+    final connection = await hostWith().connect(here, _service);
+    await machines.forget(machines.all.firstWhere((each) => each.name == here));
+    await connection.done.timeout(const Duration(seconds: 5));
+    await expectLater(connection.open(), refusedAs(BlockConnectFailure.unreachable));
   });
 }
