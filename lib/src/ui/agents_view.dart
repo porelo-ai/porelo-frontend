@@ -26,6 +26,7 @@ class AgentsView extends StatelessWidget {
     this.providers,
     this.providerRows,
     this.subtitle,
+    this.opener,
     super.key,
   });
 
@@ -34,6 +35,9 @@ class AgentsView extends StatelessWidget {
 
   /// Where the page sits and what its head says beside the agents' own words.
   final LeafHead head;
+
+  /// What opens the agents' group for a link that leads there.
+  final GroupOpener? opener;
 
   /// The existing provider command on this same machine.
   final Command? providers;
@@ -53,8 +57,36 @@ class AgentsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final small = Theme.of(context).textTheme.bodySmall;
     final read = inventory.asked && !(inventory.busy && inventory.agents.isEmpty);
+    final rows = <FilteredRow>[
+      for (final agent in inventory.agents) (words: '${agent.name} ${agent.label}', child: _AgentRow(agent: agent)),
+      for (final hidden in inventory.shadowed)
+        (
+          words: '${hidden.path} ${hidden.usedInstead}',
+          child: LeafListRow(
+            leading: Icon(Icons.layers_clear_outlined, size: Sizes.mark, color: Theme.of(context).colorScheme.tertiary),
+            title: hidden.path,
+            titleKey: const Key('agent-shadowed'),
+            state: 'never used',
+            // The winner is named, never implied: "not in use" on its own leaves somebody
+            // asking where to look.
+            subtitle: Text('${hidden.usedInstead} runs instead'),
+          ),
+        ),
+      for (final failure in inventory.failures.entries)
+        (
+          words: '${failure.key} ${failure.value}',
+          child: LeafListRow(
+            leading: Icon(Icons.error_outline, size: Sizes.mark, color: Theme.of(context).colorScheme.error),
+            title: failure.key,
+            titleKey: const Key('agent-failure'),
+            state: 'unusable',
+            toneWords: 'failed',
+            subtitleMaxLines: null,
+            subtitle: Text(failure.value),
+          ),
+        ),
+    ];
     return SingleChildScrollView(
       padding: const EdgeInsets.all(Space.normal),
       child: FilteredListSection(
@@ -85,66 +117,57 @@ class AgentsView extends StatelessWidget {
         ],
         beforeRows: <Widget>[
           ...head.notices,
-          _group(context, 'Agents', read ? '${inventory.agents.length}' : 'not read'),
+          if (!read || inventory.problem != null) _group(context, 'Agents', 'not read'),
         ],
-        emptyWords:
-            'None is installed. That is a state, not a failure — an agent is installed '
-            'separately from the thing that runs it.',
-        rows: <FilteredRow>[
-          for (final agent in inventory.agents) (words: '${agent.name} ${agent.label}', child: _AgentRow(agent: agent)),
-          for (final hidden in inventory.shadowed)
-            (
-              words: '${hidden.path} ${hidden.usedInstead}',
-              child: LeafListRow(
-                leading: Icon(
-                  Icons.layers_clear_outlined,
-                  size: Sizes.mark,
-                  color: Theme.of(context).colorScheme.tertiary,
-                ),
-                title: hidden.path,
-                titleKey: const Key('agent-shadowed'),
-                state: 'never used',
-                // The winner is named, never implied: "not in use" on its own leaves somebody
-                // asking where to look.
-                subtitle: Text('${hidden.usedInstead} runs instead'),
-              ),
-            ),
-          for (final failure in inventory.failures.entries)
-            (
-              words: '${failure.key} ${failure.value}',
-              child: LeafListRow(
-                leading: Icon(Icons.error_outline, size: Sizes.mark, color: Theme.of(context).colorScheme.error),
-                title: failure.key,
-                titleKey: const Key('agent-failure'),
-                state: 'unusable',
-                toneWords: 'failed',
-                subtitleMaxLines: null,
-                subtitle: Text(failure.value),
-              ),
-            ),
-        ],
-        afterRows: <Widget>[
-          if (inventory.shadowed.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: Space.small),
-              child: Text(
-                'Never used: another copy of the same file wins, as the most specific directory is '
-                'searched first. These are never started, so their version is not the one running.',
-                style: small,
-              ),
-            ),
-          if (inventory.failures.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: Space.small),
-              child: Text(
-                'Unusable: these are here and could not be asked what they are. Listed rather than '
-                'left out: absent is the state nobody goes looking for.',
-                style: small,
-              ),
-            ),
-          ?providerRows,
-        ],
+        rows: rows,
+        blocks: ({required descending}) => _agents(context, rows, descending: descending),
+        afterRows: <Widget>[?providerRows],
       ),
+    );
+  }
+
+  /// The agents behind their group's head, those that cannot run said on it.
+  Widget _agents(BuildContext context, List<FilteredRow> rows, {required bool descending}) {
+    final small = Theme.of(context).textTheme.bodySmall;
+    final unusable = inventory.failures.length;
+    final shown = [
+      for (final row in rows)
+        if (passesFilter(head.filter, row.words)) row,
+    ]..sort((a, b) => a.words.toLowerCase().compareTo(b.words.toLowerCase()) * (descending ? -1 : 1));
+    return FoldedRowsCard(
+      title: 'Agents',
+      opener: opener,
+      count: '${inventory.agents.length}',
+      filter: head.filter,
+      marks: <Widget>[if (unusable > 0) StateChip('$unusable unusable', toneWords: 'failed')],
+      empty: Text(
+        rows.isEmpty
+            ? 'None is installed. That is a state, not a failure — an agent is installed '
+                  'separately from the thing that runs it.'
+            : 'Nothing matches.',
+        style: small,
+      ),
+      below: <Widget>[
+        if (inventory.shadowed.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: Space.small),
+            child: Text(
+              'Never used: another copy of the same file wins, as the most specific directory is '
+              'searched first. These are never started, so their version is not the one running.',
+              style: small,
+            ),
+          ),
+        if (inventory.failures.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: Space.small),
+            child: Text(
+              'Unusable: these are here and could not be asked what they are. Listed rather than '
+              'left out: absent is the state nobody goes looking for.',
+              style: small,
+            ),
+          ),
+      ],
+      children: [for (final row in shown) row.child],
     );
   }
 

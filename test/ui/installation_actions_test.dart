@@ -261,11 +261,11 @@ void main() {
     );
     expect(_button('matrix', 'Install'), findsOneWidget);
     // Harm: a line without the login, which is not known here, is typed and refused.
-    expect(find.byKey(const ValueKey<String>('feature-command matrix')), findsNothing);
+    expect(find.byKey(const ValueKey<String>('feature-show-command matrix')), findsNothing);
     expect(find.textContaining('its gate, the group porelo-matrix'), findsOneWidget);
     expect(_button('forge', 'Install'), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('feature-act kvm')), findsNothing);
-    expect(find.byKey(const ValueKey<String>('feature-command kvm')), findsNothing);
+    expect(find.byKey(const ValueKey<String>('feature-show-command kvm')), findsNothing);
     expect(find.textContaining('already on this machine'), findsOneWidget);
     expect(_button('vm-pool', 'Take out'), findsOneWidget);
     expect(_button('filter', 'Take out'), findsOneWidget);
@@ -551,7 +551,7 @@ void main() {
     for (final name in featureOrder) {
       expect(find.byKey(ValueKey<String>('feature $name')), findsOneWidget);
       expect(find.byKey(ValueKey<String>('feature-act $name')), findsNothing, reason: name);
-      expect(find.byKey(ValueKey<String>('feature-command $name')), findsNothing, reason: name);
+      expect(find.byKey(ValueKey<String>('feature-show-command $name')), findsNothing, reason: name);
     }
   });
 

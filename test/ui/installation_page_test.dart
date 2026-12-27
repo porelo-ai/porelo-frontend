@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
+import 'package:porelo_frontend/src/ui/expandable_list_row.dart';
 
 import '../features/support/world.dart';
 
@@ -82,14 +83,22 @@ void main() {
       _state(tester, 'forge'),
       allOf(contains('could not read'), contains('does not know'), isNot(contains('absent'))),
     );
-    expect(find.byKey(const ValueKey<String>('feature-command forge')), findsNothing);
+    expect(find.byKey(const ValueKey<String>('feature-show-command forge')), findsNothing);
     expect(_state(tester, 'kvm'), contains('absent'));
     expect(_state(tester, 'vm-pool'), contains('Its install stopped halfway'));
     expect(_state(tester, 'filter'), contains('being installed now'));
-    expect(find.byKey(const ValueKey<String>('feature-command filter')), findsNothing, reason: 'a run is going on');
+    expect(
+      find.byKey(const ValueKey<String>('feature-show-command filter')),
+      findsNothing,
+      reason: 'a run is going on',
+    );
     // Harm: a second change is typed while one runs, and the two step on each other.
-    expect(find.byKey(const ValueKey<String>('feature-command kvm')), findsNothing, reason: 'a run is going on');
-    expect(find.byKey(const ValueKey<String>('feature-command matrix')), findsNothing, reason: 'a run is going on');
+    expect(find.byKey(const ValueKey<String>('feature-show-command kvm')), findsNothing, reason: 'a run is going on');
+    expect(
+      find.byKey(const ValueKey<String>('feature-show-command matrix')),
+      findsNothing,
+      reason: 'a run is going on',
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -152,15 +161,51 @@ void main() {
       ),
     );
     final forge = _state(tester, 'forge');
-    expect(forge, contains('Held by 2:'));
-    expect(forge, contains('porelod (alice): lends a forge token to one task'));
-    expect(forge, contains('python3 (bob), process 5151: gave no reason'));
+    expect(forge, contains('In use by porelod, account alice (process 4242): lends a forge token to one task'));
+    expect(forge, contains('In use by python3, account bob (process 5151)'));
+    // Harm: the page shows a console line for every feature, and nobody can tell it from what a button does.
+    expect(find.textContaining('pkexec'), findsNothing);
+    for (final name in ['forge', 'matrix']) {
+      await World.tapInView(tester, 'feature-show-command $name');
+    }
     String line(String key) => tester.widget<SelectableText>(find.byKey(ValueKey<String>(key))).data!;
     expect(line('feature-command forge'), endsWith('/usr/libexec/porelo-host/installation remove forge'));
     // Harm: the line typed names no login, and the entry refuses it.
     expect(line('feature-command matrix'), endsWith('installation install matrix --person alice'));
     expect(tester.takeException(), isNull);
   });
+
+  // Harm: states and buttons begin at another place in each row, so the list cannot be read down.
+  for (final width in const [1280.0, 390.0]) {
+    testWidgets('at ${width.toInt()} the states stand in one column and the actions in another', (tester) async {
+      await _openInstallation(
+        tester,
+        (backend) => backend.theInstallationItReports = const Installation(
+          kind: InstallationKind.host,
+          features: <Feature>[
+            Feature(name: 'matrix', state: FeatureState.installed),
+            Feature(name: 'forge', state: FeatureState.absent),
+            Feature(name: 'kvm', state: FeatureState.installed, before: true),
+            Feature(name: 'filter', state: FeatureState.installed),
+          ],
+        ),
+      );
+      tester.view.physicalSize = Size(width, 1600);
+      await World.settle(tester);
+      double left(Finder what) => tester.getTopLeft(what).dx;
+      Finder within(String name, Finder what) =>
+          find.descendant(of: find.byKey(ValueKey<String>('feature $name')), matching: what);
+      final names = ['matrix', 'forge', 'kvm', 'filter'];
+      expect({for (final name in names) left(within(name, find.byType(StateChip)))}, hasLength(1));
+      final acts = {
+        for (final name in ['matrix', 'forge', 'filter']) left(find.byKey(ValueKey<String>('feature-act $name'))),
+      };
+      expect(acts, hasLength(1));
+      expect(find.byKey(const ValueKey<String>('feature-act kvm')), findsNothing);
+      if (width > 1000) expect(tester.getTopRight(within('kvm', find.byType(StateChip))).dx, lessThan(acts.single));
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   // Harm: one machine lacks the entry, so its installation cannot be seen from the window.
   testWidgets('every machine lists its Installation entry in the tree', (tester) async {

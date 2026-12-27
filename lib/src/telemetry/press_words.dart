@@ -263,6 +263,7 @@ abstract final class PressWords {
     'feature-command',
     'feature-holders',
     'feature-partial-why',
+    'feature-show-command',
     'feature-unread-reason',
     'fetch-here-anyway',
     'fetch-here-not-now',

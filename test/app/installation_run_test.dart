@@ -103,8 +103,8 @@ void main() {
     await it.run.go(password: 'never-in-argv');
     expect(it.run.phase, InstallationRunPhase.held);
     expect(it.run.held.single.holders.map((each) => each.words), [
-      'porelod (alice): lends a forge token to one task',
-      'python3 (bob), process 51: gave no reason',
+      'In use by porelod, account alice (process 42): lends a forge token to one task',
+      'In use by python3, account bob (process 51)',
     ]);
     // Nothing offers to go on: a held run is not planned again by itself, and cannot be started.
     await it.run.go(password: 'never-in-argv');

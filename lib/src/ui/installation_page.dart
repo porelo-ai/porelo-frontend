@@ -10,6 +10,7 @@ import '../app/machines.dart';
 import '../app/step_times.dart';
 import 'expandable_list_row.dart';
 import 'filtered_list_section.dart';
+import 'folded_command.dart';
 import 'tokens.dart';
 
 /// What one machine carries of Porelo: its installation, each feature as it stands, and the console line for each
@@ -109,6 +110,13 @@ class InstallationPage extends StatelessWidget {
               said.features.where((each) => each.name == name).firstOrNull ??
                   Feature(name: name, state: FeatureState.unread, reason: 'Porelo did not name it.'),
           ];
+    final ends = RowEnds(
+      states: [for (final feature in features) _stateWords(feature)],
+      actions: const [
+        TextButton(onPressed: null, child: Text(_install)),
+        TextButton(onPressed: null, child: Text(_takeOut)),
+      ],
+    );
     return SingleChildScrollView(
       padding: const EdgeInsets.all(Space.normal),
       child: FilteredListSection(
@@ -165,6 +173,7 @@ class InstallationPage extends StatelessWidget {
                 kind: said!.kind,
                 person: plainLogin(run?.person ?? person),
                 feature: feature,
+                ends: ends,
                 // Nothing is offered on what may no longer be so.
                 changing: before || _changing(features),
                 onAct: _canAct ? (action) => _act(context, action) : null,
@@ -179,6 +188,9 @@ class InstallationPage extends StatelessWidget {
   static bool _changing(List<Feature> features) =>
       features.any((each) => each.state == FeatureState.installing || each.state == FeatureState.removing);
 }
+
+const _install = 'Install';
+const _takeOut = 'Take out';
 
 String _stateWords(Feature feature) => switch (feature.state) {
   FeatureState.installed => feature.before ? 'already on this machine' : 'installed',
@@ -199,13 +211,14 @@ String? _partialWords(Feature feature) => feature.state != FeatureState.partial
         _ => 'Missing: ${feature.missing.join(', ')}',
       };
 
-/// One feature: how it stands, who holds it, and the console line that changes it.
+/// One feature: how it stands, who uses it, and the console line that changes it.
 class _FeatureRow extends StatelessWidget {
   const _FeatureRow({
     required this.machine,
     required this.kind,
     required this.person,
     required this.feature,
+    required this.ends,
     required this.changing,
     required this.onAct,
   });
@@ -216,6 +229,9 @@ class _FeatureRow extends StatelessWidget {
   /// The machine's own login, which an install names but on a host; null while it is not known.
   final String? person;
   final Feature feature;
+
+  /// What all the features' rows end in.
+  final RowEnds ends;
   final void Function(InstallationAction action)? onAct;
 
   /// Whether a run changes the installation now, when this feature offers no change of its own.
@@ -253,6 +269,7 @@ class _FeatureRow extends StatelessWidget {
       title: featureTitle(feature.name),
       titleKey: const Key('feature'),
       state: _stateWords(feature),
+      ends: ends,
       toneWords: tone,
       subtitleMaxLines: null,
       subtitle: Column(
@@ -261,14 +278,18 @@ class _FeatureRow extends StatelessWidget {
           if (feature.state == FeatureState.unread && feature.reason != null)
             Text(feature.reason!, key: const Key('feature-unread-reason')),
           if (_partialWords(feature) case final why?) Text(why, key: const Key('feature-partial-why')),
-          if (feature.holders.isNotEmpty) ...[
-            Text(
-              feature.holders.length == 1 ? 'Held by:' : 'Held by ${feature.holders.length}:',
+          if (feature.holders.isNotEmpty)
+            Column(
               key: const Key('feature-holders'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [for (final holder in feature.holders) Text(holder.words)],
             ),
-            for (final holder in feature.holders) Text(holder.words),
-          ],
-          if (typed != null) _Command(line: consoleCommand(machine, typed), id: Key('feature-command ${feature.name}')),
+          if (typed != null)
+            FoldedCommand(
+              line: consoleCommand(machine, typed),
+              commandKey: Key('feature-command ${feature.name}'),
+              foldKey: Key('feature-show-command ${feature.name}'),
+            ),
         ],
       ),
       trailing: action == null
@@ -276,7 +297,7 @@ class _FeatureRow extends StatelessWidget {
           : TextButton(
               key: ValueKey<String>('feature-act ${feature.name}'),
               onPressed: onAct == null ? null : () => onAct!(action),
-              child: Text(action is RemoveFeature ? 'Take out' : 'Install'),
+              child: Text(action is RemoveFeature ? _takeOut : _install),
             ),
     );
   }

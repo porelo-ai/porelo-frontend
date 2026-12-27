@@ -101,8 +101,8 @@ void main() {
   });
 
   test('a holder with no process number is said without one', () {
-    expect(const FeatureHolder(user: 'bob', comm: 'python3').words, 'python3 (bob), a process: gave no reason');
-    expect(const FeatureHolder().words, 'a process, which has ended: its lock was kept by a child');
+    expect(const FeatureHolder(user: 'bob', comm: 'python3').words, 'In use by python3, account bob');
+    expect(const FeatureHolder().words, 'In use by a program that is not named');
   });
 
   test('an installation kind this window does not know is refused, never read as minimal', () {
@@ -165,9 +165,9 @@ void main() {
     expect(read.features[1].stopped, 'removing');
     expect(read.features[2].reason, 'kvm.json cannot be read');
     expect(read.features[0].holders.map((each) => each.words), [
-      'porelod (alice): polls two conversations',
-      'python3 (bob), process 5151: gave no reason',
-      'process 6161, which has ended: its lock was kept by a child',
+      'In use by porelod, account alice (process 4242): polls two conversations',
+      'In use by python3, account bob (process 5151)',
+      'In use by a program that process 6161 started before it ended',
     ]);
   });
 }

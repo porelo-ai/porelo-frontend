@@ -26,8 +26,8 @@ import '../../app/connections.dart';
 
 /// One of [machine]'s tool pages, as [fleet], which watches it, reads it.
 class MachineToolPage extends StatelessWidget {
-  /// The page of [section] of [machine] under [head], with the cards [destinationsKey] and [providersKey] the page
-  /// scrolls to, and the actions it hands back.
+  /// The page of [section] of [machine] under [head], with the card [destinationsKey] the page scrolls to, the
+  /// groups it opens, and the actions it hands back.
   const MachineToolPage({
     required this.machine,
     required this.fleet,
@@ -38,7 +38,8 @@ class MachineToolPage extends StatelessWidget {
     required this.adapters,
     required this.adaptersRead,
     required this.destinationsKey,
-    required this.providersKey,
+    required this.opensAgents,
+    required this.opensProviders,
     required this.readAgain,
     required this.keysAt,
     required this.pick,
@@ -84,8 +85,11 @@ class MachineToolPage extends StatelessWidget {
   /// Where the destinations card stands, made where none is yet.
   final GlobalKey Function() destinationsKey;
 
-  /// Where the providers' cards stand, so the page can be scrolled to them, made where none is yet.
-  final GlobalKey Function() providersKey;
+  /// What opens the agents' group.
+  final GroupOpener opensAgents;
+
+  /// What opens the providers' group.
+  final GroupOpener opensProviders;
 
   /// How often the destinations were asked to be read again.
   final int readAgain;
@@ -170,6 +174,7 @@ class MachineToolPage extends StatelessWidget {
         return AgentsView(
           head: head,
           inventory: tools.inventory,
+          opener: opensAgents,
           subtitle: hasProviders
               ? '${AgentsView.countWords(tools.inventory)} · ${AuthenticationView.countWords(tools.authentication)}'
               : AgentsView.countWords(tools.inventory),
@@ -183,21 +188,19 @@ class MachineToolPage extends StatelessWidget {
                 ),
           providerRows: !hasProviders
               ? null
-              : KeyedSubtree(
-                  key: providersKey(),
-                  child: AuthenticationView(
-                    authentication: tools.authentication,
-                    filter: head.filter,
-                    reads: machine.isThisComputer
-                        ? ImportReads.thisComputer
-                        : machine.kind == 'wsl'
-                        ? ImportReads.wsl
-                        : ImportReads.host,
-                    onImport: onImport,
-                    onCarry: machine.isThisComputer || machine.kind == 'wsl' || backend is! CarriesCredentials
-                        ? null
-                        : onCarry,
-                  ),
+              : AuthenticationView(
+                  opener: opensProviders,
+                  authentication: tools.authentication,
+                  filter: head.filter,
+                  reads: machine.isThisComputer
+                      ? ImportReads.thisComputer
+                      : machine.kind == 'wsl'
+                      ? ImportReads.wsl
+                      : ImportReads.host,
+                  onImport: onImport,
+                  onCarry: machine.isThisComputer || machine.kind == 'wsl' || backend is! CarriesCredentials
+                      ? null
+                      : onCarry,
                 ),
         );
       case MachineSection.health:

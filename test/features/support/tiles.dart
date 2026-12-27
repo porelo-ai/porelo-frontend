@@ -326,3 +326,13 @@ void _restorePlace(ShellPlace place, String? project) {
 /// on the page behind it too (a project's points, a tile's menu).
 Finder inTheFinder(String label) =>
     find.descendant(of: find.byType(Dialog), matching: find.widgetWithText(ListTile, label));
+
+/// Opens the groups of a machine's *Agents & providers* page, which stand folded at first.
+Future<void> openTheAgentGroups(WidgetTester tester) async {
+  for (final group in ['Agents', 'Providers']) {
+    final head = find.byKey(ValueKey<String>('group-fold $group'));
+    if (head.evaluate().isEmpty) continue;
+    if (find.descendant(of: head, matching: find.byIcon(Icons.expand_more)).evaluate().isEmpty) continue;
+    await World.tapInView(tester, 'group-fold $group');
+  }
+}

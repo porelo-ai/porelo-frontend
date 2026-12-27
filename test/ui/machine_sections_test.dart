@@ -593,6 +593,8 @@ void main() {
           expect(find.text('second-credential'), findsOneWidget);
           expect(tester.widget<DestinationsDialog>(find.byType(DestinationsDialog)).backend, World.elsewhere);
         case MachineSection.agents:
+          expect(find.text('Second agent'), findsNothing, reason: 'its group stands folded at first');
+          await openTheAgentGroups(tester);
           expect(find.text('Second agent'), findsOneWidget);
           expect(find.text('Second provider'), findsOneWidget);
         case MachineSection.health:
@@ -726,6 +728,7 @@ void main() {
           case MachineSection.installation:
             expect(find.byKey(const ValueKey<String>('feature matrix')), findsOneWidget);
           case MachineSection.agents:
+            await openTheAgentGroups(tester);
             expectRow('Second agent');
             expectRow('Second provider');
           case MachineSection.managing:

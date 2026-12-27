@@ -70,13 +70,20 @@ class FeatureHolder {
   /// The program name of a process that holds the lock with no record.
   final String? comm;
 
-  /// The holder in one line: its record's name and reason, a program that gave none, or a bare process.
+  /// Who uses the feature, in one line: the program with its account and process, and its reason where it gave one.
   String get words {
-    final account = user == null ? '' : ' ($user)';
-    if (holder case final named?) return '$named$account: ${why ?? 'gave no reason'}';
-    final process = pid == null ? 'a process' : 'process $pid';
-    if (comm case final program?) return '$program$account, $process: gave no reason';
-    return '$process, which has ended: its lock was kept by a child';
+    final program = holder ?? comm;
+    if (program == null) {
+      return pid == null
+          ? 'In use by a program that is not named'
+          : 'In use by a program that process $pid started before it ended';
+    }
+    return [
+      'In use by $program',
+      if (user != null) ', account $user',
+      if (pid != null) ' (process $pid)',
+      if (why != null) ': $why',
+    ].join();
   }
 }
 
