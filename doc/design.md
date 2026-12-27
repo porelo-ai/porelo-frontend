@@ -554,6 +554,12 @@ The wizard asks one question per page, and a page opens only once the one before
   and what stays with its reason; only a yes removes, and the page then says what went, what stayed and what could not be
   looked at, naming what went without having been shown. Work nobody has looked at is never asked to go with it.
 
+### Agents & providers
+
+- Both groups are folded each time the page opens. A folded head says how many need the person: agents that are unusable,
+  providers that are not authenticated. A filter opens the groups it hits and leaves them as they stood once it is
+  cleared; what leads to an agent or a provider opens its group (`GroupOpener`), also where the machine answers later.
+
 ### Storing a host forge token
 
 - **A host's forge token is stored by the host's own command.** Where the host's Porelo answers its pull requests with

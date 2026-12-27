@@ -21,8 +21,12 @@ class AuthenticationView extends StatelessWidget {
     this.filter,
     this.reads = ImportReads.thisComputer,
     this.onCarry,
+    this.opener,
     super.key,
   });
+
+  /// What opens the providers' group for a link that leads there.
+  final GroupOpener? opener;
 
   /// Carries one of this computer's credentials for a provider to this host; null where nothing can be carried here,
   /// as on this computer's own page.
@@ -52,13 +56,19 @@ class AuthenticationView extends StatelessWidget {
     final small = Theme.of(context).textTheme.bodySmall;
     final filter = this.filter;
     final read = authentication.answer != null && authentication.problem == null;
+    final missing = read && authentication.readable
+        ? authentication.providers.where((each) => !each.authenticated).length
+        : 0;
     return ListenableBuilder(
       listenable: filter ?? const AlwaysStoppedAnimation<double>(0),
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          LeafRowsCard(
+          FoldedRowsCard(
             title: 'Providers',
+            opener: opener,
+            filter: filter,
+            marks: <Widget>[if (missing > 0) StateChip('$missing not authenticated', toneWords: 'waiting')],
             count: read ? '${authentication.providers.length}' : 'not read',
             empty: Text(
               !read

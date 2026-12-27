@@ -243,7 +243,8 @@ class _ShellState extends State<Shell> {
   /// Forgets what the pages kept of [machine], which is no longer watched.
   void _forgetPagesOf(Machine machine) {
     if (_forgeOpen?.machine == machine) _forgeOpen = null;
-    _providerCards.remove(machine);
+    _groupOpeners.remove((machine, _Group.agents))?.dispose();
+    _groupOpeners.remove((machine, _Group.providers))?.dispose();
     _destinationCards.remove(machine);
     _sectionRetries.remove(machine);
     _machineActs.vaultAskedFor.remove(machine);
@@ -1457,7 +1458,9 @@ class _ShellState extends State<Shell> {
 
   /// Shows what agents this machine has, asked every time it is opened.
   Future<void> _showAgents({Machine? on}) async {
-    _treePlace.goToMachineSection(MachineSection.agents, on: on);
+    final machine = on ?? widget.services.machines.current;
+    _treePlace.goToMachineSection(MachineSection.agents, on: machine);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _opensGroup(machine, _Group.agents).open());
   }
 
   /// Stops watching the machine being acted on, and goes back to what needs a person.
@@ -2226,16 +2229,16 @@ class _ShellState extends State<Shell> {
     onShown: widget.services.shell.shown,
   );
 
-  final _providerCards = <Machine, GlobalKey>{};
+  final _groupOpeners = <(Machine, _Group), GroupOpener>{};
   final _destinationCards = <Machine, GlobalKey>{};
   final _sectionRetries = <Machine, int>{};
   final _sectionReadAt = <String, DateTime>{};
   final _sectionFilters = <String, TextEditingController>{};
 
-  void _revealProviders(Machine machine) {
-    final there = _providerCards[machine]?.currentContext;
-    if (there != null && there.mounted) unawaited(Scrollable.ensureVisible(there));
-  }
+  void _revealProviders(Machine machine) => _opensGroup(machine, _Group.providers).open();
+
+  GroupOpener _opensGroup(Machine machine, _Group group) =>
+      _groupOpeners.putIfAbsent((machine, group), GroupOpener.new);
 
   /// Carries one of this computer's credentials for [provider] to [machine]'s vault, porelo to porelo.
   Future<void> _carryCredential(Machine machine, MachineTools tools, Provider provider) => carryCredentialTo(
@@ -2279,7 +2282,8 @@ class _ShellState extends State<Shell> {
     },
     adaptersRead: _forgeRecords,
     destinationsKey: () => _destinationCards.putIfAbsent(machine, GlobalKey.new),
-    providersKey: () => _providerCards.putIfAbsent(machine, GlobalKey.new),
+    opensAgents: _opensGroup(machine, _Group.agents),
+    opensProviders: _opensGroup(machine, _Group.providers),
     readAgain: _sectionRetries[machine] ?? 0,
     keysAt: widget.services.machines.setup.sshDirectory,
     pick: widget.services.pickAFile,
@@ -2989,7 +2993,10 @@ class _ShellState extends State<Shell> {
       _wiring.watch.release(tools);
     }
     _wiring.watch.tools.clear();
-    _providerCards.clear();
+    for (final opener in _groupOpeners.values) {
+      opener.dispose();
+    }
+    _groupOpeners.clear();
     _destinationCards.clear();
     _sectionRetries.clear();
     for (final filter in _sectionFilters.values) {
@@ -3014,3 +3021,6 @@ class _ShellState extends State<Shell> {
     super.dispose();
   }
 }
+
+/// The groups of a machine's *Agents & providers* that a link opens.
+enum _Group { agents, providers }

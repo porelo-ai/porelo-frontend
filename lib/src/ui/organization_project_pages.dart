@@ -772,6 +772,14 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
     return me.role == ProjectView.adminRole ? 'Project Admin' : me.role;
   }
 
+  static String _repositoryState(ProjectRepository repository) => repository.namesNoCentral
+      ? 'central not named'
+      : switch (repository.review) {
+          'required' => 'review required',
+          'optional' => 'review optional',
+          _ => 'review not read',
+        };
+
   Widget _repositories(ProjectView view, bool isAdmin) =>
       FilteredListSection(
         title: 'Repositories',
@@ -800,13 +808,8 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
               child: LeafListRow(
                 leading: const Icon(Icons.book_outlined),
                 title: repository.name,
-                state: repository.namesNoCentral
-                    ? 'central not named'
-                    : switch (repository.review) {
-                        'required' => 'review required',
-                        'optional' => 'review optional',
-                        _ => 'review not read',
-                      },
+                state: _repositoryState(repository),
+                ends: RowEnds(states: [for (final each in view.repositories) _repositoryState(each)]),
                 subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

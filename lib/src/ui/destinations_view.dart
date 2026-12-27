@@ -265,6 +265,27 @@ class _DestinationsDialogState extends State<DestinationsDialog> {
     onLeave: () => setState(() => _setDraft(null)),
   );
 
+  /// What can be done with [each]; [onlyAsWide] for its width alone, with no key and nothing to press.
+  Widget _acts(Destination each, {bool onlyAsWide = false}) => Wrap(
+    spacing: Space.small,
+    children: <Widget>[
+      if (each.inForce)
+        TextButton(
+          key: onlyAsWide ? null : ValueKey<String>('change-destination ${each.name}'),
+          onPressed: onlyAsWide ? null : () => setState(() => _setDraft(_Draft.of(each))),
+          child: Text(each.packaged ? 'Put your own in its place' : 'Change it'),
+        ),
+      if (!each.packaged)
+        TextButton(
+          key: onlyAsWide ? null : ValueKey<String>('remove-destination ${each.name}'),
+          onPressed: onlyAsWide ? null : () => unawaited(_remove(each)),
+          child: const Text('Remove it'),
+        ),
+    ],
+  );
+
+  static String _stateOf(Destination each) => each.inForce ? 'in force' : 'not in force';
+
   /// One destination as a row of the page's list, its state as a chip.
   Widget _leafRow(BuildContext context, Destination each) {
     final text = Theme.of(context).textTheme;
@@ -272,7 +293,11 @@ class _DestinationsDialogState extends State<DestinationsDialog> {
       key: ValueKey<String>('destination ${each.name} ${each.packaged ? 'packaged' : 'own'}'),
       leading: const Icon(Icons.dns_outlined, size: Sizes.mark),
       title: each.label.isEmpty || each.label == each.name ? each.name : '${each.label} (${each.name})',
-      state: each.inForce ? 'in force' : 'not in force',
+      state: _stateOf(each),
+      ends: RowEnds(
+        states: [for (final one in _destinations ?? const <Destination>[]) _stateOf(one)],
+        actions: [for (final one in _destinations ?? const <Destination>[]) _acts(one, onlyAsWide: true)],
+      ),
       subtitleMaxLines: null,
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -292,23 +317,7 @@ class _DestinationsDialogState extends State<DestinationsDialog> {
             ),
         ],
       ),
-      trailing: Wrap(
-        spacing: Space.small,
-        children: <Widget>[
-          if (each.inForce)
-            TextButton(
-              key: ValueKey<String>('change-destination ${each.name}'),
-              onPressed: () => setState(() => _setDraft(_Draft.of(each))),
-              child: Text(each.packaged ? 'Put your own in its place' : 'Change it'),
-            ),
-          if (!each.packaged)
-            TextButton(
-              key: ValueKey<String>('remove-destination ${each.name}'),
-              onPressed: () => unawaited(_remove(each)),
-              child: const Text('Remove it'),
-            ),
-        ],
-      ),
+      trailing: _acts(each),
     );
   }
 
