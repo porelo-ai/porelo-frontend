@@ -30,21 +30,22 @@ jobs:
         if: vars.PORELO_PUBLISH == 'true'
         runs-on: macos-15-intel
         # The steps' limits add up to it, those that tell why a failure was and keep its logs among them, so none of these
-        # is cut off by what came before. Before the test each has at most twice what it was measured to take.
-        timeout-minutes: 65
+        # is cut off by what came before. A step that fetches has room for two failed attempts and the pauses after
+        # them (.github/actions/porelo-fetch/pinned.sh): one hiccup of the runner's network turns no night red.
+        timeout-minutes: 83
         env:
             DEFINITION: lib/src/app/lima_setup.dart
         steps:
             # Without the job's token in .git/config: nothing here pushes with git.
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              timeout-minutes: 1
+              timeout-minutes: 2
               with:
                   persist-credentials: false
 
             # Not kept in GitHub's cache, which holds 10 GB for the whole repository: the archive alone has 2.3.
             - name: The pinned Flutter SDK for Intel
               id: sdk
-              timeout-minutes: 5
+              timeout-minutes: 10
               run: |
                   . .github/actions/porelo-fetch/pinned.sh
                   printf '| Part | Time |\n|---|---|\n' >> "$GITHUB_STEP_SUMMARY"
@@ -62,19 +63,19 @@ jobs:
 
             # What the lock files name, the git pins among it, so a warm run asks pub.dev nothing.
             - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              timeout-minutes: 1
+              timeout-minutes: 3
               with:
                   path: ~/.pub-cache
                   key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'packages/porelo_host/pubspec.lock', 'packages/porelo_mock/pubspec.lock', 'packages/porelo_block/pubspec.lock') }}
 
             - name: Get dependencies
               id: packages
-              timeout-minutes: 1
+              timeout-minutes: 3
               run: bash tool/pub_get.sh
 
             - name: Lima, pinned
               id: lima
-              timeout-minutes: 1
+              timeout-minutes: 3
               env:
                   # The job's token, for a download from https://github.com alone; none on a host's forge.
                   PORELO_PINNED_GITHUB_TOKEN: ${{ github.server_url == 'https://github.com' && github.token || '' }}
@@ -95,7 +96,7 @@ jobs:
             # The image kept from an earlier run saves time and is not needed: without it Lima fetches it.
             - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               id: kept
-              timeout-minutes: 1
+              timeout-minutes: 3
               continue-on-error: true
               with:
                   path: ${{ steps.image.outputs.folder }}
@@ -103,7 +104,7 @@ jobs:
 
             - name: The kept image is the pinned one, and its address still serves it
               id: served
-              timeout-minutes: 1
+              timeout-minutes: 2
               run: tool/lima_image.sh check "$DEFINITION"
 
             # The app is built for Intel in this checkout alone, and never uploaded: what ships is built for Apple's chip.
@@ -151,7 +152,7 @@ jobs:
                   if [ -f "$FOLDER/data" ]; then echo "there=yes" >> "$GITHUB_OUTPUT"; fi
 
             - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              timeout-minutes: 1
+              timeout-minutes: 3
               continue-on-error: true
               if: ${{ !cancelled() && steps.whole.outputs.there == 'yes' }}
               with:
@@ -159,7 +160,7 @@ jobs:
                   key: lima-image-${{ steps.image.outputs.sha256 }}
 
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-              timeout-minutes: 1
+              timeout-minutes: 2
               if: ${{ failure() }}
               with:
                   name: lima-logs
