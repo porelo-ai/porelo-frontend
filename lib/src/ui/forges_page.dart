@@ -30,6 +30,13 @@ import 'start_sources_view.dart' show forgeShown, nameShown;
 import 'tokens.dart';
 import 'unlock_terminal.dart';
 
+/// What connecting a forge makes available.
+const _connectingAForge =
+    'Connect GitHub or Forgejo, and:\n'
+    '• you pick a repository from a list in New work instead of typing its address,\n'
+    '• your tasks can work on the private repositories your account can reach,\n'
+    '• tasks can open pull requests where the project allows it. You approve and merge at the forge.';
+
 /// The machine whose vault keeps the person's accounts of the forges it reaches.
 @immutable
 class ForgeTokenVault {
@@ -132,6 +139,9 @@ class ForgesPage extends StatelessWidget {
           if (kept.kept[name] case final standing when standing?.standing != KeptStanding.read) (name, standing),
       ];
       final whyNoConnect = _whyNoConnect();
+      final empty = held == null
+          ? 'No project names a forge, and the accounts on $shown were not read.'
+          : 'No project names a forge, and $shown holds no account of one.';
       return ListView(
         key: const Key('forges-page'),
         padding: const EdgeInsets.all(Space.normal),
@@ -153,9 +163,7 @@ class ForgesPage extends StatelessWidget {
                 ),
             ],
             leaf: true,
-            emptyWords: held == null
-                ? 'No project names a forge, and the accounts on $shown were not read.'
-                : 'No project names a forge, and $shown holds no account of one.',
+            emptyWords: '$empty\n\n$_connectingAForge',
             subtitle: [
               // A count of none says so only where everything was read.
               if (forges.isNotEmpty || notRead.isEmpty && held != null) counted(forges.length, 'forge', 'forges'),

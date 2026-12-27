@@ -32,9 +32,9 @@ You want an agent to work on one of your repositories, and to see what it did.
    added before.
 2. **Have a machine**: work runs on this computer once Porelo is set up on it, as your system's page above shows. To add
    another one, press *Watch another machine…* in the title bar, as the next section shows.
-3. **Add your forge** under *Central forges*: sign in at the forge, or type a token, in a terminal on the machine, which
-   keeps it in its vault. Then you pick a repository instead of typing it. The machine's *Credentials* page shows all it
-   signs in with, in its vault and outside it.
+3. **Connect your forge**: press *Connect a forge…* under *Central forges* and choose GitHub or Forgejo. Where the
+   machine lacks the package for it, press *Install*. Then sign in, or type a token in a terminal; the machine keeps
+   it in its vault. From then on you pick a repository from a list in *New work* instead of typing its address.
 4. **Start work** with *New work* on *Work*: pick a machine and a repository. Pick no agent, and the
    machine chooses one; the form says which and why. The first time, the agent asks you to sign in, and
    the machine keeps that sign-in in its vault.

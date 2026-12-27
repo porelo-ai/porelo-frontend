@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:porelo_host/porelo_host.dart';
 
 import 'field_column.dart';
-import 'tokens.dart';
 
 /// Each host feature's name in a sentence, in [hostFeatures]' order.
 const hostFeatureNames = {

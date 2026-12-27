@@ -1164,6 +1164,11 @@ class _ShellState extends State<Shell> {
           address: address,
           forAForge: forAForge,
           adapters: tools.connections.adapters,
+          adapterProblem: tools.connections.problem,
+          readAdapters: fleet.backend.adapters,
+          readCredentials: fleet.backend.credentials,
+          installForge: (context, forge, isThere) =>
+              installationOn(context, widget.services, machine: machine, offered: [forge], isThere: isThere),
           keys: fleet.backend.sshKeys,
           check: check,
           pick: widget.services.pickAFile,
@@ -1212,7 +1217,10 @@ class _ShellState extends State<Shell> {
   /// is listed by the account stored for it.
   Future<void> _connectAForge(Machine machine, {String? address}) async {
     await _addAConnection(on: machine, address: address ?? '', forAForge: true);
-    if (mounted) await _forgeTokenVault(machine).afterStore?.call();
+    if (!mounted) return;
+    _forgeRecords.askAgain();
+    await _forgeTokenVault(machine).afterStore?.call();
+    if (!mounted) return;
   }
 
   /// The organization this computer reads, kept while the shell lives so that its last list outlives the page.

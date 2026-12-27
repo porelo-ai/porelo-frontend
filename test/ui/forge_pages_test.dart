@@ -303,12 +303,10 @@ void main() {
 
     final choice = tester
         .widgetList<ChoiceField<dynamic>>(find.byWidgetPredicate((each) => each is ChoiceField))
-        .firstWhere((each) => each.id == const Key('connection-instance'));
-    expect(choice.choices.map((each) => each.id), const [
-      Key('instance github https://forge.example.org/'),
-      Key('instance forgejo https://forge.example.org/'),
-      Key('instance-other'),
-    ]);
+        .firstWhere((each) => each.id == const Key('connection-forge'));
+    expect(choice.choices.map((each) => each.id), const [Key('adapter github'), Key('adapter forgejo')]);
+    await World.choose(tester, 'connection-forge', 'adapter forgejo');
+    expect(tester.widget<FilledButton>(find.byKey(const Key('wizard-next'))).onPressed, isNotNull);
   });
 
   // Harm: two adapters fit an address and one is taken by chance, so the account is stored where the forge's never look.
@@ -344,13 +342,14 @@ void main() {
       expect(World.terminals, isEmpty, reason: 'nothing is stored before the choice');
       final choice = tester
           .widgetList<ChoiceField<dynamic>>(find.byWidgetPredicate((each) => each is ChoiceField))
-          .firstWhere((each) => each.id == const Key('connection-instance'));
+          .firstWhere((each) => each.id == const Key('connection-forge'));
       expect(choice.value, isNull);
-      expect(choice.choices.map((each) => each.id), const [
-        Key('instance github https://forge.example.org/'),
-        Key('instance forgejo https://forge.example.org/'),
-        Key('instance-other'),
-      ]);
+      expect(choice.choices.map((each) => each.id), const [Key('adapter github'), Key('adapter forgejo')]);
+      await World.choose(tester, 'connection-forge', 'adapter github');
+      final chosen = tester
+          .widgetList<ChoiceField<dynamic>>(find.byWidgetPredicate((each) => each is ChoiceField))
+          .firstWhere((each) => each.id == const Key('connection-forge'));
+      expect(chosen.helper, 'https://forge.example.org/');
     });
 
     // Harm: a person picks an adapter without knowing for which forge or why, and the account is kept for the wrong one.
@@ -375,7 +374,7 @@ void main() {
       final why = find.byKey(const Key('connection-why-asked'));
       expect(
         tester.widget<Text>(why).data,
-        allOf(contains('forge.example.org'), contains('one of several kinds'), contains('Choose the kind')),
+        allOf(contains('forge.example.org'), contains('Choose which kind of forge')),
       );
       final wizard = tester.getRect(find.byKey(const Key('connection-wizard')));
       expect(wizard.contains(tester.getRect(why).topLeft), isTrue);

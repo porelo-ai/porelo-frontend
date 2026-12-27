@@ -23,6 +23,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- *Connect a forge…* asks for GitHub or Forgejo by name, installs what the machine lacks for it, and goes on to the sign-in with only what that needs. The empty page *Central forges* says what a connected forge gives you.
 - In every dialog the text that explains a field stands close under it, and the next field starts after a clearly larger gap.
 - *Installation* says under each feature what you get from it, and an *i* beside its name explains when you need it, what it brings and what taking it out means. *Install* and *Take out* open their plan in a dialog, which holds the command to copy.
 - *Agents & providers* installs an agent: *Install an agent…* offers those the machine does not have yet, shows the line that runs and installs it, in a terminal where the machine asks for a password. *New work* has the same button on a machine without an agent. Where your account may not install, it says so and shows the line to pass on.

@@ -90,13 +90,13 @@ class _AgentInstallDialogState extends State<AgentInstallDialog> {
 /// cannot be installed from here. The buttons are the dialog's.
 class PackageInstallSteps extends StatelessWidget {
   /// Constructor taking the installation, what the choice [asks] and what is said once it is [done].
-  const PackageInstallSteps({required this.install, required this.asks, required this.done, super.key});
+  const PackageInstallSteps({required this.install, required this.done, this.asks, super.key});
 
   /// The installation.
   final PackageInstall install;
 
-  /// The sentence over the choice.
-  final String asks;
+  /// The sentence over the choice, or null where the dialog says it already.
+  final String? asks;
 
   /// What follows once it is installed.
   final String done;
@@ -118,7 +118,7 @@ class PackageInstallSteps extends StatelessWidget {
     return switch (_install.step) {
       PackageInstallStep.asking => <Widget>[ShortWait('Asking ${_install.machine.name} what it is…')],
       PackageInstallStep.choosing => <Widget>[
-        Text(asks),
+        if (asks case final words?) Text(words),
         if (_install.offered.length > 1) _choice(),
         if (_install.problem case final words?)
           Text(

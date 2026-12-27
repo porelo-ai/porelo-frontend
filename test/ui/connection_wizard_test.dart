@@ -102,21 +102,28 @@ void main() {
       instances: <AdapterInstance>[AdapterInstance(service: 'registry', address: 'https://registry.example.org/')],
     );
     await _open(tester, const [_git, _github, registry], forAForge: true);
-    expect(_offered(tester, 'connection-instance'), ['instance https://github.com/', 'instance-other']);
-    await World.choose(tester, 'connection-instance', 'instance-other');
-    expect(_offered(tester, 'connection-adapter'), ['adapter github']);
+    expect(_offered(tester, 'connection-forge'), ['adapter github', 'adapter forgejo']);
+    await World.choose(tester, 'connection-forge', 'adapter github');
+    expect(find.byKey(const Key('connection-instance')), findsNothing);
+    expect(find.byKey(const Key('connection-holder')), findsNothing);
+    expect(find.byKey(const Key('connection-kind')), findsNothing);
+    expect(_nextOffered(tester), isTrue);
   });
 
-  // Harm: a person is told that several adapters fit where the machine names none for the forge.
-  testWidgets('several adapters are said to fit only where they do', (tester) async {
-    final why = find.byKey(const Key('connection-why-asked'));
+  // Harm: choosing a forge loses the address of the server the person came from.
+  testWidgets('a forge is chosen by name and Forgejo keeps the supplied address', (tester) async {
     await _open(tester, const [_git, _github], forAForge: true, address: 'https://forge.example.org:8443/');
-    expect(why, findsNothing);
+    await World.choose(tester, 'connection-forge', 'adapter forgejo');
+    expect(
+      tester.widget<TextField>(find.byKey(const Key('connection-address'))).controller!.text,
+      'https://forge.example.org:8443/',
+    );
+    expect(_nextOffered(tester), isFalse);
     await tester.tap(find.byKey(const Key('connection-leave')));
     await World.settle(tester);
 
     await _open(tester, const [_git, _github], forAForge: true);
-    expect(why, findsNothing);
+    expect(_field(tester, 'connection-forge').value, isNull);
   });
 
   // Harm: an adapter the machine could not describe is offered, and what is declared for it can never work.

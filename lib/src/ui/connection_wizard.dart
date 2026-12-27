@@ -10,9 +10,12 @@ import '../app/credential_instances.dart' show SignInReadiness, credentialIdFor,
 import '../app/forge_records.dart' show forgeHostOf;
 import '../app/forge_uses.dart' show servicesWords;
 import '../app/new_connection.dart';
+import '../app/package_install.dart';
 import '../app/shown_address.dart' show saidShown;
 import 'choice_field.dart';
 import 'pick_a_file.dart';
+import 'package_install_dialog.dart';
+import 'setup_parts.dart';
 import 'tokens.dart';
 import 'dialog_scroll.dart';
 
@@ -43,6 +46,12 @@ const _anyKinds = <String>['token', 'ssh-key', 'basic'];
 /// The instance chosen as "another address", rather than one the machine's project files name.
 const _another = '';
 
+/// The packages supplied for the two forges Porelo connects here.
+const _forges = <String, PackageChoice>{
+  'github': (package: 'porelo-adapter-github', name: 'GitHub'),
+  'forgejo': (package: 'porelo-adapter-forgejo', name: 'Forgejo'),
+};
+
 /// Where the value comes from, by kind. A key, a token and a password each have their own ways.
 enum _Way { signIn, onTheMachine, ofThisComputer, variable, vault }
 
@@ -50,8 +59,9 @@ enum _Way { signIn, onTheMachine, ofThisComputer, variable, vault }
 /// — asked of the machine without writing anything — whether it would work.
 ///
 /// [adapters] are the machine's adapters with the instances its project files name; [keys] lists the machine's own
-/// ssh keys; [check] is a dry run of the declaration; [address] fills in an address the person came from. With
-/// [forAForge] only the adapters that serve a forge, and the forges they are named for, are offered.
+/// ssh keys; [check] is a dry run of the declaration; [address] fills in an address the person came from.
+/// [forAForge] asks for the forge by name. [readAdapters] verifies an installation; [installForge] uses the machine's
+/// package installer in this dialog. [readCredentials] supplies the names already taken on that machine.
 Future<NewCredential?> askForAConnection(
   BuildContext context, {
   String address = '',
@@ -63,8 +73,13 @@ Future<NewCredential?> askForAConnection(
   String keysAt = '',
   Future<void> Function()? makeTheVault,
   Future<void> Function()? openTheVault,
+  Future<List<AdapterInfo>> Function()? readAdapters,
+  Future<VaultState> Function()? readCredentials,
+  PackageInstall Function(BuildContext, PackageChoice, Future<bool?> Function(String))? installForge,
+  String? adapterProblem,
 }) => showDialog<NewCredential>(
   context: context,
+  barrierDismissible: !forAForge,
   builder: (context) => _ConnectionWizard(
     address: address,
     forAForge: forAForge,
@@ -75,6 +90,10 @@ Future<NewCredential?> askForAConnection(
     keysAt: keysAt,
     makeTheVault: makeTheVault,
     openTheVault: openTheVault,
+    readAdapters: readAdapters,
+    readCredentials: readCredentials,
+    installForge: installForge,
+    adapterProblem: adapterProblem,
   ),
 );
 
@@ -89,6 +108,10 @@ class _ConnectionWizard extends StatefulWidget {
     required this.keysAt,
     this.makeTheVault,
     this.openTheVault,
+    this.readAdapters,
+    this.readCredentials,
+    this.installForge,
+    this.adapterProblem,
   });
 
   /// Makes the machine's vault in a terminal there, or null where nothing here reaches that machine.
@@ -108,6 +131,18 @@ class _ConnectionWizard extends StatefulWidget {
   final PickAFile pick;
   final String keysAt;
 
+  /// Reads only the adapters of the machine this dialog was opened for.
+  final Future<List<AdapterInfo>> Function()? readAdapters;
+
+  /// Reads that machine's credential names without their values.
+  final Future<VaultState> Function()? readCredentials;
+
+  /// Builds the installation with one fixed package offered.
+  final PackageInstall Function(BuildContext, PackageChoice, Future<bool?> Function(String))? installForge;
+
+  /// Why the initial adapter list could not be read, rather than a claim that nothing is installed.
+  final String? adapterProblem;
+
   @override
   State<_ConnectionWizard> createState() => _ConnectionWizardState();
 }
@@ -117,13 +152,31 @@ typedef _Offered = ({String adapter, String address, List<String> services});
 
 class _ConnectionWizardState extends State<_ConnectionWizard> {
   int _step = 0;
+  late List<AdapterInfo> _adapters = widget.adapters;
+  late String? _adapterProblem = widget.adapterProblem;
+  bool _installForCredential = false;
+  PackageInstall? _install;
+  String? _forgeName;
+  late final _forgeAddress = TextEditingController(text: widget.address);
+  bool _readingAdapters = false;
+  Set<String> _takenIds = const <String>{};
+  bool _readingIds = false;
+  String? _idsProblem;
+  int _idReads = 0;
+
+  bool get _choosingForge => widget.forAForge || _installForCredential;
+
+  AdapterInfo? get _forgeAdapter => _adapters.where((each) => each.adapter == _forgeName).firstOrNull;
+
+  bool get _forgeReady =>
+      _adapterProblem == null &&
+      _forgeAdapter?.refused.isEmpty == true &&
+      (_forgeAdapter?.service('review')?.credentialKinds.contains('token') ?? false);
 
   /// The offered instance chosen, by its key, [_another] for one typed, or null before a choice.
   String? _instance;
   String? _adapter;
 
-  /// Whether several adapters are offered for the address the person came from.
-  bool _severalFit = false;
   late final _address = TextEditingController(text: widget.address);
   final _path = TextEditingController();
 
@@ -151,12 +204,12 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
   @override
   void initState() {
     super.initState();
+    if (widget.forAForge) {
+      unawaited(_readIds());
+      return;
+    }
     final from = _normalized(widget.address);
     final known = _offered.where((each) => from.isNotEmpty && from.startsWith(each.address)).toList();
-    // An address with a part below the server is taken for no instance, and still fits those of its server.
-    final came = widget.address.trim();
-    _severalFit =
-        _offered.where((each) => '$from $came'.split(' ').any((it) => it.startsWith(each.address))).length > 1;
     _instance = switch (known) {
       [] => from.isEmpty ? null : _another,
       [final one] => _keyOf(one),
@@ -168,6 +221,9 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
 
   @override
   void dispose() {
+    _install?.removeListener(_installationChanged);
+    _install?.dispose();
+    _forgeAddress.dispose();
     for (final each in <TextEditingController>[_address, _path, _account, _header, _id, _key, _variable]) {
       each.dispose();
     }
@@ -187,7 +243,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
   }
 
   /// The adapters whose describe was not refused.
-  List<AdapterInfo> get _usable => widget.adapters.where((each) => each.refused.isEmpty).toList();
+  List<AdapterInfo> get _usable => _adapters.where((each) => each.refused.isEmpty).toList();
 
   /// The adapters offered: every usable one, or those that serve a forge where one is connected.
   List<AdapterInfo> get _offerable =>
@@ -232,7 +288,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
 
   AdapterInfo? get _chosenAdapter {
     final name = _chosenInstance?.adapter ?? _adapter;
-    return widget.adapters.where((each) => each.adapter == name).firstOrNull;
+    return _adapters.where((each) => each.adapter == name).firstOrNull;
   }
 
   /// The services a credential of the chosen instance can serve: its adapter's own, and for a forge also git, which
@@ -276,7 +332,11 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
           id: Key('way-sign-in'),
           means: 'A terminal shows an address and a code, and you confirm in your browser. No token is typed.',
         ),
-      const Choice(_Way.vault, 'I type it into a terminal; it goes into the vault', id: Key('way-vault')),
+      Choice(
+        _Way.vault,
+        'I type ${_kind == 'token' ? 'a token' : 'it'} into a terminal; it goes into the vault',
+        id: const Key('way-vault'),
+      ),
       const Choice(_Way.variable, 'An environment variable on the machine', id: Key('way-variable')),
     ],
   };
@@ -289,7 +349,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
   /// How the forge's sign-in stands for the chosen instance, as the machine's adapters answered.
   SignInReadiness get _signIn {
     final instance = _chosenInstance;
-    return instance == null ? SignInReadiness.notServed : signInReadiness(widget.adapters, instance);
+    return instance == null ? SignInReadiness.notServed : signInReadiness(_adapters, instance);
   }
 
   /// What the choices so far describe, the key's contents included only where it is sent.
@@ -334,6 +394,8 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
   String? get _idRefused => notACredentialId(_id.text.trim());
 
   bool get _describedEnough =>
+      (!_choosingForge ||
+          widget.forAForge && _forgeReady && !_readingAdapters && !_readingIds && _idsProblem == null) &&
       _chosenInstance != null &&
       _kind != null &&
       _kinds.contains(_kind) &&
@@ -353,9 +415,137 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
   void _suggestAnId() {
     if (_idTyped) return;
     final instance = _chosenInstance;
-    _id.text = instance == null
-        ? ''
-        : credentialIdFor(instance, login: _account.text.trim(), prefix: _kind == null ? '' : _kind!);
+    if (instance == null) {
+      _id.clear();
+      return;
+    }
+    final prefix = _kind ?? '';
+    var id = credentialIdFor(instance, login: _account.text.trim(), prefix: prefix);
+    if (widget.forAForge) {
+      for (var next = 2; _takenIds.contains(id); next++) {
+        id = credentialIdFor(instance, prefix: '$prefix-$next');
+      }
+    }
+    _id.text = id;
+  }
+
+  Future<void> _readIds() async {
+    final read = widget.readCredentials;
+    if (read == null) return;
+    final reading = ++_idReads;
+    setState(() {
+      _readingIds = true;
+      _idsProblem = null;
+    });
+    try {
+      final state = await read();
+      if (!mounted || reading != _idReads) return;
+      setState(() {
+        _takenIds = {
+          for (final each in state.records) each.id,
+          if (state.readable)
+            for (final each in state.credentials)
+              if (each.name.startsWith('credential/')) each.name.substring('credential/'.length),
+        };
+        _readingIds = false;
+        _suggestAnId();
+      });
+      if (_step == 0 && _install?.step == PackageInstallStep.done && _forgeReady) _continueWithForge();
+    } on Object catch (error) {
+      if (!mounted || reading != _idReads) return;
+      setState(() {
+        _readingIds = false;
+        _idsProblem = 'The machine could not list its credential names: $error. Ask again before continuing.';
+      });
+    }
+  }
+
+  Future<bool?> _isThere(String package) async {
+    if (!mounted) return null;
+    final read = widget.readAdapters;
+    if (read == null) return null;
+    setState(() => _readingAdapters = true);
+    try {
+      final adapters = await read();
+      if (!mounted) return null;
+      _choose(() {
+        _adapters = adapters;
+        _adapterProblem = null;
+        _readingAdapters = false;
+      });
+      return adapters.any((each) => 'porelo-adapter-${each.adapter}' == package && each.refused.isEmpty);
+    } on Object catch (error) {
+      if (!mounted) return null;
+      setState(() {
+        _readingAdapters = false;
+        _adapterProblem = 'The machine could not list its adapters: $error. Ask again.';
+      });
+      return null;
+    }
+  }
+
+  void _selectForge(String? name) {
+    if (name == null) return;
+    _install?.removeListener(_installationChanged);
+    _install?.dispose();
+    _install = null;
+    _choose(() {
+      _forgeName = name;
+      _forgeAddress.text = name == 'github' && widget.address.isEmpty ? 'https://github.com/' : widget.address;
+      if (widget.forAForge) {
+        _adapter = name;
+        _instance = _another;
+        _kind = 'token';
+        _way = null;
+        _idTyped = false;
+        _address.text = _forgeAddress.text;
+      }
+    });
+    final create = widget.installForge;
+    if (_forgeAdapter == null && _adapterProblem == null && create != null) {
+      final install = _install = create(context, _forges[name]!, _isThere);
+      install.addListener(_installationChanged);
+      unawaited(install.look());
+    }
+  }
+
+  void _installationChanged() {
+    if (!mounted) return;
+    if (_install?.step == PackageInstallStep.done && _forgeReady) {
+      _continueWithForge();
+    } else {
+      setState(() {});
+    }
+  }
+
+  void _continueWithForge() {
+    if (!_choosingForge) return;
+    _choose(() {
+      if (widget.forAForge) {
+        _kind = 'token';
+        if (_describedEnough) _step = 1;
+      } else {
+        _adapter = _forgeName;
+        _instance = _another;
+        _address.text = _forgeAddress.text;
+        _service = '';
+        _functions.clear();
+        _installForCredential = false;
+      }
+    });
+  }
+
+  Future<void> _askAdaptersAgain() async {
+    final name = _forgeName;
+    if (name == null) return;
+    await _isThere(_forges[name]!.package);
+    if (!mounted) return;
+    if (!_choosingForge) return;
+    if (_forgeReady) {
+      _continueWithForge();
+    } else if (_adapterProblem == null) {
+      _selectForge(name);
+    }
   }
 
   void _choose(void Function() change) => setState(() {
@@ -365,6 +555,8 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
       _way = null;
     }
     if (_way == _Way.signIn && !_signInFits) _way = null;
+    // The easiest way is chosen already: the sign-in in the browser where the forge has one, else the token.
+    if (widget.forAForge && _step == 0) _way = _ways.firstOrNull?.value;
     _suggestAnId();
     _checks++;
     _checked = null;
@@ -392,14 +584,27 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
       }
     }
     _choose(() => _step++);
-    if (_step == 2) await _check();
+    if (_step == 2) {
+      await _check();
+      if (!mounted) return;
+    }
   }
 
   Future<void> _check() async {
     final asking = ++_checks;
     bool current() => mounted && asking == _checks;
+    if (widget.forAForge) {
+      await _readIds();
+      if (!mounted) return;
+      if (!current()) return;
+      if (_idsProblem != null) {
+        setState(() => _checkFailed = '$_idsProblem Go back and press Next to try again.');
+        return;
+      }
+    }
     try {
       final answer = await widget.check(_asked);
+      if (!mounted) return;
       if (current()) setState(() => _checked = answer);
     } on FeatureNotSupported catch (ex) {
       if (current()) setState(() => _checkFailed = '$ex');
@@ -431,18 +636,20 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
 
   @override
   Widget build(BuildContext context) {
-    final steps = <String>['What it is for', 'Where its secret comes from', 'Check it'];
+    final steps = widget.forAForge
+        ? <String>['Which forge', 'Sign in or use a token', 'Check it']
+        : <String>['What it is for', 'Where its secret comes from', 'Check it'];
+    final install = _step == 0 && _choosingForge ? _install : null;
     return AlertDialog(
       key: const Key('connection-wizard'),
-      title: Text('Add a credential — ${_step + 1} of 3: ${steps[_step]}'),
+      title: Text('${widget.forAForge ? 'Connect a forge' : 'Add a credential'} — ${_step + 1} of 3: ${steps[_step]}'),
       content: SizedBox(
         width: Sizes.dialog,
         child: DialogScroll(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
-            // A floating label rises above its field, into one that touches it.
-            spacing: Space.small,
+            spacing: Space.card,
             children: switch (_step) {
               0 => _whatItIs(context),
               1 => _whereItsValueComesFrom(),
@@ -455,16 +662,31 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
         TextButton(
           key: const Key('connection-leave'),
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Leave it'),
+          child: Text(install?.step == PackageInstallStep.installing ? 'Leave it, installation goes on' : 'Leave it'),
         ),
+        if (_installForCredential && install?.step != PackageInstallStep.installing)
+          TextButton(
+            key: const Key('wizard-back'),
+            onPressed: () => _choose(() => _installForCredential = false),
+            child: const Text('Back'),
+          ),
         if (_step > 0) TextButton(key: const Key('wizard-back'), onPressed: _back, child: const Text('Back')),
-        if (_step < 2)
+        if (install case final ready?
+            when ready.step == PackageInstallStep.choosing && _adapterProblem == null && _forgeAdapter == null)
+          FilledButton(
+            key: const Key('package-install-go'),
+            onPressed: _readingAdapters || _normalized(_forgeAddress.text).isEmpty
+                ? null
+                : () => unawaited(ready.install()),
+            child: const Text('Install'),
+          )
+        else if (_step < 2 && !_installForCredential)
           FilledButton(
             key: const Key('wizard-next'),
             onPressed: (_step == 0 ? _describedEnough : _valueEnough) ? () => unawaited(_next()) : null,
             child: const Text('Next'),
-          )
-        else
+          ),
+        if (_step == 2)
           FilledButton(
             key: const Key('connection-add'),
             onPressed: _checked?.canBeAdded ?? false ? () => Navigator.of(context).pop(_asked) : null,
@@ -474,16 +696,113 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
     );
   }
 
-  List<Widget> _whatItIs(BuildContext context) {
-    final small = Theme.of(context).textTheme.bodySmall;
-    final refused = widget.adapters.where((each) => each.refused.isNotEmpty).toList();
-    final forge = widget.address.trim();
+  List<Widget> _whichForge() {
+    final name = _forges[_forgeName];
+    final adapter = _forgeAdapter;
+    final install = _install;
+    final installing = install?.step == PackageInstallStep.installing;
+    final why =
+        _adapterProblem ??
+        (name == null
+            ? null
+            : adapter == null
+            ? 'To work with ${name.name}, this machine needs one more package of Porelo. Install puts it there.'
+            : adapter.refused.isNotEmpty
+            ? '${name.name} could not be read: ${adapter.refused}. Repair or update its adapter on the machine, '
+                  'then ask again.'
+            : !_forgeReady
+            ? 'This adapter does not take a token for a forge. Update it on the machine, then ask again.'
+            : null);
     return <Widget>[
-      if (widget.forAForge && _severalFit)
+      const Text('Choose where your repositories are. Sign in or use a token; the machine keeps it in its vault.'),
+      if (widget.address.isNotEmpty)
         Text(
-          '${saidShown(forgeHostOf(forge) ?? forge)} can be one of several kinds of server. Choose the kind that runs there.',
+          'You are connecting ${saidShown(forgeHostOf(widget.address) ?? widget.address)}. '
+          'Choose which kind of forge runs there.',
           key: const Key('connection-why-asked'),
         ),
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: Space.normal,
+        children: <Widget>[
+          if (installing || _readingAdapters)
+            Text(name?.name ?? 'Reading the adapters…')
+          else
+            ChoiceField<String>(
+              id: const Key('connection-forge'),
+              label: 'Which forge',
+              value: name == null ? null : _forgeName,
+              onChanged: _selectForge,
+              helper: _forgeName == 'github' ? _forgeAddress.text : null,
+              choices: <Choice<String>>[
+                for (final each in _forges.entries) Choice(each.key, each.value.name, id: Key('adapter ${each.key}')),
+              ],
+            ),
+          if (why != null)
+            Text(
+              why,
+              key: _adapterProblem == null && adapter == null
+                  ? const Key('connection-no-forge-adapter')
+                  : const Key('connection-adapters-failed'),
+            ),
+        ],
+      ),
+      if (name != null) ...<Widget>[
+        if (_adapterProblem == null && adapter == null)
+          if (install != null)
+            PackageInstallSteps(install: install, done: 'Continue to sign in.')
+          else
+            Text('Install ${name.package} on the machine, then leave this dialog and open it again.'),
+        if (!installing &&
+            !_readingAdapters &&
+            widget.readAdapters != null &&
+            (_adapterProblem != null ||
+                adapter != null && !_forgeReady ||
+                install?.step == PackageInstallStep.notHere ||
+                install?.problem != null))
+          OutlinedButton(
+            key: const Key('connection-adapters-again'),
+            onPressed: () => unawaited(_askAdaptersAgain()),
+            child: const Text('Ask again'),
+          ),
+        if (_forgeName == 'forgejo')
+          TextField(
+            key: const Key('connection-address'),
+            controller: _forgeAddress,
+            readOnly: installing,
+            onChanged: (_) => _choose(() {
+              if (widget.forAForge) _address.text = _forgeAddress.text;
+            }),
+            decoration: InputDecoration(
+              labelText: 'The Forgejo address',
+              helperText: 'Enter the server address to continue, such as https://forge.example.org/.',
+              helperMaxLines: 3,
+              errorText: _forgeAddress.text.trim().isNotEmpty && _normalized(_forgeAddress.text).isEmpty
+                  ? 'Use only the server address, without a repository or a path after it.'
+                  : null,
+              errorMaxLines: 3,
+            ),
+          ),
+      ],
+      if (_readingAdapters) const ShortWait('Reading the machine\'s adapters again…'),
+      if (_readingIds) const ShortWait('Reading the credential names already used on this machine…'),
+      if (_idsProblem case final why?) ...<Widget>[
+        Text(why, key: const Key('connection-names-failed')),
+        OutlinedButton(
+          key: const Key('connection-names-again'),
+          onPressed: () => unawaited(_readIds()),
+          child: const Text('Ask again'),
+        ),
+      ],
+    ];
+  }
+
+  List<Widget> _whatItIs(BuildContext context) {
+    if (_choosingForge) return _whichForge();
+    final small = Theme.of(context).textTheme.bodySmall;
+    final refused = _adapters.where((each) => each.refused.isNotEmpty).toList();
+    return <Widget>[
       ChoiceField<String>(
         id: const Key('connection-instance'),
         label: 'Where it is used',
@@ -546,59 +865,76 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
             labelText: 'Only for a part of it — optional, such as acme/ for one organization',
           ),
         ),
-      if (widget.forAForge && _offerable.isEmpty)
+      if (_usable.every((each) => each.service('review') == null)) ...<Widget>[
         Text(
-          'This machine cannot work with any forge yet: nothing for one is installed.',
+          _adapterProblem ??
+              'This machine cannot work with a forge yet. Choose a forge to see what it needs and install it here.',
           key: const Key('connection-no-forge-adapter'),
           style: small,
         ),
+        if (widget.installForge != null)
+          OutlinedButton(
+            key: const Key('connection-choose-forge'),
+            onPressed: () => _choose(() {
+              _installForCredential = true;
+              _forgeName = null;
+            }),
+            child: const Text('Choose a forge…'),
+          ),
+      ],
       for (final each in refused)
         Text(
           '${each.adapter} is not offered: ${each.refused}',
           key: Key('adapter-refused ${each.adapter}'),
           style: small,
         ),
-      if (_services.isNotEmpty) ...<Widget>[
-        ChoiceField<String>(
-          id: const Key('connection-services'),
-          label: 'What Porelo may use it for',
-          value: _service,
-          onChanged: (chosen) => _choose(() {
-            _service = chosen ?? '';
-            _functions.clear();
-          }),
-          choices: <Choice<String>>[
-            const Choice('', 'Everything this kind of key or token is good for', id: Key('service-all')),
-            for (final service in _services)
-              Choice(
-                service.name,
-                service.name == 'git' ? 'Only to fetch and push' : 'Only for ${servicesWords([service.name])}',
-                id: Key('service ${service.name}'),
+      if (_services.isNotEmpty)
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.tight,
+          children: <Widget>[
+            ChoiceField<String>(
+              id: const Key('connection-services'),
+              label: 'What Porelo may use it for',
+              value: _service,
+              onChanged: (chosen) => _choose(() {
+                _service = chosen ?? '';
+                _functions.clear();
+              }),
+              choices: <Choice<String>>[
+                const Choice('', 'Everything this kind of key or token is good for', id: Key('service-all')),
+                for (final service in _services)
+                  Choice(
+                    service.name,
+                    service.name == 'git' ? 'Only to fetch and push' : 'Only for ${servicesWords([service.name])}',
+                    id: Key('service ${service.name}'),
+                  ),
+              ],
+            ),
+            if (_services.where((each) => each.name == _service).firstOrNull case final service?)
+              Wrap(
+                spacing: Space.small,
+                children: <Widget>[
+                  for (final function in service.functions)
+                    FilterChip(
+                      key: Key('function $function'),
+                      label: Text(function.replaceAll('-', ' ')),
+                      selected: _functions.contains(function),
+                      onSelected: (on) => _choose(() => on ? _functions.add(function) : _functions.remove(function)),
+                    ),
+                ],
+              ),
+            if (_service.isNotEmpty)
+              Text(
+                _functions.isEmpty
+                    ? 'For all of it. Choose above to allow only a part.'
+                    : 'Only to ${_functions.map((each) => each.replaceAll('-', ' ')).join(', ')}. '
+                          'For the rest Porelo uses another credential for this server, if there is one.',
+                style: small,
               ),
           ],
         ),
-        if (_services.where((each) => each.name == _service).firstOrNull case final service?)
-          Wrap(
-            spacing: Space.small,
-            children: <Widget>[
-              for (final function in service.functions)
-                FilterChip(
-                  key: Key('function $function'),
-                  label: Text(function.replaceAll('-', ' ')),
-                  selected: _functions.contains(function),
-                  onSelected: (on) => _choose(() => on ? _functions.add(function) : _functions.remove(function)),
-                ),
-            ],
-          ),
-        if (_service.isNotEmpty)
-          Text(
-            _functions.isEmpty
-                ? 'For all of it. Choose above to allow only a part.'
-                : 'Only to ${_functions.map((each) => each.replaceAll('-', ' ')).join(', ')}. For the rest Porelo uses another credential for this '
-                      'server, if there is one.',
-            style: small,
-          ),
-      ],
       ChoiceField<String>(
         id: const Key('connection-holder'),
         label: 'Who it belongs to',
@@ -637,7 +973,9 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
         onChanged: (_) => _choose(() {}),
         decoration: InputDecoration(
           labelText: _kind == 'basic' ? 'The login name there' : 'The account name there — optional',
-          helperText: 'Where it can, Porelo asks the server which account it belongs to, and refuses it when that is another one.',
+          helperText:
+              'Where it can, Porelo asks the server which account it belongs to, '
+              'and refuses it when that is another one.',
           helperMaxLines: 2,
         ),
       ),
@@ -656,7 +994,31 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
 
   List<Widget> _whereItsValueComesFrom() {
     final way = _way;
-    return <Widget>[
+    if (widget.forAForge) {
+      return <Widget>[
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.tight,
+          children: <Widget>[
+            ChoiceField<_Way>(
+              id: const Key('connection-way'),
+              label: 'How to sign in',
+              value: way,
+              onChanged: (chosen) => _choose(() => _way = chosen),
+              choices: _ways.where((each) => each.value == _Way.signIn || each.value == _Way.vault).toList(),
+            ),
+            if (way != null)
+              Text(
+                _whereItLives(way),
+                key: const Key('connection-lives'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+          ],
+        ),
+      ];
+    }
+    final fields = <Widget>[
       ChoiceField<_Way>(
         id: const Key('connection-way'),
         label: 'Where its secret comes from',
@@ -687,8 +1049,8 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
               'It is copied into the vault',
               id: Key('keep-in-the-vault'),
               means:
-                  'The machine reads the file itself, and nothing of it passes through this window. The file stays where '
-                  'it is.',
+                  'The machine reads the file itself, and nothing of it passes through this window. '
+                  'The file stays where it is.',
             ),
           ],
         ),
@@ -728,9 +1090,22 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
                 : 'The name of the variable, such as FORGE_TOKEN',
           ),
         ),
-      if (way != null)
-        Text(_whereItLives(way), key: const Key('connection-lives'), style: Theme.of(context).textTheme.bodySmall),
     ];
+    if (way != null) {
+      final field = fields.removeLast();
+      fields.add(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.tight,
+          children: <Widget>[
+            field,
+            Text(_whereItLives(way), key: const Key('connection-lives'), style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
+      );
+    }
+    return fields;
   }
 
   String _whereItLives(_Way way) => switch (way) {
@@ -763,6 +1138,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
           if (!mounted) return;
           _choose(() {});
           await _check();
+          if (!mounted) return;
         },
         child: Text(act.$3),
       ),
@@ -772,11 +1148,11 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
   /// What a refusal means, where the machine's own sentence leaves it unsaid.
   static String _refusalWords(CredentialDeclared checked) => switch (checked.outcome) {
     'COLLIDES' =>
-      '${checked.collidesWith.isEmpty ? 'Another credential' : checked.collidesWith} is already there for the same use. '
-          'Remove it first, or add this one only for a part, such as one organization.',
+      '${checked.collidesWith.isEmpty ? 'Another credential' : checked.collidesWith} is already there for the same use.'
+          ' Remove it first, or add this one only for a part, such as one organization.',
     'ACCOUNT_DIFFERS' =>
-      'It belongs to ${checked.identity.isEmpty ? 'another account' : 'the account ${checked.identity}'}, not to the one '
-          'you named.',
+      'It belongs to ${checked.identity.isEmpty ? 'another account' : 'the account ${checked.identity}'}, '
+          'not to the one you named.',
     'ID_INVALID' => 'The machine does not take that name.',
     'ADAPTER_UNKNOWN' => 'This machine cannot work with that kind of server.',
     'INSTANCE_UNKNOWN' => 'There is no server of that kind at this address.',
@@ -798,6 +1174,11 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
     final asked = _asked;
     final refusal = _refusalWords(checked);
     return <Widget>[
+      if (widget.forAForge)
+        Text(
+          '${_forges[_adapter]!.name} at ${asked.instance.address}\n'
+          'Name in Porelo: ${asked.id}. Yours, kept in the vault.',
+        ),
       Text(
         checked.canBeAdded ? 'This can be added.' : 'This cannot be added yet.',
         key: const Key('connection-check-says'),
