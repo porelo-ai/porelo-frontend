@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../app/checkout_subtrees.dart';
+import '../app/connections.dart' show quoteForAShell;
 import '../app/default_sources.dart';
 import '../app/source_problems.dart';
 import '../app/start_place.dart';
@@ -11,6 +12,7 @@ import '../app/start_sources.dart';
 import '../app/shown_address.dart' show saidShown;
 import '../app/start_work.dart';
 import '../app/target_words.dart';
+import 'command_to_copy.dart';
 import 'field_column.dart';
 import 'checkout_subtrees_view.dart';
 import 'choice_field.dart';
@@ -126,10 +128,24 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     _ => null,
   };
 
-  /// The subtrees of the checkout the work starts in; null where [StartWorkDialog.checkoutsHere] is not set.
-  late final CheckoutSubtrees? _subtrees = widget.checkoutsHere
-      ? CheckoutSubtrees(widget.starting, folderHere: () => _fromACheckoutInDefault ? _default?.folder : null)
-      : null;
+  /// The subtrees of the checkout the work starts in; where [StartWorkDialog.checkoutsHere] is not set, only of one a
+  /// start in Default is chosen from.
+  late final CheckoutSubtrees _subtrees = CheckoutSubtrees(
+    widget.starting,
+    folderHere: () => _folderChosen,
+    onlyFromAFolder: !widget.checkoutsHere,
+  );
+
+  /// The folder of the checkout a start in Default is chosen from. For one worked on before it counts only online, as
+  /// the machine says of a guarded one itself that all of it goes back.
+  String? get _folderChosen {
+    final starting = widget.starting;
+    if (starting.inANewCheckout) return null;
+    if (_inDefault case final named?) {
+      return named.place == DefaultPlace.checkout || starting.online ? named.startsFrom : null;
+    }
+    return starting.online ? starting.checkout?.path : null;
+  }
 
   /// What names the repository of a start in Default; made once the form first stands on such a start.
   DefaultSources? _default;
@@ -160,7 +176,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
 
   void _redraw() {
     if (!mounted) return;
-    _subtrees?.follow();
+    _subtrees.follow();
     setState(() {});
   }
 
@@ -170,7 +186,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     if (widget.starting.inANewCheckout) return widget.starting.repositoryProblem;
     return inDefault == null
         ? widget.starting.repositoryProblem
-        : inDefault.whyNot ?? (_fromACheckoutInDefault ? widget.starting.subtreesProblem?.call() : null);
+        : inDefault.whyNot ?? (_folderChosen != null ? widget.starting.subtreesProblem?.call() : null);
   }
 
   /// Why the task's step holds the start, naming the way over SSH where the step offers it; null where nothing does.
@@ -195,11 +211,11 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       return true;
     }
     // A checkout is named to the machine each time: an address of its subtrees may have been confirmed since.
-    if (named.settled && named.place != DefaultPlace.checkout) return true;
+    if (named.settled && named.place != DefaultPlace.checkout && !named.online) return true;
     final subtrees = _subtrees;
-    final seen = <String>{for (final each in subtrees?.rows ?? const <SubtreeRow>[]) each.directory};
+    final seen = <String>{for (final each in subtrees.rows) each.directory};
     if (!await named.settle()) return false;
-    if (subtrees == null || subtrees.goBackWithIt) return true;
+    if (subtrees.goBackWithIt) return true;
     while (mounted && subtrees.asking) {
       final changed = Completer<void>();
       void done() => changed.isCompleted ? null : changed.complete();
@@ -265,7 +281,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       unawaited(named.leave());
       named.dispose();
     }
-    _subtrees?.dispose();
+    _subtrees.dispose();
     _sources?.dispose();
     super.dispose();
   }
@@ -337,7 +353,8 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
               words: starting.startsIn == defaultProject && !_fromACheckoutInDefault
                   ? 'Repositories here are worked on without writing a project first, with Porelo’s own settings: '
                         'guarded, the default image, no connection beyond what the agent needs. Approved work goes to '
-                        'each repository’s address, or back into the checkout it was added from.'
+                        'each repository’s address, or back into the checkout it was added from. A start from a '
+                        'checkout may choose online instead.'
                   : '',
               next: 'Next: the task',
               beforeNext: _settleTheRepository,
@@ -459,9 +476,11 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
               ? '$name in ${widget.machine.isEmpty ? 'the machine' : widget.machine}’s place for checkouts'
               : '${saidShown(folder)}/$name',
         ),
+      if (starting.fromACheckout)
+        (asked: 'Class', answer: starting.online ? 'Online, without a review' : 'Guarded, reviewed by you'),
       if (!starting.withoutAGate)
         (
-          asked: starting.project?.securityClass == 'online' ? 'Its work' : 'Approved work',
+          asked: starting.online || starting.project?.securityClass == 'online' ? 'Its work' : 'Approved work',
           answer: switch (starting.readiness?.target) {
             null when starting.project?.securityClass == 'offline' => 'Goes nowhere: the project is offline.',
             final target => TargetWords.line(target, machine: widget.machine.isEmpty ? 'this machine' : widget.machine),
@@ -480,7 +499,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
         for (final each in sourceProblems(starting.sources, starting.checkOf))
           if (each.check.ready) each.words,
       if (!starting.inANewCheckout)
-        for (final row in _subtrees?.rows ?? const <SubtreeRow>[])
+        for (final row in _subtrees.rows)
           for (final check in row.checks)
             if (checkoutCheckWords(check) case final words?) '${saidShown(row.directory)}/: $words',
     ];
@@ -544,14 +563,11 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     );
   }
 
-  Widget? _subtreesView() => switch (_subtrees) {
-    final subtrees? => CheckoutSubtreesView(
-      subtrees: subtrees,
-      machine: widget.machine.isEmpty ? 'the machine' : widget.machine,
-      onStoreTheMissing: widget.onStoreTheMissing,
-    ),
-    _ => null,
-  };
+  Widget _subtreesView() => CheckoutSubtreesView(
+    subtrees: _subtrees,
+    machine: widget.machine.isEmpty ? 'the machine' : widget.machine,
+    onStoreTheMissing: widget.onStoreTheMissing,
+  );
 
   /// What the machine's answers say about the start. They come late, so they stand apart from the fields, which would
   /// move under the pointer.
@@ -608,8 +624,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             !starting.readinessIsAboutTheName &&
             !starting.readinessIsAboutTheRepository &&
             // Said on the first step, on the row of each directory.
-            !((_subtrees?.rows.isNotEmpty ?? false) &&
-                starting.readiness!.outcome == StartOutcome.sourcesRefused)) ...<Widget>[
+            !(_subtrees.rows.isNotEmpty && starting.readiness!.outcome == StartOutcome.sourcesRefused)) ...<Widget>[
           _NotReady(
             starting: starting,
             sources: _sources,
@@ -891,6 +906,7 @@ class _ChosenRepositories extends StatelessWidget {
       builder: (context, _) {
         final folder = starting.checkoutFolder ?? sources?.place.value;
         final name = saidShown(starting.checkoutName);
+        final target = starting.readiness?.target;
         return StartCard(
           shownOnly: true,
           child: Row(
@@ -910,8 +926,11 @@ class _ChosenRepositories extends StatelessWidget {
                               : 'A new checkout in ${saidShown(folder)}/$name'
                         else if (starting.checkout case final here? when here.path.isNotEmpty)
                           'The checkout in ${saidShown(here.path)}${here.branch == null ? '' : ' on ${saidShown(here.branch!)}'}',
-                        if (starting.readiness?.target case final target? when target.intoACheckout)
-                          'approved work goes back into it${target.branch.isEmpty ? '' : ' as ${saidShown(target.branch)}'}',
+                        if (target != null && target.intoACheckout)
+                          '${starting.fromACheckout ? 'guarded: ' : ''}approved work goes back into it'
+                              '${target.branch.isEmpty ? '' : ' as ${saidShown(target.branch)}'}'
+                        else if (starting.online && target != null)
+                          'online: each push goes at once to ${TargetWords.place(target)}, without a review',
                         if (project != null)
                           project == defaultProject ? 'Default project' : 'Project ${saidShown(project)}',
                         'to change it, go back to Repositories',
@@ -1269,6 +1288,10 @@ class _NotReady extends StatelessWidget {
     final upstream = answer.outcome.upstreamCannotBeRead;
     final elsewhere = answer.outcome.answeredAtTheMachine;
     final memoryShort = answer.outcome == StartOutcome.memoryShort;
+    final missingOnline = const <StartOutcome>[
+      StartOutcome.forgeCredentialMissing,
+      StartOutcome.signingKeyMissing,
+    ].contains(answer.outcome);
     // Which repository lacks what is told by the machine's answer for each; its one text says it line by line.
     final onTheRepositories =
         answer.outcome == StartOutcome.sourcesRefused &&
@@ -1308,7 +1331,11 @@ class _NotReady extends StatelessWidget {
           ],
           // A refused key is fixed on the machine; any of the four may be fixed elsewhere, or by waiting. Memory is
           // free again once a task was stopped, which nothing here sees by itself.
-          if (upstream || memoryShort) ...<Widget>[
+          if (answer.commandThatHelps case final command when command.isNotEmpty) ...<Widget>[
+            const SizedBox(height: Space.small),
+            CommandToCopy(command: command.map(quoteForAShell).join(' ')),
+          ],
+          if (upstream || memoryShort || missingOnline) ...<Widget>[
             const SizedBox(height: Space.small),
             Wrap(
               spacing: Space.small,
@@ -1431,6 +1458,8 @@ class _NotReady extends StatelessWidget {
               starting.refusedOutright &&
               answer.outcome.name != 'UNKNOWN_HOST_KEY' &&
               !memoryShort &&
+              !missingOnline &&
+              answer.outcome != StartOutcome.onlineRefused &&
               answer.outcome != StartOutcome.runtimeUnavailable) ...<Widget>[
             const SizedBox(height: Space.small),
             Text(

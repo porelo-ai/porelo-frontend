@@ -92,7 +92,7 @@ const startReasonSentences = <String, String>{
   'gvisor_being_taken_out': 'gVisor, which the project asks for, is being taken out of this machine.',
   'host_refused': 'The Porelo host refused the task.',
   'host_unreachable': "The Porelo host's helper could not be run.",
-  'certification_refused': 'The task would run without a certificate, and that is not allowed.',
+  'certification_refused': 'The task would run without a certificate or a key to sign with, and that is not allowed.',
   'certificates_refused': 'The certificates the task is handed cannot be read or placed.',
   'broker_down': 'The credential broker the task asked for did not come up.',
   'mcp_missing': "The task's MCP endpoint needs something this machine does not have or reach.",

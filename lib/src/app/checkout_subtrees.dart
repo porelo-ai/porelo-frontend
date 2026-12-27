@@ -36,8 +36,9 @@ typedef SaidOfASubtree = ({String words, bool wrong});
 ///
 /// It follows [StartWork] while it lives and holds its choice of a repository through [StartWork.subtreesProblem].
 class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
-  /// Constructor taking the start it follows, and the folder here the start is chosen from, null where it is from none.
-  CheckoutSubtrees(this._starting, {this._folderHere}) {
+  /// Constructor taking the start it follows, and the folder the start is chosen from, null where it is from none. With
+  /// [_onlyFromAFolder] nothing else is followed, as on a server, whose copies of repositories are nobody's checkouts.
+  CheckoutSubtrees(this._starting, {this._folderHere, this._onlyFromAFolder = false}) {
     _starting
       ..subtreesProblem = _whyHeld
       ..addListener(follow);
@@ -46,6 +47,7 @@ class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
 
   final StartWork _starting;
   final String? Function()? _folderHere;
+  final bool _onlyFromAFolder;
 
   /// The repositories the machine has no copy of yet: of a checkout here it then says what its folder holds.
   final _withoutACopy = <CheckoutAt>{};
@@ -85,7 +87,11 @@ class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
     if (on != null && offeredBy(on, PoreloFunction.projects) && project != null && !_starting.inANewCheckout) {
       final copy = repository == null ? null : CheckoutAt.repository(project, repository);
       final folder = _folderHere?.call();
-      at = folder != null && (copy == null || _withoutACopy.contains(copy)) ? CheckoutAt.path(folder) : copy;
+      at = folder != null && (copy == null || _withoutACopy.contains(copy))
+          ? CheckoutAt.path(folder)
+          : folder == null && _onlyFromAFolder
+          ? null
+          : copy;
     }
     if (same && at == _now?.at) return;
     _now?.leave();
@@ -105,7 +111,8 @@ class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
 
   /// Whether approved work goes back into the checkout whole, its subtrees with it, so that none of their repositories
   /// gets anything and nothing of them holds the start or waits to be confirmed: a guarded start in a checkout.
-  bool get goBackWithIt => _folderHere?.call() != null || (_starting.readiness?.target?.intoACheckout ?? false);
+  bool get goBackWithIt =>
+      !_starting.online && (_folderHere?.call() != null || (_starting.readiness?.target?.intoACheckout ?? false));
 
   /// Whether the machine is being asked for the subtrees.
   bool get asking => _now?.asking ?? false;

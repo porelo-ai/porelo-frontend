@@ -47,5 +47,7 @@ extension StartGoingTo on Readiness {
     sources: sources,
     checkoutReason: checkoutReason,
     target: target,
+    missingForgeCredential: missingForgeCredential,
+    addKeyCommand: addKeyCommand,
   );
 }

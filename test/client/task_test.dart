@@ -52,7 +52,7 @@ void main() {
     // does not have. Saying "nothing of its own is waiting" would imply something could be.
     final task = taskWith(<String, dynamic>{'securityClass': 'online', 'waiting': 0});
 
-    expect(task.atTheGate, 'nothing is reviewed in an online project');
+    expect(task.atTheGate, 'nothing of an online task is reviewed');
   });
 
   test('a task from a backend that never had the field reads as nothing waiting', () {
@@ -69,7 +69,7 @@ void main() {
     final task = taskWith(<String, dynamic>{'securityClass': 'online', 'waiting': 1});
 
     expect(task.hasWorkWaiting, isFalse);
-    expect(task.atTheGate, 'nothing is reviewed in an online project');
+    expect(task.atTheGate, 'nothing of an online task is reviewed');
   });
 
   // Harm: a class not read, or not said, taken for online hides work that does wait at the gate.

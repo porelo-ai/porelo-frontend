@@ -263,6 +263,12 @@ The OpenAPI documents carry the detail, a comment per call and per field. The sh
 - `CanStart.target` says where approved work would go: its `kind` is `CHECKOUT` (an `address` that is a folder on the
   machine), `FORGE` or `SOURCES`. With `CHECKOUT` nothing of a subtree holds the start. It is absent in an offline
   project and without a gate.
+- `Start` and `CanStart` take `online`, sent only as `true` and only for a start from a checkout in *Default* the
+  person chose it for. `Machine/Checkout.central` is the address shown for it before the start, and `CanStart.target`
+  after. The task works on an entry of its own, so its `repository` is not the one named at the start.
+- `ONLINE_REFUSED` holds a start, a guarded one too, in the words of `detail`. `FORGE_CREDENTIAL_MISSING` is shown with
+  the address and the command of `missingForgeCredential`, `SIGNING_KEY_MISSING` with `addKeyCommand`; both hold the
+  start until the machine is asked again.
 - After `KeepSubtreeSource`, `ForgetSubtreeSource` and `PullSubtrees`, `Subtrees` and then `CanStart` are asked again.
   Only `NotThatSource` is taken as nothing changed.
 - `Subtrees` that fails holds the start only where `Repository.subtrees` names some; `NoSuchCheckout` is otherwise no
@@ -576,7 +582,7 @@ Worth knowing before designing around them:
   task changed nothing there), `refused` or `uncertain`; another word is shown as it comes. `pushed` without a `commit`
   is not taken as pushed. `pushChecked` `false` is said until a push exists.
 - `Task.built` (`pending`, `success`, `failure`) is the tile's headline, never worked out from the repositories' own
-  verdicts; absent is said as not said. Builds are shown only in an online project, whatever the machine sends.
+  verdicts; absent is said as not said. Builds are shown only for an online task, whatever the machine sends.
 - **`Approve` counts as a forward only where `sources` says `pushed` or `unchanged` of every repository of the task.**
   `SourcePushRefused` (`name`, `sources`), any other state, a repository not named and no `sources` at all keep the
   review open; approving again sends the same commit and branch. In an offline project, and with a `target`

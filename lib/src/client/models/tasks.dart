@@ -392,7 +392,7 @@ class Task {
   String get atTheGate => hasWorkWaiting
       ? 'its own work is waiting for review'
       : online
-      ? 'nothing is reviewed in an online project'
+      ? 'nothing of an online task is reviewed'
       : 'nothing of its own is waiting';
 
   /// When the current state began, or null when the runtime could not say.

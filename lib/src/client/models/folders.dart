@@ -72,7 +72,7 @@ class FolderListing {
 /// What a machine says of one checkout of its own.
 class CheckoutReading {
   /// Constructor taking every field.
-  const CheckoutReading({required this.path, required this.branch, required this.origin});
+  const CheckoutReading({required this.path, required this.branch, required this.origin, required this.central});
 
   /// Its path on the machine.
   final String path;
@@ -83,10 +83,18 @@ class CheckoutReading {
   /// Its origin, without a credential; empty where it has none.
   final String origin;
 
+  /// Where an online task from it would send its work, without a credential; empty where there is no such address.
+  final String central;
+
   /// Reads one from a reply; a [FormatException] where the machine did not say all of it, since a branch or an origin
   /// not said is neither none nor the one thought of.
   factory CheckoutReading.from(contract.CheckoutAnswer said) {
     if (!said.path.startsWith('/')) throw const FormatException('the checkout could not be read');
-    return CheckoutReading(path: said.path, branch: said.branch.isEmpty ? null : said.branch, origin: said.origin);
+    return CheckoutReading(
+      path: said.path,
+      branch: said.branch.isEmpty ? null : said.branch,
+      origin: said.origin,
+      central: said.central,
+    );
   }
 }

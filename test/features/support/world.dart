@@ -586,6 +586,7 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
     bool noGate = false,
+    bool online = false,
     bool readOnly = false,
     bool allRepositories = false,
   }) {
@@ -598,6 +599,7 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
     _onlyOneOf(noGate || allRepositories, repository);
     if (noGate && (readOnly || allRepositories)) throw StateError('noGate beside a task that only reads');
     startedNoGate.add(noGate);
+    startedOnline.add(online);
     startedReading.add((readOnly: readOnly, allRepositories: allRepositories));
     startedModels.add(model);
     starts.add((task: task, project: project, agent: agent, mode: mode, prompt: prompt, repository: repository));
@@ -1915,12 +1917,14 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
     bool noGate = false,
+    bool online = false,
     Future<void>? abandoned,
   }) async {
     if ((sources == null) != (newCheckout == null)) throw StateError('sources and their checkout go together');
     if (sources != null && repository != null) throw StateError('one repository beside several');
     _onlyOneOf(noGate, repository);
     askedNoGate.add(noGate);
+    askedOnline.add(online);
     askedAboutSources.add(sources == null ? null : (sources: sources, checkout: newCheckout!));
     unawaited(abandoned?.then((_) => checksEnded++));
     await heldReadiness?.future;
@@ -1934,7 +1938,11 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
       inANewCheckout: sources != null,
       noGate: noGate,
     );
-    final target = noGate ? null : _targetOf(project, repository, task);
+    final target = noGate
+        ? null
+        : online
+        ? _centralOf(repository, task)
+        : _targetOf(project, repository, task);
     if (!answer.ready) return answer.goingTo(target);
     if (sources == null) {
       // None of a checkout's subtrees is checked where all of it goes back into the checkout.
@@ -2889,6 +2897,24 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
     );
   }
 
+  /// Whether each question whether work can start asked for an online task.
+  final List<bool> askedOnline = <bool>[];
+
+  /// Whether each start asked for an online task.
+  final List<bool> startedOnline = <bool>[];
+
+  /// Where Porelo says the online work of [task] from the checkout entered as [repository] goes: onto the branch the
+  /// checkout is on, but never onto the default one.
+  WorkTarget _centralOf(String? repository, String? task) {
+    final entry = inDefault.firstWhere((each) => each.name == repository && each.source == 'CHECKOUT');
+    final read = sources.readings[entry.upstream]!;
+    final branch = switch (read.branch) {
+      null || 'main' => 'porelo/${task ?? '<task>'}',
+      final on => on,
+    };
+    return WorkTarget(kind: WorkTarget.forge, address: read.central, branch: branch);
+  }
+
   GateState _withTargets(String project, String? repository, GateState gate) => GateState(
     mirror: gate.mirror,
     mode: gate.mode,
@@ -2943,7 +2969,7 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
       upstream: at,
       checkout: checkout ?? '',
       source: checkout == null ? 'REMOTE' : 'CHECKOUT',
-      remote: checkout == null ? at : '',
+      remote: checkout == null ? at : sources.readings[checkout]?.origin ?? '',
     );
     inDefault = <DefaultRepository>[...inDefault, added];
     _failToKeepAddresses(checkout);

@@ -75,7 +75,8 @@ Future<_Open> _open({
       asked.add(first);
       return null;
     },
-    chooseACheckout: () async => CheckoutReading(path: '/home/me/x', branch: null, origin: origin ?? ''),
+    chooseACheckout: () async =>
+        CheckoutReading(path: '/home/me/x', branch: null, origin: origin ?? '', central: origin ?? ''),
   );
   addTearDown(sources.dispose);
   addTearDown(starting.dispose);
@@ -354,5 +355,179 @@ void main() {
     await pumpEventQueue();
     expect(_names(o), isEmpty);
     expect(o.asked, isEmpty, reason: 'nothing is asked by a form that is gone');
+  });
+
+  group('the class of a start from a checkout', () {
+    Future<_Open> fromACheckout({List<DefaultRepository> holds = const <DefaultRepository>[], String? origin}) async {
+      final o = await _open(holds: holds, origin: origin ?? address);
+      o.machine.sources.putACheckout('/home/me/x', branch: 'main', origin: origin ?? address);
+      o.sources.choosePlace(DefaultPlace.checkout);
+      await o.sources.pickACheckout();
+      return o;
+    }
+
+    Future<void> start(_Open o) async {
+      await pumpEventQueue();
+      o.starting
+        ..callIt('work')
+        ..chooseAgent('an-agent')
+        ..chooseMode(Mode.shell);
+      await pumpEventQueue();
+      o.starting.press()!.send().listen((_) {});
+    }
+
+    // Harm: work goes to the forge without a review though nobody chose that.
+    test('is guarded unless the person chooses online, which the check and the start both carry', () async {
+      final guarded = await fromACheckout();
+      expect(guarded.sources.offersTheClass, isTrue);
+      expect(guarded.sources.online, isFalse);
+      expect(await guarded.sources.settle(), isTrue);
+      await start(guarded);
+      expect(guarded.machine.askedOnline, everyElement(isFalse));
+      expect(guarded.machine.startedOnline, <bool>[false]);
+
+      final online = await fromACheckout();
+      expect(online.sources.central, address, reason: 'said before anything is entered or made');
+      expect(online.machine.checkoutsEntered, isEmpty);
+      online.sources.goOnline(chosen: true);
+      expect(await online.sources.settle(), isTrue);
+      await start(online);
+      expect(online.machine.askedOnline, isNotEmpty);
+      expect(online.machine.askedOnline, everyElement(isTrue));
+      expect(online.machine.startedOnline, <bool>[true]);
+      expect(online.starting.readiness?.target?.address, address);
+    });
+
+    test('changed after the step was left asks the machine anew', () async {
+      final o = await fromACheckout();
+      await o.sources.settle();
+      o.sources.goOnline(chosen: true);
+      expect(o.sources.settled, isFalse);
+      expect(o.starting.readiness, isNull);
+      await o.sources.settle();
+      await pumpEventQueue();
+      expect(o.machine.askedOnline.last, isTrue);
+    });
+
+    // Harm: an online choice moves on to a repository the person did not make it for.
+    test('goes back to guarded with another checkout, way, project or machine', () async {
+      Future<_Open> online() async {
+        final o = await fromACheckout();
+        o.sources.goOnline(chosen: true);
+        await o.sources.settle();
+        expect(o.starting.online, isTrue);
+        return o;
+      }
+
+      for (final (what, change) in <(String, void Function(_Open))>[
+        ('place', (o) => o.sources.choosePlace(DefaultPlace.before)),
+        ('way', (o) => unawaited(o.starting.chooseWay(StartWay.myForges))),
+        ('project', (o) => o.starting.moveTo(o.starting.project!)),
+        ('machine', (o) => o.starting.leaveTheMachine()),
+        ('repository', (o) => o.starting.chooseRepository('other')),
+        ('form', (o) => o.starting.close()),
+      ]) {
+        final o = await online();
+        change(o);
+        expect(o.starting.online, isFalse, reason: what);
+      }
+      final again = await online();
+      await again.sources.pickACheckout();
+      expect(again.starting.online, isTrue, reason: 'the same checkout chosen again');
+    });
+
+    // Harm: a start that failed goes online again for another checkout that took its name in Default meanwhile.
+    test('opened again after a failure is online for the same checkout alone', () async {
+      for (final (folder, online) in const <(String, bool)>[('/home/me/x', true), ('/home/me/y', false)]) {
+        final o = await fromACheckout();
+        o.sources.goOnline(chosen: true);
+        await o.sources.settle();
+        await start(o);
+        final pressed = o.starting.press()!;
+        final project = o.starting.project!;
+        o.starting.close();
+        o.machine.sources.putACheckout('/home/me/y', branch: 'main', origin: 'https://forge.example.org/acme/y.git');
+        o.machine.inDefault = <DefaultRepository>[
+          for (final each in o.machine.inDefault)
+            if (each.upstream == '/home/me/x')
+              DefaultRepository(name: each.name, upstream: folder, checkout: folder, source: 'CHECKOUT', remote: '')
+            else
+              each,
+        ];
+        o.machine.askedOnline.clear();
+        await o.starting.openAgain(o.machine, project, pressed.choices, null);
+        await pumpEventQueue();
+        expect(o.starting.online, online, reason: folder);
+        expect(o.machine.askedOnline, isNotEmpty);
+        expect(o.machine.askedOnline, everyElement(online), reason: folder);
+      }
+    });
+
+    // Harm: the address confirmed for a subtree is never kept for the entry, and the start is refused for it for good.
+    test('names the checkout of one worked on before again, so what was confirmed for it counts', () async {
+      final o = await _open(holds: <DefaultRepository>[_ofTheCheckout]);
+      o.machine.sources.putACheckout('/home/me/x', branch: 'main', origin: address);
+      o.sources
+        ..choosePlace(DefaultPlace.before)
+        ..chooseHeld('x');
+      await pumpEventQueue();
+      expect(await o.sources.settle(), isTrue);
+      expect(o.machine.checkoutsEntered, isEmpty, reason: 'a guarded start needs none of it');
+      o.sources.goOnline(chosen: true);
+      expect(await o.sources.settle(), isTrue);
+      expect(o.machine.checkoutsEntered, <String>['/home/me/x']);
+      expect(o.starting.repository, 'x');
+      await o.sources.leave();
+      expect(_names(o), contains('x'), reason: 'it was there before this form');
+    });
+
+    // Harm: a start is sent online though the machine names nowhere for its work to go.
+    test('cannot be online where the machine names no central forge', () async {
+      final o = await fromACheckout(origin: '');
+      expect(o.sources.central, isEmpty);
+      o.sources.goOnline(chosen: true);
+      expect(o.sources.online, isFalse);
+    });
+
+    test('is offered for a checkout worked on before, and not for an address', () async {
+      final o = await _open(holds: <DefaultRepository>[_ofTheCheckout, _held('tools')]);
+      o.machine.sources.putACheckout(
+        '/home/me/x',
+        branch: 'main',
+        origin: address,
+        central: 'https://central.example/x',
+      );
+      o.sources
+        ..choosePlace(DefaultPlace.before)
+        ..chooseHeld('x');
+      expect(o.sources.offersTheClass, isTrue);
+      expect(o.sources.central, isNull, reason: 'not answered yet');
+      o.sources.goOnline(chosen: true);
+      expect(o.sources.online, isFalse, reason: 'not chosen before its address is on screen');
+      await pumpEventQueue();
+      expect(o.sources.central, 'https://central.example/x');
+      o.sources.goOnline(chosen: true);
+      expect(await o.sources.settle(), isTrue);
+      await pumpEventQueue();
+      expect(o.machine.askedOnline.last, isTrue);
+      expect(o.starting.checkoutBranch, 'main');
+      o.sources.chooseHeld('tools');
+      expect(o.sources.offersTheClass, isFalse);
+      expect(o.sources.online, isFalse);
+      o.sources
+        ..choosePlace(DefaultPlace.address)
+        ..typeAddress(address);
+      expect(o.sources.offersTheClass, isFalse);
+    });
+
+    test('says why the machine could not name the address of one worked on before', () async {
+      final o = await _open(holds: const <DefaultRepository>[_ofTheCheckout]);
+      o.sources
+        ..choosePlace(DefaultPlace.before)
+        ..chooseHeld('x');
+      await pumpEventQueue();
+      expect(o.sources.central, isNull);
+      expect(o.sources.centralNotRead, contains('/home/me/x'));
+    });
   });
 }

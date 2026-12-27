@@ -22,6 +22,7 @@ class _Older extends FakeBackend {
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
     bool noGate = false,
+    bool online = false,
     Future<void>? abandoned,
   }) async => throw const FeatureNotSupported('CanStart');
 }
@@ -49,6 +50,7 @@ class _NeverMetGitHub extends FakeBackend {
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
     bool noGate = false,
+    bool online = false,
     Future<void>? abandoned,
   }) async => trustedHostKeys.containsKey('github.com')
       ? const Readiness(
@@ -93,6 +95,7 @@ class _SettingsToAllow extends FakeBackend {
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
     bool noGate = false,
+    bool online = false,
     Future<void>? abandoned,
   }) async => allowedHash == hash
       ? const Readiness(ready: true, outcome: StartOutcome.ready, agent: '', provider: '', credential: '', detail: '')
@@ -990,6 +993,7 @@ class _Asked extends FakeBackend {
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
     bool noGate = false,
+    bool online = false,
     Future<void>? abandoned,
   }) {
     askedFor.add(agent);

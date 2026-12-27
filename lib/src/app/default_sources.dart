@@ -208,10 +208,83 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
   }
 
   /// Chooses where the repository is named.
-  void choosePlace(DefaultPlace chosen) => _change(() => place = chosen);
+  void choosePlace(DefaultPlace chosen) => _change(() {
+    if (chosen != place) _starting.online = false;
+    place = chosen;
+  });
 
   /// Chooses the repository called [chosen] among those Default holds.
-  void chooseHeld(String chosen) => _change(() => held = chosen);
+  void chooseHeld(String chosen) {
+    if (busy) return;
+    _change(() {
+      if (chosen != held) _starting.online = false;
+      held = chosen;
+    });
+    unawaited(_readTheHeldCheckout());
+  }
+
+  /// The entry chosen among [repositories] where it is a checkout on the machine.
+  DefaultRepository? get _heldCheckout => place != DefaultPlace.before
+      ? null
+      : repositories?.where((each) => each.name == held && each.source == 'CHECKOUT').firstOrNull;
+
+  /// The folder of the checkout the work starts from; null where it starts from an address or none is chosen.
+  String? get startsFrom => place == DefaultPlace.checkout ? folder : _heldCheckout?.upstream;
+
+  /// What the machine said of the checkouts of [repositories], by their folder.
+  final _heldRead = <String, CheckoutReading>{};
+
+  CheckoutHere? get _heldHere => switch (_heldRead[startsFrom]) {
+    null => null,
+    final read => CheckoutHere(branch: read.branch, origin: read.origin, central: read.central, path: read.path),
+  };
+
+  /// Why the checkout of an entry was not read, by its folder.
+  final _heldNotRead = <String, String>{};
+
+  /// Where online work from the checkout on screen goes; empty where the machine names no address, null while it said
+  /// nothing.
+  String? get central => switch (startsFrom) {
+    null => null,
+    final at => place == DefaultPlace.checkout ? checkout?.central : _heldRead[at]?.central,
+  };
+
+  /// Whether guarded or online is chosen for the start: only for one from a checkout on the machine.
+  bool get offersTheClass => place == DefaultPlace.checkout ? checkout != null : _heldCheckout != null;
+
+  /// Why [central] is not known, in words; null where it is, or the machine is still asked.
+  String? get centralNotRead => place == DefaultPlace.before ? _heldNotRead[startsFrom] : null;
+
+  /// Whether the work goes to the central forge at once, without a review.
+  bool get online => _starting.online;
+
+  /// Chooses whether the work goes to the central forge at once; the machine is asked anew what that takes.
+  void goOnline({required bool chosen}) {
+    if (busy || chosen == online || chosen && (central ?? '').isEmpty) return;
+    _change(() {
+      _starting.online = chosen;
+      _settled = null;
+      _starting.dropTheRepository();
+    });
+  }
+
+  /// Asks the machine where online work from the entry chosen would go.
+  Future<void> _readTheHeldCheckout() async {
+    final at = _heldCheckout?.upstream;
+    if (at == null || _heldRead.containsKey(at)) return;
+    _heldNotRead.remove(at);
+    try {
+      _heldRead[at] = await _machine.sources.checkout(at);
+    } on Object catch (error) {
+      _heldNotRead[at] = switch (error) {
+        FolderRefused(reason: 'NO_ACCESS') => '${saidShown(at)} cannot be opened by your account on $machineName.',
+        FolderRefused() ||
+        DaemonRefusal(name: 'NoSuchCheckout') => '$machineName finds no checkout in ${saidShown(at)} any more.',
+        _ => _whyNot(error),
+      };
+    }
+    notifyListeners();
+  }
 
   /// Takes what was typed as the address.
   void typeAddress(String typed) => _change(() => address = typed);
@@ -261,9 +334,9 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
 
   String _whyNot(Object error) => switch (error) {
     DaemonRefusal(name: 'NoSuchCheckout') =>
-      '$machineName finds no checkout in ${saidShown(folder ?? '')} any more. Choose it again.',
+      '$machineName finds no checkout in ${saidShown(startsFrom ?? '')} any more. Choose it again.',
     DaemonRefusal(name: 'InvalidParameter', parameters: {'parameter': 'checkout'}) =>
-      'The checkout in ${saidShown(folder ?? '')} holds no commit yet, so no work can start from it. Commit there '
+      'The checkout in ${saidShown(startsFrom ?? '')} holds no commit yet, so no work can start from it. Commit there '
           'first.',
     DaemonRefusal(:final parameters, :final name) => '$machineName refused it: ${parameters['message'] ?? name}.',
     FeatureNotSupported() => '$machineName runs a Porelo with no default project yet. Update Porelo there.',
@@ -302,10 +375,13 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
     if (picked == null || _left) return;
     await _asking(() async {
       _starting.givenByThePerson = true;
+      if (picked.path != folder) _starting.online = false;
       notes = const <String>[];
       folder = picked.path;
       // On no branch none is named, and the machine's choice is said where the work starts.
-      checkout = CheckoutHere(branch: picked.branch, origin: picked.origin, path: picked.path);
+      checkout = CheckoutHere(branch: picked.branch, origin: picked.origin, central: picked.central, path: picked.path);
+      // Read again it may name no address any more, and then nothing can go there.
+      if (picked.central.isEmpty) _starting.online = false;
       _follow();
       try {
         await _askAboutItsSettings(picked.path);
@@ -344,7 +420,7 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
     if (choice == null || busy || _left) return false;
     final path = choice.checkout?.path;
     // An address may have been confirmed since, so a checkout is named again each time the step is left.
-    if (settled && path == null) return true;
+    if (settled && path == null && !online) return true;
     await _asking(() async {
       _settled = null;
       if (choice.held == null && path == null) {
@@ -365,6 +441,8 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
           problem = '$held is not in Default any more as it was shown. Choose again.';
           return;
         }
+        // Named by its folder again, the entry takes over what was confirmed for the checkout's subtrees.
+        if (online && still.source == 'CHECKOUT') await _machine.addToDefault(checkout: still.upstream);
         taken = still;
       } else {
         final entered = await _enter(choice, there);
@@ -380,7 +458,8 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
       }
       _settled = choice;
       _settledAs = taken.name;
-      _starting.takeInDefault(project, taken.name, checkout: choice.checkout?.putInAs(taken.name));
+      final from = choice.checkout ?? (online ? _heldHere : null);
+      _starting.takeInDefault(project, taken.name, checkout: from?.putInAs(taken.name));
     });
     return settled && !_left;
   }

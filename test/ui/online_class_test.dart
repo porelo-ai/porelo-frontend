@@ -109,7 +109,7 @@ void main() {
     await tester.tap(tileFor(_name));
     await World.settle(tester);
     final gate = find.descendant(of: tileFor(_name), matching: find.byKey(const ValueKey<String>('tile-fact gate')));
-    expect(tester.widget<Text>(gate).data, 'nothing is reviewed in an online project');
+    expect(tester.widget<Text>(gate).data, 'nothing of an online task is reviewed');
     for (final words in ['waits at the gate', 'waits for review']) {
       expect(_textIn(tileFor(_name), words), findsNothing, reason: words);
     }
@@ -156,7 +156,7 @@ void main() {
     final ended = find.descendant(of: tileFor(_name), matching: find.byKey(const Key('tile-run-ended')));
     expect(
       tester.widget<Text>(ended).data,
-      'Finished, in an online project, where nothing is reviewed: its output above says what it did.',
+      'Finished. The task is online, so nothing is reviewed: its output above says what it did.',
     );
 
     String badge() => tester

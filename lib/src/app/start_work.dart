@@ -223,6 +223,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     _typing = null;
     way = StartWay.oneRepository;
     sources = const <ChosenSource>[];
+    online = false;
     checkoutFolder = null;
     checkoutName = '';
     _checkoutNamed = false;
@@ -309,6 +310,14 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     }
     _forgetReadiness();
     _refusal = refusal == null ? null : _Refusal(refusal, choices);
+    if (choices._online) {
+      final opening = _opening;
+      busy = true;
+      notifyListeners();
+      final same = await _standsForItsCheckout(backend, choices);
+      if (opening != _opening) return;
+      online = same;
+    }
     final reading = _reading(backend);
     // An opening empties these two, which belong to this very start.
     credentials = choices._credentials;
@@ -317,6 +326,19 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     givenByThePerson = true;
     notifyListeners();
     await reading;
+  }
+
+  /// Whether the repository of [choices] is still the checkout its person chose online for: its name in Default may
+  /// stand for another one by now. Where the machine does not say, it is not.
+  Future<bool> _standsForItsCheckout(FleetBackend backend, StartChoices choices) async {
+    try {
+      return (await backend.defaultRepositories()).any(
+        (each) =>
+            each.name == choices._repository && each.source == 'CHECKOUT' && each.upstream == choices._checkout?.path,
+      );
+    } on Exception {
+      return false;
+    }
   }
 
   /// Puts [source] into the new checkout, or in the place of the one with its address; [typed] while a person still
@@ -542,6 +564,17 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// The checkout on the machine this start was asked from, or null where none was.
   CheckoutHere? checkout;
+
+  /// Whether the person chose that the work of this one start from a checkout goes to the central forge at once,
+  /// without a review. **Only the person sets it**, and another checkout, way, project or machine takes it back.
+  bool online = false;
+
+  /// Whether this one start goes out from a checkout in Default, whose class the person chooses.
+  bool get fromACheckout =>
+      startsIn == defaultProject && !inANewCheckout && !withoutAGate && (checkout?.path.isNotEmpty ?? false);
+
+  /// Whether the start is sent as online: only one in Default from a checkout can be.
+  bool get _sendsOnline => online && startsIn == defaultProject && !inANewCheckout && !withoutAGate;
 
   /// The branch the checkout is on, where the work starts in the repository the checkout is of: the machine cannot
   /// see a checkout here, so it is told. Null for a detached checkout or another repository, which start as the
@@ -925,7 +958,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     if (inANewCheckout && _sourcesProblem == null && (readiness == null || _canStartFailed)) {
       return 'The machine did not say whether work can start. Ask it again.';
     }
-    if (agentToRun == null) {
+    if (agentToRun == null && !(_heldBeforeTheAgent && agents.isNotEmpty)) {
       return agents.isEmpty ? 'No agent is known on this machine to run it.' : 'Choose the agent that runs it.';
     }
     if (refusedOutright) {
@@ -1080,7 +1113,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// signed: the allowance or the signature is the decision, and a start around it would be one nobody made. And so is
   /// a machine whose host settings cannot be read, where `Start` refuses whatever is asked, a repository of the
   /// checkout that cannot take part, a project with services of the host where the work has no gate, too little
-  /// memory free for one more task, and a runtime the project asks for that cannot run here.
+  /// memory free for one more task, a runtime the project asks for that cannot run here, a task that cannot be online,
+  /// and a missing credential for its forge or key to sign with.
   bool get refusedForADestination => switch (readiness?.outcome) {
     StartOutcome.unknownDestination ||
     StartOutcome.settingsNotAllowed ||
@@ -1089,9 +1123,20 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     StartOutcome.hostServicesNeedAGate ||
     StartOutcome.hostUnread ||
     StartOutcome.memoryShort ||
-    StartOutcome.runtimeUnavailable => true,
+    StartOutcome.runtimeUnavailable ||
+    StartOutcome.onlineRefused ||
+    StartOutcome.forgeCredentialMissing ||
+    StartOutcome.signingKeyMissing => true,
     _ => false,
   };
+
+  /// Whether the machine holds an online start for what it looks at before it settles the agent, so that an answer
+  /// without an agent is no reason to ask for one.
+  bool get _heldBeforeTheAgent => const <StartOutcome>[
+    StartOutcome.onlineRefused,
+    StartOutcome.forgeCredentialMissing,
+    StartOutcome.signingKeyMissing,
+  ].contains(readiness?.outcome);
 
   /// Whether the machine's answer is only that a repository has to be chosen — **the dialog's own
   /// required choice**, never a refusal, and never a reason to warn about what starting costs.
@@ -1296,6 +1341,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// Chooses the repository the work starts in, as the person does.
   void chooseRepository(String name) {
     givenByThePerson = true;
+    if (name != repository) online = false;
     _takeRepository(name);
   }
 
@@ -1404,6 +1450,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     final credentials = this.credentials;
     final from = checkoutBranch;
     final noGate = withoutAGate;
+    final online = _sendsOnline;
     // Only when there is one: absent, the machine takes the provider's default or the agent's own.
     final model = this.model.isEmpty ? null : this.model;
     return () => backend.startTask(
@@ -1420,6 +1467,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       sources: sources,
       newCheckout: newCheckout,
       noGate: noGate,
+      online: online,
     );
   }
 
@@ -1489,8 +1537,9 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   bool get machineChose =>
       agent == null && !_agentIsGone && (readiness?.agent.isNotEmpty ?? false) && readiness!.agentSource.isNotEmpty;
 
-  /// Whether the field may say that the machine chooses: until the machine has answered, and then if it did.
-  bool get machineMayChoose => agent == null && !_agentIsGone && (readiness == null || machineChose);
+  /// Whether the field may say that the machine chooses: until the machine has answered about it, and then if it did.
+  bool get machineMayChoose =>
+      agent == null && !_agentIsGone && (readiness == null || _heldBeforeTheAgent || machineChose);
 
   /// Whether the agent carried over from a finished run is no longer installed, so the person picks another.
   bool _agentIsGone = false;
@@ -1570,6 +1619,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
         sources: inANewCheckout ? sources : null,
         newCheckout: newCheckout,
         noGate: withoutAGate,
+        online: _sendsOnline,
         abandoned: left.future,
       );
       // It is over, so there is nothing to end.
@@ -1845,6 +1895,7 @@ class StartChoices {
   StartChoices._(StartWork form)
     : project = form.project!,
       _checkout = form.checkout,
+      _online = form.online,
       _way = form.way,
       _sources = form.sources,
       _newCheckout = form.newCheckout,
@@ -1863,6 +1914,7 @@ class StartChoices {
   final Project project;
 
   final CheckoutHere? _checkout;
+  final bool _online;
   final StartWay _way;
   final List<ChosenSource> _sources;
   final NewCheckout? _newCheckout;
@@ -1890,13 +1942,16 @@ class _Refusal {
 /// and the address of its origin.
 class CheckoutHere {
   /// Constructor taking what was read of it.
-  const CheckoutHere({required this.branch, required this.origin, this.path = '', this.repository});
+  const CheckoutHere({required this.branch, required this.origin, this.central = '', this.path = '', this.repository});
 
   /// The branch the checkout is on, or null where it is on none.
   final String? branch;
 
   /// Its origin's address, as git names it, or empty where it names none.
   final String origin;
+
+  /// Where online work from it goes, as the machine names it, or empty where there is no such address.
+  final String central;
 
   /// Its folder.
   final String path;
@@ -1905,7 +1960,8 @@ class CheckoutHere {
   final String? repository;
 
   /// The same checkout, put in as [name].
-  CheckoutHere putInAs(String name) => CheckoutHere(branch: branch, origin: origin, path: path, repository: name);
+  CheckoutHere putInAs(String name) =>
+      CheckoutHere(branch: branch, origin: origin, central: central, path: path, repository: name);
 }
 
 /// Whether two addresses name one repository, as the machine's own `RepositoryAddress.sameUpstream` judges it: host,

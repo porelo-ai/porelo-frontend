@@ -9,11 +9,12 @@ import 'package:porelo_frontend/src/app/default_sources.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
 
-/// Starts work in Default from a checkout with a subtree against a **real** `porelod`, through the form's own models:
-/// what the stand-in cannot say is whether the machine keeps the confirmed address for the repository and starts on it.
+/// Starts online work in Default from a checkout with a subtree against a **real** `porelod`, through the form's own
+/// models: what the stand-in cannot say is whether the machine keeps the confirmed address for the repository and starts
+/// on it. A guarded start asks for none, as all of it goes back into the checkout.
 ///
-/// It needs a daemon (`PORELO_SOCKET`) and, on its machine, a checkout (`PORELO_SUBTREE_CHECKOUT`) of the repository
-/// at `PORELO_SUBTREE_ORIGIN`, which is not in Default, with one subtree whose source is `PORELO_SUBTREE_ADDRESS`.
+/// It needs a daemon (`PORELO_SOCKET`) with what online work takes and, on its machine, a checkout
+/// (`PORELO_SUBTREE_CHECKOUT`) of the repository at `PORELO_SUBTREE_ORIGIN`, which is not in Default, with one subtree whose source is `PORELO_SUBTREE_ADDRESS`.
 /// `PORELO_SOURCES_AGENT` names the agent where the machine has several.
 void main() {
   final environment = Platform.environment;
@@ -66,6 +67,8 @@ void main() {
       if (agent.isNotEmpty) form.chooseAgent(agent);
       named.choosePlace(DefaultPlace.checkout);
       await named.pickACheckout();
+      expect(named.central, origin);
+      named.goOnline(chosen: true);
       await backend.sources.keepSubtreeSource(
         CheckoutAt.path(folder),
         directory: subtree.directory,
@@ -99,12 +102,12 @@ void main() {
     }
 
     test('starts work on a repository new in Default', () async {
-      expect((await client.defaultRepositories()).map((each) => each.upstream), isNot(contains(origin)));
+      expect((await client.defaultRepositories()).map((each) => each.upstream), isNot(contains(folder)));
       await startsWithoutAskingAgain();
     }, timeout: const Timeout(Duration(minutes: 20)));
 
     test('starts work on one added to Default earlier and never started', () async {
-      final held = await client.addToDefault(upstream: origin);
+      final held = await client.addToDefault(checkout: folder);
       addTearDown(() => client.removeFromDefault(held.name));
       await startsWithoutAskingAgain();
     }, timeout: const Timeout(Duration(minutes: 20)));

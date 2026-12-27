@@ -171,6 +171,8 @@ abstract final class PressWords {
     'credential-name',
     'credential-row',
     'default-address',
+    'class-guarded',
+    'class-online',
     'default-again',
     'default-asking',
     'default-checkout',

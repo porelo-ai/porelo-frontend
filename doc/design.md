@@ -682,6 +682,13 @@ asked first who the account is; one that is neither root nor in a group that may
   it (`CheckoutSubtrees`), a row for each directory, and a row that holds the start says why. They are read by the
   checkout's path as soon as it is chosen, before the machine has anything of it. Without any, nothing
   of them is said.
+- **Only the person makes a start from a checkout online**: guarded is chosen under the checkout, on *Repositories*,
+  and for one worked on before that is a checkout. Online says the address the machine names before anything is made,
+  and cannot be chosen where it names none. Another checkout, way, project or machine puts it back to guarded; a start
+  opened again after a refusal keeps it. No other start offers the choice, and a task started again sends none, as the
+  machine recorded it.
+- For an online start the subtrees of the checkout are shown and their addresses confirmed on every machine, a server
+  included, since each goes to its own repository.
 - Where the work goes back into the checkout, its subtrees are shown but ask for nothing and hold nothing, since none
   of their repositories gets anything.
 - An address the checkout suggests is named in its row and waits for *Confirm*; the row has a field only where no address

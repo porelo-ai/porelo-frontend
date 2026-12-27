@@ -26,6 +26,7 @@ void main() {
     WidgetTester tester, {
     bool checkoutsHere = true,
     bool fromACheckout = true,
+    bool online = false,
     double width = 1280,
   }) async {
     tester.view
@@ -51,6 +52,15 @@ void main() {
         'shop',
         checkout: const CheckoutHere(branch: 'main', origin: '', path: '/home/me/shop', repository: 'shop'),
       );
+      if (online) {
+        machine
+          ..inDefault = const <DefaultRepository>[
+            DefaultRepository(name: 'shop', upstream: '/home/me/shop', checkout: '/home/me/shop', source: 'CHECKOUT'),
+          ]
+          ..sources.putACheckout('/home/me/shop', branch: 'main', origin: 'https://forge.example.org/acme/shop.git');
+        starting.online = true;
+        await starting.askAgain();
+      }
     }
     await tester.pumpWidget(
       MaterialApp(
@@ -83,6 +93,17 @@ void main() {
     await open(tester, checkoutsHere: false);
     expect(machine.sources.asked, isEmpty);
     expect(find.byKey(const ValueKey<String>('subtree lib')), findsNothing);
+  });
+
+  // Harm: online work of a server's checkout reaches a subtree's repository at an address nobody confirmed.
+  testWidgets('an online start from a checkout on a server shows its subtrees and waits for their addresses', (
+    tester,
+  ) async {
+    machine.sources.hold('shop', lib('lib'));
+    final starting = await open(tester, checkoutsHere: false, online: true);
+    expect(find.byKey(const ValueKey<String>('subtree lib')), findsOneWidget);
+    expect(starting.ready, isFalse);
+    expect(starting.subtreesProblem?.call(), isNotNull);
   });
 
   testWidgets('the rows fit a narrow window and name a deep directory whole', (tester) async {

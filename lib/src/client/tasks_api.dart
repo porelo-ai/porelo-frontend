@@ -247,6 +247,7 @@ class TasksApi {
     bool? projectServices,
     List<ChosenSource>? sources,
     NewCheckout? checkout,
+    bool? online,
   }) async* {
     _onlyWholeSources(sources, checkout, repository ?? from);
     // Only what the caller named is sent, so the backend's own defaults stay the only defaults.
@@ -262,6 +263,7 @@ class TasksApi {
         tokenHours: tokenHours,
         upstream: upstream,
         noGate: noGate,
+        online: online,
         dryRun: dryRun,
         clearance: clearance,
         rm: rm,
@@ -507,6 +509,7 @@ class TasksApi {
     Map<String, String>? credentials,
     bool? allRepositories,
     bool? noGate,
+    bool? online,
     List<ChosenSource>? sources,
     NewCheckout? checkout,
     Future<void>? abandoned,
@@ -517,6 +520,7 @@ class TasksApi {
       contract.CanStartRequest(
         allRepositories: allRepositories,
         noGate: noGate,
+        online: online,
         project: project,
         agent: agent,
         task: task,

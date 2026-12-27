@@ -295,7 +295,7 @@ abstract interface class StartsWork {
   Future<List<ProviderModel>> providerModels(String project, {String? repository});
 
   /// Whether work can start, asked before anything is created; with [noGate] a task without a gate, a repository named
-  /// beside it being refused.
+  /// beside it being refused, and with [online] one whose work goes to the central forge at once.
   Future<Readiness> canStart({
     String? project,
     String? agent,
@@ -305,6 +305,7 @@ abstract interface class StartsWork {
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
     bool noGate = false,
+    bool online = false,
     Future<void>? abandoned,
   });
 
@@ -324,6 +325,7 @@ abstract interface class StartsWork {
   /// [from] is the branch a chosen checkout is on, for work started from that checkout. Where the
   /// machine says which branch the work started from, and why, that is a line of its own.
   /// [sources] are added to the checkout made as [newCheckout]: both or neither, and then no [repository].
+  /// With [online] this one task's work goes to the central forge at once, without a review.
   /// With [noGate] the task gets an empty folder, no gate and no [repository]. [readOnly] and [allRepositories] name a
   /// task that only reads, which has no gate either and takes no [noGate].
   Stream<StartEvent> startTask({
@@ -343,6 +345,7 @@ abstract interface class StartsWork {
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
     bool noGate = false,
+    bool online = false,
     bool readOnly = false,
     bool allRepositories = false,
   });
@@ -1105,6 +1108,7 @@ class PoreloBackend
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
     bool noGate = false,
+    bool online = false,
     bool readOnly = false,
     bool allRepositories = false,
   }) async* {
@@ -1133,6 +1137,7 @@ class PoreloBackend
           sources: sources,
           checkout: newCheckout,
           noGate: noGate ? true : null,
+          online: online ? true : null,
           readOnly: readOnly ? true : null,
           allRepositories: allRepositories ? true : null,
           certify: asksToCertify && !dryRun,
@@ -1504,6 +1509,7 @@ class PoreloBackend
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
     bool noGate = false,
+    bool online = false,
     Future<void>? abandoned,
   }) => _opened().canStart(
     project: project,
@@ -1514,6 +1520,7 @@ class PoreloBackend
     sources: sources,
     checkout: newCheckout,
     noGate: noGate ? true : null,
+    online: online ? true : null,
     abandoned: abandoned,
   );
 

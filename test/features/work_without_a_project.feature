@@ -36,6 +36,21 @@ Feature: Work on a repository without writing a project first
         And I start it
         Then the work starts on {'elsewhere'} from the branch {'feature/x'}
 
+    # Harm: work the person wanted to review first goes to the forge, or online work goes to one nobody named.
+    Scenario: a start from a checkout goes online only when chosen, to the forge the machine names
+        Given the machine {'elsewhere'} has the checkout {'/home/me/src/tools'} on {'feature/x'} of {'git@example.org:acme/tools.git'}
+        When I watch another machine called {'elsewhere'}
+        And I start new work
+        And I choose the machine {'elsewhere'} for it
+        And I choose the project {'default'} for it
+        And I choose the checkout {'/home/me/src/tools'} there
+        Then it says {'Into the checkout as porelo/<task> after your review'}
+        And it says {'at once to the central forge at example.org:acme/tools.git, without a review'}
+        When I choose online for it
+        And I call it {'tools-work'}
+        And I start it
+        Then the work starts online on {'elsewhere'}
+
     # Harm: tried again, the work starts from another branch than the checkout's.
     Scenario: a start from a checkout on another machine that failed is tried again there from the same branch
         Given the machine {'elsewhere'} has the checkout {'/home/me/src/tools'} on {'feature/x'} of {'git@example.org:acme/tools.git'}

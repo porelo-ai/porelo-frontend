@@ -70,6 +70,7 @@ class _DefaultStartPanelState extends State<DefaultStartPanel> {
             DefaultPlace.address => _byAddress(context),
           },
           if (sources.busy) Text('Asking ${sources.machineName}…', key: const Key('default-asking')),
+          if (sources.offersTheClass && !sources.busy) _ClassChoice(sources: sources),
           ?widget.subtrees,
         ],
       );
@@ -186,4 +187,46 @@ class _DefaultStartPanelState extends State<DefaultStartPanel> {
     decoration: const InputDecoration(labelText: 'Its address, as git reaches it', border: OutlineInputBorder()),
     onChanged: widget.sources.typeAddress,
   );
+}
+
+/// Whether the work of a start from a checkout waits for a review or goes to the central forge at once.
+class _ClassChoice extends StatelessWidget {
+  const _ClassChoice({required this.sources});
+
+  final DefaultSources sources;
+
+  @override
+  Widget build(BuildContext context) {
+    final central = sources.central;
+    final reachable = central != null && central.isNotEmpty;
+    return StartCard(
+      padding: const EdgeInsets.symmetric(vertical: Space.small),
+      child: RadioGroup<bool>(
+        groupValue: sources.online,
+        onChanged: (chosen) => chosen == null ? null : sources.goOnline(chosen: chosen),
+        child: Column(
+          children: <Widget>[
+            const RadioListTile<bool>(
+              key: Key('class-guarded'),
+              value: false,
+              title: Text('Guarded'),
+              subtitle: Text('Into the checkout as porelo/<task> after your review. You push it from there.'),
+            ),
+            RadioListTile<bool>(
+              key: const Key('class-online'),
+              value: true,
+              enabled: reachable,
+              title: const Text('Online'),
+              subtitle: Text(switch (central) {
+                null => sources.centralNotRead ?? 'Asking ${sources.machineName} where it would go…',
+                '' => 'Not possible: the checkout names no central forge, and it has no origin.',
+                final address =>
+                  'Each push goes at once to the central forge at ${addressInShort(address)}, without a review.',
+              }),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

@@ -1731,10 +1731,10 @@ abstract final class TileWords {
             (false, true) => 'Stopped before its end, and its work waits at the gate: $why',
             (true, false) when ended.unpushed > 0 => 'Finished, but ${_unpushed(ended.unpushed)}.',
             (true, false) when task.online =>
-              'Finished, in an online project, where nothing is reviewed: its output above '
+              'Finished. The task is online, so nothing is reviewed: its output above '
                   'says what it did.',
             (false, false) when task.online =>
-              'Stopped before its end, in an online project, where nothing is reviewed: $why',
+              'Stopped before its end. The task is online, so nothing is reviewed: $why',
             (true, false) => 'Finished, and nothing waits at the gate: its output above says what it did.',
             (false, false) => 'Stopped before its end, and nothing waits at the gate: $why',
           };

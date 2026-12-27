@@ -59,6 +59,7 @@ class _Wedged implements FleetBackend {
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
     bool noGate = false,
+    bool online = false,
     bool readOnly = false,
     bool allRepositories = false,
   }) => const Stream<StartEvent>.empty();
@@ -519,6 +520,7 @@ class _Wedged implements FleetBackend {
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
     bool noGate = false,
+    bool online = false,
     Future<void>? abandoned,
   }) async =>
       const Readiness(ready: true, outcome: StartOutcome.ready, agent: '', provider: '', credential: '', detail: '');
@@ -626,6 +628,7 @@ class _Machine implements FleetBackend {
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
     bool noGate = false,
+    bool online = false,
     bool readOnly = false,
     bool allRepositories = false,
   }) => const Stream<StartEvent>.empty();
@@ -1095,6 +1098,7 @@ class _Machine implements FleetBackend {
     List<ChosenSource>? sources,
     NewCheckout? newCheckout,
     bool noGate = false,
+    bool online = false,
     Future<void>? abandoned,
   }) async =>
       const Readiness(ready: true, outcome: StartOutcome.ready, agent: '', provider: '', credential: '', detail: '');

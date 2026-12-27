@@ -15,23 +15,29 @@ import '../features/step/i_start_work_in_this_project.dart';
 import '../features/support/world.dart';
 import '../support/said.dart';
 
-Task _task({String activity = 'WORKING', bool running = true, int? inbox = 0, String prompt = 'Check the change'}) =>
-    Task.from(
-      said(contract.Task.fromJson, {
-        'name': 'porelo-checkout-check',
-        'task': 'check',
-        'project': 'checkout',
-        'agent': 'other-agent',
-        'mode': 'UNATTENDED',
-        'prompt': prompt,
-        'running': running,
-        // As the machine lists an ended run too while its container is up.
-        'startAction': 'RUNNING',
-        'helpers': 2,
-        'activity': activity,
-        'inboxWaiting': ?inbox,
-      }),
-    );
+Task _task({
+  String activity = 'WORKING',
+  bool running = true,
+  int? inbox = 0,
+  String prompt = 'Check the change',
+  String? repository,
+}) => Task.from(
+  said(contract.Task.fromJson, {
+    'name': 'porelo-checkout-check',
+    'task': 'check',
+    'project': 'checkout',
+    'repository': ?repository,
+    'agent': 'other-agent',
+    'mode': 'UNATTENDED',
+    'prompt': prompt,
+    'running': running,
+    // As the machine lists an ended run too while its container is up.
+    'startAction': 'RUNNING',
+    'helpers': 2,
+    'activity': activity,
+    'inboxWaiting': ?inbox,
+  }),
+);
 
 Future<void> _start(WidgetTester tester) async {
   await World.startBackend([]);
@@ -87,6 +93,18 @@ void main() {
     expect(find.text('Its machine has not reported the task yet.'), findsOneWidget);
     expect(find.textContaining('The task runs'), findsNothing);
     expect(find.textContaining('works now'), findsNothing);
+  });
+
+  // Harm: an online task works on an entry of its own, and its run is said not to be reported, since its repository is
+  // not the one the start named.
+  testWidgets('a run is followed though its task names another repository than the start', (tester) async {
+    await _start(tester);
+    World.backend.publish([_task(repository: 'checkout-online')]);
+    await World.backend.launch.close();
+    await World.settle(tester);
+
+    expect(find.text('Its machine has not reported the task yet.'), findsNothing);
+    expect(find.text('The task runs; the agent works now'), findsOneWidget);
   });
 
   // Harm: leaving the start output interrupts work by canceling its start or stopping its task.

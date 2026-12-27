@@ -132,7 +132,7 @@ abstract final class BuildsSaid {
   }
 
   /// The lines one repository of a task on several shows of its own branch's builds; empty when there is nothing to
-  /// say. Builds are followed only in an online project, so in any other nothing is said, whatever the machine sends.
+  /// say. Builds are followed only for an online task, so for any other nothing is said, whatever the machine sends.
   static List<String> ofASource(Task task, TaskSource source) {
     final reader = source.buildReader;
     if (!task.online || (reader != null && reader.isEmpty)) return const [];
@@ -168,7 +168,7 @@ abstract final class BuildsSaid {
 
   /// The headline over the repositories of [task], from the machine's `built` alone: passed is never worked out here
   /// from the repositories' own verdicts, and never said while one of them may not hold the work or its builds could not
-  /// be read, which the machine's word leaves out. Null outside an online project, where no build is followed.
+  /// be read, which the machine's word leaves out. Null for a task that is not online, whose builds nobody follows.
   static BuildLine? _overSeveral(Task task) {
     if (!task.online) return null;
     final sources = task.sources ?? const <TaskSource>[];

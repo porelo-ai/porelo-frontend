@@ -70,8 +70,9 @@ void main() {
                     say: (_) {},
                   ),
                   ask: (first) => askFirstStart(context, first: first),
-                  chooseACheckout: () async =>
-                      picked == null ? null : CheckoutReading(path: picked, branch: branch, origin: origin),
+                  chooseACheckout: () async => picked == null
+                      ? null
+                      : CheckoutReading(path: picked, branch: branch, origin: origin, central: origin),
                 );
                 return DefaultStartPanel(sources: sources);
               },

@@ -90,7 +90,7 @@ class TaskSourcesView extends StatelessWidget {
             if (!task.hasWorkWaiting)
               Text(
                 task.online
-                    ? 'Nothing waits for review in an online project.'
+                    ? 'Nothing of an online task waits for review.'
                     : 'The work no longer waits for review, so it cannot be approved again.',
               )
             else if (onOpenTheReview case final open?)

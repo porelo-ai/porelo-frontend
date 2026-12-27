@@ -48,8 +48,9 @@ class FakeSources implements SourcesApi {
   Map<String, CheckoutReading> readings = <String, CheckoutReading>{};
 
   /// Puts a checkout at [path] on [branch], from [origin], with every folder above it.
-  void putACheckout(String path, {String? branch, String origin = ''}) {
-    readings[path] = CheckoutReading(path: path, branch: branch, origin: origin);
+  /// Its files name [central] as its central forge; without one it is its origin.
+  void putACheckout(String path, {String? branch, String origin = '', String? central}) {
+    readings[path] = CheckoutReading(path: path, branch: branch, origin: origin, central: central ?? origin);
     putAFolder(path, checkout: true);
   }
 

@@ -523,6 +523,15 @@ class StartOutcome {
   /// the command that grants it. **Granting, once**: not storing a secret, not unlocking.
   static const authorizationNeeded = StartOutcome('AUTHORIZATION_NEEDED');
 
+  /// The task cannot be online; `detail` says why. Also for a guarded start whose checkout sets its class in its files.
+  static const onlineRefused = StartOutcome('ONLINE_REFUSED');
+
+  /// No credential of the person's answers what the task needs at its forge.
+  static const forgeCredentialMissing = StartOutcome('FORGE_CREDENTIAL_MISSING');
+
+  /// An online start, and the person's ssh agent holds no key to sign with.
+  static const signingKeyMissing = StartOutcome('SIGNING_KEY_MISSING');
+
   /// The chosen repository's upstream refused what this machine offered: no key it accepts, or a
   /// token it does not. Read only where no mirror holds the repository yet; `detail` names what was
   /// offered and ends with the command that fixes it.
@@ -786,6 +795,16 @@ class Readiness {
   /// there is no gate, and in an offline project.
   final WorkTarget? target;
 
+  /// With `FORGE_CREDENTIAL_MISSING`, the forge that is asked and the one command to run on the machine; null otherwise,
+  /// or where the machine did not say.
+  final ({String address, List<String> command})? missingForgeCredential;
+
+  /// With `SIGNING_KEY_MISSING`, what to run on the machine to add a key, as arguments; empty otherwise.
+  final List<String> addKeyCommand;
+
+  /// The one command the machine names for what is missing at the forge or for signing; empty where it names none.
+  List<String> get commandThatHelps => missingForgeCredential?.command ?? addKeyCommand;
+
   /// Constructor taking every field.
   const Readiness({
     required this.ready,
@@ -810,6 +829,8 @@ class Readiness {
     this.sources = const <SourceCheck>[],
     this.checkoutReason = '',
     this.target,
+    this.missingForgeCredential,
+    this.addKeyCommand = const <String>[],
   });
 
   /// The same answer, naming [chosen] where the machine named no agent: a refusal about an agent
@@ -839,6 +860,8 @@ class Readiness {
           sources: sources,
           checkoutReason: checkoutReason,
           target: target,
+          missingForgeCredential: missingForgeCredential,
+          addKeyCommand: addKeyCommand,
         );
 
   /// Reads one from a reply.
@@ -865,7 +888,20 @@ class Readiness {
     sources: List.unmodifiable(said.sources.map(SourceCheck.from)),
     checkoutReason: said.checkoutReason ?? '',
     target: readOrNull(said.target, WorkTarget.from),
+    missingForgeCredential: readOrNull(
+      said.missingForgeCredential,
+      (missing) => (address: missing.address, command: missing.command),
+    ),
+    addKeyCommand: said.addKeyCommand,
   );
+
+  /// The forge a credential is missing for, with nothing of its address but where it leads; empty where that cannot be
+  /// told from a credential in it.
+  String get _missingFor {
+    final at = Uri.tryParse(missingForgeCredential?.address ?? '');
+    if (at == null || at.host.isEmpty || at.path.contains('@')) return '';
+    return '${Uri(scheme: at.scheme, host: at.host, port: at.hasPort ? at.port : null, path: at.path)}';
+  }
 
   /// What to do about it, in one line, or empty when there is nothing to do.
   ///
@@ -916,6 +952,10 @@ class Readiness {
     'HOST_UNREAD' =>
       'Whether this machine is a host cannot be read, so nothing starts here'
           '${detail.isEmpty ? '.' : ': $detail'}',
+    'FORGE_CREDENTIAL_MISSING' =>
+      'The machine holds no credential for ${_missingFor.isEmpty ? 'the forge the work goes to' : _missingFor}. '
+          'Give it one, then ask again.',
+    'SIGNING_KEY_MISSING' => 'Your SSH agent on this machine holds no Ed25519 key, and online work is signed with one. Add one, then ask again.',
     'MEMORY_SHORT' =>
       'Too little of your memory on this machine is free for one more task. Stop a task, then try again.',
     // The daemon's own words rather than silence: a runtime that cannot run says there what mends it, and so does what
