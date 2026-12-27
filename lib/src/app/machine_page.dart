@@ -338,16 +338,26 @@ MachinePageModel machinePage({
   required MachinePageActs acts,
   required int projects,
   bool listed = true,
+  bool stoppedVm = false,
   String? organization,
   String? reached,
   ({String? problem, bool admitting})? tunnel,
   DateTime? healthReadAt,
 }) {
   final ownVault = vault?.about == machine.name ? vault : null;
-  Command? byId(String id) =>
-      commands.where((command) => command.id == id && command.visible && command.available).firstOrNull;
+  Command? byId(String id) => commands
+      .where((command) => command.id == id && command.visible && (command.available || id == 'machine.startVm'))
+      .firstOrNull;
   final signal = listed
-      ? _signal(machine: machine, fleet: fleet, readiness: readiness, vault: ownVault, byId: byId, acts: acts)
+      ? _signal(
+          machine: machine,
+          fleet: fleet,
+          readiness: readiness,
+          vault: ownVault,
+          byId: byId,
+          acts: acts,
+          stoppedVm: stoppedVm,
+        )
       : MachineSignal(
           MachineStanding.notConnected,
           title: 'Not connected yet',
@@ -375,7 +385,14 @@ MachinePageModel machinePage({
         if (command.id != signal.action?.id) command,
     ],
     dangers: [
-      for (final id in const ['machine.panic', 'machine.clear', 'machine.takeDown', 'host.giveUp', 'machine.forget'])
+      for (final id in const [
+        'machine.stopVm',
+        'machine.panic',
+        'machine.clear',
+        'machine.takeDown',
+        'host.giveUp',
+        'machine.forget',
+      ])
         if (byId(id) case final command?) _danger(command, machine.name),
     ],
     details: [
@@ -489,6 +506,12 @@ List<MachineFigure> _figures(FleetModel? fleet, Vault? vault, int projects) {
 }
 
 MachineDanger _danger(Command command, String name) => switch (command.id) {
+  'machine.stopVm' => (
+    command: command,
+    title: command.label.replaceAll('…', ''),
+    words: 'Ends every task in it. Its files and settings stay.',
+    button: command.label,
+  ),
   'machine.panic' => (
     command: command,
     title: 'Stop everything on this machine',
@@ -529,10 +552,25 @@ MachineSignal _signal({
   required Vault? vault,
   required Command? Function(String id) byId,
   required MachinePageActs acts,
+  required bool stoppedVm,
 }) {
   Command again(String label) => _signalCommand('check', label, acts.checkAgain);
   Command open(MachineSection section, String label) =>
       _signalCommand('open.${section.name}', label, () => acts.open(section));
+  if (stoppedVm) {
+    final noun = machine.kind == 'wsl' ? 'distribution' : 'VM';
+    final start = byId('machine.startVm');
+    return MachineSignal(
+      MachineStanding.notConnected,
+      title: 'The $noun is stopped',
+      words: start != null
+          ? 'Its files and settings stay. '
+                '${start.unavailable == null ? 'Start it when you want to run work here.' : sentence(start.unavailable!)}'
+          : fleet?.notNow?.message ?? 'Its files and settings stay. Start it on the computer it belongs to.',
+      action: start,
+      filled: true,
+    );
+  }
   if (machine.disconnected) {
     return MachineSignal(
       MachineStanding.notConnected,
@@ -707,7 +745,7 @@ MachineSignal _notRead(Command ask) => MachineSignal(
 );
 
 MachineSignal _notAnswering(Command again, NotNow? notNow, MachinePageActs acts) => MachineSignal(
-  MachineStanding.notAnswering,
+  notNow?.stopped == true ? MachineStanding.notConnected : MachineStanding.notAnswering,
   title: switch (notNow) {
     NotNow(stopped: true) => 'Stopped',
     NotNow(anotherKey: true) => 'Another host key',

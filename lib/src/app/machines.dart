@@ -698,8 +698,10 @@ class Machines extends ChangeNotifier {
     this._relaysBySsh = _relaysBySshHere,
     Future<String?> Function()? thisComputersDistribution,
     Lima? lima,
+    Wsl? wsl,
   }) : _findThisComputer = thisComputersDistribution ?? _defaultDistribution,
        lima = lima ?? Lima(),
+       wsl = wsl ?? Wsl(),
        _reach = reach ?? overSocket,
        _poreloHere = poreloIsInstalledHere ?? _hasAPorelo,
        hostKeys = hostKeys ?? SshHostKeys(),
@@ -728,6 +730,101 @@ class Machines extends ChangeNotifier {
 
   /// The Lima VMs of this Mac.
   final Lima lima;
+
+  /// The WSL distributions of this Windows user.
+  final Wsl wsl;
+
+  /// Whether this is the listed VM or distribution that stands for this computer's Porelo.
+  bool controlsVm(Machine machine) =>
+      _machines.contains(machine) &&
+      machine.isAlwaysListed &&
+      (desk.isMac && machine.isLima && machine.vm.isNotEmpty ||
+          desk.isWindows && machine.kind == 'wsl' && machine.distribution.isNotEmpty);
+
+  final Map<String, ({bool running, String? memory})> _vmStates = {};
+  final Set<String> _vmChanges = {};
+
+  /// Whether this window is carrying out a requested start or stop, also after its dialog closed.
+  bool changingVm(Machine machine) => _vmChanges.contains(machine.name);
+
+  /// Whether a listed VM or distribution was read as stopped, without calling into it to find out.
+  bool stoppedVm(Machine machine) =>
+      (machine.isLima || machine.kind == 'wsl') &&
+      (_vmStates[machine.name]?.running == false || watching(machine)?.notNow?.stopped == true);
+
+  /// The last running state read from Lima or WSL; null when it has not been read or that read failed.
+  bool? vmRuns(Machine machine) => _vmStates[machine.name]?.running;
+
+  /// Reads only this computer's listed VM on the host, with its memory as Lima lists it.
+  Future<({bool running, String? memory})> readVm(Machine machine) async {
+    if (!controlsVm(machine)) throw const NotNow('This is not this computer\'s listed Porelo VM or distribution.');
+    try {
+      final ({bool running, String? memory}) state;
+      if (machine.isLima) {
+        final vm = (await lima.list()).where((each) => each.name == machine.vm).firstOrNull;
+        if (vm == null) throw NotNow('Lima does not list ${machine.vm}. Check it with limactl list and try again.');
+        if (!const {'Running', 'Stopped'}.contains(vm.status)) {
+          throw NotNow('Lima lists ${machine.vm} as ${vm.status}. Check it with limactl before trying again.');
+        }
+        final memory = vm.config['memory'];
+        final amount = memory is String ? RegExp(r'^([0-9]+(?:\.[0-9]+)?)\s*([KMGT]?i?B)$').firstMatch(memory) : null;
+        state = (
+          running: vm.running,
+          memory: amount != null && double.parse(amount[1]!) > 0 ? '${amount[1]} ${amount[2]}' : null,
+        );
+      } else {
+        final distribution = await wsl.checkedDistribution(machine.distribution);
+        if (distribution.version != 2) {
+          throw const NotNow('Porelo needs WSL 2. Check the distribution with wsl --list -v.');
+        }
+        state = (running: distribution.running, memory: null);
+      }
+      if (!_disposed) {
+        _vmStates[machine.name] = state;
+        _notify();
+      }
+      return state;
+    } on Object catch (error) {
+      _vmStates.remove(machine.name);
+      _notify();
+      if (error is NotNow) rethrow;
+      if (error is WorkspaceRefused) throw NotNow(error.words);
+      throw NotNow('The host could not read the VM or distribution: $error. Check it in a terminal and try again.');
+    }
+  }
+
+  /// Detaches this window before a requested VM change, then reads and connects afresh without starting the guest.
+  /// The lock lasts through [change], even when the person closes its progress dialog.
+  Future<void> changeVm(Machine machine, Future<void> Function() change) async {
+    if (!controlsVm(machine)) throw const NotNow('This VM or distribution is not this computer\'s listed Porelo.');
+    if (!_vmChanges.add(machine.name)) throw const NotNow('A start or stop is still running. Wait for it to finish.');
+    _notify();
+    var detached = false;
+    try {
+      await _change(() async {
+        if (!controlsVm(machine)) throw const NotNow('This machine is no longer on the list. Open My machines again.');
+        _watching.remove(machine.name)?.dispose();
+        detached = true;
+        _notify();
+        await tunnels.dropAndUnpublish(machine);
+      });
+      await change();
+    } finally {
+      try {
+        FleetModel? reopened;
+        await _change(() async {
+          if (detached && !_disposed && _machines.contains(machine)) {
+            _open(machine);
+            reopened = watching(machine);
+          }
+        });
+        await reopened?.untilAsked().timeout(machineWait(const Duration(seconds: 45)));
+      } finally {
+        _vmChanges.remove(machine.name);
+        _notify();
+      }
+    }
+  }
 
   /// Which WSL distribution is this computer, on Windows.
   final Future<String?> Function() _findThisComputer;
@@ -1026,6 +1123,7 @@ class Machines extends ChangeNotifier {
       .where(
         (fleet) =>
             fleet.reachability == Reachability.unreachable &&
+            fleet.notNow?.stopped != true &&
             (fleet.hostReachability == null || fleet.hostReachability == HostReachability.notReached),
       )
       .length;
@@ -1531,7 +1629,24 @@ class Machines extends ChangeNotifier {
         if (held == null && relay) _raiseEnded(machine, up: false);
         return held;
       },
-      prepareConnection: _vmIsThisComputer && _isTheMacItself(machine)
+      prepareConnection: controlsVm(machine)
+          ? () async {
+              final state = await readVm(machine);
+              if (!state.running) {
+                throw NotNow(
+                  '${machine.isLima ? machine.vm : machine.distribution} is stopped. '
+                  'Start it from its machine page. Its files and settings stay.',
+                  stopped: true,
+                );
+              }
+              if (!machine.isLima) return null;
+              final up = await tunnels.raiseFor(machine);
+              _raiseEnded(machine, up: up);
+              if (tunnels.of(machine)?.notNow case final notNow?) throw notNow;
+              if (up) await tunnels.refuseWithoutDaemon(machine);
+              return up ? null : tunnels.of(machine)?.problem ?? 'The VM could not be reached. Try again.';
+            }
+          : _vmIsThisComputer && _isTheMacItself(machine)
           ? _lookedForTheVm()
           : !machine.keepsOneConnection
           ? null
@@ -1638,7 +1753,9 @@ class Machines extends ChangeNotifier {
   /// is never disturbed to check on the thing underneath it.
   Future<void> raiseAgainIfNeeded(Machine machine, {bool asked = false}) async {
     // A Lima VM is asked after by its fleet's own tries, which raise what dropped.
-    if (machine.disconnected || machine.isLima) return;
+    if (machine.disconnected || machine.isLima || changingVm(machine)) return;
+    // This computer's own distribution too; another one is asked after here, so it is reached again once it runs.
+    if (controlsVm(machine) && stoppedVm(machine)) return;
     if (!asked && _raiseHeld(machine) != null) return;
     if (machine.kind == 'host' && machine.hostCard == null && machine.identity.isNotEmpty) {
       return;

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
@@ -125,6 +123,7 @@ class MachineFacts extends StatefulWidget {
 class _MachineFactsState extends State<MachineFacts> {
   /// The connection whose health and vault were asked for; null until it answers, and again once it went away.
   FleetModel? _asked;
+  FleetModel? _checked;
 
   @override
   void didUpdateWidget(MachineFacts old) {
@@ -135,15 +134,32 @@ class _MachineFactsState extends State<MachineFacts> {
   void _readWhatItSays(Machine machine, FleetModel? fleet) {
     if (fleet == null || fleet.reachability != Reachability.connected) {
       _asked = null;
+      _checked = null;
       return;
     }
     if (identical(_asked, fleet)) return;
     _asked = fleet;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      unawaited(fleet.readCapabilities());
-      unawaited(widget.readSection(machine, MachineSection.credentials));
-      unawaited(widget.readSection(machine, MachineSection.health));
+      try {
+        await Future.wait([
+          fleet.readCapabilities(),
+          widget.readSection(machine, MachineSection.credentials),
+          widget.readSection(machine, MachineSection.health),
+        ]);
+        if (!mounted) return;
+      } on Object catch (error) {
+        if (!mounted || !identical(_asked, fleet)) return;
+        final tools = widget.toolsFor(machine);
+        final why = 'The checks did not finish: $error. Press Check again.';
+        tools.readiness
+          ..health = null
+          ..problem = why;
+        tools.vault.take(machine.name, null, why);
+      }
+      if (!mounted) return;
+      if (!identical(_asked, fleet)) return;
+      setState(() => _checked = fleet);
     });
   }
 
@@ -223,11 +239,15 @@ class _MachineFactsState extends State<MachineFacts> {
     final page = machinePage(
       machine: machine,
       fleet: fleet,
-      readiness: tools?.readiness,
-      vault: tools?.vault,
+      readiness: identical(_checked, fleet) ? tools?.readiness : null,
+      vault: identical(_checked, fleet) ? tools?.vault : null,
       commands: fleet == null && tools == null ? const [] : widget.commandsOf(machine),
       acts: MachinePageActs(
-        checkAgain: () => widget.checkAgain(machine),
+        checkAgain: () {
+          _asked = null;
+          _checked = null;
+          widget.checkAgain(machine);
+        },
         open: (section) => widget.onOpen(machine, section),
         openProjects: widget.onProjects,
         openMachines: widget.onMyMachines,
@@ -235,6 +255,7 @@ class _MachineFactsState extends State<MachineFacts> {
         setUpInLima: machine.isLima ? () => widget.onSetUpInLima(machine) : null,
       ),
       listed: services.machines.all.contains(machine),
+      stoppedVm: services.machines.stoppedVm(machine),
       projects: projects.length,
       organization: machine.hostCard == null ? null : widget.organizationName(),
       reached:

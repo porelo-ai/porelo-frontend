@@ -59,6 +59,7 @@ class ReachIcon extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final (IconData icon, Color color, String words) = switch (fleet.reachability) {
       _ when fleet.noProject => (Icons.cloud_outlined, scheme.outline, noProjectYet),
+      _ when fleet.notNow?.stopped == true => (Icons.pause_circle_outline, scheme.outline, 'Stopped'),
       Reachability.connecting => (Icons.cloud_queue, scheme.outline, 'Connecting'),
       Reachability.connected => (Icons.cloud_done, scheme.primary, 'Answering'),
       Reachability.unreachable => (Icons.cloud_off, scheme.error, 'Not answering'),
@@ -66,7 +67,7 @@ class ReachIcon extends StatelessWidget {
     };
     // The transport's own sentence wins over ours. "Host key verification failed" is a different
     // problem from a machine that is simply not there, and only one of them can be acted on.
-    final said = tunnel?.words;
+    final said = fleet.notNow?.stopped == true ? 'Stopped' : tunnel?.words;
     return Tooltip(
       message: said == null ? '$name: $words' : '$name: $said',
       child: Icon(icon, size: Sizes.mark, color: color),

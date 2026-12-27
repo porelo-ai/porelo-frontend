@@ -645,7 +645,7 @@ class Attention extends ChangeNotifier {
     final placed = _withPanels(rows);
     _readMessages.removeWhere((id) => !ids.contains(id));
     final wasOpen = {for (final row in _openRows) row.id};
-    _openRows = placed.where((row) => !_readMessages.contains(row.id)).toList();
+    _openRows = placed.where((row) => !_readMessages.contains(row.id) && !_quietVm(row.machine)).toList();
     final open = {for (final row in _openRows) row.id: row};
     // A wait that ends became its question or went on, a question that ran out has its own row, and an end a block
     // reports has the block's: none of them is resolved, so none is said to be.
@@ -704,6 +704,10 @@ class Attention extends ChangeNotifier {
     _prune();
     _scheduleExpiry();
   }
+
+  bool _quietVm(String name) => _machines.all.any(
+    (machine) => machine.name == name && (_machines.stoppedVm(machine) || _machines.changingVm(machine)),
+  );
 
   /// Whether the panel of [row] is gone: only a list read whole says so.
   bool _panelGone(AttentionRow row) => _blockPanels?.readWhole((row.value as BlockPanelRow).block) ?? false;
@@ -1031,6 +1035,8 @@ class Attention extends ChangeNotifier {
     return <Machine>[
       for (var i = 0; i < machines.length; i++)
         if (!machines[i].serverOnly &&
+            !_machines.stoppedVm(machines[i]) &&
+            !_machines.changingVm(machines[i]) &&
             !_machines.lacksPorelo(machines[i]) &&
             !_machines.sameNodeAs(machines[i]).any((other) {
               final at = machines.indexOf(other);

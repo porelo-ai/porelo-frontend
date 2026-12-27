@@ -492,10 +492,12 @@ class FleetModel extends ChangeNotifier {
     try {
       final held = onItsOwn ? mayPrepareOnItsOwn?.call() : null;
       final transportRefusal = held ?? await prepareConnection?.call();
+      if (_disposed) return;
       if (transportRefusal != null) {
         throw Disconnected(transportRefusal, reason: DisconnectionReason.setupRefused);
       }
       final info = await backend.open();
+      if (_disposed) return;
       _info = info;
       _capabilities = info.capabilities;
       _capabilitiesAsked++;
@@ -525,6 +527,7 @@ class FleetModel extends ChangeNotifier {
       mailboxes.watch(backend);
       authorizations.watch(backend);
     } on Disconnected catch (ex) {
+      if (_disposed) return;
       _reachability = Reachability.unreachable;
       _notNow = ex is NotNow ? ex : null;
       _away = true;
@@ -535,14 +538,18 @@ class FleetModel extends ChangeNotifier {
           ? '$hostState: ${backend.label}. Daemon unavailable'
           : '${backend.label} cannot be reached';
       _say(
-        '$about: $why${why.endsWith('.') ? '' : '.'}',
-        log: (LogLevel.warn, 'A machine could not be reached.'),
+        // A VM the person stopped is no fault, so its own words stand alone.
+        '${ex is NotNow && ex.stopped ? '' : '$about: '}$why${why.endsWith('.') ? '' : '.'}',
+        log: ex is NotNow && ex.stopped
+            ? (LogLevel.info, 'A VM or distribution is stopped.')
+            : (LogLevel.warn, 'A machine could not be reached.'),
         onItsOwn: onItsOwn,
         diagnostic: ex.message,
         error: ex,
       );
       _tryAgainLater();
     } on StateError catch (ex) {
+      if (_disposed) return;
       _reachability = Reachability.incompatible;
       _notNow = null;
       _opening = false;
@@ -1064,6 +1071,7 @@ class FleetModel extends ChangeNotifier {
   }
 
   void _lostContact(Disconnected ex) {
+    if (_disposed) return;
     // The last known list is kept on purpose. Clearing it would show a machine with nothing
     // running on it, which is the one reading a lost tunnel must never produce.
     _reachability = Reachability.unreachable;

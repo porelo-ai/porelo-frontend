@@ -46,6 +46,12 @@ class MachinesFacts extends StatelessWidget {
     final asked = machines.all.where((machine) => !machines.lacksPorelo(machine));
     final read =
         asked.isEmpty || answering > 0 && asked.every((machine) => machines.watching(machine)?.listRead ?? false);
+    // A VM the person stopped is no fault: what is not read for it alone is said without a warning.
+    final silent = asked.where((machine) => !(machines.watching(machine)?.listRead ?? false) || answering == 0);
+    final onlyStopped = silent.isNotEmpty && silent.every(machines.stoppedVm);
+    final notRead = onlyStopped
+        ? 'not read while ${silent.map((machine) => machine.name).join(', ')} is stopped'
+        : 'not read — no complete answer from the machines';
     final rows = machinesPageRows(machines, hostRuns);
     return FactsPage(
       title: 'My machines',
@@ -70,14 +76,10 @@ class MachinesFacts extends StatelessWidget {
           label: 'Work',
           value: read
               ? '${attention.machinesOnce.fold<int>(0, (sum, machine) => sum + (machines.watching(machine)?.tasks.length ?? 0))}'
-              : 'not read — no complete answer from the machines',
-          known: read,
+              : notRead,
+          known: read || onlyStopped,
         ),
-        (
-          label: 'Needs you',
-          value: read ? '${attention.needingSomebody}' : 'not read — no complete answer from the machines',
-          known: read,
-        ),
+        (label: 'Needs you', value: read ? '${attention.needingSomebody}' : notRead, known: read || onlyStopped),
       ],
       commands: [
         ...commands.where(

@@ -17,8 +17,7 @@ class WslDistribution {
   /// Its name, as `wsl.exe -d` takes it.
   final String name;
 
-  /// Whether it runs now. **A stopped one is never started by the interface**: calling into it
-  /// would start it, with its memory and its processors.
+  /// Whether it runs now. Calling into a stopped one starts it, so that needs the person's press.
   final bool running;
 
   /// 2 for WSL2, 1 for WSL1, 0 where `wsl.exe` did not say.
@@ -60,7 +59,7 @@ class Wsl {
     if (all.isEmpty) return const <WslDistribution>[];
     final running = (await _names(<String>['-l', '--running', '-q'])).toSet();
     final verbose = await _text(<String>['-l', '-v']);
-    final versions = _versions(verbose);
+    final versions = _versions(verbose, names: all);
     final standard = _default(verbose);
     return <WslDistribution>[
       for (final name in all)
@@ -79,6 +78,35 @@ class Wsl {
       if (each.name == name) return each;
     }
     return null;
+  }
+
+  /// The distribution's state, read on Windows without starting it; a failed query stays a failure.
+  Future<WslDistribution> checkedDistribution(String name) async {
+    Future<String> checked(List<String> arguments) async {
+      try {
+        final answer = await _run(arguments);
+        final said = decodeWsl(answer.printed).trim();
+        if (answer.code != 0) {
+          throw NotNow(
+            'WSL could not list its distributions: ${said.isEmpty ? 'exit ${answer.code}' : said}. '
+            'Try again, or check WSL in PowerShell.',
+          );
+        }
+        return said;
+      } on ProcessException catch (failed) {
+        throw NotNow('WSL could not be started: ${failed.message}. Check WSL in PowerShell and try again.');
+      }
+    }
+
+    final names = const LineSplitter().convert(await checked(['-l', '-q'])).map((each) => each.trim());
+    if (!names.contains(name)) throw NotNow('WSL does not list $name. Check its name in PowerShell with wsl --list.');
+    final running = const LineSplitter().convert(await checked(['-l', '--running', '-q']));
+    final verbose = await checked(['-l', '-v']);
+    return WslDistribution(
+      name: name,
+      running: running.any((each) => each.trim() == name),
+      version: _versions(verbose, names: names)[name] ?? 0,
+    );
   }
 
   /// The distribution with a Porelo in it, the default one first; null where there is none.
@@ -116,19 +144,27 @@ class Wsl {
     }
   }
 
+  /// Stops just this distribution after the person confirms it, keeping WSL's own answer.
+  Future<({int code, String printed})> terminate(String name) async {
+    final answer = await _run(['--terminate', name]);
+    return (code: answer.code, printed: decodeWsl(answer.printed));
+  }
+
   /// Why the distribution [name] is not to be called into now, or null when it runs as WSL2.
   ///
   /// **Asked before every call into it**, because `wsl.exe -d` starts a distribution that is stopped,
-  /// and the interface never does: the person starts it.
+  /// and the interface does so only when the person presses Start.
   Future<NotNow?> notNow(String name) async {
-    final found = await distribution(name);
-    if (found == null) {
-      return NotNow('There is no WSL distribution called $name for this Windows user, or WSL does not answer.');
+    final WslDistribution found;
+    try {
+      found = await checkedDistribution(name);
+    } on NotNow catch (refused) {
+      return refused;
     }
     if (!found.running) {
+      final quoted = "'${name.replaceAll("'", "''")}'";
       return NotNow(
-        '$name is stopped, and this window does not start it. Start it yourself, for example from the Start menu; '
-        'it is then reached again by itself.',
+        '$name is stopped. Start it in PowerShell with wsl.exe -d $quoted --exec true. Its files and settings stay.',
         stopped: true,
       );
     }
@@ -186,14 +222,17 @@ class Wsl {
     return null;
   }
 
-  static Map<String, int> _versions(String verbose) {
+  static Map<String, int> _versions(String verbose, {required Iterable<String> names}) {
     final versions = <String, int>{};
+    final longestFirst = names.toList()..sort((a, b) => b.length.compareTo(a.length));
     final lines = const LineSplitter().convert(verbose).skip(1);
     for (final line in lines) {
-      final words = line.replaceFirst(RegExp(r'^\s*\*?\s*'), '').split(RegExp(r'\s+'));
+      final row = line.replaceFirst(RegExp(r'^\s*\*?\s*'), '');
+      final words = row.split(RegExp(r'\s+'));
       if (words.length < 3) continue;
       final version = int.tryParse(words.last);
-      if (version != null) versions[words.first] = version;
+      final name = longestFirst.where((each) => RegExp('^${RegExp.escape(each)}\\s+').hasMatch(row)).firstOrNull;
+      if (version != null && name != null) versions[name] = version;
     }
     return versions;
   }

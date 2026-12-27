@@ -94,11 +94,12 @@ If you leave the guide after the VM was made, the VM stays. Open the guide again
 
 The VM sees no folder of your Mac.
 
-**After a restart of your Mac** the VM is stopped, and the app does not start it by itself. Start it in the terminal:
+**After a restart of your Mac**, open this computer's page in the app and press *Start the VM*.
+The app connects once it runs; if the page says *The vault is shut*, press *Open the vault*.
+You can also start it in Terminal with `limactl start porelo`.
 
-```bash
-limactl start porelo
-```
+To free its memory, press *Stop the VM…* on that page. The dialog names the tasks that end and the memory that comes
+free. The VM, its files and its settings stay.
 
 Now go on with the [first steps](index.md#first-steps): your machine is there already.
 

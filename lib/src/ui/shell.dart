@@ -658,6 +658,7 @@ class _ShellState extends State<Shell> {
   late final ShellCommandPorts _commandPorts = ShellCommandPorts(
     machinePlaceOwner: () => _machinePlaceOwner,
     pageMachine: _pageMachine,
+    changeVm: (machine, start) => unawaited(changeThisComputersVm(context, widget.services, machine, start: start)),
     blockCommands: () => _blocks?.commands ?? const <Command>[],
     blockLogFiles: () => _blocks?.logFiles ?? const <(String, String)>[],
     blockLevelRefusals: () => _blocks?.levelRefusals ?? const <String>[],
@@ -1511,7 +1512,13 @@ class _ShellState extends State<Shell> {
     pickAtAForge: (machine) =>
         pickAnAddressAtAForge(context, machine: machine, fleet: widget.services.machines.watching(machine)),
     begin: (machine) => _wiring.starts.begin(machine),
-    showForm: (place) => showTheStartForm(context, widget.services.starting, place),
+    showForm: (place) => showTheStartForm(
+      context,
+      widget.services.starting,
+      place,
+      machines: widget.services.machines,
+      startVm: (machine) => unawaited(changeThisComputersVm(context, widget.services, machine, start: true)),
+    ),
     showAgents: (starting, {required onLogIn, required onStoreTheMissing}) =>
         openStartAgents(context, starting: starting, onLogIn: onLogIn, onStoreTheMissing: onStoreTheMissing),
     installAnAgent: _installAnAgent,
@@ -2606,6 +2613,7 @@ class _ShellState extends State<Shell> {
     onLeaveSession: _leaveTheSessionWithItsPage,
     machineSectionPath: _machineSectionPath,
     onNewWork: (on) => unawaited(_newWork(on: on)),
+    onChangeVm: (machine, start) => unawaited(changeThisComputersVm(context, widget.services, machine, start: start)),
     onAddMachine: () => unawaited(_addAMachine()),
     onOpenMachine: (machine) => _treePlace.choose(ShellPlace(Section.machine, machine: machine), false),
     tileActions: (tile) => _commandBuilder.tileActions(tile),

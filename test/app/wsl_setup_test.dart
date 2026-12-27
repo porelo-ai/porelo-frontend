@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/wsl.dart';
 import 'package:porelo_frontend/src/app/wsl_setup.dart';
 import 'package:porelo_frontend/src/ui/this_computer_wizard.dart';
@@ -266,6 +267,9 @@ void main() {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
+      final before = desk;
+      desk = Desk.of('windows', const <String, String>{});
+      addTearDown(() => desk = before);
       const fedora = 'PRETTY_NAME="Fedora Linux 44"\nID=fedora\nVERSION_ID=44\n';
       for (final (release, debWanted, debOther, rpmWanted, rpmOther) in <(bool, String, String, String, String)>[
         (

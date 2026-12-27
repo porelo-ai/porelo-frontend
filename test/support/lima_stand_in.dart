@@ -125,6 +125,7 @@ class LimaStandIn {
       ['create', '--name=porelo', '--tty=false', final file] => _create(file),
       ['delete', final vm] when status.remove(vm) != null => (code: 0, out: '', err: ''),
       ['start', final vm] when status.containsKey(vm) => _start(vm),
+      ['stop', final vm] when status[vm] == 'Running' => _stop(vm),
       ['shell', '--workdir', '/', final vm, ...final command] when status[vm] == 'Running' => _inside(vm, command),
       _ => (code: 1, out: '', err: 'level=fatal msg="the stand-in does not know $words"'),
     };
@@ -154,6 +155,11 @@ class LimaStandIn {
           'time="2026-01-01T00:00:00+01:00" level=info msg="Terminal is not available, proceeding without opening an '
           'editor"\ntime="2026-01-01T00:00:00+01:00" level=info msg="Attempting to download the image" arch=aarch64',
     );
+  }
+
+  Ran _stop(String vm) {
+    status[vm] = 'Stopped';
+    return (code: 0, out: '', err: 'time="2026-01-01T00:00:00+01:00" level=info msg="Waiting for the VM to shut down"');
   }
 
   Ran _start(String vm) {

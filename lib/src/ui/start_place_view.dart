@@ -47,8 +47,10 @@ class StartPlaceView extends StatelessWidget {
               (
                 id: each.name,
                 name: saidShown(each.name),
-                what: answers ? whereItRuns(each) : '${whereItRuns(each)} · does not answer now',
-                open: answers,
+                what: answers
+                    ? whereItRuns(each)
+                    : '${whereItRuns(each)} · ${place.stoppedVm(each) ? 'Stopped' : 'does not answer now'}',
+                open: answers || place.stoppedVm(each),
               ),
           ],
           onChosen: waits

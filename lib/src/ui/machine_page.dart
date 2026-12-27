@@ -275,7 +275,9 @@ class _SignalCard extends StatelessWidget {
     // While the machine is asked something nothing else is asked of it; what only opens another page still does.
     final command = signal.action;
     final press =
-        command == null || busy && (command.id == 'signal.check' || command.id.startsWith('organization.connect/'))
+        command == null ||
+            !command.available ||
+            busy && (command.id == 'signal.check' || command.id.startsWith('organization.connect/'))
         ? null
         : command.run;
     final label = Text(command?.label ?? '');

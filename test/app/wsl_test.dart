@@ -38,11 +38,11 @@ void main() {
     ]);
   });
 
-  test('without WSL there are no distributions, and nothing is said to have failed', () async {
+  test('without WSL discovery finds none and a connection says why it cannot be checked', () async {
     final none = Wsl(run: (arguments) async => (code: 1, printed: <int>[]));
 
     expect(await none.distributions(), isEmpty);
-    expect(await none.whyNotNow('Ubuntu'), contains('There is no WSL distribution called Ubuntu'));
+    expect(await none.whyNotNow('Ubuntu'), contains('WSL could not list its distributions'));
   });
 
   group('this computer is a distribution with a Porelo in it', () {
@@ -136,8 +136,7 @@ void main() {
     expect(said?.stopped, isTrue);
     expect(
       said?.message,
-      'Debian is stopped, and this window does not start it. Start it yourself, for example from the Start menu; '
-      'it is then reached again by itself.',
+      "Debian is stopped. Start it in PowerShell with wsl.exe -d 'Debian' --exec true. Its files and settings stay.",
     );
     expect(await german().whyNotNow('Debian'), said?.message);
   });

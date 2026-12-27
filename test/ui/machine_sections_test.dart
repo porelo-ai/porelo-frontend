@@ -489,7 +489,7 @@ void main() {
     await _start(tester, secondBackend: backend);
     await _open(tester, MachineSection.health);
     expect(find.text('Stopped'), findsOneWidget);
-    expect(find.text(words), findsOneWidget);
+    expect(find.text(words), findsNWidgets(2), reason: 'on the page and in the status line');
     expect(find.text('${_second.name} does not answer.'), findsNothing);
 
     // Harm: a reason other than stopped is called stopped, or not said at all.

@@ -42,6 +42,9 @@ class StartPlace extends ChangeNotifier with QuietAfterDispose {
   /// The machine the work runs on; null until one is chosen.
   Machine? get machine => _machine;
 
+  /// Whether this computer's saved guest can be chosen here for an explicit start.
+  bool stoppedVm(Machine machine) => _machines.controlsVm(machine) && _machines.stoppedVm(machine);
+
   /// The project the work is in; null until one is chosen.
   String? get project => _project;
 
@@ -196,6 +199,10 @@ class StartPlace extends ChangeNotifier with QuietAfterDispose {
     asking = 'Asking ${on.name} which projects it has…';
     notifyListeners();
     _followProjectsOf(on);
+    if (stoppedVm(on)) {
+      asking = null;
+      return notifyListeners();
+    }
     final fleet = _machines.watching(on);
     String? refused;
     try {

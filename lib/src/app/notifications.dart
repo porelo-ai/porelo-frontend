@@ -231,6 +231,7 @@ class Notifications extends ChangeNotifier {
   /// **Followed, not listed once.** Watching only the machines there at start left one added through
   /// *Watch another machine…* asking questions nobody was told about.
   void watchMachines(Machines machines, {required void Function(Prompt prompt) open}) {
+    _machines = machines;
     final watched = Expando<bool>();
     void everyMachine() {
       for (final machine in machines.all) {
@@ -247,6 +248,8 @@ class Notifications extends ChangeNotifier {
     machines.addListener(everyMachine);
     _stopWatching.add(() => machines.removeListener(everyMachine));
   }
+
+  Machines? _machines;
 
   /// Tells somebody about an authorization work waits for, as a question: work that cannot use a
   /// service until somebody grants it is blocked the way a connection nobody allowed is.
@@ -287,6 +290,15 @@ class Notifications extends ChangeNotifier {
       for (final operation in operations.all) {
         // Read back from an earlier run: whatever it had to say was said then, or waits in Needs you.
         if (operation.running || operation.fromBefore) continue;
+        final machines = _machines;
+        if (machines != null &&
+            machines.all.any(
+              (machine) =>
+                  machine.name == operation.machine && (machines.stoppedVm(machine) || machines.changingVm(machine)),
+            )) {
+          _announced.add('operation/${operation.id}');
+          continue;
+        }
         _raise(
           Announcement(
             id: 'operation/${operation.id}',

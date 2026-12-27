@@ -1369,7 +1369,7 @@ void main() {
     );
     addTearDown(fleet.dispose);
     await fleet.connect();
-    expect(fleet.status, 'orchard cannot be reached: The distribution is stopped.');
+    expect(fleet.status, 'The distribution is stopped.');
   });
 
   // Harm: hiding a surviving helper in the frame leaves it running without an actionable name.

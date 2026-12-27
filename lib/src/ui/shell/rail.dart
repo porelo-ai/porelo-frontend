@@ -83,6 +83,7 @@ class RailPanel extends StatelessWidget {
     if (!services.machines.all.contains(machine)) return 'Not connected yet';
     if (services.machines.lacksPorelo(machine)) return 'No Porelo';
     if (machine.serverOnly) return noProjectYet;
+    if (services.machines.stoppedVm(machine)) return 'Stopped';
     final tunnel = services.machines.tunnels.of(machine);
     final fleet = services.machines.watching(machine);
     return railMachineState(

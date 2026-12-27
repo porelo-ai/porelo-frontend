@@ -93,6 +93,7 @@ class ShellCommandPorts {
     required this.openPrepare,
     required this.startTheDaemon,
     required this.stopTheDaemon,
+    this.changeVm,
     required this.forget,
     required this.clearTheMachine,
     required this.showAbout,
@@ -328,6 +329,9 @@ class ShellCommandPorts {
 
   /// Stops a machine's daemon.
   final Future<void> Function({Machine? on}) stopTheDaemon;
+
+  /// Opens the requested start or stop of this computer's VM; null where the window offers none.
+  final void Function(Machine machine, bool start)? changeVm;
 
   /// Forgets a machine.
   final Future<void> Function({Machine? on}) forget;

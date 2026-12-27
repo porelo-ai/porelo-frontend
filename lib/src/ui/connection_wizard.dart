@@ -334,7 +334,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
         ),
       Choice(
         _Way.vault,
-        'I type ${_kind == 'token' ? 'a token' : 'it'} into a terminal; it goes into the vault',
+        'I type ${widget.forAForge ? 'a token' : 'it'} into a terminal; it goes into the vault',
         id: const Key('way-vault'),
       ),
       const Choice(_Way.variable, 'An environment variable on the machine', id: Key('way-variable')),

@@ -34,7 +34,7 @@ class LimaVm {
   /// The VM's configuration.
   final Map<String, Object?> config;
 
-  /// Whether it runs now. **A stopped one is never started by the window.**
+  /// Whether it runs now. Starting a stopped one needs the person's press.
   bool get running => status == 'Running';
 
   /// The ssh configuration Lima writes anew at each start of the VM, with the port it has since.
@@ -166,8 +166,7 @@ class Lima {
   }
 
   /// That [name] is stopped, and the line that starts it.
-  static String stoppedWords(String name) =>
-      '$name is stopped, and this window does not start it. Start it yourself with limactl start $name';
+  static String stoppedWords(String name) => '$name is stopped. Start it in Terminal with limactl start $name';
 
   /// That [name] runs without a Porelo that answers, and the line that starts it.
   static String withoutDaemonWords(String name) =>

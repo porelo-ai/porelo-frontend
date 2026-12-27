@@ -396,6 +396,7 @@ class ShellCommands {
           )
         else
           command,
+      if (ports.changeVm case final change?) ...vmCommands(machines, machine, run: (start) => change(machine, start)),
     ];
   }
 

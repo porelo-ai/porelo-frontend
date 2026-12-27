@@ -8,13 +8,37 @@ import '../../app/daemon_life.dart';
 import '../../app/desk.dart';
 import '../../app/lima_setup.dart';
 import '../../app/machines.dart';
+import '../../app/operations.dart' show FailedSaying;
 import '../../app/tunnel.dart';
+import '../../app/vm_life.dart';
 import '../lima_machine.dart';
 import '../machine_switcher.dart';
 import '../shell_services.dart';
 import '../this_computer_wizard.dart';
 import '../tokens.dart';
 import '../wsl_machine.dart';
+import '../vm_life_dialog.dart';
+
+/// Shows a requested start's progress, or asks before stopping this computer's listed Porelo VM or distribution.
+Future<void> changeThisComputersVm(
+  BuildContext context,
+  ShellServices services,
+  Machine machine, {
+  required bool start,
+}) {
+  if (!services.machines.controlsVm(machine)) return Future<void>.value();
+  final life = VmLife(
+    machines: services.machines,
+    machine: machine,
+    start: start,
+    record: (line, said, problem) => _record(services, machine.name, line, said, problem: problem),
+  );
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => VmLifeDialog(life: life),
+  );
+}
 
 /// Asks whether to start Porelo on [machine], naming the line that would run.
 Future<bool?> askToStartTheDaemon(BuildContext context, Machine machine) {
@@ -191,12 +215,9 @@ LimaSetup _limaSetup(ShellServices services) {
   );
 }
 
-/// Every line a setup runs is kept in the operations record, as it ran.
-void _record(ShellServices services, String on, String line, String said) => services.operations.run(
-  title: 'In $on: $line',
-  machine: on,
-  output: Stream<String>.fromIterable(<String>[line, if (said.trim().isNotEmpty) said.trimRight()]),
-);
+/// Every requested command is kept in the operations record, with its failure where one was read.
+void _record(ShellServices services, String on, String line, String said, {String? problem}) =>
+    services.operations.run(title: 'In $on: $line', machine: on, output: _recorded(line, said, problem));
 
 /// Asks which of Porelo's agents to install on [machine], out of those [inventory] does not have, and installs it;
 /// [readAgain] reads [inventory] again. Closed while it runs, the installation goes on to its end.
@@ -259,3 +280,9 @@ PackageInstall installationOn(
     return code;
   },
 );
+
+Stream<String> _recorded(String line, String said, String? problem) async* {
+  yield line;
+  if (said.trim().isNotEmpty) yield said.trimRight();
+  if (problem != null) throw FailedSaying(problem);
+}

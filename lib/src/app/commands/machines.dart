@@ -17,6 +17,36 @@ import 'work.dart';
 /// The group of the links to the logs, a section of their own under Options.
 const logsGroup = 'Logs';
 
+/// Explicit host controls for only this computer's saved Porelo VM or distribution, once its state was read.
+List<Command> vmCommands(Machines machines, Machine machine, {required void Function(bool start) run}) {
+  if (!machines.controlsVm(machine)) return const [];
+  final running = machines.vmRuns(machine);
+  final stopped = machines.stoppedVm(machine);
+  final noun = machine.isLima ? 'VM' : 'distribution';
+  final waiting = machines.changingVm(machine) ? 'a start or stop is still running; wait for it to finish' : null;
+  return [
+    if (stopped)
+      Command(
+        id: 'machine.startVm',
+        label: 'Start the $noun',
+        group: 'Machine',
+        home: Home.machineTitle,
+        unavailable: waiting,
+        run: () => run(true),
+      ),
+    if (running == true && !stopped)
+      Command(
+        id: 'machine.stopVm',
+        label: 'Stop the $noun…',
+        group: 'Machine',
+        home: Home.machineTitle,
+        danger: true,
+        unavailable: waiting,
+        run: () => run(false),
+      ),
+  ];
+}
+
 /// The link that opens the window's log at [windowsLog], naming its file. [open] opens it and tells the person what
 /// came of it.
 ///

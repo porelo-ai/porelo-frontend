@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../app/attention.dart';
+import '../app/commands.dart';
 import '../app/fleet_model.dart';
 import '../app/machines.dart';
 import 'attention_view.dart';
@@ -234,6 +235,7 @@ class WorkPage extends StatefulWidget {
     this.reveal,
     this.onAddAMachine,
     this.onSetUpThisComputer,
+    this.startVm,
     this.onlyMachine,
     this.newWorkUnavailable = 'no machine answers.',
     super.key,
@@ -263,6 +265,9 @@ class WorkPage extends StatefulWidget {
 
   /// Opens the page of this computer, where Porelo can be set up on it; null where it has one or this window cannot.
   final VoidCallback? onSetUpThisComputer;
+
+  /// Starts this computer's stopped guest when it is the only machine in scope.
+  final Command? startVm;
 
   /// Every machine watched.
   final Machines machines;
@@ -421,9 +426,10 @@ class _WorkPageState extends State<WorkPage> {
           'machine',
           'A machine',
           switch (silent) {
+            _ when widget.startVm != null => 'Start this computer\'s Porelo before running work here. Its files stay.',
             (:final machine, :final fleet) when machine.isLima && fleet.notNow != null => fleet.notNow!.message,
             (:final machine, :final fleet) when fleet.notNow?.stopped ?? false =>
-              '${machine.name} is stopped. Start it, for example from the Start menu.',
+              '${machine.name} is stopped. Start it from its machine page.',
             (:final machine, :final fleet) when fleet.away => '${machine.name} does not answer.',
             _ when widget.onSetUpThisComputer != null =>
               'Where work runs: this computer, a server of your organization, or a machine you reach over ssh.',
@@ -434,7 +440,19 @@ class _WorkPageState extends State<WorkPage> {
           machineReady,
           true,
           <Widget>[
-            if (silent == null) ...<Widget>[
+            if (widget.startVm case final command?)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FilledButton(
+                    key: Key(command.id),
+                    onPressed: command.available ? command.run : null,
+                    child: Text(command.label),
+                  ),
+                  if (command.unavailable case final why?) Text(why),
+                ],
+              )
+            else if (silent == null) ...<Widget>[
               FilledButton(
                 key: const Key('first-add-machine'),
                 onPressed: widget.onAddAMachine,

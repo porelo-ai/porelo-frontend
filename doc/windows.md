@@ -170,8 +170,16 @@ For the ZIP, write `.zip` in place of `.msix`. When all is well it prints `✓ V
 
 ## A distribution that is stopped
 
-The app never starts a stopped WSL distribution. The machine's page and its *Health* then say *Stopped* and how to
-start it, and it is reached again by itself once it runs.
+After a restart of Windows, open this computer's page and press *Start the distribution*.
+The app connects once it runs; if the page says *The vault is shut*, press *Open the vault*.
+You can also start it in PowerShell with `wsl.exe -d <distribution> --exec true`, replacing `<distribution>` with its
+name.
+
+Press *Stop the distribution…* on that page to stop it. The dialog names the tasks that end; everything else running
+in that distribution ends too. Its files and settings stay. The app starts or stops it only when you press the button.
+
+All WSL 2 distributions share one virtual machine and its memory. With the usual settings, the memory comes free
+about a minute after the last running distribution ends. A different idle timeout can change that wait.
 
 ## A terminal that takes no keys
 

@@ -189,22 +189,24 @@ class MachinesPage extends StatelessWidget {
       bodyKey: ValueKey('tree-machine $identity'),
       titleKey: ValueKey('rail-machine ${machine.name}'),
       title: thisComputer ? 'This computer' : machine.name,
-      subtitle: machineRowWords(
-        where: machine.where,
-        tunnelUp: tunnel?.state == TunnelState.up,
-        tunnelWords: machine.disconnected ? null : tunnel?.words,
-        tunnelProblem: machine.disconnected ? null : tunnel?.problem,
-        fleet: machine.serverOnly
-            // Prepared with no project, it has no daemon to answer by design; a project put on it brings one.
-            ? noProjectYet
-            : machine.disconnected
-            ? 'Not connected'
-            : fleet?.reachability == Reachability.connected
-            ? 'Connected'
-            : (fleet?.answered ?? false)
-            ? 'Not connected; state unknown'
-            : 'not connected yet',
-      ),
+      subtitle: machines.stoppedVm(machine)
+          ? '${machine.where} · Stopped'
+          : machineRowWords(
+              where: machine.where,
+              tunnelUp: tunnel?.state == TunnelState.up,
+              tunnelWords: machine.disconnected ? null : tunnel?.words,
+              tunnelProblem: machine.disconnected ? null : tunnel?.problem,
+              fleet: machine.serverOnly
+                  // Prepared with no project, it has no daemon to answer by design; a project put on it brings one.
+                  ? noProjectYet
+                  : machine.disconnected
+                  ? 'Not connected'
+                  : fleet?.reachability == Reachability.connected
+                  ? 'Connected'
+                  : (fleet?.answered ?? false)
+                  ? 'Not connected; state unknown'
+                  : 'not connected yet',
+            ),
       leading: const Icon(Icons.dns_outlined),
       onOpen: open,
       menu: CommandMenu(

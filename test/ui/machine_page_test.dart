@@ -108,9 +108,7 @@ void main() {
 
   // Harm: the window knows that the distribution is stopped, and the page says only that nothing is known.
   testWidgets('a stopped machine is said to be stopped, also while it is tried, until it answers', (tester) async {
-    const words =
-        'Ubuntu-26.04 is stopped, and this window does not start it. Start it yourself, for example from the '
-        'Start menu; it is then reached again by itself.';
+    const words = 'Ubuntu-26.04 is stopped. Start it from its machine page. Its files and settings stay.';
     await World.startBackend(World.work);
     await World.startApp(tester);
     await _page(tester);

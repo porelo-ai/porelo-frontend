@@ -1085,8 +1085,13 @@ is there and names no socket.
   start of the daemon, never whether the daemon answers; where Porelo is only installed, the setup is offered. A look
   that fails says why and is made again by *Try again*: it never reads as a computer without a Porelo. More are added by hand, and the first added is this computer where none was found. The window starts
   neither a VM nor a daemon by itself; a stopped VM, one without a running Porelo and one with another host key are each
-  said so, with the line that helps. The Mac itself has no daemon, so whatever asks this computer's Porelo asks the
+  said so, with what helps. The Mac itself has no daemon, so whatever asks this computer's Porelo asks the
   VM's, while `porelo-client` runs on the Mac.
+- **This computer's VM or WSL distribution is stopped and started by a press alone** (`VmLife`, `Machines.changeVm`),
+  never another one. Its state is read on the host before the window connects, so asking never starts it. For the time
+  of a stop or a start the window lets its connection go, admits no second one for that machine, and connects afresh
+  after it; the line, what it printed and why it failed are kept in the operations. *Stopped* is a state, no fault: it
+  raises nothing under *Needs you* and no notification.
 - **Everything reaches the VM over one ssh of the window** (`Tunnel._raiseLima`), in the foreground and with a control
   socket of its own, so it ends with the window and Lima's own shared connection stays. The window's other ssh calls go
   over it (`ControlMaster=no`, and `ProxyCommand=/usr/bin/false`, without which ssh would connect by itself once it is

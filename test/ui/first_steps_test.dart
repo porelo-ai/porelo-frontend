@@ -31,7 +31,7 @@ void main() {
     final name = World.machines.current.name;
     expect(World.fleet.answered, isFalse);
     expect(_says('A machine'), findsOneWidget);
-    expect(_says('$name is stopped. Start it, for example from the Start menu.'), findsOneWidget);
+    expect(_says('$name is stopped. Start it from its machine page.'), findsOneWidget);
     expect(_setUp, findsNothing);
     expect(tester.widget<FilledButton>(_tryAgain).onPressed, isNotNull);
 
@@ -40,7 +40,7 @@ void main() {
     final trying = World.fleet.connect(onItsOwn: true);
     await tester.pump();
     expect(World.fleet.reachability, Reachability.connecting);
-    expect(_says('$name is stopped. Start it, for example from the Start menu.'), findsOneWidget);
+    expect(_says('$name is stopped. Start it from its machine page.'), findsOneWidget);
     expect(_setUp, findsNothing);
     // Harm: the button grays out at each of those tries, so it flickers every few seconds.
     expect(tester.widget<FilledButton>(_tryAgain).onPressed, isNotNull);

@@ -192,7 +192,11 @@ class StartForm {
   Future<void> startNew({Machine? on}) async {
     if (on != null && machines.watching(on) == null) return notWatchedYet(on);
     final place = _placeOf(null, null);
-    if (on == null && place.answering.isEmpty) return;
+    if (on == null &&
+        place.answering.isEmpty &&
+        !(place.machines.length == 1 && machines.stoppedVm(place.machines.single.machine))) {
+      return;
+    }
     unawaited(place.begin(on));
     await _show(place);
   }

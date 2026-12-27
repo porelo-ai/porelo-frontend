@@ -89,6 +89,8 @@ class _FoldedState extends State<Folded> {
   @override
   void didUpdateWidget(Folded old) {
     super.didUpdateWidget(old);
+    // Another fold in this one's place does not take over whether it was open.
+    if (widget.foldKey != old.foldKey) _open = widget.opens;
     if (widget.opens && !old.opens) _open = true;
   }
 

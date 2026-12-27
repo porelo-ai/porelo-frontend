@@ -57,6 +57,7 @@ import 'package:porelo_frontend/src/app/connections.dart';
 import 'package:porelo_frontend/src/ui/choice_field.dart';
 import 'package:porelo_frontend/src/app/newer_version.dart';
 import 'package:porelo_frontend/src/app/where_you_were.dart';
+import 'package:porelo_frontend/src/app/wsl.dart' show Wsl;
 import 'package:porelo_frontend/src/app/notifications.dart';
 import 'package:porelo_frontend/src/app/operations.dart';
 import 'package:porelo_frontend/src/app/host_access.dart';
@@ -4569,6 +4570,23 @@ class World {
   /// The Lima VMs of a scenario's Mac; null for a computer without Lima, whatever stands on this one.
   static Lima? lima;
 
+  /// The WSL of a scenario's Windows computer; null for one in which every listed distribution runs.
+  static Wsl? wsl;
+
+  /// A WSL that lists the distributions of [machines] as running, all of WSL 2, and answers inside none.
+  static Wsl _everyDistributionRuns() => Wsl(
+    run: (arguments) async {
+      final names = [
+        for (final each in machines.all)
+          if (each.kind == 'wsl') each.distribution,
+      ];
+      final said = arguments.contains('-v')
+          ? ['  NAME  STATE  VERSION', for (final name in names) '  $name  Running  2']
+          : names;
+      return (code: arguments.first == '-l' ? 0 : 1, printed: utf8.encode(said.join('\n')));
+    },
+  );
+
   /// Whether the VM of a machine that is watched says that no daemon serves in it.
   static bool daemonIsMissing = false;
 
@@ -5096,6 +5114,7 @@ class World {
       poreloIsInstalledHere: () => World.poreloIsInstalledHere,
       thisComputersDistribution: () async => World.distribution,
       lima: World.lima ?? Lima(isThere: (_) => false),
+      wsl: World.wsl ?? _everyDistributionRuns(),
     );
     await machines.load();
     addTearDown(() => machines.dispose());
@@ -5195,6 +5214,7 @@ class World {
       poreloIsInstalledHere: () => World.poreloIsInstalledHere,
       thisComputersDistribution: () async => World.distribution,
       lima: World.lima ?? Lima(isThere: (_) => false),
+      wsl: World.wsl ?? _everyDistributionRuns(),
     );
     await machines.load();
     _makeTheBlocks();

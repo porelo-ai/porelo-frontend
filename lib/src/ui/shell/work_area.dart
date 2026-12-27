@@ -39,6 +39,7 @@ class WorkArea extends StatelessWidget {
     required this.onLeaveSession,
     required this.machineSectionPath,
     required this.onNewWork,
+    this.onChangeVm,
     required this.onAddMachine,
     required this.onOpenMachine,
     required this.tileActions,
@@ -75,6 +76,9 @@ class WorkArea extends StatelessWidget {
   /// Starts new work on a machine, where first when there is none given.
   final void Function(Machine? on) onNewWork;
 
+  /// Opens a requested VM start or stop for this computer; absent where the frame offers none.
+  final void Function(Machine machine, bool start)? onChangeVm;
+
   /// Asks which machine to watch next.
   final VoidCallback onAddMachine;
 
@@ -96,6 +100,18 @@ class WorkArea extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final onlyMachine = this.onlyMachine;
+    final candidates = services.machines.all
+        .where((each) => !each.serverOnly && !services.machines.lacksPorelo(each))
+        .toList();
+    final target = onlyMachine ?? (candidates.length == 1 ? candidates.single : null);
+    final changeVm = onChangeVm;
+    final startVm = target == null || changeVm == null
+        ? null
+        : vmCommands(
+            services.machines,
+            target,
+            run: (start) => changeVm(target, start),
+          ).where((each) => each.id == 'machine.startVm').firstOrNull;
     // A refusal takes the place of the page, as on the machine's: a removal the machine refused,
     // said only in the status line, looked like nothing happening.
     final ownFleet = services.machines.watching(onlyMachine ?? services.machines.current);
@@ -146,14 +162,16 @@ class WorkArea extends StatelessWidget {
           },
           machines: services.machines,
           onlyMachine: onlyMachine,
+          startVm: startVm,
           attention: attention,
           onNewWork:
-              (onlyMachine == null
-                  ? services.machines.all.any(
-                      (each) => services.machines.watching(each)?.reachability == Reachability.connected,
-                    )
-                  : services.machines.all.contains(onlyMachine) &&
-                        services.machines.watching(onlyMachine)?.reachability == Reachability.connected)
+              (startVm != null ||
+                  (onlyMachine == null
+                      ? services.machines.all.any(
+                          (each) => services.machines.watching(each)?.reachability == Reachability.connected,
+                        )
+                      : services.machines.all.contains(onlyMachine) &&
+                            services.machines.watching(onlyMachine)?.reachability == Reachability.connected))
               ? () => onNewWork(onlyMachine)
               : null,
           newWorkUnavailable: onlyMachine != null
