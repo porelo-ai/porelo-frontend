@@ -75,5 +75,5 @@ actual=$(pinned_sha256 "$stage/$file")
 [ "$actual" = "$expected" ] || fail "$file: expected SHA-256 $expected; got $actual"
 # A download lands in a mktemp file, mode 0600; the package installs it as it stands, and the window reads it as any
 # account, so it is made readable by all before it is handed on.
-chmod 0644 -- "$stage/$file"
+chmod -- 0644 "$stage/$file"
 mv -- "$stage/$file" "$out/$file"

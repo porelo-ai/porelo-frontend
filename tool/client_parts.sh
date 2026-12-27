@@ -90,7 +90,7 @@ else
     pinned_fetch "$place/$version/$file" "$sha256" "$kept" || fail "$file could not be fetched"
     cp -- "$kept" "$stage/$file"
 fi
-chmod 0644 -- "$stage/$file"
+chmod -- 0644 "$stage/$file"
 mv -f -- "$stage/$file" "$out/$file"
 printf 'client-parts: carrying %s %s, SHA-256 %s, from %s\n' "$product" "$version" "$sha256" "$commit" >&2
 printf '%s %s %s %s\n' "$version" "$sha256" "$file" "$commit"
