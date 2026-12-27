@@ -3,16 +3,10 @@
 You have a Mac with Apple silicon and want to see an agent work on it. There is no app for a Mac with an Intel
 processor.
 
-## Before you start: which account you have
+Have an administrator's name and password at hand: this Mac asks for them a few times. Your own account may be a
+standard one.
 
-Sign in with an account that is an administrator of this Mac. Homebrew, which installs Lima below, stops in a standard
-account: *Insufficient permissions to install Homebrew*. macOS also asks for an administrator when you open the app the
-first time.
-
-To see which kind yours is, open the Apple menu, *System Settings…*, and click *Users & Groups* in the sidebar. Under
-your name stands *Admin* or *Standard*.
-
-This page then goes in this order:
+This page goes in this order:
 
 1. [Download Porelo Control Tower](#1-download-the-app) and [check it](#2-check-the-download).
 2. [Install it](#3-install-the-app) and [open it](#4-open-it-the-first-time) past macOS's refusal.
@@ -65,27 +59,31 @@ macOS refuses to open the app at first, because it is not signed with an Apple D
 2. Open the Apple menu, *System Settings…*, and click *Privacy & Security* in the sidebar.
 3. Scroll down to *Security* and click *Open Anyway* beside the line that names the app. The button is there for about
    an hour after you tried to open the app.
-4. Confirm that you want to open it, and enter the name and password of an administrator.
+4. Confirm that you want to open it, and enter the administrator's name and password.
 
 From then on the app opens like any other. A newer version is dragged over the old one and is allowed the same way once.
 
 ## 5. Install Lima
 
 **You only want to watch and drive other machines over ssh?** Then you are done here: go on with
-[Adding a machine](index.md#adding-a-machine). The app needs Git once you choose your Porelo organization. This line in
-the terminal installs it, with Apple's command line tools:
-
-```bash
-xcode-select --install
-```
+[Adding a machine](index.md#adding-a-machine).
 
 **You want work to run on this Mac?** Porelo runs on Linux. On a Mac the app sets it up in a small Linux machine, a VM,
-and [Lima](https://lima-vm.io) runs that VM. Lima is installed with [Homebrew](https://brew.sh). The app can stay open.
+and [Lima](https://lima-vm.io) runs that VM. Lima is installed with [Homebrew](https://brew.sh), which needs macOS 15 or
+newer. The app can stay open.
 
-1. Copy the install command from [brew.sh](https://brew.sh), paste it into the terminal and press Return. It also
-   installs Apple's command line tools where they are missing, Git among them.
-2. At its end Homebrew prints *Next steps*. Copy the commands it names there, and run them.
-3. Install Lima:
+See first whether Lima is there already, for example from another person who uses this Mac:
+
+```bash
+/opt/homebrew/bin/limactl --version
+```
+
+If it prints a version, go on with [step 6](#6-set-porelo-up). If it says `no such file or directory`:
+
+1. Download [Homebrew.pkg](https://github.com/Homebrew/brew/releases/latest/download/Homebrew.pkg).
+2. Open it in *Downloads* with a double click, follow the installer, and enter the administrator's name and password when
+   it asks.
+3. Open a new terminal window, so that it knows Homebrew, and install Lima:
 
 ```bash
 brew install lima
@@ -97,7 +95,7 @@ To see that it is there:
 limactl --version
 ```
 
-It prints a line such as `limactl version 2.3.1`.
+It prints a line such as `limactl version 2.3.2`.
 
 ## 6. Set Porelo up
 
@@ -122,6 +120,15 @@ limactl start porelo
 ```
 
 Now go on with the [first steps](index.md#first-steps): your machine is there already.
+
+## Git, when you choose an organization
+
+The app reads your Porelo organization with Git. On a Mac it comes with Apple's command line tools. Install them before
+you choose your organization:
+
+```bash
+xcode-select --install
+```
 
 ## KeePassXC, when you need it
 
