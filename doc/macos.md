@@ -8,62 +8,44 @@ standard one.
 
 This page goes in this order:
 
-1. [Download Porelo Control Tower](#1-download-the-app) and [check it](#2-check-the-download).
-2. [Install it](#3-install-the-app) and [open it](#4-open-it-the-first-time) past macOS's refusal.
-3. [Install Lima](#5-install-lima), which runs the Linux that Porelo works in.
-4. [Let the app set Porelo up](#6-set-porelo-up) on this Mac.
+1. [Get Porelo Control Tower](#1-get-the-app).
+2. [Open it](#2-open-it-the-first-time).
+3. [Install Lima](#3-install-lima), which runs the Linux that Porelo works in.
+4. [Let the app set Porelo up](#4-set-porelo-up) on this Mac.
 
-## 1. Download the app
-
-There is no release for the Mac yet, so the app comes from the snapshots, the builds of the newest state.
-
-1. Open the [snapshots](https://fuinorg.jfrog.io/artifactory/porelo-dist-macos/snapshots/).
-2. Open the folder with the highest number.
-3. Click each of the three files in it, so that all three lie in your *Downloads* folder:
-    - the one ending in `.dmg`: the app
-    - `SHA256SUMS`: the checksum to check it with
-    - the one ending in `.sigstore.json`: the proof of where it was built
-
-If an older download of Porelo still lies there, delete its three files first.
-
-## 2. Check the download
-
-The app is not signed with an Apple Developer ID, so macOS cannot tell you who made it. Check that the file arrived as
-it was published:
+## 1. Get the app
 
 1. Open *Terminal*: press Command and the space bar, type `Terminal` and press Return.
 2. Copy this line, paste it there and press Return:
 
 ```bash
-cd ~/Downloads && shasum -a 256 -c SHA256SUMS
+curl -fsSL https://porelo-ai.github.io/install-mac.sh | bash
 ```
 
-When all is well it prints the file's name and `OK`:
+It downloads the newest version into a folder of its own in *Downloads* and checks that the file arrived as it was
+published. Then it opens the disk image, a window with the app in it.
 
-```text
-porelo-frontend-0.5.1~snapshot.583-macos-arm64.dmg: OK
-```
+Drag *Porelo Control Tower* from that window into *Applications*.
 
-If it says `FAILED`, do not open the file. Delete all three and download them again.
+You can [read the script](https://porelo-ai.github.io/install-mac.sh) first, or
+[download the app through the browser](#download-through-the-browser-instead).
 
-## 3. Install the app
+## 2. Open it the first time
 
-1. Open the `.dmg` file in *Downloads* with a double click.
-2. Drag *Porelo Control Tower* into *Applications*.
+Open *Porelo Control Tower* in *Applications*.
 
-## 4. Open it the first time
+macOS may refuse the first start, because the app is not signed with an Apple Developer ID. If it does:
 
-macOS refuses to open the app at first, because it is not signed with an Apple Developer ID.
-
-1. Open *Porelo Control Tower* in *Applications*. macOS refuses. Close its message, and leave the app where it is.
+1. Close its message, and leave the app where it is.
 2. Open the Apple menu, *System Settings…*, and click *Privacy & Security* in the sidebar.
 3. Scroll down to *Security* and click *Open Anyway* beside the line that names the app. The button is there for about
    an hour after you tried to open the app.
 4. Confirm that you want to open it, and enter the administrator's name and password.
 
-From then on the app opens like any other. A newer version is dragged over the old one and is allowed the same way once.
+From then on the app opens like any other. To get a newer version, run the line of step 1 again and drag the app over
+the old one. macOS may refuse its first start once more.
 
-## 5. Install Lima
+## 3. Install Lima
 
 **You only want to watch and drive other machines over ssh?** Then you are done here: go on with
 [Adding a machine](index.md#adding-a-machine).
@@ -78,11 +60,11 @@ See first whether Lima is there already, for example from another person who use
 /opt/homebrew/bin/limactl --version
 ```
 
-If it prints a version, go on with [step 6](#6-set-porelo-up). If it says `no such file or directory`:
+If it prints a version, go on with [step 4](#4-set-porelo-up). If it says `no such file or directory`:
 
 1. Download [Homebrew.pkg](https://github.com/Homebrew/brew/releases/latest/download/Homebrew.pkg).
-2. Open it in *Downloads* with a double click, follow the installer, and enter the administrator's name and password when
-   it asks.
+2. Open it in *Downloads* with a double click, follow the installer, and enter the administrator's name and password
+   when it asks.
 3. Open a new terminal window, so that it knows Homebrew, and install Lima:
 
 ```bash
@@ -97,7 +79,7 @@ limactl --version
 
 It prints a line such as `limactl version 2.3.2`.
 
-## 6. Set Porelo up
+## 4. Set Porelo up
 
 The app shows every command before it runs it, and runs none without your yes.
 
@@ -147,7 +129,27 @@ To set it up:
 4. In KeePassXC's settings, under *SSH Agent*, turn on *Enable SSH Agent integration*.
 5. Lock the database and unlock it again, since the setting counts from the next time it is opened.
 
-## Extra: be sure that our build made the file
+## Download through the browser instead
+
+There is no release for the Mac yet, so the app comes from the snapshots, the builds of the newest state.
+
+1. Open the [snapshots](https://fuinorg.jfrog.io/artifactory/porelo-dist-macos/snapshots/), and in them the folder with
+   the highest number.
+2. Click each of the three files in it, so that all three lie in your *Downloads* folder. If an older download of Porelo
+   still lies there, delete its three files first.
+3. Check in the terminal that the app arrived as it was published:
+
+```bash
+cd ~/Downloads && shasum -a 256 -c SHA256SUMS
+```
+
+When all is well it prints the file's name and `OK`. If it says `FAILED`, do not open the file. Delete all three and
+download them again.
+
+Then open the file ending in `.dmg` with a double click, drag *Porelo Control Tower* into *Applications*, and go on with
+[step 2](#2-open-it-the-first-time).
+
+### Extra: be sure that our build made the file
 
 The checksum shows that the file is the one that lies in the download folder. This check also proves that the build of
 Porelo's public source code on GitHub made it, and nobody put another file there.
