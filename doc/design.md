@@ -1081,7 +1081,10 @@ is there and names no socket.
   reach**: a service that listens on the Mac's address in the local network, its own ssh for example, can be reached from
   the VM; with a Lima before 2.3, those on the Mac's loopback too.
 - **The Build's job `macos`** analyzes, runs the unit tests not tagged `linux`, builds, and checks the packed app's
-  architecture and signature. No job waits for it.
+  architecture and signature. A dispatch on main with `publish_only` runs only the share that builds the image,
+  without analysis or tests; the image's checks stay. Linux publication waits for no Mac job. The image is attested
+  after a successful Mac build and published only after that attestation and Linux publication succeed, at the same
+  version as the Linux packages and standalone host.
 - **The Build's job `lima`** tests the Lima way with a real VM: on GitHub's Intel Mac the window makes the VM, sets
   Porelo up in it, opens a task's terminal there and says a stopped daemon and a stopped VM each in its own words
   (`integration_test/a_lima_vm.feature`). A failure names whose it is, *Lima or the runner*, *Porelo in the VM* or *The
@@ -1160,7 +1163,14 @@ distribution.
 
 The packages are readied by `tool/windows-prepare.ps1` and made by `tool/windows-package.ps1` in the workflow
 *Windows* on GitHub's Windows runner, apart from the Build: once a night for the commit of the Build's newest green
-run on main, at that run's snapshot version, by hand, and for a release tag:
+push on main, at that run's snapshot version, by hand, and for a release tag. An ordinary dispatch on main also takes
+the newest green push. A dispatch on main with `publish_only` skips tests and takes the newest green Build push or
+dispatch whose Linux publication succeeded. The source must have its head repository here and its head branch on
+main; pull requests are excluded even when a fork's head branch is called main. The search reads one page of at most
+100 runs, passing over green runs whose Linux publication was skipped, and fails if none qualifies. Unreadable or
+incomplete publication evidence fails the run; the jobs check reads at most 100 jobs without pagination.
+
+The packages are:
 
 | Package | Signing |
 | --- | --- |

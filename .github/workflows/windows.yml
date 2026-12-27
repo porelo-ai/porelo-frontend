@@ -3,10 +3,13 @@ name: Windows
 # The interface on Windows, which reaches a Porelo in a WSL distribution through `wsl.exe`: tested, built and packed
 # on GitHub's Windows runner, apart from the Build, so a push to main goes green without waiting for that runner.
 #
-# - **Once a night**, when the Build's newest green run on main made a Linux snapshot whose Windows snapshot is not
+# - **Once a night**, when the Build's newest green push on main made a Linux snapshot whose Windows snapshot is not
 #   published yet: that commit is built, and its packages carry the Linux snapshot's version.
 # - **By hand**: on main the same commit, built even when its snapshot is there (then nothing is published); on any
 #   other branch a trial.
+# - **By hand on main with `publish_only`**: no tests, using the newest green Build push or dispatch from this
+#   repository that published Linux packages. Fork pull requests can also have a head branch called main, so event
+#   and head repository are checked. The search reads one page of at most 100 runs and never follows another page.
 # - **For a release tag** `v*`: its Windows packages are published only after this workflow passed for the tag.
 # - **A push to a branch under `windows/`** is a trial: a Windows change is seen on the runner before it reaches
 #   main. It packs with a throwaway certificate, proves the packer's refusals and a second app, and publishes nothing.
@@ -20,7 +23,7 @@ on:
     workflow_dispatch:
         inputs:
             publish_only:
-                description: Publish main's Windows snapshot without any tests
+                description: Publish Windows without tests using main's newest green Build push or dispatch that published Linux
                 type: boolean
                 default: false
     push:
@@ -58,23 +61,64 @@ jobs:
             channel: ${{ steps.gate.outputs.channel }}
             publish: ${{ steps.gate.outputs.publish }}
         steps:
-            # On main the commit of the Build's newest green run, whose run number names its Linux snapshot; on a tag
-            # the tag; anything else is a trial of the ref it runs on. An answer that cannot be read stops the run.
+            # A green dispatch can publish nothing, so publishing alone checks the Linux job before reusing its version.
             - name: Ask for the commit to build
               id: target
               env:
                   GH_TOKEN: ${{ github.token }}
+                  PUBLISH_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main' }}
               run: |
                   set -euo pipefail
                   ref="$GITHUB_SHA" run="" trial=false channel=snapshots publish=false
                   case "$GITHUB_REF" in
                     refs/tags/v*) channel=releases publish=true ;;
                     refs/heads/main)
-                      line=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?branch=main&event=push&status=success&per_page=1" \
-                        --jq '.workflow_runs[0] | "\(.head_sha) \(.run_number)"')
-                      read -r ref run <<< "$line"
-                      [[ "$ref" =~ ^[0-9a-f]{40}$ && "$run" =~ ^[0-9]+$ ]] ||
-                        { echo "::error::no green Build run on main could be read: '$line'"; exit 1; }
+                      limit=1
+                      query="branch=main&event=push&status=success&per_page=$limit"
+                      if [ "$PUBLISH_ONLY" = true ]; then
+                        limit=100
+                        query="branch=main&status=success&per_page=$limit"
+                      fi
+                      echo "Searching only the first page of at most $limit successful Build runs on main" | tee -a "$GITHUB_STEP_SUMMARY"
+                      if ! candidates=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?$query" \
+                        --jq '.workflow_runs[]
+                          | select((.event == "push" or .event == "workflow_dispatch")
+                            and .head_repository.full_name == .repository.full_name
+                            and .head_branch == "main" and .status == "completed" and .conclusion == "success")
+                          | [.id, .head_sha, .run_number, .event, .head_repository.full_name,
+                              .head_branch, .status, .conclusion] | @tsv'); then
+                        echo "::error::the first page of green Build runs on main could not be read"; exit 1
+                      fi
+                      found=false
+                      while IFS=$'\t' read -r id sha number event repository branch status conclusion; do
+                        [ -n "$id" ] || continue
+                        [[ "$id" =~ ^[1-9][0-9]*$ && "$sha" =~ ^[0-9a-f]{40}$ && "$number" =~ ^[1-9][0-9]*$ \
+                          && "$repository" = "$GITHUB_REPOSITORY" && "$branch" = main \
+                          && "$status" = completed && "$conclusion" = success ]] ||
+                          { echo "::error::invalid or foreign Build run on main: '$id $sha $number $event $repository $branch $status $conclusion'"; exit 1; }
+                        case "$event" in
+                          push) ;;
+                          workflow_dispatch) [ "$PUBLISH_ONLY" = true ] || { echo "::error::expected a Build push, got $event"; exit 1; } ;;
+                          *) echo "::error::untrusted Build event '$event'"; exit 1 ;;
+                        esac
+                        if [ "$PUBLISH_ONLY" = true ]; then
+                          if ! linux=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?filter=latest&per_page=100" \
+                            --jq 'if .total_count > 100 then error("Linux publication cannot be checked within the first 100 jobs")
+                              else [.jobs[] | select(.name == "Publish to Artifactory") | .conclusion]
+                                | if length == 1 then .[0] else error("No unique Linux publish job could be read") end end'); then
+                            echo "::error::Linux publication for Build run $number could not be read"; exit 1
+                          fi
+                          case "$linux" in
+                            success) ;;
+                            skipped) echo "Build run $number published no Linux packages; looking for an earlier run"; continue ;;
+                            *) echo "::error::Build run $number has Linux publication '$linux', expected success or skipped"; exit 1 ;;
+                          esac
+                        fi
+                        ref="$sha" run="$number" found=true
+                        break
+                      done <<< "$candidates"
+                      [ "$found" = true ] ||
+                        { echo "::error::no eligible green Build run on main could be read in the first page of at most $limit runs (publish_only=$PUBLISH_ONLY)"; exit 1; }
                       publish=true
                       echo "Building $ref, the Build's run $run" | tee -a "$GITHUB_STEP_SUMMARY" ;;
                     *) trial=true ;;

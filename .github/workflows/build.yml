@@ -11,9 +11,9 @@ name: Build
 # with content builds with it. A push that changes code and docs together runs in full.
 # `workflow_dispatch` ignores the path filter, so a run can always be forced.
 #
-# **A dispatch on main with `publish_only` publishes a snapshot without any test**: the Linux job
-# still builds and packages what Publish uploads, skipping its tests and checks, Maven with `-DskipTests`; the
-# unit tests, the install proofs and the leased leg do not run. On another branch, or without the input, the Build runs in full.
+# A dispatch on main with `publish_only` publishes Linux packages and the Mac's disk image at one snapshot version
+# without tests. Only the Mac's image-building share runs; its package checks stay. Linux publication waits for no Mac
+# job, while the image waits for its attestation and Linux publication. Other runs keep the full build.
 on:
     push:
         branches: [main]
@@ -39,7 +39,7 @@ on:
     workflow_dispatch:
         inputs:
             publish_only:
-                description: Publish a snapshot from main without any tests
+                description: Publish Linux packages and the Mac disk image from main without tests
                 type: boolean
                 default: false
 
@@ -430,14 +430,12 @@ jobs:
                       build/test-results.xml
                       build/test-report.html
 
-    # The interface on macOS, for Apple silicon: analyzed, tested and built. No job needs it, so a slow or red one holds
-    # back no Linux package, while the Build is red with it. The app is signed ad hoc and kept, not published.
-    # The unit tests in shares, since one of these runners needs an hour for them all; the first share's job also builds
-    # the app.
+    # A slow or red Mac holds back no Linux package. Only share zero builds the image, so publishing alone needs no
+    # other share; the remaining shares keep the full test run bounded on ordinary builds.
     macos:
         name: macOS ${{ matrix.shard }}
         # Only where the build goes out: a host has no macOS runner, so a job there would wait for ever.
-        if: ${{ vars.PORELO_PUBLISH == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main') }}
+        if: vars.PORELO_PUBLISH == 'true'
         runs-on: macos-15
         # A bound for a hung job; its steps' own limits bound each step.
         timeout-minutes: 90
@@ -445,9 +443,10 @@ jobs:
             # A red share ends no other: each says what is red in it.
             fail-fast: false
             matrix:
-                shard: [0, 1, 2]
+                shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main' && '[0]' || '[0,1,2]') }}
         env:
             CHANNEL: ${{ startsWith(github.ref, 'refs/tags/v') && 'releases' || 'snapshots' }}
+            PUBLISH_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main' }}
         steps:
             # Without the job's token in .git/config: nothing here pushes with git.
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -486,12 +485,13 @@ jobs:
               run: bash tool/pub_get.sh
 
             - name: Analyze
-              if: ${{ matrix.shard == 0 }}
+              if: ${{ matrix.shard == 0 && env.PUBLISH_ONLY != 'true' }}
               run: dart analyze --fatal-infos
 
             # A test marked `linux` needs what only Linux has; the repository's own checks are the Linux job's. Each
             # test has a minute, and a run whose output stops for five is ended, naming where it stood.
             - name: Test
+              if: env.PUBLISH_ONLY != 'true'
               timeout-minutes: 45
               env:
                   # The count is the matrix's own, so a share added or taken away there is never a file left out.
@@ -504,13 +504,13 @@ jobs:
             # The package that sets servers up, on its own: the step above runs the app's tests alone. The person's secret
             # store is no part of it on a Mac.
             - name: Test porelo-host
-              if: ${{ matrix.shard == 0 }}
+              if: ${{ matrix.shard == 0 && env.PUBLISH_ONLY != 'true' }}
               timeout-minutes: 15
               working-directory: packages/porelo_host
               run: dart test --exclude-tags "linux || keystore" --timeout 60s --reporter expanded
 
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-              if: ${{ !cancelled() }}
+              if: ${{ !cancelled() && env.PUBLISH_ONLY != 'true' }}
               with:
                   name: macos-test-output-${{ matrix.shard }}
                   path: build/macos-test.log
@@ -1318,14 +1318,15 @@ jobs:
                   path: attestation/
                   if-no-files-found: error
 
-    # The disk image for the Mac, once the Linux packages of the same version are published: one folder per version in a
-    # generic repository, `porelo-dist-macos/<channel>/<version>/`.
+    # The image follows Linux publication so its version already has indexed Linux packages and the standalone host.
+    # The image goes to `porelo-dist-macos/<channel>/<version>/`; a failed Mac never holds back Linux.
     publish-macos:
         name: Publish the macOS disk image
         needs: [build, macos, attest-macos, publish]
         # Named result by result: a leg left out because an earlier run proved it would skip this job as well.
         if: >-
-            !cancelled() && needs.macos.result == 'success' && needs.attest-macos.result == 'success'
+            !cancelled() && needs.build.result == 'success'
+            && needs.macos.result == 'success' && needs.attest-macos.result == 'success'
             && needs.publish.result == 'success'
         # Two runs for one ref never publish beside each other: what one finds missing the other could be uploading.
         concurrency:

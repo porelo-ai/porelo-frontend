@@ -9,6 +9,92 @@ import 'package:yaml/yaml.dart';
 
 /// What the Build puts beside the Mac's disk image.
 void main() {
+  final build = loadYaml(File('.github/workflows/build.yml').readAsStringSync()) as YamlMap;
+  final jobs = build['jobs'] as YamlMap;
+  final macos = jobs['macos'] as YamlMap;
+  final macSteps = (macos['steps'] as YamlList).cast<YamlMap>();
+  const publishOnly =
+      "github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main'";
+
+  // Harm: publishing alone leaves the Mac without a disk image, or rents two runners that only run tests.
+  test('publishing alone builds only the Mac share that makes the image', () {
+    expect(macos['if'], "vars.PORELO_PUBLISH == 'true'");
+    expect((macos['env'] as YamlMap)['PUBLISH_ONLY'], '\${{ $publishOnly }}');
+    final matrix = (macos['strategy'] as YamlMap)['matrix'] as YamlMap;
+    expect(matrix['shard'], "\${{ fromJSON($publishOnly && '[0]' || '[0,1,2]') }}");
+    for (final name in ['Build', 'Pack the disk image']) {
+      expect(macSteps.singleWhere((step) => step['name'] == name)['if'], r'${{ matrix.shard == 0 }}');
+    }
+    final artifact = macSteps.singleWhere((step) => (step['with'] as YamlMap?)?['name'] == 'macos');
+    expect(artifact['if'], r'${{ matrix.shard == 0 }}');
+  });
+
+  // Harm: publishing alone still pays for Mac analysis or tests, or loses the image's architecture and signature checks.
+  test('the Mac skips analysis and every test but keeps the image checks when publishing alone', () {
+    final checks = macSteps
+        .where((step) => RegExp(r'\b(test|analyze)\b|unit_tests\.sh').hasMatch('${step['run']}'))
+        .toList();
+    expect(checks.map((step) => step['name']), ['Analyze', 'Test', 'Test porelo-host']);
+    for (final step in checks) {
+      expect(step['if'], contains("env.PUBLISH_ONLY != 'true'"), reason: '${step['name']}');
+    }
+    final logs = macSteps.singleWhere(
+      (step) => '${(step['with'] as YamlMap?)?['name']}'.startsWith('macos-test-output-'),
+    );
+    expect(logs['if'], contains("env.PUBLISH_ONLY != 'true'"));
+    final pack = macSteps.singleWhere((step) => step['name'] == 'Pack the disk image');
+    expect(pack['run'], contains('lipo -archs'));
+    expect(pack['run'], contains('tool/macos-package.sh'));
+    expect(pack['if'], isNot(contains('PUBLISH_ONLY')));
+  });
+
+  // Harm: a failed Mac holds back Linux packages, or skipped Linux tests prevent publishing alone from being reached.
+  test('Linux publication has no Mac dependency and tolerates its skipped tests when publishing alone', () {
+    final publish = jobs['publish'] as YamlMap;
+    final visited = <String>{};
+    void visit(String name) {
+      if (!visited.add(name)) return;
+      final needs = (jobs[name] as YamlMap)['needs'];
+      for (final dependency
+          in needs is YamlList ? needs.cast<String>() : <String>[if (needs != null) needs as String]) {
+        visit(dependency);
+      }
+    }
+
+    visit('publish');
+    expect(visited, contains('build'), reason: 'the dependency search must reach the Linux build');
+    expect(visited.where((name) => name.contains('macos') || name == 'lima'), isEmpty);
+    expect(publish['if'], contains('!cancelled()'));
+    expect(
+      '${publish['if']}'.replaceAll(RegExp(r'\s+'), ' '),
+      contains("($publishOnly && needs.build.result == 'success')"),
+    );
+  });
+
+  // Harm: an unattested image or an image with no published Linux version is offered, or skipped needs suppress it.
+  test('the Mac image is attested and published after successful Linux publication even with skipped ancestors', () {
+    final attest = jobs['attest-macos'] as YamlMap;
+    expect(attest['needs'], ['macos']);
+    expect(attest['if'], contains('!cancelled()'));
+    expect(attest['if'], contains("needs.macos.result == 'success'"));
+    expect(attest['if'], isNot(contains('publish_only')));
+    final publish = jobs['publish-macos'] as YamlMap;
+    expect(publish['needs'], ['build', 'macos', 'attest-macos', 'publish']);
+    expect(publish['if'], contains('!cancelled()'));
+    for (final job in ['build', 'macos', 'attest-macos', 'publish']) {
+      expect(publish['if'], contains("needs.$job.result == 'success'"));
+    }
+    expect(publish['if'], isNot(contains('publish_only')));
+  });
+
+  // Harm: the image has a different snapshot version than the Linux packages published in the same run.
+  test('the Mac image keeps the Linux run number and channel', () {
+    final stamp = macSteps.singleWhere((step) => step['name'] == 'Build')['run'] as String;
+    expect(stamp, contains(r'version="$version~snapshot.$GITHUB_RUN_NUMBER"'));
+    expect(stamp, contains(r'--dart-define=PORELO_VERSION=$version'));
+    expect(((jobs['publish-macos'] as YamlMap)['env'] as YamlMap)['CHANNEL'], r'${{ needs.build.outputs.channel }}');
+  });
+
   late Directory work;
 
   setUp(() => work = Directory.systemTemp.createTempSync('published-macos'));
