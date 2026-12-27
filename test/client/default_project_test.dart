@@ -56,15 +56,16 @@ void main() {
     );
     final client = await connect();
 
-    final added = await client.addToDefault('git@example.org:acme/tools.git');
+    final added = await client.addToDefault(upstream: 'git@example.org:acme/tools.git');
     expect(asked, <String, dynamic>{'upstream': 'git@example.org:acme/tools.git'});
     expect(added.name, 'tools');
 
-    await client.addToDefault('git@example.org:acme/tools.git', name: ' toolbox ');
+    await client.addToDefault(upstream: 'git@example.org:acme/tools.git', name: ' toolbox ');
     expect(asked['name'], 'toolbox');
 
-    await client.addToDefault('git@example.org:acme/tools.git', checkout: '/home/me/tools');
-    expect(asked['checkout'], '/home/me/tools');
+    // Harm: the checkout's address beside it sends approved work to a forge instead of back into the checkout.
+    await client.addToDefault(checkout: '/home/me/tools');
+    expect(asked, <String, dynamic>{'checkout': '/home/me/tools'});
   });
 
   test('one is taken out by its name, and the answer names the key the machine forgot', () async {

@@ -44,7 +44,9 @@ class CheckoutSubtreesView extends StatelessWidget {
               children: <Widget>[
                 Text('Subtrees found in it', style: text.titleSmall),
                 Text(
-                  'each goes back to its own repository; the rest to ${saidShown(subtrees.checkoutName)}',
+                  subtrees.goBackWithIt
+                      ? 'approved work in them goes back into ${saidShown(subtrees.checkoutName)} with the rest'
+                      : 'each goes back to its own repository; the rest to ${saidShown(subtrees.checkoutName)}',
                   style: text.bodySmall,
                 ),
               ],
@@ -159,7 +161,10 @@ class _SubtreeRowState extends State<_SubtreeRow> {
                       style: text.bodyLarge,
                     ),
                     if (subtree != null && holding.every((each) => _asked.contains(each.outcome))) ...<Widget>[
-                      Text(_whereFrom(subtree, widget.subtrees.checkoutName), style: text.bodySmall),
+                      Text(
+                        _whereFrom(subtree, widget.subtrees.checkoutName, asked: !widget.subtrees.goBackWithIt),
+                        style: text.bodySmall,
+                      ),
                       if (_moved(subtree) case final words?) Text(words, style: text.bodySmall),
                     ],
                     for (final check in widget.row.checks)
@@ -172,7 +177,10 @@ class _SubtreeRowState extends State<_SubtreeRow> {
                             onStore: widget.onStoreTheMissing,
                           ),
                       ],
-                    if (subtree != null && !subtree.addressConfirmed && (subtree.address == null || _another))
+                    if (subtree != null &&
+                        !widget.subtrees.goBackWithIt &&
+                        !subtree.addressConfirmed &&
+                        (subtree.address == null || _another))
                       _itsAddress(subtree),
                     if (said != null && widget.subtrees.acting == directory)
                       Reading(words: said.words)
@@ -203,7 +211,10 @@ class _SubtreeRowState extends State<_SubtreeRow> {
     final directory = subtree.directory;
     final busy = widget.subtrees.busy;
     return <Widget>[
-      if (!subtree.addressConfirmed && subtree.address != null && !_another) ...<Widget>[
+      if (!widget.subtrees.goBackWithIt &&
+          !subtree.addressConfirmed &&
+          subtree.address != null &&
+          !_another) ...<Widget>[
         OutlinedButton(
           key: ValueKey<String>('subtree-keep $directory'),
           onPressed: busy ? null : () => unawaited(widget.subtrees.keep(subtree)),
@@ -257,10 +268,11 @@ class _SubtreeRowState extends State<_SubtreeRow> {
   }
 }
 
-/// Where [subtree] of the checkout called [checkout] comes from, its branch and whether it is squashed, in one line.
-String _whereFrom(Subtree subtree, String checkout) => subtree.address == null
-    ? 'No remote of ${saidShown(checkout)} holds where it came from. Asked once, kept on this machine, never in the '
-          'repository.'
+/// Where [subtree] of the checkout called [checkout] comes from, its branch and whether it is squashed, in one line;
+/// [asked] is whether its address is needed.
+String _whereFrom(Subtree subtree, String checkout, {required bool asked}) => subtree.address == null
+    ? 'No remote of ${saidShown(checkout)} holds where it came from.'
+          '${asked ? ' Asked once, kept on this machine, never in the repository.' : ''}'
     : <String>[
         switch (subtree.addressFrom) {
           'kept' => 'kept on this machine',

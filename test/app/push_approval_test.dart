@@ -14,6 +14,7 @@ import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 
 import '../features/support/world.dart';
+import '../support/going_to.dart';
 import '../support/said.dart' as answers;
 
 /// A settings store that refuses to be written once [failing] is set, as a full disk does.
@@ -163,7 +164,7 @@ Future<OfferedBranches?> _asked(_Open o) async {
     notWatchedYet: (_) => fail('the machine is watched'),
     say: (words, {on}) {},
     placeOwner: () => null,
-    askWhichBranch: (push, offered, first, {required upstream, required toOrigin}) async {
+    askWhichBranch: (push, offered, first) async {
       said = offered;
       return null;
     },
@@ -245,6 +246,109 @@ void main() {
         expect(o.backend.sources.asked.last, startsWith(method));
       }
     });
+  });
+
+  group('work that goes back into a checkout', () {
+    const target = WorkTarget(kind: WorkTarget.checkout, address: '/home/me/shop', branch: 'porelo/migrate');
+
+    Future<_Open> into() => _open(machine: (tasks) => FakeBackend(tasks)..theTargets['checkout'] = target);
+
+    // Harm: a branch asked or sent takes the work to a branch of a forge nobody meant, or puts it over the person's own.
+    test('is approved without a branch, asks no forge, and says where it is', () async {
+      final o = await into();
+      final log = <String>[];
+      final said = await _approve(o, log, answer: '');
+      expect(log, <String>['ask migrate among null, first "" ()']);
+      expect(o.backend.approvals.single.branch, isNull);
+      expect(said, allOf(contains('/home/me/shop'), contains('porelo/migrate'), contains(o.owner.name)));
+      expect(said, isNot(contains('forwarded')));
+      expect(_kept(o), isNull);
+    });
+
+    test('is not approved where the person leaves the question', () async {
+      final o = await into();
+      expect(await _approve(o, <String>[], answer: null), isNull);
+      expect(o.backend.approvalsAsked, isEmpty);
+    });
+
+    // Harm: a good approval is said as not done, and offered again, since no subtree's repository got anything.
+    test('of a task on several directories is done once the checkout has it', () async {
+      final o = await into();
+      o.backend.sayOfTask('porelo-checkout-migrate', const <String, dynamic>{
+        'sources': <dynamic>[
+          <String, dynamic>{'directory': 'lib', 'address': 'https://forge.example.org/lib', 'branch': 'porelo/migrate'},
+        ],
+      });
+      await pumpEventQueue();
+      final said = await _approve(o, <String>[], answer: '');
+      expect(said, contains('is in the checkout /home/me/shop'));
+      expect(o.gate.sourcesHeld, isNull);
+      expect(o.gate.looking, isNull);
+    });
+
+    // Harm: with the branch checked out or taken there is no way on, or the person's own work is written over.
+    for (final (name, parameters, suggested) in const <(String, Map<String, dynamic>, String)>[
+      ('BranchCheckedOut', <String, dynamic>{'branch': 'porelo/migrate', 'checkout': '/home/me/shop'}, ''),
+      ('BranchExists', <String, dynamic>{'branch': 'porelo/migrate', 'at': 'abcdef0'}, 'porelo/migrate-2'),
+    ]) {
+      test('goes onto a branch the person names after $name', () async {
+        final o = await into();
+        o.backend.refuseTheGate = DaemonRefusal(name, parameters);
+        expect(await _approve(o, <String>[], answer: ''), contains('porelo/migrate'));
+        expect(o.gate.refusedInTheCheckout, (branch: 'porelo/migrate', suggested: suggested));
+        o.backend.refuseTheGate = null;
+        final log = <String>[];
+        final said = await _approve(o, log, answer: 'mine');
+        expect(log.single, contains('first "$suggested"'));
+        expect(o.backend.approvals.single.branch, 'mine');
+        expect(said, startsWith('mine is in the checkout /home/me/shop'));
+        expect(o.gate.refusedInTheCheckout, isNull);
+      });
+    }
+  });
+
+  // Harm: the same push on another machine is said to have been refused, and another branch is asked for it there.
+  test('a branch refused in one checkout is not said of the same push elsewhere', () async {
+    const target = WorkTarget(kind: WorkTarget.checkout, address: '/home/me/shop', branch: 'porelo/migrate');
+    FakeBackend machine(List<Task> tasks) => FakeBackend(tasks)..theTargets['checkout'] = target;
+    final o = await _open(machine: machine);
+    o.backend.refuseTheGate = const DaemonRefusal('BranchCheckedOut', <String, dynamic>{'branch': 'porelo/migrate'});
+    await _approve(o, <String>[], answer: '');
+    final push = o.gate.looking!;
+    expect(o.gate.refusedInTheCheckout, isNotNull);
+    final other = machine(World.work);
+    await o.gate.lookAt(other, other.theProjectsItHas.firstWhere((project) => project.name == 'checkout'));
+    await o.gate.look(other, o.gate.waiting.single);
+    expect((o.gate.looking!.id, o.gate.looking!.commit), (push.id, push.commit));
+    expect(o.gate.refusedInTheCheckout, isNull);
+  });
+
+  // Harm: the person is offered another name for work that is behind what the branch holds.
+  test('a branch that moved at the forge is said with what to do, and no other name', () async {
+    final o = await _open();
+    o.backend.refuseTheGate = DaemonRefusal('BranchMoved', <String, dynamic>{'branch': 'feature', 'now': 'b' * 40});
+    final said = await _approve(o, <String>[]);
+    expect(said, allOf(contains('feature'), contains('up to date'), isNot(contains('-2'))));
+    expect(o.gate.refusedInTheCheckout, isNull);
+  });
+
+  // Harm: the branches of the address the entry has now are offered for a push that goes elsewhere.
+  test('the branches offered are those of the address the push goes to', () async {
+    const kept = 'https://forge.example.org/acme/kept.git';
+    final o = await _open(
+      machine: (tasks) =>
+          FakeBackend(tasks)..theTargets['checkout'] = const WorkTarget(kind: WorkTarget.forge, address: kept),
+    );
+    o.backend.sources.branches = {
+      kept: ['trunk'],
+    };
+    expect((await _asked(o))?.branches, ['trunk']);
+  });
+
+  // Harm: the target is lost as the push is told apart by its repository, and the window asks for a forge's branch.
+  test('a push keeps its target in its repository', () {
+    const target = WorkTarget(kind: WorkTarget.checkout, address: '/home/me/shop');
+    expect(_another.goingTo(target).inRepository('shop').target, target);
   });
 
   test('without a forge branch the one last forwarded to is offered first, named as last used', () async {
@@ -412,8 +516,10 @@ void main() {
       },
     ];
 
-    test('in a checkout Porelo made is approved without a branch asked, sent or kept', () async {
-      final o = await _open();
+    const toEach = WorkTarget(kind: WorkTarget.sources, address: '');
+
+    test('whose work goes to each of them is approved without a branch asked, sent or kept', () async {
+      final o = await _open(machine: (tasks) => FakeBackend(tasks)..theTargets['checkout'] = toEach);
       o.backend.sayOfTask('porelo-checkout-migrate', const <String, dynamic>{
         'sources': sources,
         'checkoutMade': <String, dynamic>{'path': '/srv/all', 'project': 'checkout', 'repository': 'all'},
@@ -448,25 +554,28 @@ void main() {
     const made = <String, dynamic>{'path': '/srv/all', 'project': 'checkout', 'repository': 'all'};
 
     /// The gate's push with a second container of the same work, of which the machine says [more] instead.
-    Future<_Open> withAnother(Map<String, dynamic> more, {Map<String, dynamic> of = const <String, dynamic>{}}) =>
-        _open(
-          machine: (tasks) => FakeBackend(<Task>[
-            for (final task in tasks)
-              if (task.task == 'migrate') ...<Task>[
-                Task.from(
-                  answers.said(contract.Task.fromJson, <String, dynamic>{
-                    ...wire(task),
-                    'name': 'porelo-checkout-migrate-2',
-                    ...more,
-                  }),
-                ),
-                Task.from(answers.said(contract.Task.fromJson, <String, dynamic>{...wire(task), ...of})),
-              ] else
-                task,
-          ]),
-        );
+    Future<_Open> withAnother(
+      Map<String, dynamic> more, {
+      Map<String, dynamic> of = const <String, dynamic>{},
+      WorkTarget target = toEach,
+    }) => _open(
+      machine: (tasks) => FakeBackend(<Task>[
+        for (final task in tasks)
+          if (task.task == 'migrate') ...<Task>[
+            Task.from(
+              answers.said(contract.Task.fromJson, <String, dynamic>{
+                ...wire(task),
+                'name': 'porelo-checkout-migrate-2',
+                ...more,
+              }),
+            ),
+            Task.from(answers.said(contract.Task.fromJson, <String, dynamic>{...wire(task), ...of})),
+          ] else
+            task,
+      ])..theTargets['checkout'] = target,
+    );
 
-    // Harm: an earlier container of that name decides where the work goes, and the person is never asked.
+    // Harm: the repositories of an earlier container of that name are taken for those of this push.
     for (final (what, more, of) in <(String, Map<String, dynamic>, Map<String, dynamic>)>[
       ('only one was made by Porelo', {'sources': sources, 'checkoutMade': made}, {}),
       (
@@ -480,7 +589,11 @@ void main() {
       ('only one is on several repositories', {'sources': sources}, {}),
     ]) {
       test('of two containers of one name asks the branch and takes no directories where $what', () async {
-        final o = await withAnother(more, of: of);
+        final o = await withAnother(
+          more,
+          of: of,
+          target: const WorkTarget(kind: WorkTarget.forge, address: 'https://f.example/x'),
+        );
         final log = <String>[];
 
         final said = await _approve(o, log);
@@ -503,7 +616,7 @@ void main() {
     // Harm: the review closes under an approval still on its way, and with it what that one comes back with.
     test('a second press while the first is on its way leaves the review open and is said', () async {
       late _AnswersLate late;
-      final o = await _open(machine: (tasks) => late = _AnswersLate(tasks));
+      final o = await _open(machine: (tasks) => late = _AnswersLate(tasks)..theTargets['checkout'] = toEach);
       o.backend
         ..sayOfTask('porelo-checkout-migrate', const <String, dynamic>{'sources': sources, 'checkoutMade': made})
         ..releasesNext['apps/web'] = (state: 'refused', detail: 'no write access');
@@ -521,7 +634,7 @@ void main() {
         notWatchedYet: (_) {},
         say: (words, {on}) => said.add(words),
         placeOwner: () => null,
-        askWhichBranch: (push, offered, first, {required upstream, required toOrigin}) async => null,
+        askWhichBranch: (push, offered, first) async => null,
         askWhy: () async => null,
         open: () => true,
       );

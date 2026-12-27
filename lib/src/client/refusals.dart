@@ -463,6 +463,9 @@ class BranchMoved extends SignedMergeRefusal {
   /// Constructor taking the refusal as it came.
   BranchMoved(super.refusal);
 
+  /// The branch.
+  String get branch => _text('branch');
+
   /// The commit it stands at.
   String get now => _text('now');
 }

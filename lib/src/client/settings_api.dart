@@ -25,12 +25,14 @@ class SettingsApi {
     return said.repositories.map(DefaultRepository.from).toList();
   }
 
-  /// Adds the repository at [upstream] to [defaultProject], under [name] where one is given. The
-  /// same address again answers the one already there.
+  /// Adds a repository to [defaultProject], under [name] where one is given: the one at the address [upstream], or the
+  /// checkout at the path [checkout] on the machine, exactly one of the two. The same one again answers the entry
+  /// already there, which is why the answer is the entry, never looked for by what was sent.
   ///
-  /// [checkout] is the path, on the machine, of the checkout it was found by: what is kept for that checkout's subtrees
-  /// is then kept for the repository too, also for one already there. Refused as `NoSuchCheckout` or `NotThatCheckout`.
-  Future<DefaultRepository> addToDefault(String upstream, {String? name, String? checkout}) async {
+  /// What is kept for a checkout's subtrees is then kept for its entry too, also for one already there. Refused as
+  /// `NoSuchCheckout`, and as `InvalidParameter` naming `checkout` for one that holds no commit.
+  Future<DefaultRepository> addToDefault({String? upstream, String? checkout, String? name}) async {
+    assert((upstream == null) != (checkout == null), 'an address or a checkout, never both');
     final said = await _session.call(
       (transport) => contract.ProjectsClient(transport).addToDefault(
         contract.AddToDefaultRequest(

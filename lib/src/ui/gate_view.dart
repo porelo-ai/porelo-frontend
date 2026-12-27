@@ -7,10 +7,11 @@ import 'package:porelo_host/porelo_host.dart' show quoteForAShell;
 
 import '../app/diff.dart';
 import '../app/fetch_here.dart' show pushTrust;
-import '../app/repository_names.dart' show hostOf;
 import '../app/gate.dart';
 import '../app/makers.dart';
 import '../app/push_trial.dart' show PushTrial, isFullCommit;
+import '../app/shown_address.dart' show saidShown;
+import '../app/target_words.dart';
 import '../telemetry/press_binding.dart';
 import 'field_column.dart';
 import 'panes.dart';
@@ -1146,10 +1147,11 @@ class _Decision extends StatelessWidget {
               FilledButton(
                 key: const Key('review-forward'),
                 onPressed: gate.looking == null || refused != null ? null : onApprove,
-                // Work in the Default project goes to its repository's origin, never to a project's upstream.
-                child: Text(
-                  gate.project?.name == defaultProject ? 'Forward it to its origin…' : 'Forward it upstream…',
-                ),
+                child: Text(switch (gate.looking?.target) {
+                  null => 'Approve it…',
+                  final target when target.intoACheckout => 'Put it into the checkout ${TargetWords.place(target)}…',
+                  final target => 'Forward it to ${TargetWords.place(target)}…',
+                }),
               ),
             ],
           ),
@@ -1368,17 +1370,17 @@ class _UnreadReason extends StatelessWidget {
   }
 }
 
-/// Asks which branch to forward onto.
+/// Asks whether the work goes to [target], and onto which branch.
 ///
-/// Named, never inferred: `Approve` requires a branch, and a push forwarded onto a guess is one
-/// nobody decided about.
+/// At a forge the branch is named, never inferred: a push forwarded onto a guess is one nobody decided about. Into a
+/// checkout the machine's own is taken, answered as an empty name, unless it [refused] one: then another is named.
 Future<String?> askWhichBranch(
   BuildContext context, {
   required String subject,
-  bool toOrigin = false,
+  WorkTarget? target,
+  String? refused,
   List<String> branches = const <String>[],
   String? defaultBranch,
-  String upstream = '',
   String initialBranch = '',
   String branchSource = '',
   String? partlyRead,
@@ -1386,10 +1388,10 @@ Future<String?> askWhichBranch(
   context: context,
   builder: (context) => _WhichBranch(
     subject: subject,
-    toOrigin: toOrigin,
+    target: target,
+    refused: refused,
     branches: branches,
     defaultBranch: defaultBranch,
-    upstream: upstream,
     initialBranch: initialBranch,
     branchSource: branchSource,
     partlyRead: partlyRead,
@@ -1419,10 +1421,10 @@ String? whyNotABranch(String name) {
 class _WhichBranch extends StatefulWidget {
   const _WhichBranch({
     required this.subject,
-    this.toOrigin = false,
+    this.target,
+    this.refused,
     this.branches = const <String>[],
     this.defaultBranch,
-    this.upstream = '',
     this.initialBranch = '',
     this.branchSource = '',
     this.partlyRead,
@@ -1439,11 +1441,11 @@ class _WhichBranch extends StatefulWidget {
   /// Its default branch, offered first and chosen.
   final String? defaultBranch;
 
-  /// Whether it goes to the repository's origin: work in the Default project.
-  final bool toOrigin;
+  /// Where it goes; null in an offline project.
+  final WorkTarget? target;
 
-  /// The repository's upstream address, empty when none was reported.
-  final String upstream;
+  /// The branch the machine did not write into the checkout; null while none was refused.
+  final String? refused;
 
   /// The task's branch or its last confirmed forward, empty when neither exists.
   final String initialBranch;
@@ -1480,23 +1482,24 @@ class _WhichBranchState extends State<_WhichBranch> {
 
   String get _named => _chosen ?? _branch.text.trim();
 
-  String get _destination {
-    if (widget.toOrigin) return "To the repository's origin";
-    final upstream = widget.upstream.trim();
-    final host = hostOf(upstream);
-    final scp = RegExp(r'^[^@/:]+@[^:/]+:(.+)$').firstMatch(upstream);
-    final repository = (scp?.group(1) ?? Uri.tryParse(upstream)?.path ?? '')
-        .replaceAll(RegExp(r'^/+|/+$'), '')
-        .replaceFirst(RegExp(r'\.git$'), '');
-    final segments = repository.split('/');
-    return host != null && segments.length >= 2 && segments.every((segment) => segment.isNotEmpty)
-        ? 'To $host $repository'
-        : 'The upstream destination was not reported.';
-  }
+  bool get _intoACheckout => widget.target?.intoACheckout ?? false;
+
+  /// Whether the branch is the machine's own, so that none is asked.
+  bool get _asksNoBranch => _intoACheckout && widget.refused == null;
+
+  String get _destination => switch (widget.target) {
+    null => 'This project is offline, so nothing leaves the machine.',
+    final target when target.intoACheckout && widget.refused != null =>
+      'Into the checkout ${TargetWords.place(target)}. Nothing is pushed: you push it from there.',
+    final target when target.intoACheckout =>
+      'Into the checkout ${TargetWords.place(target)}'
+          '${target.branch.isEmpty ? '' : ' as ${saidShown(target.branch)}'}. Nothing is pushed: you push it from there.',
+    final target => 'To ${TargetWords.place(target)}',
+  };
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.toOrigin ? 'Forward it to its origin' : 'Forward it upstream'),
+    title: Text(_intoACheckout ? 'Put it into the checkout' : 'Forward it upstream'),
     content: SizedBox(
       width: Sizes.dialogSmall,
       child: DialogScroll(
@@ -1513,7 +1516,10 @@ class _WhichBranchState extends State<_WhichBranch> {
                 Text(widget.subject, style: Theme.of(context).textTheme.bodyMedium),
                 if (widget.partlyRead case final partly?) ...<Widget>[
                   const SizedBox(height: Space.small),
-                  Text('$partly. Forwarding sends all of it, read or not.', key: const Key('forward-partly-read')),
+                  Text(
+                    '$partly. ${_intoACheckout ? 'All of it goes in' : 'Forwarding sends all of it'}, read or not.',
+                    key: const Key('forward-partly-read'),
+                  ),
                 ],
               ],
             ),
@@ -1542,13 +1548,22 @@ class _WhichBranchState extends State<_WhichBranch> {
                 onChanged: (chosen) => setState(() => _chosen = chosen),
               ),
             ],
-            if (_chosen == null)
+            if (widget.refused case final refused?)
+              Text(
+                '${saidShown(refused)} was not written there. Name another branch.',
+                key: const Key('forward-refused-branch'),
+              ),
+            if (_chosen == null && !_asksNoBranch)
               TextField(
                 key: const Key('forward-new-branch'),
                 controller: _branch,
                 autofocus: true,
                 decoration: InputDecoration(
-                  labelText: _offered.isEmpty ? 'Branch to push to' : 'The new branch',
+                  labelText: _intoACheckout
+                      ? 'Branch in the checkout'
+                      : _offered.isEmpty
+                      ? 'Branch to push to'
+                      : 'The new branch',
                   hintText: 'e.g. fix-rounding',
                   helperText: _named == widget.initialBranch && widget.branchSource.isNotEmpty
                       ? widget.branchSource
@@ -1560,24 +1575,26 @@ class _WhichBranchState extends State<_WhichBranch> {
                 onChanged: (_) => setState(() {}),
                 onSubmitted: (_) => onEnter(_submit),
               ),
-            Text(
-              'The branch is named rather than guessed.',
-              key: const Key('only-thing-that-sends'),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+            if (!_asksNoBranch)
+              Text(
+                'The branch is named rather than guessed.',
+                key: const Key('only-thing-that-sends'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
           ],
         ),
       ),
     ),
     actions: <Widget>[
       TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-      FilledButton(onPressed: _submit, child: const Text('Forward it')),
+      FilledButton(onPressed: _submit, child: Text(_intoACheckout ? 'Put it there' : 'Forward it')),
     ],
   );
 
   /// One answer for Return and the button, because an empty name is not a branch.
   void _submit() {
     final branch = _named;
+    if (_asksNoBranch) return Navigator.of(context).pop('');
     if (branch.isEmpty || whyNotABranch(branch) != null) return;
     Navigator.of(context).pop(branch);
   }

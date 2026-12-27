@@ -78,11 +78,11 @@ void main() {
   });
 
   test('a checkout on no branch and without an origin says both as absent', () async {
-    answers('Checkout', <String, dynamic>{'path': '/home/me/git/shop', 'branch': '', 'origin': ''});
+    answers('Checkout', <String, dynamic>{'path': '/home/me/git/shop', 'branch': '', 'origin': '', 'central': ''});
     final said = await (await connect()).checkout('/home/me/git/shop');
     expect(asked['Checkout'], <String, dynamic>{'path': '/home/me/git/shop'});
     expect((said.branch, said.origin), (null, ''));
-    answers('Checkout', <String, dynamic>{'path': '/home/me/git/shop', 'origin': ''});
+    answers('Checkout', <String, dynamic>{'path': '/home/me/git/shop', 'origin': '', 'central': ''});
     await expectLater((await connect()).checkout('/home/me/git/shop'), throwsA(isA<UnreadableAnswer>()));
   });
 

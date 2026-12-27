@@ -117,7 +117,7 @@ void main() {
     final backend = _TooLarge(refusal, atApproval: true);
     final gate = await lookingAtIt(backend);
 
-    final answer = await gate.approve(backend, 'main');
+    final answer = await gate.approve(backend, 'main', machine: 'saturn');
 
     expect(answer.forwarded, isFalse);
     expect(answer.said, allOf(contains('was not forwarded'), contains('too large to review'), contains('64 MiB')));
@@ -130,7 +130,7 @@ void main() {
     final gate = await lookingAtIt(backend);
     final other = gate.waiting.last;
 
-    final approving = gate.approve(backend, 'main');
+    final approving = gate.approve(backend, 'main', machine: 'saturn');
     await gate.look(backend, other);
     await approving;
 

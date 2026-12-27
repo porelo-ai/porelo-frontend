@@ -33,13 +33,11 @@ class DefaultStartPanel extends StatefulWidget {
 
 class _DefaultStartPanelState extends State<DefaultStartPanel> {
   final _address = TextEditingController();
-  final _checkoutAddress = TextEditingController();
   final _name = TextEditingController();
 
   @override
   void dispose() {
     _address.dispose();
-    _checkoutAddress.dispose();
     _name.dispose();
     super.dispose();
   }
@@ -81,8 +79,13 @@ class _DefaultStartPanelState extends State<DefaultStartPanel> {
   List<Widget> _checkout(BuildContext context) {
     final sources = widget.sources;
     final folder = sources.folder;
-    final origin = sources.checkout?.origin ?? '';
     return <Widget>[
+      if (sources.inAVmOfThisMac)
+        const Text(
+          'The folders of this Mac are closed to the VM, so a checkout in one of them cannot be used here. Clone the '
+          'repository a second time inside the VM: approved work arrives in that clone, and you push it from there.',
+          key: Key('default-vm-folders'),
+        ),
       CheckoutCard(
         folder: folder,
         checkout: sources.checkout,
@@ -90,16 +93,6 @@ class _DefaultStartPanelState extends State<DefaultStartPanel> {
       ),
       for (final (at, note) in sources.notes.indexed) SelectableText(note, key: ValueKey<String>('default-note $at')),
       if (folder != null && !sources.busy) ...<Widget>[
-        if (origin.isEmpty || sources.checkoutAddress != origin)
-          TextField(
-            key: const Key('default-checkout-address'),
-            controller: _showing(_checkoutAddress, sources.checkoutAddress),
-            decoration: const InputDecoration(
-              labelText: 'Its address, as git reaches it',
-              border: OutlineInputBorder(),
-            ),
-            onChanged: sources.typeCheckoutAddress,
-          ),
         // A machine that refuses the name git gives it leaves a person here no other way on.
         if (sources.problem != null || sources.name.isNotEmpty) _itsName(),
       ],

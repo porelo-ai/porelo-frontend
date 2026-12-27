@@ -20,3 +20,4 @@ export 'models/task_output.dart';
 export 'models/task_sources.dart';
 export 'models/tasks.dart';
 export 'models/vault.dart';
+export 'models/work_target.dart';

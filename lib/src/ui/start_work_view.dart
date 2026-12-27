@@ -10,6 +10,7 @@ import '../app/start_place.dart';
 import '../app/start_sources.dart';
 import '../app/shown_address.dart' show saidShown;
 import '../app/start_work.dart';
+import '../app/target_words.dart';
 import 'field_column.dart';
 import 'checkout_subtrees_view.dart';
 import 'choice_field.dart';
@@ -198,7 +199,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     final subtrees = _subtrees;
     final seen = <String>{for (final each in subtrees?.rows ?? const <SubtreeRow>[]) each.directory};
     if (!await named.settle()) return false;
-    if (subtrees == null) return true;
+    if (subtrees == null || subtrees.goBackWithIt) return true;
     while (mounted && subtrees.asking) {
       final changed = Completer<void>();
       void done() => changed.isCompleted ? null : changed.complete();
@@ -336,7 +337,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
               words: starting.startsIn == defaultProject && !_fromACheckoutInDefault
                   ? 'Repositories here are worked on without writing a project first, with Porelo’s own settings: '
                         'guarded, the default image, no connection beyond what the agent needs. Approved work goes to '
-                        'each repository’s origin.'
+                        'each repository’s address, or back into the checkout it was added from.'
                   : '',
               next: 'Next: the task',
               beforeNext: _settleTheRepository,
@@ -457,6 +458,14 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
           answer: folder == null
               ? '$name in ${widget.machine.isEmpty ? 'the machine' : widget.machine}’s place for checkouts'
               : '${saidShown(folder)}/$name',
+        ),
+      if (!starting.withoutAGate)
+        (
+          asked: starting.project?.securityClass == 'online' ? 'Its work' : 'Approved work',
+          answer: switch (starting.readiness?.target) {
+            null when starting.project?.securityClass == 'offline' => 'Goes nowhere: the project is offline.',
+            final target => TargetWords.line(target, machine: widget.machine.isEmpty ? 'this machine' : widget.machine),
+          },
         ),
     ];
   }
@@ -901,6 +910,8 @@ class _ChosenRepositories extends StatelessWidget {
                               : 'A new checkout in ${saidShown(folder)}/$name'
                         else if (starting.checkout case final here? when here.path.isNotEmpty)
                           'The checkout in ${saidShown(here.path)}${here.branch == null ? '' : ' on ${saidShown(here.branch!)}'}',
+                        if (starting.readiness?.target case final target? when target.intoACheckout)
+                          'approved work goes back into it${target.branch.isEmpty ? '' : ' as ${saidShown(target.branch)}'}',
                         if (project != null)
                           project == defaultProject ? 'Default project' : 'Project ${saidShown(project)}',
                         'to change it, go back to Repositories',

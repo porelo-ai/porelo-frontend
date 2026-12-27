@@ -364,10 +364,10 @@ class GateApi {
     }
   }
 
-  /// Forwards a pending push upstream.
+  /// Brings a pending push to its target: into the checkout its task was started in, to the central forge, or to each
+  /// repository of a checkout Porelo made.
   ///
-  /// The only call that sends anything anywhere. [branch] is null only for a task in a checkout Porelo made, whose
-  /// repositories each get the task's own branch; everywhere else the caller names it. Refused with
+  /// [branch] is null where the target's own is taken; at a forge the caller names it. Refused with
   /// [SourcePushRefused] where some repository did not get the work.
   Future<ForwardedPush> approve(
     String project,

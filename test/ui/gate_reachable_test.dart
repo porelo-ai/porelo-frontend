@@ -55,7 +55,7 @@ void main() {
 
     await show(tester, ReviewView(gate: gate, onBack: () {}, onClose: () {}, onApprove: () {}, onReject: () {}));
 
-    expect(find.text('Forward it upstream…').hitTestable(), findsOneWidget);
+    expect(find.byKey(const Key('review-forward')).hitTestable(), findsOneWidget);
   });
 }
 

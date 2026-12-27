@@ -20,7 +20,7 @@ void main() {
     await World.gate.look(World.backend, World.gate.waiting.single);
     World.shell.openReview();
     await World.settle(tester);
-    await tester.tap(find.text(project.name == defaultProject ? 'Forward it to its origin…' : 'Forward it upstream…'));
+    await tester.tap(find.byKey(const Key('review-forward')));
     await World.settle(tester);
   }
 
@@ -62,7 +62,7 @@ void main() {
 
   testWidgets('a task branch names its destination and sends only the edited choice', (tester) async {
     await start(tester, forgeBranch: 'porelo/sluice');
-    expect(find.text('To forge.example.org acme/money'), findsOneWidget);
+    expect(find.text('To forge.example.org:acme/money.git'), findsOneWidget);
     expect(find.text("this task's branch"), findsOneWidget);
     final field = find.byKey(const Key('forward-new-branch'));
     expect(tester.widget<TextField>(field).controller!.text, 'porelo/sluice');
@@ -77,7 +77,7 @@ void main() {
 
   testWidgets('a Default task without a repository keeps its forge branch', (tester) async {
     await start(tester, forgeBranch: 'porelo/sluice', projectName: defaultProject);
-    expect(find.text("To the repository's origin"), findsOneWidget);
+    expect(find.text('To forge.example.org:acme/money.git'), findsOneWidget);
     expect(tester.widget<TextField>(find.byKey(const Key('forward-new-branch'))).controller!.text, 'porelo/sluice');
     expect(World.backend.approvals, isEmpty);
   });

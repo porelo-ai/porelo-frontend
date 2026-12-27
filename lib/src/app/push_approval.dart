@@ -14,10 +14,15 @@ typedef OfferedBranches = ({List<String> branches, String? defaultBranch});
 /// The branch a forward is offered first, and where that offer came from in words, empty where none was offered.
 typedef FirstBranch = ({String branch, String source});
 
-/// Forwards the push being judged at the gate onto a branch the person names: the task's own forge branch or the
-/// one last used offered first, the forge's branches read, the branch asked, the push forwarded and that branch kept
-/// for the next forward. A checkout Porelo made is approved without a branch: each of its repositories gets the task's
-/// own. **Never onto the branch of a push other than the one shown when it was asked.**
+/// Asks onto which branch [PendingPush] goes, given what its forge offers and what is offered first; null where it is
+/// not to go. Into a checkout an empty answer leaves the branch to the machine.
+typedef AskWhichBranch = Future<String?> Function(PendingPush push, OfferedBranches? offered, FirstBranch first);
+
+/// Brings the push being judged at the gate where its target says. To a forge it goes onto a branch the person names:
+/// the target's own or the one last used offered first, the forge's branches read, the branch asked, the push forwarded
+/// and that branch kept for the next forward. Into a checkout it goes once the person agreed, onto the machine's own
+/// branch, or onto one the person names where that was refused. To each repository of a checkout Porelo made it goes
+/// without a question. **Never onto the branch of a push other than the one shown when it was asked.**
 class PushApproval {
   /// Constructor taking the gate judged at, the settings the last branch is kept in, and the machines watched.
   PushApproval({required this.gate, required this.settings, required this.machines});
@@ -40,7 +45,7 @@ class PushApproval {
     required FleetModel fleet,
     required bool Function() stillOn,
     required Future<OfferedBranches?> Function(PendingPush push) branchesFor,
-    required Future<String?> Function(PendingPush push, OfferedBranches? offered, FirstBranch first) askWhichBranch,
+    required AskWhichBranch askWhichBranch,
     required void Function(String words) say,
   }) async {
     final push = gate.looking;
@@ -51,16 +56,24 @@ class PushApproval {
     final tasks = _tasksOf(push, fleet);
     final known = _agreedOf(push, tasks);
     final directories = known?.directories;
-    if (known?.made ?? false) {
+    final target = push.target;
+    // Only an offline project names no target: there a checkout Porelo made still wants no branch.
+    if (target == null ? known?.made ?? false : target.kind == WorkTarget.sources) {
       if (!stillOn() || !machines.all.contains(owner)) return null;
-      return (await gate.approve(fleet.backend, null, directories: directories)).said;
+      return (await gate.approve(fleet.backend, null, machine: machine, directories: directories)).said;
     }
-    final taskBranch = tasks.where((task) => task.forgeBranch.isNotEmpty).firstOrNull?.forgeBranch ?? '';
-    final lastBranch = settings.lastForwardedBranch(machine, project, push.repository, push.name);
-    final initialBranch = taskBranch.isNotEmpty ? taskBranch : lastBranch ?? '';
-    // The forge may answer late; by then another push, project or machine may be shown.
+    // The person or the forge may answer late; by then another push, project or machine may be shown.
     bool stillJudging() =>
         stillOn() && machines.all.contains(owner) && identical(gate.looking, push) && gate.project?.name == project;
+    if (target != null && target.intoACheckout) {
+      final refused = gate.refusedInTheCheckout;
+      final named = await askWhichBranch(push, null, (branch: refused?.suggested ?? '', source: ''));
+      if (named == null || !stillJudging()) return null;
+      return (await gate.approve(fleet.backend, named.isEmpty ? null : named, machine: machine)).said;
+    }
+    final taskBranch = target?.branch ?? '';
+    final lastBranch = settings.lastForwardedBranch(machine, project, push.repository, push.name);
+    final initialBranch = taskBranch.isNotEmpty ? taskBranch : lastBranch ?? '';
     final offered = await branchesFor(push);
     if (!stillJudging()) return null;
     final branch = await askWhichBranch(push, offered, (
@@ -72,7 +85,7 @@ class PushApproval {
           : '',
     ));
     if (branch == null || !stillJudging()) return null;
-    final answer = await gate.approve(fleet.backend, branch, directories: directories);
+    final answer = await gate.approve(fleet.backend, branch, machine: machine, directories: directories);
     if (answer.forwarded) await rememberForward(machine, project, push, branch, say: say);
     return answer.said;
   }
@@ -119,7 +132,7 @@ class PushApproval {
   }) async {
     final push = gate.looking;
     final held = gate.sourcesHeld;
-    final answer = await gate.approveAgain(fleet.backend);
+    final answer = await gate.approveAgain(fleet.backend, machine: owner.name);
     if (answer.forwarded && push != null && held?.branch != null) {
       await rememberForward(owner.name, held!.project, push, held.branch!, say: say);
     }
@@ -141,6 +154,7 @@ class PushApproval {
     final answer = await gate.keepKey(
       fleet.backend,
       key,
+      machine: owner.name,
       directories: push == null ? null : _agreedOf(push, _tasksOf(push, fleet))?.directories,
     );
     if (answer.forwarded && push != null && project != null && branch != null) {

@@ -99,7 +99,7 @@ class _DefaultDialogState extends State<DefaultDialog> {
                 'A repository here is worked on without writing a project first, with Porelo’s own settings, '
                 'which cannot be changed: guarded, the default image, no connection beyond what the agent '
                 'needs to reach its provider, and no messages to or from other work. Approved work goes to '
-                'the repository’s origin. Whoever needs anything else makes a project repository.',
+                'the repository’s address, or back into the checkout it was added from. Whoever needs anything else makes a project repository.',
                 key: const Key('default-fixed'),
                 style: text.bodySmall,
               ),

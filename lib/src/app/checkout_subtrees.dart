@@ -103,6 +103,10 @@ class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
     _ => '',
   };
 
+  /// Whether approved work goes back into the checkout whole, its subtrees with it, so that none of their repositories
+  /// gets anything and nothing of them holds the start or waits to be confirmed: a guarded start in a checkout.
+  bool get goBackWithIt => _folderHere?.call() != null || (_starting.readiness?.target?.intoACheckout ?? false);
+
   /// Whether the machine is being asked for the subtrees.
   bool get asking => _now?.asking ?? false;
 
@@ -133,6 +137,7 @@ class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
     final checks = _checks;
     final listing = _now?.listing;
     final subtrees = listing?.subtrees ?? const <Subtree>[];
+    final whole = goBackWithIt;
     List<SourceCheck> of(String directory, List<SourceOutcome> against) {
       final said = <SourceCheck>[
         for (final each in checks)
@@ -152,15 +157,17 @@ class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
           each.directory,
           subtree: each,
           checks: of(each.directory, <SourceOutcome>[
-            if (!each.squashed) SourceOutcome.notSquashed,
-            if (each.address == null)
-              SourceOutcome.addressUnknown
-            else if (!each.addressConfirmed)
-              SourceOutcome.addressUnconfirmed,
+            if (!whole) ...<SourceOutcome>[
+              if (!each.squashed) SourceOutcome.notSquashed,
+              if (each.address == null)
+                SourceOutcome.addressUnknown
+              else if (!each.addressConfirmed)
+                SourceOutcome.addressUnconfirmed,
+            ],
           ]),
         ),
       // A submodule refuses a start only beside a subtree.
-      if (subtrees.isNotEmpty)
+      if (subtrees.isNotEmpty && !whole)
         for (final each in listing!.submodules)
           if (subtrees.every((subtree) => subtree.directory != each))
             SubtreeRow(each, checks: of(each, const <SourceOutcome>[SourceOutcome.submodule])),
@@ -176,7 +183,7 @@ class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
   /// Whether the machine says work can start but did not check every subtree the checkout holds.
   bool get unchecked {
     // Of a checkout it has no copy of yet the machine checks nothing before the start, which does.
-    if (_now?.at.path != null || !(_starting.readiness?.ready ?? false)) return false;
+    if (goBackWithIt || _now?.at.path != null || !(_starting.readiness?.ready ?? false)) return false;
     final checked = <String>{for (final each in _checks) each.directory};
     return (_now?.listing?.subtrees ?? const <Subtree>[]).any((each) => !checked.contains(each.directory));
   }
@@ -191,6 +198,7 @@ class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
           : 'Wait until ${saidShown(directory)} is brought up to its source’s branch.';
     }
     if (now.renewing) return 'Wait for the machine to read the subtrees of the checkout again.';
+    if (goBackWithIt) return null;
     if (now.listing == null && now.served && (now.asking || known)) {
       return now.problem == null
           ? 'Wait for the machine to read the subtrees of the checkout.'

@@ -91,8 +91,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  String address(WidgetTester tester) => named.checkoutAddress;
-
   Future<void> goOn(WidgetTester tester) async {
     await named.settle();
     await tester.pumpAndSettle();
@@ -205,7 +203,7 @@ void main() {
     await tester.tap(find.byKey(const Key('first-start-no')));
     await tester.pumpAndSettle();
     expect(backend.firstStartsConfirmed, isEmpty);
-    expect(address(tester), 'git@forge.example:me/x.git');
+    expect(named.folder, '/home/me/x');
     expect(find.textContaining('asks again'), findsOneWidget);
     await pick(tester);
     expect(find.byKey(const Key('first-start')), findsOneWidget);
@@ -235,7 +233,7 @@ void main() {
     expect(starting.checkout?.branch, isNull);
   });
 
-  testWidgets('a checkout started in default goes with the repository it is the origin of', (tester) async {
+  testWidgets('a checkout started in default goes with the entry made of it', (tester) async {
     await open(tester, const FirstStart(outcome: 'NOTHING_RECOGNIZED'));
     await pick(tester);
     await goOn(tester);
@@ -255,13 +253,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(backend.firstStartsConfirmed, <(String, String)>[('/home/me/x', 'h1')]);
     await goOn(tester);
-    expect(backend.addedToDefault, <String>['git@forge.example:me/x.git']);
+    expect(backend.checkoutsEntered, <String>['/home/me/x']);
+    expect(backend.addedToDefault, isEmpty);
     expect(starting.repository, 'x');
     expect(starting.checkout?.branch, 'feature/x');
   });
 
-  // Harm: work started on an address typed before, as if it were the checkout's repository.
-  testWidgets('a yes in default for a checkout whose origin cannot be read starts nothing', (tester) async {
+  // Harm: work starts on an address typed before, as if it were the checkout's repository.
+  testWidgets('a yes in default for a checkout with no origin starts on the checkout itself', (tester) async {
     final backend = await open(
       tester,
       const FirstStart(outcome: FirstStart.askNew, file: 'image: {}\n', project: defaultProject, hash: 'h1'),
@@ -273,66 +272,20 @@ void main() {
     await pick(tester);
     await tester.tap(find.byKey(const Key('first-start-yes')));
     await tester.pumpAndSettle();
-    expect(backend.firstStartsConfirmed, <(String, String)>[('/home/me/x', 'h1')]);
     await goOn(tester);
-    expect(starting.repository, isNull);
+    expect(starting.repository, 'x');
+    expect(backend.checkoutsEntered, <String>['/home/me/x']);
     expect(backend.addedToDefault, isEmpty);
-    expect(find.textContaining('names no origin'), findsOneWidget);
-  });
-
-  // Harm: another repository typed over the checkout's address would start from a branch of the checkout's.
-  testWidgets('an address typed over the checkout\'s starts with no branch of it', (tester) async {
-    await open(tester, const FirstStart(outcome: 'NOTHING_RECOGNIZED'));
-    await pick(tester);
-    named.typeCheckoutAddress('git@forge.example:me/other.git');
-    await tester.pumpAndSettle();
-    await goOn(tester);
-    expect(starting.repository, 'other');
-    expect(starting.checkout, isNull);
   });
 
   for (final outcome in const <String>['NO_PLUGIN', 'NOTHING_RECOGNIZED']) {
-    testWidgets('$outcome starts in default on the checkout\'s address', (tester) async {
+    testWidgets('$outcome starts in default on the checkout', (tester) async {
       await open(tester, FirstStart(outcome: outcome));
       await pick(tester);
       expect(find.byKey(const Key('first-start')), findsNothing);
-      expect(address(tester), 'git@forge.example:me/x.git');
+      expect(named.folder, '/home/me/x');
     });
   }
-
-  // Harm: the person's own file is not used, the start goes on in Default, and it passes as one more line.
-  testWidgets('a file that is not taken is a warning, with its reason, and asks nothing', (tester) async {
-    final backend = await open(
-      tester,
-      const FirstStart(
-        outcome: FirstStart.askUnknownFile,
-        refusal: 'project.name must differ from the repository, such as x-project.',
-      ),
-    );
-    await pick(tester);
-    expect(find.byKey(const Key('first-start')), findsNothing);
-    expect(backend.firstStartsConfirmed, isEmpty);
-    final said = tester.widget<Text>(find.byKey(const Key('default-problem')));
-    expect(said.data, contains('project.name must differ from the repository, such as x-project.'));
-    expect(said.data, contains('in Default, not that file'));
-    expect(said.style?.color, Theme.of(tester.element(find.byKey(const Key('default-problem')))).colorScheme.error);
-    expect(address(tester), 'git@forge.example:me/x.git');
-  });
-
-  // Harm: a plugin that failed on the same checkout goes unsaid, as no question opens to hold its words.
-  testWidgets('a file not taken keeps what the plugins say', (tester) async {
-    await open(
-      tester,
-      const FirstStart(
-        outcome: FirstStart.askUnknownFile,
-        refusal: 'It does not read.',
-        notes: <String>['The Maven plugin ended with 1.'],
-      ),
-    );
-    await pick(tester);
-    expect(find.byKey(const Key('default-problem')), findsOneWidget);
-    expect(find.text('The Maven plugin ended with 1.'), findsOneWidget);
-  });
 
   // Harm: a checkout that moved on is blamed on a file, and the person goes looking for a fault it does not have.
   testWidgets('a refusal that is no fault of a file does not say a file was not used', (tester) async {
@@ -363,14 +316,7 @@ void main() {
     await tester.pumpAndSettle();
     final said = tester.widget<Text>(find.byKey(const Key('default-problem')));
     expect(said.data, contains('x-project is another project of this machine.'));
-    expect(said.data, contains('in Default, not that file'));
-    expect(address(tester), 'git@forge.example:me/x.git');
-  });
-
-  testWidgets('a checkout with no origin says so', (tester) async {
-    await open(tester, const FirstStart(outcome: 'NOTHING_RECOGNIZED'), origin: '');
-    await pick(tester);
-    expect(find.textContaining('names no origin'), findsOneWidget);
+    expect(named.folder, '/home/me/x');
   });
 
   testWidgets('putting the folder dialog away asks nothing', (tester) async {

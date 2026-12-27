@@ -5,7 +5,7 @@ import '../support/world.dart';
 
 /// Usage: I forward it onto the branch {'fix-rounding'}
 Future<void> iForwardItOntoTheBranch(WidgetTester tester, String branch) async {
-  await tester.tap(find.text('Forward it upstream…'));
+  await tester.tap(find.byKey(const Key('review-forward')));
   await World.settle(tester);
   await tester.enterText(find.byType(TextField), branch);
   await World.settle(tester);

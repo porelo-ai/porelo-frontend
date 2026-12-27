@@ -1652,13 +1652,13 @@ class _ShellState extends State<Shell> {
     notWatchedYet: _notWatchedYet,
     say: _say,
     placeOwner: () => _machinePlaceOwner,
-    askWhichBranch: (push, offered, first, {required upstream, required toOrigin}) => askWhichBranch(
+    askWhichBranch: (push, offered, first) => askWhichBranch(
       context,
       subject: push.subject,
-      toOrigin: toOrigin,
       branches: offered?.branches ?? const <String>[],
       defaultBranch: offered?.defaultBranch,
-      upstream: upstream,
+      target: push.target,
+      refused: widget.services.gate.refusedInTheCheckout?.branch,
       initialBranch: first.branch,
       branchSource: first.source,
       partlyRead: widget.services.gate.diffReadWords,

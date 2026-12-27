@@ -256,9 +256,13 @@ The OpenAPI documents carry the detail, a comment per call and per field. The sh
 - A start in a checkout on this computer, or in a WSL distribution on it, sends `repository` alone. `Subtrees` is
   asked by the checkout's path until the machine has the repository, then by project and repository, and `CanStart.sources` holds a check for each subtree and for each
   submodule beside one: any that is not `READY`, and a `READY` answer that leaves a subtree out, hold the start.
-- `AddToDefault` names the `checkout` a repository was found by, each time the start's repositories are left and before
-  `CanStart`, also for a repository already there: the machine then keeps for it what was kept for that checkout's
-  subtrees. `NoSuchCheckout` and `NotThatCheckout` hold the step and are said.
+- `AddToDefault` takes either `upstream`, an address, or `checkout`, a folder on the machine, never both. The window
+  sends a checkout by its folder alone, each time the start's repositories are left and before `CanStart`, and takes
+  the entry the answer names. `NoSuchCheckout`, and `InvalidParameter` for a checkout without a commit, hold the step
+  and are said.
+- `CanStart.target` says where approved work would go: its `kind` is `CHECKOUT` (an `address` that is a folder on the
+  machine), `FORGE` or `SOURCES`. With `CHECKOUT` nothing of a subtree holds the start. It is absent in an offline
+  project and without a gate.
 - After `KeepSubtreeSource`, `ForgetSubtreeSource` and `PullSubtrees`, `Subtrees` and then `CanStart` are asked again.
   Only `NotThatSource` is taken as nothing changed.
 - `Subtrees` that fails holds the start only where `Repository.subtrees` names some; `NoSuchCheckout` is otherwise no
@@ -553,6 +557,16 @@ Worth knowing before designing around them:
   `CredentialCheck` names for the refused address, the exception `git` `push`, and `location` the fingerprint
   (`AGENT`) or the path (`FILE`).
 
+### Where approved work goes
+
+- `PendingPush.target` names it as `CanStart.target` does, and is absent in an offline project. The window takes the
+  branches it offers from the target's address, never from the repository's entry.
+- With `CHECKOUT` `Approve` is sent without a branch and answers `forwarded` and `branch` and no `sources`. The work is
+  then a branch of that checkout, which the person pushes.
+- `BranchCheckedOut` (`branch`, `checkout`) and `BranchExists` (`branch`, `at`) of a checkout wrote nothing: the next
+  approval asks for another branch. `BranchMoved` (`branch`, `now`) means the forge's branch went on, and has the task
+  brought up to date.
+
 ### A task on several repositories
 
 - **`Task.sources` names the repositories a checkout holds as directories (`TaskSource`)**, each with its `address`,
@@ -565,9 +579,9 @@ Worth knowing before designing around them:
   verdicts; absent is said as not said. Builds are shown only in an online project, whatever the machine sends.
 - **`Approve` counts as a forward only where `sources` says `pushed` or `unchanged` of every repository of the task.**
   `SourcePushRefused` (`name`, `sources`), any other state, a repository not named and no `sources` at all keep the
-  review open; approving again sends the same commit and branch. In an offline project no repository gets anything and
-  `sources` is absent, so the answer is judged as for one repository.
-- For a task with `checkoutMade` the window asks for no branch and sends none, and `forwarded` and `branch` come back
+  review open; approving again sends the same commit and branch. In an offline project, and with a `target`
+  of `CHECKOUT`, no repository gets anything and `sources` is absent, so the answer is judged as for one repository.
+- With a `target` of `SOURCES` the window asks for no branch and sends none, and `forwarded` and `branch` come back
   empty. A named branch is not checked here against `branch.pattern`: the machine refuses it, in its words.
 - `Review` and `Approve` answer `outsideSources`, the changed files of a made checkout that no repository gets: named
   in the review before it is approved, and again after.

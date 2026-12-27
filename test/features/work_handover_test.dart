@@ -442,8 +442,8 @@ void main() {
       await theBranchAlreadyHoldsEarlierWork(tester, 'fix-rounding');
       await iForwardItOntoTheBranch(tester, 'fix-rounding');
       await itSays(tester, 'fix-rounding already holds 4d2e9a1, from earlier work');
-      await itSays(tester, 'Nothing was forwarded');
-      await itSays(tester, 'onto another branch, such as fix-rounding-2');
+      await itSays(tester, 'Nothing went onto it');
+      await itSays(tester, 'Name another branch, such as fix-rounding-2');
     });
     testWidgets('''a forward refused for its key says which key, and not git's line''', (tester) async {
       await bddSetUp(tester);

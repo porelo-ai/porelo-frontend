@@ -9,6 +9,9 @@ import 'package:porelo_frontend/src/app/start_work.dart';
 import '../features/support/world.dart';
 import '../support/said.dart' as answers;
 
+/// The entry a start in the checkout `/home/me/x` makes.
+const _ofTheCheckout = DefaultRepository(name: 'x', upstream: '/home/me/x', checkout: '/home/me/x', source: 'CHECKOUT');
+
 DefaultRepository _held(String name, {String? upstream}) =>
     DefaultRepository(name: name, upstream: upstream ?? 'git@example.org:acme/$name.git', checkout: '');
 
@@ -25,8 +28,8 @@ class _Slow extends FakeBackend {
   }
 
   @override
-  Future<DefaultRepository> addToDefault(String upstream, {String? name, String? checkout}) async {
-    final added = await super.addToDefault(upstream, name: name, checkout: checkout);
+  Future<DefaultRepository> addToDefault({String? upstream, String? checkout, String? name}) async {
+    final added = await super.addToDefault(upstream: upstream, checkout: checkout, name: name);
     await answered?.future;
     return added;
   }
@@ -141,8 +144,8 @@ void main() {
   test('a checkout of a project\'s repository starts in Default and asks nothing about its file', () async {
     for (final first in const <FirstStart>[
       FirstStart(outcome: FirstStart.known, project: 'payments'),
-      FirstStart(outcome: FirstStart.notDefault, project: 'payments'),
-      FirstStart(outcome: FirstStart.askUnknownFile, project: 'payments', fileName: 'project.yml', hash: 'h1'),
+      FirstStart(outcome: 'NO_PLUGIN'),
+      FirstStart(outcome: 'NOTHING_RECOGNIZED'),
     ]) {
       final o = await _open(origin: address);
       o.machine.theFirstStartSays = first;
@@ -151,7 +154,7 @@ void main() {
       expect(o.asked, isEmpty, reason: first.outcome);
       expect(await o.sources.settle(), isTrue);
       expect(o.starting.project?.name, defaultProject);
-      expect(o.starting.repository, 'tools');
+      expect(o.starting.repository, 'x');
       expect(o.machine.firstStartsConfirmed, isEmpty);
       await o.sources.leave();
       expect(_names(o), isEmpty, reason: 'left, nothing of it stays in Default');
@@ -164,39 +167,64 @@ void main() {
     () async {
       for (final holds in <List<DefaultRepository>>[
         const <DefaultRepository>[],
-        <DefaultRepository>[_held('tools')],
+        const <DefaultRepository>[_ofTheCheckout],
       ]) {
         final o = await _open(holds: holds, origin: address);
         o.sources.choosePlace(DefaultPlace.checkout);
         await o.sources.pickACheckout();
         expect(await o.sources.settle(), isTrue);
-        expect(o.machine.addressesTakenFrom, <(String, String)>[(address, '/home/me/x')]);
+        expect(o.machine.checkoutsEntered, <String>['/home/me/x']);
+        expect(o.machine.addedToDefault, isEmpty, reason: 'its origin is not named beside it');
         // Back, where another address was confirmed, and on again.
         expect(await o.sources.settle(), isTrue);
-        expect(o.machine.addressesTakenFrom, hasLength(2));
+        expect(o.machine.checkoutsEntered, hasLength(2));
         await o.sources.leave();
         expect(_names(o), <String>[for (final each in holds) each.name]);
       }
     },
   );
 
-  // Harm: a refusal is swallowed, and the start asks for what was confirmed, or work starts on another repository.
+  // Harm: a refusal is swallowed, or said in the machine's own terms, and the person does not know what to do.
   test('a checkout the machine refuses holds the step and is said', () async {
-    for (final holds in <List<DefaultRepository>>[
-      const <DefaultRepository>[],
-      <DefaultRepository>[_held('tools')],
+    for (final (refusal, words) in const <(DaemonRefusal, String)>[
+      (DaemonRefusal('NoSuchCheckout', <String, dynamic>{'checkout': '/home/me/x'}), 'Choose it again'),
+      (DaemonRefusal('InvalidParameter', <String, dynamic>{'parameter': 'checkout'}), 'holds no commit yet'),
     ]) {
-      final o = await _open(holds: holds, origin: address);
-      o.sources.choosePlace(DefaultPlace.checkout);
-      await o.sources.pickACheckout();
-      o.machine.checkoutRefused = const DaemonRefusal('NotThatCheckout', <String, dynamic>{
-        'checkout': '/home/me/x',
-        'origin': 'git@example.org:other/tools.git',
-      });
-      expect(await o.sources.settle(), isFalse);
-      expect(o.sources.problem, allOf(contains('/home/me/x'), contains('other/tools')));
-      expect(_names(o), <String>[for (final each in holds) each.name]);
+      for (final holds in <List<DefaultRepository>>[
+        const <DefaultRepository>[],
+        const <DefaultRepository>[_ofTheCheckout],
+      ]) {
+        final o = await _open(holds: holds, origin: address);
+        o.sources.choosePlace(DefaultPlace.checkout);
+        await o.sources.pickACheckout();
+        o.machine.checkoutRefused = refusal;
+        expect(await o.sources.settle(), isFalse);
+        expect(o.sources.problem, allOf(contains('/home/me/x'), contains(words)));
+        expect(_names(o), <String>[for (final each in holds) each.name]);
+      }
     }
+  });
+
+  // Harm: a checkout with no origin cannot be worked in, though its approved work goes back into it.
+  test('a checkout with no origin is entered as any other', () async {
+    final o = await _open(origin: '');
+    o.sources.choosePlace(DefaultPlace.checkout);
+    await o.sources.pickACheckout();
+    expect(await o.sources.settle(), isTrue, reason: '${o.sources.problem}');
+    expect(o.starting.repository, 'x');
+  });
+
+  // Harm: the start takes an entry of the same origin, and approved work goes to the forge instead of the checkout.
+  test('a checkout is an entry of its own beside one of the same origin', () async {
+    final o = await _open(holds: <DefaultRepository>[_held('x')], origin: 'git@example.org:acme/x.git');
+    o.sources
+      ..choosePlace(DefaultPlace.checkout)
+      ..callIt('mine');
+    await o.sources.pickACheckout();
+    expect(await o.sources.settle(), isTrue, reason: '${o.sources.problem}');
+    expect(o.starting.repository, 'mine');
+    await o.sources.leave();
+    expect(_names(o), <String>['x']);
   });
 
   // Harm: a repository nobody started work on stays in Default, since the machine put it in and then failed.
@@ -208,7 +236,7 @@ void main() {
     for (final _ in <String>['added', 'there already']) {
       expect(await o.sources.settle(), isFalse);
       expect(o.sources.problem, contains('the disk is full'));
-      expect(_names(o), <String>['tools']);
+      expect(_names(o), <String>['x']);
     }
     await o.sources.leave();
     expect(_names(o), isEmpty);

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/ui/gate_view.dart';
 
 /// Forwarding offers the repository's branches, the default first and chosen, and a new branch is
@@ -24,8 +25,8 @@ void main() {
     String? defaultBranch,
     String initialBranch = '',
     String branchSource = '',
-    String upstream = '',
-    bool toOrigin = false,
+    WorkTarget? target = const WorkTarget(kind: WorkTarget.forge, address: 'https://forge.example.org/acme/shop.git'),
+    String? refused,
   }) async {
     desktop(tester);
     String? answer;
@@ -40,8 +41,8 @@ void main() {
               defaultBranch: defaultBranch,
               initialBranch: initialBranch,
               branchSource: branchSource,
-              upstream: upstream,
-              toOrigin: toOrigin,
+              target: target,
+              refused: refused,
             ),
             child: const Text('open'),
           ),
@@ -121,6 +122,47 @@ void main() {
     await tester.tap(find.text('Forward it'));
     await settle(tester);
     expect(answer(), 'dev');
+  });
+
+  const checkout = WorkTarget(kind: WorkTarget.checkout, address: '/home/me/shop', branch: 'porelo/round');
+
+  // Harm: the person is asked for a branch of a forge the work does not go to, or reads that it was pushed.
+  testWidgets('work for a checkout names its path and branch, asks for none and says it is not pushed', (tester) async {
+    final answer = await ask(tester, target: checkout);
+    expect(find.text('Put it into the checkout'), findsOneWidget);
+    expect(
+      find.text('Into the checkout /home/me/shop as porelo/round. Nothing is pushed: you push it from there.'),
+      findsOneWidget,
+    );
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byKey(const Key('forward-branch')), findsNothing);
+    expect(find.textContaining('upstream'), findsNothing);
+    await tester.tap(find.text('Put it there'));
+    await settle(tester);
+    expect(answer(), '');
+  });
+
+  testWidgets('after a refused branch another is asked for, and an empty one is not sent', (tester) async {
+    final answer = await ask(tester, target: checkout, refused: 'porelo/round');
+    expect(find.textContaining('porelo/round was not written there'), findsOneWidget);
+    await tester.tap(find.text('Put it there'));
+    await settle(tester);
+    expect(find.byKey(const Key('forward-new-branch')), findsOneWidget, reason: 'still open, nothing sent');
+    await tester.enterText(find.byKey(const Key('forward-new-branch')), 'porelo/round-2');
+    await settle(tester);
+    await tester.tap(find.text('Put it there'));
+    await settle(tester);
+    expect(answer(), 'porelo/round-2');
+  });
+
+  testWidgets('work for a forge names its address, and an offline project says nothing leaves', (tester) async {
+    await ask(tester);
+    expect(find.text('Forward it upstream'), findsOneWidget);
+    expect(find.textContaining('forge.example.org/acme/shop'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+    await ask(tester, target: null);
+    expect(find.textContaining('nothing leaves the machine'), findsOneWidget);
   });
 
   test('what git takes and refuses as a branch name', () {

@@ -78,6 +78,7 @@ import 'package:porelo_contracts_planner/planner.dart' show ProjectRow, ProjectR
 import 'package:porelo_frontend/src/wire/limit_factors.dart';
 
 import '../../support/said.dart';
+import '../../support/going_to.dart';
 
 /// A backend that answers whatever a scenario needs it to.
 ///
@@ -1933,8 +1934,12 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
       inANewCheckout: sources != null,
       noGate: noGate,
     );
-    if (!answer.ready) return answer;
-    if (sources == null) return _withTheSubtreesOf(repository, answer);
+    final target = noGate ? null : _targetOf(project, repository, task);
+    if (!answer.ready) return answer.goingTo(target);
+    if (sources == null) {
+      // None of a checkout's subtrees is checked where all of it goes back into the checkout.
+      return (target?.intoACheckout ?? false ? answer : _withTheSubtreesOf(repository, answer)).goingTo(target);
+    }
     final checks = <SourceCheck>[
       for (final source in sources.take(checksOnly ?? sources.length))
         SourceCheck(
@@ -2857,8 +2862,44 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
   /// Every address the interface asked to put into default, in order.
   final List<String> addedToDefault = <String>[];
 
-  /// The repositories of `default` that took the addresses kept for a checkout's subtrees, each with its checkout.
-  final List<(String, String)> addressesTakenFrom = <(String, String)>[];
+  /// Where the work of a push or a start goes, by its repository or, with none, its project; set by the scenario in
+  /// place of what [_targetOf] works out.
+  final Map<String, WorkTarget> theTargets = <String, WorkTarget>{};
+
+  /// Where Porelo says the work of [task] in [repository] of [project] goes: back into the checkout for an entry of
+  /// `default` made from one, to each repository for a checkout Porelo made, else to the repository's address. Null in
+  /// an offline project.
+  WorkTarget? _targetOf(String? project, String? repository, String? task) {
+    final its = theProjectsItHas.where((each) => each.name == project).firstOrNull;
+    if (its?.securityClass == 'offline') return null;
+    if (theTargets[repository ?? project] case final said?) return said;
+    final entry = project == defaultProject ? inDefault.where((each) => each.name == repository).firstOrNull : null;
+    if (entry != null && entry.source == 'CHECKOUT') {
+      return WorkTarget(kind: WorkTarget.checkout, address: entry.upstream, branch: 'porelo/${task ?? '<task>'}');
+    }
+    final on = _tasks.where((each) => each.project == project && each.task == task);
+    if (on.isNotEmpty && on.every((each) => each.checkoutMade != null)) {
+      return const WorkTarget(kind: WorkTarget.sources, address: '');
+    }
+    final upstream = its?.repositoryStates.where((each) => each.name == repository).firstOrNull?.upstream ?? '';
+    return WorkTarget(
+      kind: WorkTarget.forge,
+      address: entry?.upstream ?? (upstream.isEmpty ? 'https://forge.example.org/acme/$project.git' : upstream),
+      branch: on.where((each) => each.forgeBranch.isNotEmpty).firstOrNull?.forgeBranch ?? '',
+    );
+  }
+
+  GateState _withTargets(String project, String? repository, GateState gate) => GateState(
+    mirror: gate.mirror,
+    mode: gate.mode,
+    seededFrom: gate.seededFrom,
+    pending: <PendingPush>[
+      for (final each in gate.pending) each.goingTo(each.target ?? _targetOf(project, repository, each.name)),
+    ],
+  );
+
+  /// Every checkout entered into `default`, by its folder, each time it was named.
+  final List<String> checkoutsEntered = <String>[];
 
   /// How a checkout named with a repository for `default` is refused, or null where it is taken.
   DaemonRefusal? checkoutRefused;
@@ -2883,21 +2924,26 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
   }
 
   @override
-  Future<DefaultRepository> addToDefault(String upstream, {String? name, String? checkout}) async {
-    addedToDefault.add(upstream);
+  Future<DefaultRepository> addToDefault({String? upstream, String? checkout, String? name}) async {
+    if ((upstream == null) == (checkout == null)) throw const DaemonRefusal('InvalidParameter', <String, dynamic>{});
+    if (upstream != null) addedToDefault.add(upstream);
     if (checkout != null) {
       if (checkoutRefused case final refusal?) throw refusal;
-      addressesTakenFrom.add((upstream, checkout));
+      checkoutsEntered.add(checkout);
     }
+    // A checkout is entered by itself: where it comes from and where approved work goes is its own folder.
+    final at = checkout ?? upstream!;
     for (final each in inDefault) {
-      if (each.upstream != upstream) continue;
+      if (each.upstream != at) continue;
       _failToKeepAddresses(checkout);
       return each;
     }
     final added = DefaultRepository(
-      name: name ?? upstream.split(RegExp(r'[/:]')).last.replaceAll(RegExp(r'\.git$'), ''),
-      upstream: upstream,
-      checkout: '',
+      name: name ?? at.split(RegExp(r'[/:]')).last.replaceAll(RegExp(r'\.git$'), ''),
+      upstream: at,
+      checkout: checkout ?? '',
+      source: checkout == null ? 'REMOTE' : 'CHECKOUT',
+      remote: checkout == null ? at : '',
     );
     inDefault = <DefaultRepository>[...inDefault, added];
     _failToKeepAddresses(checkout);
@@ -3058,7 +3104,9 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
       throw PreparationGone(const DaemonRefusal('PreparationGone'));
     }
     if (prepared.branchCommit != mergeBranchAt) {
-      throw BranchMoved(DaemonRefusal('BranchMoved', <String, dynamic>{'now': mergeBranchAt}));
+      throw BranchMoved(
+        DaemonRefusal('BranchMoved', <String, dynamic>{'branch': prepared.branch, 'now': mergeBranchAt}),
+      );
     }
     if (makeFails == null || pushesAllTheSame) {
       mergesPushed.add(prepared.commit);
@@ -3677,12 +3725,12 @@ diff --git a/lib/money.dart b/lib/money.dart
     if (refusal != null) throw refusal;
     final own = theProjectsItHas.where((each) => each.name == projectFile).firstOrNull?.repositories;
     if (repository == null || own == null || own.isEmpty || repository == own.first) {
-      return theGatesIn[repository] ?? theGate;
+      return _withTargets(projectFile, repository, theGatesIn[repository] ?? theGate);
     }
-    return theGatesIn[repository] ??
-        GateState.from(
-          said(contract.PendingAnswer.fromJson, const <String, dynamic>{'mode': 'gatekeeping', 'pending': <Object>[]}),
-        );
+    if (theGatesIn[repository] case final its?) return _withTargets(projectFile, repository, its);
+    return GateState.from(
+      said(contract.PendingAnswer.fromJson, const <String, dynamic>{'mode': 'gatekeeping', 'pending': <Object>[]}),
+    );
   }
 
   @override
@@ -3896,7 +3944,7 @@ diff --git a/lib/money.dart b/lib/money.dart
     if (decidedElsewhere) {
       throw DaemonRefusal('NoSuchPush', <String, dynamic>{'name': name});
     }
-    final released = _release(name, branch);
+    final released = _targetOf(projectFile, repository, name)?.intoACheckout ?? false ? null : _release(name, branch);
     if (released != null && released.any((each) => each['state'] == 'refused' || each['state'] == 'uncertain')) {
       throw SourcePushRefused(DaemonRefusal('SourcePushRefused', <String, dynamic>{'name': name, 'sources': released}));
     }
@@ -3911,11 +3959,13 @@ diff --git a/lib/money.dart b/lib/money.dart
         'pending': <Map<String, dynamic>>[],
       }),
     );
-    final made = branch == null;
+    final target = _targetOf(projectFile, repository, name);
+    final intoACheckout = target?.intoACheckout ?? false;
+    final made = branch == null && !intoACheckout;
     return ForwardedPush.from(
       said(contract.ApproveAnswer.fromJson, <String, dynamic>{
         'forwarded': made ? '' : name,
-        'branch': branch ?? '',
+        'branch': branch ?? (intoACheckout ? target!.branch : ''),
         'endUnkept': ?endUnkept,
         if (!saysNoSources) 'sources': ?released,
         if (outsideSources.isNotEmpty) 'outsideSources': outsideSources,

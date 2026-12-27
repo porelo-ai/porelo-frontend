@@ -638,9 +638,16 @@ asked first who the account is; one that is neither root nor in a group that may
   of the person's forges, one worked on before, or its address. Nothing is put into *Default* before *Next*, and what
   the form put in goes out again when it is left, when another repository or project is chosen, or when the start goes
   another way, unless the work started. It is taken out only while it is still the
-  same repository; what could not be taken out is said. A checkout is named to the machine with
-  its repository, so the addresses confirmed for its subtrees are not asked for again; a repository that was in
-  *Default* before keeps them also when the form is left.
+  same repository; what could not be taken out is said. A checkout is entered by its path alone, never by its
+  origin, since its approved work goes back into it; one without an origin starts as any other. The machine names
+  the entry, and one it held already is chosen as it stands and stays when the form is left.
+- **Where a guarded task's work goes is said by the machine alone** (`WorkTarget`) and worded in one place
+  (`TargetWords`): on *The task* and in the review of a start, on the gate's button, in its question and in its
+  result. A target the machine did not name is said as such, never guessed. Where the target of the start's last
+  question is another than the one on screen, the review stays open and says so.
+- Work that goes into a checkout is put there under the branch the machine names, without a question for one: nothing
+  is pushed, and the window says that the person pushes it from there. Only where that branch is checked out or holds
+  other work is another one asked for.
 - Each step says why it holds the start (`StartWork.repositoryProblem`, `taskProblem`), and `ready` is both being
   silent. What the machine lacks, refuses or could not say stands at the top of the task.
 - **The press asks `CanStart` once more on the choices as they stand, and nothing starts on an earlier answer**: a
@@ -675,6 +682,8 @@ asked first who the account is; one that is neither root nor in a group that may
   it (`CheckoutSubtrees`), a row for each directory, and a row that holds the start says why. They are read by the
   checkout's path as soon as it is chosen, before the machine has anything of it. Without any, nothing
   of them is said.
+- Where the work goes back into the checkout, its subtrees are shown but ask for nothing and hold nothing, since none
+  of their repositories gets anything.
 - An address the checkout suggests is named in its row and waits for *Confirm*; the row has a field only where no address
   is known or another is given. It is sent without a credential, but with the user an ssh address needs. Nothing is kept
   without the press, and one typed over the suggestion is kept without the suggestion's branch. `whyNotAnAddress` refuses a password, a query and a fragment before anything is sent.

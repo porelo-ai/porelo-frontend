@@ -180,14 +180,26 @@ Feature: Work on a repository without writing a project first
         And I open the command finder
         Then the command {'Repositories of the Default project'} is unavailable because {'only the Default project holds such repositories'}
 
-    # Approved work in the Default project goes to its repository's origin, never to a project's upstream.
-    Scenario: work waiting in default is forwarded to its origin
+    # Harm: the person reads that approved work goes to a forge, and looks for it in the checkout in vain.
+    Scenario: work of default that goes to a forge names the forge's address
+        Given the waiting push goes to {'https://forge.example.org/acme/foo-2.git'}
         When I select the project {'default'}
         And I review what is waiting at the gate
         And I open the waiting push
-        Then it says {'Forward it to its origin'}
-        When I start forwarding it to its origin
-        Then the forwarding asks {'Forward it to its origin'}
+        Then it says {'Forward it to forge.example.org/acme/foo-2'}
+        When I forward it onto the branch {'fix-rounding'}
+        Then the status line mentions {'was forwarded to fix-rounding'}
+
+    # Harm: the person is asked for a branch of a forge, or believes that the approved work was pushed.
+    Scenario: work of default that goes back into its checkout names the checkout and asks for no branch
+        Given the waiting push goes into the checkout {'/work/foo-2'} as {'porelo/migrate'}
+        When I select the project {'default'}
+        And I review what is waiting at the gate
+        And I open the waiting push
+        Then it says {'Put it into the checkout /work/foo-2'}
+        When I put it into the checkout
+        Then the status line mentions {'is in the checkout /work/foo-2'}
+        And the forward named no branch
 
     # Each machine owns a permanent default, even before its daemon supplies a list.
     Scenario: work in the Default project is listed on its machine

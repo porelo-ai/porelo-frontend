@@ -156,8 +156,10 @@ void main() {
       isA<NoSigningKey>().having((refusal) => refusal.detail, 'detail', 'load one'),
     );
     expect(
-      await refusedWith('BranchMoved', <String, dynamic>{'now': base}),
-      isA<BranchMoved>().having((refusal) => refusal.now, 'now', base),
+      await refusedWith('BranchMoved', <String, dynamic>{'branch': 'trunk', 'now': base}),
+      isA<BranchMoved>()
+          .having((refusal) => refusal.now, 'now', base)
+          .having((refusal) => refusal.branch, 'branch', 'trunk'),
     );
     expect(
       await refusedWith('SigningFailed', <String, dynamic>{'detail': 'not in time'}),

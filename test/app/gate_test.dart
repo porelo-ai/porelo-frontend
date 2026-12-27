@@ -50,7 +50,7 @@ void main() {
     expect(gate.waiting.single.repository, 'checkout');
 
     await gate.look(backend, gate.waiting.single);
-    final answer = await gate.approve(backend, 'fix-rounding');
+    final answer = await gate.approve(backend, 'fix-rounding', machine: 'saturn');
 
     expect(answer.forwarded, isTrue);
     expect(answer.said, contains('was forwarded to fix-rounding'));
@@ -66,7 +66,7 @@ void main() {
       Project.from(said(contract.Project.fromJson, const <String, dynamic>{'name': 'checkout', 'file': '/srv/p.yml'})),
     );
     await gate.look(backend, gate.waiting.single);
-    final answer = await gate.approve(backend, '');
+    final answer = await gate.approve(backend, '', machine: 'saturn');
     expect(answer.forwarded, isTrue);
     expect(answer.said, contains('was forwarded to porelo/migrate'));
     expect(
@@ -295,7 +295,7 @@ void main() {
         expect(gate.ranked, isEmpty);
         expect(gate.problem, contains('never should'));
         expect(gate.forwardRefused, contains(Gate.notWholeWords));
-        expect((await gate.approve(backend, 'main')).forwarded, isFalse);
+        expect((await gate.approve(backend, 'main', machine: 'saturn')).forwarded, isFalse);
         expect(backend.approved, isEmpty);
       },
     );
@@ -363,7 +363,7 @@ void main() {
       expect(gate.diff, _patchA);
       expect(gate.diffNext, _patchA.length);
       expect(gate.problem, contains('moved since it was read'));
-      await gate.approve(backend, 'main');
+      await gate.approve(backend, 'main', machine: 'saturn');
       expect(backend.approved, <String?>[_second]);
     });
 
@@ -458,13 +458,13 @@ void main() {
       final backend = _Pages(<PushReview>[const PushReview(commit: _second), const PushReview()]);
       final gate = await looking(backend);
 
-      await gate.approve(backend, 'main');
+      await gate.approve(backend, 'main', machine: 'saturn');
       expect(backend.approved, <String?>[_second]);
 
       backend.pending = _pushAt(_first);
       await gate.lookAt(backend, project);
       await gate.look(backend, gate.waiting.single);
-      final answer = await gate.approve(backend, 'main');
+      final answer = await gate.approve(backend, 'main', machine: 'saturn');
 
       expect(answer.forwarded, isFalse);
       expect(answer.said, contains('did not name the commit'));
@@ -512,7 +512,7 @@ void main() {
       expect(gate.busy, isTrue);
       expect(gate.forwardRefused, isNotNull);
       await gate.readMoreDiff(backend);
-      expect((await gate.approve(backend, 'main')).forwarded, isFalse);
+      expect((await gate.approve(backend, 'main', machine: 'saturn')).forwarded, isFalse);
       backend.holdTheGate!.complete();
       await first;
 
@@ -561,7 +561,7 @@ void main() {
 
       final reading = gate.readMoreDiff(backend);
       expect(gate.forwardRefused, 'The next part of the diff is being read.');
-      expect((await gate.approve(backend, 'main')).forwarded, isFalse);
+      expect((await gate.approve(backend, 'main', machine: 'saturn')).forwarded, isFalse);
       page.complete((files: null, commits: null, text: _patchB, next: null));
       await reading;
 

@@ -40,29 +40,27 @@ void main() {
     await World.chooseACheckout(tester, folder);
   }
 
-  // Harm: work goes back to an address nobody confirmed, or looking at a checkout leaves its repository in Default.
-  testWidgets('the subtrees of a checkout here are seen and confirmed before anything is put into Default', (
-    tester,
-  ) async {
+  // Harm: a start that brings all of its work back into the checkout is held for an address nothing is sent to.
+  testWidgets('the subtrees of a checkout are seen and ask for nothing before it is put into Default', (tester) async {
     await onACheckoutWithASubtree(tester, addressFrom: 'remote');
     expect(find.byKey(const ValueKey<String>('subtree lib')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('subtree-keep lib')), findsNothing);
+    expect(World.backend.checkoutsEntered, isEmpty);
     final next = find.byKey(const Key('wizard-next'));
-    expect(tester.widget<ButtonStyleButton>(next).onPressed, isNull, reason: 'its address is only suggested');
-    await World.tapInView(tester, 'subtree-keep lib');
-    expect(
-      World.backend.sources.asked,
-      contains('KeepSubtreeSource $folder lib https://example.org/acme/lib.git main'),
-    );
-    expect(World.backend.addedToDefault, isEmpty);
+    expect(tester.widget<ButtonStyleButton>(next).onPressed, isNotNull, reason: 'nothing is to be confirmed');
     await tester.tap(next);
     await World.settle(tester);
-    expect(World.startStepShown(tester), 'The task', reason: 'what was seen and confirmed is not asked once more');
-    expect(World.backend.addressesTakenFrom, <(String, String)>[('https://example.org/acme/x.git', folder)]);
-    // Back, where an address may be confirmed anew, and on again: the machine is told of it once more.
+    expect(World.startStepShown(tester), 'The task', reason: 'what was seen is not asked once more');
+    expect(World.backend.checkoutsEntered, <String>[folder]);
+    expect(World.backend.addedToDefault, isEmpty);
+    expect(World.backend.sources.asked.where((each) => each.startsWith('Keep')), isEmpty);
+    expect(find.textContaining('approved work goes back into it'), findsOneWidget);
     await World.toStartStep(tester, StartPage.repository);
     await World.toStartStep(tester, StartPage.task);
-    expect(World.backend.addressesTakenFrom, hasLength(2));
     expect(World.backend.inDefault, hasLength(1));
+    await World.toStartStep(tester, StartPage.review);
+    expect(find.text('Approved work'), findsOneWidget);
+    expect(find.textContaining('Into the checkout $folder on'), findsOneWidget);
   });
 
   testWidgets('looking at a checkout with subtrees and leaving keeps nothing', (tester) async {

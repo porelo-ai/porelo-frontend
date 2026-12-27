@@ -83,14 +83,14 @@ void main() {
 
     await gate.lookAt(backend, listed);
     await gate.look(backend, gate.waiting.singleWhere((each) => each.name == name));
-    final answer = await gate.approve(backend, branch);
+    final answer = await gate.approve(backend, branch, machine: 'saturn');
     final said = answer.said;
     expect(answer.forwarded, isFalse);
 
     // ignore: avoid_print
     print(said);
     expect(said, contains('$branch already holds'));
-    expect(said, contains('Nothing was forwarded'));
+    expect(said, contains('Nothing went onto it'));
     expect(said, contains('such as $branch-2'));
     await gate.lookAt(backend, listed);
     expect(gate.waiting.map((each) => each.name), contains(name));

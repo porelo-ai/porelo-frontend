@@ -294,6 +294,7 @@ class StartForm {
   DefaultStart _inDefault(Machine machine) => DefaultStart(
     machineName: machine.name,
     thisComputer: machine.isThisComputer,
+    inAVmOfThisMac: machine.isLima,
     readAgain: () async {
       final fleet = machines.watching(machine);
       if (fleet == null) return null;

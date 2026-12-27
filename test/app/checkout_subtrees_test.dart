@@ -143,6 +143,36 @@ void main() {
     subtrees.dispose();
   });
 
+  group('a start whose work all goes back into its checkout', () {
+    setUp(() => machine.theTargets['shop'] = const WorkTarget(kind: WorkTarget.checkout, address: '/home/me/shop'));
+
+    // Harm: the start is held for an address and a branch nothing is ever sent to.
+    test('shows its subtrees and is held by none of them', () async {
+      sources
+        ..hold('shop', _subtree('lib', from: 'remote'))
+        ..hold('shop', _subtree('old', address: null, from: null, squashed: false));
+      await open();
+      expect(shown(), <String>['lib', 'old']);
+      expect(subtrees.rows.where((each) => each.holds), isEmpty);
+      expect(subtrees.unchecked, isFalse);
+      expect(starting.repositoryProblem, isNull);
+      subtrees.dispose();
+    });
+
+    // Harm: work starts on a checkout a pull is writing into.
+    test('still waits for a pull into the checkout', () async {
+      sources.hold('shop', _subtree('lib', moved: true));
+      await open();
+      final pull = StreamController<SubtreePull>();
+      sources.nextPull = pull.stream;
+      subtrees.bringCurrent(subtree('lib'));
+      await pumpEventQueue();
+      expect(starting.repositoryProblem, contains('Wait until lib'));
+      unawaited(pull.close());
+      subtrees.dispose();
+    });
+  });
+
   // Harm: closing the form breaks a pull off without a question.
   test('a form whose checkout a pull was started in is not left without asking', () async {
     sources.hold('shop', _subtree('lib', moved: true));

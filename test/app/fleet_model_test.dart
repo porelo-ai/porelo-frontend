@@ -279,7 +279,7 @@ class _Wedged implements FleetBackend {
   Future<List<DefaultRepository>> defaultRepositories() async => const <DefaultRepository>[];
 
   @override
-  Future<DefaultRepository> addToDefault(String upstream, {String? name, String? checkout}) async =>
+  Future<DefaultRepository> addToDefault({String? upstream, String? checkout, String? name}) async =>
       throw UnimplementedError();
 
   @override
@@ -824,7 +824,7 @@ class _Machine implements FleetBackend {
   Future<List<DefaultRepository>> defaultRepositories() async => const <DefaultRepository>[];
 
   @override
-  Future<DefaultRepository> addToDefault(String upstream, {String? name, String? checkout}) async =>
+  Future<DefaultRepository> addToDefault({String? upstream, String? checkout, String? name}) async =>
       throw UnimplementedError();
 
   @override

@@ -3,6 +3,7 @@ import 'package:porelo_host/porelo_host.dart' show quoteForAShell;
 
 import 'task_sources.dart';
 import 'wire.dart';
+import 'work_target.dart';
 
 /// Where the daemon confirms a waiting push went.
 class ForwardedPush {
@@ -234,6 +235,9 @@ class PendingPush {
   /// The push's highest risk class, `C0` to `C3`; null where the machine does not say, read as unknown.
   final String? riskClass;
 
+  /// Where the work goes once approved; null only in an offline project, where it goes nowhere.
+  final WorkTarget? target;
+
   /// Constructor taking every field.
   const PendingPush({
     required this.name,
@@ -249,6 +253,7 @@ class PendingPush {
     this.message,
     this.sourceLevel,
     this.riskClass,
+    this.target,
   });
 
   /// [fetch], with the host the machine named for itself replaced by [login] (`user@host`), the
@@ -279,6 +284,7 @@ class PendingPush {
     message: message,
     sourceLevel: sourceLevel,
     riskClass: riskClass,
+    target: target,
   );
 
   /// What tells it apart: the same ref name can wait in two repositories. A colon is not allowed
@@ -297,6 +303,7 @@ class PendingPush {
     committer: said.committer,
     trailers: said.trailers,
     message: _message(said.message),
+    target: readOrNull(said.target, WorkTarget.from),
   );
 }
 

@@ -4,6 +4,8 @@ import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'credentials.dart';
 import 'start_sources.dart';
 import 'tasks.dart';
+import 'wire.dart';
+import 'work_target.dart';
 
 /// A line or step produced while starting a task.
 sealed class StartEvent {
@@ -393,21 +395,11 @@ class FirstStart {
   /// Nothing is configured and something was recognized: [file] would be written.
   static const askNew = 'ASK_NEW';
 
-  /// The checkout holds a `project.yml` this machine has not approved.
-  static const askUnknownFile = 'ASK_UNKNOWN_FILE';
-
   /// This machine approved what the checkout holds: nothing to ask.
   static const known = 'KNOWN';
 
-  /// A repository of an organization's project: no question.
-  static const notDefault = 'NOT_DEFAULT';
-
   /// One of the words above, or `NO_PLUGIN` or `NOTHING_RECOGNIZED`.
   final String outcome;
-
-  /// Why a file there cannot be taken, what is wrong and what to write; empty where nothing stands against it, or
-  /// from a Porelo that does not say.
-  final String refusal;
 
   /// What the plugins say of this checkout, in any outcome: one that failed or was refused, or a lookup that did not
   /// answer. Changes nothing a yes writes.
@@ -441,7 +433,6 @@ class FirstStart {
   /// Constructor taking every field.
   const FirstStart({
     required this.outcome,
-    this.refusal = '',
     this.notes = const <String>[],
     this.found = const <Finding>[],
     this.hosts = const <String>[],
@@ -453,12 +444,11 @@ class FirstStart {
   });
 
   /// Whether it asks a person.
-  bool get asks => outcome == askNew || outcome == askUnknownFile;
+  bool get asks => outcome == askNew;
 
   /// Reads one from a reply.
   factory FirstStart.from(contract.FirstStartAnswer said) => FirstStart(
     outcome: said.outcome,
-    refusal: said.refusal,
     notes: said.notes,
     found: said.found.map(Finding.from).toList(),
     hosts: said.hosts,
@@ -792,6 +782,10 @@ class Readiness {
           if (sources[at].directory != asked[at].takes) at,
       ].isEmpty;
 
+  /// Where the task's work would go, as soon as the repository is settled, whatever the outcome; null before, where
+  /// there is no gate, and in an offline project.
+  final WorkTarget? target;
+
   /// Constructor taking every field.
   const Readiness({
     required this.ready,
@@ -815,6 +809,7 @@ class Readiness {
     this.missing = const <MissingCredential>[],
     this.sources = const <SourceCheck>[],
     this.checkoutReason = '',
+    this.target,
   });
 
   /// The same answer, naming [chosen] where the machine named no agent: a refusal about an agent
@@ -843,6 +838,7 @@ class Readiness {
           missing: missing,
           sources: sources,
           checkoutReason: checkoutReason,
+          target: target,
         );
 
   /// Reads one from a reply.
@@ -868,6 +864,7 @@ class Readiness {
     missing: said.missing.map(MissingCredential.from).toList(),
     sources: List.unmodifiable(said.sources.map(SourceCheck.from)),
     checkoutReason: said.checkoutReason ?? '',
+    target: readOrNull(said.target, WorkTarget.from),
   );
 
   /// What to do about it, in one line, or empty when there is nothing to do.

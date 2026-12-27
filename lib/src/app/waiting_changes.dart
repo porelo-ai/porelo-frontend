@@ -541,8 +541,8 @@ class WaitingChanges extends ChangeNotifier with QuietAfterDispose {
         detail,
       ),
       NoSigningKey(:final detail) => saying('There is no key to sign with on this computer.', detail),
-      BranchMoved(:final now) =>
-        'The branch moved${now.isEmpty ? '' : ' to ${saidShown(now)}'} after this was read, so nothing was pushed. '
+      BranchMoved(:final branch, :final now) =>
+        'The branch ${branch.isEmpty ? '' : '${saidShown(branch)} '}moved${now.isEmpty ? '' : ' to ${saidShown(now)}'} after this was read, so nothing was pushed. '
             'Read it again.',
       SigningFailed(:final detail) => saying('It was not signed, so nothing was pushed.', detail),
       PreparationGone() => 'What was read is no longer kept, so nothing was pushed. Read it again.',

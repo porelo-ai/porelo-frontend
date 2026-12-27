@@ -39,7 +39,8 @@ You want an agent to work on one of your repositories, and to see what it did.
    machine chooses one; the form says which and why. The first time, the agent asks you to sign in, and
    the machine keeps that sign-in in its vault.
 5. **Review what the agent did**: what it changed, the most far-reaching change first, and what it was
-   asked. Forward it to the repository's origin, or drop it.
+   asked. Approve it, and it goes where the review says: into your checkout, which you
+   then push yourself, or to the forge. Or drop it.
 
 ### Adding a machine
 

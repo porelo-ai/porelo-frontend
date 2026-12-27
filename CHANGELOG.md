@@ -23,6 +23,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Work started in a checkout goes back into that checkout once you approve it, under the branch Porelo names, and you push it from there. *New work* and the gate say where the work goes before you start or approve: the checkout's path or the forge's address. A checkout without an origin can be worked in too, and the subtrees of a checkout no longer ask for an address when their work goes back with it.
 - On a Mac and on Windows, the page of this computer stops and starts its VM or WSL distribution: *Stop the VM…* says before the press which tasks end and what memory comes free, and *Start the VM* stands there, on *Work* and in *New work* while it is stopped. A stopped one is shown as *Stopped*, no longer as a fault, and nothing under *Needs you* or a notification comes from it.
 - *Connect a forge…* asks for GitHub or Forgejo by name, installs what the machine lacks for it, and goes on to the sign-in with only what that needs. The empty page *Central forges* says what a connected forge gives you.
 - In every dialog the text that explains a field stands close under it, and the next field starts after a clearly larger gap.

@@ -255,8 +255,8 @@ Feature: Reviewing what work pushed, and what it holds back
         And the branch {'fix-rounding'} already holds earlier work
         And I forward it onto the branch {'fix-rounding'}
         Then it says {'fix-rounding already holds 4d2e9a1, from earlier work'}
-        And it says {'Nothing was forwarded'}
-        And it says {'onto another branch, such as fix-rounding-2'}
+        And it says {'Nothing went onto it'}
+        And it says {'Name another branch, such as fix-rounding-2'}
 
     # A real forward offered a deploy key ssh picked by itself, and the window showed git's raw line.
     Scenario: a forward refused for its key says which key, and not git's line

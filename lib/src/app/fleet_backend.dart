@@ -606,9 +606,8 @@ abstract interface class JudgesPushes {
 
   /// Forwards a waiting push upstream, onto a branch the caller names.
   ///
-  /// **The only thing in this interface that sends anything anywhere**, and the branch is never
-  /// inferred: a push forwarded onto a guess is one nobody decided about. [branch] is null only for a task in a
-  /// checkout Porelo made, whose repositories each get the task's own branch.
+  /// The branch is never inferred here: [branch] is null only where the push's own target settles it, for work that
+  /// goes into a checkout or to each repository of a checkout Porelo made.
   Future<ForwardedPush> approve(String projectFile, String name, String? branch, {String? repository, String? commit});
 
   /// Tries a forward with one ssh key alone and writes nothing; see [PoreloClient.credentialTryPush].
@@ -809,9 +808,9 @@ abstract interface class KeepsDefaultRepositories {
   /// The repositories worked on in the Default project, in `default`.
   Future<List<DefaultRepository>> defaultRepositories();
 
-  /// Adds the repository at [upstream] to `default`, under [name] where one is given, with the addresses kept for the
-  /// subtrees of [checkout], a path on the machine, also where it is there already.
-  Future<DefaultRepository> addToDefault(String upstream, {String? name, String? checkout});
+  /// Adds the repository at the address [upstream], or the checkout at the path [checkout] on the machine, to
+  /// `default`, under [name] where one is given, and answers its entry, also where it is there already.
+  Future<DefaultRepository> addToDefault({String? upstream, String? checkout, String? name});
 
   /// Takes [name] out of `default`; its mirror stays, and the key the machine forgot is answered.
   Future<({bool removed, List<MachineDeployKey> keys})> removeFromDefault(String name);
@@ -1740,8 +1739,8 @@ class PoreloBackend
   Future<List<DefaultRepository>> defaultRepositories() => _opened().defaultRepositories();
 
   @override
-  Future<DefaultRepository> addToDefault(String upstream, {String? name, String? checkout}) =>
-      _opened().addToDefault(upstream, name: name, checkout: checkout);
+  Future<DefaultRepository> addToDefault({String? upstream, String? checkout, String? name}) =>
+      _opened().addToDefault(upstream: upstream, checkout: checkout, name: name);
 
   @override
   Future<({bool removed, List<MachineDeployKey> keys})> removeFromDefault(String name) =>

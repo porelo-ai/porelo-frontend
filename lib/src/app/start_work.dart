@@ -964,15 +964,21 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// Asks the machine once more whether work can start with what the form holds now, right before the start.
   ///
   /// Completes when it answered, and [ready] then says whether it may start. Throws [StartHeld] where no answer about
-  /// these choices came, or where it says a cost the person has not seen: **nothing starts on an earlier answer**.
+  /// these choices came, or where it says a cost or a place its work goes to that the
+  /// person has not seen: **nothing starts on an earlier answer**.
   Future<void> confirm() async {
     final on = _machine;
     if (on == null) throw const StartHeld('the machine this form was opened on is gone.');
     final costBefore = _costShown;
+    final targetBefore = readiness?.target;
     switch (await _askWhetherItCanStart(on)) {
       case _Asked.answered:
         if (ready && _costShown != null && _costShown != costBefore) {
           throw StartHeld('${readiness!.whatToDo} Press again to start it all the same.');
+        }
+        // Agreed to is the place that was on screen: another one is read first.
+        if (ready && readiness!.target != targetBefore) {
+          throw const StartHeld('where its work goes changed meanwhile. Read it above, and press again to start it.');
         }
       case _Asked.notServed:
         // A machine older than the question is started on as before, but for what it would have to check first.

@@ -14,6 +14,7 @@ import 'push_trial.dart' show PushTrial, isFullCommit;
 import 'shown_address.dart' show saidShown;
 import 'shown_text.dart' show endUnkeptSaid;
 import 'sources_said.dart';
+import 'target_words.dart';
 
 /// A push that left the list of waiting ones because a task holding the right to reject rejected it, with who and when.
 ///
@@ -347,6 +348,22 @@ class Gate extends ChangeNotifier {
 
   /// The forward the machine just refused for its ssh key, with the branch it was for; null otherwise.
   ({PushRefused refused, String branch})? keyRefused;
+
+  /// The branch the machine did not write into the checkout for the push looked at, since it is checked out there or
+  /// holds other work; the person then names another. Null while none was refused.
+  ({String branch, String suggested})? get refusedInTheCheckout {
+    final refused = _refusedInTheCheckout;
+    return refused == null ||
+            !identical(refused.machine, _from) ||
+            refused.project != project?.name ||
+            refused.push != looking?.id ||
+            refused.commit != reviewed
+        ? null
+        : (branch: refused.branch, suggested: refused.suggested);
+  }
+
+  ({FleetBackend machine, String project, String push, String commit, String branch, String suggested})?
+  _refusedInTheCheckout;
 
   SourcesHeld? _sourcesHeld;
 
@@ -833,10 +850,12 @@ class Gate extends ChangeNotifier {
   ///
   /// [directories] names the repositories of a task on several, null for any other. Its work counts as forwarded only
   /// where the machine says of each that it holds the work or had none to get; else [sourcesHeld] keeps what it said.
-  /// [branch] is null only for a checkout Porelo made.
+  /// [branch] is null only where the push's target settles it. [machine] is what the machine is called, where the
+  /// checkout the work went into is said to lie.
   Future<({bool forwarded, String said})> approve(
     FleetBackend backend,
     String? branch, {
+    required String machine,
     List<String>? directories,
   }) async {
     final file = project?.name;
@@ -895,6 +914,19 @@ class Gate extends ChangeNotifier {
           }
           return;
         }
+        if (push.target?.intoACheckout ?? false) {
+          final named = refusal.parameters['branch'];
+          if (named is String && const <String>{'BranchCheckedOut', 'BranchExists'}.contains(refusal.name)) {
+            _refusedInTheCheckout = (
+              machine: backend,
+              project: file,
+              push: push.id,
+              commit: commit,
+              branch: named,
+              suggested: refusal.name == 'BranchExists' ? _nextFree(named) : '',
+            );
+          }
+        }
         // A key is tried and kept for one named branch; without one the machine's words are said.
         if (refusal.name == 'PushRefused' && branch != null) {
           _sourcesHeld = null;
@@ -932,7 +964,14 @@ class Gate extends ChangeNotifier {
       forwarded = true;
       _sourcesHeld = null;
       final wentNowhereItself = answer.forwarded.isEmpty && answer.branch.isEmpty;
+      final target = push.target;
       said = switch (sources) {
+        _ when target != null && target.intoACheckout => TargetWords.arrived(
+          target,
+          branch: answer.branch,
+          machine: machine,
+          subject: push.subject,
+        ),
         final sources? when several && wentNowhereItself =>
           '${saidShown(push.subject)} was approved. ${SourcesSaid.lines(sources)}.',
         _ when noneToName && wentNowhereItself =>
@@ -968,12 +1007,12 @@ class Gate extends ChangeNotifier {
 
   /// Approves again what [sourcesHeld] keeps: the same commit onto the same branch. Nothing is sent where what is shown
   /// is no longer what was approved. No push is forced, so a repository that holds the work already stays as it is.
-  Future<({bool forwarded, String said})> approveAgain(FleetBackend backend) async {
+  Future<({bool forwarded, String said})> approveAgain(FleetBackend backend, {required String machine}) async {
     final held = sourcesHeld;
     if (held == null || !identical(held.machine, backend)) {
       return (forwarded: false, said: 'What is shown is no longer what was approved, so nothing was sent.');
     }
-    return approve(backend, held.branch, directories: held.directories);
+    return approve(backend, held.branch, machine: machine, directories: held.directories);
   }
 
   /// Reads the account's keys again: one the agent took on since, from an unlocked KeePassXC, then shows.
@@ -1041,7 +1080,12 @@ class Gate extends ChangeNotifier {
   }
 
   /// Keeps [key] for the refused forward's address, and only then forwards again onto the same branch.
-  Future<({bool forwarded, String said})> keepKey(FleetBackend backend, SshKey key, {List<String>? directories}) async {
+  Future<({bool forwarded, String said})> keepKey(
+    FleetBackend backend,
+    SshKey key, {
+    required String machine,
+    List<String>? directories,
+  }) async {
     final refusal = keyRefused;
     if (refusal == null || looking == null) return (forwarded: false, said: '');
     var kept = false;
@@ -1070,7 +1114,7 @@ class Gate extends ChangeNotifier {
       kept = true;
     });
     if (!kept) return (forwarded: false, said: problem ?? '');
-    return approve(backend, refusal.branch, directories: directories);
+    return approve(backend, refusal.branch, machine: machine, directories: directories);
   }
 
   void _forgetTheRefusal() {
@@ -1375,8 +1419,18 @@ class Gate extends ChangeNotifier {
     // machine never overwrites it. The next free name is the machine's own suggestion.
     'BranchExists' =>
       '${refusal.parameters['branch']} already holds '
-          '${_short(refusal.parameters['at'])}, from earlier work. Nothing was forwarded. Forward it '
-          'onto another branch, such as ${refusal.parameters['branch']}-2.',
+          '${_short(refusal.parameters['at'])}, from earlier work. Nothing went onto it. Name '
+          'another branch, such as ${_nextFree('${refusal.parameters['branch']}')}.',
+    // Git keeps a checked-out branch from being moved under the person working on it.
+    'BranchCheckedOut' =>
+      '${saidShown('${refusal.parameters['branch'] ?? 'The branch'}')} is checked out in '
+          '${saidShown('${refusal.parameters['checkout'] ?? 'the checkout'}')}, so nothing was written. Name another '
+          'branch, or switch to another one there.',
+    // Another name is no way on: the work itself is behind what the branch holds.
+    'BranchMoved' =>
+      '${saidShown('${refusal.parameters['branch'] ?? 'The branch'}')} moved at the forge since this work grew from '
+          'it, and holds ${_short(refusal.parameters['now'])} now. Nothing was forwarded. The work has to be brought '
+          'up to date with it first.',
     // The project's own rule on branch names, which only the machine checks.
     'BranchRefused' =>
       'The project takes no branch named ${saidShown('${refusal.parameters['branch'] ?? ''}')}: it must match '
@@ -1394,6 +1448,8 @@ class Gate extends ChangeNotifier {
           'It is not asked again for this review.',
     _ => 'Refused: ${refusal.name}.',
   };
+
+  static String _nextFree(String branch) => '$branch-2';
 
   static String _bytes(Object? bytes) => bytes is int ? HandingIn.inWords(bytes) : 'a size it did not say';
 

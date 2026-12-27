@@ -30,6 +30,7 @@ class DefaultStart {
     required this.readAgain,
     required this.say,
     this.thisComputer = false,
+    this.inAVmOfThisMac = false,
     this.pickAtAForge,
   });
 
@@ -44,6 +45,9 @@ class DefaultStart {
 
   /// Whether the machine is this computer.
   final bool thisComputer;
+
+  /// Whether the machine is a Lima VM of this Mac, to which the Mac's own folders are closed.
+  final bool inAVmOfThisMac;
 
   /// Lets the person pick a repository at a forge of this window, and answers its address.
   final Future<String?> Function()? pickAtAForge;
@@ -88,7 +92,8 @@ Future<({String words, bool refused, bool keys})> takeOutOfDefault(
   }
 }
 
-typedef _Choice = ({String address, String? name, String? held, CheckoutHere? checkout});
+// What is chosen: a checkout, an address, or the entry Default holds, whose address is then what it was shown with.
+typedef _Choice = ({String? address, String? name, String? held, CheckoutHere? checkout});
 
 /// The one repository a start in Default works on, chosen on the form's first step.
 ///
@@ -111,6 +116,9 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
 
   /// Whether the machine is this computer.
   bool get thisComputer => _window.thisComputer;
+
+  /// Whether the machine is a Lima VM of this Mac.
+  bool get inAVmOfThisMac => _window.inAVmOfThisMac;
 
   /// Whether a repository can be picked at a forge of this window.
   bool get picksAtAForge => _window.pickAtAForge != null;
@@ -145,9 +153,6 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
   /// What the machine said of [folder]; null while none is chosen.
   CheckoutHere? checkout;
 
-  /// The address of the checkout's repository: its origin, or what was typed where it names none.
-  String checkoutAddress = '';
-
   /// The address typed or picked at a forge.
   String address = '';
 
@@ -163,6 +168,9 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
   /// The repository this form put into Default, until its work starts.
   DefaultRepository? _ours;
 
+  /// What [_ours] was entered by: the address sent, or the checkout's path.
+  String? _oursBy;
+
   bool _left = false;
 
   _Choice? get _choice {
@@ -175,12 +183,9 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
         final typed = address.trim();
         return typed.isEmpty ? null : (address: typed, name: named, held: null, checkout: null);
       case DefaultPlace.checkout:
-        final typed = checkoutAddress.trim();
-        if (folder == null || typed.isEmpty) return null;
-        // Only the repository the checkout is of starts from its branch: an address typed over it is another one.
+        // Entered by itself, never by its origin: approved work goes back into it.
         final here = checkout;
-        final same = here != null && (sameAddress(typed, here.origin) || sameAddress(typed, here.path));
-        return (address: typed, name: named, held: null, checkout: same ? here : null);
+        return here == null ? null : (address: null, name: named, held: null, checkout: here);
     }
   }
 
@@ -198,8 +203,7 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
     return switch (place) {
       DefaultPlace.before => 'Choose a repository worked on before.',
       DefaultPlace.address => 'Give its address, as git reaches it.',
-      DefaultPlace.checkout when folder == null => 'Choose a checkout on $machineName.',
-      DefaultPlace.checkout => 'Give the address of the checkout’s repository.',
+      DefaultPlace.checkout => 'Choose a checkout on $machineName.',
     };
   }
 
@@ -211,16 +215,6 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
 
   /// Takes what was typed as the address.
   void typeAddress(String typed) => _change(() => address = typed);
-
-  /// Takes what was typed as the address of the checkout's repository.
-  void typeCheckoutAddress(String typed) => _change(() {
-    checkoutAddress = typed;
-    final here = checkout;
-    if (here != null && (sameAddress(typed, here.origin) || sameAddress(typed, here.path))) return;
-    // What was said of the checkout's own file says nothing of another repository.
-    said = null;
-    notes = const <String>[];
-  });
 
   /// Takes what was typed as the name its tasks use.
   void callIt(String typed) => _change(() => name = typed);
@@ -268,12 +262,9 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
   String _whyNot(Object error) => switch (error) {
     DaemonRefusal(name: 'NoSuchCheckout') =>
       '$machineName finds no checkout in ${saidShown(folder ?? '')} any more. Choose it again.',
-    DaemonRefusal(name: 'NotThatCheckout', :final parameters) => switch (parameters['origin']) {
-      final String origin when origin.isNotEmpty =>
-        'The checkout in ${saidShown(folder ?? '')} is now one of another repository, ${addressInShort(origin)}. '
-            'Choose it again.',
-      _ => 'The checkout in ${saidShown(folder ?? '')} no longer names the repository it is of. Choose it again.',
-    },
+    DaemonRefusal(name: 'InvalidParameter', parameters: {'parameter': 'checkout'}) =>
+      'The checkout in ${saidShown(folder ?? '')} holds no commit yet, so no work can start from it. Commit there '
+          'first.',
     DaemonRefusal(:final parameters, :final name) => '$machineName refused it: ${parameters['message'] ?? name}.',
     FeatureNotSupported() => '$machineName runs a Porelo with no default project yet. Update Porelo there.',
     final Disconnected lost => lostContact(lost, machineName),
@@ -304,7 +295,7 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
   }
 
   /// Asks for a checkout of the machine, and whether a `porelo.yml` is written for one nothing is configured in.
-  /// **The start stays in Default, on the checkout's origin, whatever project the repository belongs to.**
+  /// **The start stays in Default, on the checkout itself, whatever project its repository belongs to.**
   Future<void> pickACheckout() async {
     if (busy) return;
     final picked = await _chooseACheckout();
@@ -313,7 +304,6 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
       _starting.givenByThePerson = true;
       notes = const <String>[];
       folder = picked.path;
-      checkoutAddress = '';
       // On no branch none is named, and the machine's choice is said where the work starts.
       checkout = CheckoutHere(branch: picked.branch, origin: picked.origin, path: picked.path);
       _follow();
@@ -321,33 +311,23 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
         await _askAboutItsSettings(picked.path);
       } on DaemonRefusal catch (refusal) {
         if (refusal.name != 'FirstStartRefused') rethrow;
-        final detail = refusal.parameters['detail'] as String? ?? refusal.name;
-        problem = _ofTheFile.contains(refusal.parameters['reason']) ? _notTaken(detail) : detail;
+        problem = refusal.parameters['detail'] as String? ?? refusal.name;
       } on FeatureNotSupported {
         said =
             '$machineName runs a Porelo that does not ask about a checkout yet, so this start uses Porelo’s own '
             'settings.';
       }
-      if (!_left) _takeTheOrigin();
     });
   }
 
-  /// The refusals that say the file itself cannot be used; the others, a checkout that moved on or is none, do not.
-  static const Set<String> _ofTheFile = <String>{'NAME_TAKEN', 'NO_NAME', 'FILE_UNREADABLE'};
-
-  static String _notTaken(String why) => '$why This start uses Porelo’s own settings in Default, not that file.';
-
   /// Asks the machine what it knows of [folder], and the person only whether a new `porelo.yml` is written, whose yes
-  /// stays in Default. A `project.yml` there is not what this start uses, so nothing is asked about it.
+  /// stays in Default.
   Future<void> _askAboutItsSettings(String folder) async {
     final first = await _machine.firstStart(folder);
     if (_left) return;
-    final asks = first.refusal.isEmpty && first.outcome == FirstStart.askNew;
     // A question shows them itself.
-    if (!asks) notes = first.notes;
-    if (first.refusal.isNotEmpty) {
-      problem = _notTaken(first.refusal);
-    } else if (asks) {
+    if (!first.asks) notes = first.notes;
+    if (first.asks) {
       if (await _ask(first) == true && !_left) {
         await _machine.confirmFirstStart(folder, first.hash);
       } else {
@@ -358,82 +338,38 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
     }
   }
 
-  void _takeTheOrigin() {
-    checkoutAddress = checkout?.origin ?? '';
-    if (checkoutAddress.isEmpty) {
-      problem ??= 'This checkout names no origin, so name its address below.';
-    } else if (whyNotAnAddress(checkoutAddress) case final refused?) {
-      // A password in the origin is neither shown nor sent.
-      checkoutAddress = '';
-      problem ??= refused;
-    }
-  }
-
   /// Gives the start the repository on screen, put into Default where it is not there yet; answers whether it has it.
   Future<bool> settle() async {
     final choice = _choice;
     if (choice == null || busy || _left) return false;
-    final path = choice.checkout?.path ?? '';
-    final from = path.isEmpty ? null : path;
+    final path = choice.checkout?.path;
     // An address may have been confirmed since, so a checkout is named again each time the step is left.
-    if (settled && from == null) return true;
+    if (settled && path == null) return true;
     await _asking(() async {
       _settled = null;
-      if (choice.held == null) {
-        if (whyNotAnAddress(choice.address) case final refused?) {
+      if (choice.held == null && path == null) {
+        if (whyNotAnAddress(choice.address!) case final refused?) {
           problem = refused;
           return;
         }
       }
-      var there = await _machine.defaultRepositories();
-      DefaultRepository? chosen() => there
-          .where((each) => choice.held == null ? each.upstream == choice.address : each.name == choice.held)
-          .firstOrNull;
       // Chosen again in another way, what this form put in stays, and stays its own.
-      final again = chosen();
-      if (_ours != null && (again?.name != _ours!.name || again?.upstream != _ours!.upstream)) {
-        await _takeBack();
-        there = await _machine.defaultRepositories();
-      }
-      repositories = there;
-      var taken = chosen();
-      // Its name may stand for another repository by now.
-      if (choice.held != null && taken?.upstream != choice.address) {
-        problem = '${choice.held} is not in Default any more as it was shown. Choose again.';
-        return;
-      }
-      if (taken == null) {
-        try {
-          taken = await _machine.addToDefault(choice.address, name: choice.name, checkout: from);
-        } on Disconnected catch (lost) {
-          problem =
-              '${lostContact(lost, machineName)} Whether it put the repository into Default is not '
-              'known.';
+      final again = choice.held == null ? _oursBy == (path ?? choice.address) : _ours?.name == choice.held;
+      if (_ours != null && !again) await _takeBack();
+      final there = repositories = await _machine.defaultRepositories();
+      final DefaultRepository taken;
+      if (choice.held case final held?) {
+        final still = there.where((each) => each.name == held && each.upstream == choice.address).firstOrNull;
+        // Its name may stand for another repository by now.
+        if (still == null) {
+          problem = '$held is not in Default any more as it was shown. Choose again.';
           return;
-        } on DaemonRefusal catch (refused) {
-          // It may have put the repository in and only then failed to keep the addresses: then this form did that.
-          try {
-            final now = await _machine.defaultRepositories();
-            _ours = now
-                .where((each) => each.upstream == choice.address && there.every((before) => before.name != each.name))
-                .firstOrNull;
-            repositories = now;
-          } on Object {
-            problem = '${_whyNot(refused)} Whether it put the repository into Default is not known.';
-            return;
-          }
-          rethrow;
         }
-        // One the machine knew under another address was there before, and is not this form's to take out.
-        final added = taken;
-        if (there.every((each) => each.name != added.name)) {
-          _ours = added;
-          repositories = <DefaultRepository>[...there, added];
-        }
-      } else if (from != null) {
-        // What is kept for the checkout's subtrees is taken over for a repository already there too, before the machine
-        // is asked whether work can start: that answer and the start both want their addresses.
-        await _machine.addToDefault(taken.upstream, checkout: from);
+        taken = still;
+      } else {
+        final entered = await _enter(choice, there);
+        if (entered == null) return;
+        taken = entered;
       }
       if (_left) return;
       final project = await _window.readAgain();
@@ -447,6 +383,44 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
       _starting.takeInDefault(project, taken.name, checkout: choice.checkout?.putInAs(taken.name));
     });
     return settled && !_left;
+  }
+
+  /// Has the machine enter [choice], where Default held [there] before; null where [problem] says why it did not. One
+  /// the machine knew already is answered as it stands, and is not this form's to take out.
+  Future<DefaultRepository?> _enter(_Choice choice, List<DefaultRepository> there) async {
+    final by = choice.checkout?.path ?? choice.address!;
+    bool isNew(DefaultRepository entry) => there.every((before) => before.name != entry.name);
+    try {
+      final entered = await _machine.addToDefault(
+        upstream: choice.address,
+        checkout: choice.checkout?.path,
+        name: choice.name,
+      );
+      if (isNew(entered)) {
+        _takeAsOurs(entered, by);
+        repositories = <DefaultRepository>[...there, entered];
+      }
+      return entered;
+    } on Disconnected catch (lost) {
+      problem = '${lostContact(lost, machineName)} Whether it put the repository into Default is not known.';
+      return null;
+    } on DaemonRefusal catch (refused) {
+      // It may have put the repository in and only then failed to keep the addresses: then this form did that.
+      try {
+        final now = repositories = await _machine.defaultRepositories();
+        final entered = now.where((each) => each.upstream == by && isNew(each)).firstOrNull;
+        if (entered != null) _takeAsOurs(entered, by);
+      } on Object {
+        problem = '${_whyNot(refused)} Whether it put the repository into Default is not known.';
+        return null;
+      }
+      rethrow;
+    }
+  }
+
+  void _takeAsOurs(DefaultRepository entered, String by) {
+    _ours = entered;
+    _oursBy = by;
   }
 
   /// Keeps what this form put in: work starts on it.

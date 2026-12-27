@@ -60,10 +60,14 @@ import './step/it_does_not_say.dart';
 import './step/the_machine_cannot_say_what_default_holds.dart';
 import './step/i_choose_the_command.dart';
 import './step/i_take_out_of_default.dart';
+import './step/the_waiting_push_goes_to.dart';
 import './step/i_review_what_is_waiting_at_the_gate.dart';
 import './step/i_open_the_waiting_push.dart';
-import './step/i_start_forwarding_it_to_its_origin.dart';
-import './step/the_forwarding_asks.dart';
+import './step/i_forward_it_onto_the_branch.dart';
+import './step/the_status_line_mentions.dart';
+import './step/the_waiting_push_goes_into_the_checkout_as.dart';
+import './step/i_put_it_into_the_checkout.dart';
+import './step/the_forward_named_no_branch.dart';
 import './step/i_go_to_the_place.dart';
 import './step/the_projects_page_lists_on.dart';
 import './step/one_start_was_sent.dart';
@@ -302,14 +306,28 @@ void main() {
         'only the Default project holds such repositories',
       );
     });
-    testWidgets('''work waiting in default is forwarded to its origin''', (tester) async {
+    testWidgets('''work of default that goes to a forge names the forge's address''', (tester) async {
       await bddSetUp(tester);
+      await theWaitingPushGoesTo(tester, 'https://forge.example.org/acme/foo-2.git');
       await iSelectTheProject(tester, 'default');
       await iReviewWhatIsWaitingAtTheGate(tester);
       await iOpenTheWaitingPush(tester);
-      await itSays(tester, 'Forward it to its origin');
-      await iStartForwardingItToItsOrigin(tester);
-      await theForwardingAsks(tester, 'Forward it to its origin');
+      await itSays(tester, 'Forward it to forge.example.org/acme/foo-2');
+      await iForwardItOntoTheBranch(tester, 'fix-rounding');
+      await theStatusLineMentions(tester, 'was forwarded to fix-rounding');
+    });
+    testWidgets('''work of default that goes back into its checkout names the checkout and asks for no branch''', (
+      tester,
+    ) async {
+      await bddSetUp(tester);
+      await theWaitingPushGoesIntoTheCheckoutAs(tester, '/work/foo-2', 'porelo/migrate');
+      await iSelectTheProject(tester, 'default');
+      await iReviewWhatIsWaitingAtTheGate(tester);
+      await iOpenTheWaitingPush(tester);
+      await itSays(tester, 'Put it into the checkout /work/foo-2');
+      await iPutItIntoTheCheckout(tester);
+      await theStatusLineMentions(tester, 'is in the checkout /work/foo-2');
+      await theForwardNamedNoBranch(tester);
     });
     testWidgets('''work in the Default project is listed on its machine''', (tester) async {
       await bddSetUp(tester);

@@ -1623,6 +1623,7 @@ class MockMachine {
     file: '',
     commit: '',
     sources: const [],
+    addKeyCommand: const [],
   );
 
   /// Removes what Porelo built for a project, or says what it would remove.
@@ -2054,7 +2055,7 @@ class MockMachine {
     final (branch, origin) =
         _checkouts[path] ??
         (throw MockRefusal('FolderRefused', <String, dynamic>{'path': path, 'reason': 'NO_CHECKOUT'}));
-    return CheckoutAnswer(path: path, branch: branch, origin: origin);
+    return CheckoutAnswer(path: path, branch: branch, origin: origin, central: origin);
   }
 
   /// A first start in a checkout: found Maven, once, and known after a yes.
@@ -2071,7 +2072,6 @@ class MockMachine {
       project: name,
       hash: known ? '' : 'mock-hash',
       notes: const [],
-      refusal: '',
     );
   }
 

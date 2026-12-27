@@ -49,16 +49,8 @@ class PushApprovalActs {
   /// The machine whose page the window shows, or null where it shows none that counts.
   final Machine? Function() placeOwner;
 
-  /// Asks which branch to forward [PendingPush] onto, given what the forge offers, what comes first, the push's
-  /// upstream and whether it goes to the origin.
-  final Future<String?> Function(
-    PendingPush push,
-    OfferedBranches? offered,
-    FirstBranch first, {
-    required String upstream,
-    required bool toOrigin,
-  })
-  askWhichBranch;
+  /// Asks whether the push goes where its target says, and onto which branch.
+  final AskWhichBranch askWhichBranch;
 
   /// Asks why the request is dropped, in the person's words; null where it is not to be dropped.
   final Future<String?> Function() askWhy;
@@ -76,13 +68,7 @@ class PushApprovalActs {
       fleet: fleet,
       stillOn: () => open() && (placeOwner() ?? machines().current) == owner,
       branchesFor: (push) => branchesFor(push, fleet.backend),
-      askWhichBranch: (push, offered, first) => askWhichBranch(
-        push,
-        offered,
-        first,
-        upstream: _upstreamFor(push) ?? '',
-        toOrigin: gate().project?.name == defaultProject,
-      ),
+      askWhichBranch: askWhichBranch,
       say: say,
     );
     if (said == null || !open()) return;
@@ -144,14 +130,11 @@ class PushApprovalActs {
     );
   }
 
-  /// The upstream the machine names for the repository holding the push.
-  String? _upstreamFor(PendingPush push) =>
-      gate().project?.repositoryStates.where((each) => each.name == push.repository).firstOrNull?.upstream;
-
-  /// The branches and default branch of the repository [push] waits in, as [machine] reads them; null where it does not
+  /// The branches and default branch of the forge's repository [push] goes to, as [machine] reads them; null where it does not
   /// answer all of them, so the branch is typed and none is called new for being missing from a part.
   Future<OfferedBranches?> branchesFor(PendingPush push, FleetBackend machine) async {
-    final upstream = _upstreamFor(push);
+    // Never the address its repository has now: the push keeps the one it was started for.
+    final upstream = push.target?.address;
     if (upstream == null || upstream.isEmpty) return null;
     try {
       final said = await machine.sources.repositoryBranches(BranchesOf.address(upstream));

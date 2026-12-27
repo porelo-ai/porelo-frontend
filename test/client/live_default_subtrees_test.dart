@@ -104,7 +104,7 @@ void main() {
     }, timeout: const Timeout(Duration(minutes: 20)));
 
     test('starts work on one added to Default earlier and never started', () async {
-      final held = await client.addToDefault(origin);
+      final held = await client.addToDefault(upstream: origin);
       addTearDown(() => client.removeFromDefault(held.name));
       await startsWithoutAskingAgain();
     }, timeout: const Timeout(Duration(minutes: 20)));

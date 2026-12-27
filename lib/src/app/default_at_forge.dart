@@ -20,7 +20,7 @@ class DefaultAtForge {
   /// Puts [repository] into `default`, unless it is there.
   Future<String> add(ReachedRepository repository) async {
     final there = await _inDefault(repository);
-    if (there == null) await _machine.addToDefault(repository.https);
+    if (there == null) await _machine.addToDefault(upstream: repository.https);
     return there != null
         ? '${repository.fullName} is worked on in the Default project on $machineName already.'
         : '${repository.fullName} is worked on in the Default project on $machineName now. Start work on it under Work.';

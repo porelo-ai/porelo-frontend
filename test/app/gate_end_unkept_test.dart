@@ -46,7 +46,7 @@ void main() {
   test('a forward says the sentence after its result, and is still said as forwarded', () async {
     final (backend, gate) = await lookingAtAPush(endUnkept: 'The record of task fix could not be written.');
 
-    final answer = await gate.approve(backend, 'fix-rounding');
+    final answer = await gate.approve(backend, 'fix-rounding', machine: 'saturn');
 
     expect(answer.forwarded, isTrue);
     expect(
@@ -73,7 +73,7 @@ void main() {
     for (final none in <String?>[null, '', '   ']) {
       var (backend, gate) = await lookingAtAPush(endUnkept: none);
       expect(
-        (await gate.approve(backend, 'fix-rounding')).said,
+        (await gate.approve(backend, 'fix-rounding', machine: 'saturn')).said,
         'Round to the nearest penny was forwarded to fix-rounding.',
       );
       (backend, gate) = await lookingAtAPush(endUnkept: none);
