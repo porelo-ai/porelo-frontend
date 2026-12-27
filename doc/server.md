@@ -7,7 +7,7 @@ In detail: [Preparing a server with porelo-host](porelo-host.md).
 You want a server of your organization to run Porelo for your projects. You are a Machine Admin of that
 server, and the organization names it with you among its admins.
 
-1. Under *Organization*, choose *Set up this machine…*. A wizard asks one question per page.
+1. In Porelo Control Tower, under *Organization*, choose *Set up this machine…*. A wizard asks one question per page.
 2. Name the machine, then give the server's address once it answers SSH.
 3. Have its SSH host key fetched, and compare it with the one on the server.
 4. Read what it will run.
@@ -23,7 +23,7 @@ The wizard then writes the machine file and files the real address and ports on 
 page gives the machine your forge token and says what each source answered.
 
 While it runs, the machine shows as *In preparation*, with the current step, start times, durations and the time
-still to go. If you close the interface, *Go on* picks it up after the next start.
+still to go. If you close the app, *Go on* picks it up after the next start.
 
 ## Taking Porelo off a server
 

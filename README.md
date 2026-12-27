@@ -4,8 +4,8 @@
 
 > **Crazy chicken - just hatched.** Interfaces, formats and even the purpose may change any day. Use it only to try ideas, never to build on.
 
-The desktop interface for [Porelo](https://github.com/porelo-ai/porelo), on Linux, on Windows and on a
-Mac: it does what Porelo's command line does, without a terminal.
+**Porelo Control Tower**, the desktop app for [Porelo](https://github.com/porelo-ai/porelo), on Linux, on Windows and
+on a Mac: it does what Porelo's command line does, without a terminal.
 
 - **Every machine in one window**: this computer, machines reached over ssh, and on Windows a WSL
   distribution.
@@ -17,9 +17,9 @@ Mac: it does what Porelo's command line does, without a terminal.
 watch it work in its terminal. When it is done, you read what it changed and forward it to your forge
 or drop it. Nothing it did leaves the server before you say so.
 
-![The interface in the dark mode: a person working by hand in a session with Claude Code on this machine](images/porelo-frontend.png)
+![Porelo Control Tower in the dark mode: a person working by hand in a session with Claude Code on this machine](images/porelo-frontend.png)
 
-**Documentation: [porelo-ai.github.io/frontend](https://porelo-ai.github.io/frontend/)**, the interface's chapter of all of Porelo's documentation.
+**Documentation: [porelo-ai.github.io/frontend](https://porelo-ai.github.io/frontend/)**, the app's chapter of all of Porelo's documentation.
 
 ## Install
 

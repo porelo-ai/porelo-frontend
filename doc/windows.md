@@ -1,11 +1,11 @@
-# Porelo on Windows
+# Porelo Control Tower on Windows
 
 You have a Windows computer and want to see an agent work, on this computer or on a machine you reach over ssh.
 
 This page takes you there in this order:
 
 1. [Install Git](#1-install-git).
-2. [Download the app](#2-download-the-app) and [check it](#3-check-the-download).
+2. [Download Porelo Control Tower](#2-download-the-app) and [check it](#3-check-the-download).
 3. [Install or unpack it](#4-install-or-unpack-the-app).
 4. [Let work run on this computer](#5-let-work-run-on-this-computer), if you want that.
 
@@ -156,14 +156,14 @@ For the ZIP, write `.zip` in place of `.msix`. When all is well it prints `✓ V
 
 ## A distribution that is stopped
 
-The window never starts a stopped WSL distribution. The machine's page and its *Health* then say *Stopped* and how to
+The app never starts a stopped WSL distribution. The machine's page and its *Health* then say *Stopped* and how to
 start it, and it is reached again by itself once it runs.
 
 ## A terminal that takes no keys
 
 You type or scroll in a task's terminal, and nothing happens.
 
-1. Start the interface as `porelo_frontend.exe --diagnose-terminal`.
+1. Start the app as `porelo_frontend.exe --diagnose-terminal`.
 2. Type and scroll in the terminal. You see every key and wheel event it receives, the bytes it would send, and
    what of them arrives in the WSL distribution.
 3. Find all of it written to `porelo-terminal-diagnose.txt` in `%TEMP%`.

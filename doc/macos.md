@@ -1,4 +1,4 @@
-# Porelo on a Mac
+# Porelo Control Tower on a Mac
 
 You have a Mac with Apple silicon and want to see an agent work on it. There is no app for a Mac with an Intel
 processor.
@@ -6,7 +6,7 @@ processor.
 This page takes you there in this order:
 
 1. [Install Lima](#1-install-lima), which runs the Linux that Porelo works in.
-2. [Download the app](#2-download-the-app) and [check it](#3-check-the-download).
+2. [Download Porelo Control Tower](#2-download-the-app) and [check it](#3-check-the-download).
 3. [Install it](#4-install-the-app) and [open it](#5-open-it-the-first-time) past macOS's refusal.
 4. [Let the app set Porelo up](#6-set-porelo-up) on this Mac.
 

@@ -1,10 +1,10 @@
-# Porelo on Linux
+# Porelo Control Tower on Linux
 
 You have a computer with Ubuntu 26.04, Debian 13, Fedora 43 or Fedora 44 and want to see an agent work on it.
 
 This page takes you there in this order:
 
-1. [Install the app](#1-install-the-app) from Porelo's package repository.
+1. [Install Porelo Control Tower](#1-install-the-app) from Porelo's package repository.
 2. [Let work run on this computer](#2-let-work-run-on-this-computer).
 3. [Open the app](#3-open-the-app).
 

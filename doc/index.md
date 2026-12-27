@@ -1,7 +1,7 @@
-# Porelo interface
+# Porelo Control Tower
 
-The desktop interface for Porelo, on Linux, on Windows and on a Mac: it does what Porelo's command line does,
-without a terminal.
+Porelo Control Tower is the desktop app for Porelo, on Linux, on Windows and on a Mac: it does what Porelo's command
+line does, without a terminal.
 
 - **Every machine in one window**: this computer, machines reached over ssh, and on Windows a WSL
   distribution.
@@ -43,9 +43,9 @@ You want an agent to work on one of your repositories, and to see what it did.
 
 ### Adding a machine
 
-You want the interface to watch one more machine. *Watch another machine…* asks how to reach it:
+You want the app to watch one more machine. *Watch another machine…* asks how to reach it:
 
-- **A Porelo that runs there already**: the interface connects to it over ssh. Your key must be in your ssh agent.
+- **A Porelo that runs there already**: the app connects to it over ssh. Your key must be in your ssh agent.
 - **A new machine**, such as a server you just rented: a wizard prepares it end to end. It shows every command before it
   runs it, and uses root only for setting up. Its optional step *Your own drive* installs Tresorit's client in the work
   user's own account, after checking the installer's own signature, and syncs one tresor of yours into that user's home.
@@ -76,11 +76,11 @@ In detail: [Design](design.md).
 A Flutter desktop app that runs no task and decides nothing itself. Everything it shows and does goes
 through the Porelo daemon's socket on each machine: directly on this computer, through a
 forwarded socket for a machine reached over ssh, and through `wsl.exe` on Windows. Planning comes from
-porelo-planner, whose board the interface shows. Preparing a server is `porelo-host`'s, which comes with
-the interface.
+porelo-planner, whose board the app shows. Preparing a server is `porelo-host`'s, which comes with
+the app.
 
 - [A project on a server](server.md): preparing a server with `porelo-host`, and your card.
-- [Design](design.md): what the interface is made of, and why.
+- [Design](design.md): what the app is made of, and why.
 - [Decisions](https://github.com/porelo-ai/porelo-frontend/blob/main/doc/decisions.md): what holds, and what it costs.
 - [Backend API](Backend-API.md): how a client talks to Porelo's daemon.
 - [What the contract does not yet cover](Contract-Gaps.md): what the daemon has no method or field

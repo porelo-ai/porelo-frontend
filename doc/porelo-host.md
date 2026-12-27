@@ -1,11 +1,11 @@
 # Preparing a server with porelo-host
 
-How the interface's server setup works underneath: the `porelo-host` command it runs. How to use it from the
-interface is on [A project on a server](server.md).
+How the server setup of Porelo Control Tower works underneath: the `porelo-host` command it runs. How to use it from the
+app is on [A project on a server](server.md).
 
 ## Where it comes from
 
-- Installed beside the interface: `/usr/lib/porelo-frontend/porelo-host`, or `porelo-host.exe` in the Windows
+- Installed beside the app: `/usr/lib/porelo-frontend/porelo-host`, or `porelo-host.exe` in the Windows
   folder.
 - Also published standalone, as `porelo-host` and `porelo-host.exe`, in Artifactory under
   `porelo-dist-host/<channel>/<version>/`, with `SHA256SUMS` for the Linux files and `SHA256SUMS.windows` for the
@@ -44,7 +44,7 @@ porelo-host up --host-name <name> --given <address> --host-key "<type> <base64>"
   `down` again.
 - **Output**: every step is one JSON line on standard output.
 
-## What the interface's wizard adds
+## What the app's wizard adds
 
 *Set up this machine…* runs `up` for a Machine Admin of that very machine:
 
