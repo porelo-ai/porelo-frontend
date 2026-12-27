@@ -8,7 +8,7 @@ import '../support/new_person.dart';
 Future<void> theVaultIsOpen(WidgetTester tester) async {
   if (!walkingAsANewPerson) return;
   await pumpFor(tester, const Duration(seconds: 2));
-  final vault = find.byKey(const Key('machine-figure vault'));
+  final vault = find.byKey(const Key('machine-figure credentials'));
   noteTheWindow(tester, 'after the store');
   // The machine's answer, asked again once the terminal was put away.
   expect(find.descendant(of: vault, matching: find.text('Open')), findsOneWidget);

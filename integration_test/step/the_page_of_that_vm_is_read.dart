@@ -10,7 +10,7 @@ import '../support/story_play.dart';
 Future<void> thePageOfThatVmIsRead(WidgetTester tester) => played(tester, 'lima-page Its page is read', () async {
   await untilTheVmAnswers(tester, const Duration(minutes: 2));
   String vault() => find
-      .descendant(of: find.byKey(const Key('machine-figure vault')), matching: find.byType(Text))
+      .descendant(of: find.byKey(const Key('machine-figure credentials')), matching: find.byType(Text))
       .evaluate()
       .map((each) => (each.widget as Text).data)
       .nonNulls
