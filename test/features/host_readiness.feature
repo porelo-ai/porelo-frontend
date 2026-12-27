@@ -38,15 +38,13 @@ Feature: Checking whether a machine can run work at all
 
     # Harm: a healthy automatic check replaces the machine facts the person came to read.
     Scenario: a machine with nothing missing does not take the page the first time it is gone to
-        When I watch another machine called {'the build machine'}
-        And I switch to the machine {'the build machine'}
+        When I add another machine called {'the build machine'}
         Then the machine facts stay open without a readiness page
 
     # Harm: a machine that cannot run work is first learned of by starting work on it.
     Scenario: a machine with something missing says so the first time it is gone to
         Given the machine is missing {'nft'} because {'no nftables binary on PATH'}
-        When I watch another machine called {'the build machine'}
-        And I switch to the machine {'the build machine'}
+        When I add another machine called {'the build machine'}
         Then it says {'This machine cannot run work: one thing it needs is missing.'}
 
     Scenario: the same check can be run again on demand

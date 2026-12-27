@@ -16,6 +16,8 @@ import './step/i_name_the_socket.dart';
 import './step/i_copy_the_forwarding_command.dart';
 import './step/what_was_copied_is.dart';
 import './step/every_machine_is_being_watched.dart';
+import './step/i_add_another_machine_called.dart';
+import './step/the_machine_facts_stay_open_without_a_readiness_page.dart';
 import './step/i_select_the_project.dart';
 import './step/the_tunnel_drops.dart';
 import './step/the_machine_is_shown_as_not_answering.dart';
@@ -66,10 +68,11 @@ void main() {
       await iWatchAnotherMachineCalled(tester, 'elsewhere');
       await everyMachineIsBeingWatched(tester);
     });
-    testWidgets('''adding a machine does not move what is being acted on''', (tester) async {
+    testWidgets('''a machine added is opened on its own page''', (tester) async {
       await bddSetUp(tester);
-      await iWatchAnotherMachineCalled(tester, 'elsewhere');
-      await theMachineShownIs(tester, 'this machine');
+      await iAddAnotherMachineCalled(tester, 'the build machine');
+      await theMachineShownIs(tester, 'the build machine');
+      await theMachineFactsStayOpenWithoutAReadinessPage(tester);
     });
     testWidgets('''a lost tunnel reads as a disconnection, never as a machine with nothing on it''', (tester) async {
       await bddSetUp(tester);

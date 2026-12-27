@@ -12,8 +12,7 @@ import './step/it_says.dart';
 import './step/the_machine_is_missing_because.dart';
 import './step/the_machine_is_degraded_at_because.dart';
 import './step/the_machine_cannot_establish.dart';
-import './step/i_watch_another_machine_called.dart';
-import './step/i_switch_to_the_machine.dart';
+import './step/i_add_another_machine_called.dart';
 import './step/the_machine_facts_stay_open_without_a_readiness_page.dart';
 import './step/i_check_the_machine_again.dart';
 import './step/the_machine_was_asked_again_whether_it_can_run_anything.dart';
@@ -58,15 +57,13 @@ void main() {
       tester,
     ) async {
       await bddSetUp(tester);
-      await iWatchAnotherMachineCalled(tester, 'the build machine');
-      await iSwitchToTheMachine(tester, 'the build machine');
+      await iAddAnotherMachineCalled(tester, 'the build machine');
       await theMachineFactsStayOpenWithoutAReadinessPage(tester);
     });
     testWidgets('''a machine with something missing says so the first time it is gone to''', (tester) async {
       await bddSetUp(tester);
       await theMachineIsMissingBecause(tester, 'nft', 'no nftables binary on PATH');
-      await iWatchAnotherMachineCalled(tester, 'the build machine');
-      await iSwitchToTheMachine(tester, 'the build machine');
+      await iAddAnotherMachineCalled(tester, 'the build machine');
       await itSays(tester, 'This machine cannot run work: one thing it needs is missing.');
     });
     testWidgets('''the same check can be run again on demand''', (tester) async {

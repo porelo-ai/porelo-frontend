@@ -53,17 +53,14 @@ Feature: Adding a machine through a wizard that starts from what you have
         Then nothing was raised for {'the build machine'}
 
     # A machine that cannot run a task is said so before the first start. What it says is the daemon's
-    # own answer, as `porelo doctor` gives it, and it is added either way. Adding it does not move what
-    # is being acted on, so it is read when the person goes there.
-    Scenario: a machine added says what it lacks when the person goes there
+    # own answer, as `porelo doctor` gives it, and it is added either way. Its page opens then and says it.
+    Scenario: a machine added says at once what it lacks
         Given the machine is missing {'nft'} because {'no nftables binary on PATH'}
         When I say it is called {'the build machine'}
         And I choose {'Something else already connects it'}
         And I go on
         And the forwarded socket is {'/tmp/porelo-build.sock'}
         And I watch it
-        Then it does not say {'This machine cannot run work'}
-        When I switch to the machine {'the build machine'}
         Then it says {'This machine cannot run work: one thing it needs is missing.'}
 
     # BatchMode fails on an unknown key rather than asking, and a key accepted unseen is the one step

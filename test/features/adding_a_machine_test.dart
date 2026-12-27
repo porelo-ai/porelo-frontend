@@ -22,8 +22,6 @@ import './step/the_forwarded_socket_is.dart';
 import './step/i_watch_it.dart';
 import './step/nothing_was_raised_for.dart';
 import './step/the_machine_is_missing_because.dart';
-import './step/it_does_not_say.dart';
-import './step/i_switch_to_the_machine.dart';
 import './step/it_says.dart';
 import './step/the_host_key_of_is_not_known_yet.dart';
 import './step/its_socket_there_is.dart';
@@ -62,6 +60,7 @@ import './step/nothing_porelo_doctor_found_is_shown.dart';
 import './step/i_watch_the_new_machine.dart';
 import './step/the_forward_was_raised_through_to.dart';
 import './step/porelo_doctor_will_refuse_with.dart';
+import './step/it_does_not_say.dart';
 import './step/what_porelo_doctor_found_is_shown.dart';
 import './step/porelo_doctor_passes_now.dart';
 import './step/i_ask_porelo_doctor_again.dart';
@@ -170,7 +169,7 @@ void main() {
       await iWatchIt(tester);
       await nothingWasRaisedFor(tester, 'the build machine');
     });
-    testWidgets('''a machine added says what it lacks when the person goes there''', (tester) async {
+    testWidgets('''a machine added says at once what it lacks''', (tester) async {
       await bddSetUp(tester);
       await theMachineIsMissingBecause(tester, 'nft', 'no nftables binary on PATH');
       await iSayItIsCalled(tester, 'the build machine');
@@ -178,8 +177,6 @@ void main() {
       await iGoOn(tester);
       await theForwardedSocketIs(tester, '/tmp/porelo-build.sock');
       await iWatchIt(tester);
-      await itDoesNotSay(tester, 'This machine cannot run work');
-      await iSwitchToTheMachine(tester, 'the build machine');
       await itSays(tester, 'This machine cannot run work: one thing it needs is missing.');
     });
     testWidgets('''a host reached for the first time shows its key before anything logs in''', (tester) async {

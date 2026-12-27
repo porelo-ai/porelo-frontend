@@ -26,9 +26,10 @@ Feature: Watching several machines at once, and telling nodes apart
         When I watch another machine called {'elsewhere'}
         Then every machine is being watched
 
-    Scenario: adding a machine does not move what is being acted on
-        When I watch another machine called {'elsewhere'}
-        Then the machine shown is {'this machine'}
+    Scenario: a machine added is opened on its own page
+        When I add another machine called {'the build machine'}
+        Then the machine shown is {'the build machine'}
+        And the machine facts stay open without a readiness page
 
     Scenario: a lost tunnel reads as a disconnection, never as a machine with nothing on it
         When I select the project {'checkout'}
