@@ -4,6 +4,7 @@ import 'package:xterm/xterm.dart';
 import '../app/session.dart';
 import 'terminal_copy.dart';
 import 'tokens.dart';
+import 'trackpad_as_wheel.dart';
 
 /// A session's terminal on screen, with the window's own copy keys. Every terminal of a [Session] is drawn with this.
 ///
@@ -61,21 +62,23 @@ class SessionTerminal extends StatelessWidget {
   final bool hardwareKeyboardOnly;
 
   @override
-  Widget build(BuildContext context) => TerminalView(
-    session.terminal,
-    key: viewKey,
-    scrollController: scrollController,
-    theme: theme,
-    controller: controller,
-    shortcuts: terminalShortcuts,
-    focusNode: focusNode,
-    onKeyEvent: (node, event) => onKey?.call(node, event) ?? KeyEventResult.ignored,
-    autofocus: true,
-    alwaysShowCursor: alwaysShowCursor,
-    readOnly: !session.live,
-    padding: padding,
-    hardwareKeyboardOnly: hardwareKeyboardOnly,
-    textStyle: textStyle,
+  Widget build(BuildContext context) => TrackpadAsWheel(
+    child: TerminalView(
+      session.terminal,
+      key: viewKey,
+      scrollController: scrollController,
+      theme: theme,
+      controller: controller,
+      shortcuts: terminalShortcuts,
+      focusNode: focusNode,
+      onKeyEvent: (node, event) => onKey?.call(node, event) ?? KeyEventResult.ignored,
+      autofocus: true,
+      alwaysShowCursor: alwaysShowCursor,
+      readOnly: !session.live,
+      padding: padding,
+      hardwareKeyboardOnly: hardwareKeyboardOnly,
+      textStyle: textStyle,
+    ),
   );
 }
 

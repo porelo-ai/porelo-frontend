@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import '../app/desk.dart';
 import '../app/earlier_output.dart';
 import '../app/fleet_backend.dart';
 import '../app/session.dart';
+import '../app/tmux_history.dart';
 import '../app/vault_devices.dart' show clockTime;
 
 import 'package:guided_walk/guided_walk.dart';
@@ -79,6 +81,9 @@ class _SessionViewState extends State<SessionView> {
   /// where the person reads until they come back to the end.
   final _scroll = ScrollController();
 
+  /// Where the earlier output pane stands: 0 at its newest line, more the older.
+  final _earlierScroll = ScrollController();
+
   /// Whether the person has scrolled back from the latest line, and *Jump to latest* shows.
   bool _back = false;
 
@@ -134,7 +139,52 @@ class _SessionViewState extends State<SessionView> {
       if (event is KeyDownEvent) unawaited(copyToClipboard(selected));
       return KeyEventResult.handled;
     }
-    return widget.onKey?.call(node, event) ?? KeyEventResult.ignored;
+    final passed = widget.onKey?.call(node, event) ?? KeyEventResult.ignored;
+    return passed == KeyEventResult.ignored && _paged(event) ? KeyEventResult.handled : passed;
+  }
+
+  /// Whether a page key, with Shift or without, goes on past the oldest line the task's tmux holds: up into the earlier
+  /// output, and there back down until its newest line, from where the keys are the terminal's again.
+  bool _paged(KeyEvent event) {
+    final up = event.logicalKey == LogicalKeyboardKey.pageUp;
+    if (event is KeyUpEvent || !up && event.logicalKey != LogicalKeyboardKey.pageDown) return false;
+    final keys = HardwareKeyboard.instance;
+    if (keys.isControlPressed || keys.isAltPressed || keys.isMetaPressed) return false;
+    final atOldest = TmuxHistory.of(session.terminal)?.atOldest ?? false;
+    if (_earlier == null) {
+      if (!up || !atOldest || widget.backend == null) return false;
+      _openEarlier();
+      return true;
+    }
+    if (!_earlierScroll.hasClients) return false;
+    final pane = _earlierScroll.position;
+    if (pane.pixels <= pane.minScrollExtent && !(up && atOldest)) return false;
+    _turnEarlier((up ? 1 : -1) * pane.viewportDimension * 0.9);
+    return true;
+  }
+
+  /// Moves the earlier output by [older] pixels towards its oldest line.
+  void _turnEarlier(double older) {
+    if (!_earlierScroll.hasClients) return;
+    final pane = _earlierScroll.position;
+    pane.jumpTo((pane.pixels + older).clamp(pane.minScrollExtent, pane.maxScrollExtent));
+  }
+
+  /// The wheel turned up past the oldest line there is goes on into the earlier output.
+  void _wheeledUp(double by) {
+    final terminal = session.terminal;
+    final ofTmux = TmuxHistory.of(terminal);
+    final atOldest = ofTmux != null
+        ? ofTmux.atOldest
+        : !terminal.isUsingAltBuffer &&
+              !terminal.mouseMode.reportScroll &&
+              (!_scroll.hasClients || _scroll.position.pixels <= _scroll.position.minScrollExtent);
+    if (!atOldest) return;
+    if (_earlier == null) {
+      _openEarlier();
+    } else {
+      _turnEarlier(by);
+    }
   }
 
   /// A selection made in the terminal replaces the pane's: a copy key copies the one made last.
@@ -150,7 +200,11 @@ class _SessionViewState extends State<SessionView> {
       () => _earlier = EarlierOutput(
         backend: backend,
         task: session.task,
-        heldLines: session.terminal.buffer.lines.length,
+        // What the person went back through in tmux is held too, and not shown a second time above it.
+        heldLines: math.min(
+          Session.scrollback,
+          session.terminal.buffer.lines.length + (TmuxHistory.of(session.terminal)?.back ?? 0),
+        ),
       ),
     );
   }
@@ -204,6 +258,7 @@ class _SessionViewState extends State<SessionView> {
     _scroll
       ..removeListener(_moved)
       ..dispose();
+    _earlierScroll.dispose();
     super.dispose();
   }
 
@@ -251,6 +306,7 @@ class _SessionViewState extends State<SessionView> {
               child: EarlierOutputPane(
                 key: const Key('earlier-output'),
                 earlier: earlier,
+                scroll: _earlierScroll,
                 onClose: _closeEarlier,
                 onSelected: (text) => _paneSelection = text,
               ),
@@ -263,7 +319,10 @@ class _SessionViewState extends State<SessionView> {
                 child: ExcludeFocus(
                   child: TextButton.icon(
                     key: const Key('terminal-earlier-open'),
-                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      foregroundColor: TerminalLook.screen.strong,
+                    ),
                     onPressed: _openEarlier,
                     icon: const Icon(Icons.arrow_upward, size: Sizes.terminalText),
                     label: const Text('Earlier output'),
@@ -286,15 +345,7 @@ class _SessionViewState extends State<SessionView> {
                       onPointerDown: (_) => _selection.setSuspendPointerInput(HardwareKeyboard.instance.isShiftPressed),
                       onPointerSignal: (event) {
                         if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
-                        // The wheel past the oldest line the terminal holds goes on into the earlier output.
-                        final atOldest =
-                            !_scroll.hasClients || _scroll.position.pixels <= _scroll.position.minScrollExtent;
-                        if (event.scrollDelta.dy < 0 &&
-                            atOldest &&
-                            !session.terminal.isUsingAltBuffer &&
-                            !session.terminal.mouseMode.reportScroll) {
-                          _openEarlier();
-                        }
+                        if (event.scrollDelta.dy < 0) _wheeledUp(-event.scrollDelta.dy);
                         // On Windows the wheel is reported to tmux by the session itself, where the program did not
                         // ask for the mouse; the terminal reports it itself where it did.
                         if (desk.isWindows && !session.terminal.mouseMode.reportScroll) {
@@ -344,14 +395,14 @@ class _SessionViewState extends State<SessionView> {
               ),
             ),
           ),
-          const TerminalPasteHint(shiftSelects: true),
+          TerminalPasteHint(ofTask: true, session: session),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.normal),
             child: TerminalCopyAsk(session: session),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.normal),
-            child: TerminalLinks(session: session),
+            child: TerminalLinks(session: session, onlyTheLogin: true),
           ),
           // Said under the terminal rather than in a tooltip, because it is the one fact
           // that decides whether somebody dares to close the window at all. Only while it runs:

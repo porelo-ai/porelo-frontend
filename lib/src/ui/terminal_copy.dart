@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:xterm/xterm.dart';
 
+import '../app/session.dart';
+import 'terminal_links.dart';
 import 'tokens.dart';
 
 /// The text of [range] as a person sees it on the screen: a cell nothing was written into reads as
@@ -59,23 +61,59 @@ Map<ShortcutActivator, Intent> get terminalShortcuts => <ShortcutActivator, Inte
   },
 };
 
-/// Names the paste shortcut beside a terminal.
+/// What the mouse and the keys do in a terminal, in one line under it, with the links its program printed at the end.
+///
+/// **One line whatever it holds**: what does not fit is cut, and a task's terminal says all of it behind the *i*.
 class TerminalPasteHint extends StatelessWidget {
   /// Creates the shared terminal hint.
-  const TerminalPasteHint({super.key, this.shiftSelects = false});
+  const TerminalPasteHint({super.key, this.ofTask = false, this.session});
 
-  /// Whether a Shift+drag selects in this terminal whatever its program asked of the mouse, and a
-  /// plain drag goes to the task's tmux, which selects past the screen's edge.
-  final bool shiftSelects;
+  /// Whether this is a task's terminal: its tmux keeps the output and goes back in it, a Shift+drag selects in the
+  /// window whatever the program asked of the mouse, and a plain drag goes to tmux, which selects past the screen's
+  /// edge.
+  final bool ofTask;
+
+  /// The session whose links are offered at the line's end, or null where they stand elsewhere.
+  final Session? session;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: Space.small, vertical: Space.tight),
-    child: Text(
-      '${shiftSelects ? 'Select with Shift+drag (this screen) · Drag to select in tmux · ' : ''}'
-      '${defaultTargetPlatform == TargetPlatform.macOS ? 'Paste with ⌘V' : 'Paste with Ctrl+Shift+V'}',
-    ),
-  );
+  Widget build(BuildContext context) {
+    final mac = defaultTargetPlatform == TargetPlatform.macOS;
+    final paste = mac ? 'Paste with ⌘V' : 'Paste with Ctrl+Shift+V';
+    // Shift with it, since a task whose image has no binding of its own for PgUp hands that to the program.
+    final back = 'Scroll back with the wheel or ${mac ? 'fn+Shift+↑' : 'Shift+PgUp'}';
+    final words = ofTask ? '$back · Select with Shift+drag · $paste' : paste;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Space.small, vertical: Space.tight),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Flexible(child: Text(words, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                if (ofTask) ...<Widget>[
+                  const SizedBox(width: Space.small),
+                  Tooltip(
+                    key: const Key('terminal-hints'),
+                    triggerMode: TooltipTriggerMode.tap,
+                    message:
+                        '$back${mac ? ', on a keyboard with page keys Shift+PgUp' : ''}, '
+                        'and forward with ${mac ? 'fn+Shift+↓' : 'Shift+PgDn'}.\n'
+                        'Select what this screen shows with Shift+drag.\n'
+                        'Drag without Shift to select in tmux, also past the screen’s edge.\n'
+                        '$paste.',
+                    child: const Icon(Icons.info_outline, size: Sizes.terminalText),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (session case final session?) TerminalLinksButton(session: session),
+        ],
+      ),
+    );
+  }
 }
 
 /// Answers [CopyAsShownIntent] for the terminal under it, with what [controller] has selected.

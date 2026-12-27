@@ -4,6 +4,7 @@ import '../app/earlier_output.dart';
 import '../app/shown_text.dart';
 import 'terminal_look.dart';
 import 'tokens.dart';
+import 'trackpad_as_wheel.dart';
 
 /// A terminal session's earlier output, read only, above the live terminal, newest line at the bottom beside it.
 ///
@@ -13,10 +14,19 @@ import 'tokens.dart';
 /// said in their own words.
 class EarlierOutputPane extends StatefulWidget {
   /// Constructor taking what is shown and what closes it.
-  const EarlierOutputPane({required this.earlier, required this.onClose, this.onSelected, super.key});
+  const EarlierOutputPane({
+    required this.earlier,
+    required this.scroll,
+    required this.onClose,
+    this.onSelected,
+    super.key,
+  });
 
   /// The earlier output of the session.
   final EarlierOutput earlier;
+
+  /// Where the pane stands: 0 at its newest line, more the older.
+  final ScrollController scroll;
 
   /// Closes the pane.
   final VoidCallback onClose;
@@ -57,7 +67,7 @@ class _EarlierOutputPaneState extends State<EarlierOutputPane> {
 
   @override
   Widget build(BuildContext context) {
-    final console = TerminalLook.consoleOf(context);
+    const console = TerminalLook.screen;
     final text = TerminalLook.text(size: Sizes.sessionText);
     final small = Theme.of(context).textTheme.bodySmall?.copyWith(color: console.muted);
     return ColoredBox(
@@ -84,6 +94,7 @@ class _EarlierOutputPaneState extends State<EarlierOutputPane> {
                     ExcludeFocus(
                       child: TextButton(
                         key: const Key('earlier-close'),
+                        style: TextButton.styleFrom(foregroundColor: console.strong),
                         onPressed: widget.onClose,
                         child: const Text('Close'),
                       ),
@@ -92,21 +103,24 @@ class _EarlierOutputPaneState extends State<EarlierOutputPane> {
                 ),
               ),
               Expanded(
-                child: SelectionArea(
-                  focusNode: _selectionFocus,
-                  onSelectionChanged: (content) => widget.onSelected?.call(content?.plainText),
-                  // The newest line is index 0 at the bottom: older lines come in at the top and move nothing.
-                  child: ListView.builder(
-                    key: const Key('earlier-list'),
-                    reverse: true,
-                    padding: const EdgeInsets.symmetric(horizontal: Sizes.terminalSide),
-                    itemCount: lines.length + 1 + (divider ? 1 : 0),
-                    itemBuilder: (context, index) {
-                      if (divider && index == 0) return _divider(small);
-                      final at = divider ? index - 1 : index;
-                      if (at == lines.length) return _top(context, small);
-                      return Text(shownLine(lines[lines.length - 1 - at]), style: text);
-                    },
+                child: TrackpadAsWheel(
+                  child: SelectionArea(
+                    focusNode: _selectionFocus,
+                    onSelectionChanged: (content) => widget.onSelected?.call(content?.plainText),
+                    // The newest line is index 0 at the bottom: older lines come in at the top and move nothing.
+                    child: ListView.builder(
+                      key: const Key('earlier-list'),
+                      controller: widget.scroll,
+                      reverse: true,
+                      padding: const EdgeInsets.symmetric(horizontal: Sizes.terminalSide),
+                      itemCount: lines.length + 1 + (divider ? 1 : 0),
+                      itemBuilder: (context, index) {
+                        if (divider && index == 0) return _divider(small);
+                        final at = divider ? index - 1 : index;
+                        if (at == lines.length) return _top(context, small);
+                        return Text(shownLine(lines[lines.length - 1 - at]), style: text);
+                      },
+                    ),
                   ),
                 ),
               ),
@@ -163,6 +177,7 @@ class _EarlierOutputPaneState extends State<EarlierOutputPane> {
             ExcludeFocus(
               child: TextButton(
                 key: const Key('earlier-retry'),
+                style: TextButton.styleFrom(foregroundColor: TerminalLook.screen.strong),
                 onPressed: earlier.retry,
                 child: const Text('Try again'),
               ),

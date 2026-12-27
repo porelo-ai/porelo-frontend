@@ -327,6 +327,48 @@ void main() {
     expect(focus.hasFocus, isTrue);
   });
 
+  // Harm: at the oldest line tmux holds, the wheel and the page keys end though the daemon keeps older output.
+  for (final way in ['the wheel', 'PgUp', 'Shift+PgUp']) {
+    testWidgets('$way goes on past the oldest line tmux holds into the earlier output', (tester) async {
+      await open(tester);
+      Future<void> turn() async {
+        if (way == 'the wheel') {
+          final at = tester.getCenter(find.byKey(const Key('terminal')));
+          await tester.sendEventToBinding(PointerScrollEvent(position: at, scrollDelta: const Offset(0, -120)));
+        } else {
+          if (way.startsWith('Shift')) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+          await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+          if (way.startsWith('Shift')) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        }
+        await tester.pump();
+        await tester.pump();
+      }
+
+      double at() => tester
+          .state<ScrollableState>(
+            find.descendant(of: find.byKey(const Key('earlier-list')), matching: find.byType(Scrollable)).first,
+          )
+          .position
+          .pixels;
+
+      session.terminal.write('\x1b[?1049h\x1b[?1000h\x1b[?1006h\x1b[Houtput            [7/9]');
+      await tester.pump();
+      await turn();
+      expect(find.byKey(const Key('earlier-output')), findsNothing, reason: 'tmux still holds older lines');
+
+      session.terminal.write('\x1b[Houtput            [9/9]');
+      await tester.pump();
+      await turn();
+      expect(find.byKey(const Key('earlier-output')), findsOneWidget);
+      await turn();
+      expect(at(), greaterThan(0), reason: 'and on in it');
+      if (way == 'the wheel') return;
+      await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+      await tester.pump();
+      expect(at(), 0, reason: 'and back');
+    });
+  }
+
   // Harm: a full-screen program on the alternate screen uses the wheel itself, and a wheel turned up over it opens the
   // earlier output of the main screen instead.
   testWidgets('the wheel turned up over the alternate screen does not open the earlier output', (tester) async {

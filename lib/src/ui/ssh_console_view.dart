@@ -304,9 +304,9 @@ class _SshConsoleViewState extends State<SshConsoleView> {
               ),
             ),
           ),
-          const TerminalPasteHint(),
+          TerminalPasteHint(session: over ? null : session),
           TerminalCopyAsk(session: session),
-          if (!over) TerminalLinks(session: session),
+          if (!over) TerminalLinks(session: session, onlyTheLogin: true),
           if (over)
             Padding(
               padding: const EdgeInsets.only(top: Space.small),

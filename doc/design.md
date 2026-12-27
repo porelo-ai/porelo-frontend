@@ -74,6 +74,24 @@ are different.
   one line. Everything above the byte channel is proven through a seam, on the fake clock, like
   the rest of the interface.
 
+**Going back in a task's output.** The task's tmux keeps the output and draws it, so the wheel and the page keys are its
+own, and the window sees to four things around it:
+
+- **A trackpad's gesture counts as the wheel, every pixel of it** (`TrackpadAsWheel`). macOS hands on the scrolling of a
+  trackpad, a fine wheel and some remote desktops as a gesture, and a scroll view takes one only once it is longer than
+  18 pixels, so a wheel whose every notch is a short gesture scrolled nothing.
+- **Past tmux's oldest line the wheel and the page keys go on into *Earlier output***, and the page keys back out of it.
+  tmux answers nothing there, so the window reads the position tmux writes at the right end of the screen's first line,
+  `[178/178]` (`TmuxHistory`). What the person went back through is not shown a second time above it.
+- **A program that draws its own whole screen scrolls itself**: the window cannot see where it stands, and *Earlier
+  output* opens by its button.
+- **The line under the terminal names Shift+PgUp**, which every task's tmux takes; PgUp alone goes back only in a task
+  whose image binds it, which the window cannot see.
+
+**Links take no height from the terminal.** What a task's program marked as links stands behind *Links (n)* at the end of
+the line under the terminal, in a list with the addresses in full, the newest first, each to open or to copy. Only a
+login's own page is a button in sight. The terminal keeps no link with its cells, so a click on the words opens nothing.
+
 ## Testing
 
 Tests are written as Gherkin `.feature` files and run as ordinary Flutter widget tests, via

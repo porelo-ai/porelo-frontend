@@ -5,8 +5,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/src/ui/terminal_copy.dart';
 import 'package:porelo_frontend/src/ui/terminal_look.dart';
 import 'package:porelo_frontend/src/ui/tokens.dart';
+import 'package:porelo_frontend/src/app/links.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/pty.dart';
 import 'package:porelo_frontend/src/app/session.dart';
@@ -97,6 +99,10 @@ void main() {
       await prints(tester, channel, '\x1b]8;;$address\x1b\\$address\x1b]8;;\x1b\\\r\n');
     }
 
+    final line = tester.getSize(find.byType(TerminalPasteHint));
+    await tester.tap(find.byKey(const Key('terminal-links')));
+    await tester.pump();
+    expect(tester.getSize(find.byType(TerminalPasteHint)), line);
     for (final address in inside) {
       expect(offered(address), isFalse, reason: 'the laptop’s browser cannot reach $address inside the task');
     }
@@ -109,8 +115,54 @@ void main() {
       );
     }
     for (final address in outside) {
-      expect(offered(address), isTrue, reason: '$address is reached from this computer and keeps its button');
+      expect(offered(address), isTrue, reason: '$address is reached from this computer and is offered');
     }
+  });
+
+  // Harm: an answer that names many addresses takes the terminal's height, or an address cannot be opened or copied.
+  testWidgets('links take no height from the terminal, and stand newest first in a list to open and to copy', (
+    tester,
+  ) async {
+    final previous = openLink;
+    final opened = <Uri>[];
+    openLink = (address) async => opened.add(address);
+    addTearDown(() => openLink = previous);
+    final (session, channel) = await open(tester);
+    final before = tester.getRect(find.byKey(const Key('terminal')));
+    expect(find.byKey(const Key('terminal-links')), findsNothing);
+
+    String address(int number) => 'https://github.com/example/repository-$number';
+    for (var number = 1; number <= 9; number++) {
+      await prints(tester, channel, '\x1b]8;;${address(number)}\x1b\\repository $number\x1b]8;;\x1b\\\r\n');
+    }
+    expect(find.text('Links (9)'), findsOneWidget);
+    expect(tester.getRect(find.byKey(const Key('terminal'))), before);
+
+    await tester.tap(find.byKey(const Key('terminal-links')));
+    await tester.pump();
+    final newest = tester.getRect(find.text(address(9)));
+    expect(newest.top, lessThan(tester.getRect(find.text(address(1))).top));
+    expect(
+      tester.getRect(find.byKey(const Key('terminal-links-list'))).bottom,
+      lessThanOrEqualTo(tester.getRect(find.byKey(const Key('terminal-links'))).top),
+    );
+    await tester.tap(find.byKey(ValueKey<String>('terminal-link-copy ${address(9)}')));
+    expect(copied, [address(9)]);
+    expect(opened, isEmpty);
+    await tester.tap(find.byKey(ValueKey<String>('terminal-link ${address(9)}')));
+    await tester.pump();
+    expect(opened, [Uri.parse(address(9))]);
+    expect(find.byKey(const Key('terminal-links-list')), findsNothing);
+
+    // Escape closes the list and never interrupts the agent.
+    await tester.tap(find.byKey(const Key('terminal-links')));
+    await tester.pump();
+    channel.sent.clear();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(find.byKey(const Key('terminal-links-list')), findsNothing);
+    expect(channel.sent, isEmpty);
+    expect(session.live, isTrue);
   });
 
   // Harm: the agent's screen stays small in a grown window, or the session is told the same size again and again.
@@ -250,6 +302,29 @@ void main() {
         expect(sent, ['\x1b[<64;1;5M', '\x1b[<65;1;5M'], reason: 'up is 64, down 65, on the fifth row of the screen');
       });
     }
+
+    // Harm: a wheel that a Mac hands on as short trackpad gestures, each below a finger's slip, scrolls nothing.
+    testWidgets('a trackpad reaches the program as the wheel does, every pixel of short gestures once', (tester) async {
+      final (_, channel) = await open(tester);
+      await prints(tester, channel, '\x1b[?1049h$mouseReports');
+      final line = measures(tester).line;
+      final at = screenCell(tester, 0, 4);
+      Future<List<String>> gestures(int count, double pixels) async {
+        channel.sent.clear();
+        for (var each = 0; each < count; each++) {
+          final fingers = await tester.createGesture(kind: PointerDeviceKind.trackpad);
+          await fingers.panZoomStart(at);
+          await fingers.panZoomUpdate(at, pan: Offset(0, pixels / 2));
+          await fingers.panZoomUpdate(at, pan: Offset(0, pixels));
+          await fingers.panZoomEnd();
+          await tester.pump(const Duration(seconds: 1));
+        }
+        return List<String>.of(channel.sent);
+      }
+
+      expect(await gestures(6, line / 2 + 0.1), List<String>.filled(3, '\x1b[<64;1;5M'), reason: 'three lines back');
+      expect(await gestures(6, -line / 2 - 0.1), List<String>.filled(3, '\x1b[<65;1;5M'), reason: 'and forward');
+    });
 
     testWidgets('a program that asked for plain reports hears the wheel at its cell, rows counted from one', (
       tester,
