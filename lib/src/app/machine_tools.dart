@@ -1,5 +1,6 @@
 import 'agent_inventory.dart';
 import 'authentication.dart';
+import 'clean_up.dart';
 import 'connections.dart';
 import 'device_key.dart';
 import 'host_readiness.dart';
@@ -58,6 +59,9 @@ class MachineTools {
   /// The machine's installation and its features; always this machine's own, never supplied by the application.
   final MachineInstallation installation;
 
+  /// The clean-up of what is left over on the machine; always this machine's own.
+  final CleanUp cleanUp = CleanUp();
+
   final bool _ownsModels;
   int _pending = 0;
   bool _released = false;
@@ -87,6 +91,7 @@ class MachineTools {
 
   void _dispose() {
     installation.dispose();
+    cleanUp.dispose();
     // Supplied observations are still listened to and eventually disposed by the application.
     if (!_ownsModels) return;
     vault.devices.dispose();

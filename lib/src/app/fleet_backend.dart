@@ -749,6 +749,9 @@ abstract interface class KeepsMirrors {
   /// `Deletion.keeps` names them so a confirmation can say so.
   Future<Deletion> removeProject(String project, {bool? dryRun, bool? force});
 
+  /// What nothing on the machine owns any more; with [apply] it is removed.
+  Future<Leftovers> prune({bool apply = false});
+
   /// Clears this machine of [project], or of everything with none; a dry run says what would go.
   Future<Cleared> clear({String? project, bool? dryRun, bool? force});
 }
@@ -1630,6 +1633,9 @@ class PoreloBackend
 
   @override
   Future<AccountSettings> accountSettings() => _opened().accountSettings();
+
+  @override
+  Future<Leftovers> prune({bool apply = false}) => _opened().prune(apply: apply);
 
   @override
   Future<Deletion> removeProject(String project, {bool? dryRun, bool? force}) =>

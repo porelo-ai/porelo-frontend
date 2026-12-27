@@ -78,7 +78,7 @@ void main() {
     testWidgets('''nothing here offers to fix the machine, and says so''', (tester) async {
       await bddSetUp(tester);
       await iCheckWhetherThisMachineCanRunAnything(tester);
-      await itSays(tester, 'Nothing here installs or configures anything');
+      await itSays(tester, 'Except for Clean up…, nothing here changes the machine');
     });
     testWidgets('''a daemon too old to answer says so rather than showing a machine with nothing wrong''', (
       tester,

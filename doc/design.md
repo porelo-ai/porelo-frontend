@@ -548,6 +548,12 @@ The wizard asks one question per page, and a page opens only once the one before
   and a key in the ssh agent stay the person's own.
 - A dialog that runs a command in a terminal shows it folded behind *Show the command*, as a person would type it.
 
+### Leftovers on a machine
+
+- *Health* offers *Clean up…* at the check *leftovers* where the machine knows `Prune`. The question names what would go
+  and what stays with its reason; only a yes removes, and the page then says what went, what stayed and what could not be
+  looked at, naming what went without having been shown. Work nobody has looked at is never asked to go with it.
+
 ### Storing a host forge token
 
 - **A host's forge token is stored by the host's own command.** Where the host's Porelo answers its pull requests with

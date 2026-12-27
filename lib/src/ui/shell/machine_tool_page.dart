@@ -206,6 +206,16 @@ class MachineToolPage extends StatelessWidget {
           readiness: tools.readiness,
           machine: machine.name,
           onCheckAgain: onCheckAgain,
+          cleanUp: tools.cleanUp,
+          onLookForLeftovers: () => tools.run(() => tools.cleanUp.look(backend)),
+          onRemoveLeftovers: (shown) async {
+            // The machine may be forgotten while the question is open.
+            if (tools.released) return;
+            await tools.run(() async {
+              await tools.cleanUp.remove(backend, shown);
+              await tools.readiness.look(backend);
+            });
+          },
         );
       case MachineSection.installation:
         return InstallationPage(
