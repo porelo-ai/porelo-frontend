@@ -18,7 +18,7 @@ Feature: Stopping everything on a machine, and naming what survives
         When I ask to stop everything
         Then nothing has been stopped
         And it says {'These three tasks on this machine stop at once:'}
-        And it says {'your own unattended starts included, until you let it run on'}
+        And it says {'your own unattended starts included, until you lift the stop'}
 
     Scenario: leaving is the default, so a stray Return carries nothing
         When I ask to stop everything

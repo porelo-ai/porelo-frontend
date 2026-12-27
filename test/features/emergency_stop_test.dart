@@ -48,7 +48,7 @@ void main() {
       await iAskToStopEverything(tester);
       await nothingHasBeenStopped(tester);
       await itSays(tester, 'These three tasks on this machine stop at once:');
-      await itSays(tester, 'your own unattended starts included, until you let it run on');
+      await itSays(tester, 'your own unattended starts included, until you lift the stop');
     });
     testWidgets('''leaving is the default, so a stray Return carries nothing''', (tester) async {
       await bddSetUp(tester);

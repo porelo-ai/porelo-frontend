@@ -360,7 +360,7 @@ List<Command> commandsFor({
 /// One entry for the current machine and for the machine whose page is open, so both say the same of that machine.
 Command letRunOnCommand({required FleetModel? fleet, VoidCallback? run}) => Command(
   id: 'machine.letRunOn',
-  label: 'Let work that starts by itself run on here',
+  label: 'Lift the stop on this machine',
   group: 'Machine',
   home: Home.machineHold,
   run: run ?? () {},

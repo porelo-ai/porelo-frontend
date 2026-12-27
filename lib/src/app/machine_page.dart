@@ -651,14 +651,15 @@ MachineSignal _signal({
             filled: true,
           );
   }
-  final notFine = [for (final probe in health?.worthReading ?? const <Probe>[]) probe.name];
-  final caveat = notFine.isEmpty ? null : 'Not fine: ${notFine.join(', ')}.';
+  final caveat = _caveat(health);
   if (fleet.startsHeld?.isNotEmpty ?? false) {
     return MachineSignal(
       MachineStanding.held,
       title: 'Work is held',
       words: fleet.holds?.restart != null
           ? 'Connected and able to run work. What the restart stopped waits for you.'
+          : fleet.startsHeld!.any((each) => each.isEmergency)
+          ? 'Connected and able to run work. Unattended work waits until you press Lift the stop.'
           : 'Connected and able to run work. What starts by itself waits.',
       action: again('Check again'),
       notes: [if (caveat != null) (id: 'machine-caveat', words: caveat)],
@@ -667,7 +668,10 @@ MachineSignal _signal({
   return MachineSignal(
     caveat == null ? MachineStanding.ready : MachineStanding.readyWithCaveats,
     title: 'Ready to work',
-    words: switch ((hasAVault, checksItself && missingProtections(fleet.capabilities).isEmpty)) {
+    words: switch ((
+      hasAVault,
+      checksItself && missingProtections(fleet.capabilities).isEmpty && (health?.worthReading.isEmpty ?? false),
+    )) {
       _ when caveat != null => hasAVault ? 'Connected, and the vault is open. $caveat' : 'Connected. $caveat',
       (true, true) => 'Connected, the vault is open and nothing is missing.',
       (true, false) => 'Connected and the vault is open.',
@@ -676,6 +680,23 @@ MachineSignal _signal({
     },
     action: again('Check again'),
   );
+}
+
+/// What is not as it should be on a machine that runs work, in words with what to do; null where nothing is.
+///
+/// Without a way to carry messages to other machines, as on every new one, all work runs, so only *Health* says it.
+String? _caveat(Health? health) {
+  final found = [
+    for (final probe in health?.worthReading ?? const <Probe>[])
+      if (probe.name != 'transports') probe,
+  ];
+  if (found.isEmpty) return null;
+  if (found.length > 1) return '${sentence(countInWords(found.length))} things could be better: see Health.';
+  final only = found.single;
+  return [
+    '${sentence(only.name)}: ${only.detail.isEmpty ? only.label : only.detail}.',
+    if (only.action.isNotEmpty) '${sentence(only.action)}.',
+  ].map((each) => each.replaceAll(RegExp(r'\.\.$'), '.')).join(' ');
 }
 
 MachineSignal _notRead(Command ask) => MachineSignal(

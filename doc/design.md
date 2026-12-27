@@ -749,9 +749,9 @@ question is the one that clears it. What changed while the question stood is ask
 
 An emergency stop holds back every start on its machine that runs with nobody attending, the person's own included,
 until the person lifts it (`doc/Backend-API.md`). The same message stands in the same three places as a restart's, above
-it and apart from it, and neither ends the other: a card on the machine's page with since when and who set it, the row
-in *Needs you* titled *Emergency stop*, and the mark *Held* at the machine's row of the tree. Its *Let it run on* asks
-once, "Let <host> run on?", saying that work that starts by itself may start again there and that nothing the stop
+it and apart from it, and neither ends the other: a card on the machine's page with when it was set and by whom, the row
+in *Needs you* titled *Emergency stop*, and the mark *Held* at the machine's row of the tree. Its *Lift the stop* asks
+once, "Lift the stop on <host>?", saying that work that starts by itself may start again there and that nothing the stop
 stopped starts by this, and lifts the hold that was read, on that machine alone; one that no longer stands counts as
 lifted. The finder offers the same lift (`machine.letRunOn`) only while a stop holds the current machine. A hold the
 host set is shown with its reasons and says that only the host lifts it, with no button. A machine that does not answer

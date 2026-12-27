@@ -139,7 +139,7 @@ void main() {
   });
 
   // Harm: the person's own unattended start held by their emergency stop is said as a restart, and they look for one.
-  test('a start held by an emergency stop names the stop and Let it run on, never a restart', () {
+  test('a start held by an emergency stop names the stop and Lift the stop, never a restart', () {
     final words = startRefusalWords(
       DaemonRefusal('StartsHeld', {
         'holds': [
@@ -149,7 +149,7 @@ void main() {
       machine: 'build-box',
     );
     expect(words, contains('emergency stop'));
-    expect(words, contains('Let it run on'));
+    expect(words, contains('Lift the stop'));
     expect(words, contains("build-box's page"));
     expect(words, isNot(contains('restarted')));
   });
@@ -171,7 +171,7 @@ void main() {
       machine: 'build-box',
     );
     expect(words, contains('only the host lifts it'));
-    expect(words, isNot(contains('Let it run on')));
+    expect(words, isNot(contains('Lift the stop')));
     expect(words, isNot(contains('Go on')));
   });
 

@@ -46,18 +46,21 @@ String _sinceBy(StartsHold hold) {
 String holdSetterWords(String? by) => switch (by) {
   null || '' => '',
   'person:cli' => 'you on the command line',
-  'person:socket' => 'you from this window or another client',
+  'person:socket' => 'you',
   'host:porelo-host' => 'the host',
   final other => shownName(other, most: 200),
 };
 
-/// What an emergency stop's hold keeps back on [host], with when it began and who set it.
-String emergencyHeldWords(String host, StartsHold hold) =>
-    'An emergency stop holds $host${_sinceBy(hold)}: nothing that runs with nobody attending starts there, your own '
-    'unattended starts included, until you let it run on.';
+/// That everything on [host] was stopped, with when and by whom where the machine said it.
+String emergencyHeldWords(String host, StartsHold hold) {
+  final at = hold.sinceTime == null ? '' : ' at ${hostHoldTime(hold.sinceTime!)}';
+  final by = holdSetterWords(hold.by);
+  return 'Everything on $host was stopped$at${by.isEmpty ? '' : ', by $by'}.';
+}
 
-/// What still works while an emergency stop's hold stands.
-const emergencyStillWorks = 'Work you start yourself and attend in its terminal still starts.';
+/// What an emergency stop's hold keeps back, and what still works while it stands.
+const emergencyHoldsBack =
+    'Work that runs unattended does not start until you lift the stop. Work you start and attend yourself still starts.';
 
 /// What a hold the host set keeps back on [host]; only the host lifts it, so nothing here offers to.
 String hostSetHoldWords(String host, StartsHold hold) {
@@ -82,7 +85,7 @@ String heldTitle(List<StartsHold> holds) => holds.any((each) => each.isEmergency
 
 /// Each hold of [host] in one sentence, an emergency stop's and the host's before a restart's, for a row's details.
 String heldDetails(String host, List<StartsHold> holds, {DateTime? restartedAt}) => [
-  for (final hold in holds.where((each) => each.isEmergency)) emergencyHeldWords(host, hold),
+  for (final hold in holds.where((each) => each.isEmergency)) '${emergencyHeldWords(host, hold)} $emergencyHoldsBack',
   for (final hold in holds.where((each) => each.isHost)) hostSetHoldWords(host, hold),
   for (final hold in holds.where((each) => each.isRestart))
     '${restartedWords(host, restartedAt ?? hold.sinceTime)} $heldWorkWords',
@@ -107,10 +110,10 @@ String? othersStayWords(String host, StartsHold lifted, List<StartsHold> standin
 }
 
 /// The confirmation's question for lifting an emergency stop's hold.
-String letRunOnQuestion(String host) => 'Let $host run on?';
+String liftStopQuestion(String host) => 'Lift the stop on $host?';
 
 /// What lifting an emergency stop's hold does, in the confirmation.
-String letRunOnReleases(String host) =>
+String liftStopReleases(String host) =>
     'Work that starts by itself may start on $host again, for every project of your account there. Nothing that was '
     'stopped starts by this: you start it again from its row.';
 

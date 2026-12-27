@@ -155,7 +155,7 @@ void main() {
     expect(stop.words, startsWith('Nothing was running.'));
     expect(stop.words, contains('Nothing that runs with nobody attending starts on this machine any more'));
     expect(stop.words, contains('your own unattended starts included'));
-    expect(stop.howToRecover.join(' '), contains('Let it run on'));
+    expect(stop.howToRecover.join(' '), contains('Lift the stop'));
     // The person's own Start of a piece of work by name, attended, is not held.
     expect(stop.howToRecover.join(' '), contains('start again from its row and attend'));
   });

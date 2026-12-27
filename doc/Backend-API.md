@@ -314,7 +314,7 @@ The OpenAPI documents carry the detail, a comment per call and per field. The sh
   said in the confirmation and never as lifted; `NotLiftable` and `NotAllowed` are said in words in
   the confirmation. A machine without the call is `FeatureNotSupported`.
 - A start refused `StartsHeld` is said in words for each kind its `holds` name: a restart's with the host's page and Go
-  on, an emergency stop's with the host's page and *Let it run on*, the host's as one only the host lifts.
+  on, an emergency stop's with the host's page and *Lift the stop*, the host's as one only the host lifts.
 - Kinds read: `restart`, `emergency` (an emergency stop's, lifted by the person) and `host` (set by the host, with its
   `reasons`, such as `lock` and `down`, and `NotLiftable` for the person). `by` is `<kind>:<id>` (`person:cli`,
   `person:socket`, `host:porelo-host`), said in words where the window knows it and by itself where not.

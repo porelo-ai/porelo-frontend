@@ -251,7 +251,27 @@ void main() {
     expect(bench.page().signal.standing, MachineStanding.readyWithCaveats);
     expect(bench.page().signal.tone, MachineTone.waits);
     expect(bench.page().signal.standing.canStart, isTrue);
-    expect(bench.page().signal.words, contains('disk'));
+    expect(bench.page().signal.words, contains('Disk: nearly full. Free some.'));
+  });
+
+  // Harm: a new machine, which carries messages to no other, is told as one with a fault nobody can place.
+  test('a machine without a way to carry messages is ready, and only Health says so', () async {
+    final bench = _Bench();
+    await bench.read(
+      health: const Health(
+        ready: true,
+        probes: [
+          Probe(
+            name: 'transports',
+            state: 'DEGRADED',
+            detail: 'none installed, so a message reaches no peer',
+            action: 'install a transport package',
+          ),
+        ],
+      ),
+    );
+    expect(bench.page().signal.standing, MachineStanding.ready);
+    expect(bench.page().signal.words, isNot(contains('transports')));
   });
 
   // Harm: a vault that did not answer is shown open from an earlier answer, and the machine called ready.

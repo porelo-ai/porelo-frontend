@@ -177,7 +177,7 @@ bool isStartRefusal(Object error) =>
 String _task(String task) => task.isEmpty ? 'The task' : task;
 
 /// Why `StartsHeld` refused a start on [machine], from the holds it named, each with the way it is lifted: an emergency
-/// stop's by Let it run on on the machine's page, a restart's by Go on there, the host's only by the host. A refusal
+/// stop's by Lift the stop on the machine's page, a restart's by Go on there, the host's only by the host. A refusal
 /// that names none of them is said as a hold of an unnamed kind, never as a restart.
 String _heldWords(Object? holds, String machine) {
   final kinds = [
@@ -189,7 +189,7 @@ String _heldWords(Object? holds, String machine) {
   final ways = [
     if (kinds.contains('emergency'))
       'an emergency stop holds back everything that runs with nobody attending there, your own unattended starts '
-          'included ($page and press Let it run on)',
+          'included ($page and press Lift the stop)',
     if (kinds.contains('restart'))
       '$machine was restarted and work that starts by itself waits there until you let it go on ($page and press Go '
           'on)',

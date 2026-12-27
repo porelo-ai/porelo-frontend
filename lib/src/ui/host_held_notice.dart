@@ -77,7 +77,7 @@ class _HeldCard extends StatelessWidget {
     final title = theme.textTheme.titleMedium?.copyWith(fontSize: theme.textTheme.titleLarge?.fontSize);
     final stopped = tasks.length;
     final under = hold.isEmergency
-        ? emergencyStillWorks
+        ? emergencyHoldsBack
         : hold.isRestart
         ? (stopped == 0
               ? heldWorkWords
@@ -88,7 +88,7 @@ class _HeldCard extends StatelessWidget {
     final button = FilledButton(
       key: hold.isEmergency ? const Key('host-let-run-on') : const Key('host-go-on'),
       onPressed: () => unawaited(confirmLift(context, fleet: fleet, host: host, hold: hold)),
-      child: Text(hold.isEmergency ? 'Let it run on' : 'Go on'),
+      child: Text(hold.isEmergency ? 'Lift the stop' : 'Go on'),
     );
     return Container(
       key: hold.isEmergency
@@ -209,9 +209,9 @@ class HostHeldNotice extends StatelessWidget {
           children: [
             Text(_holdWords(host, hold, restartedAt), key: _holdKey(hold)),
             if (hold.isEmergency) ...[
-              const Text(emergencyStillWorks),
+              const Text(emergencyHoldsBack),
               const SizedBox(height: Space.small),
-              FilledButton(key: const Key('host-let-run-on'), onPressed: confirm, child: const Text('Let it run on')),
+              FilledButton(key: const Key('host-let-run-on'), onPressed: confirm, child: const Text('Lift the stop')),
             ],
           ],
         ),
@@ -277,7 +277,7 @@ class _GoOnDialogState extends State<_GoOnDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.hold.isEmergency ? letRunOnQuestion(widget.host) : goOnQuestion(widget.host)),
+    title: Text(widget.hold.isEmergency ? liftStopQuestion(widget.host) : goOnQuestion(widget.host)),
     content: SizedBox(
       width: Sizes.dialogMedium,
       child: DialogScroll(
@@ -292,7 +292,7 @@ class _GoOnDialogState extends State<_GoOnDialog> {
             else
               Text(otherHoldWords(widget.host, widget.hold)),
             const SizedBox(height: Space.small),
-            Text(widget.hold.isEmergency ? letRunOnReleases(widget.host) : goOnReleases),
+            Text(widget.hold.isEmergency ? liftStopReleases(widget.host) : goOnReleases),
             const SizedBox(height: Space.small),
             const Text(goOnTouchesNoOther),
             if (othersStayWords(widget.host, widget.hold, widget.fleet.startsHeld ?? const []) case final stays?) ...[
@@ -312,7 +312,7 @@ class _GoOnDialogState extends State<_GoOnDialog> {
       FilledButton(
         key: const Key('host-go-on-confirm'),
         onPressed: _asking ? null : _goOn,
-        child: Text(widget.hold.isEmergency ? 'Let it run on' : 'Go on'),
+        child: Text(widget.hold.isEmergency ? 'Lift the stop' : 'Go on'),
       ),
     ],
   );

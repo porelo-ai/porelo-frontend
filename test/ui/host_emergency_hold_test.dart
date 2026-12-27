@@ -26,17 +26,17 @@ Finder get _hostHold => find.byKey(const Key('host-set-hold'));
 /// The emergency stop's hold, and the host's, on the machine's page, in *Needs you* and at the machine's row.
 void main() {
   // Harm: after an emergency stop set from the command line, the window shows nothing, and the person believes work
-  // that starts by itself still runs, or never learns how to let it run on.
-  testWidgets('a stop\'s hold shows on the page with since and by, and offers Let it run on', (tester) async {
+  // that starts by itself still runs, or never learns how to lift it.
+  testWidgets('a stop\'s hold shows on the page with since and by, and offers Lift the stop', (tester) async {
     await World.startBackend(World.work);
     World.backend.sayHolds(HostHolds(holds: [_emergency('e-1')]));
     await World.startApp(tester);
     await _page(tester);
     expect(_stopHold, findsOneWidget);
     final says = tester.widget<Text>(find.byKey(const Key('host-emergency-says'))).data!;
-    expect(says, contains('since '));
+    expect(says, contains('was stopped at '));
     expect(says, contains('you on the command line'));
-    expect(says, contains('your own unattended starts included'));
+    expect(find.textContaining('does not start until you lift the stop'), findsOneWidget);
     expect(find.byKey(const Key('host-let-run-on')), findsOneWidget);
     expect(find.byKey(const Key('host-go-on')), findsNothing);
   });
@@ -74,7 +74,7 @@ void main() {
   });
 
   // Harm: lifting the stop's hold lifts another id or kind, or another machine's.
-  testWidgets('Let it run on asks once and lifts the stop\'s hold that was read, leaving the restart\'s', (
+  testWidgets('Lift the stop asks once and lifts the stop\'s hold that was read, leaving the restart\'s', (
     tester,
   ) async {
     await World.startBackend(World.work);
@@ -86,7 +86,7 @@ void main() {
     await tester.tap(find.byKey(const Key('host-let-run-on')));
     await World.settle(tester);
     final host = World.machines.current.name;
-    expect(find.text('Let $host run on?'), findsOneWidget);
+    expect(find.text('Lift the stop on $host?'), findsOneWidget);
     await tester.tap(find.byKey(const Key('host-go-on-confirm')));
     await World.settle(tester);
     expect(World.backend.lifts, [('emergency', 'e-1')]);
@@ -166,7 +166,7 @@ void main() {
 
   // Harm: on another machine's page the finder lifts the current machine's hold, and the person believes the machine
   // they look at runs on.
-  testWidgets('the finder\'s Let it run on lifts the hold of the machine whose page is open', (tester) async {
+  testWidgets('the finder\'s Lift the stop lifts the hold of the machine whose page is open', (tester) async {
     await World.startBackend(World.work);
     await World.startApp(tester);
     final first = World.machines.current;
@@ -187,7 +187,7 @@ void main() {
     expect(World.shell.place.machine, second);
     await tester.tap(find.byKey(const Key('host-let-run-on')));
     await World.settle(tester);
-    expect(find.text('Let elsewhere run on?'), findsOneWidget);
+    expect(find.text('Lift the stop on elsewhere?'), findsOneWidget);
     await tester.tap(find.byKey(const Key('host-go-on-confirm')));
     await World.settle(tester);
     expect(World.elsewhere.lifts, [('emergency', 'e-there')]);
@@ -196,7 +196,7 @@ void main() {
   });
 
   // Harm: the finder offers to lift a hold on a machine no stop holds, because the current machine is held.
-  testWidgets('the finder\'s Let it run on follows the open page\'s machine when only the current one is held', (
+  testWidgets('the finder\'s Lift the stop follows the open page\'s machine when only the current one is held', (
     tester,
   ) async {
     await World.startBackend(World.work);
@@ -219,9 +219,9 @@ void main() {
   _awayFromMachinePages();
 }
 
-// Harm: away from any machine's page the finder's Let it run on leads nowhere, or to a machine other than the current.
+// Harm: away from any machine's page the finder's Lift the stop leads nowhere, or to a machine other than the current.
 void _awayFromMachinePages() => testWidgets(
-  'away from a machine\'s page the finder\'s Let it run on leads to the current machine\'s hold',
+  'away from a machine\'s page the finder\'s Lift the stop leads to the current machine\'s hold',
   (tester) async {
     await World.startBackend(World.work);
     await World.startApp(tester);
@@ -247,13 +247,13 @@ void _awayFromMachinePages() => testWidgets(
   },
 );
 
-/// Opens the finder and types for its Let it run on entry, which it returns.
+/// Opens the finder and types for its Lift the stop entry, which it returns.
 Future<Finder> _inTheFinder(WidgetTester tester) async {
   await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
   await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
   await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
   await World.settle(tester);
-  const label = 'Let work that starts by itself run on here';
+  const label = 'Lift the stop on this machine';
   await tester.enterText(find.byKey(const Key('command-query')), label);
   await World.settle(tester);
   return find.widgetWithText(ListTile, label);

@@ -127,13 +127,13 @@ class EmergencyStop extends ChangeNotifier {
     if (result.previewed) {
       return result.hold == null
           ? 'From then on nothing that runs with nobody attending starts on this machine, your own unattended starts '
-                'included, until you let it run on.'
+                'included, until you lift the stop.'
           : 'An earlier stop already holds back everything that runs with nobody attending here; it goes on holding.';
     }
     return result.hold == null
         ? 'This machine did not say whether it holds back work that starts by itself.'
         : 'Nothing that runs with nobody attending starts on this machine any more, your own unattended starts '
-              'included, until you let it run on from its page.';
+              'included, until you lift the stop on its page.';
   }
 
   /// The way back, named rather than left to be worked out.
@@ -143,7 +143,7 @@ class EmergencyStop extends ChangeNotifier {
   List<String> get howToRecover => <String>[
     'Find what went wrong. Every log is where it was.',
     if (done?.hold != null) ...[
-      'Once you know, press Let it run on on the machine\'s page: until then nothing that runs with nobody attending '
+      'Once you know, press Lift the stop on the machine\'s page: until then nothing that runs with nobody attending '
           'starts there.',
       'Work you start again from its row and attend in its terminal still starts meanwhile — it comes back with the '
           'workspace, the branch and the commits it had.',
