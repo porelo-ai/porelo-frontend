@@ -39,7 +39,7 @@ void main() {
     );
     expect(find.textContaining('Could not read what is installed'), findsOneWidget);
     expect(find.textContaining('older than this window'), findsOneWidget);
-    expect(find.text('absent'), findsNothing, reason: 'no feature is said to be absent');
+    expect(find.text('not installed'), findsNothing, reason: 'no feature is said to be absent');
     expect(find.byKey(const ValueKey<String>('feature matrix')), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -53,7 +53,7 @@ void main() {
       }),
     );
     expect(find.textContaining('InstallationUnread: /etc/porelo-host/host.yml is not root'), findsOneWidget);
-    expect(find.text('absent'), findsNothing);
+    expect(find.text('not installed'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -81,10 +81,10 @@ void main() {
     expect(_state(tester, 'matrix'), contains('installed'));
     expect(
       _state(tester, 'forge'),
-      allOf(contains('could not read'), contains('does not know'), isNot(contains('absent'))),
+      allOf(contains('could not read'), contains('does not know'), isNot(contains('not installed'))),
     );
     expect(find.byKey(const ValueKey<String>('feature-show-command forge')), findsNothing);
-    expect(_state(tester, 'kvm'), contains('absent'));
+    expect(_state(tester, 'kvm'), contains('not installed'));
     expect(_state(tester, 'vm-pool'), contains('Its install stopped halfway'));
     expect(_state(tester, 'filter'), contains('being installed now'));
     expect(
@@ -118,7 +118,7 @@ void main() {
   // Harm: gVisor of an old release reads as fit for a task, or a machine whose porelo knows none as one without it.
   for (final (feature, said) in const <(Feature, List<String>)>[
     (Feature(name: 'gvisor', state: FeatureState.installed), ['gVisor', 'installed']),
-    (Feature(name: 'gvisor', state: FeatureState.absent), ['gVisor', 'absent']),
+    (Feature(name: 'gvisor', state: FeatureState.absent), ['gVisor', 'not installed']),
     (
       Feature(name: 'gvisor', state: FeatureState.partial, missing: ['the release 20261201.0']),
       ['gVisor', 'Missing: the release 20261201.0'],

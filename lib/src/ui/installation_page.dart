@@ -196,7 +196,7 @@ const _takeOut = 'Take out';
 
 String _stateWords(Feature feature) => switch (feature.state) {
   FeatureState.installed => feature.before ? 'already on this machine' : 'installed',
-  FeatureState.absent => 'absent',
+  FeatureState.absent => 'not installed',
   FeatureState.installing => 'being installed now',
   FeatureState.removing => 'being taken out now',
   FeatureState.partial => 'partial',
@@ -829,7 +829,7 @@ class _PlanDialogState extends State<_PlanDialog> {
       FilledButton(
         key: const Key('installation-go'),
         onPressed: widget.onGo == null ? null : _go,
-        child: const Text('Do it'),
+        child: Text(widget.run.action is InstallFeature ? _install : _takeOut),
       ),
     ],
   );
