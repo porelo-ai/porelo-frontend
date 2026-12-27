@@ -195,6 +195,37 @@ void main() {
     expect(World.machines.current, first);
   });
 
+  // Harm: away from the machine's page nothing shows how a stop is lifted, or the button stays once none stands.
+  testWidgets('the title bar lifts one or all stops from any page, and offers nothing once none stands', (
+    tester,
+  ) async {
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    final bar = find.byKey(const Key('lift-stop-bar'));
+    expect(bar, findsNothing);
+    await World.machines.add(const Machine(name: 'elsewhere', socketPath: '/unused'));
+    World.backend.sayHolds(HostHolds(holds: [_emergency('e-here')]));
+    World.elsewhere.sayHolds(HostHolds(holds: [_emergency('e-there')]));
+    World.backend.whenLifted = (id) => World.backend.sayHolds(const HostHolds(holds: []));
+    World.elsewhere.whenLifted = (id) => World.elsewhere.sayHolds(const HostHolds(holds: []));
+    World.shell.goTo(Section.work);
+    await World.settle(tester);
+    await tester.tap(bar);
+    await World.settle(tester);
+    await tester.tap(find.byKey(const ValueKey<String>('lift-stop elsewhere')));
+    await World.settle(tester);
+    expect(World.elsewhere.lifts, [('emergency', 'e-there')]);
+    expect(World.backend.lifts, isEmpty);
+    await tester.tap(find.text('Close'));
+    await World.settle(tester);
+    await tester.tap(bar);
+    await World.settle(tester);
+    await tester.tap(find.byKey(const Key('host-go-on-confirm')));
+    await World.settle(tester);
+    expect(World.backend.lifts, [('emergency', 'e-here')]);
+    expect(bar, findsNothing);
+  });
+
   // Harm: the finder offers to lift a hold on a machine no stop holds, because the current machine is held.
   testWidgets('the finder\'s Lift the stop follows the open page\'s machine when only the current one is held', (
     tester,

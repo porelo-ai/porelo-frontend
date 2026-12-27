@@ -23,6 +23,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- While an emergency stop holds a machine, *Lift the stop* stands in the title bar on every page, beside the hand that set it. With several machines held it lists them, each with who stopped it and when, to lift one or all; a hold only the host lifts is said there with its reason.
 - A machine's page says in words what could be better on a machine that runs work, and what to do, where it named the checks alone. That a machine cannot carry messages to other machines, as on every new one, is said by *Health* only.
 - On a Mac or a Windows computer without a Porelo, the first step on *Work* says that work can run on this computer too, and *Set up this computer* opens the page that sets it up.
 - Setting this computer up in a Lima VM or in WSL is a wizard with one matter per step: the VM or the distribution, making or checking it, the agents, installing, and the checks as the result. It proposes the name *Porelo*, says in words what happens now, folds the lines and their output, asks for at least one agent, and goes on where it was left. Its last button opens the new machine's page.

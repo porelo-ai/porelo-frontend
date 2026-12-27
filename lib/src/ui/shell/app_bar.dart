@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../lift_stop_button.dart';
 import '../../app/commands.dart';
 import '../../app/machine_functions.dart';
 import '../../app/machines.dart';
@@ -135,6 +136,7 @@ class ShellAppBar extends StatelessWidget implements PreferredSizeWidget {
               .firstOrNull
               ?.run,
         ),
+        LiftStopButton(machines: services.machines),
         if (!size.showsBarActions) ...[
           BarOverflow(
             commands: commands,
@@ -143,7 +145,9 @@ class ShellAppBar extends StatelessWidget implements PreferredSizeWidget {
             onAddMachine: onAddMachine,
             onShowAbout: onShowAbout,
           ),
-          if (size == WindowSize.compact) _OrganizationButton(size: size, organization: organization),
+          // A stop in force is told before the organization, and leaves the title its place.
+          if (size == WindowSize.compact && !heldMachines(services.machines).any((each) => each.hold.isEmergency))
+            _OrganizationButton(size: size, organization: organization),
         ],
         if (size.showsBarActions) ...[
           IconButton(tooltip: 'Find a command (Ctrl+K)', icon: const Icon(Icons.search), onPressed: onOpenFinder),

@@ -52,10 +52,13 @@ String holdSetterWords(String? by) => switch (by) {
 };
 
 /// That everything on [host] was stopped, with when and by whom where the machine said it.
-String emergencyHeldWords(String host, StartsHold hold) {
+String emergencyHeldWords(String host, StartsHold hold) => 'Everything on $host was ${stoppedWords(hold)}';
+
+/// When an emergency stop was set and by whom, as far as the machine said it: `stopped at 19:26, by you.`
+String stoppedWords(StartsHold hold) {
   final at = hold.sinceTime == null ? '' : ' at ${hostHoldTime(hold.sinceTime!)}';
   final by = holdSetterWords(hold.by);
-  return 'Everything on $host was stopped$at${by.isEmpty ? '' : ', by $by'}.';
+  return 'stopped$at${by.isEmpty ? '' : ', by $by'}.';
 }
 
 /// What an emergency stop's hold keeps back, and what still works while it stands.
