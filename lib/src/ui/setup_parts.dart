@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../app/session.dart' show copyToClipboard;
 import 'terminal_look.dart';
 import 'tokens.dart';
 
@@ -28,6 +31,34 @@ class ShellLines extends StatelessWidget {
       words,
       style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: TerminalLook.foreground),
     ),
+  );
+}
+
+/// [ShellLines] with a button that copies them, for a person who runs them themselves.
+class CopiedLines extends StatelessWidget {
+  /// Constructor taking the lines and the automation targets of the lines and of the button.
+  const CopiedLines(this.words, {required this.linesKey, required this.copyKey, super.key});
+
+  /// What is shown and copied.
+  final String words;
+
+  /// The lines' automation target.
+  final Key linesKey;
+
+  /// The button's automation target.
+  final Key copyKey;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: <Widget>[
+      Expanded(child: ShellLines(words, key: linesKey)),
+      IconButton(
+        key: copyKey,
+        tooltip: 'Copy it',
+        onPressed: () => unawaited(copyToClipboard(words)),
+        icon: const Icon(Icons.copy_outlined, size: Sizes.rowIcon),
+      ),
+    ],
   );
 }
 

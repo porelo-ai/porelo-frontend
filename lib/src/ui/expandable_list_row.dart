@@ -458,6 +458,7 @@ class LeafListRow extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.titleKey,
+    this.titleBeside,
     this.toneWords,
     this.subtitleMaxLines = 2,
     this.chipFirst = false,
@@ -475,6 +476,9 @@ class LeafListRow extends StatelessWidget {
 
   /// The title's automation target.
   final Key? titleKey;
+
+  /// An optional control beside the name, such as a feature explanation.
+  final Widget? titleBeside;
 
   /// The known state category where [state] says more than it.
   final String? toneWords;
@@ -512,21 +516,32 @@ class LeafListRow extends StatelessWidget {
     final actions => actions,
   };
 
+  Widget _title(BuildContext context) {
+    final name = Tooltip(
+      message: title,
+      child: Text(
+        title,
+        key: titleKey,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.titleSmall,
+      ),
+    );
+    if (titleBeside == null) return name;
+    return Row(
+      children: <Widget>[
+        Flexible(child: name),
+        titleBeside!,
+      ],
+    );
+  }
+
   Widget _chipFirst(BuildContext context, {required bool beside}) {
     final actions = _actionsAtTheRight();
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Tooltip(
-          message: title,
-          child: Text(
-            title,
-            key: titleKey,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-        ),
+        _title(context),
         if (subtitleMaxLines case final lines?)
           DefaultTextStyle.merge(maxLines: lines, overflow: TextOverflow.ellipsis, child: subtitle)
         else
@@ -580,16 +595,7 @@ class LeafListRow extends StatelessWidget {
       final words = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Tooltip(
-            message: title,
-            child: Text(
-              title,
-              key: titleKey,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-          ),
+          _title(context),
           if (subtitleMaxLines case final lines?)
             DefaultTextStyle.merge(maxLines: lines, overflow: TextOverflow.ellipsis, child: subtitle)
           else

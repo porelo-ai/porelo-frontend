@@ -1209,13 +1209,13 @@ void main() {
     expect(walk.setup.chosen.features, ['matrix', 'forge', 'filter']);
   });
 
-  // Harm: one click lets messages from outside reach the agents unscreened, with nothing said of what that means.
+  // Harm: one click leaves the agents unable to send messages, with nothing said of what that means.
   testWidgets('unticking the message filter asks first, and Keep the filter keeps it', (tester) async {
     final walk = await _open(tester);
     await _toTheChoices(tester);
     await _tap(tester, find.byKey(const Key('host-feature filter')));
     expect(find.byKey(const Key('host-filter-warning')), findsOneWidget);
-    expect(find.textContaining('messages from outside reach the agents unscreened'), findsOneWidget);
+    expect(find.textContaining('agents can send no messages'), findsOneWidget);
     expect(ticked(tester, 'filter'), isTrue, reason: 'nothing changes before the person answers');
     await _tap(tester, find.byKey(const Key('host-filter-keep')));
     expect(find.byKey(const Key('host-filter-warning')), findsNothing);

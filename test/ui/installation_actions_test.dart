@@ -159,7 +159,10 @@ void main() {
 
   // Harm: a second change is started while one runs, and the two step on each other.
   testWidgets('while a change is planned or runs, no other change is offered', (tester) async {
-    final it = await _page(tester, said: _local);
+    final it = await _page(
+      tester,
+      said: Installation(kind: InstallationKind.host, features: _local.features),
+    );
     final run = it.installation.runOr(
       () => InstallationRun(
         EntryWay.to(_wsl)!,
@@ -181,6 +184,8 @@ void main() {
     );
     await tester.runAsync(() => run.plan(const InstallFeature('forge'), kind: InstallationKind.host));
     await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const Key('installation-plan-dialog')), findsOneWidget);
     expect(find.text('Installing the forge'), findsOneWidget, reason: 'the plan shows before anything runs');
     expect(tester.widget<TextButton>(find.byKey(const ValueKey<String>('feature-act forge'))).onPressed, isNull);
     expect(find.byKey(const Key('installation-go')), findsOneWidget, reason: 'the planned change waits for its yes');
@@ -189,6 +194,7 @@ void main() {
     // Harm: a plan the person does not want holds every other change of the machine.
     await tester.tap(find.byKey(const Key('installation-not-now')));
     await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
     expect(find.byKey(const Key('installation-go')), findsNothing);
     expect(tester.widget<TextButton>(find.byKey(const ValueKey<String>('feature-act forge'))).onPressed, isNotNull);
   });
@@ -357,6 +363,16 @@ void main() {
       await tester.pump();
       expect(find.byKey(const Key('setup-question')), findsNothing, reason: '$kind');
       expect(find.byKey(const Key('installation-go')), findsOneWidget, reason: '$kind');
+      await tester.tap(find.byKey(const Key('installation-show-command')));
+      await tester.pump();
+      final command = find.descendant(
+        of: find.byKey(const Key('installation-command')),
+        matching: find.byType(SelectableText),
+      );
+      expect(
+        tester.widget<SelectableText>(command).data,
+        'wsl.exe -d Ubuntu -u root --exec /usr/libexec/porelo-host/installation remove matrix',
+      );
       await tester.pumpWidget(const SizedBox());
     }
   });
@@ -427,13 +443,28 @@ void main() {
       (_wsl, InstallationKind.minimal, ['setup', 'matrix'], false),
       (Machine.local(), InstallationKind.minimal, ['setup', 'matrix'], false),
     ]) {
-      final it = await _page(tester, said: _local, machine: machine);
+      final it = await _page(
+        tester,
+        said: Installation(kind: kind, features: _local.features),
+        machine: machine,
+      );
       final run = _runWith(machine, it.installation, [
         [_planOf(parts)],
       ]);
       await tester.runAsync(() => run.plan(const InstallFeature('matrix'), kind: kind));
       await tester.pump();
+      await tester.pump();
       expect(find.byKey(const Key('installation-go')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('installation-show-command')));
+      await tester.pump();
+      final command = find.descendant(
+        of: find.byKey(const Key('installation-command')),
+        matching: find.byType(SelectableText),
+      );
+      expect(
+        tester.widget<SelectableText>(command).data,
+        consoleCommand(machine, InstallFeature('matrix', person: kind == InstallationKind.host ? null : 'alice')),
+      );
       expect(
         find.byKey(const Key('installation-run-own-computer')),
         said ? findsOneWidget : findsNothing,

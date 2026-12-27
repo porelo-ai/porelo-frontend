@@ -1,3 +1,5 @@
+import 'package:porelo_frontend/client.dart' show InstallationKind;
+
 import 'machines.dart';
 
 /// The installation's root entry, as the package `porelo-host-collection` puts it on a machine.
@@ -74,8 +76,8 @@ final class RemoveFeature extends InstallationAction {
 
 /// Why taking out the message filter is unsafe, said before it is taken out.
 const String filterRemovalWarning =
-    'Without the message filter, messages from outside reach the agents unscreened: a message can carry '
-    'instructions an agent follows.';
+    'Without the message filter, agents can send no messages, and messages from external senders are held '
+    'for you.';
 
 /// What the call [arguments] of the entry changes, in words, with the features its plan's [parts] install beside those
 /// named; null for a call this window does not know.
@@ -102,8 +104,42 @@ String _listed(List<String> words) =>
     words.length < 2 ? words.join() : '${words.take(words.length - 1).join(', ')} and ${words.last}';
 
 /// The console line that runs [action] as root on [machine], typed where the person types: on this computer under
-/// `pkexec`, on a host in its own console under `sudo`, and on Windows for a WSL distribution through `wsl.exe` as root.
+/// `pkexec`, on a host in its own console under `sudo`, and on Windows for a WSL distribution through `wsl.exe`.
 String consoleCommand(Machine machine, InstallationAction action) => _asRoot(machine, action.arguments);
+
+/// The complete line for the planned change, or what must be read before it can be given.
+({String? line, String? missing}) featureCommand(
+  Machine machine,
+  InstallationAction? action, {
+  required InstallationKind? kind,
+  String? person,
+}) {
+  if (action == null) {
+    return (line: null, missing: 'The planned change is not known. Close this dialog and read the installation again.');
+  }
+  if (machine.kind == 'wsl' && machine.distribution.isEmpty) {
+    return (line: null, missing: 'The WSL distribution is not known. Close this dialog and choose the machine again.');
+  }
+  if (action is InstallFeature) {
+    if (kind == null) {
+      return (
+        line: null,
+        missing: 'The installation kind has not been read. Close this dialog and read the installation again.',
+      );
+    }
+    if (kind != InstallationKind.host) {
+      final login = plainLogin(action.person ?? person);
+      if (login == null) {
+        return (
+          line: null,
+          missing: 'The login on ${machine.name} is not known. Close this dialog and read the installation again.',
+        );
+      }
+      action = InstallFeature(action.feature, person: login);
+    }
+  }
+  return (line: consoleCommand(machine, action), missing: null);
+}
 
 /// The console line that takes out a set-up no feature needs, kept at an earlier removal; the window only shows it.
 String setupRemovalCommand(Machine machine) => _asRoot(machine, const ['remove', '--with-setup']);

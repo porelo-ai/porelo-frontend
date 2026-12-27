@@ -190,6 +190,12 @@ The OpenAPI documents carry the detail, a comment per call and per field. The sh
 - A kind or a state the window does not know is refused by its name, and a refused or unserved call is said as not
   read: neither is ever shown as minimal or absent. A feature the answer leaves out is shown as not read.
 - The window reads porelo-host's records only through this call, never from the files.
+- Each known feature has a short description and an information button explaining its purpose, requirements and
+  removal. An unknown feature shows its name without an explanation or a change button.
+- *Install* and *Take out* read a plan, then open a dialog for confirmation before anything runs as root. The same
+  dialog holds the manual command behind *Show the command*, with the final removal flags and the machine's login
+  where required. A missing login or installation kind is said in place of an incomplete command. Dismissing the
+  dialog drops the plan. The filter warning, the question about unneeded setup and the removal checks still apply.
 
 ### A start a host certifies
 

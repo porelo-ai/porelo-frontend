@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app/package_install.dart';
-import '../app/session.dart' show copyToClipboard;
 import 'dialog_scroll.dart';
 import 'setup_parts.dart';
 import 'tokens.dart';
@@ -172,16 +171,10 @@ class PackageInstallSteps extends StatelessWidget {
     ),
   );
 
-  Widget _line() => Row(
-    children: <Widget>[
-      Expanded(child: ShellLines(_install.shown, key: const Key('package-install-line'))),
-      IconButton(
-        key: const Key('package-install-copy'),
-        tooltip: 'Copy the line',
-        onPressed: () => unawaited(copyToClipboard(_install.shown)),
-        icon: const Icon(Icons.copy_outlined, size: Sizes.rowIcon),
-      ),
-    ],
+  Widget _line() => CopiedLines(
+    _install.shown,
+    linesKey: const Key('package-install-line'),
+    copyKey: const Key('package-install-copy'),
   );
 
   Widget _output({required bool opens}) => Folded(

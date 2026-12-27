@@ -391,8 +391,8 @@ class _ServerSetupWizardState extends State<ServerSetupWizard> {
         key: const Key('host-filter-warning'),
         title: const Text('Set up without the message filter?'),
         content: const Text(
-          'Without the message filter, messages from outside reach the agents unscreened: a message can carry '
-          'instructions an agent follows.',
+          'Without the message filter, agents can send no messages, and messages from external senders are held '
+          'for you.',
         ),
         actions: [
           FilledButton(

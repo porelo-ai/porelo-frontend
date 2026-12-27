@@ -136,7 +136,7 @@ void main() {
   }
 
   // Harm: a removal refused by a holder comes as a surprise, or a holder's lock with no record is hidden.
-  testWidgets('a held feature names each holder, and each change shows its console line', (tester) async {
+  testWidgets('a held feature names each holder, and the rows leave commands to the plan dialog', (tester) async {
     final before = desk;
     desk = LinuxDesk({...before.environment, 'USER': 'alice'});
     addTearDown(() => desk = before);
@@ -165,13 +165,9 @@ void main() {
     expect(forge, contains('In use by python3, account bob (process 5151)'));
     // Harm: the page shows a console line for every feature, and nobody can tell it from what a button does.
     expect(find.textContaining('pkexec'), findsNothing);
-    for (final name in ['forge', 'matrix']) {
-      await World.tapInView(tester, 'feature-show-command $name');
-    }
-    String line(String key) => tester.widget<SelectableText>(find.byKey(ValueKey<String>(key))).data!;
-    expect(line('feature-command forge'), endsWith('/usr/libexec/porelo-host/installation remove forge'));
-    // Harm: the line typed names no login, and the entry refuses it.
-    expect(line('feature-command matrix'), endsWith('installation install matrix --person alice'));
+    expect(find.byKey(const Key('installation-show-command')), findsNothing);
+    expect(find.byKey(const ValueKey<String>('feature-info forge')), findsOneWidget);
+    expect(find.text('Keeps the work of your tasks on this machine and builds it here.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

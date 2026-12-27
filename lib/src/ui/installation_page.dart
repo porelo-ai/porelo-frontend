@@ -3,18 +3,19 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
+import '../app/feature_words.dart';
 import '../app/installation.dart';
 import '../app/installation_commands.dart';
 import '../app/installation_run.dart';
 import '../app/machines.dart';
 import '../app/step_times.dart';
+import 'dialog_scroll.dart';
 import 'expandable_list_row.dart';
 import 'filtered_list_section.dart';
-import 'folded_command.dart';
+import 'setup_parts.dart';
 import 'tokens.dart';
 
-/// What one machine carries of Porelo: its installation, each feature as it stands, and the console line for each
-/// change.
+/// What one machine carries of Porelo, with explanations and a plan dialog before each change.
 ///
 /// **An answer that could not be read is said as unread, never as absent**: the whole page when porelo could not
 /// answer, and one feature when only its record could not be read.
@@ -147,6 +148,8 @@ class InstallationPage extends StatelessWidget {
               key: ValueKey<String>('installation-run ${machine.name}'),
               run: shown,
               machine: machine,
+              kind: said?.kind,
+              person: plainLogin(run?.person ?? person),
               onGo: onGo,
               onReadAgain: installation.busy ? null : onReadAgain,
               onRestartDistribution: onRestartDistribution,
@@ -167,11 +170,10 @@ class InstallationPage extends StatelessWidget {
           for (final feature in features)
             (
               words:
-                  '${featureTitle(feature.name)} ${feature.name} ${_stateWords(feature)} ${_partialWords(feature) ?? ''}',
+                  '${featureTitle(feature.name)} ${feature.name} ${featureWords[feature.name]?.line ?? ''} '
+                  '${_stateWords(feature)} ${_partialWords(feature) ?? ''}',
               child: _FeatureRow(
                 machine: machine,
-                kind: said!.kind,
-                person: plainLogin(run?.person ?? person),
                 feature: feature,
                 ends: ends,
                 // Nothing is offered on what may no longer be so.
@@ -211,12 +213,10 @@ String? _partialWords(Feature feature) => feature.state != FeatureState.partial
         _ => 'Missing: ${feature.missing.join(', ')}',
       };
 
-/// One feature: how it stands, who uses it, and the console line that changes it.
+/// One feature: what it is for, how it stands and who uses it.
 class _FeatureRow extends StatelessWidget {
   const _FeatureRow({
     required this.machine,
-    required this.kind,
-    required this.person,
     required this.feature,
     required this.ends,
     required this.changing,
@@ -224,10 +224,6 @@ class _FeatureRow extends StatelessWidget {
   });
 
   final Machine machine;
-  final InstallationKind kind;
-
-  /// The machine's own login, which an install names but on a host; null while it is not known.
-  final String? person;
   final Feature feature;
 
   /// What all the features' rows end in.
@@ -240,6 +236,7 @@ class _FeatureRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final words = featureWords[feature.name];
     final (icon, colour, tone) = switch (feature.state) {
       FeatureState.installed => (Icons.check_circle_outline, scheme.primary, 'ok'),
       FeatureState.absent => (Icons.remove_circle_outline, scheme.outline, 'absent'),
@@ -247,27 +244,36 @@ class _FeatureRow extends StatelessWidget {
       FeatureState.partial => (Icons.warning_amber_outlined, scheme.error, 'degraded'),
       FeatureState.unread => (Icons.help_outline, scheme.error, 'not answering'),
     };
+    final cannot = words?.cannotWorkOn(machine.kind) ?? false;
     final action = changing
         ? null
         : switch (feature.state) {
             // What stood there before Porelo is not Porelo's to take out.
             FeatureState.installed => feature.before ? null : RemoveFeature(feature.name),
-            FeatureState.absent => InstallFeature(feature.name),
+            FeatureState.absent => cannot ? null : InstallFeature(feature.name),
             FeatureState.partial =>
-              feature.stopped == 'removing' ? RemoveFeature(feature.name) : InstallFeature(feature.name),
+              feature.stopped == 'removing' || cannot ? RemoveFeature(feature.name) : InstallFeature(feature.name),
             FeatureState.installing || FeatureState.removing || FeatureState.unread => null,
           };
-    // A line that would be refused is left out: an install names the machine's login, but on a host.
-    final typed = switch (action) {
-      InstallFeature() when kind != InstallationKind.host =>
-        person == null ? null : InstallFeature(feature.name, person: person),
-      _ => action,
-    };
     return LeafListRow(
       key: ValueKey<String>('feature ${feature.name}'),
       leading: Icon(icon, size: Sizes.mark, color: colour),
       title: featureTitle(feature.name),
       titleKey: const Key('feature'),
+      titleBeside: words == null
+          ? null
+          : IconButton(
+              key: ValueKey<String>('feature-info ${feature.name}'),
+              tooltip: 'About ${featureTitle(feature.name)}',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.info_outline, size: Sizes.pageInfo),
+              onPressed: () => unawaited(
+                showDialog<void>(
+                  context: context,
+                  builder: (context) => _FeatureExplanation(feature: feature.name, words: words, kind: machine.kind),
+                ),
+              ),
+            ),
       state: _stateWords(feature),
       ends: ends,
       toneWords: tone,
@@ -275,6 +281,7 @@ class _FeatureRow extends StatelessWidget {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
+          if (words != null) Text(cannot ? 'Does not work in a VM on a Mac.' : words.line),
           if (feature.state == FeatureState.unread && feature.reason != null)
             Text(feature.reason!, key: const Key('feature-unread-reason')),
           if (_partialWords(feature) case final why?) Text(why, key: const Key('feature-partial-why')),
@@ -283,12 +290,6 @@ class _FeatureRow extends StatelessWidget {
               key: const Key('feature-holders'),
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [for (final holder in feature.holders) Text(holder.words)],
-            ),
-          if (typed != null)
-            FoldedCommand(
-              line: consoleCommand(machine, typed),
-              commandKey: Key('feature-command ${feature.name}'),
-              foldKey: Key('feature-show-command ${feature.name}'),
             ),
         ],
       ),
@@ -299,6 +300,100 @@ class _FeatureRow extends StatelessWidget {
               onPressed: onAct == null ? null : () => onAct!(action),
               child: Text(action is RemoveFeature ? _takeOut : _install),
             ),
+    );
+  }
+}
+
+/// The feature's purpose and consequences, before the person decides to change it.
+class _FeatureExplanation extends StatelessWidget {
+  const _FeatureExplanation({required this.feature, required this.words, required this.kind});
+
+  final String feature;
+  final FeatureWords words;
+  final String kind;
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = <({String title, String words})>[
+      (title: 'What it is', words: words.what),
+      (title: 'When you need it', words: words.needed),
+      (title: 'What it needs and brings', words: words.brings),
+      (title: 'When you take it out', words: words.takenOut),
+      if (words.whyNotOn(kind) case final here?) (title: 'On this machine', words: here),
+    ];
+    return AlertDialog(
+      key: ValueKey<String>('feature-explanation $feature'),
+      title: Text(featureTitle(feature)),
+      content: SizedBox(
+        width: Sizes.dialog,
+        child: DialogScroll(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Space.small,
+            children: <Widget>[
+              for (final part in parts)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(part.title, style: Theme.of(context).textTheme.titleSmall),
+                    Text(part.words),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          key: const Key('feature-close'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Close'),
+        ),
+      ],
+    );
+  }
+}
+
+/// The same manual alternative for installing and taking out, beside the plan's confirmation.
+class _ManualCommand extends StatelessWidget {
+  const _ManualCommand({required this.machine, required this.action, required this.kind, required this.person});
+
+  final Machine machine;
+  final InstallationAction? action;
+  final InstallationKind? kind;
+  final String? person;
+
+  @override
+  Widget build(BuildContext context) {
+    final command = featureCommand(machine, action, kind: kind, person: person);
+    return Folded(
+      what: 'the command',
+      foldKey: const Key('installation-show-command'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: Space.small,
+        children: <Widget>[
+          if (command.line case final line?) ...[
+            Text(
+              'To do it yourself, copy this line and run it as root in a terminal '
+              '${machine.kind == 'wsl'
+                  ? 'on Windows'
+                  : machine.isLima
+                  ? 'inside the Lima VM'
+                  : machine.isThisComputer
+                  ? 'on this computer'
+                  : 'on ${machine.name}'}.',
+            ),
+            CopiedLines(
+              line,
+              linesKey: const Key('installation-command'),
+              copyKey: const Key('installation-copy-command'),
+            ),
+          ] else
+            Text(command.missing!, key: const Key('installation-command-missing')),
+        ],
+      ),
     );
   }
 }
@@ -321,7 +416,7 @@ class _Command extends StatelessWidget {
   );
 }
 
-/// The question whether the set-up no feature needs any more goes with the last one: yes, no, or null where it was left.
+/// Whether the set-up no feature needs goes with the last one: yes, no, or null where the question was left.
 class _SetupQuestion extends StatelessWidget {
   const _SetupQuestion({required this.machine, required this.unneeded});
 
@@ -379,6 +474,8 @@ class _RunPanel extends StatefulWidget {
   const _RunPanel({
     required this.run,
     required this.machine,
+    required this.kind,
+    required this.person,
     required this.onGo,
     required this.onReadAgain,
     required this.onRestartDistribution,
@@ -387,6 +484,8 @@ class _RunPanel extends StatefulWidget {
 
   final InstallationRun run;
   final Machine machine;
+  final InstallationKind? kind;
+  final String? person;
   final void Function(String? password)? onGo;
 
   /// Reads the installation again, and follows a run lost sight of; null while it is being read.
@@ -398,9 +497,6 @@ class _RunPanel extends StatefulWidget {
 }
 
 class _RunPanelState extends State<_RunPanel> {
-  // The password lives in this field alone, and only until it is handed to the run.
-  final _password = TextEditingController();
-
   /// The steps opened to their parts, by task.
   final _opened = <String>{};
 
@@ -433,10 +529,11 @@ class _RunPanelState extends State<_RunPanel> {
   /// Whether the question about the set-up is open, so a rebuild opens no second one.
   bool _questionOpen = false;
 
+  bool _planOpen = false;
+
   @override
   void dispose() {
     _ticker?.cancel();
-    _password.dispose();
     super.dispose();
   }
 
@@ -466,6 +563,7 @@ class _RunPanelState extends State<_RunPanel> {
         ],
       ),
     );
+    if (!mounted) return;
     if (sure ?? false) run.leave();
   }
 
@@ -481,11 +579,30 @@ class _RunPanelState extends State<_RunPanel> {
       context: context,
       builder: (context) => _SetupQuestion(machine: widget.machine, unneeded: unneeded),
     );
+    if (!mounted) return;
     _questionOpen = false;
     // A page left meanwhile asks again once it is shown.
-    if (!mounted || run.phase != InstallationRunPhase.asking) return;
+    if (run.phase != InstallationRunPhase.asking) return;
     if (tooGoes == null) return run.drop();
     await run.answer(setupToo: tooGoes);
+    if (!mounted) return;
+  }
+
+  Future<void> _confirm() async {
+    final run = widget.run;
+    if (!mounted || run.phase != InstallationRunPhase.planned) {
+      _planOpen = false;
+      return;
+    }
+    final goes = await showDialog<bool>(
+      context: context,
+      builder: (context) =>
+          _PlanDialog(run: run, machine: widget.machine, kind: widget.kind, person: widget.person, onGo: widget.onGo),
+    );
+    if (!mounted) return;
+    _planOpen = false;
+    // Dismissing a plan is never consent to run it.
+    if (!(goes ?? false) && run.phase == InstallationRunPhase.planned) run.drop();
   }
 
   @override
@@ -495,7 +612,13 @@ class _RunPanelState extends State<_RunPanel> {
       _questionOpen = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_ask()));
     }
-    final action = run.action;
+    if (run.phase == InstallationRunPhase.planned) {
+      if (!_planOpen) {
+        _planOpen = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_confirm()));
+      }
+      return const SizedBox.shrink();
+    }
     final theme = Theme.of(context);
     final title = run.title ?? 'A change of this machine\'s installation';
     return Card(
@@ -507,21 +630,21 @@ class _RunPanelState extends State<_RunPanel> {
           children: <Widget>[
             Text(title, key: const Key('installation-run-title'), style: theme.textTheme.titleSmall),
             const SizedBox(height: Space.tight),
-            ..._body(context, run, action),
+            ..._body(context, run),
           ],
         ),
       ),
     );
   }
 
-  List<Widget> _body(BuildContext context, InstallationRun run, InstallationAction? action) => <Widget>[
-    ..._outcome(context, run, action),
+  List<Widget> _body(BuildContext context, InstallationRun run) => <Widget>[
+    ..._outcome(context, run),
     // What the run said beside its steps, with its result whatever it was.
     if (run.phase != InstallationRunPhase.idle)
       for (final (index, note) in run.notes.indexed) Text(note, key: Key('installation-run-note $index')),
   ];
 
-  List<Widget> _outcome(BuildContext context, InstallationRun run, InstallationAction? action) {
+  List<Widget> _outcome(BuildContext context, InstallationRun run) {
     final error = TextStyle(color: Theme.of(context).colorScheme.error);
     switch (run.phase) {
       case InstallationRunPhase.idle:
@@ -533,83 +656,7 @@ class _RunPanelState extends State<_RunPanel> {
           Text('Waiting for your answer whether the set-up goes too.', key: Key('installation-run-asking')),
         ];
       case InstallationRunPhase.planned:
-        final total = run.planned.fold<int>(0, (sum, step) => sum + (step.seconds ?? 0));
-        return <Widget>[
-          Text(
-            run.planned.isEmpty ? 'It names no step.' : 'It takes these steps, about ${shortTime(total)}:',
-            key: const Key('installation-run-plan'),
-          ),
-          ..._steps(run),
-          if (action is RemoveFeature)
-            Padding(
-              padding: const EdgeInsets.only(top: Space.tight),
-              child: Text(
-                'What goes with it: ${featureTitle(action.feature)} and all it keeps on this machine'
-                '${action.withSetup ? ', and the set-up nothing needs any more' : ''}. A program that '
-                'holds it stops the removal, and then nothing is removed.',
-                key: const Key('installation-run-goes'),
-              ),
-            ),
-          if (action is InstallFeature &&
-              action.person != null &&
-              run.touchesSetup &&
-              widget.machine.needsATunnel &&
-              widget.machine.kind != 'wsl' &&
-              !widget.machine.isLima)
-            const Padding(
-              padding: EdgeInsets.only(top: Space.tight),
-              child: Text(
-                'This machine becomes a computer of your own. One meant as a host for several people is set up as a '
-                'server instead, under Add a machine.',
-                key: Key('installation-run-own-computer'),
-              ),
-            ),
-          const SizedBox(height: Space.small),
-          if (widget.machine.kind == 'wsl')
-            const Text('It runs as root in the distribution.')
-          else if (widget.machine.isLima)
-            const Text('It runs as root in the VM.')
-          else if (!widget.machine.needsATunnel)
-            const Text('Your computer asks for the administrator password once.')
-          else
-            TextField(
-              key: const Key('installation-password'),
-              controller: _password,
-              obscureText: true,
-              enableSuggestions: false,
-              autocorrect: false,
-              decoration: InputDecoration(labelText: 'The administrator password of ${widget.machine.name}'),
-            ),
-          const SizedBox(height: Space.small),
-          Wrap(
-            spacing: Space.small,
-            children: <Widget>[
-              FilledButton(
-                key: const Key('installation-go'),
-                onPressed: widget.onGo == null
-                    ? null
-                    : () {
-                        final given =
-                            widget.machine.needsATunnel && widget.machine.kind != 'wsl' && !widget.machine.isLima
-                            ? _password.text
-                            : null;
-                        _password.clear();
-                        widget.onGo!(given);
-                      },
-                child: const Text('Do it'),
-              ),
-              // Nothing ran: the plan is left, and another change may be asked.
-              TextButton(
-                key: const Key('installation-not-now'),
-                onPressed: () {
-                  _password.clear();
-                  run.drop();
-                },
-                child: const Text('Not now'),
-              ),
-            ],
-          ),
-        ];
+        return const [];
       case InstallationRunPhase.running:
         return <Widget>[
           if (run.timeLeft case final left?) Text(left, key: const Key('installation-run-left')),
@@ -725,6 +772,145 @@ class _RunPanelState extends State<_RunPanel> {
       case RunStepState.unfinished:
         return 'not known how it ended';
     }
+  }
+}
+
+/// Owns the confirmation fields until the dialog's closing transition has finished.
+class _PlanDialog extends StatefulWidget {
+  const _PlanDialog({
+    required this.run,
+    required this.machine,
+    required this.kind,
+    required this.person,
+    required this.onGo,
+  });
+
+  final InstallationRun run;
+  final Machine machine;
+  final InstallationKind? kind;
+  final String? person;
+  final void Function(String? password)? onGo;
+
+  @override
+  State<_PlanDialog> createState() => _PlanDialogState();
+}
+
+class _PlanDialogState extends State<_PlanDialog> {
+  // The field lives as long as its route, including the closing transition.
+  final _password = TextEditingController();
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    key: const Key('installation-plan-dialog'),
+    title: Text(widget.run.title ?? 'Change this machine\'s installation'),
+    content: SizedBox(
+      width: Sizes.dialog,
+      child: DialogScroll(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: _plan(context),
+        ),
+      ),
+    ),
+    actions: <Widget>[
+      // Nothing ran: the plan is left, and another change may be asked.
+      TextButton(
+        key: const Key('installation-not-now'),
+        onPressed: () => Navigator.of(context).pop(false),
+        child: const Text('Not now'),
+      ),
+      FilledButton(
+        key: const Key('installation-go'),
+        onPressed: widget.onGo == null ? null : _go,
+        child: const Text('Do it'),
+      ),
+    ],
+  );
+
+  void _go() {
+    final given = widget.machine.needsATunnel && widget.machine.kind != 'wsl' && !widget.machine.isLima
+        ? _password.text
+        : null;
+    _password.clear();
+    Navigator.of(context).pop(true);
+    widget.onGo!(given);
+  }
+
+  List<Widget> _plan(BuildContext context) {
+    final run = widget.run;
+    final action = run.action;
+    final total = run.planned.fold<int>(0, (sum, step) => sum + (step.seconds ?? 0));
+    return <Widget>[
+      Text(
+        run.planned.isEmpty ? 'It names no step.' : 'It takes these steps, about ${shortTime(total)}:',
+        key: const Key('installation-run-plan'),
+      ),
+      const SizedBox(height: Space.tight),
+      for (final step in run.steps)
+        _StepRow(
+          key: ValueKey<String>('installation-step ${step.planned.task}'),
+          step: step,
+          words: _RunPanelState._words(run, step),
+          open: false,
+          onOpen: null,
+        ),
+      const SizedBox(height: Space.tight),
+      if (action is RemoveFeature)
+        Padding(
+          padding: const EdgeInsets.only(top: Space.tight),
+          child: Text(
+            'What goes with it: ${featureTitle(action.feature)} and all it keeps on this machine'
+            '${action.withSetup ? ', and the set-up nothing needs any more' : ''}. A program that '
+            'holds it stops the removal, and then nothing is removed.',
+            key: const Key('installation-run-goes'),
+          ),
+        ),
+      if (action is InstallFeature &&
+          action.person != null &&
+          run.touchesSetup &&
+          widget.machine.needsATunnel &&
+          widget.machine.kind != 'wsl' &&
+          !widget.machine.isLima)
+        const Padding(
+          padding: EdgeInsets.only(top: Space.tight),
+          child: Text(
+            'This machine becomes a computer of your own. One meant as a host for several people is set up as a '
+            'server instead, under Add a machine.',
+            key: Key('installation-run-own-computer'),
+          ),
+        ),
+      const SizedBox(height: Space.small),
+      _ManualCommand(
+        machine: widget.machine,
+        action: action,
+        kind: widget.kind,
+        person: plainLogin(run.person ?? widget.person),
+      ),
+      const SizedBox(height: Space.small),
+      if (widget.machine.kind == 'wsl')
+        const Text('It runs as root in the distribution.')
+      else if (widget.machine.isLima)
+        const Text('It runs as root in the VM.')
+      else if (!widget.machine.needsATunnel)
+        const Text('Your computer asks for the administrator password once.')
+      else
+        TextField(
+          key: const Key('installation-password'),
+          controller: _password,
+          obscureText: true,
+          enableSuggestions: false,
+          autocorrect: false,
+          decoration: InputDecoration(labelText: 'The administrator password of ${widget.machine.name}'),
+        ),
+      for (final (index, note) in run.notes.indexed) Text(note, key: Key('installation-run-note $index')),
+    ];
   }
 }
 
