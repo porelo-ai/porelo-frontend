@@ -9,7 +9,7 @@ standard one.
 This page goes in this order:
 
 1. [Get Porelo Control Tower](#1-get-the-app).
-2. [Open it](#2-open-it-the-first-time).
+2. [Open it](#2-open-it).
 3. [Install Lima](#3-install-lima), which runs the Linux that Porelo works in.
 4. [Let the app set Porelo up](#4-set-porelo-up) on this Mac.
 
@@ -25,25 +25,19 @@ curl -fsSL https://porelo-ai.github.io/install-mac.sh | bash
 It downloads the newest version into a folder of its own in *Downloads* and checks that the file arrived as it was
 published. Then it opens the disk image, a window with the app in it.
 
-Drag *Porelo Control Tower* from that window into *Applications*.
+Drag *Porelo Control Tower* from that window into *Applications* before you open it. It would start from the window too,
+but it is gone from there once the disk image is ejected.
 
 You can [read the script](https://porelo-ai.github.io/install-mac.sh) first, or
 [download the app through the browser](#download-through-the-browser-instead).
 
-## 2. Open it the first time
+## 2. Open it
 
 Open *Porelo Control Tower* in *Applications*.
 
-macOS may refuse the first start, because the app is not signed with an Apple Developer ID. If it does:
+Should macOS refuse to open it, [this is the way past it](#if-macos-refuses-to-open-the-app).
 
-1. Close its message, and leave the app where it is.
-2. Open the Apple menu, *System Settings…*, and click *Privacy & Security* in the sidebar.
-3. Scroll down to *Security* and click *Open Anyway* beside the line that names the app. The button is there for about
-   an hour after you tried to open the app.
-4. Confirm that you want to open it, and enter the administrator's name and password.
-
-From then on the app opens like any other. To get a newer version, run the line of step 1 again and drag the app over
-the old one. macOS may refuse its first start once more.
+To get a newer version, run the line of step 1 again and drag the app over the old one.
 
 ## 3. Install Lima
 
@@ -146,8 +140,22 @@ cd ~/Downloads && shasum -a 256 -c SHA256SUMS
 When all is well it prints the file's name and `OK`. If it says `FAILED`, do not open the file. Delete all three and
 download them again.
 
-Then open the file ending in `.dmg` with a double click, drag *Porelo Control Tower* into *Applications*, and go on with
-[step 2](#2-open-it-the-first-time).
+Then open the file ending in `.dmg` with a double click, drag *Porelo Control Tower* into *Applications*, and open it
+there.
+
+### If macOS refuses to open the app
+
+macOS may refuse the first start of an app that came through the browser, because this one is not signed with an Apple
+Developer ID.
+
+1. Close its message, and leave the app where it is.
+2. Open the Apple menu, *System Settings…*, and click *Privacy & Security* in the sidebar.
+3. Scroll down to *Security* and click *Open Anyway* beside the line that names the app. The button is there for about
+   an hour after you tried to open the app.
+4. Confirm that you want to open it, and enter the administrator's name and password.
+
+From then on the app opens like any other, and you go on with [step 3](#3-install-lima). A newer version may be refused
+once more.
 
 ### Extra: be sure that our build made the file
 
