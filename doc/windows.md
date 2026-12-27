@@ -2,58 +2,100 @@
 
 You have a Windows computer and want to see an agent work, on this computer or on a machine you reach over ssh.
 
+Have an administrator's name and password at hand. Your own account may be a standard one.
+
 This page takes you there in this order:
 
-1. [Install Git](#1-install-git).
-2. [Download Porelo Control Tower](#2-download-the-app) and [check it](#3-check-the-download).
-3. [Install or unpack it](#4-install-or-unpack-the-app).
-4. [Let work run on this computer](#5-let-work-run-on-this-computer), if you want that.
+1. [Get Porelo Control Tower](#1-get-the-app).
+2. [Open it](#2-open-it).
+3. [Let work run on this computer](#3-let-work-run-on-this-computer), if you want that.
 
-## 1. Install Git
+## 1. Get the app
 
-The app reads your organization with Git, which Windows does not have by itself. Install
-[Git for Windows](https://gitforwindows.org).
-
-## 2. Download the app
-
-1. Open the [releases](https://fuinorg.jfrog.io/artifactory/porelo-dist-windows/releases/), or, for the newest
-   state, the [snapshots](https://fuinorg.jfrog.io/artifactory/porelo-dist-windows/snapshots/).
-2. Open the folder with the highest number.
-3. Choose one of two ways, and click its files, so that they lie in your *Downloads* folder:
-    - **Installed as an app (MSIX)**, in the Start menu: the file ending in `.msix`, `porelo-msix.cer` and `SHA256SUMS`.
-      You need to be an administrator once.
-    - **Unpacked into a folder (ZIP)**: the file ending in `.zip` and `SHA256SUMS`. You need no administrator, so it
-      suits a computer you may not install on.
-
-If an older download of Porelo still lies there, delete its files first. Both ways use the same list of machines, so you
-can change from one to the other later.
-
-## 3. Check the download
-
-Open *PowerShell* from the Start menu, and show the checksums that were published:
+1. Open *PowerShell*: press the Windows key, type `PowerShell` and press Enter. Do not run it as administrator.
+2. Copy this line, paste it there and press Enter:
 
 ```powershell
-cd ~\Downloads; Get-Content .\SHA256SUMS
+irm https://porelo-ai.github.io/install-windows.ps1 | iex
 ```
 
-Then show the checksum of your file. For the MSIX:
+It downloads the newest version into a folder of its own in *Downloads*, and checks the file and the project's
+certificate. Then it asks once for an administrator, so that Windows trusts that certificate, and installs the app into
+the Start menu.
 
-```powershell
-(Get-FileHash .\porelo-frontend-*-windows-x64.msix -Algorithm SHA256).Hash.ToLower()
-```
+You can [read the script](https://porelo-ai.github.io/install-windows.ps1) first, or
+[install the app by hand](#install-by-hand-instead), also without any administrator.
 
-For the ZIP:
+## 2. Open it
 
-```powershell
-(Get-FileHash .\porelo-frontend-*-windows-x64.zip -Algorithm SHA256).Hash.ToLower()
-```
+Open *Porelo Control Tower* in the Start menu.
 
-It must be the same as the one in front of your file's name in `SHA256SUMS`. If it is not, do not open the file.
-Delete it and download it again.
+To get a newer version, run the line of step 1 again.
 
-## 4. Install or unpack the app
+## 3. Let work run on this computer
 
-### Installed as an app (MSIX)
+You can skip this part if you only want to watch and drive other machines over ssh.
+
+Porelo runs on Linux, and on Windows that is WSL.
+
+1. If you have no WSL distribution yet, install one in PowerShell:
+
+    ```powershell
+    wsl --install -d Ubuntu-26.04
+    ```
+
+2. In the app's side bar, under *My machines*, open this computer's page and press *Set it up in WSL…*.
+   Type a name under *What to call it*, such as `My PC`, and press *Next*.
+3. Choose the distribution and press *Check it*.
+4. Choose at least one agent, such as *Claude Code*. The app shows every command before it runs it. Press *Yes,
+   run these lines*.
+5. Once the checks are done, press *Watch it*.
+
+The app checks the key of Porelo's package repository against the fingerprint it carries. That fingerprint is only as
+trustworthy as the file the app came in, which is why that file is checked first.
+
+Now go on with the [first steps](index.md#first-steps).
+
+## Git, when you choose an organization
+
+The app reads your Porelo organization with Git, which Windows does not have by itself. Install
+[Git for Windows](https://gitforwindows.org) before you choose your organization.
+
+## Install by hand instead
+
+1. Open the [snapshots](https://fuinorg.jfrog.io/artifactory/porelo-dist-windows/snapshots/), the builds of the newest
+   state, and in them the folder with the highest number.
+2. Choose one of two ways, and click its files, so that they lie in your *Downloads* folder. If an older download of
+   Porelo still lies there, delete its files first.
+    - **ZIP**, unpacked into a folder: the file ending in `.zip` and `SHA256SUMS`. It needs no administrator, so it suits
+      a computer you may not install on.
+    - **MSIX**, installed into the Start menu: the file ending in `.msix`, `porelo-msix.cer` and `SHA256SUMS`. It needs an
+      administrator once.
+3. In PowerShell, show the checksums that were published:
+
+    ```powershell
+    cd ~\Downloads; Get-Content .\SHA256SUMS
+    ```
+
+4. Show the checksum of your file. For the MSIX, write `.msix` in place of `.zip`:
+
+    ```powershell
+    (Get-FileHash .\porelo-frontend-*-windows-x64.zip -Algorithm SHA256).Hash.ToLower()
+    ```
+
+    It must be the same as the one in front of your file's name in `SHA256SUMS`. If it is not, do not open the file.
+    Delete it and download it again.
+
+Both ways use the same list of machines, so you can change from one to the other later.
+
+### The ZIP
+
+1. Unpack the whole ZIP into a folder of its own.
+2. Start `porelo_frontend.exe` in that folder.
+
+The ZIP is not signed. A newer version is unpacked into a new folder beside the old one, or over it.
+
+### The MSIX
 
 The MSIX is signed with a certificate of the project's own. Windows installs it only once that certificate is trusted on
 the computer.
@@ -91,38 +133,7 @@ the computer.
 
 A newer version is installed over the old one with step 4 alone.
 
-### Unpacked into a folder (ZIP)
-
-1. Unpack the whole ZIP into a folder of its own.
-2. Start `porelo_frontend.exe` in that folder.
-
-The ZIP is not signed. A newer version is unpacked into a new folder beside the old one, or over it.
-
-## 5. Let work run on this computer
-
-You can skip this part if you only want to watch and drive other machines over ssh.
-
-Porelo runs on Linux, and on Windows that is WSL.
-
-1. If you have no WSL distribution yet, install one in PowerShell:
-
-    ```powershell
-    wsl --install -d Ubuntu-26.04
-    ```
-
-2. In the app's side bar, under *My machines*, open this computer's page and press *Set it up in WSL…*.
-   Type a name under *What to call it*, such as `My PC`, and press *Next*.
-3. Choose the distribution and press *Check it*.
-4. Choose at least one agent, such as *Claude Code*. The app shows every command before it runs it. Press *Yes,
-   run these lines*.
-5. Once the checks are done, press *Watch it*.
-
-The app checks the key of Porelo's package repository against the fingerprint it carries. That fingerprint is only as
-trustworthy as the file the app came in, which is why the check above comes first.
-
-Now go on with the [first steps](index.md#first-steps).
-
-## Extra: be sure that our build made the file
+### Extra: be sure that our build made the file
 
 The checksum shows that the file is the one that lies in the download folder. This check also proves that the build of
 Porelo's public source code on GitHub made it, and nobody put another file there.
