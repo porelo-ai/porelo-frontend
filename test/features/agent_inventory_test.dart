@@ -58,7 +58,7 @@ void main() {
       await bddSetUp(tester);
       await theMachineHasNoAgents(tester);
       await iShowTheAgentsInstalledHere(tester);
-      await itSays(tester, 'That is a state, not a failure');
+      await itSays(tester, 'No agent is installed on this machine yet. Work needs one.');
     });
     testWidgets('''what an agent is deliberately refused is shown beside what it may reach''', (tester) async {
       await bddSetUp(tester);

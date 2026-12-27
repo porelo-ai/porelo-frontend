@@ -273,10 +273,11 @@ class MachineWatch {
             of.connections.lookAt(fleet.backend, machine.name).then((read) => asked = read),
           ]);
         case MachineSection.agents:
-          await of.inventory.load(fleet.backend);
-          if (stillWatching(machine, of) && hasPart(fleet, MachinePart.providers)) {
-            await of.authentication.look(fleet.backend);
-          }
+          // At once: the agents are each started to say what they are, and the providers need not wait for that.
+          await Future.wait([
+            of.inventory.load(fleet.backend),
+            if (hasPart(fleet, MachinePart.providers)) of.authentication.look(fleet.backend),
+          ]);
         case MachineSection.health:
           await of.readiness.look(fleet.backend);
         case MachineSection.installation:

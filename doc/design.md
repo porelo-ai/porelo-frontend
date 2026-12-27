@@ -574,6 +574,11 @@ The wizard asks one question per page, and a page opens only once the one before
 
 ### Agents & providers
 
+*Install an agent…* installs one of Porelo's agents the machine does not list, by its package manager, with the line shown
+before it runs: in a Lima VM and in WSL with nothing asked, elsewhere in a terminal, where `sudo` may ask. The machine is
+asked first who the account is; one that is neither root nor in a group that may use `sudo` gets the line to pass on.
+*New work* opens the same dialog where no agent is installed.
+
 - Both groups are folded each time the page opens. A folded head says how many need the person: agents that are unusable,
   providers that are not authenticated. A filter opens the groups it hits and leaves them as they stood once it is
   cleared; what leads to an agent or a provider opens its group (`GroupOpener`), also where the machine answers later.

@@ -1688,6 +1688,11 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     }
   }
 
+  /// Reads the agents again on the machine the form was opened on, as after one was installed.
+  Future<void> readTheAgentsAgain() async {
+    if (_machine case final backend? when !busy) await _reading(backend);
+  }
+
   Future<void> _reading(FleetBackend backend) async {
     _machine = backend;
     final opening = _opening;

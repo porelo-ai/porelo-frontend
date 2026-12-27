@@ -23,6 +23,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- *Agents & providers* installs an agent: *Install an agent…* offers those the machine does not have yet, shows the line that runs and installs it, in a terminal where the machine asks for a password. *New work* has the same button on a machine without an agent. Where your account may not install, it says so and shows the line to pass on.
+- *Agents & providers* says that it is reading while it reads, reads the agents and the providers at once, and says what the providers are.
 - While an emergency stop holds a machine, *Lift the stop* stands in the title bar on every page, beside the hand that set it. With several machines held it lists them, each with who stopped it and when, to lift one or all; a hold only the host lifts is said there with its reason.
 - A machine's page says in words what could be better on a machine that runs work, and what to do, where it named the checks alone. That a machine cannot carry messages to other machines, as on every new one, is said by *Health* only.
 - On a Mac or a Windows computer without a Porelo, the first step on *Work* says that work can run on this computer too, and *Set up this computer* opens the page that sets it up.

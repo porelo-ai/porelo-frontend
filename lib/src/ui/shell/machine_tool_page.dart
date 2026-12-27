@@ -46,6 +46,7 @@ class MachineToolPage extends StatelessWidget {
     required this.onAddConnection,
     required this.onStoreInATerminal,
     required this.onSendAKey,
+    required this.onInstallAgent,
     required this.onRevealProviders,
     required this.onImport,
     required this.onCarry,
@@ -108,6 +109,9 @@ class MachineToolPage extends StatelessWidget {
 
   /// Sends a key to the machine; offered only where `porelo` runs there.
   final Future<String?> Function({String? file, String? pasted}) onSendAKey;
+
+  /// Installs an agent on the machine; null where nothing reaches a shell there.
+  final VoidCallback? onInstallAgent;
 
   /// Scrolls to the providers' cards.
   final VoidCallback onRevealProviders;
@@ -175,6 +179,7 @@ class MachineToolPage extends StatelessWidget {
           head: head,
           inventory: tools.inventory,
           opener: opensAgents,
+          onInstall: onInstallAgent,
           subtitle: hasProviders
               ? '${AgentsView.countWords(tools.inventory)} · ${AuthenticationView.countWords(tools.authentication)}'
               : AgentsView.countWords(tools.inventory),

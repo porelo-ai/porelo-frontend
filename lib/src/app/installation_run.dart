@@ -275,9 +275,11 @@ class EntryWay {
 
   /// The account's own command that says its login and uid on one marked line, so no word of a profile is taken for
   /// them; over ssh it never prompts.
-  List<String>? account() {
-    const script = r'echo "porelo-account $(id -un) $(id -u)"';
-    if (_kind != _Kind.host && _kind != _Kind.lima) return _asTheAccount(const ['sh', '-c', script]);
+  List<String>? account() => says(r'echo "porelo-account $(id -un) $(id -u)"');
+
+  /// The account's own command that runs [script], which only reads and prints; over ssh it never prompts.
+  List<String>? says(String script) {
+    if (_kind != _Kind.host && _kind != _Kind.lima) return _asTheAccount(['sh', '-c', script]);
     if (machine.host.startsWith('-')) return null;
     return [
       openSsh('ssh'),
@@ -303,6 +305,14 @@ class EntryWay {
       _Kind.wsl => ['wsl.exe', '-d', machine.distribution, '-u', 'root', '--exec', ...entry],
     };
   }
+
+  /// The command that runs [command] as root with nothing asked, in a Lima VM and in a WSL distribution; null on any
+  /// other machine, where `sudo` may ask for a password and a person has to be at a terminal.
+  List<String>? asRootUnasked(List<String> command) => switch (_kind) {
+    _Kind.lima => onTheMachine(machine, ['sudo', '-n', ...command], terminal: false),
+    _Kind.wsl => ['wsl.exe', '-d', machine.distribution, '-u', 'root', '--exec', ...command],
+    _Kind.local || _Kind.host => null,
+  };
 
   List<String>? _asTheAccount(List<String> command) => switch (_kind) {
     _Kind.local => command,

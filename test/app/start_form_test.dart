@@ -144,6 +144,7 @@ class _Window implements MachineWindow {
       await whileShown?.call(place);
     },
     showAgents: (starting, {required onLogIn, required onStoreTheMissing}) async => steps.add('wizard'),
+    installAnAgent: (machine) async => steps.add('install an agent'),
     open: () => open,
   );
 

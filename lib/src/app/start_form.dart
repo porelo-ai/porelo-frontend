@@ -17,6 +17,7 @@ import 'start_place.dart';
 import 'start_refusals.dart' show SignInsNeeded;
 import 'start_terminals.dart';
 import 'start_work.dart';
+import 'installation_run.dart' show EntryWay;
 import 'vault_devices.dart' show sitsAtTheMachine;
 
 /// What the start form offers the person besides its own fields: each is null where the machine it was opened on
@@ -35,6 +36,7 @@ class StartFormHandlers {
     this.onGrant,
     this.onFixInATerminal,
     this.onStoreTheMissing,
+    this.onInstallAnAgent,
     this.inDefault,
   });
 
@@ -72,6 +74,9 @@ class StartFormHandlers {
   /// Stores on the host what its vault lacks.
   final Future<void> Function(MissingCredential missing)? onStoreTheMissing;
 
+  /// Installs an agent on the machine.
+  final Future<void> Function()? onInstallAnAgent;
+
   /// What a start in Default needs of the window.
   final DefaultStart? inDefault;
 }
@@ -107,8 +112,12 @@ class StartForm {
     required this.begin,
     required this.showForm,
     required this.showAgents,
+    required this.installAnAgent,
     required this.open,
   });
+
+  /// Asks which agent to install on a machine and installs it, reading its agents again.
+  final Future<void> Function(Machine machine) installAnAgent;
 
   /// The machines watched.
   final Machines machines;
@@ -344,6 +353,12 @@ class StartForm {
       onStoreTheMissing: reachesTheHostItself(machine)
           ? (missing) => terminals.storeTheMissingToStart(machine, missing)
           : null,
+      onInstallAnAgent: EntryWay.to(machine) == null
+          ? null
+          : () async {
+              await installAnAgent(machine);
+              if (terminals.formStillOn(machine)) await starting.readTheAgentsAgain();
+            },
       machine: machine.name,
       thisComputer: machine.isThisComputer,
       checkoutsHere: sitsAtTheMachine(machine),

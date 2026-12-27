@@ -6,6 +6,7 @@ import '../app/authentication.dart';
 import 'expandable_list_row.dart';
 import 'filtered_list_section.dart';
 import 'page_explanation.dart' show counted;
+import 'reading.dart';
 import 'tokens.dart';
 
 /// Which providers this machine has, and where a credential for each belongs.
@@ -64,12 +65,27 @@ class AuthenticationView extends StatelessWidget {
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.only(top: Space.card),
+            child: Text(
+              'Providers are the services Porelo knows and can sign in to. Nothing of them is installed or signed in '
+              'until you do it.',
+              key: const Key('providers-what'),
+              style: small,
+            ),
+          ),
+          if (authentication.busy && authentication.answer == null)
+            const Reading(words: 'Reading the providers of this machine…'),
           FoldedRowsCard(
             title: 'Providers',
             opener: opener,
             filter: filter,
             marks: <Widget>[if (missing > 0) StateChip('$missing not authenticated', toneWords: 'waiting')],
-            count: read ? '${authentication.providers.length}' : 'not read',
+            count: read
+                ? '${authentication.providers.length}'
+                : authentication.busy
+                ? 'being read…'
+                : 'not read',
             empty: Text(
               !read
                   ? 'not read'
@@ -101,11 +117,6 @@ class AuthenticationView extends StatelessWidget {
                 key: const Key('providers-problem'),
                 style: TextStyle(color: scheme.error),
               ),
-            ),
-          if (authentication.busy && authentication.answer == null)
-            const Padding(
-              padding: EdgeInsets.only(top: Space.small),
-              child: Text('Asking the machine…'),
             ),
           if (!authentication.readable && authentication.answer != null)
             const Padding(

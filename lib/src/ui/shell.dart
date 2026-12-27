@@ -1506,8 +1506,22 @@ class _ShellState extends State<Shell> {
     showForm: (place) => showTheStartForm(context, widget.services.starting, place),
     showAgents: (starting, {required onLogIn, required onStoreTheMissing}) =>
         openStartAgents(context, starting: starting, onLogIn: onLogIn, onStoreTheMissing: onStoreTheMissing),
+    installAnAgent: _installAnAgent,
     open: () => mounted,
   );
+
+  /// Asks which agent to install on [machine] and installs it; its page and the start form then read its agents again.
+  Future<void> _installAnAgent(Machine machine) async {
+    await _wiring.watch.readMachineSection(machine, MachineSection.agents);
+    if (!mounted) return;
+    await installAnAgentOn(
+      context,
+      widget.services,
+      machine: machine,
+      inventory: _wiring.watch.toolsFor(machine).inventory,
+      readAgain: () => _wiring.watch.readMachineSection(machine, MachineSection.agents),
+    );
+  }
 
   /// Opens the choices again of the start an operation ran, which failed.
   void _chooseAgain(String operation) {
@@ -2316,6 +2330,7 @@ class _ShellState extends State<Shell> {
     onAddConnection: () => unawaited(_addAConnection(on: machine)),
     onStoreInATerminal: () => unawaited(_machineActs.storeInATerminal(on: machine)),
     onSendAKey: ({String? file, String? pasted}) => _machineActs.sendAKey(file: file, pasted: pasted, on: machine),
+    onInstallAgent: EntryWay.to(machine) == null ? null : () => unawaited(_installAnAgent(machine)),
     onRevealProviders: () => _revealProviders(machine),
     onImport: (agent) => unawaited(_providerImport.run(machine, tools, agent)),
     // What is carried comes out of this computer's own vault.

@@ -10,6 +10,8 @@ import 'expandable_list_row.dart';
 import 'fact_rows.dart';
 import 'filtered_list_section.dart';
 import 'page_explanation.dart' show counted;
+import 'reading.dart';
+import 'package_install_dialog.dart';
 import 'tokens.dart';
 
 /// What agents are installed on this machine, and what each may reach.
@@ -27,6 +29,7 @@ class AgentsView extends StatelessWidget {
     this.providerRows,
     this.subtitle,
     this.opener,
+    this.onInstall,
     super.key,
   });
 
@@ -38,6 +41,9 @@ class AgentsView extends StatelessWidget {
 
   /// What opens the agents' group for a link that leads there.
   final GroupOpener? opener;
+
+  /// Installs an agent on this machine; null where nothing reaches a shell there.
+  final VoidCallback? onInstall;
 
   /// The existing provider command on this same machine.
   final Command? providers;
@@ -105,6 +111,12 @@ class AgentsView extends StatelessWidget {
         staleRows: head.stale,
         subtitle: subtitle,
         actions: <Widget>[
+          if (onInstall case final install?)
+            OutlinedButton(
+              key: const Key('install-agent'),
+              onPressed: read && inventory.problem == null ? install : null,
+              child: const Text('Install an agent…'),
+            ),
           if (providers case final command?)
             Tooltip(
               message: command.unavailable ?? command.label,
@@ -117,7 +129,8 @@ class AgentsView extends StatelessWidget {
         ],
         beforeRows: <Widget>[
           ...head.notices,
-          if (!read || inventory.problem != null) _group(context, 'Agents', 'not read'),
+          if (!read || inventory.problem != null)
+            inventory.busy ? _reading(context) : _group(context, 'Agents', 'not read'),
         ],
         rows: rows,
         blocks: ({required descending}) => _agents(context, rows, descending: descending),
@@ -134,19 +147,22 @@ class AgentsView extends StatelessWidget {
       for (final row in rows)
         if (passesFilter(head.filter, row.words)) row,
     ]..sort((a, b) => a.words.toLowerCase().compareTo(b.words.toLowerCase()) * (descending ? -1 : 1));
+    // Never folded: a machine without an agent does no work, and what to do about it is seen at once.
+    if (rows.isEmpty) {
+      return LeafRowsCard(
+        title: 'Agents',
+        count: '0',
+        empty: NoAgentYet(onInstall: onInstall),
+        children: const <Widget>[],
+      );
+    }
     return FoldedRowsCard(
       title: 'Agents',
       opener: opener,
       count: '${inventory.agents.length}',
       filter: head.filter,
       marks: <Widget>[if (unusable > 0) StateChip('$unusable unusable', toneWords: 'failed')],
-      empty: Text(
-        rows.isEmpty
-            ? 'None is installed. That is a state, not a failure — an agent is installed '
-                  'separately from the thing that runs it.'
-            : 'Nothing matches.',
-        style: small,
-      ),
+      empty: Text('Nothing matches.', style: small),
       below: <Widget>[
         if (inventory.shadowed.isNotEmpty)
           Padding(
@@ -170,6 +186,18 @@ class AgentsView extends StatelessWidget {
       children: [for (final row in shown) row.child],
     );
   }
+
+  /// The agents while they are read for the first time, which takes a moment: each is started to say what it is.
+  static Widget _reading(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: Space.small),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text('Agents', style: Theme.of(context).textTheme.titleMedium),
+        const Reading(words: 'Reading the agents of this machine…'),
+      ],
+    ),
+  );
 
   static Widget _group(BuildContext context, String title, String count) => Padding(
     padding: const EdgeInsets.only(bottom: Space.small),

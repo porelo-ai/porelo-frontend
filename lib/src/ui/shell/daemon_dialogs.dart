@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../unlock_terminal.dart';
+import '../package_install_dialog.dart';
+import '../../app/agent_inventory.dart';
+import '../../app/package_install.dart';
 import '../../app/daemon_life.dart';
 import '../../app/desk.dart';
 import '../../app/lima_setup.dart';
@@ -192,4 +196,66 @@ void _record(ShellServices services, String on, String line, String said) => ser
   title: 'In $on: $line',
   machine: on,
   output: Stream<String>.fromIterable(<String>[line, if (said.trim().isNotEmpty) said.trimRight()]),
+);
+
+/// Asks which of Porelo's agents to install on [machine], out of those [inventory] does not have, and installs it;
+/// [readAgain] reads [inventory] again. Closed while it runs, the installation goes on to its end.
+Future<void> installAnAgentOn(
+  BuildContext context,
+  ShellServices services, {
+  required Machine machine,
+  required AgentInventory inventory,
+  required Future<void> Function() readAgain,
+}) {
+  // An agent's package is named after the name the machine lists it under.
+  bool has(String package) => inventory.agents.any((each) => 'porelo-agent-${each.name}' == package);
+  final install = installationOn(
+    context,
+    services,
+    machine: machine,
+    offered: [
+      for (final agent in poreloAgents)
+        if (!has(agent.package)) agent,
+    ],
+    isThere: (package) async {
+      await readAgain();
+      return inventory.problem == null ? has(package) : null;
+    },
+  );
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => AgentInstallDialog(install: install),
+  );
+}
+
+/// The installation of one of [offered] on [machine]: in a terminal over [context] where `sudo` may ask for a password,
+/// and kept in the operations record. [isThere] reads the machine again and says whether it has a package.
+PackageInstall installationOn(
+  BuildContext context,
+  ShellServices services, {
+  required Machine machine,
+  required List<PackageChoice> offered,
+  required Future<bool?> Function(String package) isThere,
+}) => PackageInstall(
+  machine: machine,
+  offered: offered,
+  isThere: isThere,
+  record: (line, said) => _record(services, machine.name, line, said),
+  inATerminal: (command, shown) async {
+    if (!context.mounted) return null;
+    int? code;
+    await runInATerminal(
+      context,
+      title: 'Install on ${machine.name}',
+      explanation: 'Your password there is asked for where the machine wants one.',
+      machine: machine,
+      command: command,
+      open: services.sessions.openTerminal,
+      shownCommand: shown,
+      completed: 'It is installed.',
+      onExit: (exit) => code = exit,
+    );
+    return code;
+  },
 );

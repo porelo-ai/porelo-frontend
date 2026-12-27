@@ -25,6 +25,7 @@ Future<void> showTheStartForm(BuildContext context, StartWork starting, StartPla
         onGrant: on?.onGrant,
         onFixInATerminal: on?.onFixInATerminal,
         onStoreTheMissing: on?.onStoreTheMissing,
+        onInstallAnAgent: on?.onInstallAnAgent,
         machine: on?.machine ?? '',
         thisComputer: on?.thisComputer ?? false,
         checkoutsHere: on?.checkoutsHere ?? false,

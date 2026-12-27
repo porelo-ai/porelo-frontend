@@ -24,6 +24,7 @@ import 'start_review_view.dart';
 import 'start_place_view.dart';
 import 'start_sources_view.dart';
 import 'wizard.dart';
+import 'package_install_dialog.dart';
 import '../app/links.dart';
 
 /// Starts work in four steps, the machine and project, the repositories, the task and more options, and a review the
@@ -45,6 +46,7 @@ class StartWorkDialog extends StatefulWidget {
     this.onGrant,
     this.onFixInATerminal,
     this.onStoreTheMissing,
+    this.onInstallAnAgent,
     this.machine = '',
     this.thisComputer = false,
     this.checkoutsHere = false,
@@ -52,6 +54,9 @@ class StartWorkDialog extends StatefulWidget {
     this.inDefault,
     super.key,
   });
+
+  /// Installs an agent on the machine; null where nothing reaches a shell there.
+  final Future<void> Function()? onInstallAnAgent;
 
   /// Whether the work runs on this computer.
   final bool thisComputer;
@@ -672,12 +677,11 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
         if (starting.busy)
           const Reading(words: 'Asking the machine what it has…')
         else if (starting.agents.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: Space.small),
-            child: Text(
-              'None is installed on this machine. That is a state, not a failure, '
-              'and nothing can be started until one is.',
-              key: Key('start-no-agents'),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.small),
+            child: NoAgentYet(
+              onInstall: widget.onInstallAnAgent == null ? null : () => unawaited(widget.onInstallAnAgent!()),
+              wordsKey: const Key('start-no-agents'),
             ),
           ),
         _SideBySide(

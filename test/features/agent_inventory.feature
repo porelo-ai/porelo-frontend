@@ -31,7 +31,7 @@ Feature: Listing the agents a machine has, and what each one may reach
     Scenario: a machine with nothing installed says so, as a state rather than a failure
         Given the machine has no agents
         When I show the agents installed here
-        Then it says {'That is a state, not a failure'}
+        Then it says {'No agent is installed on this machine yet. Work needs one.'}
 
     Scenario: what an agent is deliberately refused is shown beside what it may reach
         When I show the agents installed here
