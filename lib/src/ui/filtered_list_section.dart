@@ -766,8 +766,12 @@ class LeafRowsCard extends StatelessWidget {
     this.open = true,
     this.onFold,
     this.marks = const <Widget>[],
+    this.about,
     super.key,
   });
+
+  /// What the group is, in a sentence under its head, folded or not.
+  final Widget? about;
 
   /// Whether the rows show under the head.
   final bool open;
@@ -835,6 +839,11 @@ class LeafRowsCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _head(theme),
+          if (about case final words?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.small),
+              child: words,
+            ),
           if (open)
             LayoutBuilder(
               builder: (context, constraints) => ListCardWidth(
@@ -901,8 +910,12 @@ class FoldedRowsCard extends StatefulWidget {
     this.marks = const <Widget>[],
     this.below = const <Widget>[],
     this.opener,
+    this.about,
     super.key,
   });
+
+  /// What the group is, in a sentence under its head, folded or not.
+  final Widget? about;
 
   /// The group's name.
   final String title;
@@ -992,6 +1005,7 @@ class _FoldedRowsCardState extends State<FoldedRowsCard> {
           open: _isOpen,
           onFold: _fold,
           marks: widget.marks,
+          about: widget.about,
           empty: widget.empty,
           children: widget.children,
         ),

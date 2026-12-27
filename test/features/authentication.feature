@@ -32,8 +32,7 @@ Feature: Which providers a machine is authenticated against
 
     Scenario: nothing here asks for a secret, and it says where one is typed instead
         When I show what this machine can authenticate against
-        Then it says {'Nothing here asks for a secret'}
-        And it says {'in the terminal half of the connection this window already uses'}
+        Then it says {'You type a password or a token in a terminal on the machine, never on this page.'}
 
     # A locked store and an unauthenticated provider are different sentences, and only one of them
     # is somebody's problem. The same trap the credential list had.

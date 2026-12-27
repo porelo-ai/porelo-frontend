@@ -65,19 +65,14 @@ class AuthenticationView extends StatelessWidget {
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.only(top: Space.card),
-            child: Text(
+          FoldedRowsCard(
+            title: 'Providers',
+            about: Text(
               'Providers are the services Porelo knows and can sign in to. Nothing of them is installed or signed in '
               'until you do it.',
               key: const Key('providers-what'),
               style: small,
             ),
-          ),
-          if (authentication.busy && authentication.answer == null)
-            const Reading(words: 'Reading the providers of this machine…'),
-          FoldedRowsCard(
-            title: 'Providers',
             opener: opener,
             filter: filter,
             marks: <Widget>[if (missing > 0) StateChip('$missing not authenticated', toneWords: 'waiting')],
@@ -118,6 +113,8 @@ class AuthenticationView extends StatelessWidget {
                 style: TextStyle(color: scheme.error),
               ),
             ),
+          if (authentication.busy && authentication.answer == null)
+            const Reading(words: 'Reading the providers of this machine…'),
           if (!authentication.readable && authentication.answer != null)
             const Padding(
               padding: EdgeInsets.only(top: Space.small),
@@ -131,8 +128,7 @@ class AuthenticationView extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: Space.small),
               child: Text(
-                'Nothing here asks for a secret. A credential is typed at the machine, in '
-                'the terminal half of the connection this window already uses to reach it.',
+                'You type a password or a token in a terminal on the machine, never on this page.',
                 key: const Key('typed-at-the-machine'),
                 style: small,
               ),

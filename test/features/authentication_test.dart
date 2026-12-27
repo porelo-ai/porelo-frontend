@@ -53,8 +53,7 @@ void main() {
     testWidgets('''nothing here asks for a secret, and it says where one is typed instead''', (tester) async {
       await bddSetUp(tester);
       await iShowWhatThisMachineCanAuthenticateAgainst(tester);
-      await itSays(tester, 'Nothing here asks for a secret');
-      await itSays(tester, 'in the terminal half of the connection this window already uses');
+      await itSays(tester, 'You type a password or a token in a terminal on the machine, never on this page.');
     });
     testWidgets('''a shut store says it cannot tell, rather than showing everything as unauthenticated''', (
       tester,
