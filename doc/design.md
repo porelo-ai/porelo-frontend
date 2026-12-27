@@ -1051,7 +1051,8 @@ is there and names no socket.
 - **The Build's job `lima`** tests the Lima way with a real VM: on GitHub's Intel Mac the window makes the VM, sets
   Porelo up in it, opens a task's terminal there and says a stopped daemon and a stopped VM each in its own words
   (`integration_test/a_lima_vm.feature`). A failure names whose it is, *Lima or the runner*, *Porelo in the VM* or *The
-  window* (`tool/lima_verdict.sh`). **It does not test** Apple's chip, since GitHub's Macs with one start no VM; the app
+  window* (`tool/lima_verdict.sh`); where the app itself ended during the test, that is said, and the Mac's crash
+  report is kept or said to be missing (`tool/lima_try.sh`). **It does not test** Apple's chip, since GitHub's Macs with one start no VM; the app
   as it is shipped, since this one is built for Intel for the test alone and never uploaded; or the organization and the
   identity, whose programs exist for Apple's chip only. GitHub's last Intel runner ends in fall 2027, and the job with
   it. No job waits for it.

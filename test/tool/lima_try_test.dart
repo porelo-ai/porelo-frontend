@@ -98,6 +98,33 @@ esac
     expect(said, allOf(contains('b the setup: apt ended with 100'), isNot(contains('another'))));
   });
 
+  // Harm: the app ends during the test, nothing keeps why, and the missing VM is named as the fault.
+  test('an app that ended during the test is named, and what the Mac wrote of it is kept', () async {
+    aVmWhoseDaemonIsDown();
+    final reports = Directory('${where.path}/Library/Logs/DiagnosticReports')..createSync(recursive: true);
+    File('${reports.path}/porelo_frontend-before.ips')
+      ..writeAsStringSync('an earlier one')
+      ..setLastModifiedSync(DateTime.now().subtract(const Duration(hours: 1)));
+    standIn('log', 'echo "asked \$*"\n');
+    final ran = await run('lima_try.sh', [
+      '900',
+      '--',
+      'bash',
+      '-c',
+      'echo "00:11 +0: the window makes a VM - did not complete [E]"; '
+          '(sleep 3; echo why > "\$HOME/Library/Logs/DiagnosticReports/porelo_frontend-now.ips"; '
+          'echo other > "\$HOME/Library/Logs/DiagnosticReports/Finder-now.ips") & exit 1',
+    ]);
+
+    expect(ran.exitCode, 1, reason: '${ran.stderr}');
+    expect(ran.stdout, contains('::error title=The window::its app ended during the test'));
+    expect(kept('try-1/porelo_frontend-now.ips'), 'why\n');
+    expect(kept('try-1/app.log'), contains('porelo_frontend'));
+    final names = Directory('${where.path}/build/lima-logs/try-1').listSync().map((each) => each.path.split('/').last);
+    expect(names, isNot(anyOf(contains('Finder-now.ips'), contains('porelo_frontend-before.ips'))));
+    expect(File('${where.path}/started').existsSync(), isFalse, reason: 'no verdict on the VM is needed then');
+  });
+
   // Harm: a failed step leaves no picture, or one with the passphrase in it.
   test('a test that asks gets a picture of the screen, and none while a passphrase is typed', () async {
     standIn('limactl', 'exit 1\n');

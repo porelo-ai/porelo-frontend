@@ -46,11 +46,33 @@ picture() { # <folder>
     done
 }
 
+# Keeps what the Mac wrote of an app that ended during the test: its crash reports of this try, which come some seconds
+# after the end, and the system's own lines about it, which also name a process the system ended itself.
+app_gone() { # <folder>
+    local reports=$HOME/Library/Logs/DiagnosticReports found=()
+    for _ in {1..20}; do
+        found=()
+        while IFS= read -r each; do found+=("$each"); done < <(find "$reports" -maxdepth 1 -type f \
+            -name 'porelo_frontend*' -newer "$LIMA_TEST_MARKS/began" 2>/dev/null)
+        [ ${#found[@]} -eq 0 ] || break
+        sleep 1
+    done
+    within 60 log show --last 5m --style compact --predicate \
+        'process == "porelo_frontend" OR eventMessage CONTAINS "porelo_frontend"' 2>&1 | tail -n 3000 >"$1/app.log"
+    if [ ${#found[@]} -eq 0 ]; then
+        echo 'The window: its app ended during the test, and the Mac wrote no crash report of it'
+    else
+        cp "${found[@]}" "$1/"
+        echo 'The window: its app ended during the test, and its crash report is kept'
+    fi
+}
+
 for try in 1 2; do
     began=$SECONDS
     status=0
     rm -rf "$LIMA_TEST_MARKS"
     mkdir -p "$LIMA_TEST_MARKS" "$kept/try-$try"
+    touch "$LIMA_TEST_MARKS/began"
     echo "| **Try $try** | |" >>"$summary"
     picture "$kept/try-$try" &
     picturing=$!
@@ -61,7 +83,13 @@ for try in 1 2; do
     echo "| Try $try as a whole, the app's build with it | $((SECONDS - began)) s |" >>"$summary"
     [ "$status" -ne 0 ] || exit 0
     bash "$here/lima_evidence.sh" "$vm" "$kept/try-$try"
-    verdict=$(LIMA_VERDICT_MOST=$((until - SECONDS - 10)) bash "$here/lima_verdict.sh" "$vm")
+    # Flutter's word for a test whose app is gone; a step that failed ends its test with a reason. What is missing in the
+    # VM then only follows from it.
+    if [ "$status" -ne 124 ] && grep -q ' - did not complete \[E\]' "$kept/try-$try/test.log"; then
+        verdict=$(app_gone "$kept/try-$try")
+    else
+        verdict=$(LIMA_VERDICT_MOST=$((until - SECONDS - 10)) bash "$here/lima_verdict.sh" "$vm")
+    fi
     # The first step that failed: those after it fail for want of the VM it did not make.
     first=$(grep -m 1 '^FAIL ' "$kept/try-$try/steps.txt" 2>/dev/null | cut -c6-400)
     [ -n "$verdict" ] || verdict='Not told: tool/lima_verdict.sh said nothing'
