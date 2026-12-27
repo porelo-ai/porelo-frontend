@@ -314,6 +314,41 @@ void main() {
     expect(find.text('second-entry'), findsOneWidget);
   });
 
+  // Harm: a small machine answers the same slow question twice at once, and the page stays grey for as long.
+  testWidgets('the credentials of a machine are read once for the whole page', (tester) async {
+    await _start(tester);
+    // The machine's own page asks for its figures; what counts here is what the credentials ask.
+    await toTheMachines(tester);
+    await World.tapInView(tester, 'rail ${ShellPlace.machineKey(_second.name)}');
+    World.elsewhere.storeAsked.clear();
+    await World.tapInView(tester, 'rail ${ShellPlace.machineKey(_second.name)} ${MachineSection.credentials.name}');
+    expect(find.text('second-entry'), findsOneWidget);
+    expect(find.text('second-credential'), findsOneWidget);
+    expect(World.elsewhere.storeAsked.where((each) => each == 'credentials'), hasLength(1));
+
+    World.elsewhere.storeAsked.clear();
+    await toTheMachines(tester);
+    await World.tapInView(tester, 'rail ${ShellPlace.machineKey(_second.name)}');
+    expect(World.elsewhere.storeAsked.where((each) => each == 'credentials'), hasLength(1));
+  });
+
+  // Harm: a list that stands on the page is said to be unread for as long as it is read again.
+  testWidgets('credentials being read again are not said to be unread', (tester) async {
+    await _start(tester);
+    await _open(tester, MachineSection.credentials);
+    World.elsewhere.credentialsTake = const Duration(seconds: 10);
+    final connections = tester.widget<ConnectionsView>(find.byType(ConnectionsView)).connections;
+    unawaited(connections.lookAt(World.elsewhere, _second.name));
+    await tester.pump(const Duration(seconds: 1));
+    expect(connections.busy, isTrue);
+    expect(find.text('second-entry'), findsOneWidget);
+    expect(find.textContaining('not read'), findsNothing);
+    await tester.pump(const Duration(seconds: 11));
+    await World.settle(tester);
+    expect(find.textContaining('not read'), findsNothing);
+    expect(tester.widget<ButtonStyleButton>(find.byKey(const Key('add-connection'))).enabled, isTrue);
+  });
+
   // Harm: a refresh resumes after the frame closes and starts a read on disposed tool models.
   testWidgets('a refresh that outlives the frame does not reuse disposed tools', (tester) async {
     final backend = _WaitingRefreshBackend();

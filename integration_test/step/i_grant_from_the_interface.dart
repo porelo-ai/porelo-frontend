@@ -7,14 +7,6 @@ import '../support/e2e.dart';
 Future<void> iGrantFromTheInterface(WidgetTester tester, String entry) async {
   await switchTo(tester, E2e.name);
   await chooseInTheFinder(tester, 'Show the vault');
-  final grant = find.byKey(ValueKey<String>('grant $entry'));
-  await pumpUntil(
-    tester,
-    () => grant.evaluate().isNotEmpty,
-    timeout: const Duration(seconds: 30),
-    what: 'the store listing $entry to grant',
-  );
-  await tester.ensureVisible(grant);
-  await tester.tap(grant);
+  await tapInTheMenuOf(tester, entry, 'grant $entry');
   await pumpUntilShown(tester, const Key('grant-dialog'));
 }

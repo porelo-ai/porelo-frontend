@@ -46,6 +46,15 @@ class _Held extends FakeBackend {
 
   Completer<Installation>? answer;
 
+  /// Holds back the removal of a credential, where the test set it.
+  Completer<void>? removal;
+
+  @override
+  Future<CredentialForgotten> credentialForget(String id) async {
+    await removal?.future;
+    return super.credentialForget(id);
+  }
+
   @override
   Future<Installation> installation() => answer?.future ?? super.installation();
 }
@@ -174,6 +183,32 @@ void main() {
     ..end(0);
 
   // Harm: a host is asked as a computer of one's own, or a person is asked nothing about its set-up, on a guess.
+  // Harm: rows nobody asked for again carry the time of now, and look fresh once the machine is gone.
+  test('credentials looked at while one is removed are not dated anew', () async {
+    await watched();
+    const one = CredentialRecord(
+      id: 'one',
+      instance: CredentialInstance(adapter: 'git', address: 'https://one.example.org/'),
+      kind: 'token',
+      source: 'FILE',
+      location: '/one',
+    );
+    backend.theRecords = [one];
+    final machine = machines.current;
+    await watch.readMachineSection(machine, MachineSection.credentials);
+    expect(watch.sectionReadAt, hasLength(1), reason: 'the first look read them');
+    watch.sectionReadAt.clear();
+    backend.removal = Completer<void>();
+    final removed = watch.toolsFor(machine).connections.remove(backend, one);
+    await aWhile();
+    await watch.readMachineSection(machine, MachineSection.credentials);
+    expect(watch.sectionReadAt, isEmpty);
+    backend.removal!.complete();
+    await removed;
+    await watch.readMachineSection(machine, MachineSection.credentials);
+    expect(watch.sectionReadAt, hasLength(1));
+  });
+
   test('no change is asked while the installation is not read', () async {
     final machine = machines.current;
     await watch.planInstallation(machine, const InstallFeature('matrix'));

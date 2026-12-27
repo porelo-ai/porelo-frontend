@@ -120,14 +120,15 @@ class Connections extends ChangeNotifier {
   /// Why it could not be asked, in words.
   String? problem;
 
-  /// Reads what [backend]'s machine connects out with.
-  Future<void> lookAt(ManagesConnections backend, String machine) async {
+  /// Reads what [backend]'s machine connects out with; false where a removal runs, which reads it itself.
+  Future<bool> lookAt(ManagesConnections backend, String machine) async {
     prepareFor(machine);
-    if (_removing) return;
+    if (_removing) return false;
     final asked = ++_asked;
     declared = null;
     removedWords = '';
     await _asking(() => _read(backend, asked), asked: asked);
+    return true;
   }
 
   /// Reads the adapters [backend]'s machine has, for the wizard to offer their instances and services.

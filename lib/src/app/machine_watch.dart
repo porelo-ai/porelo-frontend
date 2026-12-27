@@ -263,12 +263,14 @@ class MachineWatch {
     await fleet.untilAsked();
     if (!stillWatching(machine, of) || fleet.reachability != Reachability.connected) return;
     if (!hasSection(fleet, section)) return;
+    var asked = true;
     await of.run(() async {
       switch (section) {
         case MachineSection.credentials:
+          // One answer for the whole page: it is slow on a small machine, and the vault is given what the credentials read.
           await Future.wait([
-            of.connections.lookAt(fleet.backend, machine.name),
-            of.vault.lookAt(fleet.backend, machine.name),
+            of.vault.lookAtDevices(fleet.backend, machine.name),
+            of.connections.lookAt(fleet.backend, machine.name).then((read) => asked = read),
           ]);
         case MachineSection.agents:
           await of.inventory.load(fleet.backend);
@@ -291,7 +293,7 @@ class MachineWatch {
     if (!stillWatching(machine, of)) return;
     final read = switch (section) {
       MachineSection.credentials =>
-        of.connections.problem == null && of.vault.state != null && of.vault.problem == null,
+        asked && of.connections.problem == null && of.vault.state != null && of.vault.problem == null,
       MachineSection.agents => of.inventory.asked && of.inventory.problem == null && of.authentication.problem == null,
       MachineSection.health => of.readiness.health != null && of.readiness.problem == null,
       MachineSection.installation => of.installation.said != null && of.installation.problem == null,
