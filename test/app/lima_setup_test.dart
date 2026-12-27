@@ -1,3 +1,7 @@
+// Lima runs on a Mac alone, and these run its lines through a POSIX shell.
+@TestOn('!windows')
+library;
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';

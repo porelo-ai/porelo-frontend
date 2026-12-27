@@ -1,13 +1,30 @@
 import 'dart:ffi';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/lima_setup.dart';
+import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:yaml/yaml.dart';
 
 YamlMap _definition({int cpus = 10, int memoryGb = 8, bool closes = true, LimaImage image = limaImageArm}) =>
     loadYaml(limaDefinition(image: image, cpus: cpus, memoryGb: memoryGb, closesTheMacsLoopback: closes)) as YamlMap;
 
 void main() {
+  // Harm: a list copied from a Mac has the window on Windows or Linux look for a limactl that is not there.
+  test('a Lima VM in the list is reached from a Mac alone', () {
+    final before = desk;
+    addTearDown(() => desk = before);
+    final vm = Machine.lima(name: 'work', vm: 'work', hostKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA');
+    for (final (on, reached) in <(Desk, bool)>[
+      (MacDesk(const {'HOME': '/Users/alice'}), true),
+      (LinuxDesk(const {'HOME': '/home/alice'}), false),
+      (WindowsDesk(const {}), false),
+    ]) {
+      desk = on;
+      expect(vm.whyNotReachableHere, reached ? isNull : contains('from the Mac it runs on alone'), reason: '$on');
+    }
+  });
+
   // Harm: an agent in the VM reads the person's home, which Lima's own template mounts.
   test('no folder of the Mac is in the VM', () {
     expect(_definition()['mounts'], isEmpty);

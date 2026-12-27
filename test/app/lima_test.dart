@@ -1,3 +1,7 @@
+// Lima runs on a Mac alone, and these run its lines through a POSIX shell.
+@TestOn('!windows')
+library;
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -293,8 +297,6 @@ void main() {
           reason: '$vm $key',
         );
       }
-      desk = before;
-      expect(work.whyNotReachableHere, isNotNull, reason: 'only on a Mac');
     });
 
     // Harm: with the kept connection gone, ssh connects by itself, past the key check and to whatever holds the port.
