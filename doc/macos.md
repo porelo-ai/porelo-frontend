@@ -75,18 +75,22 @@ It prints a line such as `limactl version 2.3.2`.
 
 ## 4. Set Porelo up
 
-The app shows every command before it runs it, and runs none without your yes.
+The app runs nothing before you press a button, and shows the commands behind it on *Show*.
 
 1. In the side bar, under *My machines*, open *this computer*. The page says *This computer has no Porelo*.
-2. Press *Set it up in a Lima VM…*. Under *Name of the VM*, leave `Porelo` or type another
-   name, and press *Next*.
-3. Leave the memory proposed for the VM, half of what your Mac has, or type another number. Press *Yes, run these
-   lines*. The app downloads Ubuntu and starts the VM, which it names `porelo`.
-4. Choose at least one agent, such as *Claude Code*, and press *Yes, run these lines* again.
-5. A terminal asks for a new passphrase, twice. Nothing shows while you type it. It opens Porelo's vault, where your
-   sign-ins are kept. Nobody can read it back to you, so keep it in your password manager. Then press *Done*.
-6. Press *Watch it*. *Whether a task's network is shut off* may still say *not known yet*: Porelo tells that once the
-   first work was prepared.
+2. Press *Set it up in a Lima VM…*. A guide of five steps opens.
+3. **The VM.** Leave the name `Porelo` or type another one. Leave the memory proposed, half of what your Mac has, or
+   type another number. Press *Make the VM*.
+4. **Making the VM.** The app downloads Ubuntu and starts the VM, which Lima calls `porelo`. This can take a few
+   minutes, and the guide goes on by itself.
+5. **The agents.** Choose at least one, such as *Claude Code*, and press *Install Porelo*.
+6. **Installing Porelo.** At the end a terminal asks for a new passphrase, twice. Nothing shows while you type it. It
+   opens Porelo's vault, where your sign-ins are kept. Nobody can read it back to you, so keep it in your password
+   manager. Then press *Done*.
+7. **Done.** Press *Open Porelo*. *Whether a task's network is shut off* may still say *not known yet*: Porelo tells
+   that once the first work was prepared.
+
+If you leave the guide after the VM was made, the VM stays. Open the guide again, and it goes on from there.
 
 The VM sees no folder of your Mac.
 

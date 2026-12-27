@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/wsl.dart';
 import 'package:porelo_frontend/src/app/wsl_setup.dart';
-import 'package:porelo_frontend/src/ui/wsl_machine.dart';
+import 'package:porelo_frontend/src/ui/this_computer_wizard.dart';
 
 import '../features/support/world.dart';
 
@@ -290,40 +290,37 @@ void main() {
           final it = distribution(os: os, porelo: false);
           await tester.pumpWidget(
             MaterialApp(
-              home: Scaffold(
-                body: SingleChildScrollView(
-                  child: WslSteps(onReady: (_) {}, wsl: it.wsl, setupFor: (_) => it.setup, snapshots: !release),
-                ),
+              home: WslWizard(
+                key: UniqueKey(),
+                wsl: it.wsl,
+                setupFor: (_) => it.setup,
+                snapshots: !release,
+                openTerminal: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) =>
+                    FakeTerminal(<String>[executable, ...arguments]),
               ),
             ),
           );
           await World.settle(tester);
-          await tester.tap(find.byKey(const Key('wsl-distribution')));
-          await World.settle(tester);
-          await tester.tap(find.byKey(const Key('wsl-distribution Ubuntu')).last);
-          await World.settle(tester);
-          await tester.tap(find.byKey(const Key('wsl-check')));
-          await World.settle(tester);
+          await World.tapInView(tester, 'wsl-distribution Ubuntu');
+          await World.tapInView(tester, 'setup-use');
+          await World.tapInView(tester, 'setup-agent porelo-agent-claude');
+          await World.tapInView(tester, 'setup-show-lines');
 
           final shown =
               tester
                   .widget<SelectableText>(
-                    find.descendant(of: find.byKey(const Key('wsl-lines')), matching: find.byType(SelectableText)),
+                    find.descendant(of: find.byKey(const Key('setup-lines')), matching: find.byType(SelectableText)),
                   )
                   .data ??
               '';
           expect(shown, contains(wanted), reason: 'release=$release offered lines');
           expect(shown, isNot(contains(other)), reason: 'release=$release offered lines');
 
-          await tester.ensureVisible(find.byKey(const Key('wsl-run-setup')));
-          await World.settle(tester);
-          await tester.tap(find.byKey(const Key('wsl-run-setup')));
-          await World.settle(tester);
+          await World.tapInView(tester, 'setup-install');
 
           expect(it.ran.join('\n'), contains(wanted), reason: 'release=$release run lines');
           expect(it.ran.join('\n'), isNot(contains(other)), reason: 'release=$release run lines');
           await tester.pumpWidget(const SizedBox.shrink());
-          it.setup.dispose();
         }
       }
     },

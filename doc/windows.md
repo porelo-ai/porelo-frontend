@@ -45,11 +45,14 @@ Porelo runs on Linux, and on Windows that is WSL.
     ```
 
 2. In the app's side bar, under *My machines*, open this computer's page and press *Set it up in WSL…*.
-   Under *Name of the WSL machine*, leave `Porelo` or type another name, and press *Next*.
-3. Choose the distribution and press *Check it*.
-4. Choose at least one agent, such as *Claude Code*. The app shows every command before it runs it. Press *Yes,
-   run these lines*.
-5. Once the checks are done, press *Watch it*.
+   A guide of five steps opens.
+3. **The WSL distribution.** Leave the name `Porelo` or type another one, choose the distribution, and press *Use this
+   distribution*. If systemd is off in it, the app offers to turn it on.
+4. **The agents.** Choose at least one, such as *Claude Code*, and press *Install Porelo*. *Show the lines that
+   will run* shows every command.
+5. At the end a terminal asks for a new passphrase, twice. Nothing shows while you type it. Keep it in your password
+   manager, then press *Done*.
+6. Press *Open Porelo*.
 
 The app checks the key of Porelo's package repository against the fingerprint it carries. That fingerprint is only as
 trustworthy as the file the app came in, which is why that file is checked first.

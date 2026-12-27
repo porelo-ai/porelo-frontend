@@ -24,7 +24,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - On a Mac or a Windows computer without a Porelo, the first step on *Work* says that work can run on this computer too, and *Set up this computer* opens the page that sets it up.
-- Setting this computer up in a Lima VM or in WSL proposes the name *Porelo*, and the field for a machine's name says where the name is shown.
+- Setting this computer up in a Lima VM or in WSL is a wizard with one matter per step: the VM or the distribution, making or checking it, the agents, installing, and the checks as the result. It proposes the name *Porelo*, says in words what happens now, folds the lines and their output, asks for at least one agent, and goes on where it was left. Its last button opens the new machine's page.
+- *Watch another machine…* only chooses and checks a Lima VM or a WSL distribution, leads to the wizard where a Porelo is missing, and opens the page of the machine it added.
+- A page whose machine left the list leads to the machine that took its place, or to *My machines*. *Central forges* shows one *?* in place of a count not known.
 - *Central forges* is a table: each forge with what it offers (Git, pull requests, builds, issues), and under it each of your keys and tokens there with what its kind can be used for. A forge you reach over https and over ssh is one entry, so the count on the side bar can be lower than before.
 - *Credentials* shows on one page what a machine's work signs in with: what its vault keeps and what lies outside it, with *Destinations* below. *Vault* is no longer an entry of its own in the side bar; its block on the page opens and locks it and names the devices that open it. The page asks its machine once for both, and while it asks again, the list it shows is not called unread.
 - *Remove…* in a credential's row takes it away whole, its description and its secret in the vault, where *Forget* left the secret behind. A file, a variable and a key in the ssh agent stay; a secret that could not be deleted is said to be there still, and its deleting is offered again.

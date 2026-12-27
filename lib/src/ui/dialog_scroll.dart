@@ -34,15 +34,20 @@ class _DialogScrollState extends State<DialogScroll> {
   }
 
   @override
-  Widget build(BuildContext context) => Scrollbar(
-    key: const Key('dialog-scrollbar'),
-    controller: _position,
-    thumbVisibility: true,
-    child: SingleChildScrollView(
+  Widget build(BuildContext context) => ScrollbarTheme(
+    // The default is so pale on a dialog that nobody sees it.
+    data: ScrollbarTheme.of(context)
+        .copyWith(thumbColor: WidgetStatePropertyAll<Color>(Theme.of(context).colorScheme.onSurfaceVariant)),
+    child: Scrollbar(
+      key: const Key('dialog-scrollbar'),
       controller: _position,
-      // The right edge keeps the fields clear of the scrollbar drawn over them.
-      padding: const EdgeInsets.only(top: Space.small, right: Space.normal),
-      child: widget.child,
+      thumbVisibility: true,
+      child: SingleChildScrollView(
+        controller: _position,
+        // The right edge keeps the fields clear of the scrollbar drawn over them.
+        padding: const EdgeInsets.only(top: Space.small, right: Space.normal),
+        child: widget.child,
+      ),
     ),
   );
 }

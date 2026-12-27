@@ -124,8 +124,8 @@ String wordsOf(String key) => find
 /// What the checks found, why the setup stopped, and the last lines of what it ran.
 String saidByTheSetup() => [
   for (final finding in find.byWidgetPredicate(_isAFinding).evaluate()) (finding.widget as SelectableText).data ?? '',
-  wordsOf('lima-stopped'),
-  wordsOf('lima-said').split('\n').reversed.take(12).toList().reversed.join(' / '),
+  wordsOf('setup-stopped'),
+  wordsOf('setup-said').split('\n').reversed.take(12).toList().reversed.join(' / '),
 ].where((each) => each.isNotEmpty).join(' -- ');
 
 bool _isAFinding(Widget widget) => switch (widget) {

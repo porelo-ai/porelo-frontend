@@ -180,8 +180,16 @@ class LimaSetup extends PoreloSetup {
   /// Whether the VM is being made now.
   bool making = false;
 
-  /// Whether the lines that set Porelo up run now.
-  bool settingUp = false;
+  /// What making the VM does now, as far as Lima's output tells it: without a terminal Lima names no share of the
+  /// download.
+  String get makingNow {
+    if (said.contains('\$ ${makes.last}')) return 'Starting the VM';
+    final loads = said.lastIndexWhere(
+      (line) => line.contains('ownloading the image') || line.contains('to download the image'),
+    );
+    final loaded = said.lastIndexWhere((line) => line.contains('Downloaded the image') || line.contains('Using cache'));
+    return loads > loaded ? 'Downloading Ubuntu' : 'Preparing the VM';
+  }
 
   /// Whether making the VM ended without a VM that runs.
   bool makingFailed = false;
@@ -197,7 +205,7 @@ class LimaSetup extends PoreloSetup {
   /// Whether the VM made here was not yet shown to be the one of [_madeFrom].
   bool _unproven = false;
 
-  static const _notTheOneShown = 'The VM $limaVmName is not the one shown.';
+  String get _notTheOneShown => 'The VM $_vmName is not the one shown.';
 
   /// Whether this Lima can close the Mac's loopback to the VM: from 2.3 on. A version that names no number is a build of
   /// Lima's newest source.
@@ -212,6 +220,7 @@ class LimaSetup extends PoreloSetup {
   bool get offersAVm => (vms?.isEmpty ?? false) && !making && !makingFailed;
 
   /// Whether the chosen VM lacks a Porelo that answers and its user is known, so Porelo can be set up there.
+  @override
   bool get offersTheSetup => checks.lacksPorelo && user.isNotEmpty;
 
   /// The VM with a Porelo that answers and the host key it did so with, or null.
@@ -283,28 +292,47 @@ class LimaSetup extends PoreloSetup {
       return _found(asking, false, '$failed');
     }
     if (isDisposed || _unproven && await _comparedAgain()) return;
+    if (_madeFrom == null) _vmName = _firstFree();
     if (vms!.isNotEmpty) return notifyListeners();
-    await _readMemory();
+    await readMemory();
     _found(LimaCheck.there, false, 'Lima has no VM yet.');
   }
 
-  /// Compares the VM made here, by this window or by the line copied, where it stands and was not shown to be the one of
+  /// Compares the VM made here where it stands and was not shown to be the one of
   /// the definition: refused again, or checked, which says how it is started. False where there is nothing to compare.
   Future<bool> _comparedAgain() async {
-    final it = vms!.where((each) => each.name == limaVmName).firstOrNull;
+    final it = vms!.where((each) => each.name == _vmName).firstOrNull;
     if (it == null) return false;
     stopped = await _otherThanShown();
     if (stopped != null) {
       makingFailed = true;
       _found(LimaCheck.there, false, _notTheOneShown);
     } else if (!isDisposed) {
-      checks.choose(limaVmName);
+      checks.choose(_vmName);
       await checks.check();
     }
     return true;
   }
 
-  Future<void> _readMemory() async {
+  /// Has the next VM made here be another one than the one made before.
+  void makeAnother() {
+    _madeFrom = null;
+    _unproven = false;
+    _vmName = _firstFree();
+    notifyListeners();
+  }
+
+  String _firstFree() {
+    var name = limaVmName;
+    for (var next = 2; vms!.any((each) => each.name == name); next++) {
+      name = '$limaVmName-$next';
+    }
+    return name;
+  }
+
+  /// Reads this Mac's memory once, for a VM that is made beside the ones there.
+  Future<void> readMemory() async {
+    if (macMemoryGb != null) return;
     int? bytes;
     try {
       final ran = await _run('/usr/sbin/sysctl', const <String>['-n', 'hw.memsize']).timeout(_questionLimit);
@@ -313,6 +341,7 @@ class LimaSetup extends PoreloSetup {
       // Not known: no memory is proposed, and none typed is taken.
     }
     macMemoryGb = bytes == null ? null : bytes ~/ (1024 * 1024 * 1024);
+    notifyListeners();
   }
 
   static Duration get _questionLimit => machineWait(const Duration(seconds: 30));
@@ -336,12 +365,19 @@ class LimaSetup extends PoreloSetup {
 
   static const _definitionPlace = 'Library/Application Support/porelo/lima';
 
-  /// The lines that make the VM, as a person would type them. One who runs them copies the first alone: what Lima made of
-  /// it is compared before the second is named.
-  static const makes = <String>[
-    'limactl create --name=$limaVmName --tty=false "\$HOME/$_definitionPlace/porelo.yaml"',
-    'limactl start $limaVmName',
+  /// The name Lima gets for a VM made here: the first free one.
+  String get vmName => _vmName;
+  String _vmName = limaVmName;
+
+  /// The lines that make the VM [name], as a person would type them. What Lima made of the first is compared before the
+  /// second runs.
+  static List<String> makesFor(String name) => <String>[
+    'limactl create --name=$name --tty=false "\$HOME/$_definitionPlace/porelo.yaml"',
+    'limactl start $name',
   ];
+
+  /// [makesFor] the VM made here.
+  List<String> get makes => makesFor(_vmName);
 
   /// Writes [definition] where the line that makes the VM reads it; answers why it could not, or null.
   Future<String?> writeDefinition(String definition) async {
@@ -354,17 +390,6 @@ class LimaSetup extends PoreloSetup {
     } on FileSystemException catch (failed) {
       return "The VM's definition could not be written: $failed. Nothing after it ran.";
     }
-  }
-
-  /// [writeDefinition] for a person who makes the VM; whether it was written, [stopped] saying why not.
-  Future<bool> keepDefinition(String definition) async {
-    stopped = await writeDefinition(definition);
-    if (stopped == null) {
-      _madeFrom = definition;
-      _unproven = true;
-    }
-    notifyListeners();
-    return stopped == null;
   }
 
   /// Takes [vm] as the one to check; what was found of another is gone.
@@ -395,24 +420,24 @@ class LimaSetup extends PoreloSetup {
     }
     if (isDisposed) return;
     await _look();
-    if (vms?.any((each) => each.name == limaVmName) ?? false) {
-      checks.choose(limaVmName);
+    if (vms?.any((each) => each.name == _vmName) ?? false) {
+      checks.choose(_vmName);
       await checks.check();
     }
   });
 
   /// Makes and starts the VM; answers what became of it where it does not run, with [stopped] saying why.
   Future<String?> _made(String definition) async {
-    const notMade = 'The VM $limaVmName was not made.';
+    final notMade = 'The VM $_vmName was not made.';
     if ((stopped = await writeDefinition(definition)) != null) return notMade;
     if (isDisposed) return notMade;
     final file = '$_home/$_definitionPlace/porelo.yaml';
-    if (!await _limactl(makes.first, <String>['create', '--name=$limaVmName', '--tty=false', file])) return notMade;
+    if (!await _limactl(makes.first, <String>['create', '--name=$_vmName', '--tty=false', file])) return notMade;
     _madeFrom = definition;
     _unproven = true;
     if ((stopped = await _otherThanShown()) != null) return _notTheOneShown;
-    if (isDisposed) return 'The VM $limaVmName was not started.';
-    if (!await _limactl(makes.last, const <String>['start', limaVmName])) return 'The VM $limaVmName did not start.';
+    if (isDisposed) return 'The VM $_vmName was not started.';
+    if (!await _limactl(makes.last, <String>['start', _vmName])) return 'The VM $_vmName did not start.';
     return null;
   }
 
@@ -441,7 +466,7 @@ class LimaSetup extends PoreloSetup {
     const left = '$untouched $own';
     final LimaVm? made;
     try {
-      made = (await lima.list()).where((each) => each.name == limaVmName).firstOrNull;
+      made = (await lima.list()).where((each) => each.name == _vmName).firstOrNull;
     } on Exception catch (failed) {
       return 'How the VM was made could not be read: $failed $left';
     }
@@ -475,7 +500,7 @@ class LimaSetup extends PoreloSetup {
       ...whys,
       made.running ? 'This window did not start it, and your own files were not touched.' : untouched,
       'To have it made as shown, ${fromAFile ? 'take that out of the file, ' : ''}run '
-          '${made.running ? 'limactl stop $limaVmName and ' : ''}limactl delete $limaVmName and check again.',
+          '${made.running ? 'limactl stop $_vmName and ' : ''}limactl delete $_vmName and check again.',
       own,
     ].join(' ');
   }
@@ -488,7 +513,7 @@ class LimaSetup extends PoreloSetup {
       final it = (await lima.list()).where((each) => each.name == vm).firstOrNull;
       if (it == null) return 'Lima has no VM $vm any more. Nothing ran.';
       if (!it.running) return '$vm is ${it.status.toLowerCase()} now. Nothing ran.';
-      if (_madeFrom == null || vm != limaVmName) return null;
+      if (_madeFrom == null || vm != _vmName) return null;
       final changed = notShown(it.config, _plain(loadYaml(_madeFrom!))! as Map<String, Object?>);
       return changed.isEmpty
           ? null
@@ -539,42 +564,11 @@ class LimaSetup extends PoreloSetup {
     notifyListeners();
   }
 
-  /// Runs [lines], shown and said yes to, but for the last one, `porelo setup`: it asks for the vault's passphrase, so
-  /// [inATerminal] runs it where a person types, and answers its exit code, or null where it was put away before.
-  Future<void> setUp(List<SetupLine> lines, {required Future<int?> Function(SetupLine line) inATerminal}) async {
-    if (busy || !offersTheSetup) return;
-    settingUp = true;
-    busy = true;
-    notifyListeners();
-    try {
-      final why = await _goneOrChanged();
-      if (why != null) {
-        stopped = why;
-        return;
-      }
-      await runSetup(lines.sublist(0, lines.length - 1));
-      if (stopped != null || isDisposed) return;
-      final last = lines.last;
-      busy = true;
-      said.add('\$ ${last.shown}');
-      notifyListeners();
-      final int? code;
-      try {
-        code = await inATerminal(last);
-      } on Exception catch (failed) {
-        stopped = '$failed';
-        return;
-      }
-      record?.call(last.shown, code == null ? 'put away before it ended' : 'exit $code');
-      if (code != 0) {
-        stopped = code == null ? '"${last.shown}" was put away before it ended.' : '"${last.shown}" ended with $code.';
-      }
-    } finally {
-      settingUp = false;
-      busy = false;
-      notifyListeners();
-    }
-    if (stopped != null || isDisposed) return;
+  @override
+  Future<String?> whyNotNow() => _goneOrChanged();
+
+  @override
+  Future<void> checkAfterSetup() async {
     await check();
     if (ready?.vm case final vm? when !isDisposed) await _checkNetwork(vm);
   }

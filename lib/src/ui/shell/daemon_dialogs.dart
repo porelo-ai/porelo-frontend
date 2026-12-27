@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../app/daemon_life.dart';
+import '../../app/desk.dart';
+import '../../app/lima_setup.dart';
 import '../../app/machines.dart';
 import '../../app/tunnel.dart';
 import '../lima_machine.dart';
 import '../machine_switcher.dart';
 import '../shell_services.dart';
+import '../this_computer_wizard.dart';
 import '../tokens.dart';
 import '../wsl_machine.dart';
 
@@ -98,18 +101,17 @@ Future<bool?> askToStopTheDaemon(BuildContext context, Machine machine, {require
 
 /// Asks for another machine to watch, with what [services] give the wizard; [starting] starts the daemon of a machine
 /// the dialog asks about, [only] limits the kinds offered and [thenConnections] is called where the wizard goes on to
-/// the machine's connections. [kept] is a machine on the list already whose Lima VM Porelo is set up in.
+/// the machine's connections. [setUpHere] opens the wizard that sets this computer up, in the VM or distribution chosen.
 Future<Machine?> askForAMachineWatchedBy(
   BuildContext context,
   ShellServices services, {
   required MachineKind? only,
   required Future<Started> Function(Machine) starting,
   required void Function() thenConnections,
+  required void Function(String? linux) setUpHere,
   String server = '',
-  Machine? kept,
 }) => askForAMachine(
   only: only,
-  kept: kept,
   wslLast: !services.machines.poreloIsInstalledHere,
   server: server,
   context,
@@ -127,30 +129,67 @@ Future<Machine?> askForAMachineWatchedBy(
   socketAt: services.machines.socketAt,
   whyNotLoggedIn: () => services.machines.tunnels.lastLoginRefusal,
   thenConnections: thenConnections,
-  limaChoice: (onReady) => LimaSteps(
+  limaChoice: (onReady, layout) => LimaSteps(
     onReady: onReady,
+    layout: layout,
+    setupFor: () => _limaSetup(services),
+    onSetUp: setUpHere,
+    watched: _watchedVms(services),
+  ),
+  wslSteps: (onReady, layout) => WslSteps(onReady: onReady, layout: layout, onSetUp: setUpHere),
+);
+
+/// Sets Porelo up on this computer, step by step, and answers the machine to watch, or null where it was left before.
+/// [linux] is the Lima VM or the WSL distribution chosen already, [kept] a machine on the list whose VM it is set up in.
+Future<Machine?> setUpThisComputer(BuildContext context, ShellServices services, {String? linux, Machine? kept}) {
+  // As the side bar lists them, but for the entry this computer's Porelo takes the place of.
+  final taken = [
+    for (final each in listedMachines(services.machines))
+      if (!services.machines.lacksPorelo(each)) each.name,
+  ];
+  return showDialog<Machine>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => desk.isWindows
+        ? WslWizard(
+            taken: taken,
+            distribution: linux,
+            openTerminal: services.sessions.openTerminal,
+            record: (distribution, line, said) => _record(services, distribution, line, said),
+          )
+        : LimaWizard(
+            taken: taken,
+            vm: linux,
+            kept: kept,
+            openTerminal: services.sessions.openTerminal,
+            watched: {
+              for (final MapEntry(:key, :value) in _watchedVms(services).entries)
+                if (value != kept?.name) key,
+            },
+            setupFor: () => _limaSetup(services),
+          ),
+  );
+}
+
+/// The Lima VMs on the list, each with the name it is listed under.
+Map<String, String> _watchedVms(ShellServices services) => {
+  for (final each in services.machines.all)
+    if (each.isLima) each.vm: each.name,
+};
+
+LimaSetup _limaSetup(ShellServices services) {
+  late final LimaSetup setup;
+  return setup = LimaSetup(
     lima: services.machines.lima,
-    tunnels: services.machines.tunnels,
-    openTerminal: services.sessions.openTerminal,
     trying: services.machines.tryMachine,
-    only: kept?.vm,
-    watched: {
-      for (final each in services.machines.all)
-        if (each.isLima && each != kept) each.vm: each.name,
-    },
-    record: (vm, line, said) => services.operations.run(
-      title: 'In $vm: $line',
-      machine: vm,
-      output: Stream<String>.fromIterable(<String>[line, if (said.trim().isNotEmpty) said.trimRight()]),
-    ),
-  ),
-  // Every line that runs in a WSL distribution is kept in the operations record, as it ran.
-  wslSteps: (onReady) => WslSteps(
-    onReady: onReady,
-    record: (distribution, line, said) => services.operations.run(
-      title: 'In $distribution: $line',
-      machine: distribution,
-      output: Stream<String>.fromIterable(<String>[line, if (said.trim().isNotEmpty) said.trimRight()]),
-    ),
-  ),
+    wayIn: limaWayIn(services.machines.tunnels, services.machines.lima),
+    record: (line, said) => _record(services, setup.chosen ?? setup.vmName, line, said),
+  );
+}
+
+/// Every line a setup runs is kept in the operations record, as it ran.
+void _record(ShellServices services, String on, String line, String said) => services.operations.run(
+  title: 'In $on: $line',
+  machine: on,
+  output: Stream<String>.fromIterable(<String>[line, if (said.trim().isNotEmpty) said.trimRight()]),
 );

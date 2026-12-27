@@ -15,8 +15,6 @@ Future<void> iMakeALimaVmWithGbOfMemoryFromThePageOfThisComputer(WidgetTester te
       await pumpUntilShown(tester, const Key('machine-name'));
       await tester.enterText(find.byKey(const Key('machine-name')), 'porelo');
       await pumpFor(tester);
-      if (isThere('machine-admin')) await choose(tester, 'machine-admin', 'machine-admin-yes');
-      await press(tester, find.byKey(const Key('wizard-next')));
       await pumpUntil(
         tester,
         () => isThere('lima-memory'),
@@ -25,13 +23,14 @@ Future<void> iMakeALimaVmWithGbOfMemoryFromThePageOfThisComputer(WidgetTester te
       );
       await tester.enterText(find.byKey(const Key('lima-memory')), memory);
       await pumpFor(tester);
+      await press(tester, find.byKey(const Key('lima-show-definition')));
       expect(wordsOf('lima-definition'), contains('memory: ${memory}GiB'));
-      await press(tester, find.byKey(const Key('lima-yes')));
+      await press(tester, find.byKey(const Key('setup-make')));
       await untilBy(
         tester,
         DateTime.now().add(LimaRun.making),
-        () => isThere('lima-stopped') || isThere('lima-agent porelo-agent-claude'),
+        () => isThere('setup-stopped') || isThere('setup-agent porelo-agent-claude'),
         asked: () => 'the VM made and the setup of Porelo offered; ${saidByTheSetup()}',
       );
-      if (isThere('lima-stopped')) fail(saidByTheSetup());
+      if (isThere('setup-stopped')) fail(saidByTheSetup());
     });

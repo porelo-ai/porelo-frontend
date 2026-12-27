@@ -113,6 +113,7 @@ class WslSetup extends PoreloSetup {
   }
 
   /// Whether the failure is one the setup offer answers: Porelo missing, or its daemon silent.
+  @override
   bool get offersTheSetup => failed?.check == WslCheck.porelo || failed?.check == WslCheck.daemon;
 
   /// Whether the failure is systemd, answered by the separate question with the restart.
@@ -207,6 +208,9 @@ class WslSetup extends PoreloSetup {
               );
     }
   }
+
+  @override
+  Future<void> checkAfterSetup() => check();
 
   /// The user the distribution runs as by default: the one Porelo is set up for.
   Future<String> user() async => (await _run(distribution, const <String>['id', '-un'], asRoot: false)).said.trim();

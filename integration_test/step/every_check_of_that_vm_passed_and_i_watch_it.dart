@@ -18,7 +18,7 @@ Future<void> everyCheckOfThatVmPassedAndIWatchIt(WidgetTester tester) =>
         final mark = tester.widget<Icon>(find.descendant(of: row, matching: find.byType(Icon)).first);
         expect(mark.icon, Icons.check_circle_outline, reason: tester.widget<SelectableText>(said).data);
       }
-      await press(tester, find.byKey(const Key('watch-it')));
+      await press(tester, find.byKey(const Key('setup-open')));
       final machines = await theMachines();
       await pumpUntil(
         tester,

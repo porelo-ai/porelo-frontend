@@ -224,9 +224,6 @@ class Wizard extends StatefulWidget {
 }
 
 class _WizardState extends State<Wizard> {
-  /// How much of the dialog's height [WizardStep.foot] takes at most, and scrolls beyond: the fields keep the larger part.
-  static const _footShare = 0.3;
-
   int _index = 0;
   bool _executing = false;
   final _startedActions = <int>{};
@@ -681,87 +678,170 @@ class _WizardState extends State<Wizard> {
           ),
       ],
     );
+    return WizardFrame(
+      title: widget.ofABlock
+          ? _BlockTitle(title: '${widget.title} — $title', step: 'Step ${_index + 1} of $steps', head: _head())
+          : Text(widget.titleAt?.call(_index) ?? widget.title),
+      at: widget.marksSteps
+          ? _StepMarks(
+              titles: <String>[
+                for (final step in widget.steps) step.title,
+                'Check and start',
+                for (final step in widget.actionSteps) step.title,
+              ],
+              at: _index,
+              onPressed: (index) => _mayGoTo(index) ? () => _goTo(index) : null,
+            )
+          : widget.ofABlock
+          ? null
+          : Text('Step ${_index + 1} of $steps — $title'),
+      marksSteps: widget.marksSteps,
+      width: width,
+      scrollKey: ValueKey<int>(_index),
+      scrollController: widget.scrollController,
+      foot: question?.foot,
+      back: widget.marksSteps ? back : null,
+      buttons: buttons,
+      said: said,
+      onLeave: () => unawaited(_leave()),
+      children: [
+        if (words.isNotEmpty) Text(words, style: widget.marksSteps ? Theme.of(context).textTheme.bodySmall : null),
+        // A step without words says itself why it was refused.
+        if (state != null && !(state == WizardActionState.refused && words.isEmpty)) Text(state.name),
+        KeyedSubtree(
+          key: _panel,
+          child:
+              question?.panel(context) ??
+              action?.panel(context) ??
+              widget.review?.call(context) ??
+              (widget.ofABlock ? _blockReview(context) : null) ??
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: Space.small,
+                children: [
+                  for (final (index, step) in widget.steps.indexed) ...[
+                    Row(
+                      children: [
+                        Expanded(child: Text(step.title, style: Theme.of(context).textTheme.titleSmall)),
+                        ?_changeOf(index),
+                      ],
+                    ),
+                    for (final line in step.summary()) Text(line),
+                  ],
+                ],
+              ),
+        ),
+      ],
+    );
+  }
+}
+
+/// What every wizard looks like: the title, where it stands, what scrolls, and the buttons with the reason why one of
+/// them cannot be pressed.
+class WizardFrame extends StatelessWidget {
+  /// Declares what stands in each place.
+  const WizardFrame({
+    required this.title,
+    required this.at,
+    required this.scrollKey,
+    required this.children,
+    required this.buttons,
+    required this.onLeave,
+    this.width = Sizes.dialogMedium,
+    this.marksSteps = false,
+    this.scrollController,
+    this.foot,
+    this.back,
+    this.said,
+    super.key,
+  });
+
+  /// The dialog's title.
+  final Widget title;
+
+  /// The step shown among all; null where the title says it.
+  final Widget? at;
+
+  /// Another one for each step, so that each begins at its top.
+  final Key scrollKey;
+
+  /// What the step shows, under each other.
+  final List<Widget> children;
+
+  /// The buttons, the one that goes on last.
+  final Widget buttons;
+
+  /// Asked where the person puts the dialog away.
+  final VoidCallback onLeave;
+
+  /// How wide the content is.
+  final double width;
+
+  /// Whether [at] is a row of marks, in a dialog of one height.
+  final bool marksSteps;
+
+  /// Scrolls what the step shows.
+  final ScrollController? scrollController;
+
+  /// What stands between the content and the buttons.
+  final WidgetBuilder? foot;
+
+  /// *Back* at the far side from [buttons], where it does not stand among them.
+  final Widget? back;
+
+  /// Why the button that goes on cannot be pressed, or null.
+  final String? said;
+
+  /// How much of the dialog's height [foot] takes at most, and scrolls beyond: the fields keep the larger part.
+  static const _footShare = 0.3;
+
+  @override
+  Widget build(BuildContext context) {
+    final said = this.said;
+    final at = this.at;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) unawaited(_leave());
+        if (!didPop) onLeave();
       },
       child: AlertDialog(
         insetPadding: const EdgeInsets.all(Space.wide),
         // One height for every step, or each answer that arrives would move what the person is about to click.
-        constraints: widget.marksSteps ? const BoxConstraints(maxHeight: Sizes.startWizardHeight) : null,
-        title: widget.ofABlock
-            ? _BlockTitle(title: '${widget.title} — $title', step: 'Step ${_index + 1} of $steps', head: _head())
-            : Text(widget.titleAt?.call(_index) ?? widget.title),
+        constraints: marksSteps ? const BoxConstraints(maxHeight: Sizes.startWizardHeight) : null,
+        title: title,
         // The scrollbar stands in the dialog's margin, so that what scrolls ends flush with the steps and the buttons.
-        contentPadding: widget.marksSteps
+        contentPadding: marksSteps
             ? const EdgeInsets.fromLTRB(Space.loose, Space.wide, Space.loose - Space.normal, Space.loose)
             : null,
         content: SizedBox(
-          width: widget.marksSteps ? width + Space.normal : width,
+          width: marksSteps ? width + Space.normal : width,
           child: Column(
-            mainAxisSize: widget.marksSteps ? MainAxisSize.max : MainAxisSize.min,
+            mainAxisSize: marksSteps ? MainAxisSize.max : MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: Space.normal,
             children: [
-              if (widget.marksSteps)
-                Padding(
-                  padding: const EdgeInsets.only(right: Space.normal),
-                  child: _StepMarks(
-                    titles: <String>[
-                      for (final step in widget.steps) step.title,
-                      'Check and start',
-                      for (final step in widget.actionSteps) step.title,
-                    ],
-                    at: _index,
-                    onPressed: (index) => _mayGoTo(index) ? () => _goTo(index) : null,
-                  ),
-                )
-              else if (!widget.ofABlock)
-                Text('Step ${_index + 1} of $steps — $title'),
+              if (at != null)
+                marksSteps
+                    ? Padding(
+                        padding: const EdgeInsets.only(right: Space.normal),
+                        child: at,
+                      )
+                    : at,
               Flexible(
-                fit: widget.marksSteps ? FlexFit.tight : FlexFit.loose,
+                fit: marksSteps ? FlexFit.tight : FlexFit.loose,
                 child: DialogScroll(
-                  key: ValueKey<int>(_index),
-                  controller: widget.scrollController,
+                  key: scrollKey,
+                  controller: scrollController,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: Space.normal,
-                    children: [
-                      if (words.isNotEmpty)
-                        Text(words, style: widget.marksSteps ? Theme.of(context).textTheme.bodySmall : null),
-                      // A step without words says itself why it was refused.
-                      if (state != null && !(state == WizardActionState.refused && words.isEmpty)) Text(state.name),
-                      KeyedSubtree(
-                        key: _panel,
-                        child:
-                            question?.panel(context) ??
-                            action?.panel(context) ??
-                            widget.review?.call(context) ??
-                            (widget.ofABlock ? _blockReview(context) : null) ??
-                            Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              spacing: Space.small,
-                              children: [
-                                for (final (index, step) in widget.steps.indexed) ...[
-                                  Row(
-                                    children: [
-                                      Expanded(child: Text(step.title, style: Theme.of(context).textTheme.titleSmall)),
-                                      ?_changeOf(index),
-                                    ],
-                                  ),
-                                  for (final line in step.summary()) Text(line),
-                                ],
-                              ],
-                            ),
-                      ),
-                    ],
+                    children: children,
                   ),
                 ),
               ),
-              if (question?.foot case final foot?)
+              if (foot case final foot?)
                 ConstrainedBox(
                   constraints: BoxConstraints(
                     maxHeight: math.min(Sizes.startWizardHeight, MediaQuery.sizeOf(context).height) * _footShare,
@@ -782,7 +862,7 @@ class _WizardState extends State<Wizard> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                if (widget.marksSteps) ...[
+                if (marksSteps) ...[
                   // Above the buttons, which then stay at the dialog's foot when it comes or goes.
                   if (said != null)
                     Padding(
@@ -798,7 +878,7 @@ class _WizardState extends State<Wizard> {
                   ),
                 ] else
                   buttons,
-                if (said != null && !widget.marksSteps)
+                if (said != null && !marksSteps)
                   Padding(
                     padding: const EdgeInsets.only(top: Space.small),
                     child: Text(said, textAlign: TextAlign.end),

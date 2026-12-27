@@ -138,8 +138,66 @@ abstract class PoreloSetup extends ChangeNotifier with QuietAfterDispose {
   /// What a setup line answered, line by line, while it runs and after.
   final List<String> said = <String>[];
 
+  /// The setup line that runs now, or null.
+  SetupLine? now;
+
   /// Why the setup stopped, or null.
   String? stopped;
+
+  /// Whether the lines that set Porelo up run now.
+  bool settingUp = false;
+
+  /// Whether Porelo is missing there, or silent, and can be set up.
+  bool get offersTheSetup;
+
+  /// Why nothing can be set up there any more, asked right before the first line, or null.
+  @protected
+  Future<String?> whyNotNow() async => null;
+
+  /// Looks what came of a setup whose lines all ended well.
+  @protected
+  Future<void> checkAfterSetup();
+
+  /// Runs [lines], shown and said yes to, but for the last one, `porelo setup`: it asks for the vault's passphrase, so
+  /// [inATerminal] runs it where a person types, and answers its exit code, or null where it was put away before.
+  Future<void> setUp(List<SetupLine> lines, {required Future<int?> Function(SetupLine line) inATerminal}) async {
+    if (busy || !offersTheSetup) return;
+    settingUp = true;
+    busy = true;
+    notifyListeners();
+    try {
+      final why = await whyNotNow();
+      if (why != null) {
+        stopped = why;
+        return;
+      }
+      await runSetup(lines.sublist(0, lines.length - 1));
+      if (stopped != null || isDisposed) return;
+      final last = lines.last;
+      busy = true;
+      now = last;
+      said.add('\$ ${last.shown}');
+      notifyListeners();
+      final int? code;
+      try {
+        code = await inATerminal(last);
+      } on Exception catch (failed) {
+        stopped = '$failed';
+        return;
+      }
+      record?.call(last.shown, code == null ? 'put away before it ended' : 'exit $code');
+      if (code != 0) {
+        stopped = code == null ? '"${last.shown}" was put away before it ended.' : '"${last.shown}" ended with $code.';
+      }
+    } finally {
+      settingUp = false;
+      busy = false;
+      now = null;
+      notifyListeners();
+    }
+    if (stopped != null || isDisposed) return;
+    await checkAfterSetup();
+  }
 
   /// Whether no further line starts, asked before each one.
   @protected
@@ -269,6 +327,7 @@ abstract class PoreloSetup extends ChangeNotifier with QuietAfterDispose {
       for (final line in lines) {
         if (stopsHere) return;
         said.add('\$ ${line.shown}');
+        now = line;
         notifyListeners();
         var asItCame = false;
         final answer = await runLine(
@@ -310,6 +369,7 @@ abstract class PoreloSetup extends ChangeNotifier with QuietAfterDispose {
       }
     } finally {
       busy = false;
+      now = null;
       notifyListeners();
     }
   }

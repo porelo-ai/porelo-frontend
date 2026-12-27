@@ -54,7 +54,7 @@ void main() {
     await tester.tap(find.byKey(const Key('wizard-next')));
     await World.settle(tester);
     final watch = find.widgetWithText(FilledButton, 'Watch it');
-    bool offered() => tester.widget<FilledButton>(watch).onPressed != null;
+    bool offered() => watch.evaluate().isNotEmpty;
 
     await _choose(tester, 'lima-vm', 'work — running');
     expect(offered(), isFalse, reason: 'chosen, not checked');
@@ -70,6 +70,8 @@ void main() {
     await tester.tap(watch);
     await World.settle(tester);
     expect(World.machines.all.last, Machine.lima(name: 'my VM', vm: 'work', hostKey: FakeLima.key));
+    // Harm: the machine just added is nowhere to be seen.
+    expect(World.shell.place.machine, World.machines.all.last);
   });
 
   // Harm: the window has no connection for the passphrase and refuses every setup at its last line, or it goes over one
@@ -96,7 +98,10 @@ void main() {
     await _choose(tester, 'lima-vm', 'work — running');
     World.backend.absent = const Disconnected('Nothing answers.');
     await World.tapInView(tester, 'lima-check');
-    await World.tapInView(tester, 'lima-yes');
+    // A VM without a Porelo is the wizard's, which goes on in that very VM.
+    await World.tapInView(tester, 'setup-open-wizard');
+    await World.tapInView(tester, 'setup-agent porelo-agent-claude');
+    await World.tapInView(tester, 'setup-install');
     expect(World.trialForwards.last, 'setup work');
     final line = World.terminals.last.command;
     final machine = Machine.lima(name: 'setup work', vm: 'work', hostKey: FakeLima.key);
@@ -106,7 +111,7 @@ void main() {
     await World.settle(tester);
     await tester.tap(find.byKey(const Key('unlock-done')));
     await World.settle(tester);
-    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Watch it')).onPressed, isNotNull);
+    expect(find.byKey(const Key('setup-open')), findsOneWidget);
   });
 
   /// The page of the VM that is this computer, whose daemon went away after [change].
@@ -196,8 +201,8 @@ void main() {
     expect(before.first.vm, 'default');
     await tester.tap(find.text('Set it up in a Lima VM…'));
     await World.settle(tester);
-    await World.tapInView(tester, 'lima-check');
-    await World.tapInView(tester, 'lima-yes');
+    await World.tapInView(tester, 'setup-agent porelo-agent-claude');
+    await World.tapInView(tester, 'setup-install');
     expect(World.trialForwards.last, 'setup default');
     World.backend.absent = null;
     World.daemonIsMissing = false;
@@ -205,8 +210,7 @@ void main() {
     await World.settle(tester);
     await tester.tap(find.byKey(const Key('unlock-done')));
     await World.settle(tester);
-    await tester.tap(find.widgetWithText(FilledButton, 'Watch it'));
-    await World.settle(tester);
+    await World.tapInView(tester, 'setup-open');
     expect(find.byType(AlertDialog), findsNothing);
     expect(World.machines.all, before);
     expect(World.machines.watching(before.first)!.reachability, Reachability.connected);

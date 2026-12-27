@@ -154,15 +154,24 @@ class DaemonLife {
       say(machine, '${machine.name} is watched for this run only and not kept. $why');
     }
     // What the machine says about itself, read once it answers and is the one shown: a machine that
-    // cannot run a task is said so before the first start. Adding it does not move what is being
-    // acted on, so it is read when the person goes there. Added either way.
+    // cannot run a task is said so before the first start.
     // A machine the wizard set up was asked by its own last step, and goes on to its connections.
     if (!thenConnections) checkWhenShown(machine);
-    if (!thenConnections || !stillHere()) return;
+    if (!stillHere()) return;
+    // One the list has already, under another name, is that entry: a VM or a distribution is one machine.
+    final listed = machines.all
+        .where(
+          (each) =>
+              identical(each, machine) ||
+              machine.isLima && each.isLima && each.vm == machine.vm ||
+              machine.kind == 'wsl' && each.kind == 'wsl' && each.distribution == machine.distribution,
+        )
+        .firstOrNull;
+    if (listed == null) return;
+    machines.select(listed);
+    openMachine(listed);
     // The wizard's last step: how it connects out, now that its daemon can be asked.
-    machines.select(machine);
-    openMachine(machine);
-    await showConnections();
+    if (thenConnections) await showConnections();
   }
 
   /// Checks [machine] the first time it is the one shown and answers, once: of the fleet watching it then, which a

@@ -487,11 +487,12 @@ class _ShellRailState extends State<ShellRail> {
             : alsoWords.isNotEmpty
             ? ['$value', 'forges of ${row.alsoUnknown.join(', ')} not read'].join(', ')
             : '$value',
-        child: alsoWords.isNotEmpty
+        // Where nothing is known, one sign says it, and its reason on pointing.
+        child: alsoWords.isNotEmpty && value != null
             ? Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(value == null ? '?' : '$value', key: row.countKey),
+                  Text('$value', key: row.countKey),
                   Text(' $alsoWords', key: Key('rail-count-machines ${row.place.key}')),
                 ],
               )

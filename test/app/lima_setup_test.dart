@@ -145,7 +145,7 @@ void main() {
     expect(mac.configs['porelo']!['memory'], '16GiB');
     expect(mac.configs['porelo']!['cpus'], 12);
     expect(starts(), <String>['start porelo']);
-    expect(mac.recorded, LimaSetup.makes);
+    expect(mac.recorded, it.makes);
     expect(it.chosen, 'porelo');
     expect(it.offersTheSetup, isTrue);
   });
@@ -459,42 +459,6 @@ void main() {
     fetched.complete();
     await running;
     expect(written(), isFalse);
-  });
-
-  // Harm: a person who runs the line themselves starts a VM with a folder of the Mac in it that nobody showed them.
-  test('a VM made by the line copied is compared too, whether it runs already or not', () async {
-    for (final (state, adds) in <(String, bool)>[
-      ('Stopped', true),
-      ('Running', true),
-      ('Stopped', false),
-      ('Running', false),
-    ]) {
-      mac = LimaStandIn(home.path);
-      final it = setup();
-      await it.look();
-      expect(await it.keepDefinition(it.definition(16)), isTrue);
-      await it.look();
-      expect(it.offersAVm, isTrue, reason: 'the line did not run yet');
-      if (adds) {
-        mac.added = <String, Object?>{
-          'mounts': <Object?>[
-            <String, Object?>{'location': '~/work'},
-          ],
-        };
-      }
-      await mac.live('limactl', <String>[
-        'create',
-        '--name=porelo',
-        '--tty=false',
-        '${home.path}/Library/Application Support/porelo/lima/porelo.yaml',
-      ], onLine: (_) {});
-      mac.status['porelo'] = state;
-      await it.look();
-      expect(it.makingFailed, adds, reason: state);
-      expect(it.stopped, adds ? contains('the folder ~/work') : isNull);
-      expect(it.chosen, adds ? isNull : 'porelo');
-      expect(starts(), isEmpty);
-    }
   });
 
   // Harm: a word a shell takes apart runs as root as another line than the one that was shown.

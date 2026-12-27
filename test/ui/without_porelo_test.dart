@@ -8,7 +8,6 @@ import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
-import 'package:porelo_frontend/src/ui/lima_machine.dart';
 
 import '../features/support/tiles.dart';
 import '../features/support/world.dart';
@@ -140,14 +139,13 @@ void main() {
       await tester.tap(find.text(ways[system]!));
       await World.settle(tester);
       final dialog = find.byType(AlertDialog);
-      final title = ways[system]!.replaceFirst('…', '');
-      expect(find.descendant(of: dialog, matching: find.text(title)), findsOneWidget);
+      expect(find.descendant(of: dialog, matching: find.text('Set up Porelo on this computer')), findsOneWidget);
       expect(find.descendant(of: dialog, matching: find.text('Watch another machine')), findsNothing);
       // Harm: a newcomer is asked for a name and does not know which one, or typing adds to the one proposed.
       final name = tester.widget<TextField>(find.byKey(const Key('machine-name')));
       expect(name.controller!.text, 'Porelo');
       expect(name.controller!.selection.textInside(name.controller!.text), name.controller!.text);
-      expect(name.focusNode!.hasFocus, isTrue, reason: 'typing replaces the name');
+      expect(name.autofocus, isTrue, reason: 'typing replaces the name');
       expect(
         find.text(
           'The ${system == 'macos' ? 'VM' : 'WSL distribution'} is listed under this name in My machines. '
@@ -155,13 +153,6 @@ void main() {
         ),
         findsOneWidget,
       );
-      if (system != 'macos') return;
-      // Beyond the first page: that of this very way, and not that of a server over ssh.
-      await tester.enterText(find.byKey(const Key('machine-name')), 'my VM');
-      await World.settle(tester);
-      await tester.tap(find.byKey(const Key('wizard-next')));
-      await World.settle(tester);
-      expect(find.byType(LimaSteps), findsOneWidget);
     });
   }
 

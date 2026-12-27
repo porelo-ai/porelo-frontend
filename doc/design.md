@@ -1071,11 +1071,16 @@ is there and names no socket.
   account at the address Lima names, before and after. Another key is taken only by a person who saw both, and only the very key they saw.
 - **The app is signed ad hoc**, without which Apple silicon starts no app, and its App Sandbox is off, since the window
   starts `ssh` and terminals.
+- **One wizard sets Porelo up on this computer** (`lib/src/ui/this_computer_wizard.dart`), in a Lima VM or in a WSL
+  distribution, in the frame of *Set up a machine* (`WizardFrame`): the Linux, making or checking it, the agents,
+  installing, and the checks as the result. The two steps that run something go on by themselves, and the wizard opens at
+  the first step still to be done. *Watch another machine…* only chooses and checks, and leads to the wizard where a
+  Porelo is missing. The machine set up is opened, and a page whose machine left the list leads to the one in its place.
 - **A VM for Porelo is made with Lima** (`lib/src/app/lima_setup.dart`), from the definition the person said yes to: no
   folder of the Mac is in it, and none of its ports opens on the Mac but Lima's own ssh, which asks for its key. Lima
   merges the person's own `default.yaml` and `override.yaml` into every VM each time it reads one, so what Lima made is read back
-  before its first start, and one that differs from the definition shown is neither started nor deleted. A person who
-  runs the lines themselves copies only the one that makes the VM: how it is started is said after the same comparison.
+  before its first start, and one that differs from the definition shown is neither started nor deleted. Such a
+  VM is never offered again by the wizard that made it.
   `porelo setup` asks for the vault's passphrase over an ssh of the window held to the VM's key, never over `limactl
   shell`. **What of the Mac stays in
   reach**: a service that listens on the Mac's address in the local network, its own ssh for example, can be reached from
@@ -1142,7 +1147,7 @@ distribution.
   installed, WSL2 and not WSL1, a supported distribution from `/etc/os-release`, systemd, and Porelo
   and its daemon, and says in words where it stops. Then it offers the lines Porelo's
   `doc/getting-started.md` gives for the distribution's package manager, with `loginctl
-  enable-linger` and `porelo setup`, each shown before it runs. Root inside the distribution
+  enable-linger` and `porelo setup`, each shown before it runs; `porelo setup` runs in a terminal, where the passphrase is typed. Root inside the distribution
   (`wsl.exe -u root`) is used only for exactly the lines the person said yes to, and recorded in the
   operations record. The repository's key is checked against a fingerprint the interface carries.
 - **A machine over ssh is reached through a byte relay on Windows:** `dart:io` opens no unix socket

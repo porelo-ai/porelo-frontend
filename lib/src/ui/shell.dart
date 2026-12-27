@@ -492,6 +492,7 @@ class _ShellState extends State<Shell> {
     _wiring.hostRuns.bringIdentity = _serverIdentity.bring;
     // A block that refuses the level the window starts with is said now, not only in the log.
     widget.services.blocks?.levelRefusals.addListener(_levelRefusalsChanged);
+    widget.services.machines.addListener(_followTheList);
     unawaited(_tellTheBlocksLevel(widget.services.settings.logLevel.value, atStart: true));
   }
 
@@ -1737,34 +1738,59 @@ class _ShellState extends State<Shell> {
   DaemonLife get _daemonLife => DaemonLife(machines: widget.services.machines, operations: widget.services.operations);
 
   /// Asks for another machine to watch, starts watching it, and goes there.
-  Future<void> _addAMachine({MachineKind? only, String server = ''}) => _daemonLife.addAMachine(
-    ask: (thenConnections) => askForAMachineWatchedBy(
+  Future<void> _addAMachine({MachineKind? only, String server = ''}) => _addTheMachineOf(
+    (thenConnections) => askForAMachineWatchedBy(
       context,
       widget.services,
       only: only,
       server: server,
       starting: _daemonLife.startAskedInTheDialog,
       thenConnections: thenConnections,
+      setUpHere: (linux) => unawaited(_setUpThisComputer(linux: linux)),
     ),
-    stillHere: () => mounted,
-    checkWhenShown: _checkWhenShown,
-    openMachine: widget.services.shell.openMachine,
-    showConnections: _showConnections,
-    say: (machine, words) => _say(words, on: machine),
   );
+
+  /// Sets Porelo up on this computer, in the Lima VM or WSL distribution [linux] where one was chosen, starts watching
+  /// it, and goes there.
+  Future<void> _setUpThisComputer({String? linux}) =>
+      _addTheMachineOf((_) => setUpThisComputer(context, widget.services, linux: linux));
+
+  Future<void> _addTheMachineOf(Future<Machine?> Function(void Function() thenConnections) ask) =>
+      _daemonLife.addAMachine(
+        ask: ask,
+        stillHere: () => mounted,
+        checkWhenShown: _checkWhenShown,
+        openMachine: widget.services.shell.openMachine,
+        showConnections: _showConnections,
+        say: (machine, words) => _say(words, on: machine),
+      );
 
   /// Has Porelo set up in the Lima VM of [machine], which is on the list already, and connects to it again.
   Future<void> _setUpTheVmOf(Machine machine) async {
-    await askForAMachineWatchedBy(
-      context,
-      widget.services,
-      only: MachineKind.lima,
-      kept: machine,
-      starting: _daemonLife.startAskedInTheDialog,
-      thenConnections: () {},
-    );
-    // Also after a dialog put away: what ran in it may have set Porelo up.
+    await setUpThisComputer(context, widget.services, kept: machine);
+    // Also after a wizard left: what ran in it may have set Porelo up.
     await _checkAgain(machine);
+  }
+
+  /// The machines listed when the list was last heard of.
+  late List<Machine> _listedBefore = listedMachines(widget.services.machines);
+
+  /// Leaves the page of a machine that went from the list: for the one that took its place, else for *My machines*. The
+  /// page of a machine never listed, as an organization's host, stays.
+  void _followTheList() {
+    final before = _listedBefore;
+    final now = _listedBefore = listedMachines(widget.services.machines);
+    final shell = widget.services.shell;
+    final shown = shell.itemMachine ?? shell.place.machine;
+    bool named(Machine each) => each.name == shown?.name;
+    if (shown == null || now.any(named) || !before.any(named)) return;
+    final instead = now
+        .where(
+          (each) => !before.any((was) => was.name == each.name) && (each.isHere || each.socketPath == shown.socketPath),
+        )
+        .firstOrNull;
+    if (instead != null) return shell.openMachine(instead);
+    shell.goTo(Section.machines);
   }
 
   /// Starts Porelo where it is not answering, then checks the machine once it answers.
@@ -2359,9 +2385,9 @@ class _ShellState extends State<Shell> {
     ],
     onePage: _machineOnePage,
     onMyMachines: () => _treePlace.choose(const ShellPlace(Section.machines), true),
-    onSetUpInWsl: () => unawaited(_addAMachine(only: MachineKind.wsl)),
+    onSetUpInWsl: () => unawaited(_setUpThisComputer()),
     onLookAtItsKey: (machine) => unawaited(_lookAtItsKey(machine)),
-    onSetUpInLima: (kept) => unawaited(kept == null ? _addAMachine(only: MachineKind.lima) : _setUpTheVmOf(kept)),
+    onSetUpInLima: (kept) => unawaited(kept == null ? _setUpThisComputer() : _setUpTheVmOf(kept)),
     onOpen: (machine, section) => _treePlace.goToMachineSection(section, on: machine),
     onOpenTask: _openTaskOf,
     onStartWork: (machine) => unawaited(_newWork(on: machine)),
@@ -2984,6 +3010,7 @@ class _ShellState extends State<Shell> {
     // First: it removes its listeners from what this window holds before that is let go of below.
     _wiring.dispose();
     widget.services.blocks?.levelRefusals.removeListener(_levelRefusalsChanged);
+    widget.services.machines.removeListener(_followTheList);
     _optionsFocus.dispose();
     _firstChoiceFocus.dispose();
     _needsYouLead.dispose();

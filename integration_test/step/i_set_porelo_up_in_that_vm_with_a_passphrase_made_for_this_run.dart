@@ -8,16 +8,17 @@ import '../support/story_play.dart';
 
 /// Usage: I set Porelo up in that VM with a passphrase made for this run
 ///
-/// No agent is chosen: the work of these scenarios is the stub's, which no package brings.
+/// An agent is chosen since the setup asks for one; the work of these scenarios is the stub's, which no package brings.
 Future<void> iSetPoreloUpInThatVmWithAPassphraseMadeForThisRun(WidgetTester tester) =>
     played(tester, 'lima-porelo The window sets Porelo up in it', () async {
       final by = DateTime.now().add(LimaRun.settingUp);
-      await press(tester, find.byKey(const Key('lima-yes')));
+      await press(tester, find.byKey(const Key('setup-agent porelo-agent-claude')));
+      await press(tester, find.byKey(const Key('setup-install')));
       final view = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TerminalView));
       await untilBy(
         tester,
         by,
-        () => view.evaluate().isNotEmpty || isThere('lima-stopped'),
+        () => view.evaluate().isNotEmpty || isThere('setup-stopped'),
         asked: () => 'the terminal of porelo setup; ${saidByTheSetup()}',
       );
       if (view.evaluate().isEmpty) fail(saidByTheSetup());
@@ -55,11 +56,10 @@ Future<void> iSetPoreloUpInThatVmWithAPassphraseMadeForThisRun(WidgetTester test
         if (terminal.buffer.getText().contains(LimaRun.passphrase)) fail('the terminal showed the passphrase typed');
       });
       await press(tester, find.byKey(const Key('unlock-done')));
-      final watch = find.byKey(const Key('watch-it'));
       await untilBy(
         tester,
         by,
-        () => watch.evaluate().isNotEmpty && tester.widget<FilledButton>(watch).onPressed != null,
+        () => isThere('setup-open'),
         asked: () => 'the VM ready to be watched; ${saidByTheSetup()}',
       );
       LimaRun.setupEnded();
