@@ -43,11 +43,17 @@ art_call() {
     return "$status"
 }
 
-# art_put <file> <path>: uploads the file; both checksums go with it, so Artifactory refuses other bytes.
+# art_put <file> <path>: uploads the file, and nothing but a file; both checksums go with it, so Artifactory refuses
+# other bytes.
 art_put() {
     local answer
     [ -n "${JF_ACCESS_TOKEN:+set}" ] || {
         echo "::error::secrets.JF_ACCESS_TOKEN is not set" >&2
+        return 1
+    }
+    # curl sends a folder as an empty file of its name.
+    [ -f "$1" ] || {
+        echo "::error::$1 is no file" >&2
         return 1
     }
     answer=$(mktemp)
