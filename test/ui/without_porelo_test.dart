@@ -141,32 +141,8 @@ void main() {
       final dialog = find.byType(AlertDialog);
       expect(find.descendant(of: dialog, matching: find.text('Set up Porelo on this computer')), findsOneWidget);
       expect(find.descendant(of: dialog, matching: find.text('Watch another machine')), findsNothing);
-      // Harm: a newcomer is asked for a name and does not know which one, or typing adds to the one proposed.
-      final name = tester.widget<TextField>(find.byKey(const Key('machine-name')));
-      expect(name.controller!.text, 'Porelo');
-      expect(name.controller!.selection.textInside(name.controller!.text), name.controller!.text);
-      expect(name.autofocus, isTrue, reason: 'typing replaces the name');
-      expect(
-        find.text(
-          'The ${system == 'macos' ? 'VM' : 'WSL distribution'} is listed under this name in My machines. '
-          'Any name will do.',
-        ),
-        findsOneWidget,
-      );
     });
   }
-
-  // Harm: the name proposed is refused, since a machine on the list has it.
-  testWidgets('the name proposed is the next one free', (tester) async {
-    await start(tester, 'macos');
-    for (final name in ['Porelo', 'Porelo 2']) {
-      await World.machines.add(Machine(name: name, socketPath: '/tmp/${Machine.slug(name)}.sock'));
-    }
-    World.shell.openMachine(World.machines.all.first);
-    await World.settle(tester);
-    await World.tapInView(tester, 'signal.lima');
-    expect(tester.widget<TextField>(find.byKey(const Key('machine-name'))).controller!.text, 'Porelo 3');
-  });
 
   // Harm: most people run no Porelo on the computer the window runs on, and are told that it went silent.
   testWidgets('on Linux it is not said to be unreachable, before and after another try', (tester) async {

@@ -29,7 +29,7 @@ void main() {
   });
   tearDown(() => home.deleteSync(recursive: true));
 
-  Future<void> show(WidgetTester tester, {bool? snapshots, String? vm}) async {
+  Future<void> show(WidgetTester tester, {bool? snapshots, String? vm, List<String> taken = const []}) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -44,6 +44,7 @@ void main() {
                 builder: (_) => LimaWizard(
                   setupFor: mac.setup,
                   vm: vm,
+                  taken: taken,
                   snapshots: snapshots,
                   openTerminal: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) {
                     final terminal = FakeTerminal(<String>[executable, ...arguments]);
@@ -67,6 +68,14 @@ void main() {
     await World.settle(tester);
     await tester.tap(find.byKey(Key(key)));
     await World.settle(tester);
+  }
+
+  /// Waits until the setup says why it stopped: it reads Lima's files, which the fake clock does not move.
+  Future<void> untilStopped(WidgetTester tester) async {
+    for (var turn = 0; turn < 50 && find.byKey(const Key('setup-stopped')).evaluate().isEmpty; turn++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await World.settle(tester);
+    }
   }
 
   String linesOf(WidgetTester tester, String key) => tester.widget<SelectableText>(find.byKey(Key(key))).data!;
@@ -117,6 +126,15 @@ void main() {
     expect(step(tester), 'Step 3 of 5 — The agents');
   });
 
+  // Harm: the name proposed is refused, since a machine on the list has it, or typing adds to it.
+  testWidgets('the name proposed is the next one free, and typing replaces it', (tester) async {
+    await show(tester, taken: ['Porelo', 'Porelo 2']);
+    final name = tester.widget<TextField>(find.byKey(const Key('machine-name')));
+    expect(name.controller!.text, 'Porelo 3');
+    expect(name.controller!.selection.textInside(name.controller!.text), name.controller!.text);
+    expect(name.autofocus, isTrue);
+  });
+
   // Harm: a VM with a folder of the Mac in it that nobody was shown is set up all the same, by Check again or by Back.
   testWidgets('a VM that is not the one shown is never gone on with', (tester) async {
     mac.added = <String, Object?>{
@@ -130,16 +148,21 @@ void main() {
       while (mac.configs['porelo'] == null) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
-      await Future<void>.delayed(const Duration(milliseconds: 100));
     });
-    await World.settle(tester);
+    await untilStopped(tester);
     expect(linesOf(tester, 'setup-stopped'), contains('the folder ~/work'));
     await tap(tester, 'setup-check-again');
+    await untilStopped(tester);
     expect(step(tester), startsWith('Step 2 of 5'));
     expect(linesOf(tester, 'setup-stopped'), contains('the folder ~/work'));
     await tap(tester, 'wizard-back');
     expect(find.byKey(const Key('setup-vm porelo')), findsNothing);
     await tap(tester, 'lima-show-definition');
+    for (var turn = 0; turn < 50 && !linesIn(tester, 'lima-makes').contains('--name=porelo-2'); turn++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await World.settle(tester);
+      expect(find.byKey(const Key('setup-vm porelo')), findsNothing, reason: 'not even while Lima is asked');
+    }
     expect(linesIn(tester, 'lima-makes'), contains('--name=porelo-2'));
   });
 

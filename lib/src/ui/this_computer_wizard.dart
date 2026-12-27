@@ -538,6 +538,8 @@ class _LimaWizardState extends _ThisComputerState<LimaWizard> {
   @override
   void beforeWhere() {
     _there = _lima.chosen;
+    // Before Lima is asked again, so it is not offered while the answer is waited for.
+    if (_there == null && _lima.makingFailed) _refused.add(_lima.vmName);
     unawaited(_there == null ? _lookForAnother() : _lima.readMemory());
   }
 
@@ -545,8 +547,10 @@ class _LimaWizardState extends _ThisComputerState<LimaWizard> {
   /// its own.
   Future<void> _lookForAnother() async {
     await _lima.look();
-    if (!mounted || !(_lima.vms?.any((each) => each.name == _lima.vmName) ?? false)) return;
-    if (_lima.makingFailed) _refused.add(_lima.vmName);
+    if (!mounted || _lima.vms == null) return;
+    final exists = _lima.vms!.any((each) => each.name == _lima.vmName);
+    if (!exists || !_lima.makingFailed) _refused.remove(_lima.vmName);
+    if (!exists) return changed();
     _lima.makeAnother();
     changed();
   }
