@@ -16,7 +16,9 @@ class MachineTools {
       inventory = AgentInventory(),
       authentication = Authentication(),
       readiness = HostReadiness(),
-      installation = MachineInstallation();
+      installation = MachineInstallation() {
+    _shareAnswers();
+  }
 
   /// Keeps the observations supplied by the application for its initial machine.
   MachineTools.existing({
@@ -26,7 +28,17 @@ class MachineTools {
     required this.authentication,
     required this.readiness,
   }) : _ownsModels = false,
-       installation = MachineInstallation();
+       installation = MachineInstallation() {
+    _shareAnswers();
+  }
+
+  /// The vault and the credentials are the same call's answer, so neither is shown older than the other.
+  void _shareAnswers() {
+    final answers = connections.answers = vault.answers;
+    answers
+      ..join(vault, vault.take)
+      ..join(connections, connections.take);
+  }
 
   /// The machine's vault, never another machine's pending answer.
   final Vault vault;
@@ -50,6 +62,9 @@ class MachineTools {
   int _pending = 0;
   bool _released = false;
 
+  /// Whether the machine is no longer watched.
+  bool get released => _released;
+
   /// Keeps observations alive until this asynchronous action has delivered its final notification.
   Future<T> run<T>(Future<T> Function() action) async {
     if (_released) throw StateError('This machine page has been closed.');
@@ -66,6 +81,7 @@ class MachineTools {
   void dispose() {
     if (_released) return;
     _released = true;
+    if (_ownsModels) connections.letGo();
     if (_pending == 0) _dispose();
   }
 

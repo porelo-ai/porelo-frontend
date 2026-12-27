@@ -110,9 +110,9 @@ Feature: Moving around the frame by keyboard and by pointer
         When enough time passes for another try
         Then stopping everything everywhere is offered
 
-    Scenario: a vault is reached from the tree without a machine menu
-        When I choose the tree entry {'current vault'}
-        Then the tree destination {'vault-view'} is shown {true}
+    Scenario: the credentials are reached from the tree without a machine menu
+        When I choose the tree entry {'current credentials'}
+        Then the tree destination {'vault-block'} is shown {true}
 
     Scenario: a parent shows facts and folds on its second click
         When I choose the tree entry {'machines'}
@@ -131,9 +131,9 @@ Feature: Moving around the frame by keyboard and by pointer
         And I open the machines
         And I choose the tree entry {'machines'}
         Then the rail is shown {true}
-        When I choose the tree entry {'current vault'}
+        When I choose the tree entry {'current credentials'}
         Then the rail is shown {false}
-        And the tree destination {'vault-view'} is shown {true}
+        And the tree destination {'add-connection'} is shown {true}
 
     Scenario: every layout keeps the emergency stop in the title bar
         When the window is {390} pixels wide

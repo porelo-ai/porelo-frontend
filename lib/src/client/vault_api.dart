@@ -150,6 +150,11 @@ class VaultApi {
     ),
   );
 
+  /// Removes the vault's entry [name] with its secret; `credential/<id>` only once its record is forgotten.
+  Future<void> credentialRemove(String name) async => _session.call(
+    (transport) => contract.VaultClient(transport).credentialRemove(contract.CredentialRemoveRequest(name: name)),
+  );
+
   /// Which credential [need] would use, and whether it would work, without touching the network.
   Future<CredentialChecked> credentialCheck(CredentialNeed need) async => CredentialChecked.from(
     await _session.call(

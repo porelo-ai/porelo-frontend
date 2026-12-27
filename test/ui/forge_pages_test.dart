@@ -373,7 +373,10 @@ void main() {
       await World.settle(tester);
 
       final why = find.byKey(const Key('connection-why-asked'));
-      expect(tester.widget<Text>(why).data, allOf(contains('forge.example.org'), contains('Several'), contains('fit')));
+      expect(
+        tester.widget<Text>(why).data,
+        allOf(contains('forge.example.org'), contains('one of several kinds'), contains('Choose the kind')),
+      );
       final wizard = tester.getRect(find.byKey(const Key('connection-wizard')));
       expect(wizard.contains(tester.getRect(why).topLeft), isTrue);
       expect(wizard.contains(tester.getRect(why).bottomRight), isTrue);

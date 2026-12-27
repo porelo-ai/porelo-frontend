@@ -80,6 +80,7 @@ class ForgesPageView extends StatelessWidget {
         watched: [for (final machine in asked) machine.name],
         shown: shown.name,
         held: none ? const [] : heldOn(shown, vault),
+        vaultOpen: vault.state?.readable ?? false,
         whyNoAccounts: !none && vault.about == shown.name ? vault.problem : null,
         whyNoMachine: none ? noPoreloHere : null,
         onReadAccounts: none ? null : () => unawaited(tokenVault(shown).afterStore?.call()),
@@ -109,6 +110,7 @@ class ForgePageView extends StatelessWidget {
   const ForgePageView({
     required this.machines,
     required this.forge,
+    required this.records,
     required this.vault,
     required this.usedOn,
     required this.tokenVault,
@@ -125,6 +127,9 @@ class ForgePageView extends StatelessWidget {
 
   /// The forge, and the machine the page reads and acts on.
   final OpenedForge forge;
+
+  /// What the machines' adapters serve, which says under which forge an account stands in the list.
+  final ForgeRecords records;
 
   /// The vault of that machine.
   final Vault vault;
@@ -152,13 +157,20 @@ class ForgePageView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge(<Listenable>[for (final machine in machines.all) ?machines.watching(machine), vault]),
+    listenable: Listenable.merge(<Listenable>[
+      for (final machine in machines.all) ?machines.watching(machine),
+      vault,
+      records,
+    ]),
     builder: (context, _) {
       final machine = forge.machine;
       final fleet = machines.watching(machine);
       final reached = fleet?.reachability == Reachability.connected ? fleet : null;
       final accounts = <CredentialRecord>[
-        for (final each in centralForges(const {}, const [], heldOn(machine, vault) ?? const <CredentialRecord>[]))
+        for (final each in centralForges(records.kept, [
+          for (final each in machines.all)
+            if (machines.watching(each) != null && !machines.lacksPorelo(each)) each.name,
+        ], heldOn(machine, vault) ?? const <CredentialRecord>[]))
           if (each.host == forge.host) ...each.held,
       ];
       return ForgePage(
@@ -167,7 +179,9 @@ class ForgePageView extends StatelessWidget {
         machineName: machine.name,
         machine: reached?.backend,
         fleet: fleet,
-        accounts: accounts.isEmpty ? '' : heldAccountsWords(accounts, machine.name),
+        accounts: accounts.isEmpty
+            ? ''
+            : heldAccountsWords(accounts, machine.name, vaultOpen: vault.state?.readable ?? false),
         vault: fleet == null ? null : tokenVault(machine),
         chooseAdapter: () => connect(machine, address: forge.address),
         usedOn: usedOn,

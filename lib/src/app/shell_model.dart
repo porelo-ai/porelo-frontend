@@ -62,10 +62,7 @@ enum MachineSection {
   /// Projects known to this machine.
   projects('Projects'),
 
-  /// Names and kinds held by its vault.
-  vault('Vault'),
-
-  /// Its outbound connections and destinations.
+  /// What its work signs in with, in its vault and outside it, and its destinations.
   credentials('Credentials'),
 
   /// Its installed agents and authentication providers.
@@ -84,6 +81,10 @@ enum MachineSection {
   console('SSH Console');
 
   const MachineSection(this.label);
+
+  /// The section saved as [name], or null for none; the vault once had a page of its own and is part of the credentials.
+  static MachineSection? kept(Object? name) =>
+      values.where((value) => value.name == (name == 'vault' ? credentials.name : name)).firstOrNull;
 
   /// The words shown in the tree.
   final String label;
@@ -332,7 +333,7 @@ class ShellModel extends ChangeNotifier {
         ..addAll(['machines', ShellPlace.machineKey(current.name)]);
       final section = Section.values.where((value) => value.name == saved['section']).firstOrNull;
       final machine = machines.where((value) => value.name == saved['machine']).firstOrNull;
-      final machineSection = MachineSection.values.where((value) => value.name == saved['machineSection']).firstOrNull;
+      final machineSection = MachineSection.kept(saved['machineSection']);
       final organizationSection = OrganizationSection.values
           .where((value) => value.name == saved['organizationSection'])
           .firstOrNull;
@@ -601,7 +602,6 @@ class ShellModel extends ChangeNotifier {
       _place.section == Section.machine &&
       _place.machine != null &&
       {
-        MachineSection.vault,
         MachineSection.credentials,
         MachineSection.agents,
         MachineSection.health,

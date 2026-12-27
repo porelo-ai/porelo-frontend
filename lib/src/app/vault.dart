@@ -18,6 +18,74 @@ enum VaultAct {
   shut,
 }
 
+/// The answers a machine gives of what it holds, shared by everything that shows them.
+///
+/// The vault and the credentials are read by the same call at different moments. Drawn on one page, an older answer
+/// beside a newer one calls a value missing that is there, so each answer reaches both and an older one neither.
+class StoreAnswers {
+  int _begun = 0;
+  int _newest = 0;
+  final _takers = <Object, void Function(String machine, VaultState? answer, String? problem)>{};
+
+  /// Has [taker], under its [owner], told every answer another reader was given, or why it was given none.
+  void join(Object owner, void Function(String machine, VaultState? answer, String? problem) taker) =>
+      _takers[owner] = taker;
+
+  /// Marks the beginning of a read; the number says which of two answers is the newer one.
+  int begin() => ++_begun;
+
+  /// Drops what every read begun until now still brings: what the machine holds was changed since.
+  void changed() => _newest = _begun + 1;
+
+  /// Whether no answer to a later read is shown yet, and nothing was changed since this one began.
+  bool isNewest(int order) => order >= _newest;
+
+  /// Hands [answer] of [machine] to every reader but [from].
+  void share(Object from, String machine, int order, VaultState answer) => _tell(from, machine, order, answer, null);
+
+  /// Says that the read [order] of [machine] failed as [words] say, and answers whether that still holds.
+  bool failed(Object from, String machine, int order, String words) {
+    if (!isNewest(order)) return false;
+    _tell(from, machine, order, null, words);
+    return true;
+  }
+
+  void _tell(Object from, String machine, int order, VaultState? answer, String? problem) {
+    _newest = order;
+    for (final MapEntry(:key, :value) in _takers.entries) {
+      if (!identical(key, from)) value(machine, answer, problem);
+    }
+  }
+}
+
+/// The entries that lie in a machine's vault: the credentials described as kept there, and the plain entries, each
+/// name once.
+({List<CredentialRecord> described, List<Credential> plain}) vaultEntries(VaultState state) => (
+  described: [
+    for (final each in state.records)
+      if (each.source == 'VAULT') each,
+  ],
+  plain: [
+    for (final each in state.credentials)
+      if (!state.records.any((one) => one.source == 'VAULT' && one.id == each.name)) each,
+  ],
+);
+
+/// Whether [each]'s value is known to be missing: a shut vault says of none of its entries whether the value is there.
+bool valueMissing(CredentialRecord each, {required bool vaultOpen}) =>
+    !each.present && (each.source != 'VAULT' || vaultOpen);
+
+/// How many entries [state]'s vault holds, and how many of them have lost their value, in words.
+String vaultEntriesWords(VaultState state) {
+  final (:described, :plain) = vaultEntries(state);
+  final missing = described.where((each) => valueMissing(each, vaultOpen: state.readable)).length;
+  return entriesWords(described.length + plain.length, missing: missing);
+}
+
+/// [count] entries, [missing] of them without their value, in words.
+String entriesWords(int count, {int missing = 0}) =>
+    '$count ${count == 1 ? 'entry' : 'entries'}${missing == 0 ? '' : ', $missing missing'}';
+
 /// The vault: what it holds, by name, and the shutting of it.
 ///
 /// **Never a value.** `Credentials` answers names, kinds and lengths and nothing else, and that is
@@ -31,6 +99,17 @@ enum VaultAct {
 class Vault extends ChangeNotifier {
   /// Constructor taking where this device keeps the keys that open a vault.
   Vault({required DeviceKeyStore keys}) : devices = VaultDevices(keys);
+
+  /// The answers it shares with the same machine's credentials; its own where it stands alone.
+  StoreAnswers answers = StoreAnswers();
+
+  /// Shows [answer] of [machine], which another reader of the same store was given, or its [problem].
+  void take(String machine, VaultState? answer, String? problem) {
+    if (machine != about) return;
+    if (answer != null) state = answer;
+    this.problem = problem;
+    notifyListeners();
+  }
 
   /// The devices that open it, this one among them.
   final VaultDevices devices;
@@ -153,25 +232,29 @@ class Vault extends ChangeNotifier {
     busy = true;
     problem = null;
     notifyListeners();
+    final order = answers.begin();
     try {
       final answer = await backend.credentials();
-      if (mine != _asked) return;
+      if (mine != _asked || !answers.isNewest(order)) return;
       state = answer;
+      answers.share(this, about, order, answer);
     } on DaemonRefusal catch (refusal) {
-      if (mine != _asked) return;
-      problem = 'Refused: ${refusal.name}.';
+      _notRead(mine, order, 'Refused: ${refusal.name}.');
     } on Disconnected catch (ex) {
-      if (mine != _asked) return;
-      problem = lostContact(ex);
+      _notRead(mine, order, lostContact(ex));
     } on FeatureNotSupported catch (ex) {
-      if (mine != _asked) return;
-      problem = '$ex';
+      _notRead(mine, order, '$ex');
     } finally {
       if (mine == _asked) {
         busy = false;
         notifyListeners();
       }
     }
+  }
+
+  void _notRead(int mine, int order, String words) {
+    if (mine != _asked || !answers.failed(this, about, order, words)) return;
+    problem = words;
   }
 
   /// Shuts the store, and reads it again so what is on screen is what is true.
@@ -184,7 +267,12 @@ class Vault extends ChangeNotifier {
       final answer = await backend.lock();
       if (mine != _asked) return;
       shut = answer;
-      state = await backend.credentials();
+      answers.changed();
+      final order = answers.begin();
+      final read = await backend.credentials();
+      if (mine != _asked || !answers.isNewest(order)) return;
+      state = read;
+      answers.share(this, about, order, read);
     } on DaemonRefusal catch (refusal) {
       if (mine != _asked) return;
       problem = 'Refused: ${refusal.name}.';

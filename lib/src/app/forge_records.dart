@@ -34,7 +34,16 @@ enum KeptStanding {
 @immutable
 class KeptForges {
   /// Constructor taking the standing, the forges where they were read, and the words where they were not.
-  const KeptForges(this.standing, {this.forges = const <KeptForge>[], this.noForges = const <String>{}, this.words});
+  const KeptForges(
+    this.standing, {
+    this.forges = const <KeptForge>[],
+    this.noForges = const <String>{},
+    this.words,
+    this.adapters = const <AdapterInfo>[],
+  });
+
+  /// Every adapter the machine answered, with what each serves.
+  final List<AdapterInfo> adapters;
 
   /// How it stands.
   final KeptStanding standing;
@@ -183,11 +192,15 @@ class ForgeRecords extends ChangeNotifier with QuietAfterDispose {
     }
   }
 
+  // A machine taken out and another added under its name meanwhile, or one reached anew, is asked itself.
+  bool _stillThrough(String machine, FleetBackend backend) =>
+      machines().any((each) => each.name == machine && identical(each.backend, backend));
+
   Future<void> _readFrom(String machine, FleetBackend backend) async {
     try {
       // A machine without a gate serves no forge.
       final adapters = offeredBy(backend, PoreloFunction.gate) ? await backend.adapters() : const <AdapterInfo>[];
-      if (_gone) return;
+      if (_gone || !_stillThrough(machine, backend)) return;
       _read[machine] = backend;
       _notDone.remove(machine);
       _retry(machine, again: false);
@@ -196,6 +209,7 @@ class ForgeRecords extends ChangeNotifier with QuietAfterDispose {
         KeptForges(
           KeptStanding.read,
           forges: KeptForge.allIn(adapters),
+          adapters: adapters,
           noForges: <String>{
             for (final each in adapters)
               if (each.services.isNotEmpty && !each.services.any((one) => one.name == 'git' || one.name == 'review'))
@@ -204,24 +218,24 @@ class ForgeRecords extends ChangeNotifier with QuietAfterDispose {
         ),
       );
     } on FeatureNotSupported {
-      if (_gone) return;
+      if (_gone || !_stillThrough(machine, backend)) return;
       // Nothing to read through this connection, and nothing wrong.
       _read[machine] = backend;
       _notDone.remove(machine);
       _retry(machine, again: false);
       _keep(machine, const KeptForges(KeptStanding.older));
     } on DaemonRefusal catch (refusal) {
-      if (_gone) return;
+      if (_gone || !_stillThrough(machine, backend)) return;
       _notDone[machine] = now();
       _retry(machine, again: true);
       _keep(machine, KeptForges(KeptStanding.unreadable, words: '$machine refused to list its adapters: $refusal'));
     } on UnreadableAnswer catch (unread) {
-      if (_gone) return;
+      if (_gone || !_stillThrough(machine, backend)) return;
       _notDone[machine] = now();
       _retry(machine, again: true);
       _keep(machine, KeptForges(KeptStanding.unreadable, words: lostContact(unread, machine)));
     } on Object catch (error) {
-      if (_gone) return;
+      if (_gone || !_stillThrough(machine, backend)) return;
       _notDone[machine] = now();
       _retry(machine, again: true);
       windowLog.warn(
@@ -319,10 +333,28 @@ List<CentralForge> centralForges(
   final noForges = <String>{for (final each in kept.values) ...each.noForges};
   final accounts = <String, List<CredentialRecord>>{};
   for (final each in held) {
-    if (each.holder.kind != 'PERSON' || !(each.serves('git') || each.serves('review'))) continue;
+    if (each.holder.kind != 'PERSON' || !const ['git', 'review', 'build', 'issues'].any(each.serves)) continue;
     // A record without an exception serves all of its instance, so what the instance is says whether that is a forge.
     if (!_atAForge.contains(each.kind) || noForges.contains(each.instance.adapter)) continue;
     if (forgeHostOf(each.instance.address) case final host?) (accounts[host] ??= <CredentialRecord>[]).add(each);
+  }
+  // One forge over https and over ssh is one entry: an ssh port says nothing of the forge's own, so a key goes to the
+  // forge at its host with no port of its own, else to the only one there. Where several are there with ports of
+  // their own, nothing says which it is of, and it stays an entry of its own.
+  for (final host in accounts.keys.where((each) => each.startsWith('ssh://')).toList()) {
+    final at = Uri.parse(host);
+    final there = <String>{...served.keys, ...accounts.keys}
+        .where(
+          (each) =>
+              !each.startsWith('ssh://') && Uri.parse(each.contains('://') ? each : 'https://$each').host == at.host,
+        )
+        .toSet();
+    final to = !at.hasPort && there.contains(at.host)
+        ? at.host
+        : there.length == 1
+        ? there.single
+        : null;
+    if (to != null) (accounts[to] ??= <CredentialRecord>[]).addAll(accounts.remove(host)!);
   }
   return <CentralForge>[
     for (final host in <String>{...served.keys, ...accounts.keys})

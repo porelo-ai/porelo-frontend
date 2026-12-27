@@ -15,6 +15,7 @@ import '../connections_view.dart';
 import '../destinations_view.dart';
 import '../filtered_list_section.dart';
 import '../host_readiness_view.dart';
+import '../credentials_blocks.dart';
 import '../installation_page.dart';
 import '../../app/installation_commands.dart';
 import '../pick_a_file.dart';
@@ -33,6 +34,9 @@ class MachineToolPage extends StatelessWidget {
     required this.section,
     required this.tools,
     required this.head,
+    required this.vaultPart,
+    required this.adapters,
+    required this.adaptersRead,
     required this.destinationsKey,
     required this.providersKey,
     required this.readAgain,
@@ -67,6 +71,15 @@ class MachineToolPage extends StatelessWidget {
 
   /// The page's head.
   final LeafHead head;
+
+  /// The machine's vault and what can be done with it.
+  final VaultPart Function() vaultPart;
+
+  /// The machine's adapters as last read, or null where they were not.
+  final List<AdapterInfo>? Function() adapters;
+
+  /// Says when [adapters] may have changed.
+  final Listenable adaptersRead;
 
   /// Where the destinations card stands, made where none is yet.
   final GlobalKey Function() destinationsKey;
@@ -125,24 +138,30 @@ class MachineToolPage extends StatelessWidget {
     switch (section) {
       case MachineSection.credentials:
         final storesHere = onTheMachine(machine, const ['porelo'], terminal: false) != null;
-        return ConnectionsView(
-          head: head,
-          connections: tools.connections,
-          onAdd: onAddConnection,
-          onForget: (id) => unawaited(tools.run(() => tools.connections.forget(backend, id))),
-          onStoreInATerminal: storesHere ? onStoreInATerminal : null,
-          onSendAKey: storesHere ? onSendAKey : null,
-          keysAt: keysAt,
-          pick: pick,
-          destinations: KeyedSubtree(
-            key: destinationsKey(),
-            child: DestinationsDialog(
-              key: ObjectKey(backend),
-              backend: backend,
-              embedded: true,
-              filter: head.filter,
-              answering: fleet.reachability == Reachability.connected,
-              readAgain: readAgain,
+        return ListenableBuilder(
+          listenable: adaptersRead,
+          builder: (context, _) => ConnectionsView(
+            head: head,
+            connections: tools.connections,
+            vaultPart: vaultPart(),
+            adapters: adapters(),
+            onAdd: onAddConnection,
+            onRemove: (record) => unawaited(tools.run(() => tools.connections.remove(backend, record))),
+            onRemoveWhatIsLeft: () => unawaited(tools.run(() => tools.connections.removeWhatIsLeft(backend))),
+            onStoreInATerminal: storesHere ? onStoreInATerminal : null,
+            onSendAKey: storesHere ? onSendAKey : null,
+            keysAt: keysAt,
+            pick: pick,
+            destinations: KeyedSubtree(
+              key: destinationsKey(),
+              child: DestinationsDialog(
+                key: ObjectKey(backend),
+                backend: backend,
+                embedded: true,
+                filter: head.filter,
+                answering: fleet.reachability == Reachability.connected,
+                readAgain: readAgain,
+              ),
             ),
           ),
         );
@@ -200,7 +219,6 @@ class MachineToolPage extends StatelessWidget {
           onGo: onInstallationGo,
           onRestartDistribution: machine.kind == 'wsl' ? onRestartDistribution : null,
         );
-      case MachineSection.vault:
       case MachineSection.tasks:
       case MachineSection.projects:
       case MachineSection.managing:

@@ -221,7 +221,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('connection-address')), 'https://gitlab.example/acme/');
     await World.settle(tester);
 
-    expect(find.textContaining('a part below goes into Path'), findsOneWidget);
+    expect(find.textContaining('goes into the next field'), findsOneWidget);
     expect(_nextOffered(tester), isFalse);
   });
 
@@ -263,8 +263,8 @@ void main() {
   // the person learns of it only when the machine picks one of the two.
   for (final (outcome, said) in [
     ('COLLIDES', 'token-github-com-old'),
-    ('ACCOUNT_DIFFERS', 'logs in as someone-else'),
-    ('INSTANCE_UNKNOWN', 'serves no instance at that address'),
+    ('ACCOUNT_DIFFERS', 'belongs to the account someone-else'),
+    ('INSTANCE_UNKNOWN', 'There is no server of that kind at this address'),
   ]) {
     testWidgets('a check answering $outcome says so, names what it found, and cannot be added', (tester) async {
       await _open(

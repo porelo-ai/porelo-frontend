@@ -222,6 +222,9 @@ class PoreloClient {
   /// See [VaultApi.credentialForget].
   Future<CredentialForgotten> credentialForget(String id) => _vault.credentialForget(id);
 
+  /// See [VaultApi.credentialRemove].
+  Future<void> credentialRemove(String name) => _vault.credentialRemove(name);
+
   /// See [VaultApi.credentialCheck].
   Future<CredentialChecked> credentialCheck(CredentialNeed need) => _vault.credentialCheck(need);
 

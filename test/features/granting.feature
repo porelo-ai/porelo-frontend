@@ -112,8 +112,9 @@ Feature: Granting an authorization once, in a browser, for later tasks
         Given the store holds {'jira'} of kind {'oauth-device'} granted by {'alice'} at {'2026-09-30T05:40:00Z'}
         And the store also holds {'forge'} of kind {'oauth-code'}, not granted
         When I show the vault
-        Then it says {'oauth-device · granted by alice, 2026-09-30T05:40:00Z'}
-        And it says {'oauth-code · not granted yet'}
+        Then it says {'not granted'}
+        When I open the credential {'jira'}
+        Then it says {'by alice, 2026-09-30'}
         And granting {'jira'} is offered again
 
     # Raised by the machine, for whoever can answer it: not only the person who was starting the work.

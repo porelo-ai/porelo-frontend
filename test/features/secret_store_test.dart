@@ -11,13 +11,14 @@ import './step/i_show_the_vault.dart';
 import './step/it_lists_the_credential.dart';
 import './step/it_says.dart';
 import './step/nothing_was_done_to_the_store.dart';
+import './step/i_open_the_credential.dart';
 import './step/two_running_tasks_still_hold_what_they_read.dart';
 import './step/i_shut_the_store.dart';
 import './step/the_store_was_already_shut.dart';
 import './step/the_store_is_shut.dart';
 import './step/it_does_not_list_any_credential.dart';
 import './step/the_store_is_open_and_holds_nothing.dart';
-import './step/i_read_to_the_bottom_of_the_store.dart';
+import './step/the_menu_of_the_vault_says.dart';
 import './step/reading_the_store_is_slow.dart';
 import './step/i_ask_about_the_store_twice.dart';
 import './step/the_newer_answer_is_the_one_on_screen.dart';
@@ -50,13 +51,15 @@ void main() {
       await bddSetUp(tester);
       await iShowTheVault(tester);
       await itListsTheCredential(tester, 'a-provider');
-      await itSays(tester, 'open — its contents can be read');
+      await itSays(tester, 'open · 1 entry');
       await nothingWasDoneToTheStore(tester);
     });
     testWidgets('''a value is never shown, only that something is there''', (tester) async {
       await bddSetUp(tester);
       await iShowTheVault(tester);
-      await itSays(tester, 'api-key · 108 characters');
+      await iOpenTheCredential(tester, 'a-provider');
+      await itSays(tester, 'API key');
+      await itSays(tester, 'not recorded: a plain entry has no description');
     });
     testWidgets('''shutting it says what locking could not reach''', (tester) async {
       await bddSetUp(tester);
@@ -77,21 +80,19 @@ void main() {
       await bddSetUp(tester);
       await theStoreIsShut(tester);
       await iShowTheVault(tester);
-      await itSays(tester, 'That is not the same as it holding nothing');
+      await itSays(tester, 'Entries without a description are listed once it is open.');
       await itDoesNotListAnyCredential(tester);
     });
     testWidgets('''an open store holding nothing says that, as a state''', (tester) async {
       await bddSetUp(tester);
       await theStoreIsOpenAndHoldsNothing(tester);
       await iShowTheVault(tester);
-      await itSays(tester, 'It is open and holds nothing. That is a state, not a failure.');
+      await itSays(tester, 'It is open and holds nothing.');
     });
-    testWidgets('''what happens at the machine instead is said in one line''', (tester) async {
+    testWidgets('''the vault's menu says how its passphrase is changed at the machine''', (tester) async {
       await bddSetUp(tester);
       await iShowTheVault(tester);
-      await iReadToTheBottomOfTheStore(tester);
-      await itSays(tester, '`porelo vault unlock` opens it without a device');
-      await itSays(tester, '`porelo vault passphrase` changes its passphrase');
+      await theMenuOfTheVaultSays(tester, '`porelo vault passphrase` at the machine changes its passphrase');
     });
     testWidgets('''a slow answer never lands on top of a newer one''', (tester) async {
       await bddSetUp(tester);
@@ -183,7 +184,9 @@ void main() {
       await bddSetUp(tester);
       await theStoreHoldsWithTheSettingAs(tester, 'f56-api', 'token_url', 'https://auth.example.com/token');
       await iShowTheVault(tester);
-      await itSays(tester, 'token_url: https://auth.example.com/token');
+      await iOpenTheCredential(tester, 'f56-api');
+      await itSays(tester, 'token_url');
+      await itSays(tester, 'https://auth.example.com/token');
     });
   });
 }

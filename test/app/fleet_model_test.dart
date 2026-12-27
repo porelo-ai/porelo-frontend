@@ -478,6 +478,9 @@ class _Wedged implements FleetBackend {
   Future<CredentialForgotten> credentialForget(String id) async => const CredentialForgotten(forgotten: true);
 
   @override
+  Future<void> credentialRemove(String name) async {}
+
+  @override
   Future<CredentialChecked> credentialCheck(CredentialNeed need) async => const CredentialChecked(outcome: 'READY');
 
   @override
@@ -1046,6 +1049,9 @@ class _Machine implements FleetBackend {
 
   @override
   Future<CredentialForgotten> credentialForget(String id) async => const CredentialForgotten(forgotten: true);
+
+  @override
+  Future<void> credentialRemove(String name) async {}
 
   @override
   Future<CredentialChecked> credentialCheck(CredentialNeed need) async => const CredentialChecked(outcome: 'READY');

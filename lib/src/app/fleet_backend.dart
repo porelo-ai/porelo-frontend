@@ -537,6 +537,9 @@ abstract interface class ManagesConnections {
   /// Forgets the credential [id], leaving the secret where it is.
   Future<CredentialForgotten> credentialForget(String id);
 
+  /// Removes the vault's entry [name] with its secret; `credential/<id>` only once its record is forgotten.
+  Future<void> credentialRemove(String name);
+
   /// The adapters the machine has, with their services and the instances its project files name.
   Future<List<AdapterInfo>> adapters();
 }
@@ -1665,6 +1668,9 @@ class PoreloBackend
 
   @override
   Future<CredentialForgotten> credentialForget(String id) => _opened().credentialForget(id);
+
+  @override
+  Future<void> credentialRemove(String name) => _opened().credentialRemove(name);
 
   @override
   Future<CredentialChecked> credentialCheck(CredentialNeed need) => _opened().credentialCheck(need);

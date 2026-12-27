@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_frontend/src/app/device_key.dart';
+import 'package:porelo_frontend/src/app/connections.dart';
 import 'package:porelo_frontend/src/app/vault.dart';
-import 'package:porelo_frontend/src/ui/vault_view.dart';
+
+import '../support/credentials_page.dart';
 
 Keyslot _slot(String id, String name, {bool recovery = false}) => Keyslot(
   id: id,
@@ -17,40 +18,21 @@ Keyslot _slot(String id, String name, {bool recovery = false}) => Keyslot(
 
 /// A vault whose ways in are [slots], on its page, with the window [atTheMachine] or not; what was revoked, in order.
 Future<List<String>> _show(WidgetTester tester, List<Keyslot> slots, {required bool atTheMachine}) async {
-  tester.view.physicalSize = const Size(1280, 800);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-  final vault = Vault(keys: MemoryDeviceKeyStore())..devices.slots = slots;
-  final filter = TextEditingController();
-  addTearDown(filter.dispose);
-  final revoked = <String>[];
-  await tester.pumpWidget(
-    MaterialApp(
-      home: Scaffold(
-        body: VaultView(
-          vault: vault,
-          onRevoke: (slot) => revoked.add(slot.id),
-          atTheMachine: atTheMachine,
-          head: (
-            id: 'vault',
-            path: const [],
-            pathKey: const Key('vault-path'),
-            notices: const [],
-            stale: false,
-            filter: filter,
-          ),
-        ),
-      ),
-    ),
+  final asked = await showCredentials(
+    tester,
+    connections: Connections()
+      ..machine = 'laptop'
+      ..read = true,
+    vault: _vault = vaultOf(slots: slots),
+    atTheMachine: atTheMachine,
   );
-  return revoked;
+  await tapOn(tester, 'vault-devices');
+  return asked.revoked;
 }
 
-Future<void> _tap(WidgetTester tester, String key) async {
-  await tester.tap(find.byKey(Key(key)));
-  await tester.pump();
-  await tester.pump(const Duration(seconds: 1));
-}
+late Vault _vault;
+
+Future<void> _tap(WidgetTester tester, String key) => tapOn(tester, key);
 
 void main() {
   final passphrase = _slot('slot-0', 'recovery passphrase', recovery: true);
@@ -98,5 +80,19 @@ void main() {
     expect(find.textContaining('it has no passphrase'), findsOneWidget);
     await _tap(tester, 'revoke-keep');
     expect(revoked, isEmpty);
+  });
+
+  // Harm: a yes to losing one of two devices revokes the last one, because the other went while the question stood.
+  testWidgets('a yes is asked for again where revoking costs more by then', (tester) async {
+    final phone = _slot('slot-2', 'old phone');
+    final revoked = await _show(tester, [passphrase, _slot('slot-1', 'ssh-agent'), phone], atTheMachine: true);
+    await _tap(tester, 'revoke slot-2');
+    expect(find.textContaining('lost for good'), findsNothing);
+    _vault.devices.slots = [passphrase, phone];
+    await _tap(tester, 'revoke-confirm');
+    expect(revoked, isEmpty);
+    expect(find.textContaining('lost for good'), findsOneWidget);
+    await _tap(tester, 'revoke-confirm');
+    expect(revoked, ['slot-2']);
   });
 }

@@ -428,7 +428,7 @@ void main() {
   });
 
   // Harm: closing a tool shows another page while the tree still names the tool.
-  for (final leaf in ['vault', 'credentials', 'agents', 'health']) {
+  for (final leaf in ['credentials', 'agents', 'health']) {
     testWidgets('closing $leaf returns to the named machine facts and selects its parent', (tester) async {
       await _start(tester);
       final machine = World.machines.current;

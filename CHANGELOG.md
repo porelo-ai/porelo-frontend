@@ -23,6 +23,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- *Central forges* is a table: each forge with what it offers (Git, pull requests, builds, issues), and under it each of your keys and tokens there with what its kind can be used for. A forge you reach over https and over ssh is one entry, so the count on the side bar can be lower than before.
+- *Credentials* shows on one page what a machine's work signs in with: what its vault keeps and what lies outside it, with *Destinations* below. *Vault* is no longer an entry of its own in the side bar; its block on the page opens and locks it and names the devices that open it.
+- *Remove…* in a credential's row takes it away whole, its description and its secret in the vault, where *Forget* left the secret behind. A file, a variable and a key in the ssh agent stay; a secret that could not be deleted is said to be there still, and its deleting is offered again.
+- *Add a credential* asks in plain words, without *instance*, *adapter* and *system*.
+- A dialog that runs a command in a terminal shows the command only on *Show the command*, and as you would type it.
 - A host's forge token is asked for by `porelo-host give-token` in the same way on Linux, Windows and macOS: typed, from a variable or from a KeePassXC file. KeePassXC's command line is taken only from its own place, and refused where others could have changed it.
 - The window asks `porelo-client` for the organization and for your identity on every system, on Windows without a WSL distribution. The Linux packages require it, and the Windows app carries it with the forge adapters. On Windows your identity is that of your Windows account and its ssh agent, no longer that of a WSL distribution.
 - On a computer without a vault, the first read of a private organization, and each change to it, your card's among them, that needs the forge's token has you give it in a terminal, typed or from your KeePassXC file; it is used once and kept nowhere. An https address that is read over ssh alone there is answered with its ssh form.
@@ -220,6 +225,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A sign-in that renews itself with its next use is no longer marked as ended.
 - On a slow machine or connection, a task's terminal no longer puts characters nobody typed, such as `[?1;2c`, into the agent's input line when it is opened.
 - Where a server of your organization answers with another SSH host key than its card names, the window says so, and that a Machine Admin files a key changed on purpose with *Change address and key…*. It told you to run `porelo-host up` again, which does not help there.
 - A machine that is shut down while the window reads its projects anew no longer leaves an unhandled error behind: what was read before stays, and the next change asks again.

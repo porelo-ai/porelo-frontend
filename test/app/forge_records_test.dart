@@ -148,6 +148,52 @@ void main() {
       expect([for (final each in forges) each.host], ['forge.example.org', 'git.example.org']);
     });
 
+    CredentialRecord keyAt(String address, {String id = 'key'}) => CredentialRecord(
+      id: id,
+      instance: CredentialInstance(adapter: 'git', address: address),
+      holder: CredentialHolder.person,
+      kind: 'ssh-key',
+      source: 'AGENT',
+      present: true,
+    );
+
+    // Harm: a forge reached with a token and with a key is listed and counted twice, each time without the other.
+    for (final (what, over, key, expected) in const [
+      ('its key', ['https://github.com/'], 'ssh://github.com/', {'github.com': 2}),
+      ('a key with a port', ['https://github.com/'], 'ssh://github.com:2222/', {'github.com': 2}),
+      (
+        'a port of its own',
+        ['https://forge.example.org:8443/'],
+        'ssh://forge.example.org/',
+        {'forge.example.org:8443': 2},
+      ),
+      (
+        'the forge without a port, where one has none',
+        ['https://forge.example.org/', 'https://forge.example.org:8443/'],
+        'ssh://forge.example.org/',
+        {'forge.example.org': 2, 'forge.example.org:8443': 1},
+      ),
+      (
+        'no forge, where nothing says which',
+        ['https://forge.example.org:8443/', 'https://forge.example.org:9443/'],
+        'ssh://forge.example.org/',
+        {'forge.example.org:8443': 1, 'forge.example.org:9443': 1, 'ssh://forge.example.org': 1},
+      ),
+      ('no other host', ['https://github.com/'], 'ssh://codeberg.org/', {'github.com': 1, 'ssh://codeberg.org': 1}),
+    ]) {
+      test('has a key joined to $what', () {
+        final forges = centralForges(const {}, const [], [
+          for (final (index, each) in over.indexed) accountAt(each, id: 'token-$index'),
+          keyAt(key),
+        ]);
+        expect({for (final each in forges) each.host: each.held.length}, expected);
+      });
+    }
+
+    test('stands where only a key is there', () {
+      expect(centralForges(const {}, const [], [keyAt('ssh://codeberg.org/')]).single.held.single.id, 'key');
+    });
+
     test('counts no account that is not the person\'s', () {
       const held = CredentialRecord(
         id: 'of-a-project',
@@ -179,6 +225,19 @@ void main() {
         expect(forges['mine.example.org']!.machineFor('laptop'), 'laptop');
       },
     );
+  });
+
+  // Harm: a machine taken out while it is asked answers late, and another added under its name shows its forges.
+  test('the late answer of a machine since replaced under its name is dropped', () async {
+    final first = watched['laptop']!
+      ..serves = [_serving('https://old.example.org/')]
+      ..hold = Completer<void>();
+    await look();
+    watched['laptop'] = _Machine()..serves = [_serving('https://new.example.org/')];
+    first.hold!.complete();
+    await look();
+    await look();
+    expect(forgesKeptByMachines(records.kept, ['laptop']).keys, ['new.example.org']);
   });
 
   // Harm: a machine not reached is asked again on every change of any machine, or never again.

@@ -34,6 +34,7 @@ import './step/opening_the_page_waits_for_its_answers_way_back.dart';
 import './step/the_machine_refuses_the_grant_saying.dart';
 import './step/the_store_holds_of_kind_granted_by_at.dart';
 import './step/the_store_also_holds_of_kind_not_granted.dart';
+import './step/i_open_the_credential.dart';
 import './step/granting_is_offered_again.dart';
 import './step/the_machine_says_needs_a_grant_for_in.dart';
 import './step/i_go_to_what_needs_a_person.dart';
@@ -218,8 +219,9 @@ void main() {
       await theStoreHoldsOfKindGrantedByAt(tester, 'jira', 'oauth-device', 'alice', '2026-09-30T05:40:00Z');
       await theStoreAlsoHoldsOfKindNotGranted(tester, 'forge', 'oauth-code');
       await iShowTheVault(tester);
-      await itSays(tester, 'oauth-device · granted by alice, 2026-09-30T05:40:00Z');
-      await itSays(tester, 'oauth-code · not granted yet');
+      await itSays(tester, 'not granted');
+      await iOpenTheCredential(tester, 'jira');
+      await itSays(tester, 'by alice, 2026-09-30');
       await grantingIsOfferedAgain(tester, 'jira');
     });
     testWidgets('''an authorization work waits for is in what needs a person, and told''', (tester) async {

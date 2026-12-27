@@ -36,6 +36,9 @@ class VaultDevices extends ChangeNotifier {
   /// and false for a Porelo from before keyslots.
   bool canEnroll = false;
 
+  /// How many devices open the vault, or that it is not known.
+  String get countWords => canEnroll && problem == null ? '${slots.length}' : 'not read';
+
   /// Whether a call is outstanding.
   bool busy = false;
 

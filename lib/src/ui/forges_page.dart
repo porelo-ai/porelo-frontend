@@ -12,6 +12,8 @@ import '../app/fleet_model.dart';
 import '../app/forge_key_check.dart';
 import '../app/forge_names.dart';
 import '../app/forge_records.dart';
+import '../app/forge_uses.dart';
+import '../app/vault.dart' show valueMissing;
 import '../app/links.dart';
 import '../app/lost_contact.dart';
 import '../app/machine_functions.dart';
@@ -51,8 +53,8 @@ class ForgeTokenVault {
 }
 
 /// The accounts [held] on [machine], by name and source, and whether each is there now.
-String heldAccountsWords(List<CredentialRecord> held, String machine) =>
-    'held on $machine: ${[for (final each in held) '${saidShown(each.id)}, ${each.kindWords} for ${saidShown(each.accountWords)} ${saidShown(each.sourceWords)}${each.present ? '' : ' (not there now)'}'].join('; ')}';
+String heldAccountsWords(List<CredentialRecord> held, String machine, {required bool vaultOpen}) =>
+    'held on $machine: ${[for (final each in held) '${saidShown(each.id)}, ${each.kindWords} for ${saidShown(each.accountWords)} ${saidShown(each.sourceWords)}${valueMissing(each, vaultOpen: vaultOpen) ? ' (not there now)' : ''}'].join('; ')}';
 
 /// Every forge the watched machines' adapters serve, joined with those the accounts of the machine shown name.
 class ForgesPage extends StatelessWidget {
@@ -62,6 +64,7 @@ class ForgesPage extends StatelessWidget {
     required this.watched,
     required this.shown,
     required this.held,
+    required this.vaultOpen,
     required this.onOpen,
     required this.vaultOf,
     required this.onConnect,
@@ -84,6 +87,9 @@ class ForgesPage extends StatelessWidget {
 
   /// The credentials [shown] holds, each by id and source and never with a value; null while they were not read.
   final List<CredentialRecord>? held;
+
+  /// Whether the vault of [shown] was open when [held] was read: a shut one says of no value whether it is there.
+  final bool vaultOpen;
 
   /// Why [held] was not read, in words, where that is known.
   final String? whyNoAccounts;
@@ -136,6 +142,15 @@ class ForgesPage extends StatelessWidget {
             beforeRows: [
               if (whyNoAccounts case final why?) Text(saidShown(why), key: const Key('forges-no-accounts')),
               if (keyCheck case final check?) ForgeKeyRow(check: check),
+              if (forges.any((each) => each.held.isNotEmpty))
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: Space.small),
+                  child: Text(
+                    usesExplained,
+                    key: const Key('uses-explained'),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
             ],
             leaf: true,
             emptyWords: held == null
@@ -203,10 +218,12 @@ class ForgesPage extends StatelessWidget {
     final machine = forge.machineFor(shown);
     // Known only of the machine shown: another one's accounts are its own to say, once its page asks it.
     final none = machine == shown && held != null && forge.held.isEmpty;
-    return ItemListRow(
+    return _ForgeEntry(
+      vaultOpen: vaultOpen,
       key: ValueKey('forges-row ${forge.host}'),
-      bodyKey: ValueKey('forge ${forge.host}'),
-      title: name,
+      forge: forge,
+      name: name,
+      adapters: kept.kept[machine]?.adapters ?? const <AdapterInfo>[],
       state: none
           ? 'no account'
           : forge.held.isEmpty
@@ -214,16 +231,13 @@ class ForgesPage extends StatelessWidget {
           : vaultOf(machine)?.answers ?? true
           ? 'on $machine'
           : 'as last read',
-      // The host and the machines stand whole here, since a title is cut to one line.
-      subtitle: [
+      more: [
         saidShown(forge.host),
-        _accountWords(forge),
         if (forge.on.isNotEmpty) 'kept by ${forge.on.map((each) => saidShown(each.words)).join('; ')}',
         if (organizationForge.isNotEmpty && forgeHostOf(organizationForge) == forge.host)
           "your Porelo organization's forge",
       ].join(' · '),
-      subtitleMaxLines: null,
-      leading: const Icon(Icons.hub_outlined),
+      accounts: forge.held.isEmpty ? _accountWords(forge) : null,
       onOpen: none ? null : () => onOpen(forge, machine),
       menu: forgeMenu(
         context,
@@ -239,7 +253,7 @@ class ForgesPage extends StatelessWidget {
 
   String _accountWords(CentralForge forge) {
     final machine = forge.machineFor(shown);
-    if (forge.held.isNotEmpty) return heldAccountsWords(forge.held, shown);
+    if (forge.held.isNotEmpty) return heldAccountsWords(forge.held, shown, vaultOpen: vaultOpen);
     if (machine != shown || held == null) return 'accounts on $machine not read here';
     return 'no account on $shown yet: sign in from its menu';
   }
@@ -909,6 +923,283 @@ class _ForgeKeyRowState extends State<ForgeKeyRow> {
             home: Home.forgeRow,
             run: _again,
             unavailable: _busy ? 'Still checking.' : null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One forge: its head, and a row for each key and token held for it with what its kind can be used for there.
+class _ForgeEntry extends StatelessWidget {
+  const _ForgeEntry({
+    required this.forge,
+    required this.name,
+    required this.adapters,
+    required this.state,
+    required this.more,
+    required this.accounts,
+    required this.vaultOpen,
+    required this.onOpen,
+    required this.menu,
+    super.key,
+  });
+
+  final CentralForge forge;
+  final String name;
+  final List<AdapterInfo> adapters;
+  final String state;
+
+  /// What the head leaves out: which machines keep it, how its comments are read and whether it is the organization's.
+  final String more;
+
+  /// Why no row stands here, or null where one does.
+  final String? accounts;
+
+  /// Whether the vault was open when the credentials were read.
+  final bool vaultOpen;
+  final VoidCallback? onOpen;
+  final Widget menu;
+
+  /// The narrowest an entry shows its table.
+  static const _table = 640.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final quiet = text.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
+    final offers = forgeOffers(
+      forge.host,
+      named: [for (final each in forge.on) each.forge.adapter, for (final each in forge.held) each.instance.adapter],
+      adapters: adapters,
+    );
+    final unknown = offers.values.any((each) => each == null);
+    final offered = [
+      for (final (service, head) in forgeServices)
+        if (offers[service] ?? false) head.toLowerCase(),
+    ];
+    final missing = [
+      for (final (service, head) in forgeServices)
+        if (offers[service] == false) head.toLowerCase(),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= _table;
+        final address = Text(saidShown(forge.host), style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant));
+        final chip = StateChip(state);
+        return Padding(
+          padding: EdgeInsets.fromLTRB(wide ? Space.wide : Space.normal, Space.small, Space.small, Space.normal),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              InkWell(
+                key: ValueKey('forge ${forge.host}'),
+                onTap: onOpen,
+                child: Row(
+                  crossAxisAlignment: wide ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.only(top: wide ? 0 : Space.small),
+                      child: const Icon(Icons.hub_outlined),
+                    ),
+                    const SizedBox(width: Space.normal),
+                    Expanded(
+                      child: Tooltip(
+                        message: more,
+                        child: wide
+                            ? Row(
+                                children: [
+                                  Text(name, style: text.titleMedium),
+                                  if (name != forge.host) ...[
+                                    const SizedBox(width: Space.normal),
+                                    Flexible(child: address),
+                                  ],
+                                ],
+                              )
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(name, style: text.titleMedium),
+                                  if (name != forge.host) address,
+                                  chip,
+                                ],
+                              ),
+                      ),
+                    ),
+                    if (wide) chip,
+                    menu,
+                  ],
+                ),
+              ),
+              if (accounts case final why?) ...[
+                Text('${why[0].toUpperCase()}${why.substring(1)}.', style: text.bodyMedium),
+                Padding(
+                  padding: const EdgeInsets.only(top: Space.small),
+                  child: Text('Offered here: ${offered.join(', ')}', style: quiet),
+                ),
+              ] else if (wide)
+                _wide(context, offers, quiet)
+              else
+                for (final each in forge.held) _narrow(context, each, quiet),
+              if ((!wide || accounts != null) && missing.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: Space.small),
+                  child: Text('Not offered here: ${missing.join(', ')}', style: quiet),
+                ),
+              if (unknown)
+                Padding(
+                  padding: const EdgeInsets.only(top: Space.small),
+                  child: Text('What else it offers is not known: no adapter on this machine serves it.', style: quiet),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _mark(CredentialRecord each) =>
+      Icon(each.kind == 'ssh-key' ? Icons.key_outlined : Icons.password_outlined, size: Sizes.rowIcon);
+
+  /// Where the value lies, in a word or two.
+  String _liesIn(CredentialRecord each) => switch (each.source) {
+    'VAULT' => 'vault',
+    'FILE' => 'file',
+    'AGENT' => 'ssh agent',
+    'ENVIRONMENT' => 'variable',
+    final other => other.toLowerCase(),
+  };
+
+  Widget _place(BuildContext context, CredentialRecord each, TextStyle? quiet) =>
+      valueMissing(each, vaultOpen: vaultOpen)
+      ? Text('${_liesIn(each)}, missing', style: quiet?.copyWith(color: Theme.of(context).colorScheme.error))
+      : Text(_liesIn(each), style: quiet);
+
+  Widget _wide(BuildContext context, Map<String, bool?> offers, TextStyle? quiet) {
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final head = text.labelMedium?.copyWith(color: scheme.onSurfaceVariant, fontWeight: FontWeight.w600);
+    const services = forgeServices;
+    Widget cell(Widget child, {bool middle = false}) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Space.small, vertical: Space.small),
+      child: middle ? Center(child: child) : child,
+    );
+    return Table(
+      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+      columnWidths: {
+        0: const FlexColumnWidth(2.8),
+        1: const FlexColumnWidth(1.8),
+        for (final (at, (service, _)) in services.indexed) at + 2: FlexColumnWidth(service == 'review' ? 1.4 : 1),
+        services.length + 2: const FlexColumnWidth(1.1),
+      },
+      children: [
+        TableRow(
+          children: [
+            cell(Text('Key', style: head)),
+            cell(Text('For', style: head)),
+            for (final (service, title) in services)
+              cell(
+                Column(
+                  children: [
+                    if (offers[service] != null) Text(title, style: head, textAlign: TextAlign.center),
+                    if (offers[service] == false) Text('not offered', style: quiet, textAlign: TextAlign.center),
+                  ],
+                ),
+                middle: true,
+              ),
+            cell(Text('Lies in', style: head)),
+          ],
+        ),
+        for (final each in forge.held)
+          TableRow(
+            key: ValueKey('forge-credential ${each.id}'),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: scheme.outlineVariant)),
+            ),
+            children: [
+              cell(
+                Row(
+                  children: [
+                    _mark(each),
+                    const SizedBox(width: Space.small),
+                    Expanded(child: Text(saidShown(each.id), style: text.bodyMedium)),
+                  ],
+                ),
+              ),
+              cell(Text(saidShown(credentialFor(each, name)), style: text.bodyMedium)),
+              for (final (service, title) in services)
+                cell(
+                  offers[service] != true
+                      ? const SizedBox.shrink()
+                      : switch (forgeUse(each, service, adapters)) {
+                          ForgeUse.whole => Icon(
+                            Icons.check,
+                            size: Sizes.rowIcon,
+                            color: scheme.primary,
+                            semanticLabel: '$title: yes',
+                          ),
+                          ForgeUse.part => _some(context, each, 'some', text.bodyMedium),
+                          ForgeUse.none => Text('–', semanticsLabel: '$title: no', style: quiet),
+                        },
+                  middle: true,
+                ),
+              cell(_place(context, each, quiet)),
+            ],
+          ),
+      ],
+    );
+  }
+
+  /// A part of a service, with the functions' names on demand.
+  Widget _some(BuildContext context, CredentialRecord each, String words, TextStyle? style) => Tooltip(
+    message: 'Only ${each.exception!.functions.join(', ')}',
+    triggerMode: TooltipTriggerMode.tap,
+    child: Text(
+      words,
+      style: style?.copyWith(
+        color: Theme.of(context).colorScheme.primary,
+        decoration: TextDecoration.underline,
+        decorationStyle: TextDecorationStyle.dotted,
+      ),
+    ),
+  );
+
+  Widget _narrow(BuildContext context, CredentialRecord each, TextStyle? quiet) {
+    final text = Theme.of(context).textTheme;
+    final uses = [
+      for (final (service, title) in forgeServices)
+        if (forgeUse(each, service, adapters) case final use when use != ForgeUse.none)
+          use == ForgeUse.part
+              ? _some(context, each, 'some ${title.toLowerCase()}', text.bodyMedium)
+              : Text(title.toLowerCase(), style: text.bodyMedium),
+    ];
+    return Padding(
+      key: ValueKey('forge-credential ${each.id}'),
+      padding: const EdgeInsets.only(top: Space.normal),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _mark(each),
+          const SizedBox(width: Space.small),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(saidShown(each.id), style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
+                Wrap(
+                  children: [
+                    Text('${saidShown(credentialFor(each, name))} · ', style: quiet),
+                    _place(context, each, quiet),
+                  ],
+                ),
+                Wrap(
+                  children: [
+                    for (final (at, use) in uses.indexed) ...[if (at > 0) Text(' · ', style: text.bodyMedium), use],
+                  ],
+                ),
+              ],
+            ),
           ),
         ],
       ),

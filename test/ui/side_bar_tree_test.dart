@@ -12,7 +12,7 @@ import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/where_you_were.dart';
 import 'package:porelo_frontend/src/app/connections.dart';
 import 'package:porelo_frontend/src/ui/shell_rail.dart';
-import 'package:porelo_frontend/src/ui/vault_view.dart';
+import 'package:porelo_frontend/src/ui/credentials_blocks.dart';
 
 import '../features/support/carrying.dart';
 import '../features/support/world.dart';
@@ -74,7 +74,7 @@ void main() {
     const first = Machine(name: 'lab', socketPath: '/first');
     const second = Machine(name: 'lab vault', socketPath: '/second');
     expect(
-      const ShellPlace(Section.machine, machine: first, machineSection: MachineSection.vault).key,
+      const ShellPlace(Section.machine, machine: first, machineSection: MachineSection.credentials).key,
       isNot(const ShellPlace(Section.machine, machine: second).key),
     );
     expect(
@@ -85,8 +85,8 @@ void main() {
   // Harm: a machine tool is unreachable without discovering a hidden menu.
   testWidgets('a machine vault is reached from the side bar without its menu', (tester) async {
     await _start(tester);
-    await _tap(tester, _leafKey('vault'));
-    expect(find.byKey(const Key('vault-view')), findsOneWidget);
+    await _tap(tester, _leafKey('credentials'));
+    expect(find.byKey(const Key('vault-block')), findsOneWidget);
   });
 
   // Harm: credentials or vault actions are shown for a different machine.
@@ -108,9 +108,9 @@ void main() {
     World.machines.select(first);
     await World.settle(tester);
     await _tap(tester, _machineKey('elsewhere'));
-    await _tap(tester, _leafKey('vault', 'elsewhere'));
-    expect(tester.widget<VaultView>(find.byType(VaultView)).vault.about, 'elsewhere');
-    expect(find.byKey(const Key('vault-view')), findsOneWidget);
+    await _tap(tester, _leafKey('credentials', 'elsewhere'));
+    expect(tester.widget<CredentialsBlocks>(find.byType(CredentialsBlocks)).part.vault.about, 'elsewhere');
+    expect(find.byKey(const Key('vault-block')), findsOneWidget);
     expect(find.text('second-machine-entry'), findsOneWidget);
     expect(find.text('a-provider'), findsNothing);
     expect(World.machines.current, second);
@@ -181,9 +181,9 @@ void main() {
     await _tap(tester, 'open-rail');
     await _tap(tester, 'rail machines');
     expect(find.byKey(const Key('shell-rail')).hitTestable(), findsOneWidget);
-    await _tap(tester, _leafKey('vault'));
+    await _tap(tester, _leafKey('credentials'));
     expect(find.byKey(const Key('shell-rail')).hitTestable(), findsNothing);
-    expect(find.byKey(const Key('vault-view')), findsOneWidget);
+    expect(find.byKey(const Key('vault-block')), findsOneWidget);
   });
 
   // Harm: the side bar shows nothing of the forges a machine keeps until something unrelated rebuilds it.

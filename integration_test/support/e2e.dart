@@ -311,7 +311,13 @@ Future<void> chooseInTheFinder(WidgetTester tester, String label) async {
 Future<void> openTheConnectionWizard(WidgetTester tester) async {
   await switchTo(tester, E2e.name);
   await chooseInTheFinder(tester, 'Connections — how this machine connects out');
-  await tapInTheConnectionsMenu(tester, 'add-connection');
+  final add = find.byKey(const Key('add-connection'));
+  await pumpUntil(
+    tester,
+    () => add.evaluate().isNotEmpty && tester.widget<ButtonStyleButton>(add).enabled,
+    what: 'adding a credential offered, the machine having answered',
+  );
+  await tester.tap(add);
   await pumpUntil(
     tester,
     () => find.byKey(const Key('connection-instance')).evaluate().isNotEmpty,
@@ -339,13 +345,13 @@ Future<void> enterTheInstance(WidgetTester tester, String match) async {
 CredentialRecord? recordFor(List<CredentialRecord> records, String match, String kind) =>
     records.where((each) => each.instance.where == match && each.kind == kind).firstOrNull;
 
-/// Opens the menu of the connections on screen and runs its entry [id], where adding and forgetting stand.
+/// Opens the menu of the credential [credential] on screen and runs its entry [id], where removing stands.
 ///
 /// Waits until [id] can be run first: the menu is drawn while the machine is still being asked, and
 /// after a change the connections are read again. A menu opened meanwhile keeps the entry greyed out
 /// even once the read is done, and a tap on it runs nothing.
-Future<void> tapInTheConnectionsMenu(WidgetTester tester, String id) async {
-  final menu = find.byKey(const Key('connections-menu'));
+Future<void> tapInTheMenuOf(WidgetTester tester, String credential, String id) async {
+  final menu = find.byKey(ValueKey<String>('acts $credential'));
   final entry = find.byKey(ValueKey<String>(id));
   // A read again between the check and the opening greys the entry in the menu just opened: closed and opened again.
   for (var attempt = 1; ; attempt++) {

@@ -16,7 +16,7 @@ import 'package:porelo_frontend/src/ui/agents_view.dart';
 import 'package:porelo_frontend/src/ui/connections_view.dart';
 import 'package:porelo_frontend/src/ui/destinations_view.dart';
 import 'package:porelo_frontend/src/ui/host_readiness_view.dart';
-import 'package:porelo_frontend/src/ui/vault_view.dart';
+import 'package:porelo_frontend/src/ui/credentials_blocks.dart';
 import 'package:porelo_frontend/src/ui/operations.dart';
 import 'package:porelo_frontend/src/ui/page_explanation.dart';
 import 'package:porelo_frontend/src/ui/work_page.dart';
@@ -146,7 +146,7 @@ void main() {
     await World.settle(tester);
     expect(World.elsewhere.storeAsked, contains('credentials'));
     expect(World.backend.storeAsked.length, before);
-    final vault = find.byKey(const ValueKey('machine-figure vault'));
+    final vault = find.byKey(const ValueKey('machine-figure credentials'));
     expect(find.descendant(of: vault, matching: find.text('Open')), findsOneWidget);
     expect(find.descendant(of: vault, matching: find.text('1 entry')), findsOneWidget);
     expect(World.machines.current, first);
@@ -234,11 +234,10 @@ void main() {
           readable: state != 'locked',
           credentials: const [],
         );
-        onThePage ? await _openPage(tester) : await _open(tester, MachineSection.vault);
+        onThePage ? await _openPage(tester) : await _open(tester, MachineSection.credentials);
         World.machines.select(first);
         await World.settle(tester);
         if (state == 'open') {
-          await World.tapInView(tester, 'vault-actions');
           await World.tapInView(tester, 'vault.shut');
           await World.tapInView(tester, 'vault-confirm');
           expect(World.elsewhere.storeAsked, contains('lock'));
@@ -291,8 +290,8 @@ void main() {
   // Harm: forgotten machines retain listeners and credentials, then reuse stale data when re-added.
   testWidgets('forgetting a machine releases its models and readding starts without its old rows', (tester) async {
     await _start(tester);
-    await _open(tester, MachineSection.vault);
-    final vault = tester.widget<VaultView>(find.byType(VaultView)).vault;
+    await _open(tester, MachineSection.credentials);
+    final vault = tester.widget<CredentialsBlocks>(find.byType(CredentialsBlocks)).part.vault;
     await _open(tester, MachineSection.credentials);
     final connections = tester.widget<ConnectionsView>(find.byType(ConnectionsView)).connections;
     await _open(tester, MachineSection.agents);
@@ -308,7 +307,7 @@ void main() {
     }
     World.elsewhere.credentialsTake = const Duration(seconds: 10);
     await World.machines.add(_second);
-    await _open(tester, MachineSection.vault);
+    await _open(tester, MachineSection.credentials);
     expect(find.text('second-entry'), findsNothing);
     await tester.pump(const Duration(seconds: 11));
     await World.settle(tester);
@@ -319,7 +318,7 @@ void main() {
   testWidgets('a refresh that outlives the frame does not reuse disposed tools', (tester) async {
     final backend = _WaitingRefreshBackend();
     await _start(tester, secondBackend: backend);
-    await _open(tester, MachineSection.vault);
+    await _open(tester, MachineSection.credentials);
     final projects = await backend.projects();
     backend.waitForProjects = Completer<List<Project>>();
     await World.tapInView(tester, 'refresh-all');
@@ -337,7 +336,7 @@ void main() {
         tester,
       ) async {
         final first = await _start(tester);
-        await _open(tester, MachineSection.vault);
+        await _open(tester, MachineSection.credentials);
         World.operations.run(
           title: 'Only the leaf action',
           machine: _second.name,
@@ -406,7 +405,7 @@ void main() {
       credential: 'second-entry',
       detail: 'Locked',
     );
-    await _open(tester, MachineSection.vault);
+    await _open(tester, MachineSection.credentials);
     await _open(tester, MachineSection.tasks);
     await World.tapInView(tester, 'new-work');
     await World.chooseWhereItRuns(tester, project: 'checkout');
@@ -497,7 +496,7 @@ void main() {
   testWidgets('a machine section can finish its read after the frame closes', (tester) async {
     await _start(tester);
     World.elsewhere.credentialsTake = const Duration(seconds: 10);
-    await _open(tester, MachineSection.vault);
+    await _open(tester, MachineSection.credentials);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 11));
     expect(tester.takeException(), isNull);
@@ -521,7 +520,7 @@ void main() {
   testWidgets("a restored machine leaf cannot inherit another machine's supplied vault", (tester) async {
     final first = await _start(tester);
     await World.vault.lookAt(World.backend, first.name);
-    await _open(tester, MachineSection.vault);
+    await _open(tester, MachineSection.credentials);
     World.elsewhere.credentialsTake = const Duration(seconds: 10);
     await World.restartApp(tester);
     await World.vault.lookAt(World.backend, first.name);
@@ -540,7 +539,7 @@ void main() {
     World.machines.select(first);
     await World.settle(tester);
     final connections = tester.widget<ConnectionsView>(find.byType(ConnectionsView));
-    connections.onForget('second-credential');
+    connections.onRemove(connections.connections.all.firstWhere((each) => each.id == 'second-credential'));
     await World.settle(tester);
     expect(World.elsewhere.forgottenIds, ['second-credential']);
     expect(World.backend.forgottenIds, isEmpty);
@@ -586,10 +585,9 @@ void main() {
           expect(find.byKey(const Key('machine-projects elsewhere')), findsOneWidget);
           expect(find.byKey(const Key('project elsewhere/shared')), findsOneWidget);
           expect(find.byKey(ValueKey('project ${first.name}/checkout')), findsNothing);
-        case MachineSection.vault:
+        case MachineSection.credentials:
           expect(find.text('second-entry'), findsOneWidget);
           expect(find.text('a-provider'), findsNothing);
-        case MachineSection.credentials:
           final view = tester.widget<ConnectionsView>(find.byType(ConnectionsView));
           expect(view.connections.machine, _second.name);
           expect(find.text('second-credential'), findsOneWidget);
@@ -697,10 +695,9 @@ void main() {
       }
 
       for (final section in [
-        MachineSection.vault,
+        MachineSection.credentials,
         MachineSection.health,
         MachineSection.installation,
-        MachineSection.credentials,
         MachineSection.agents,
       ]) {
         World.shell.choosePlace(ShellPlace(Section.machine, machine: _second, machineSection: section));
@@ -719,15 +716,15 @@ void main() {
           findsOneWidget,
         );
         switch (section) {
-          case MachineSection.vault:
-            expectRow('second-entry', subtitle: 'api-key · 24 characters');
-            expect(tester.widget<PageHead>(head).subtitle, startsWith('Made · open · '));
+          case MachineSection.credentials:
+            for (final name in ['second-entry', 'second-credential']) {
+              expect(find.byKey(ValueKey('credential-row $name')), findsOneWidget);
+            }
+            expect(tester.widget<PageHead>(head).subtitle, '2 credentials');
           case MachineSection.health:
             expectRow('second-probe');
           case MachineSection.installation:
             expect(find.byKey(const ValueKey<String>('feature matrix')), findsOneWidget);
-          case MachineSection.credentials:
-            expectRow('second-credential');
           case MachineSection.agents:
             expectRow('Second agent');
             expectRow('Second provider');
@@ -745,27 +742,33 @@ void main() {
   // Harm: a vault row shows or offers a stored secret.
   testWidgets("the vault's rows show a name and its kind and never a value", (tester) async {
     await _start(tester);
-    World.shell.choosePlace(const ShellPlace(Section.machine, machine: _second, machineSection: MachineSection.vault));
+    World.shell.choosePlace(
+      const ShellPlace(Section.machine, machine: _second, machineSection: MachineSection.credentials),
+    );
     await World.settle(tester);
-    final row = find.ancestor(of: find.text('second-entry'), matching: find.byType(ItemListRow));
-    expect(row, findsOneWidget);
-    final drawn = tester.widget<ItemListRow>(row);
-    expect(drawn.title, 'second-entry');
-    expect(drawn.subtitle, isNot(contains('never-render-this-value')));
+    await World.tapInView(tester, 'open second-entry');
+    expect(find.byKey(const Key('details second-entry')), findsOneWidget);
     expect(find.textContaining('never-render-this-value', findRichText: true), findsNothing);
-    expect(find.byType(EditableText), findsOneWidget, reason: 'only the filter takes text; no value is in a field');
+    expect(
+      find.descendant(
+        of: find.byType(CredentialsBlocks),
+        matching: find.byWidgetPredicate((each) => each is EditableText && !each.readOnly),
+      ),
+      findsNothing,
+      reason: 'no secret is in a field',
+    );
   });
 
   // Harm: secret values can leak through a vault page or a misplaced machine's vault.
   testWidgets('the vault leaf shows names and kinds and no value', (tester) async {
     final first = await _start(tester);
-    await _open(tester, MachineSection.vault);
+    await _open(tester, MachineSection.credentials);
     World.machines.select(first);
     await World.settle(tester);
     expect(World.shell.opened, isA<NothingOpened>());
-    expect(find.byType(VaultView), findsOneWidget);
+    expect(find.byType(CredentialsBlocks), findsOneWidget);
     expect(find.text('second-entry'), findsOneWidget);
-    expect(find.textContaining('api-key'), findsWidgets);
+    expect(find.text('API key'), findsWidgets);
     expect(find.textContaining('never-render-this-value'), findsNothing);
     expect(find.text('a-provider'), findsNothing);
   });

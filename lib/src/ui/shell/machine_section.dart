@@ -40,7 +40,6 @@ class MachineSectionPage extends StatelessWidget {
     required this.facts,
     required this.tasks,
     required this.explainedLeaf,
-    required this.vaultPage,
     required this.toolPage,
     required this.projectRows,
     required this.hasMachineAdmins,
@@ -88,9 +87,6 @@ class MachineSectionPage extends StatelessWidget {
 
   /// A leaf page with its explanation.
   final Widget Function(String explanationId, Widget leaf) explainedLeaf;
-
-  /// The vault page of a machine.
-  final Widget Function(Machine machine, FleetModel fleet, MachineTools tools, LeafHead head) vaultPage;
 
   /// A tool page of a machine.
   final Widget Function(Machine machine, FleetModel fleet, MachineSection section, MachineTools tools, LeafHead head)
@@ -191,7 +187,6 @@ class MachineSectionPage extends StatelessWidget {
             over ??
             switch (section) {
               MachineSection.tasks => tasks(machine),
-              MachineSection.vault => explainedLeaf(explanationId, vaultPage(machine, fleet, tools, head)),
               MachineSection.projects => ListView(
                 padding: const EdgeInsets.all(Space.normal),
                 children: [

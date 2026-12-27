@@ -168,10 +168,10 @@ void main() {
       await enoughTimePassesForAnotherTry(tester);
       await stoppingEverythingEverywhereIsOffered(tester);
     });
-    testWidgets('''a vault is reached from the tree without a machine menu''', (tester) async {
+    testWidgets('''the credentials are reached from the tree without a machine menu''', (tester) async {
       await bddSetUp(tester);
-      await iChooseTheTreeEntry(tester, 'current vault');
-      await theTreeDestinationIsShown(tester, 'vault-view', true);
+      await iChooseTheTreeEntry(tester, 'current credentials');
+      await theTreeDestinationIsShown(tester, 'vault-block', true);
     });
     testWidgets('''a parent shows facts and folds on its second click''', (tester) async {
       await bddSetUp(tester);
@@ -193,9 +193,9 @@ void main() {
       await iOpenTheMachines(tester);
       await iChooseTheTreeEntry(tester, 'machines');
       await theRailIsShown(tester, true);
-      await iChooseTheTreeEntry(tester, 'current vault');
+      await iChooseTheTreeEntry(tester, 'current credentials');
       await theRailIsShown(tester, false);
-      await theTreeDestinationIsShown(tester, 'vault-view', true);
+      await theTreeDestinationIsShown(tester, 'add-connection', true);
     });
     testWidgets('''every layout keeps the emergency stop in the title bar''', (tester) async {
       await bddSetUp(tester);

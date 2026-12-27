@@ -14,8 +14,9 @@ Feature: How a machine connects out, and giving it a credential
         And the machine holds {'key-github'} for {'ssh://github.com'} as a key in the vault
         And the machine holds {'token-gitlab'} for {'https://gitlab.example/acme/'} as a token in a file
         When I choose the command {'Connections — how this machine connects out'}
+        And I open the credential {'key-github'}
         Then it says {'ssh://github.com'}
-        And it says {'the vault is shut, so nothing can say whether its value is there'}
+        And it says {'while it is locked, nothing says whether the secret is there'}
         And the credential {'token-gitlab'} is marked not protected
         And the credential {'key-github'} is not marked not protected
 
@@ -42,10 +43,10 @@ Feature: How a machine connects out, and giving it a credential
         And I add a connection to {'https://gitlab.example/acme/'}
         And I choose it to be {'TOKEN'}
         And I go on
-        And I choose {'In the vault, typed at the machine'}
-        Then it says {'a terminal on the machine opens'}
+        And I choose {'I type it into a terminal; it goes into the vault'}
+        Then it says {'a terminal opens where you type it'}
         When I go on
-        Then it says {'Nothing stands in the way'}
+        Then it says {'This can be added'}
         And nothing was declared
         When I add it
         Then it was declared as {'TOKEN'} for {'https://gitlab.example/acme/'}, kept in {'VAULT'}
@@ -59,7 +60,7 @@ Feature: How a machine connects out, and giving it a credential
         And I add a connection to {'ssh://gitlab.example'}
         And I choose it to be {'SSH_KEY'}
         And I go on
-        And I choose {'A key of this computer, sent into the vault'}
+        And I choose {'A key on this computer, sent into the vault'}
         And I fill the key from a file
         And I go on
         And I add it
@@ -75,7 +76,7 @@ Feature: How a machine connects out, and giving it a credential
         And I add a connection to {'ssh://gitlab.example'}
         And I choose it to be {'SSH_KEY'}
         And I go on
-        And I choose {'A key of this computer, sent into the vault'}
+        And I choose {'A key on this computer, sent into the vault'}
         And I fill the key from a file
         Then it says {'That is the public half of a key'}
         And the private key field is empty
@@ -87,7 +88,7 @@ Feature: How a machine connects out, and giving it a credential
         And I add a connection to {'ssh://gitlab.example'}
         And I choose it to be {'SSH_KEY'}
         And I go on
-        And I choose {'A key of this computer, sent into the vault'}
+        And I choose {'A key on this computer, sent into the vault'}
         And I paste the private key {'hunter2'}
         Then what a walk writes down does not hold {'hunter2'}
         And the {'connection-private-key'} is blanked in a walk's picture
@@ -103,7 +104,7 @@ Feature: How a machine connects out, and giving it a credential
         And I add a connection to {'ssh://gitlab.example'}
         And I choose it to be {'SSH_KEY'}
         And I go on
-        And I choose {'A key of this computer, sent into the vault'}
+        And I choose {'A key on this computer, sent into the vault'}
         And I paste a private key
         And I go on
         Then the wizard is at step {'3'}
@@ -129,7 +130,7 @@ Feature: How a machine connects out, and giving it a credential
         When I go on
         And I add it
         Then it was declared with the key {'/home/me/.ssh/id_ed25519'}
-        And it says {'Its value is already where it says'}
+        And it says {'Its secret is already where you said'}
 
     # The machine reads the file from its own disk: nothing of the key passes through here.
     Scenario: a key already on the machine is copied into the vault by the machine
@@ -140,7 +141,7 @@ Feature: How a machine connects out, and giving it a credential
         And I go on
         And I choose {'A key already on the machine'}
         And I choose {'/home/me/.ssh/id_ed25519'}
-        And I choose {'Copied into the vault by the machine'}
+        And I choose {'It is copied into the vault'}
         And I go on
         And I add it
         Then it was declared into the vault from the file {'/home/me/.ssh/id_ed25519'}
@@ -158,7 +159,7 @@ Feature: How a machine connects out, and giving it a credential
         And I choose {'A key already on the machine'}
         And I choose {'/home/me/.ssh/id_ed25519'}
         And I go on
-        Then it says {'logs in as: Hi fuinorg/utils4j!'}
+        Then it says {'Hi fuinorg/utils4j!'}
 
     Scenario: a machine without a private key says so, rather than showing an empty list
         Given the machine has only the public half of {'/home/me/.ssh/company_key'}
@@ -198,10 +199,10 @@ Feature: How a machine connects out, and giving it a credential
         And I add a connection to {'https://gitlab.example/acme/'}
         And I choose it to be {'TOKEN'}
         And I go on
-        And I choose {'A variable on the machine'}
+        And I choose {'An environment variable on the machine'}
         And I name the variable {'GITLAB_TOKEN'}
         And I go on
-        Then it says {'This would not work as it is'}
+        Then it says {'This cannot be added yet'}
         And adding it is not offered yet
 
     # Typing moves faster than a machine answers: only the answer to what is on screen counts.
@@ -212,7 +213,7 @@ Feature: How a machine connects out, and giving it a credential
         And I add a connection to {'https://gitlab.example/acme/'}
         And I choose it to be {'TOKEN'}
         And I go on
-        And I choose {'A variable on the machine'}
+        And I choose {'An environment variable on the machine'}
         And I name the variable {'GITLAB_TOKEN'}
         And I go on
         And I go back
@@ -228,7 +229,7 @@ Feature: How a machine connects out, and giving it a credential
         And I choose it to be {'BASIC'}
         And I name the user {'me'}
         And I go on
-        And I choose {'In the vault, the password typed at the machine'}
+        And I choose {'I type the password into a terminal; it goes into the vault'}
         And I go on
         And I add it
         Then a terminal runs {'porelo credentials declare --id=basic-me-gitlab-example --instance=git@https://gitlab.example/acme/ --holder=PERSON --account=me --kind=basic'} on the machine
@@ -241,7 +242,7 @@ Feature: How a machine connects out, and giving it a credential
         And I add a connection to {'https://gitlab.example/acme/'}
         And I choose it to be {'TOKEN'}
         And I go on
-        And I choose {'In the vault, typed at the machine'}
+        And I choose {'I type it into a terminal; it goes into the vault'}
         And I go on
         Then it says {'no vault yet'}
         And adding it is not offered yet
@@ -257,7 +258,7 @@ Feature: How a machine connects out, and giving it a credential
         And I add a connection to {'https://gitlab.example/acme/'}
         And I choose it to be {'TOKEN'}
         And I go on
-        And I choose {'In the vault, typed at the machine'}
+        And I choose {'I type it into a terminal; it goes into the vault'}
         And I go on
         Then it says {'the vault is shut'}
         When I open the vault from the check
@@ -270,28 +271,48 @@ Feature: How a machine connects out, and giving it a credential
         And I add a connection to {'https://gitlab.example/acme/'}
         And I choose it to be {'TOKEN'}
         And I go on
-        And I choose {'In the vault, typed at the machine'}
+        And I choose {'I type it into a terminal; it goes into the vault'}
         And I go on
         And I choose {'Leave it'}
         Then nothing was declared
 
 
-    # Adding and forgetting are rarely needed, so the everyday view keeps them in its menu.
-    Scenario: adding and forgetting stand in the menu of the connections, not in the view
+    # Removing is rarely needed, so it stands in the menu of the row it is about.
+    Scenario: adding stands in the view, removing in the menu of its row
         Given the machine holds {'key-github'} for {'ssh://github.com'} as a key in the vault
         When I choose the command {'Connections — how this machine connects out'}
-        Then adding and forgetting stand only in the menu of the connections
-        When I forget the credential {'key-github'}
-        Then it says {'Its value is still there'}
+        Then adding a connection is offered
+        And removing stands in the menu of {'key-github'}
         When I add a connection to {'https://gitlab.example/acme/'}
         Then the dialog offers {'A token'}
 
-    Scenario: forgetting a credential says the value is still there
+    Scenario: removing asks first, and says that the secret goes too
         Given the machine holds {'key-github'} for {'ssh://github.com'} as a key in the vault
         When I choose the command {'Connections — how this machine connects out'}
-        And I forget the credential {'key-github'}
-        Then it says {'Its value is still there'}
-        And it says {'Remove that at the machine'}
+        And I begin removing the credential {'key-github'}
+        Then it says {'Remove key-github?'}
+        And it says {'its secret is deleted from the vault. This cannot be undone.'}
+        And no secret was asked to go
+
+    Scenario: removing a credential of the vault takes its secret with it
+        Given the machine holds {'key-github'} for {'ssh://github.com'} as a key in the vault
+        When I choose the command {'Connections — how this machine connects out'}
+        And I remove the credential {'key-github'}
+        Then it says {'Removed key-github. Its secret is deleted from the vault.'}
+        And the secret {'credential/key-github'} was asked to go
+
+    # The record is gone by then, so nothing lists the secret any more: only this offers it again.
+    Scenario: a secret that could not be deleted is said to lie there still, and can be tried again
+        Given the machine holds {'key-github'} for {'ssh://github.com'} as a key in the vault
+        And the machine refuses to delete a secret with {'GRANTED'}
+        When I choose the command {'Connections — how this machine connects out'}
+        And I remove the credential {'key-github'}
+        Then it says {'Porelo no longer uses key-github, but its secret still lies in the vault.'}
+        And it says {'porelo vault remove credential/key-github'}
+        And it does not say {'Removed key-github'}
+        Given the machine deletes secrets again
+        When I delete the secret that was left
+        Then it says {'Removed key-github. Its secret is deleted from the vault.'}
 
 
     # What was sent leaves this interface whether or not storing worked, and the way to try again
@@ -302,7 +323,7 @@ Feature: How a machine connects out, and giving it a credential
         And I add a connection to {'ssh://gitlab.example'}
         And I choose it to be {'SSH_KEY'}
         And I go on
-        And I choose {'A key of this computer, sent into the vault'}
+        And I choose {'A key on this computer, sent into the vault'}
         And I paste a private key
         And I go on
         And I add it
@@ -317,7 +338,7 @@ Feature: How a machine connects out, and giving it a credential
         And I add a connection to {'ssh://gitlab.example'}
         And I choose it to be {'SSH_KEY'}
         And I go on
-        And I choose {'A key of this computer, sent into the vault'}
+        And I choose {'A key on this computer, sent into the vault'}
         And I paste a private key
         And I go on
         And I add it

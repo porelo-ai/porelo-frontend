@@ -85,8 +85,8 @@ class GiveUpResult extends StatelessWidget {
   );
 }
 
-/// The hosts whose identity this computer's vault keeps, each with its give-up, on the Vault page: also a host given
-/// back already, whose keys are still at the forge.
+/// The hosts whose identity this computer's vault keeps, each with its give-up, under the vault's bar: also a host
+/// given back already, whose keys are still at the forge.
 class KeptHostIdentities extends StatelessWidget {
   /// Takes the hosts, or why they could not be read, and give-up with why it cannot run.
   const KeptHostIdentities({

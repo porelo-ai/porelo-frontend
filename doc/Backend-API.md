@@ -511,7 +511,10 @@ unchanged:
   read; a missing method marks it older, never as serving no forge.
 - A project file on the machine names its forges and how their comments are read: the window writes neither.
 - *Central forges* joins these with the instances of the person's own records in `Credentials()` of the machine shown, by
-  address. A forge's name is `forgeName` of either, else its address is shown.
+  address, `https://` and `ssh://` of one host as one forge. A forge's name is `forgeName` of either, else its address is
+  shown.
+- The `services` of each adapter (`git`, `review`, `build`, `issues`), with their functions and the kinds of credential
+  each takes, say what a forge offers and what a credential can be used for.
 - `ForgeRepositories` answers every forge the machine's accounts reach: a forge's page keeps the rows of its own instance
   and reads on while there are pages. A refusal for that instance is said with its reason, and a right to push that is
   not answered is said as that.
@@ -571,7 +574,8 @@ Worth knowing before designing around them:
   where the person chose the central forge's adapter, it asks with that adapter's instance at the forge.
 - **`CredentialDeclare` records only a value that is already somewhere**; for one still to be stored it records
   nothing, answers `MISSING_VALUE`, and its `storeCommand` (`porelo credentials declare ...`) writes record and value
-  together in a terminal on the machine. `CredentialForget` takes the id.
+  together in a terminal on the machine. `CredentialForget` takes the id and leaves the secret; `CredentialRemove` with
+  `credential/<id>` deletes it from the vault, and its `NO_SUCH_CREDENTIAL` means that it is gone already.
 - **A typed token goes to Core by `porelo credentials declare --id --instance ADAPTER@ADDRESS --holder PERSON --kind
   token`** in a terminal on the machine, at the command's own prompt: the window neither reads nor feeds it. The `id` is
   the person's own record of that instance where `CredentialCheck` answers one, so the token replaces it.

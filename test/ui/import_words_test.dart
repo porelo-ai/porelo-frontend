@@ -30,6 +30,8 @@ Future<void> _show(
       ),
     ),
   );
+  await tester.tap(find.byKey(const ValueKey<String>('group-fold Providers')));
+  await tester.pumpAndSettle();
   await tester.tap(find.text('Anthropic'));
   await tester.pumpAndSettle();
 }

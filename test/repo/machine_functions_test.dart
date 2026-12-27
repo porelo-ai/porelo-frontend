@@ -51,7 +51,7 @@ void main() {
   test('a command that carries what it is about stands by what comes before', () {
     expect(functionsOfCommand('backups payments-api'), functionsOfCommands['backups']);
     expect(functionsOfCommand('messages.ask/this machine'), functionsOfCommands['messages.ask']);
-    expect(functionsOfCommand('forget 3'), functionsOfCommands['forget']);
+    expect(functionsOfCommand('remove-credential 3'), functionsOfCommands['remove-credential']);
     expect(functionsOfCommand('signal.open.vault'), functionsOfCommands['signal.']);
   });
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -72,6 +74,7 @@ class FilteredListSection extends StatefulWidget {
     this.pathKey,
     this.afterRows = const [],
     this.staleRows = false,
+    this.blocks,
     super.key,
   });
 
@@ -83,6 +86,9 @@ class FilteredListSection extends StatefulWidget {
 
   /// Whether the rows are the last ones read from a source that no longer answers: drawn greyed and out of reach.
   final bool staleRows;
+
+  /// Draws the rows in cards of the page's own in place of the one card, in the order chosen.
+  final Widget Function({required bool descending})? blocks;
 
   /// Whether the source has answered successfully at least once.
   final bool read;
@@ -556,7 +562,9 @@ class _FilteredListSectionState extends State<FilteredListSection> {
             PageExplanation(id: scope.id, settings: scope.settings, parts: scope.parts),
           ...widget.beforeRows,
           if (widget.busy) const Reading(),
-          if (!widget.collapsible || _open || widget.problem != null)
+          if (widget.blocks case final blocks? when widget.read && widget.problem == null)
+            _staleOrNot(blocks(descending: _descending))
+          else if (!widget.collapsible || _open || widget.problem != null)
             _staleOrNot(
               LayoutBuilder(
                 builder: (context, constraints) => ListCardWidth(
@@ -750,7 +758,25 @@ bool passesFilter(TextEditingController filter, String words) =>
 /// A further group of a leaf's rows under the same head: its title and count above the same white card.
 class LeafRowsCard extends StatelessWidget {
   /// Draws [children] as rows with a line between them.
-  const LeafRowsCard({required this.title, required this.count, required this.children, this.empty, super.key});
+  const LeafRowsCard({
+    required this.title,
+    required this.count,
+    required this.children,
+    this.empty,
+    this.open = true,
+    this.onFold,
+    this.marks = const <Widget>[],
+    super.key,
+  });
+
+  /// Whether the rows show under the head.
+  final bool open;
+
+  /// Opens and folds the rows by a press of the head; null for a group that is always open.
+  final VoidCallback? onFold;
+
+  /// What of the rows needs the person, said on the head while they are folded.
+  final List<Widget> marks;
 
   /// The group's name.
   final String title;
@@ -764,6 +790,42 @@ class LeafRowsCard extends StatelessWidget {
   /// What stands in the card when it shows no row.
   final Widget? empty;
 
+  Widget _head(ThemeData theme) {
+    final words = Wrap(
+      spacing: Space.small,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(title, style: theme.textTheme.titleMedium),
+        Text(count, style: theme.textTheme.bodySmall),
+        if (!open) ...marks,
+      ],
+    );
+    final fold = onFold;
+    if (fold == null) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: Space.small),
+        child: words,
+      );
+    }
+    return Semantics(
+      expanded: open,
+      button: true,
+      child: InkWell(
+        key: ValueKey<String>('group-fold $title'),
+        onTap: fold,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: Sizes.touchTarget),
+          child: Row(
+            children: [
+              Expanded(child: words),
+              Icon(open ? Icons.expand_less : Icons.expand_more, size: Sizes.rowIcon),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -772,49 +834,169 @@ class LeafRowsCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: Space.small),
-            child: Wrap(
-              spacing: Space.small,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(title, style: theme.textTheme.titleMedium),
-                Text(count, style: theme.textTheme.bodySmall),
-              ],
-            ),
-          ),
-          LayoutBuilder(
-            builder: (context, constraints) => ListCardWidth(
-              width: constraints.maxWidth,
-              child: Material(
-                color: listCardColour(theme.colorScheme),
-                clipBehavior: Clip.antiAlias,
-                shape: RoundedRectangleBorder(
-                  side: BorderSide(color: theme.colorScheme.outlineVariant, width: Space.hairline),
-                  borderRadius: BorderRadius.circular(Radii.medium),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: Space.normal),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final (place, child) in children.indexed) ...[
-                        if (place > 0) const Divider(height: Space.hairline),
-                        child,
+          _head(theme),
+          if (open)
+            LayoutBuilder(
+              builder: (context, constraints) => ListCardWidth(
+                width: constraints.maxWidth,
+                child: Material(
+                  color: listCardColour(theme.colorScheme),
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    side: BorderSide(color: theme.colorScheme.outlineVariant, width: Space.hairline),
+                    borderRadius: BorderRadius.circular(Radii.medium),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Space.normal),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final (place, child) in children.indexed) ...[
+                          if (place > 0) const Divider(height: Space.hairline),
+                          child,
+                        ],
+                        if (children.isEmpty && empty != null)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: Space.normal),
+                            child: empty,
+                          ),
                       ],
-                      if (children.isEmpty && empty != null)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: Space.normal),
-                          child: empty,
-                        ),
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
         ],
       ),
+    );
+  }
+}
+
+/// Opens one group from elsewhere, at once or as soon as its page stands: a link may come before its rows are read.
+class GroupOpener extends ChangeNotifier {
+  bool _wanted = false;
+
+  /// Opens the group and scrolls to it.
+  void open() {
+    _wanted = true;
+    notifyListeners();
+  }
+
+  bool _take() {
+    final was = _wanted;
+    _wanted = false;
+    return was;
+  }
+}
+
+/// A group of rows folded at first, opened by its head, by a filter that hits one of its rows, or by [opener].
+class FoldedRowsCard extends StatefulWidget {
+  /// Folds what [children] a page's [filter] leaves behind the head of [title].
+  const FoldedRowsCard({
+    required this.title,
+    required this.count,
+    required this.children,
+    required this.filter,
+    this.empty,
+    this.marks = const <Widget>[],
+    this.below = const <Widget>[],
+    this.opener,
+    super.key,
+  });
+
+  /// The group's name.
+  final String title;
+
+  /// What the group counts, in words; never a number for something not read.
+  final String count;
+
+  /// The rows the filter leaves.
+  final List<Widget> children;
+
+  /// The page's filter: with words in it, the group opens while a row passes.
+  final TextEditingController? filter;
+
+  /// What stands in the card when it shows no row.
+  final Widget? empty;
+
+  /// What of the rows needs the person, said on the folded head.
+  final List<Widget> marks;
+
+  /// What is said of the rows under them, while they show.
+  final List<Widget> below;
+
+  /// What opens it for a link that leads to one of its rows.
+  final GroupOpener? opener;
+
+  @override
+  State<FoldedRowsCard> createState() => _FoldedRowsCardState();
+}
+
+class _FoldedRowsCardState extends State<FoldedRowsCard> {
+  bool _open = false;
+
+  /// What the person chose while the filter has words, which ends with them.
+  bool? _openWhileFiltered;
+  String _filtered = '';
+
+  bool get _isOpen => _filtered.isEmpty ? _open : _openWhileFiltered ?? (widget.children.isNotEmpty || _open);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.opener?.addListener(_reveal);
+    if (widget.opener?._take() ?? false) {
+      _open = true;
+      _scrollHere();
+    }
+  }
+
+  @override
+  void didUpdateWidget(FoldedRowsCard old) {
+    super.didUpdateWidget(old);
+    if (old.opener == widget.opener) return;
+    old.opener?.removeListener(_reveal);
+    widget.opener?.addListener(_reveal);
+  }
+
+  @override
+  void dispose() {
+    widget.opener?.removeListener(_reveal);
+    super.dispose();
+  }
+
+  void _reveal() {
+    if (!widget.opener!._take()) return;
+    setState(() => _filtered.isEmpty ? _open = true : _openWhileFiltered = true);
+    _scrollHere();
+  }
+
+  /// Once its rows stand: folded, there is less to scroll than it takes to show them.
+  void _scrollHere() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) unawaited(Scrollable.ensureVisible(context));
+  });
+
+  void _fold() => setState(() => _filtered.isEmpty ? _open = !_open : _openWhileFiltered = !_isOpen);
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = widget.filter?.text.trim() ?? '';
+    if (filtered != _filtered) _openWhileFiltered = null;
+    _filtered = filtered;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LeafRowsCard(
+          title: widget.title,
+          count: widget.count,
+          open: _isOpen,
+          onFold: _fold,
+          marks: widget.marks,
+          empty: widget.empty,
+          children: widget.children,
+        ),
+        if (_isOpen) ...widget.below,
+      ],
     );
   }
 }

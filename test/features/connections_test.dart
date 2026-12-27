@@ -11,6 +11,7 @@ import './step/the_store_is_shut.dart';
 import './step/the_machine_holds_for_as_a_key_in_the_vault.dart';
 import './step/the_machine_holds_for_as_a_token_in_a_file.dart';
 import './step/i_choose_the_command.dart';
+import './step/i_open_the_credential.dart';
 import './step/it_says.dart';
 import './step/the_credential_is_marked_not_protected.dart';
 import './step/the_credential_is_not_marked_not_protected.dart';
@@ -62,8 +63,16 @@ import './step/i_make_the_vault_from_the_check.dart';
 import './step/the_unlock_terminal_ends_and_is_put_away.dart';
 import './step/the_machine_was_asked_again_whether_it_would_work.dart';
 import './step/i_open_the_vault_from_the_check.dart';
-import './step/adding_and_forgetting_stand_only_in_the_menu_of_the_connections.dart';
-import './step/i_forget_the_credential.dart';
+import './step/adding_a_connection_is_offered.dart';
+import './step/removing_stands_in_the_menu_of.dart';
+import './step/i_begin_removing_the_credential.dart';
+import './step/no_secret_was_asked_to_go.dart';
+import './step/i_remove_the_credential.dart';
+import './step/the_secret_was_asked_to_go.dart';
+import './step/the_machine_refuses_to_delete_a_secret_with.dart';
+import './step/it_does_not_say.dart';
+import './step/the_machine_deletes_secrets_again.dart';
+import './step/i_delete_the_secret_that_was_left.dart';
 import './step/storing_on_the_machine_will_fail.dart';
 import './step/the_way_to_store_it_is_still_offered.dart';
 import './step/nothing_pasted_is_left_on_screen.dart';
@@ -89,8 +98,9 @@ void main() {
       await theMachineHoldsForAsAKeyInTheVault(tester, 'key-github', 'ssh://github.com');
       await theMachineHoldsForAsATokenInAFile(tester, 'token-gitlab', 'https://gitlab.example/acme/');
       await iChooseTheCommand(tester, 'Connections — how this machine connects out');
+      await iOpenTheCredential(tester, 'key-github');
       await itSays(tester, 'ssh://github.com');
-      await itSays(tester, 'the vault is shut, so nothing can say whether its value is there');
+      await itSays(tester, 'while it is locked, nothing says whether the secret is there');
       await theCredentialIsMarkedNotProtected(tester, 'token-gitlab');
       await theCredentialIsNotMarkedNotProtected(tester, 'key-github');
     });
@@ -117,10 +127,10 @@ void main() {
       await iAddAConnectionTo(tester, 'https://gitlab.example/acme/');
       await iChooseItToBe(tester, 'TOKEN');
       await iGoOn(tester);
-      await iChoose(tester, 'In the vault, typed at the machine');
-      await itSays(tester, 'a terminal on the machine opens');
+      await iChoose(tester, 'I type it into a terminal; it goes into the vault');
+      await itSays(tester, 'a terminal opens where you type it');
       await iGoOn(tester);
-      await itSays(tester, 'Nothing stands in the way');
+      await itSays(tester, 'This can be added');
       await nothingWasDeclared(tester);
       await iAddIt(tester);
       await itWasDeclaredAsForKeptIn(tester, 'TOKEN', 'https://gitlab.example/acme/', 'VAULT');
@@ -137,7 +147,7 @@ void main() {
       await iAddAConnectionTo(tester, 'ssh://gitlab.example');
       await iChooseItToBe(tester, 'SSH_KEY');
       await iGoOn(tester);
-      await iChoose(tester, 'A key of this computer, sent into the vault');
+      await iChoose(tester, 'A key on this computer, sent into the vault');
       await iFillTheKeyFromAFile(tester);
       await iGoOn(tester);
       await iAddIt(tester);
@@ -155,7 +165,7 @@ void main() {
       await iAddAConnectionTo(tester, 'ssh://gitlab.example');
       await iChooseItToBe(tester, 'SSH_KEY');
       await iGoOn(tester);
-      await iChoose(tester, 'A key of this computer, sent into the vault');
+      await iChoose(tester, 'A key on this computer, sent into the vault');
       await iFillTheKeyFromAFile(tester);
       await itSays(tester, 'That is the public half of a key');
       await thePrivateKeyFieldIsEmpty(tester);
@@ -168,7 +178,7 @@ void main() {
       await iAddAConnectionTo(tester, 'ssh://gitlab.example');
       await iChooseItToBe(tester, 'SSH_KEY');
       await iGoOn(tester);
-      await iChoose(tester, 'A key of this computer, sent into the vault');
+      await iChoose(tester, 'A key on this computer, sent into the vault');
       await iPasteThePrivateKey(tester, 'hunter2');
       await whatAWalkWritesDownDoesNotHold(tester, 'hunter2');
       await theIsBlankedInAWalksPicture(tester, 'connection-private-key');
@@ -184,7 +194,7 @@ void main() {
       await iAddAConnectionTo(tester, 'ssh://gitlab.example');
       await iChooseItToBe(tester, 'SSH_KEY');
       await iGoOn(tester);
-      await iChoose(tester, 'A key of this computer, sent into the vault');
+      await iChoose(tester, 'A key on this computer, sent into the vault');
       await iPasteAPrivateKey(tester);
       await iGoOn(tester);
       await theWizardIsAtStep(tester, '3');
@@ -209,7 +219,7 @@ void main() {
       await iGoOn(tester);
       await iAddIt(tester);
       await itWasDeclaredWithTheKey(tester, '/home/me/.ssh/id_ed25519');
-      await itSays(tester, 'Its value is already where it says');
+      await itSays(tester, 'Its secret is already where you said');
     });
     testWidgets('''a key already on the machine is copied into the vault by the machine''', (tester) async {
       await bddSetUp(tester);
@@ -220,7 +230,7 @@ void main() {
       await iGoOn(tester);
       await iChoose(tester, 'A key already on the machine');
       await iChoose(tester, '/home/me/.ssh/id_ed25519');
-      await iChoose(tester, 'Copied into the vault by the machine');
+      await iChoose(tester, 'It is copied into the vault');
       await iGoOn(tester);
       await iAddIt(tester);
       await itWasDeclaredIntoTheVaultFromTheFile(tester, '/home/me/.ssh/id_ed25519');
@@ -240,7 +250,7 @@ void main() {
       await iChoose(tester, 'A key already on the machine');
       await iChoose(tester, '/home/me/.ssh/id_ed25519');
       await iGoOn(tester);
-      await itSays(tester, 'logs in as: Hi fuinorg/utils4j!');
+      await itSays(tester, 'Hi fuinorg/utils4j!');
     });
     testWidgets('''a machine without a private key says so, rather than showing an empty list''', (tester) async {
       await bddSetUp(tester);
@@ -282,10 +292,10 @@ void main() {
       await iAddAConnectionTo(tester, 'https://gitlab.example/acme/');
       await iChooseItToBe(tester, 'TOKEN');
       await iGoOn(tester);
-      await iChoose(tester, 'A variable on the machine');
+      await iChoose(tester, 'An environment variable on the machine');
       await iNameTheVariable(tester, 'GITLAB_TOKEN');
       await iGoOn(tester);
-      await itSays(tester, 'This would not work as it is');
+      await itSays(tester, 'This cannot be added yet');
       await addingItIsNotOfferedYet(tester);
     });
     testWidgets('''an answer to an earlier check never replaces the answer to the one on screen''', (tester) async {
@@ -296,7 +306,7 @@ void main() {
       await iAddAConnectionTo(tester, 'https://gitlab.example/acme/');
       await iChooseItToBe(tester, 'TOKEN');
       await iGoOn(tester);
-      await iChoose(tester, 'A variable on the machine');
+      await iChoose(tester, 'An environment variable on the machine');
       await iNameTheVariable(tester, 'GITLAB_TOKEN');
       await iGoOn(tester);
       await iGoBack(tester);
@@ -313,7 +323,7 @@ void main() {
       await iChooseItToBe(tester, 'BASIC');
       await iNameTheUser(tester, 'me');
       await iGoOn(tester);
-      await iChoose(tester, 'In the vault, the password typed at the machine');
+      await iChoose(tester, 'I type the password into a terminal; it goes into the vault');
       await iGoOn(tester);
       await iAddIt(tester);
       await aTerminalRunsOnTheMachine(
@@ -329,7 +339,7 @@ void main() {
       await iAddAConnectionTo(tester, 'https://gitlab.example/acme/');
       await iChooseItToBe(tester, 'TOKEN');
       await iGoOn(tester);
-      await iChoose(tester, 'In the vault, typed at the machine');
+      await iChoose(tester, 'I type it into a terminal; it goes into the vault');
       await iGoOn(tester);
       await itSays(tester, 'no vault yet');
       await addingItIsNotOfferedYet(tester);
@@ -346,7 +356,7 @@ void main() {
       await iAddAConnectionTo(tester, 'https://gitlab.example/acme/');
       await iChooseItToBe(tester, 'TOKEN');
       await iGoOn(tester);
-      await iChoose(tester, 'In the vault, typed at the machine');
+      await iChoose(tester, 'I type it into a terminal; it goes into the vault');
       await iGoOn(tester);
       await itSays(tester, 'the vault is shut');
       await iOpenTheVaultFromTheCheck(tester);
@@ -360,28 +370,51 @@ void main() {
       await iAddAConnectionTo(tester, 'https://gitlab.example/acme/');
       await iChooseItToBe(tester, 'TOKEN');
       await iGoOn(tester);
-      await iChoose(tester, 'In the vault, typed at the machine');
+      await iChoose(tester, 'I type it into a terminal; it goes into the vault');
       await iGoOn(tester);
       await iChoose(tester, 'Leave it');
       await nothingWasDeclared(tester);
     });
-    testWidgets('''adding and forgetting stand in the menu of the connections, not in the view''', (tester) async {
+    testWidgets('''adding stands in the view, removing in the menu of its row''', (tester) async {
       await bddSetUp(tester);
       await theMachineHoldsForAsAKeyInTheVault(tester, 'key-github', 'ssh://github.com');
       await iChooseTheCommand(tester, 'Connections — how this machine connects out');
-      await addingAndForgettingStandOnlyInTheMenuOfTheConnections(tester);
-      await iForgetTheCredential(tester, 'key-github');
-      await itSays(tester, 'Its value is still there');
+      await addingAConnectionIsOffered(tester);
+      await removingStandsInTheMenuOf(tester, 'key-github');
       await iAddAConnectionTo(tester, 'https://gitlab.example/acme/');
       await theDialogOffers(tester, 'A token');
     });
-    testWidgets('''forgetting a credential says the value is still there''', (tester) async {
+    testWidgets('''removing asks first, and says that the secret goes too''', (tester) async {
       await bddSetUp(tester);
       await theMachineHoldsForAsAKeyInTheVault(tester, 'key-github', 'ssh://github.com');
       await iChooseTheCommand(tester, 'Connections — how this machine connects out');
-      await iForgetTheCredential(tester, 'key-github');
-      await itSays(tester, 'Its value is still there');
-      await itSays(tester, 'Remove that at the machine');
+      await iBeginRemovingTheCredential(tester, 'key-github');
+      await itSays(tester, 'Remove key-github?');
+      await itSays(tester, 'its secret is deleted from the vault. This cannot be undone.');
+      await noSecretWasAskedToGo(tester);
+    });
+    testWidgets('''removing a credential of the vault takes its secret with it''', (tester) async {
+      await bddSetUp(tester);
+      await theMachineHoldsForAsAKeyInTheVault(tester, 'key-github', 'ssh://github.com');
+      await iChooseTheCommand(tester, 'Connections — how this machine connects out');
+      await iRemoveTheCredential(tester, 'key-github');
+      await itSays(tester, 'Removed key-github. Its secret is deleted from the vault.');
+      await theSecretWasAskedToGo(tester, 'credential/key-github');
+    });
+    testWidgets('''a secret that could not be deleted is said to lie there still, and can be tried again''', (
+      tester,
+    ) async {
+      await bddSetUp(tester);
+      await theMachineHoldsForAsAKeyInTheVault(tester, 'key-github', 'ssh://github.com');
+      await theMachineRefusesToDeleteASecretWith(tester, 'GRANTED');
+      await iChooseTheCommand(tester, 'Connections — how this machine connects out');
+      await iRemoveTheCredential(tester, 'key-github');
+      await itSays(tester, 'Porelo no longer uses key-github, but its secret still lies in the vault.');
+      await itSays(tester, 'porelo vault remove credential/key-github');
+      await itDoesNotSay(tester, 'Removed key-github');
+      await theMachineDeletesSecretsAgain(tester);
+      await iDeleteTheSecretThatWasLeft(tester);
+      await itSays(tester, 'Removed key-github. Its secret is deleted from the vault.');
     });
     testWidgets('''a key that could not be stored leaves the way to try again''', (tester) async {
       await bddSetUp(tester);
@@ -390,7 +423,7 @@ void main() {
       await iAddAConnectionTo(tester, 'ssh://gitlab.example');
       await iChooseItToBe(tester, 'SSH_KEY');
       await iGoOn(tester);
-      await iChoose(tester, 'A key of this computer, sent into the vault');
+      await iChoose(tester, 'A key on this computer, sent into the vault');
       await iPasteAPrivateKey(tester);
       await iGoOn(tester);
       await iAddIt(tester);
@@ -405,7 +438,7 @@ void main() {
       await iAddAConnectionTo(tester, 'ssh://gitlab.example');
       await iChooseItToBe(tester, 'SSH_KEY');
       await iGoOn(tester);
-      await iChoose(tester, 'A key of this computer, sent into the vault');
+      await iChoose(tester, 'A key on this computer, sent into the vault');
       await iPasteAPrivateKey(tester);
       await iGoOn(tester);
       await iAddIt(tester);

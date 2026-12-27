@@ -348,4 +348,16 @@ void main() {
           r"'porelo vault put '\''my key'\'''",
     ]);
   });
+
+  // Harm: the secret of a removed credential stays because another name was asked for.
+  test('deleting a secret names its entry of the vault', () async {
+    final seen = <Map<String, dynamic>>[];
+    daemon.method('CredentialRemove', (parameters) {
+      seen.add(parameters);
+      return const contract.CredentialRemoveAnswer().toJson();
+    });
+    final client = await connect();
+    await client.credentialRemove('credential/token-gitlab');
+    expect(seen.single['name'], 'credential/token-gitlab');
+  });
 }

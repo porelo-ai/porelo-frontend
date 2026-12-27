@@ -142,7 +142,7 @@ class _MachineFactsState extends State<MachineFacts> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(fleet.readCapabilities());
-      unawaited(widget.readSection(machine, MachineSection.vault));
+      unawaited(widget.readSection(machine, MachineSection.credentials));
       unawaited(widget.readSection(machine, MachineSection.health));
     });
   }

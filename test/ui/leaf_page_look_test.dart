@@ -45,7 +45,7 @@ void main() {
       await toTheOrganization(tester);
       await closeNavigationTree(tester);
       await expectRightUnder('People');
-      for (final section in [MachineSection.vault, MachineSection.tasks]) {
+      for (final section in [MachineSection.credentials, MachineSection.tasks]) {
         World.shell.choosePlace(ShellPlace(Section.machine, machine: World.machines.current, machineSection: section));
         await World.settle(tester);
         await expectRightUnder(section.label);

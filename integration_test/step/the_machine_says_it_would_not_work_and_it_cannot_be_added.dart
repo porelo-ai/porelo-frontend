@@ -7,7 +7,7 @@ import '../support/remote.dart';
 Future<void> theMachineSaysItWouldNotWorkAndItCannotBeAdded(WidgetTester tester) async {
   debugPrint('the check said: $theCheckSaid');
   expect(
-    find.text('This would not work as it is.'),
+    find.text('This cannot be added yet.'),
     findsOneWidget,
     reason: 'the real dry run let through what a declare would refuse',
   );
