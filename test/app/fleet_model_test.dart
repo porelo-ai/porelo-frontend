@@ -497,6 +497,9 @@ class _Wedged implements FleetBackend {
       const SettingsAllowed(outcome: 'ALLOWED');
 
   @override
+  Future<Leftovers> prune({bool apply = false}) async => Leftovers(applied: apply);
+
+  @override
   Future<Deletion> removeProject(String project, {bool? dryRun, bool? force}) async => const Deletion(
     outcome: DeleteOutcome.deleted,
     removes: <Removal>[],
@@ -1068,6 +1071,9 @@ class _Machine implements FleetBackend {
   @override
   Future<SettingsAllowed> allowSettings(String repository, String hash) async =>
       const SettingsAllowed(outcome: 'ALLOWED');
+
+  @override
+  Future<Leftovers> prune({bool apply = false}) async => Leftovers(applied: apply);
 
   @override
   Future<Deletion> removeProject(String project, {bool? dryRun, bool? force}) async => const Deletion(

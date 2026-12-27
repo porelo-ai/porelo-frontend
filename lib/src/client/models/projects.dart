@@ -473,6 +473,70 @@ class Project {
   bool get canStartWork => canBeActedOn || (!carried && repositories.isNotEmpty);
 }
 
+/// What a machine still keeps that nothing on it owns, or what it removed of it.
+class Leftovers {
+  /// Whether this says what was removed, not what would go.
+  final bool applied;
+
+  /// What goes, or went.
+  final List<Leftover> removes;
+
+  /// What stays, each with why.
+  final List<Leftover> keeps;
+
+  /// What could not be looked at, and why.
+  final List<String> unchecked;
+
+  /// Constructor taking every field.
+  const Leftovers({
+    required this.applied,
+    this.removes = const <Leftover>[],
+    this.keeps = const <Leftover>[],
+    this.unchecked = const <String>[],
+  });
+
+  /// Reads one from a reply.
+  factory Leftovers.from(contract.PruneAnswer said) => Leftovers(
+    applied: said.applied,
+    removes: said.removes.map(Leftover.from).toList(),
+    keeps: said.keeps.map(Leftover.from).toList(),
+    unchecked: said.unchecked,
+  );
+}
+
+/// One thing nothing on a machine owns any more.
+class Leftover {
+  /// `PROJECT`, `TASK`, `IMAGE`, `BUILD`, `RECORD`, `VAULT` or `SOCKET`; a kind added later is shown as it came.
+  final String kind;
+
+  /// A project, a container, an image, a path or a vault entry.
+  final String name;
+
+  /// What it holds that nobody has looked at, or why it was not removed; empty for what goes.
+  final String holds;
+
+  /// Constructor taking every field.
+  const Leftover({required this.kind, required this.name, this.holds = ''});
+
+  /// Reads one from a reply.
+  factory Leftover.from(contract.PrunedThing said) => Leftover(kind: said.kind, name: said.name, holds: said.holds);
+
+  /// Its kind, for a person.
+  String get label => switch (kind) {
+    'PROJECT' => 'Project',
+    'TASK' => 'Task',
+    'IMAGE' => 'Image',
+    'BUILD' => 'Build folder',
+    'RECORD' => 'Record',
+    'VAULT' => 'Vault entry',
+    'SOCKET' => 'Socket',
+    _ => kind.toLowerCase().replaceAll('_', ' '),
+  };
+
+  /// Whether [other] names the same thing.
+  bool same(Leftover other) => kind == other.kind && name == other.name;
+}
+
 /// One thing a project deletion removes.
 class Removal {
   /// `MIRROR`, `IMAGE`, `BUILD`, `REGISTRY`, `UPSTREAM_RECORD` or `TASK` — a string rather than a

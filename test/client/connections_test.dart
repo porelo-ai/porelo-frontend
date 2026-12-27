@@ -360,4 +360,40 @@ void main() {
     await client.credentialRemove('credential/token-gitlab');
     expect(seen.single['name'], 'credential/token-gitlab');
   });
+
+  // Harm: looking for leftovers removes them, or work nobody looked at is asked to go with them.
+  test('leftovers are only listed until their removal is asked for, and never with work in them', () async {
+    final seen = <Map<String, dynamic>>[];
+    daemon.method('Prune', (parameters) {
+      seen.add(parameters);
+      return <String, dynamic>{
+        'applied': parameters['apply'] == true,
+        'removes': [
+          {
+            'kind': 'IMAGE',
+            'name': 'porelo/old-shop',
+            'what': ['the image'],
+            'holds': '',
+          },
+        ],
+        'keeps': [
+          {
+            'kind': 'TASK',
+            'name': 'porelo-old-shop-fix',
+            'what': ['the container'],
+            'holds': 'two commits',
+          },
+        ],
+        'unchecked': <String>[],
+      };
+    });
+    final client = await connect();
+    final shown = await client.prune();
+    expect(shown.applied, isFalse);
+    expect(shown.removes.single.name, 'porelo/old-shop');
+    expect(shown.keeps.single.holds, 'two commits');
+    expect((await client.prune(apply: true)).applied, isTrue);
+    expect(seen.map((each) => each['apply']), [isNot(true), true]);
+    expect(seen.map((each) => each['includingWork']), everyElement(isNot(true)));
+  });
 }

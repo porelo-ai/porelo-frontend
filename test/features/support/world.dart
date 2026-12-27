@@ -2574,6 +2574,30 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
     return cleared;
   }
 
+  /// What is left over on the machine, which a clean-up takes and the check counts.
+  Leftovers leftOver = const Leftovers(applied: false);
+
+  /// What a clean-up answers instead of taking what is left over; null where it does as asked.
+  Leftovers? cleaningAnswers;
+
+  /// Why the machine does not answer `Prune`, or null where it does.
+  Exception? cleaningFails;
+
+  /// Whether each `Prune` asked to remove, in order.
+  final cleanUps = <bool>[];
+
+  @override
+  Future<Leftovers> prune({bool apply = false}) async {
+    cleanUps.add(apply);
+    if (cleaningFails case final why?) throw why;
+    if (!apply) return leftOver;
+    final done =
+        cleaningAnswers ??
+        Leftovers(applied: true, removes: leftOver.removes, keeps: leftOver.keeps, unchecked: leftOver.unchecked);
+    leftOver = Leftovers(applied: false, keeps: leftOver.keeps, unchecked: leftOver.unchecked);
+    return done;
+  }
+
   @override
   Future<Deletion> removeProject(String project, {bool? dryRun, bool? force}) async {
     final refusal = refuseToRemove;

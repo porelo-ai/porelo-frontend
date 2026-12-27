@@ -733,6 +733,13 @@ class TasksApi {
     ),
   );
 
+  /// What nothing on the machine owns any more; with [apply] it is removed. What holds work nobody has looked at stays.
+  Future<Leftovers> prune({bool apply = false}) async => Leftovers.from(
+    await _session.call(
+      (transport) => contract.ProjectsClient(transport).prune(contract.PruneRequest(apply: apply ? true : null)),
+    ),
+  );
+
   /// Which logs a task has.
   ///
   /// Asked rather than assumed: which files exist depends on what the task started — one with no

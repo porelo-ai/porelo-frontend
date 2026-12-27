@@ -80,6 +80,11 @@ is `local`, and not while the source cannot be read or the answer is `stale`; th
 of the organization and `default` all the same. A daemon without it is `FeatureNotSupported`, for that
 feature alone.
 
+### Leftovers
+
+`Prune(apply?)` lists what nothing on the machine owns any more (`removes`, `keeps` with `holds`, `unchecked`) and removes
+it only with `apply`; `includingWork` is never sent.
+
 ## Connecting
 
 Locally, the socket is at `$XDG_RUNTIME_DIR/porelo/porelod.sock` — normally

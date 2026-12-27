@@ -58,7 +58,7 @@ Feature: Checking whether a machine can run work at all
     # node — and a machine that is not ready usually has no daemon to ask in the first place.
     Scenario: nothing here offers to fix the machine, and says so
         When I check whether this machine can run anything
-        Then it says {'Nothing here installs or configures anything'}
+        Then it says {'Except for Clean up…, nothing here changes the machine'}
 
     Scenario: a daemon too old to answer says so rather than showing a machine with nothing wrong
         Given the machine cannot answer whether it can run anything

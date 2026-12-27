@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
+import '../app/clean_up.dart';
 import '../app/host_readiness.dart';
+import '../app/shown_address.dart';
 import 'expandable_list_row.dart';
 import 'filtered_list_section.dart';
 import 'page_explanation.dart' show counted;
@@ -12,13 +16,16 @@ import 'tokens.dart';
 /// **What is not fine comes first, and everything else is below it.** Somebody opening this has a
 /// question — *can this machine do the thing I am about to ask of it* — and a list of twelve
 /// green lines with one red one in the middle answers it slowly.
-class HostReadinessView extends StatelessWidget {
+class HostReadinessView extends StatefulWidget {
   /// Constructor taking what the machine said, how to ask again, and the page's head.
   const HostReadinessView({
     required this.readiness,
     required this.machine,
     required this.onCheckAgain,
     required this.head,
+    required this.cleanUp,
+    required this.onLookForLeftovers,
+    required this.onRemoveLeftovers,
     super.key,
   });
 
@@ -34,10 +41,44 @@ class HostReadinessView extends StatelessWidget {
   /// Where the page sits and what its head says beside the checks' own words.
   final LeafHead head;
 
+  /// What the last clean-up did, and whether one runs.
+  final CleanUp cleanUp;
+
+  /// Asks what would go, removing nothing; null where there is nothing to agree to.
+  final Future<Leftovers?> Function() onLookForLeftovers;
+
+  /// Removes what is left over, after a yes to what was shown, and reads the checks again.
+  final Future<void> Function(Leftovers shown) onRemoveLeftovers;
+
   @override
-  Widget build(BuildContext context) {
+  State<HostReadinessView> createState() => _HostReadinessViewState();
+}
+
+class _HostReadinessViewState extends State<HostReadinessView> {
+  Future<void> _cleanUp() async {
+    // The machine asked first is the one that removes, whichever page stands here by then.
+    final remove = widget.onRemoveLeftovers;
+    final machine = widget.machine;
+    final found = await widget.onLookForLeftovers();
+    if (found == null || !mounted || widget.machine != machine) return;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => _LeftoversQuestion(machine: machine, found: found),
+    );
+    if (sure ?? false) await remove(found);
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: widget.cleanUp, builder: (context, _) => _page(context));
+
+  Widget _page(BuildContext context) {
+    final readiness = widget.readiness;
+    final head = widget.head;
+    final cleanUp = widget.cleanUp;
     final health = readiness.health;
     final probes = readiness.probes;
+    final states = [for (final probe in probes) probe.label];
     final notFine = probes.where((probe) => !probe.fine).length;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(Space.normal),
@@ -61,7 +102,7 @@ class HostReadinessView extends StatelessWidget {
         actions: <Widget>[
           FilledButton(
             key: const Key('check-again'),
-            onPressed: readiness.busy ? null : onCheckAgain,
+            onPressed: readiness.busy ? null : widget.onCheckAgain,
             child: const Text('Check whether this machine can run anything'),
           ),
         ],
@@ -76,12 +117,36 @@ class HostReadinessView extends StatelessWidget {
                 style: Theme.of(context).textTheme.titleSmall,
               ),
             ),
+          if (cleanUp.said.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.small),
+              child: Column(
+                key: const Key('clean-up-said'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final (at, words) in cleanUp.said.indexed)
+                    Text(
+                      words,
+                      style: at == 0 && cleanUp.troubled ? TextStyle(color: Theme.of(context).colorScheme.error) : null,
+                    ),
+                ],
+              ),
+            ),
         ],
         emptyWords: 'The machine reported no check.',
         // What is not fine comes first.
         rows: <FilteredRow>[
           for (final probe in <Probe>[...probes.where((each) => !each.fine), ...probes.where((each) => each.fine)])
-            (words: '${probe.name} ${probe.label} ${probe.detail}', child: _ProbeRow(probe: probe)),
+            (
+              words: '${probe.name} ${probe.label} ${probe.detail}',
+              child: _ProbeRow(
+                probe: probe,
+                states: states,
+                cleanUp: probe.name == 'leftovers' && probe.state == 'DEGRADED' && !cleanUp.notOffered
+                    ? (head.stale || readiness.busy || cleanUp.busy ? null : () => unawaited(_cleanUp()), true)
+                    : (null, false),
+              ),
+            ),
         ],
         afterRows: <Widget>[
           if (readiness.ready != null)
@@ -92,8 +157,8 @@ class HostReadinessView extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: Space.wide),
               child: Text(
-                'Nothing here installs or configures anything. Each line above names the one '
-                'thing to do, and it is done on the machine itself.',
+                'Except for Clean up…, nothing here changes the machine: each line above names the one thing to do, '
+                'and it is done there.',
                 key: const Key('nothing-is-fixed-here'),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
@@ -104,11 +169,77 @@ class HostReadinessView extends StatelessWidget {
   }
 }
 
+/// What would go and what stays, before anything is removed.
+class _LeftoversQuestion extends StatelessWidget {
+  const _LeftoversQuestion({required this.machine, required this.found});
+
+  final String machine;
+  final Leftovers found;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    Widget line(String words, [String under = '']) => Padding(
+      padding: const EdgeInsets.only(top: Space.small),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(words),
+          if (under.isNotEmpty) Text(under, style: text.bodySmall),
+        ],
+      ),
+    );
+    return AlertDialog(
+      title: Text('Clean up $machine?'),
+      scrollable: true,
+      content: SizedBox(
+        width: Sizes.dialogMedium,
+        child: Column(
+          key: const Key('clean-up-question'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('This is removed and cannot be had back', style: text.titleSmall),
+            for (final each in found.removes) line(leftoverWords(each)),
+            if (found.keeps.isNotEmpty) ...[
+              const SizedBox(height: Space.wide),
+              Text('This stays, since it holds work nobody has looked at', style: text.titleSmall),
+              for (final each in found.keeps) line(leftoverWords(each), saidShown(each.holds)),
+            ],
+            if (found.unchecked.isNotEmpty) ...[
+              const SizedBox(height: Space.wide),
+              Text('This could not be looked at', style: text.titleSmall),
+              for (final each in found.unchecked) line(saidShown(each)),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const Key('clean-up-keep'),
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Keep it all'),
+        ),
+        FilledButton(
+          key: const Key('clean-up-confirm'),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Remove'),
+        ),
+      ],
+    );
+  }
+}
+
 /// One thing that was checked, its state as a chip.
 class _ProbeRow extends StatelessWidget {
-  const _ProbeRow({required this.probe});
+  const _ProbeRow({required this.probe, required this.states, required this.cleanUp});
 
   final Probe probe;
+
+  /// The states of all the rows, which stand in one column.
+  final List<String> states;
+
+  /// What *Clean up…* does, and whether it is offered at all.
+  final (VoidCallback?, bool) cleanUp;
 
   @override
   Widget build(BuildContext context) {
@@ -119,6 +250,7 @@ class _ProbeRow extends StatelessWidget {
       title: probe.name,
       titleKey: const Key('probe'),
       state: probe.label,
+      ends: RowEnds(states: states),
       toneWords: switch (probe.state) {
         'OK' => 'ok',
         'MISSING' => 'missing',
@@ -131,7 +263,8 @@ class _ProbeRow extends StatelessWidget {
           if (probe.detail.isNotEmpty) Text(probe.detail),
           // Never empty on anything but OK, and the Porelo side refuses to construct one without
           // it — so this renders without checking whether there is something to render.
-          if (probe.action.isNotEmpty)
+          // Left out beside *Clean up…*, which does what it says.
+          if (probe.action.isNotEmpty && !cleanUp.$2)
             Padding(
               padding: const EdgeInsets.only(top: Space.tight),
               child: Text(
@@ -139,6 +272,11 @@ class _ProbeRow extends StatelessWidget {
                 key: const Key('what-to-do'),
                 style: TextStyle(color: colour, fontFamily: 'monospace'),
               ),
+            ),
+          if (cleanUp case (final run, true))
+            Padding(
+              padding: const EdgeInsets.only(top: Space.small),
+              child: OutlinedButton(key: const Key('clean-up'), onPressed: run, child: const Text('Clean up…')),
             ),
         ],
       ),

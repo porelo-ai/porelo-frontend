@@ -536,6 +536,9 @@ class PoreloClient {
   Future<Cleared> clear({String? project, bool? dryRun, bool? force}) =>
       _tasks.clear(project: project, dryRun: dryRun, force: force);
 
+  /// See [TasksApi.prune].
+  Future<Leftovers> prune({bool apply = false}) => _tasks.prune(apply: apply);
+
   /// See [TasksApi.removeProject].
   Future<Deletion> removeProject(String name, {bool? dryRun, bool? force}) =>
       _tasks.removeProject(name, dryRun: dryRun, force: force);

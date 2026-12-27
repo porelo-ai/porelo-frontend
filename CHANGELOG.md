@@ -372,6 +372,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- *Health* cleans up what earlier projects and tasks left on a machine: *Clean up…* shows first what would go and what stays, and removes it only after your yes.
 - On Windows, the planner's page works for a connected host, over ssh connections of its own. Some connections wait ready for each service, so a press need not wait for a login. *Connections held ready* in the Options menu sets how many wait for each service, from 0 to 4; a change holds at once.
 - On Windows without WSL and on a Mac the window sets up a new server, gives it its token and takes Porelo off it again, over the system's own ssh.
 - Terminals open on macOS, with the window's size from the first line on.
