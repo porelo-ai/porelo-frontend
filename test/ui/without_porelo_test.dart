@@ -36,6 +36,19 @@ void main() {
     return World.machines.all.first;
   }
 
+  for (final (system, offer) in [('windows', 'signal.wsl'), ('macos', 'signal.lima')]) {
+    // Harm: a newcomer reads that work needs a server, though the app can set Porelo up on the computer they sit at.
+    testWidgets('on $system the first step leads to the page that sets this computer up', (tester) async {
+      await start(tester, system);
+      World.shell.goTo(Section.work);
+      await World.settle(tester);
+      expect(find.byKey(const Key('first-add-machine')), findsOneWidget);
+      await World.tapInView(tester, 'first-set-up-here');
+      expect(find.byKey(Key(offer)), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing, reason: 'the button starts nothing itself');
+    });
+  }
+
   for (final system in ['windows', 'macos']) {
     // Harm: a person without a Porelo here is told again and again that their own computer does not answer.
     testWidgets('on $system it is not silent, not counted and not offered for work', (tester) async {
@@ -51,7 +64,7 @@ void main() {
       World.shell.goTo(Section.work);
       await World.settle(tester);
       expect(
-        find.text('Where work runs: a server of your organization, or a machine you reach over ssh.'),
+        find.text('Where work runs: this computer, a server of your organization, or a machine you reach over ssh.'),
         findsOneWidget,
       );
       expect(find.byKey(const Key('first-try-again')), findsNothing);
@@ -130,6 +143,18 @@ void main() {
       final title = ways[system]!.replaceFirst('…', '');
       expect(find.descendant(of: dialog, matching: find.text(title)), findsOneWidget);
       expect(find.descendant(of: dialog, matching: find.text('Watch another machine')), findsNothing);
+      // Harm: a newcomer is asked for a name and does not know which one, or typing adds to the one proposed.
+      final name = tester.widget<TextField>(find.byKey(const Key('machine-name')));
+      expect(name.controller!.text, 'Porelo');
+      expect(name.controller!.selection.textInside(name.controller!.text), name.controller!.text);
+      expect(name.focusNode!.hasFocus, isTrue, reason: 'typing replaces the name');
+      expect(
+        find.text(
+          'The ${system == 'macos' ? 'VM' : 'WSL distribution'} is listed under this name in My machines. '
+          'Any name will do.',
+        ),
+        findsOneWidget,
+      );
       if (system != 'macos') return;
       // Beyond the first page: that of this very way, and not that of a server over ssh.
       await tester.enterText(find.byKey(const Key('machine-name')), 'my VM');
@@ -139,6 +164,18 @@ void main() {
       expect(find.byType(LimaSteps), findsOneWidget);
     });
   }
+
+  // Harm: the name proposed is refused, since a machine on the list has it.
+  testWidgets('the name proposed is the next one free', (tester) async {
+    await start(tester, 'macos');
+    for (final name in ['Porelo', 'Porelo 2']) {
+      await World.machines.add(Machine(name: name, socketPath: '/tmp/${Machine.slug(name)}.sock'));
+    }
+    World.shell.openMachine(World.machines.all.first);
+    await World.settle(tester);
+    await World.tapInView(tester, 'signal.lima');
+    expect(tester.widget<TextField>(find.byKey(const Key('machine-name'))).controller!.text, 'Porelo 3');
+  });
 
   // Harm: most people run no Porelo on the computer the window runs on, and are told that it went silent.
   testWidgets('on Linux it is not said to be unreachable, before and after another try', (tester) async {

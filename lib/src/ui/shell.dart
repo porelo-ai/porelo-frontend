@@ -2558,6 +2558,7 @@ class _ShellState extends State<Shell> {
     machineSectionPath: _machineSectionPath,
     onNewWork: (on) => unawaited(_newWork(on: on)),
     onAddMachine: () => unawaited(_addAMachine()),
+    onOpenMachine: (machine) => _treePlace.choose(ShellPlace(Section.machine, machine: machine), false),
     tileActions: (tile) => _commandBuilder.tileActions(tile),
     onActOn: _actOn,
     onReadLog: _needsYouActs.readLogOf,

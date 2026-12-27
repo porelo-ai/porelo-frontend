@@ -79,6 +79,7 @@ void main() {
     await away(tester, const Disconnected('No such file or directory'), installed: false);
     expect(_says('Where work runs: a server of your organization, or a machine you reach over ssh.'), findsOneWidget);
     expect(_setUp, findsOneWidget);
+    expect(find.byKey(const Key('first-set-up-here')), findsNothing, reason: 'nothing here sets this computer up');
     expect(_tryAgain, findsNothing);
   });
 }

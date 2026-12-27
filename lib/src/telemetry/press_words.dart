@@ -277,6 +277,7 @@ abstract final class PressWords {
     'first-add-machine',
     'first-new-work',
     'first-no-project',
+    'first-set-up-here',
     'first-start',
     'first-start-explained',
     'first-start-file',

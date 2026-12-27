@@ -78,7 +78,8 @@ It prints a line such as `limactl version 2.3.2`.
 The app shows every command before it runs it, and runs none without your yes.
 
 1. In the side bar, under *My machines*, open *this computer*. The page says *This computer has no Porelo*.
-2. Press *Set it up in a Lima VM…*. Type a name under *What to call it*, such as `My Mac`, and press *Next*.
+2. Press *Set it up in a Lima VM…*. Under *Name of the VM*, leave `Porelo` or type another
+   name, and press *Next*.
 3. Leave the memory proposed for the VM, half of what your Mac has, or type another number. Press *Yes, run these
    lines*. The app downloads Ubuntu and starts the VM, which it names `porelo`.
 4. Choose at least one agent, such as *Claude Code*, and press *Yes, run these lines* again.

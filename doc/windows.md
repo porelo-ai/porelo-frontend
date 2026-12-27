@@ -45,7 +45,7 @@ Porelo runs on Linux, and on Windows that is WSL.
     ```
 
 2. In the app's side bar, under *My machines*, open this computer's page and press *Set it up in WSL…*.
-   Type a name under *What to call it*, such as `My PC`, and press *Next*.
+   Under *Name of the WSL machine*, leave `Porelo` or type another name, and press *Next*.
 3. Choose the distribution and press *Check it*.
 4. Choose at least one agent, such as *Claude Code*. The app shows every command before it runs it. Press *Yes,
    run these lines*.

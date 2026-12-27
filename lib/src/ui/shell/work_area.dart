@@ -7,6 +7,7 @@ import '../../app/block_tasks.dart';
 import '../../app/fleet_model.dart';
 import '../../app/machines.dart';
 import '../../app/commands.dart';
+import '../../app/desk.dart';
 import '../../app/shell_model.dart';
 import '../attention_view.dart';
 import '../image_settings_view.dart';
@@ -39,6 +40,7 @@ class WorkArea extends StatelessWidget {
     required this.machineSectionPath,
     required this.onNewWork,
     required this.onAddMachine,
+    required this.onOpenMachine,
     required this.tileActions,
     required this.onActOn,
     required this.onReadLog,
@@ -76,6 +78,9 @@ class WorkArea extends StatelessWidget {
   /// Asks which machine to watch next.
   final VoidCallback onAddMachine;
 
+  /// Opens the page of a machine.
+  final void Function(Machine machine) onOpenMachine;
+
   /// The actions of a row.
   final List<Command> Function(Tile tile) tileActions;
 
@@ -98,6 +103,10 @@ class WorkArea extends StatelessWidget {
       (final fleet?, final refusal?) => RefusalView(refusal: refusal, fleet: fleet),
       _ => this.opened(onlyMachine),
     };
+    // Only on a Mac, by Lima, and on Windows, by WSL, does this computer's page offer to set Porelo up on it.
+    final bare = desk.isMac || desk.isWindows
+        ? services.machines.all.where(services.machines.lacksPorelo).firstOrNull
+        : null;
     // Nothing tells of a refusal but the drawing of it, and what took the page's place took the session's.
     if (opened != null) WidgetsBinding.instance.addPostFrameCallback((_) => onLeaveSession());
     final page =
@@ -153,6 +162,7 @@ class WorkArea extends StatelessWidget {
               ? 'set up a machine first.'
               : 'no machine answers.',
           onAddAMachine: onAddMachine,
+          onSetUpThisComputer: bare == null ? null : () => onOpenMachine(bare),
           running: (context) => RunningView(
             machines: services.machines,
             onlyMachine: onlyMachine,

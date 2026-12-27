@@ -385,6 +385,11 @@ class _AskForAMachineState extends State<_AskForAMachine> {
     if (widget.kept case final kept?) {
       _name.text = kept.name;
       _page = 1;
+    } else if (_nameOfThisComputer case final name?) {
+      _name.value = TextEditingValue(
+        text: name,
+        selection: TextSelection(baseOffset: 0, extentOffset: name.length),
+      );
     }
     for (final field in <TextEditingController>[_name, _socket, _host, _remote, _user]) {
       field.addListener(() => setState(() {}));
@@ -395,10 +400,24 @@ class _AskForAMachineState extends State<_AskForAMachine> {
     });
   }
 
+  /// The name proposed where this dialog sets this computer up, the first one free; null for any other machine, whose
+  /// name only the person knows.
+  String? get _nameOfThisComputer {
+    if (widget.only != MachineKind.lima && widget.only != MachineKind.wsl) return null;
+    var name = 'Porelo';
+    for (var next = 2; _holderOf(name) != null; next++) {
+      name = 'Porelo $next';
+    }
+    return name;
+  }
+
   /// Which watched machine already has this name, or one that would share its forward.
-  String? get _takenBy {
-    final wanted = Machine.slug(_name.text.trim());
-    if (wanted.isEmpty || widget.kept != null) return null;
+  String? get _takenBy => widget.kept != null ? null : _holderOf(_name.text.trim());
+
+  /// The watched machine called [name], or one whose name would share its forward.
+  String? _holderOf(String name) {
+    final wanted = Machine.slug(name);
+    if (wanted.isEmpty) return null;
     for (final each in widget.taken) {
       if (Machine.slug(each) == wanted) return each;
     }
@@ -546,8 +565,17 @@ class _AskForAMachineState extends State<_AskForAMachine> {
           focusNode: _nameFocus,
           autofocus: true,
           decoration: InputDecoration(
-            labelText: 'What to call it',
+            labelText: switch (widget.only) {
+              MachineKind.lima => 'Name of the VM',
+              MachineKind.wsl => 'Name of the WSL machine',
+              _ => 'What to call it',
+            },
             hintText: 'the build machine',
+            helperText: switch (widget.only) {
+              MachineKind.lima => 'The VM is listed under this name in My machines. Any name will do.',
+              MachineKind.wsl => 'The WSL distribution is listed under this name in My machines. Any name will do.',
+              _ => 'The machine is listed under this name in My machines.',
+            },
             errorText: _nameLeft && _takenBy != null ? 'Already taken' : null,
             border: const OutlineInputBorder(),
           ),

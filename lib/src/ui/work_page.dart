@@ -233,6 +233,7 @@ class WorkPage extends StatefulWidget {
     this.listFocus,
     this.reveal,
     this.onAddAMachine,
+    this.onSetUpThisComputer,
     this.onlyMachine,
     this.newWorkUnavailable = 'no machine answers.',
     super.key,
@@ -259,6 +260,9 @@ class WorkPage extends StatefulWidget {
 
   /// Adds a machine: this computer, or one reached over ssh.
   final VoidCallback? onAddAMachine;
+
+  /// Opens the page of this computer, where Porelo can be set up on it; null where it has one or this window cannot.
+  final VoidCallback? onSetUpThisComputer;
 
   /// Every machine watched.
   final Machines machines;
@@ -421,6 +425,8 @@ class _WorkPageState extends State<WorkPage> {
             (:final machine, :final fleet) when fleet.notNow?.stopped ?? false =>
               '${machine.name} is stopped. Start it, for example from the Start menu.',
             (:final machine, :final fleet) when fleet.away => '${machine.name} does not answer.',
+            _ when widget.onSetUpThisComputer != null =>
+              'Where work runs: this computer, a server of your organization, or a machine you reach over ssh.',
             _ when widget.machines.all.any(widget.machines.lacksPorelo) =>
               'Where work runs: a server of your organization, or a machine you reach over ssh.',
             _ => 'Where work runs: this computer, or one you reach over ssh.',
@@ -428,13 +434,19 @@ class _WorkPageState extends State<WorkPage> {
           machineReady,
           true,
           <Widget>[
-            if (silent == null)
+            if (silent == null) ...<Widget>[
               FilledButton(
                 key: const Key('first-add-machine'),
                 onPressed: widget.onAddAMachine,
                 child: const Text('Set up a machine'),
-              )
-            else if (silent.fleet.away)
+              ),
+              if (widget.onSetUpThisComputer case final setUpHere?)
+                OutlinedButton(
+                  key: const Key('first-set-up-here'),
+                  onPressed: setUpHere,
+                  child: const Text('Set up this computer'),
+                ),
+            ] else if (silent.fleet.away)
               FilledButton(
                 key: const Key('first-try-again'),
                 // Never gray at the window's own tries, at which it would flicker; a try under way is not begun twice.
